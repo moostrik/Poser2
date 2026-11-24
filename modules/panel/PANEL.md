@@ -7,9 +7,9 @@ process of its own, opened in an Edge app window or any browser on the network.
 
 `PanelServer` (`server.py`) is the panel's only part in the app's process: one thread, `panel-link`, that starts
 the panel process, sends it the tree and keeps the two in step. The panel process (`process.py`) runs NiceGUI on a
-mirror of the tree (SETTINGS.md, *The mirror*) and never imports the app, so building a page or answering a client
-never holds the app's GIL. The messages are listed in `server.py`'s docstring. A panel process that ends while the
-app runs is started again.
+mirror of the tree ([SETTINGS.md, The mirror](../settings/SETTINGS.md#the-mirror)) and never imports the app, so
+building a page or answering a client never holds the app's GIL. The messages are listed in `server.py`'s
+docstring. A panel process that ends while the app runs is started again.
 
 ## How a value reaches the screen
 
