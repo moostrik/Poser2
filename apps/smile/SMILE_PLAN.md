@@ -9,9 +9,6 @@ does not bring, is on the scratch disk, `F:\_scratch\SMILE`.
 
 ## A. Before leaving
 
-- A1 The rehearsal: a new clone of the pushed branch (pushed on Matthias's word) in place of
-  `C:\Developer\SmileClean`, installed only as the README's "New PC" says: `scripts\install.bat smile`, smile's
-  `install.bat --from F:\_scratch\SMILE`; smile's tests, one `-sim` start with ComfyUI and a visitor through.
 - A2 A committed state that passes smile's tests, the guard tests and pyright; no other thread's uncommitted work in
   it.
 - A3 The rule lines, for Matthias to change at the desktop (a PC session does not edit them):
@@ -39,6 +36,5 @@ does not bring, is on the scratch disk, `F:\_scratch\SMILE`.
 
 - `.claude/rules/camera.md`, which backend runs in which venv: A3 (Matthias edits it)
 - `CLAUDE.md` Running code, the test commands per venv: A3 (Matthias edits it)
-- `CLAUDE.md` Running code, a run only on the user's go: A1
 - `.claude/rules/docs.md`, each fact in one place: C1 (the struck lines go)
 - `.claude/rules/smile.md`, README.md current (on-site checks): C1
