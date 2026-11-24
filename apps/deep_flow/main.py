@@ -9,8 +9,7 @@ from functools import partial
 
 from modules.camera import CameraSource, CameraHealth, CameraTracklets
 from modules.camera.oak4 import Camera, ModelChain
-from modules.recording import Player, Recorder, replay
-from modules.session import Session
+from modules.recording import ChunkTimer, Player, Recorder, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
@@ -66,7 +65,7 @@ class DeepFlowMain:
         self.player: Player | None = None
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, data_path=DATA_PATH)
-        self.session = Session(self.settings.setup.camera.control)       # splits the recording into chunks
+        self.chunk_timer = ChunkTimer(self.settings.setup.camera.control)       # splits the recording into chunks
         self.person_detector: person.PersonDetector | None = None      # the replay backend's, shared by its cameras
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
@@ -283,6 +282,7 @@ class DeepFlowMain:
         self.uploader.stop()
         self.frame_source.stop()
         self.pipeline.stop()
+        self.chunk_timer.stop()
         self.recorder.stop()
 
         self.tracker.stop()

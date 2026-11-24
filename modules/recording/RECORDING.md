@@ -9,6 +9,7 @@ the design and its reasons; how each part works is in its module's docstring:
 | what a chunk holds           | `chunk.py`                                                           |
 | a capture's parts together   | `recording_sync.py`, `modules/camera/capture_match.py`               |
 | writing                      | `recorder.py`, `modules/video/stream/stream_writer.py`               |
+| the chunks' length           | `chunk_timer.py`                                                     |
 | playing                      | `player/player.py` and [its parts](#the-players-parts)               |
 | the camera of a recording    | `replay/camera.py`, `replay/tracker.py`                              |
 | the poses of a recording     | `modules/inference/pose/recorded_poses.py`                           |

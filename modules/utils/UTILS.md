@@ -49,7 +49,6 @@ The Waker's wait to a wake ran in the script; the run's sync deadline was not re
 poses. Beside a thread busy in pure Python, a wake comes up to one tick late, the Waker's and `time.sleep`'s alike
 (14.6 ms for a 1 ms wait): the woken thread asks for the GIL with a timed wait **(deduction)**.
 
-Timers on a plain wait: the session's chunk timer (`chunk_start += chunk_length` keeps it from drifting;
-a split is at most one tick late, every recorder together), white_space's motor sim (its falls are interpolated
+Timers on a plain wait: white_space's motor sim (its falls are interpolated
 from `perf_counter`, so a late wait does not move them), smile's start loop (a 20 ms poll for loaded clips, at
 start-up only).

@@ -94,10 +94,7 @@
       "recorded_poses": {
         "enabled": false
       },
-      "control": {
-        "output_path": "recordings",
-        "name": ""
-      },
+      "control": {},
       "recorder": {
         "temp_path": "temp",
         "video_encoder": "iGPU",

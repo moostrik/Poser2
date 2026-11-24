@@ -114,10 +114,7 @@
         "zoom": 1.2,
         "offset": 0.0
       },
-      "control": {
-        "output_path": "recordings",
-        "name": ""
-      },
+      "control": {},
       "recorder": {
         "num_cams": 1,
         "fps": 30.0,

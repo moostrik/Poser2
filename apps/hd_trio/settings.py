@@ -7,14 +7,13 @@ from modules.settings import BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
 from modules.camera.oakd import OakCameraSettings
-from modules.recording import PlayerSettings, RecorderSettings
+from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
 from modules.tracker import OnePerCamTrackerSettings, TrackerFrameSourceSettings
 from modules.pose import nodes, trackers, window, analytics, RecorderSettings as PoseRecorderSettings
 from modules import inference
-from modules.session import SessionSettings
 from modules.gl import BlendState
 from modules.window import WindowManagerSettings, WindowSettings
 from .flow import GradientFlowSettings, Fluid2DSettings, bridge_2d
@@ -289,7 +288,7 @@ class _IntroRecorderSettings(_PoseRecorderSettings):
 # ---------------------------------------------------------------------------
 
 class SessionGroup(BaseSettings):
-    """App session group — composes SessionSettings with app-specific recorders."""
+    """App session group — composes ChunkTimerSettings with app-specific recorders."""
     num_cams:   Field[int]   = Field(1, access=Field.INIT, description="Number of cameras")
     fps:           Field[float] = Field(30.0, access=Field.INIT, description="Camera frame rate")
 
@@ -300,11 +299,11 @@ class SessionGroup(BaseSettings):
     split:         Field[bool]  = Field(False, widget=Widget.button, description="Split chunk", visible=False)
     split_seconds: Field[float] = Field(10, min=1, max=60, widget=Widget.number, description="Split recording into chunks of this length (seconds)")
 
-    _session_share:  list = [output_path, name, start, stop, split, split_seconds]
+    _session_share:  list = [start, stop, split, split_seconds]
     _recorder_share: list = [start, stop, split, name, output_path]
 
     osc:        Group[OscReceiverSettings]     = Group(OscReceiverSettings)
-    control:    Group[SessionSettings]         = Group(SessionSettings, share=_session_share)
+    control:    Group[ChunkTimerSettings]      = Group(ChunkTimerSettings, share=_session_share)
     sequencer:  Group[ShowSequencerSettings]   = Group(ShowSequencerSettings, share=[start, stop])
     video:      Group[RecorderSettings]        = Group(RecorderSettings, share=_recorder_share + [num_cams, fps])
     pose:       Group[_PoseRecorderSettings]   = Group(_PoseRecorderSettings, share=_recorder_share)

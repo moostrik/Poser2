@@ -9,8 +9,7 @@ from modules.camera.oak4 import ModelChain, Oak4CameraSettings
 from modules.camera.vimba import VimbaCameraSettings
 from modules.inference import SerialUploaderSettings
 from modules.inference.face import FaceDetectorSettings
-from modules.recording import Container, PlayerSettings, RecorderSettings
-from modules.session import SessionSettings
+from modules.recording import ChunkTimerSettings, Container, PlayerSettings, RecorderSettings
 from modules.settings import Field, Group, Widget
 
 from ..face import FaceFinderSettings
@@ -49,7 +48,7 @@ class CameraSettings(VimbaCameraSettings):
     uploader:      Group[SerialUploaderSettings] = Group(SerialUploaderSettings)    # the frames to judge onto the GPU
     face_detector: Group[FaceDetectorSettings] = Group(FaceDetectorSettings)        # the faces and what they measure
     face:          Group[FaceFinderSettings] = Group(FaceFinderSettings)            # SMILE's choice of a subject and its crop, the image ComfyUI starts from
-    control:       Group[SessionSettings] = Group(SessionSettings, share=[start, stop, split, split_seconds])   # splits the recording into chunks
+    control:       Group[ChunkTimerSettings] = Group(ChunkTimerSettings, share=[start, stop, split, split_seconds])   # splits the recording into chunks
     recorder:      Group[_RecorderSettings] = Group(_RecorderSettings, share=[start, stop, split])             # the device's frames as they come
     simulator:     Group[PlayerSettings] = Group(PlayerSettings)          # -sim: the recording played in place of the device
     replay:        Group[camera.RigCameraReadings] = Group(camera.RigCameraReadings)    # -sim: the readings of the camera the recording plays

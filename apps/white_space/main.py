@@ -9,7 +9,7 @@ import glfw
 
 from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets
 from modules.camera.oakd import Camera
-from modules.recording import Player, Recorder as VideoRecorder, replay
+from modules.recording import ChunkTimer, Player, Recorder as VideoRecorder, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
@@ -17,7 +17,6 @@ from modules.tracker import PanoramicTracker, TrackerFrameSource
 from modules.pose import FrameDict, features, has_points
 from modules.pose.pipeline import Domain, PosePipeline
 from modules.inference import pose, person, BatchUploader, CameraSync, CropExtractor
-from modules.session import Session
 
 from .board import RenderBoard
 from .pose import Dummy, dummy_id
@@ -66,7 +65,7 @@ class WhiteSpaceMain:
         self.board = RenderBoard()
 
         # RECORDING (independent of the show — works stand-alone and during session mode)
-        self.session = Session(self.settings.setup.session.control)
+        self.chunk_timer = ChunkTimer(self.settings.setup.session.control)
         self.sound_extras = SoundExtras(self.settings.setup.inout.osc_sound_sender)
         self.osc_sound_sender = OscSound(self.settings.setup.inout.osc_sound_sender, self.sound_extras.slot_count, self.sound_extras)
         # The dummy has its own id above the live players: a source of the LERP stage, polled on the light
@@ -326,6 +325,7 @@ class WhiteSpaceMain:
         self.uploader.stop()
         self.frame_source.stop()
         self.pipeline.stop()
+        self.chunk_timer.stop()
         self.video_recorder.stop()
 
         self.tracker.stop()

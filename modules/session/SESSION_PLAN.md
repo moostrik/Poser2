@@ -1,33 +1,10 @@
 # Session plan
 
-Found by the utils scan of 2026-11-22 and the session scan of 2026-11-24; nothing here is built. Each finding is
-**(seen)** in the code, or **(deduction)**. Read on GitHub's deep-flow of 2026-11-24 (20dd751c).
+Found by the utils scan of 2026-11-22 and the session scan of 2026-11-24. Each finding is **(seen)** in the code, or
+**(deduction)**. Read on GitHub's deep-flow of 2026-11-24 (20dd751c).
 
-`modules/session` holds two unrelated things: `Session`, the recording's chunk timer, used by deep_flow, low_flow,
-white_space, hd_trio and smile, and `SequencerState`, the snapshot the shows emit **(seen)**. The steps below move
-each to its home, and the package goes.
-
-## A. The chunk timer
-
-A1. `Session` moves to `recording/chunk_timer.py`, renamed after what it is: `ChunkTimer` and `ChunkTimerSettings`
-   ("chunk" is recording's noun: `ChunkInfo`, `make_chunk_name`). `ChunkTimerSettings` keeps start, stop, running,
-   split and split_seconds; `output_path` and `name` go, since the timer never reads them and the recorders get them
-   from the app's session group **(seen)**. The apps' groups keep the glossary's `session` / `control`. The five apps'
-   mains, settings and tests import it from `recording` (smile: `main.py`, `cam/settings.py` **(seen)**). The
-   hd_trio `PoseRecorder` (.h5) chain is not touched.
-   Why: Packages "A package is one thing, and its name is that thing"; Naming "Name a concept after what it is".
-
-A2. `ChunkTimer` gets a `stop()` that unbinds its start and stop; the five apps call it on teardown. It binds both and
-   never unbinds them today **(seen)**.
-   Its chunk wait moves from a plain `Event.wait` to a `utils.Waker`, and UTILS.md drops it from the timers on a
-   plain wait.
-   Why: Settings "Components that `bind()` must `unbind()` the same callbacks on teardown"; Time "A thread that waits
-   for a moment waits on a `utils.Waker`" (the rule wins over UTILS.md).
-
-A3. One `ChunkTimer` test in `recording/tests/`: start runs the timer, a short `split_seconds` fires `split`, stop
-   ends it and unbinds. Today only deep_flow's and low_flow's `test_session.py` test it, the same app wiring test
-   twice **(seen)**; those two stay, as tests of the apps' wiring.
-   Why: Testing "unit-test infrastructure"; Packages "Its tests sit in its `tests/` folder".
+`modules/session` holds `SequencerState`, the snapshot the shows emit **(seen)**; the recording's chunk timer has moved
+to `modules/recording`. The step below moves `SequencerState` to its home, and the package goes.
 
 ## B. The sequencer
 
@@ -92,12 +69,9 @@ B3. white_space adopts the `Sequencer`: each state's `needs_state_change` if-cha
 - Packages: A package is one thing, and its name is that thing
 - Packages: Its tests sit in its `tests/` folder
 - Naming: Name a concept after what it is in the domain, and use that one term everywhere it appears
-- Settings: Components that `bind()` must `unbind()` the same callbacks on teardown
 - Settings: Settings connect the user and a component, not two components (B2's show end, kept as today)
-- Testing: unit-test infrastructure (settings, frame/features, serialization, utility primitives, geometry)
 - API evolution: Remove obsolete pathways instead of leaving parallel legacy ones
 - Concurrency: A callback list is a `utils.Broadcast`
 - Time: Downstream of the camera, take time from the frame or the tick instead of reading a clock
 - Types: Use a `Protocol` for what a consumer needs from a collaborator, an `ABC` for a family of classes that share code
-- Time: A thread that waits for a moment waits on a `utils.Waker`
 - docs.md: A component is described in its own document

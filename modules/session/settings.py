@@ -1,1 +1,0 @@
-# Moved to session.py — re-export for backward compatibility\nfrom .session import SessionSettings
