@@ -150,6 +150,7 @@ crash left unmerged is merged beside the next recording.
 | A frame comes at its recorded capture plus its `video_latency`             | as late after its capture as live, and a frame lost live leaves its gap          |
 | One origin for every camera and stream, from the earliest first frame      | cameras that started apart or dropped unlike frames play in step                 |
 | A frame's streams go out together, stamped with its capture on the clock   | downstream takes time from the frame, as live                                    |
+| A frame's capture is on the origin its moment was read on                  | a catch-up while it waits would stamp it after its send                          |
 | A frame's VIDEO goes out before its DEPTH                                  | its readings set up what the depth of the frame uses                             |
 | A reader that falls behind moves the origin for all, as far as it is late  | one stall moves the clock once, and the cameras stay together                    |
 | The next chunk carries the clock on and plays as soon as it is loaded      | its readers hold each frame until its moment, so no camera's first frame is late |

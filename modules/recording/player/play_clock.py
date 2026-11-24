@@ -36,6 +36,7 @@ class PlayClock:
                                if 0 <= firsts.get(c, 0) < len(cam_frames)]
         self._base: float | None = min(starts) if starts else None
         self._origin: _Origin | None = None
+        self._read: dict[tuple[int, int], float] = {}   # the origin each frame's moment was last read on, under its lock
 
     @property
     def has_times(self) -> bool:
@@ -66,15 +67,20 @@ class PlayClock:
             late: float = now - due
             if late > 0.0:
                 origin.origin += late
+            self._read[(cam_id, frame_id)] = origin.origin
             return due + max(late, 0.0)
 
     def capture(self, cam_id: int, frame_id: int) -> float | None:
-        """When the frame was captured, on the play's clock."""
+        """When the frame was captured, on the play's clock: on the origin its moment was last read on, so the stamp
+        and the hand-over agree when a catch-up moved the origin while the frame waited."""
         origin: _Origin | None = self._origin
         if origin is None:
             return None
         with origin.lock:
-            return self._capture(cam_id, frame_id, origin.origin)
+            read: float | None = self._read.pop((cam_id, frame_id), None)
+            for key in [k for k in self._read if k[0] == cam_id and k[1] < frame_id]:
+                del self._read[key]         # frames of this camera that never went out
+            return self._capture(cam_id, frame_id, read if read is not None else origin.origin)
 
     def moment(self, cam_id: int, frame_id: int) -> float | None:
         """When the frame is handed over: its capture plus the latency it came with live."""
@@ -82,6 +88,7 @@ class PlayClock:
         if origin is None:
             return None
         with origin.lock:
+            self._read[(cam_id, frame_id)] = origin.origin
             return self._moment(cam_id, frame_id, origin.origin)
 
     def _capture(self, cam_id: int, frame_id: int, origin: float) -> float | None:

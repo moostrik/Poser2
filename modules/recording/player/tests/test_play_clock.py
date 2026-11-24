@@ -27,6 +27,18 @@ class PlayClockTest(unittest.TestCase):
         self.assertAlmostEqual(second, 100.5)
         self.assertAlmostEqual(clock.moment(0, 1) or 0.0, 100.5)
 
+    def test_a_frame_is_stamped_on_the_origin_it_waited_on_when_another_camera_catches_up(self) -> None:
+        clock = PlayClock({0: frames([10.0, 10.02], latency=0.019), 1: frames([10.0, 10.02], latency=0.019)},
+                          {0: 0, 1: 0})
+        clock.start(100.0)
+        due = clock.moment(0, 1) or 0.0             # camera 0 waits for 100.039
+        clock.catch_up(1, 1, 100.089)               # camera 1 is 50 ms late: the origin moves to 100.05
+        stamp = clock.capture(0, 1) or 0.0          # camera 0 went out at 100.039
+        self.assertAlmostEqual(stamp, 100.02)
+        self.assertAlmostEqual(due - stamp, 0.019)  # its recorded latency before it went out, not after
+        self.assertAlmostEqual(clock.capture(1, 1) or 0.0, 100.07)     # camera 1 on the moved origin
+        self.assertAlmostEqual(clock.capture(0, 1) or 0.0, 100.07)     # read again: the clock as it stands
+
     def test_the_next_chunk_runs_on_from_the_one_before(self) -> None:
         first = PlayClock({0: frames([10.0, 10.02])}, {0: 0})
         first.start(100.0)
