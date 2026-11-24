@@ -124,19 +124,23 @@ Measured over 90 s, deep_flow's setup (P720 color NV12 at 60 fps, the detector, 
 
 The color and mono sensors are synchronized: they end their exposures together. The middle of the exposure lies half the exposure before the stamp, so a color frame's motion is centered up to 8 ms earlier than depth's at long exposures **(deduction)**. On Windows `dai.Clock` and `perf_counter` read one counter; `capture_time` does not depend on it.
 
-depthai maps the device's clock onto the host's again about every 8 s, in steps of 0.01 to 0.24 ms, measured over three opens of 25 s from the first message. An open can start with a wrong mapping: its capture times drift ahead of the arrivals until they lie about 0.33 s after now, and the first step of the mapping, about 10 s in, sets every stream right at once. A capture time after now cannot be, so `capture_time` stamps such a message with its arrival and logs a warning once; the fix is open ([the camera's plan](../CAMERA_PLAN.md#b-capture-times-later-than-now)).
+depthai maps the device's clock onto the host's again about every 8 s, in steps of 0.01 to 0.24 ms, measured over three opens of 25 s from the first message. On depthai 3.11 and Luxonis OS 1.45.0 an open could start with a wrong mapping: its capture times drifted ahead of the arrivals until they lay about 0.33 s after now, and the first step of the mapping, about 10 s in, set every stream right at once. On depthai 3.12.2 and OS 1.49.1, whose gate no longer takes a new session before the old one has exited, no open had one. That the update removed the cause is **(deduction)**: at one wrong open in seven, thirteen right ones in a row still come 13 % of the time. A capture time after now cannot be, so `capture_time` stamps such a message with its arrival and logs a warning once.
 
-Seven opens, each its own process, five straight after the previous one closed the camera and two after a 10 s pause; deep_flow's setup at P800 (color NV12 at 60 fps, the detector, NEURAL_480, flood light 1.0), USB, 20 s from each open's first message, 2026-11-24:
+Opens each in its own process, deep_flow's setup at P800 (color NV12 at 60 fps, the detector, NEURAL_480, flood light 1.0), USB, 20 s from each open's first message, 2026-11-24. The mapping is the synced stamp less the device's own (`getTimestampDevice`):
 
-| Measure                              | Result                                                         |
-|--------------------------------------|----------------------------------------------------------------|
-| Opens with a wrong mapping           | 1 of 7, the second after a 10 s pause                          |
-| Its messages after now               | 599 of 1205 color, every one from 2 ms to 9.92 s in            |
-| Its latency                          | 29.7 ms first, −326 ms from 4.5 s, +29.5 ms at 9.93 s          |
-| Its capture intervals, 0.5 to 4 s    | 5.8 % longer than the arrivals'                                |
-| Streams wrong                        | color, tracklets and depth alike                               |
-| Right opens, capture to arrival (ms) | medians: color 29.7–30.4, tracklets 34.6–35.6, depth 37.1–37.7 |
-| Seven opens at 30 fps, no depth      | none wrong                                                     |
+| Measure                           | depthai 3.11, OS 1.45.0                        | depthai 3.12.2, OS 1.49.1                         |
+|-----------------------------------|------------------------------------------------|---------------------------------------------------|
+| Opens                             | 7 backend: 5 straight, 2 after 10 s            | the same 7, and 6 deep_flow runs                  |
+| Opens with a wrong mapping        | 1, the second after a 10 s pause               | 0                                                 |
+| Its messages after now            | 599 of 1205 color, 2 ms to 9.92 s in           | none, in any stream                               |
+| Its latency                       | 29.7, then −326 from 4.5 s, +29.5 ms at 9.93 s |                                                   |
+| Its capture intervals, 0.5 to 4 s | 5.8 % longer than the arrivals'                |                                                   |
+| Mapping's movement over 20 s      | not measured                                   | 0.33 to 0.80 ms                                   |
+| Color, capture to arrival, median | 29.7 to 30.4 ms                                | 26.1 to 26.9 ms                                   |
+| First message after the start     | 3.5 to 4.4 s                                   | 3.0 s backend, 5.2 s deep_flow; 4 opens 5 to 37 s |
+| Camera listed free after an exit  | not measured                                   | 0.1 to 0.9 s                                      |
+
+Four opens on 3.12.2 took 5 to 37 s to their first message, and in the three whose device list was kept it showed the camera booted, freed and booted again, so their first try failed and the backend's retry got in **(seen)**. The probe read the device list every 0.25 s from another process, which the opens on 3.11 did not have, and that reader crashed inside depthai's `getAllAvailableDevices` while the fourteenth open started; whether the reading made the first tries fail is not known **(deduction)**.
 
 ### What arrives
 

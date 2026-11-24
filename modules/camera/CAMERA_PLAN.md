@@ -8,24 +8,14 @@ and smile, `vimba` and `webcam` by smile. That is general code with one user, wh
 
 **(seen)** is read in the code, **(deduction)** inferred.
 
-## B. Capture times later than now
-
-One OAK4 open in seven ran 0.33 s ahead of now for its first 9.9 s, all streams, until depthai's next clock sync; the
-OAK-D had none ([Capture time](oak4/OAK4.md#capture-time)) **(seen)**. Our close completes on the PC: every live OAK4
-run logs CLOSED after `device.close()`, and the four live runs with the warning each started 3 to 16 s after the
-previous run's CLOSED **(seen)**. Those runs had depthai 3.11.0 and Luxonis OS 1.45.0; the camera now runs depthai
-3.12.2 and OS 1.49.1 **(seen)**. depthai 3.12.0:
-"Resolved a firmware crash when a device is opened right after the previous session closes (USB, OS >= 1.41.0)" and
-"[RVC4, OS >= 1.47.0] depthai-gate v0.0.30 * Resolved issue where firmware would crash because gate would accept new
-session before the old process had exited"; no note names timesync **(site fact, the release notes)**. That the
-camera's side of the last session was not finished is **(deduction)**.
-
-- B3. The open-after-close probe again (about 8 min): seven opens each its own process, five straight after a close
-  and two after 10 s, and seven deep_flow runs, each started right after the last closed. Recorded per open: each
-  message's `getTimestampDevice()` beside its synced stamp, and when the camera is listed free again after the close.
-  The result goes in OAK4.md; a fix is planned only if the problem persists.
-
 ## Open
+
+- Capture times after now. On depthai 3.12.2 and Luxonis OS 1.49.1 none of thirteen opens had one, where one of seven
+  had on 3.11 and 1.45.0 ([Capture time](oak4/OAK4.md#capture-time)) **(seen)**; thirteen is too few to call it gone
+  **(deduction)**. `capture_time` warns once a run, so the apps' logs show whether it comes back.
+- First opens that fail. Four of those thirteen opens failed their first try and got in on the backend's retry, 5 to
+  37 s after the start **(seen)**; the probe read the device list from another process all along, which may have
+  caused it **(deduction)**. The apps' logs show whether an app's open retries without such a reader.
 
 - The OAK4 is to run standalone, as an OAK App **(site fact)**. Depth alignment then needs a home: `ImageAlign` is
   the only alignment on the camera and fattens near objects ([Depth](oak4/OAK4.md#depth)), and its firmware cannot be
@@ -54,5 +44,3 @@ camera's side of the last session was not finished is **(deduction)**.
   the host (`flip_v_on_host`) **(seen)**. Nothing to do until a camera is mounted upside down.
 
 ## Rules it touches
-
-- Run a test of the app or a GPU harness only on the user's go, and only what the plan names: B3
