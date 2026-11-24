@@ -54,7 +54,7 @@ class RigSettings(BaseSettings):
 
 
 class PanoramicTrackerSettings(BaseSettings):
-    fov: Field[float] = Field(110.0, access=Field.INIT)
+    fov: Field[float] = Field(110.0, access=Field.INIT, description="Azimuth span (°) of a camera's delivered frame, shared")
     # The frame geometry, shared from the camera group: what the warp was built with.
     resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT,
                                                 description="Sensor mode, shared — the frame's shape")
