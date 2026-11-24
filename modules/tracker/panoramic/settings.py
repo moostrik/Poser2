@@ -25,20 +25,9 @@ class SeamSettings(BaseSettings):
 
 
 class RigSettings(BaseSettings):
-    """The installation in metres: where the lenses are (``camera_``), and where people are tracked
-    (``zone_``). Measured and taped, not tuned.
-
-    **Every length is a radius from the fixture axis** — the physical center the installation is
-    taped from — and the same number goes into `Rig`, `projection`, the stitch shader and the
-    panorama's ``R`` label, unconverted. (``camera_height`` is a height.)
-
-    What depends on them: the parallax correction (the lenses sit ``camera_radius`` out, not at a shared center;
-    ``camera_radius`` 0 disables it), the parallax depth and overlap band derived from the zone
-    (`Rig._update_parallax_depth`), and the far edge past which ``zone_filter`` ignores people.
-
-    The rest is read-only, published by the tracker so the panel and the panorama use the numbers it
-    tracks with.
-    """
+    """The installation in metres, each length a radius from the fixture axis: where the lenses are
+    (``camera_``) and where people are tracked (``zone_``), measured and taped; and the read-only
+    numbers the tracker derives and tracks with (TRACKER.md, *The azimuth*)."""
     camera_radius: Field[float] = Field(0.0, min=0.0, max=1.0, step=0.01,
                                         description="Distance (m) of each lens from the fixture axis; 0 = no parallax correction")
     camera_height: Field[float] = Field(0.5, min=0.1, max=3.0, step=0.01,
@@ -49,13 +38,9 @@ class RigSettings(BaseSettings):
                                           description="Radius (m) of its far edge: the overlap band and the zone_filter limit")
     parallax_radius: Field[float] = Field(2.1, access=Field.READ,
                                           description="Radius (m) the world azimuth is corrected at — derived, the zone's harmonic mean")
-    # In world azimuth, as the panorama's grid measures it; the `Rig` keeps the local-angle
-    # equivalent it tests to itself.
     overlap: Field[float] = Field(0.0, access=Field.READ,
                                   description="Azimuth (°) two neighbours share, at the zone's far edge")
-    # The delivered frame's shape. The two angles are the whole row model (`projection.row_model`), so
-    # nothing in row space is published. `angle_top` is the frame's top row, which may sit above
-    # what the sensor fills.
+    # The delivered frame's shape; the two angles are the row model (`projection.row_model`).
     hfov: Field[float] = Field(127.0, access=Field.READ, newline=True,
                                description="Azimuth span (°) of the delivered frame, left edge to right")
     vfov: Field[float] = Field(79.5, access=Field.READ,
@@ -66,8 +51,7 @@ class RigSettings(BaseSettings):
                                        description="Angle (°) from eye level of the frame's bottom row; negative is below")
     angle_top: Field[float] = Field(39.7, access=Field.READ,
                                     description="Angle (°) from eye level of the frame's top row")
-    # What the frame allows, against what the sensor actually fills (CALIBRATION.md, *Tilt — derived
-    # from the build*). Hands twice, because the sensor's top edge falls toward the seams.
+    # Where the sensor's picture reaches (TRACKER.md, *The tracker's distance*).
     feet_from: Field[float] = Field(0.0, access=Field.READ, newline=True,
                                     description="Nearest radius (m) with the feet in frame")
     hands_from: Field[float] = Field(0.0, access=Field.READ,

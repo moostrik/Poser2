@@ -210,7 +210,7 @@ no angle-derived measure moves implausibly fast however fast the input jumps, an
 the sound read the same capped values. The azimuth is not capped: the window and the mask track a
 walking player. The pipeline derives the leg deviation, the symmetry
 of a pair, the whole arms and the shoulders' difference from the joint angles. The distance is
-the tracker's, read from where the feet meet the floor (`TRACKING.md`, *The pose's distance*).
+the tracker's, read from where the feet meet the floor (`modules/tracker/TRACKER.md`, *The pose's distance*).
 
 | Feature             | Measure                                                  | In the pipeline       |
 |---------------------|----------------------------------------------------------|-----------------------|
@@ -601,7 +601,7 @@ Meaning and connections:
   deviation should be taken against the vertical instead of the torso line
 - The symmetries: which of the four pairs earns a connection, and what it means
 - The distance: what it plays, and whether the reading is steady enough to play it; it comes off
-  the detection box's bottom row and is weakest at the zone's far edge (`TRACKING.md`, *The pose's
+  the detection box's bottom row and is weakest at the zone's far edge (`modules/tracker/TRACKER.md`, *The pose's
   distance*)
 - The composition itself: which connections people find with their bodies
 - Whether the wiring of a connection is chosen in the panel or stays code, as `connect` is

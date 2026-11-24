@@ -135,7 +135,7 @@ class Rig:
         detector extrapolates a partly visible person — and the formula is continuous across it, but
         it is a guess there.
 
-        Reads short until `foot_offset` is calibrated (TRACKING.md, *The box bottom is not the feet*).
+        Reads short until `foot_offset` is calibrated (TRACKER.md, *The box bottom is not the feet*).
         Unclamped: the far-edge filter (`beyond_zone`) and the panorama's `R` and foot tick need a
         reading past the zone to be past the zone. Feet at or above the horizon read `inf`.
         """
@@ -186,7 +186,7 @@ class Rig:
 
         It reads **reach, not stature** — raised arms read ~2.2 m where arms down read 1.8 m — and it
         is the signal `foot_offset` is tuned by: with the detector's pad uncorrected it reads low and
-        *falls* with distance; tune until it is flat (CALIBRATION.md, *Calibrating the metres*).
+        *falls* with distance; tune until it is flat (TRACKER.md, *The box bottom is not the feet*).
         NaN without a reading: feet at or above the horizon; a ratio past ``_MAX_HEIGHT`` (feet
         barely below it — a mangled box, not a person); or a box touching or crossing any frame
         edge (``_CLIP_MARGIN``) — a clipped head or feet, or the sliver of a person walking out at

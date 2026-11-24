@@ -20,32 +20,10 @@ logger = logging.getLogger(__name__)
 
 
 class PanoramicTracker(Thread):
-    """Tracks people across a rig of cameras sharing a 360° field of view.
-
-    **The second of two tiers.** Each camera runs YOLO into depthai's `ObjectTracker`
-    (`modules/camera/oakd/pipeline.py`): detection, per-frame association, short misses bridged as
-    LOST under the same id, and device ids all happen there — but not always de-duplication: NMS
-    can pass two boxes on one body, and a dropped person returns under a new id. This class joins
-    those per-camera tracks into world identities — same-camera continuations at intake
-    (`reacquire_angle`), simultaneous duplicates by the per-tick collapse (`same_cam_angle`), and
-    views across seams — it adds no motion model and no per-frame assignment of its own. The parts:
-
-    - `Rig` models the installation and turns a box into a `PanoramicAnnotation` (local angle, world
-      azimuth, distance, height); `RigSync` keeps it and the published read-outs in step with
-      `RigSettings`.
-    - `ObservationStore` holds the per-camera observations — immutable, host-owned ids — grouped
-      into world ids (unbounded), and assigns up to `max_players` concurrent worlds to the player
-      slots downstream is wired for (`PlayerSlots`).
-    - `Seams` applies `SeamSettings`: linking a new view across a seam, splitting and collapsing
-      worlds, handing the primary view over between cameras, and blending a world's azimuth.
-
-    This class runs the thread: the intake (filters, same-camera re-acquisition, the dead zone, then
-    the seam link), the per-tick expiry and emission, and the callbacks. Two output channels:
-    ``add_tracklet_callback`` delivers one primary per player slot — LOST only when no camera
-    sees the person; freshness is the consumer's call — and ``add_observation_callback`` every
-    observation (its slot on the annotation, None while waiting for one) plus every rejected
-    detection, for the panorama.
-    """
+    """The host tracker of a rig of cameras sharing a 360° field of view: it joins the cameras' device
+    tracks into players across the seams, on its own thread (TRACKER.md, *The panoramic tracker*).
+    `add_tracklet_callback` delivers one primary per player slot; `add_observation_callback` every
+    observation and rejected detection, for the panorama."""
 
     def __init__(self, settings: PanoramicTrackerSettings, max_players: int, num_cams: int,
                  flip_v: list[bool]) -> None:
@@ -162,18 +140,14 @@ class PanoramicTracker(Thread):
         device_id: int = new_tracklet.device_id
         key: tuple[int, int] = (cam_id, device_id)
 
-        # The device has finished with this track: its id is now free to be handed to a
-        # different person, so the observation leaves the live index. It stays LOST and keeps
-        # anchoring until `lost_timeout`, which is what lets a far camera link across a seam
-        # after the near one gave up.
+        # REMOVED: the observation leaves the live index and stays as a LOST anchor (TRACKER.md, *Intake*)
         if new_tracklet.is_removed:
             self._rejected.pop(key, None)
             if self.observations.world_of(cam_id, device_id) is not None:
                 self.observations.end_device_track(cam_id, device_id)
             return
 
-        # No detection this frame, but the device still holds the track: the same id will come
-        # back, so the observation stays live.
+        # LOST: the device still holds the track, so the observation stays live
         if new_tracklet.is_lost:
             self._rejected.pop(key, None)
             if self.observations.world_of(cam_id, device_id) is not None:
@@ -183,20 +157,12 @@ class PanoramicTracker(Thread):
         if not new_tracklet.is_active:
             return
 
-        # Annotate first, before any filter: a detection a filter rejects is still drawn on the
-        # panorama, labelled with the reason, and it needs its angles for that. Pure geometry, so the
-        # order changes nothing that is decided below.
+        # Annotated before any filter, so a rejected detection can be drawn with its angles
         annotation: PanoramicAnnotation = self.rig.annotate(new_tracklet.roi, cam_id)
         new_tracklet = replace(new_tracklet, annotation=annotation)
         existing: bool = self.observations.world_of(cam_id, device_id) is not None
 
-        # Too young, too small, or past the zone's far edge: not counted — handled exactly like a
-        # missed detection, before every branch below, so nobody is born, re-acquired or linked on
-        # it. Someone already tracked goes LOST: their pose carries on from their last box for
-        # `pose.frame_source.detection_timeout`, so a jump or a moment of hidden feet changes nothing
-        # visible; forgotten after `lost_timeout`; the same person again if they are counted before
-        # that. Their latest box is kept with its rejection, so the panorama's mark follows them and says why it
-        # is fading.
+        # The filters, before every identity branch: tracked goes LOST with its newest box, new is rejected
         reason: Rejection | None = None
         if new_tracklet.device_age <= self.settings.age_filter:
             reason = Rejection.YOUNG
@@ -212,40 +178,31 @@ class PanoramicTracker(Thread):
                 self._reject(new_tracklet, reason)
             return
 
-        # Existing observation — refresh in place, even inside the edge dead
-        # zone: starving it would freeze its angles and expire it via lost_timeout
-        # while the camera still tracks the person.
+        # Already tracked: refreshed anywhere in frame, the dead zone included
         if existing:
             self._rejected.pop(key, None)
             self.observations.refresh(new_tracklet)
             return
 
-        # A re-acquisition in the same camera is a continuation, not an arrival, so it is
-        # allowed anywhere in frame — including the edge dead zone, which only exists to stop
-        # *new* people being born on a seam. A simultaneous duplicate (a second box on one body)
-        # is deliberately NOT matched here: the store can be stale after a quiet camera, so it
-        # births a world and the same tick's collapse settles it on fresh boxes.
+        # Re-acquired in the same camera, from a LOST anchor only
         anchor_world: int | None = self._reacquired_world(new_tracklet)
         if anchor_world is not None:
             self._rejected.pop(key, None)
             self.observations.add(new_tracklet, world_id=anchor_world)
             return
 
-        # Brand-new observations are ignored too close to the FOV edge
+        # A birth inside the dead zone is rejected
         if self.rig.angle_in_edge(annotation.local_angle, self.settings.seam.dead_zone):
             self._reject(new_tracklet, Rejection.DEAD_ZONE)
             return
-        # The seam link is attempted for every arrival: the overlap band is geometry for the
-        # panorama, not a gate — `linked_world` finds no partner outside `seam.link_angle`, and a
-        # fast crossing may only be counted past the band while its anchor is still within reach.
+        # The seam link, tried for every arrival
         linked_world: int | None = self.seams.linked_world(new_tracklet)
         if linked_world is not None:
             self._rejected.pop(key, None)
             self.observations.add(new_tracklet, world_id=linked_world)
             return
 
-        # A new person: always tracked. With every player slot in use they wait on the observation
-        # channel until one frees (`PlayerSlots`).
+        # A new person: a new world, waiting for a slot when none is free
         self._rejected.pop(key, None)
         self.observations.add(new_tracklet)
 

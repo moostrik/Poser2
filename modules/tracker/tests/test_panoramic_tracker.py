@@ -942,7 +942,7 @@ class TestRigParallax(unittest.TestCase):
         crossing splits. Bounded, and zero on the cylinder.
 
         On the STUDIO zone (R 1.5 – R 3.5), because that is the configuration whose bound is quoted
-        in TRACKING.md — the surrounding fixture uses a wider R 1 – R 4, and a wider zone
+        in TRACKER.md — the surrounding fixture uses a wider R 1 – R 4, and a wider zone
         necessarily has a worse worst case (14.4° at R 1 – R 4, which is the honest cost of
         claiming that much floor)."""
         g = self.make_rig(zone=(1.5, 3.5))
@@ -1698,7 +1698,7 @@ class TestFootOffset(unittest.TestCase):
                 self.assertAlmostEqual(g.estimate_height(box), 1.8, places=6)
 
     def test_the_uncorrected_signature(self) -> None:
-        """Pins the signature in TRACKING.md: with the pad present and the offset at 0, both readouts
+        """Pins the signature in TRACKER.md: with the pad present and the offset at 0, both readouts
         are short AND the height *falls* as the person walks away. That drift is the whole
         calibration signal — a proportional error would leave `H` flat but wrong instead."""
         # Distances whose padded boxes stay inside the frame; nearer, the box crosses the bottom

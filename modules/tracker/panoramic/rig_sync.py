@@ -13,9 +13,8 @@ from .projection import camera_bearing, focus_distance
 from .rig import Rig
 from .settings import RigSettings, PanoramicTrackerSettings
 
-# The reference person's overhead reach (m): 1.8 m tall, hands at 2.2 m with the arms up —
-# CALIBRATION.md, *Tilt — derived from the build*. The height the `hands_*` read-outs are
-# quoted at. A constant, not a setting: nothing tunes it, and the fields it feeds are read-only.
+# The reference person's overhead reach (m): 1.8 m tall, hands at 2.2 m with the arms up
+# (TRACKER.md, *The tracker's distance*). The height the `hands_*` read-outs are quoted at. A constant, not a setting: nothing tunes it, and the fields it feeds are read-only.
 HANDS_HEIGHT: float = 2.2
 
 

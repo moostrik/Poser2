@@ -209,10 +209,9 @@ class ObservationStore:
     # ── reads ──────────────────────────────────────────────────────────
 
     def camera_sees_world(self, cam_id: int, world_id: int) -> bool:
-        """Whether this camera already actively tracks someone in this world.
-
-        One camera never sees one person twice — the device de-duplicates — so a second id from it
-        is a second person, and no rule may join the two."""
+        """Whether this camera already actively tracks someone in this world. A cross-camera link or
+        collapse refuses such a world; two active views from one camera join only through the
+        same-camera collapse (`Seams.collapse_worlds`)."""
         return any(t.cam_id == cam_id and t.is_active for t in self.members(world_id))
 
     def members(self, world_id: int) -> list[Tracklet]:

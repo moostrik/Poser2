@@ -28,16 +28,9 @@ WAITING: int = 2        # bangs waiting for the thread; a newer image makes an o
 
 
 class TrackerFrameSourceSettings(BaseSettings):
-    # How long after their last detection a person is still cropped from their last box. Judged here
-    # rather than in the tracker, which emits everyone it still remembers: inside this window a
-    # person the detector dropped keeps their pose, so a missed detection neither interrupts it nor
-    # resets the filters downstream. Not below a few frames: a fresh detection is already some
-    # milliseconds old by the time the frame bang crops it, so at 0 nobody would ever be posed.
+    # Why freshness is judged here, and the keypoint window: TRACKER.md, *TrackerFrameSource*.
     detection_timeout: Field[float] = Field(2.0, min=0.1, max=5.0, step=0.05,
                                             description="Seconds after the last detection a person still gets a pose")
-    # A camera that runs the pose model itself (OAK4) hands its keypoints over in the frame; the pose
-    # carries them in the host crop's convention, normalised to a window of this aspect around the
-    # box, padded like the host crop, and the box becomes that window (`modules.inference.preprocessing.crop`).
     crop_aspect:       Field[float] = Field(0.75, min=0.25, max=4.0, step=0.05,
                                             description="Width over height of the window the camera's keypoints are normalised to (the host crop's 384/512)")
     crop_padding:      Field[float] = Field(0.0, min=0.0, max=1.0, step=0.05,
@@ -54,10 +47,6 @@ class TrackerFrameSource(Thread):
         super().__init__(daemon=True, name='TrackerFrameSource')
         self.settings: TrackerFrameSourceSettings = settings
         self.frame_aspect: float = frame_aspect
-        # The incoming dict keys are used directly as slot indices below, so the feeding tracker
-        # must key by a slot under `max_players` (the panoramic tracker's player slots; cam ids for
-        # one-per-cam rigs, which hold `max_players` = `num_cams`): a key at or above it would vanish
-        # here without a trace.
         if max_players <= 0:
             raise ValueError(f"TrackerFrameSource needs at least one track slot, got {max_players}")
         self._max_players = max_players

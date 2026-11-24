@@ -1,7 +1,7 @@
 # White Space — Calibration
 
 How the cameras, the fixture in beam mode, the fixture in projection mode and the sound agree on
-where something is. Companion to `TRACKING.md` (how detections become people), `STATES.md` (the
+where something is. Companion to `TRACKING.md` (the tracker's numbers here; how detections become people is `modules/tracker/TRACKER.md`), `STATES.md` (the
 choreography) and `LAYERS.md` (the layers).
 
 - The Steps come first; everything after them is reference, for when a step fails.
@@ -97,11 +97,11 @@ If the flash is off in a room, move a camera, don't turn an offset.
 
 That formula is the whole of it at `camera_radius = 0`. The cameras sit 0.36 m out, so the tracker
 adds a parallax term at one assumed depth, `tracker.rig.parallax_radius` (R 2.1, derived from the
-zone); why a fixed depth and not the measured distance is in `TRACKING.md`, *Why the azimuth does
+zone); why a fixed depth and not the measured distance is in `modules/tracker/TRACKER.md`, *Why the azimuth does
 not use the measured distance*.
 
 A person's bearing leaves the tracker as their world azimuth (at a seam, a blend of both cameras'
-views: `TRACKING.md`, *Each tick*) and becomes the pose's `BBoxAzimuth`; `AzimuthExtractor` derives
+views: `modules/tracker/TRACKER.md`, *Each tick*) and becomes the pose's `BBoxAzimuth`; `AzimuthExtractor` derives
 from it the pose's `Azimuth`, at the eyes, which is what the show places a person at. The playhead is
 an azimuth; every layer draws at a normalized azimuth (`normalize_azimuth`: azimuth / 360, × 3600
 gives the pixel); every angle Max receives is an azimuth.
@@ -306,7 +306,7 @@ angle to 0.5 % out to 75°, so its focal and center are the equidistant lens):
 
 Modelling the lens as `fov` reads bearings ~1° short toward the seams — the constant sideways offset
 in the overlap in the fault table under *Reading the panorama* — and puts the horizon 10 px ≈ 1° too
-high, which is ≈ 1 m of distance error at 5 m (`TRACKING.md`, *The tracker's distance*).
+high, which is ≈ 1 m of distance error at 5 m (`TRACKING.md`, *Distance and height*).
 
 One lens for all four, the mean, in the settings file: `lens_fov` **128.9** (568.6 px/rad across 1280 px),
 `lens_center_x` **−10.5**, `lens_center_y` **+10.5** (px from the frame center, at the full sensor
@@ -319,8 +319,8 @@ zero; the other three are within 0.6°. Re-read the numbers only after a lens or
 The tracker's other constants, under `tracker.rig`: `camera_radius` (R 0.36 m — how far each lens sits
 from the fixture axis, like every figure here), `camera_height` (0.50 m), and the tracked zone
 `zone_min_radius` / `zone_max_radius` (R 1.5 – R 3.5). The first two are measured with a tape, the
-zone is decided and then taped; none is tuned. The seam settings are in `TRACKING.md`, *Linking on a
-seam*. There is no distortion correction and no person-height assumption: the projection is fixed in
+zone is decided and then taped; none is tuned. The seam settings are in `TRACKING.md`, *Seam
+settings*. There is no distortion correction and no person-height assumption: the projection is fixed in
 the warp, and distance comes off the floor plane.
 
 ### Tilt — derived from the build
@@ -466,12 +466,12 @@ The strip asks four questions, and reading them in order says which number to re
 
 The foot tick is the only metres on the strip, and exact (*Calibrating the metres*). The gap is a
 depth indicator, not an error: zero on the R 2.1 cylinder, up to 6.7° at the zone's edges
-(`TRACKING.md`, *Why the azimuth does not use the measured distance*). A gap larger than that is the
+(`modules/tracker/TRACKER.md`, *Why the azimuth does not use the measured distance*). A gap larger than that is the
 azimuth chain: `fov`, `tilt`, `camera_radius`.
 
 A line, not a box: the box's width says nothing its azimuth does not. Its bottom end carries the foot
 tick, which is the picture of the `R` beside it and the one thing on the strip that can be checked
-against a tape to the pixel. `H` is that person's height in metres (`TRACKING.md`, *The tracker's
+against a tape to the pixel. `H` is that person's height in metres (`modules/tracker/TRACKER.md`, *The tracker's
 height*), and it is the one number on the strip that checks itself: a seam's two observations are at
 different distances and so have different box heights in pixels, but their `H` must agree — it is
 also what `seam.link_height` compares. Two labels of one color showing different `H` means the
@@ -493,7 +493,7 @@ free player slot is drawn in white with no lane, labelled `#- … waiting` at th
   `lost_timeout`, the moment the line is fully grey and the field gone.
 - A white line with its field is a person tracked while every player slot is in use, labelled
   `waiting` at its top: they enter the show when a slot frees, oldest waiter first (`max_players`;
-  `TRACKING.md`, *Observations and worlds*).
+  `modules/tracker/TRACKER.md`, *Observations and worlds*).
 - A grey line with no field is a detection the tracker rejected, labelled with the rejection at its
   top:
 
@@ -565,7 +565,7 @@ against the zone band, because going through the person's own distance makes the
 - **The overlap**, `rig.overlap` wide (31.0° on this rig), symmetric about each seam. Nothing tunable,
   and it marks one thing: where a mark's field changes width, from `seam.link_angle` inside to
   `reacquire_angle` outside. It is `angle_in_overlap`'s own threshold — a local angle of 28.3°,
-  derived at the zone's far edge so the flag never under-reports (`TRACKING.md`, *Linking on a seam*)
+  derived at the zone's far edge so the flag never under-reports (`modules/tracker/TRACKER.md`, *Linking on a seam*)
   — projected at `rig.parallax_radius`, the depth the marks are drawn at. A local angle has no single
   azimuth, and the same threshold drawn at the far edge instead would land 2.3° away,
   where nothing happens. It is not where the two pictures meet, which is 19.3° at R 2.1 and which the
@@ -620,7 +620,7 @@ Each observation's line sits inside a translucent field of its own color, the sa
 line, as wide as the rule that decides what that observation may be joined to: `seam.link_angle`
 where a second camera also sees it, `reacquire_angle` where none does. So the width says which rule
 owns that part of the turn, and walking one person from mid-field to a seam visibly widens their field
-as the second camera picks them up. The rules themselves are in `TRACKING.md`, *Identity* and
+as the second camera picks them up. The rules themselves are in `modules/tracker/TRACKER.md`, *Observations and worlds* and
 *Linking on a seam*.
 
 **Read it as a pair test.** The field is the rule's angle wide rather than that much either side of
@@ -645,14 +645,14 @@ width on screen can be checked against the number that produced it.
 
 **Setting the seam values.** One person crossing a seam keeps two overlapping fields of one color with
 their arms down; two people a metre apart do not overlap at all. What `link_angle` has to cover —
-the body and the parallax residual — is tabled in `TRACKING.md`, *Linking on a seam*.
+the body and the parallax residual — is tabled in `TRACKING.md`, *Seam settings*.
 
 ### The horizon check
 
 The green line is elevation 0: the level plane at lens height, 0.50 m. Anything at that height lands
 on it at any distance — the parallax correction scales elevations, and zero stays zero — so it is the
 one row in the panorama that is exact everywhere, not only at the focus radius. It is also the zero the
-tracker measures distance from (`TRACKING.md`, *The tracker's distance*).
+tracker measures distance from (`modules/tracker/TRACKER.md`, *The tracker's distance*).
 
 Tape at 50 cm on the wall in front of each camera and read it against the line:
 
@@ -705,7 +705,7 @@ corrects the reading, not the image.
 
 Two stages that fix different things and do not interact: stage 1 removes the drift, stage 2 the
 scale. Do them in order, with `image` + `grid` + `marks` + `labels` on the panorama. What the tracker
-measures and why `foot_offset` is the correction is in `TRACKING.md`, *Distance and height*.
+measures and why `foot_offset` is the correction is in `modules/tracker/TRACKER.md`, *Distance and height*.
 
 **1. Walk one person out and turn `tracker.foot_offset` until `H` stops drifting.** `H` is
 distance-invariant by construction, so any drift is the detector's pad and nothing else. On the studio
@@ -719,7 +719,7 @@ frame, with the detector's pad at 0.03 of the frame height, a 1.8 m person print
 It is self-signing: falling as they walk away means increase, rising means decrease. The model check is
 built in — if `H` is already flat but wrong, the bias is proportional rather than a fixed pad, and this
 setting is the wrong shape for it: it would have to be a fraction of box height instead (the signature
-table in `TRACKING.md`, *The box bottom is not the feet*). Read only the flatness at this stage. Too much offset makes people inside the zone read past
+table in `modules/tracker/TRACKER.md`, *The box bottom is not the feet*). Read only the flatness at this stage. Too much offset makes people inside the zone read past
 the far edge, so tune by flatness and never overshoot.
 
 **2. Then `H`'s absolute value checks `rig.camera_height`.** Once flat, `H` is the person's real reach
@@ -901,7 +901,7 @@ sound and both screen views are self-consistent.
   the sector boundaries and centers on the wall would make it easier. The IMU cannot help with azimuth
   — its magnetometer is useless next to the motor and the LED strips.
 
-Tracking's open questions are in `TRACKING.md`, *Open*.
+Tracking's open work is in `WHITE_SPACE_PLAN.md`, *Tracking*; the tracker's known limits are in `modules/tracker/TRACKER.md`, *Known limits*.
 
 ---
 

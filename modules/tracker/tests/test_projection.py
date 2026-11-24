@@ -258,7 +258,7 @@ class TestCameraLocalToAzimuth(unittest.TestCase):
                                        msg=f'cam {cam_id} local {local}')
 
     def test_a_camera_spans_less_than_its_field_at_the_focus_depth(self) -> None:
-        """The free check in CALIBRATION.md, at this file's focus depth: 127 degrees of lens covers
+        """At this file's focus depth: 127 degrees of lens covers
         110.5 degrees of the strip at R 2.25, because the camera sits 0.36 m outside the center."""
         for cam_id in range(NUM_CAMERAS):
             left: float = camera_local_to_azimuth(0.0, cam_id, CAM_FOV, TARGET_FOV,
@@ -278,7 +278,7 @@ class TestCameraLocalToAzimuth(unittest.TestCase):
     def test_zero_camera_radius_is_the_plain_offset(self) -> None:
         # With the cameras at the center there is no triangle left: the projection collapses to
         # `target_fov * cam_id + local - (cam_fov - target_fov) / 2`, which is how the azimuth frame
-        # is defined (CALIBRATION.md, *One frame: azimuth*).
+        # is defined (`camera_azimuth`).
         for cam_id in range(NUM_CAMERAS):
             for local in (0.0, 18.5, 63.5, 108.5, CAM_FOV):
                 self.assertAlmostEqual(

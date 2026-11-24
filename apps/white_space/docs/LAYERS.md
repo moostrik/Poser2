@@ -39,7 +39,7 @@ body*): 0 at neutral, π at raised. Their age is the pose's `Age`. The dummy (`P
 joins the poses before the LERP filters at its own id, `max_players`, so to every layer it is a
 player. The render draws every LERP pose as a figure over the
 projection row at its azimuth (`render.pose_figures`). How the tracker produces the poses is in
-`TRACKING.md`, *Downstream*.
+`TRACKING.md`, *Downstream*, and `modules/tracker/TRACKER.md`.
 
 The hit is detected once, by the LERP step `HitExtractor` (`pose/hit.py`, the one `PlayheadCrossing` on the
 LERP `PlayheadOffset` and the step `beam_rpm` at the light rate), and stamped on the pose as `Hit`; `beam_flash`,
