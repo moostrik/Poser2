@@ -8,6 +8,14 @@ and smile, `vimba` and `webcam` by smile. That is general code with one user, wh
 
 **(seen)** is read in the code, **(deduction)** inferred.
 
+## C. A capture time after now is kept
+
+`capture_time` swaps a capture time after now for the arrival and warns once a run (`oak_device/capture_clock.py`)
+**(seen)**, which hides where a wrong time is made.
+
+- C1. `capture_time` keeps the message's own time, after now too, and keeps its warning. Its unit test checks that
+  the time is kept and logged once.
+
 ## Open
 
 - Capture times after now. On depthai 3.12.2 and Luxonis OS 1.49.1 none of thirteen opens had one, where one of seven
