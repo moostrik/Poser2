@@ -13,6 +13,9 @@ and smile, `vimba` and `webcam` by smile. That is general code with one user, wh
 - Capture times after now. On depthai 3.12.2 and Luxonis OS 1.49.1 none of thirteen opens had one, where one of seven
   had on 3.11 and 1.45.0 ([Capture time](oak4/OAK4.md#capture-time)) **(seen)**; thirteen is too few to call it gone
   **(deduction)**. `capture_time` warns once a run, so the apps' logs show whether it comes back.
+- The OAK-D above 23 fps. Asked for 30, the whole camera slows to 23 and its frames queue (video 195 ms), although the
+  detector's input is non-blocking, so something before the detector holds the frames back
+  ([Capture time](CAMERA.md#the-oak-d)) **(seen, deduction)**. Not looked into, because the apps run at 23.
 - First opens that fail. Four of those thirteen opens failed their first try and got in on the backend's retry, 5 to
   37 s after the start **(seen)**; the probe read the device list from another process all along, which may have
   caused it **(deduction)**. The apps' logs show whether an app's open retries without such a reader.

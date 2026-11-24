@@ -314,8 +314,8 @@ white_space's setup (mono, wide, P800, the detector), 20 s from each open's firs
 | Frames, capture to arrival, median       | 19.3 to 19.8 ms       | 193 to 197 ms             |
 | Tracklets, capture to arrival, median    | 111 to 118 ms         | 527 to 533 ms             |
 
-Asked for more than the detector keeps up with, the device still delivers 23 fps and its frames queue on it, so the
-latency grows over the first seconds to the queues' depth **(deduction)**.
+Above 23 fps the detector cannot keep up **(site fact)**. Asked for more, the device still delivers 23 fps and its
+frames queue on it, so the latency grows over the first seconds to the queues' depth **(deduction)**.
 
 ## The package's parts
 
