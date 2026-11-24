@@ -9,6 +9,23 @@ works is in [RECORDING.md](../../modules/recording/RECORDING.md):
 
 - A1. A white_space recording of the new layout played by hand, beside the old ones, which play as they are.
 
+## B. The session mode
+
+- B1. The session mode goes: never used or needed (his word, 2026-11-24). `SessionModeSettings` and
+  `statemachine.settings.session`, `StateContext.session`, the session transitions in `statemachine/states.py`
+  (INTRO and PLAY on time, END without its wind-back), the session-mode text in `docs/STATES.md`, the `session` block
+  in `public.json` and `studio.json`, and the session cases in `test_state_machine.py` **(seen)**. Built after the
+  session plan's B3 ([SESSION_PLAN.md](../../modules/session/SESSION_PLAN.md)), which rewrites the same files.
+  Checked by `test_state_machine.py`.
+
+## Questions
+
+- IDLE_INTRO is not meant to be a steady look (his word, 2026-11-24): today it returns IDLE's mix (`beam_playhead`
+  1.0, `beam_blue_sound` 1.0) and differs only in sound **(seen**: `IdleIntroState` in `statemachine/states.py`,
+  `docs/STATES.md` S3**)**. What it moves toward, over how long, and what it does when done and no one is hit yet?
+
 ## The rules it touches
 
 - `CLAUDE.md` Testing, rely on running the real-time system for integration: A1
+- `CLAUDE.md` API evolution, remove obsolete pathways instead of leaving parallel legacy ones: B1
+- `CLAUDE.md` API evolution, keep settings files in sync with code changes: B1
