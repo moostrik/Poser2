@@ -532,6 +532,27 @@ class TestCrossCameraLinking(PanoramicTrackerCase):
         self.assertEqual(set(out.keys()), {0})
         self.assertEqual(self.tracker.observations.world_of(1, 1), 0)
 
+    def test_collapse_of_equal_age_keeps_the_lower_world_id(self) -> None:
+        t: float = time.perf_counter()
+
+        def at_t(tracklet: Tracklet) -> Tracklet:
+            return replace(tracklet, timestamp=t, created_at=t, last_active=t)
+
+        self.tracker._add_tracklet(at_t(self.person(1, 1, 8.0, height_m=1.8, distance=2.5)))     # world 0
+        self.tracker._add_tracklet(at_t(self.person(0, 1, 98.0, height_m=1.2, distance=2.5)))    # world 1
+        self.tracker._add_tracklet(at_t(self.person(0, 1, 98.0, height_m=1.8, distance=2.5)))
+        self.tracker._update_and_notify(t)
+        self.assertEqual(self.tracker.observations.world_of(0, 1), 0)
+        self.assertEqual(self.tracker.observations.world_of(1, 1), 0)
+
+
+class TestPrimaryTie(PanoramicTrackerCase):
+    def test_a_tie_in_edge_distance_goes_to_the_lower_obs_id(self) -> None:
+        # Both views 10 deg from their field edge, at the same azimuth (90): one world, a tie.
+        out = self.submit(make_tracklet(1, 1, 10.0), make_tracklet(0, 1, 100.0))
+        self.assertEqual(len(self.tracker.observations.world_ids()), 1)
+        self.assertEqual(out[0].cam_id, 1)                  # the first observation, obs_id 0
+
 
 class TestSameCameraIdentity(PanoramicTrackerCase):
     """Within one camera, two readings close together are one person: a LOST anchor re-found within

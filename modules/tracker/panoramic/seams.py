@@ -101,7 +101,7 @@ class Seams:
         """The one view a world is emitted as: with no view active the most recently seen; when the
         primary loses the player the best-placed active view at once; otherwise the primary until a
         view beats its edge distance by ``seam.hysteresis``, not within ``seam.hold`` of a forced
-        handover. Views inside ``seam.dead_zone`` come last."""
+        handover. Views inside ``seam.dead_zone`` come last; a tie goes to the lower ``obs_id``."""
         members: list[Tracklet] = [t for t in self._observations.members(world_id)
                                    if not t.is_removed and isinstance(t.annotation, PanoramicAnnotation)]
         if not members:
@@ -122,17 +122,17 @@ class Seams:
         active: list[Tracklet] = [t for t in members if t.is_active]
         chosen: Tracklet
         if not active:
-            chosen = max(weighted(members), key=lambda t: t.last_active)
+            chosen = max(weighted(members), key=lambda t: (t.last_active, -t.obs_id))
         elif current is None or not current.is_active:
             heavy: list[Tracklet] = [t for t in active if edge(t) > dead_zone]
             if not heavy and current is not None and edge(current) > dead_zone:
                 chosen = current                # held: only edge slivers are active
             else:
-                chosen = max(heavy or active, key=edge)
+                chosen = max(heavy or active, key=lambda t: (edge(t), -t.obs_id))
                 if current is not None:
                     self._handed_over_at[world_id] = now
         else:
-            best: Tracklet = max(active, key=edge)
+            best: Tracklet = max(active, key=lambda t: (edge(t), -t.obs_id))
             held: bool = now - self._handed_over_at.get(world_id, -math.inf) < self.settings.seam.hold
             beaten: bool = edge(best) >= edge(current) / self.settings.seam.hysteresis
             chosen = best if best is not current and beaten and not held else current
@@ -259,7 +259,8 @@ class Seams:
             members_b: list[Tracklet] = self._observations.members(b.world_id)
             oldest_a: float = min(t.created_at for t in members_a) if members_a else float('inf')
             oldest_b: float = min(t.created_at for t in members_b) if members_b else float('inf')
-            keep_id, drop_id = (a.world_id, b.world_id) if oldest_a <= oldest_b else (b.world_id, a.world_id)
+            older_a: bool = (oldest_a, a.world_id) < (oldest_b, b.world_id)
+            keep_id, drop_id = (a.world_id, b.world_id) if older_a else (b.world_id, a.world_id)
             used.add(a.world_id)
             used.add(b.world_id)
             pairs.append((keep_id, drop_id))

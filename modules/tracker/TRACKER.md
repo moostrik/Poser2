@@ -167,7 +167,9 @@ emission. Across cameras only mutual nearest matches merge, so an observation al
 its own world cannot drag a neighbour in, and a LOST observation may anchor a merge but two worlds never merge on
 lost data alone. Within one camera two views must also overlap by a quarter of the smaller box: a duplicate box
 sits on the body it duplicates, while a neighbour at a similar bearing barely touches it. World ids are handed out
-in order, so the lower one is the older.
+in order, so the lower one is the older within one camera; across cameras the older world is the one with the
+earliest observation, the lower world id on a tie. The survivor keeps its own slot when both worlds hold one
+(`PlayerSlots.merge`). Every other tie, the primary's included, goes to the lower `obs_id`.
 
 The primary is the view a world is emitted as. It supplies the box (the crop) and the camera:
 
