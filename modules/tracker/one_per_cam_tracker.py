@@ -1,6 +1,7 @@
 # Standard library imports
 import logging
 import time
+from dataclasses import replace
 from queue import Empty, Queue
 from threading import Thread, Event
 
@@ -8,10 +9,7 @@ from threading import Thread, Event
 from modules.camera import CameraTracklets, TrackingStatus
 from modules.settings import BaseSettings, Field
 from modules.utils import Broadcast, PerformanceTimer
-from .. import (
-    Tracklet, TrackletDict, TrackletDictCallback,
-)
-from .store import TrackletStore
+from .tracklet import Tracklet, TrackletDict, TrackletDictCallback
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +39,8 @@ class OnePerCamTracker(Thread):
         self._num_cams: int = num_trackers
         self.settings: OnePerCamTrackerSettings = settings
 
-        self.store: TrackletStore = TrackletStore(self._num_cams)
+        # The player per camera, keyed by cam id; touched only on the tracker thread.
+        self._tracklets: TrackletDict = {}
 
     def start(self) -> None:
         if self._running:
@@ -87,13 +86,14 @@ class OnePerCamTracker(Thread):
         # UPDATE EXISTING TRACKLET
         update_tracklet: Tracklet | None = None
         for t in tracklets:
-            if t in self.store:
+            held: Tracklet | None = self._tracklets.get(t.cam_id)
+            if held is not None and held.external_id == t.external_id:
                 update_tracklet = t
                 break
 
         if update_tracklet is not None:
             if update_tracklet.is_removed:
-                self.store.retire_tracklet(update_tracklet.cam_id)
+                self._set_status(update_tracklet.cam_id, TrackingStatus.REMOVED)
                 return
 
             # if tracklet is LOST, too small or too far from center, lose it
@@ -102,11 +102,11 @@ class OnePerCamTracker(Thread):
                 update_tracklet.roi.height < self.settings.update_height_threshold or
                 abs(update_tracklet.roi.center.x - 0.5) > self.settings.update_center_threshold
             ):
-                self.store.lose_tracklet(update_tracklet.cam_id)
+                self._set_status(update_tracklet.cam_id, TrackingStatus.LOST)
                 return
 
             # else update the tracklet
-            self.store.replace_tracklet(update_tracklet.cam_id, update_tracklet)
+            self._replace(update_tracklet)
             return
 
         # ADD TRACKLET
@@ -135,24 +135,46 @@ class OnePerCamTracker(Thread):
 
         add_tracklets = sorted(add_tracklets, key=lambda x: x.external_age_in_frames, reverse=True)
         add_tracklet: Tracklet = add_tracklets[0]
-        self.store.add_tracklet(add_tracklet)
+        self._add(add_tracklet)
+
+    def _add(self, tracklet: Tracklet) -> None:
+        """The camera's new player, on its cam id, while the camera has none."""
+        cam_id: int = tracklet.cam_id
+        if cam_id in self._tracklets:
+            logger.warning(f"Tracklet with cam_id {cam_id} already exists. Skipping addition.")
+            return
+        if cam_id >= self._num_cams:
+            logger.warning(f"Tracklet with cam_id {cam_id} exceeds max size {self._num_cams}. Skipping addition.")
+            return
+        self._tracklets[cam_id] = replace(tracklet, id=cam_id, status=TrackingStatus.NEW)
+
+    def _replace(self, tracklet: Tracklet) -> None:
+        """The camera's player detected again: the new box, its creation kept; never NEW."""
+        old: Tracklet = self._tracklets[tracklet.cam_id]
+        status: TrackingStatus = tracklet.status
+        if status == TrackingStatus.NEW:
+            status = TrackingStatus.TRACKED
+        last_active: float = tracklet.last_active
+        if tracklet.status == TrackingStatus.LOST:
+            last_active = max(old.last_active, tracklet.last_active)
+        self._tracklets[tracklet.cam_id] = replace(tracklet, id=tracklet.cam_id, created_at=old.created_at,
+                                                   last_active=last_active, status=status)
+
+    def _set_status(self, cam_id: int, status: TrackingStatus) -> None:
+        self._tracklets[cam_id] = replace(self._tracklets[cam_id], status=status)
 
     def _update_and_notify(self, now: float) -> None:
         # retire expired tracklets
-        for tracklet in self.store.all_tracklets():
+        for cam_id, tracklet in list(self._tracklets.items()):
             if tracklet.is_expired(now, self.settings.timeout):
-                self.store.retire_tracklet(tracklet.id)
+                self._set_status(cam_id, TrackingStatus.REMOVED)
 
         # Notify callbacks
-        callback_tracklets: TrackletDict = {}
-        for tracklet in self.store.all_tracklets():
-            callback_tracklets[tracklet.id] = tracklet
-        self._tracklet_callbacks(callback_tracklets)
+        self._tracklet_callbacks(dict(self._tracklets))
 
         # Remove expired tracklets
-        for tracklet in self.store.all_tracklets():
-            if tracklet.status == TrackingStatus.REMOVED:
-                self.store.remove_tracklet(tracklet.id)
+        for cam_id in [c for c, t in self._tracklets.items() if t.status == TrackingStatus.REMOVED]:
+            del self._tracklets[cam_id]
 
     def add_tracklet_callback(self, callback: TrackletDictCallback) -> None:
         self._tracklet_callbacks.add_callback(callback)

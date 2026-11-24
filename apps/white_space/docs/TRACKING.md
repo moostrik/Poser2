@@ -6,7 +6,7 @@ and `LAYERS.md`. The code-side rules are in `.claude/rules/tracking.md` and
 `.claude/rules/tracker-panoramic.md`.
 
 This document covers the panoramic tracker (`modules/tracker/panoramic/`), the one White Space runs.
-The one-per-camera tracker (`modules/tracker/onepercam/`) is not described here.
+The one-per-camera tracker (`modules/tracker/one_per_cam_tracker.py`) is not described here.
 
 - Everything here is code-verified unless marked **(site fact)** — told by the operator — or
   **(deduction)** — follows from the facts, not checked on hardware.
