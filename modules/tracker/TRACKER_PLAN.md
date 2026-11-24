@@ -10,7 +10,6 @@ What is left in `modules/tracker`. From the package scan of 2026-11-24. hd_trio 
 
 ## B. The code
 
-- B5. In both trackers, `stop()` sets the update event and `run` waits without the 0.1 s timeout. The one-per-camera `stop()` joins only a thread that has started. Why: the timeout only polls for stop, so stop takes up to 100 ms. `OnePerCamTracker.stop()` before `start()` raises `RuntimeError` from `join` **(seen)**.
 - B6. Fold `onepercam/` into one root file, `one_per_cam_tracker.py`, with `TrackletStore` becoming a plain dict in the tracker. Why: it is a folder of two files. The store's lock guards a dict that only the tracker thread touches **(seen)**.
 - B7. Change the constructor to `OnePerCamTracker(settings, num_cams)`. Today the parameter is called `num_trackers`, it is stored as `_num_cams`, and the apps pass `max_players` **(seen)**. Its slots are cam ids. Behavior stays the same while `max_players` ≥ `num_cams` **(deduction; the step checks each app's settings file)**.
 - B8. Add field descriptions to `OnePerCamTrackerSettings`. None of its seven fields has one **(seen)**.

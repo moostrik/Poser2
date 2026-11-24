@@ -90,6 +90,19 @@ class TestCallbacks(OnePerCamTrackerCase):
         self.assertEqual(set(heard[-1]), {0})
 
 
+class TestLifecycle(unittest.TestCase):
+    def test_stop_before_start(self) -> None:
+        OnePerCamTracker(OnePerCamTrackerSettings(), 1).stop()
+
+    def test_stop_ends_the_thread_at_once(self) -> None:
+        tracker = OnePerCamTracker(OnePerCamTrackerSettings(), 1)
+        tracker.start()
+        start: float = time.perf_counter()
+        tracker.stop()
+        self.assertLess(time.perf_counter() - start, 0.05)
+        self.assertFalse(tracker.is_alive())
+
+
 class TestAddFilters(OnePerCamTrackerCase):
     def test_age_at_the_minimum_is_too_young(self) -> None:
         age: int = self.settings.tracklet_min_age

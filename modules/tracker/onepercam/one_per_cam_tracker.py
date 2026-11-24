@@ -52,7 +52,9 @@ class OnePerCamTracker(Thread):
     def stop(self) -> None:
         self._running = False
         self._tracklet_callbacks.clear()
-        self.join(timeout=1.0)
+        self._update_event.set()
+        if self.is_alive():
+            self.join(timeout=1.0)
 
     def update(self, timestamp: float) -> None:
         """The tracklet bang: a tick at the time of the message that triggered it."""
@@ -62,8 +64,10 @@ class OnePerCamTracker(Thread):
 
     def run(self) -> None:
         while self._running:
-            self._update_event.wait(timeout=0.1)
+            self._update_event.wait()
             self._update_event.clear()
+            if not self._running:
+                break
 
             start: float = time.perf_counter()
             try:

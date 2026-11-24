@@ -1475,6 +1475,14 @@ class TestLifecycle(unittest.TestCase):
     def test_stop_before_start_does_not_raise(self) -> None:
         PanoramicTracker(PanoramicTrackerSettings(fov=FOV), max_players=1, num_cams=4).stop()
 
+    def test_stop_ends_the_thread_at_once(self) -> None:
+        tracker = PanoramicTracker(PanoramicTrackerSettings(fov=FOV), max_players=1, num_cams=4)
+        tracker.start()
+        start: float = time.perf_counter()
+        tracker.stop()
+        self.assertLess(time.perf_counter() - start, 0.05)
+        self.assertFalse(tracker.is_alive())
+
     def test_a_camera_message_is_queued_as_it_came(self) -> None:
         tracker = PanoramicTracker(PanoramicTrackerSettings(fov=FOV), max_players=1, num_cams=4)
         message = CameraTracklets(0, 1.0, [CameraTracklet(0, 7, TrackingStatus.TRACKED, Rect(0.4, 0.2, 0.1, 0.5), 3, 1.0)])
