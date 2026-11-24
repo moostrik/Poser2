@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 from modules.camera import CameraFrame, FrameType
-from modules.camera.oak import Camera, OakCameraSettings
+from modules.camera.oakd import Camera, OakCameraSettings
 
 IMAGE: np.ndarray = np.zeros((4, 6), np.uint8)
 

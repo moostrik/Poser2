@@ -3,7 +3,7 @@
 import unittest
 
 from modules.camera import CameraResolution
-from modules.camera.oak.sensor import mono_mode, color_mode
+from modules.camera.oakd.sensor import mono_mode, color_mode
 
 
 class SensorModeTest(unittest.TestCase):

@@ -31,7 +31,7 @@ DETECTOR_CONFIDENCE_THRESHOLD: float = 0.5   # the first model of every chain, a
 DETECTOR_OVERLAP_THRESHOLD: float = 0.5
 
 TRACKER_PERSON_LABEL: int = 0
-TRACKER_TYPE: dai.TrackerType = dai.TrackerType.SHORT_TERM_IMAGELESS    # this chip has no ZERO_TERM_IMAGELESS, the `oak` backend's type
+TRACKER_TYPE: dai.TrackerType = dai.TrackerType.SHORT_TERM_IMAGELESS    # this chip has no ZERO_TERM_IMAGELESS, the `oakd` backend's type
 
 
 def model_archives(chain: ModelChain) -> tuple[str | None, str | None]:

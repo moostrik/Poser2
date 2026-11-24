@@ -38,7 +38,7 @@ their own plans: flow (FLOW_PLAN.md J).
 - A4. The apps: `deep_flow`, `white_space` (smile is with the smile thread). white_space's checks at the rig, you there:
   - live and back to back with `main`: its camera threads only hand over (under 1 ms per frame at p95), every sync
     runs the pose step, the pose latency and the light's tick no worse than on `main`, its tests pass
-  - its clip camera (`oak.ClipCamera`), which needs an OAK
+  - its clip camera (`oakd.ClipCamera`), which needs an OAK
   - the playhead's smoothing (`playhead.tracking`, `speed_smoothing`) against the motor's phase: on `perf_counter`
     its error is 0.26° at p95 at 32 rpm against 4.3° on `monotonic` (simulated with the motor's own code,
     2026-11-13), so the smoothing may be stronger than it needs

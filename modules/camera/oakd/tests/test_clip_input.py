@@ -10,8 +10,8 @@ import depthai as dai
 import numpy as np
 
 from modules.camera import ClipFrame, FrameType
-from modules.camera.oak import Camera, OakCameraSettings
-from modules.camera.oak.clip_input import ClipInput
+from modules.camera.oakd import Camera, OakCameraSettings
+from modules.camera.oakd.clip_input import ClipInput
 
 
 class FakeQueue:
@@ -67,7 +67,7 @@ class ClipInputTest(unittest.TestCase):
 
     def test_a_gap_in_the_numbers_back_counts_the_frames_dropped(self) -> None:
         clip_input = ClipInput(FakeQueue(), False, (6, 4), 0)
-        with self.assertLogs('modules.camera.oak.clip_input', 'INFO'):
+        with self.assertLogs('modules.camera.oakd.clip_input', 'INFO'):
             self.assertEqual(clip_input.returned(1), 1)            # number 0 never came back
         self.assertEqual(clip_input.returned(2), 0)
         self.assertEqual(clip_input.returned(5), 2)
@@ -75,7 +75,7 @@ class ClipInputTest(unittest.TestCase):
     def test_a_frame_of_another_size_warns_once(self) -> None:
         queue = FakeQueue()
         clip_input = ClipInput(queue, False, (8, 8), 0)
-        with self.assertLogs('modules.camera.oak.clip_input', 'WARNING') as logs:
+        with self.assertLogs('modules.camera.oakd.clip_input', 'WARNING') as logs:
             clip_input.send(clip(bgr()))
             clip_input.send(clip(bgr()))
         self.assertEqual(len(logs.records), 1)

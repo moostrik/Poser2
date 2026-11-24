@@ -12,8 +12,8 @@ import depthai as dai
 
 from modules.camera import CameraResolution
 from modules.camera.geometry import MountConfig
-from modules.camera.oak import pipeline as oak_pipeline
-from modules.camera.oak.pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, \
+from modules.camera.oakd import pipeline as oak_pipeline
+from modules.camera.oakd.pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, \
     CONTROL_STREAM, CLIPS_STREAM
 
 

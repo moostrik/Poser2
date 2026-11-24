@@ -3,7 +3,7 @@
 The camera package held up to the rules (2026-11-14, the apps' plan F; again 2026-11-21 and 2026-11-22). Who uses
 what, from the code: the contract (`CameraSource`, `CameraFrame`, `CameraTracklet(s)`, the settings, `CameraHealth`,
 the capture match) is read by every app and by inference, recording, tracker and render. The backends are each one
-kind of camera, used now by the apps that have it: `oak` by white_space and hd_trio, `oak4` by deep_flow, low_flow
+kind of camera, used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by deep_flow, low_flow
 and smile, `vimba` and `webcam` by smile. That is general code with one user, which stays.
 
 **(seen)** is read in the code, **(deduction)** inferred.

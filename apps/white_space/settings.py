@@ -8,7 +8,7 @@ from enum import IntEnum, auto
 from modules.settings import BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oak import OakCameraSettings
+from modules.camera.oakd import OakCameraSettings
 from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings

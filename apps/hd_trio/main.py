@@ -5,7 +5,7 @@ import time
 from functools import partial
 
 from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets
-from modules.camera.oak import Camera
+from modules.camera.oakd import Camera
 from modules.recording import Player, Recorder as VideoRecorder, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer

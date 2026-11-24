@@ -8,7 +8,7 @@ import numpy as np
 
 from modules.camera.geometry import WARP_MESH, MountConfig
 from modules.camera.geometry.tests.test_keystone import reference_square, reference_wide, as_float32, assert_same
-from modules.camera.oak.warp_mesh import build_warp_mesh
+from modules.camera.oakd.warp_mesh import build_warp_mesh
 
 
 def as_tuples(points) -> np.ndarray:
@@ -54,7 +54,7 @@ class BuildWarpMeshSelectsTest(unittest.TestCase):
         self.assertGreater(float(np.hypot(top_left[0] - 0.0, top_left[1] - 0.0)), 1.0)
 
     def test_both_set_warns_and_takes_tilt(self) -> None:
-        with self.assertLogs("modules.camera.oak.warp_mesh", level="WARNING") as log:
+        with self.assertLogs("modules.camera.oakd.warp_mesh", level="WARNING") as log:
             mesh, mw, mh = build_warp_mesh((1280, 800), (1280, 800), 1280, self._mount(10.0, -0.22))
         self.assertEqual((mw, mh), (WARP_MESH, WARP_MESH))
         self.assertTrue(any("exclusive" in line for line in log.output))

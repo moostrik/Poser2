@@ -3,6 +3,6 @@
     "stubPath": "modules/inference/engine",
     "venvPath": ".",
     "venv": ".venv-oakd",
-    "include": ["modules/camera/oak"],
+    "include": ["modules/camera/oakd"],
     "exclude": ["**/__pycache__", "**/tests"]
 }

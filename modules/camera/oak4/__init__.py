@@ -1,5 +1,5 @@
 """The oak4 backend: an OAK4 camera on depthai 3, implementing `modules.camera.CameraSource`
-behind the same contract as the OAK-D's `modules.camera.oak`. It imports only on a depthai 3
+behind the same contract as the OAK-D's `modules.camera.oakd`. It imports only on a depthai 3
 install: `.venv`, built by `scripts\\install.bat`."""
 
 from .. import require_backend

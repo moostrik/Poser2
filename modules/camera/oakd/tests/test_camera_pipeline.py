@@ -4,9 +4,9 @@ device and its list are stubbed, the pipeline and its warp mesh are depthai's ow
 import unittest
 from unittest.mock import MagicMock, patch
 
-from modules.camera.oak import Camera, OakCameraSettings
-from modules.camera.oak import camera as oak_camera
-from modules.camera.oak import warp_mesh as oak_warp_mesh
+from modules.camera.oakd import Camera, OakCameraSettings
+from modules.camera.oakd import camera as oak_camera
+from modules.camera.oakd import warp_mesh as oak_warp_mesh
 
 DEVICE_IDS: list[str] = ['A', 'B']
 

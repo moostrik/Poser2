@@ -10,7 +10,7 @@ One job: hand an app a camera. That is three things.
 | Part         | What                                                                                     |
 |--------------|------------------------------------------------------------------------------------------|
 | the contract | `CameraSource`, and what it hands over: `CameraFrame`, `CameraTracklets`                 |
-| the devices  | a backend per device: `oak`, `oak4`, `vimba`, `webcam`                                   |
+| the devices  | a backend per device: `oakd`, `oak4`, `vimba`, `webcam`                                   |
 | the geometry | what the frame's pixels mean: the sensor modes, the lens, the tilt, the depth's alignment |
 
 ## The contract
@@ -186,7 +186,7 @@ two land on one pixel; the background a near object uncovers stays empty, becaus
 
 ## The clip camera
 
-`oak.Camera` given the player as its `clips` sends recorded clips through the OAK-D's own pipeline, so the device's
+`oakd.Camera` given the player as its `clips` sends recorded clips through the OAK-D's own pipeline, so the device's
 detector and tracker run on them as on the rig. Its `ClipInput` takes the open device's clip queue in place of the
 IMU and the sensor controls; the camera registers its one clip callback with the player at its start, and hands each
 of its own video frames to the open clip input, none while the device is closed. The callback makes the device's
@@ -248,7 +248,7 @@ drawn on that camera's own view (`CameraReadingsDraw`).
 ## The OAK-D
 
 **The IMU's turn.** The OAK-D's IMU sits a quarter turn about the optical axis, which
-`getImuToCameraExtrinsics` does not encode (`oak.imu.IMU_BOARD_ROLL`, -90). It is measured: on the rig all four
+`getImuToCameraExtrinsics` does not encode (`oakd.imu.IMU_BOARD_ROLL`, -90). It is measured: on the rig all four
 cameras read a roll of -90° with a correct tilt, and only a turn about the optical axis does that, since it leaves
 `gz` and `hypot(gx, gy)` alone, so the tilt survives and the roll moves by a constant. It is a property of the board,
 so a constant and not a setting: four tripods set apart cannot agree on a quarter turn by chance. It claims the
@@ -316,7 +316,7 @@ whatever blob is in use. The input size is read off the blob, so a file name and
 | `oak_device/`        | what an OAK reports through depthai, for both OAKs: `capture_clock` (a message's capture and |
 |                      | latency), `calibration` (lens, IMU extrinsics), `sensors`, `tracklets` (`TRACKING_STATUS`),  |
 |                      | `color_sensor_control` (the color sensor's controls, which the OAK4's extend)                |
-| `oak/`               | the OAK-D: `camera`, `clip_input`, `control`, `pipeline`, `warp_mesh`, `settings`, `sensor`,   |
+| `oakd/`              | the OAK-D: `camera`, `clip_input`, `control`, `pipeline`, `warp_mesh`, `settings`, `sensor`, |
 |                      | `device`, `imu`, `models`                                                                    |
 | `oak4/`              | the OAK4: `camera`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,            |
 |                      | `messages`, `models`, `keypoint_join`                                                        |
@@ -337,5 +337,5 @@ Kept, and listed so a reader knows what is live:
 | `KeypointJoin`, `add_pose_chain` | OAK4 `model_chain` is the detector plus a pose model | none        |
 | `add_one_model_chain`            | OAK4 `model_chain` is one pose model                 | none        |
 | `vimba`, `webcam`                | smile's image source                                 | smile       |
-| `oak.Camera` with `clips`        | hd_trio and white_space in -sim, `replay` off        | both        |
+| `oakd.Camera` with `clips`       | hd_trio and white_space in -sim, `replay` off        | both        |
 

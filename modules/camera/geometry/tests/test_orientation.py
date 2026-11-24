@@ -1,7 +1,7 @@
 """The camera readout: gravity to angles, and the mount readout that smooths them into the readings.
 
 It needs no device: the gravity conversion is a pure function. How the gravity vector gets out of an OAK board's
-IMU frame is the backend's (`modules/camera/oak/tests/test_imu.py`); the verdicts on the readings are the cameras'
+IMU frame is the backend's (`modules/camera/oakd/tests/test_imu.py`); the verdicts on the readings are the cameras'
 health's (`modules/camera/tests/test_camera_health.py`).
 """
 
