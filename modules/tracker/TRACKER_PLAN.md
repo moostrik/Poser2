@@ -4,7 +4,6 @@ What is left in `modules/tracker`, from the package scan of 2026-11-24 at d3ecfb
 
 ## A. The code
 
-- A3. `OnePerCamTracker._replace` loses its LOST branch. Why: a LOST update goes to `_set_status`, so `max(old.last_active, …)` never runs; it is the store's leftover **(seen)**.
 - A4. Ties by id in `Seams`: `_collapse_pairs` keeps the world with the earliest `created_at`, and between equal ones the lower world id; `pick_primary` breaks each of its `max` ties (over `edge` and `last_active`) by the lower `obs_id` instead of the order of `members()`, a set. A test for each tie. Why: both ties fall to iteration order today; ids are handed out in order **(seen)**. Which world survives a merge decides the slot when both hold one (`PlayerSlots.merge`), so the age stays `created_at`.
 - A5. "player" in the panel text: the descriptions of `dead_zone`, `link_angle` (`SeamSettings`), `zone_filter`, `reacquire_angle`, `same_cam_angle`, `lost_timeout`, `players`, `waiting` (`PanoramicTrackerSettings`), the `RigSettings` docstring, and `detection_timeout` (`TrackerFrameSourceSettings`) still say person or people **(seen)**.
 - A6. A description for `PanoramicTrackerSettings.fov`, the one field without one **(seen)**.
@@ -12,7 +11,6 @@ What is left in `modules/tracker`, from the package scan of 2026-11-24 at d3ecfb
 
 ## The rules it touches
 
-- `CLAUDE.md` API evolution, remove obsolete pathways: A3
 - `tracking.md` "Break ties by an id handed out in order, never by a timestamp": A4
 - `tracker-panoramic.md` "Break ties between observations by `obs_id`": A4
 - `glossary.md` "A person in panel text and docs: player": A5

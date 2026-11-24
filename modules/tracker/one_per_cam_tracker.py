@@ -161,11 +161,8 @@ class OnePerCamTracker(Thread):
         status: TrackingStatus = tracklet.status
         if status == TrackingStatus.NEW:
             status = TrackingStatus.TRACKED
-        last_active: float = tracklet.last_active
-        if tracklet.status == TrackingStatus.LOST:
-            last_active = max(old.last_active, tracklet.last_active)
         self._tracklets[tracklet.cam_id] = replace(tracklet, track_id=tracklet.cam_id, created_at=old.created_at,
-                                                   last_active=last_active, status=status)
+                                                   status=status)
 
     def _set_status(self, cam_id: int, status: TrackingStatus) -> None:
         self._tracklets[cam_id] = replace(self._tracklets[cam_id], status=status)
