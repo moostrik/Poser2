@@ -153,6 +153,16 @@ class InferenceFrameSyncTest(unittest.TestCase):
         self.assertEqual([c.timestamp for c in self.handed()], [1.0 + FRAME])
         self.assertEqual(self.settings.misses, 1)
 
+    def test_an_image_whose_depth_never_came_is_left_out_and_counted(self) -> None:
+        self.sync.submit_image(image(1.0))
+        self.sync.submit(depth(1.0))                      # the first frame
+        self.sync.submit_image(image(1.0 + FRAME))        # its depth never comes
+        self.sync.submit_image(image(1.0 + 2 * FRAME))
+        self.sync.submit(depth(1.0 + 2 * FRAME))
+        self.assertEqual([c.timestamp for c in self.handed()], [1.0, 1.0 + 2 * FRAME])
+        self.assertEqual(self.settings.missed_depth, 1)
+        self.assertEqual(self.settings.misses, 0)
+
     def test_a_frame_waiting_for_its_poses_goes_out_when_a_newer_one_is_complete(self) -> None:
         self.sync.submit(poses(1.0 - FRAME))              # a player is in view
         self.sync.submit_image(image(1.0))

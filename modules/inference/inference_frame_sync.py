@@ -16,7 +16,8 @@ The submits only queue what they take, on the threads they come on, at most `KEP
 that the oldest is dropped, counted as `dropped`. The sync's own thread matches the parts in the order they came,
 waits for the next deadline in the same wait, and hands the frames on. A part before `start` is an error; one after
 `stop` is dropped. The parts are kept and found by capture time in `modules.camera.CaptureStream`s; an image or a
-depth no frame took is counted and warned of (`MissedParts`), the depths without an image as `misses`.
+depth no frame took is counted and warned of (`MissedParts`), the depths without an image as `misses`, the images
+without a depth, from each camera's first frame, as `missed_depth`.
 """
 
 from __future__ import annotations
@@ -46,6 +47,7 @@ class InferenceFrameSyncSettings(BaseSettings):
     pose_wait: Field[float] = Field(10.0, min=0.0, max=50.0, step=0.5, description="Longest a frame waits for its own poses (ms)")
     mask_wait: Field[float] = Field(8.0, min=0.0, max=50.0, step=0.5, description="Longest a frame waits for its own masks (ms)")
     misses:    Field[int]   = Field(0, access=Field.READ, description="Depth frames that found no image")
+    missed_depth: Field[int] = Field(0, access=Field.READ, description="Color frames left out, their depth missing")
     dropped:   Field[int]   = Field(0, access=Field.READ, description="Parts dropped while the sync fell behind")
 
 
@@ -158,6 +160,9 @@ class InferenceFrameSync:
                     frames += self._take(part, cam_id, value)
                 frames += self._overdue()
                 self._emit(frames)
+                for part, _, value, _ in parts:
+                    if part == _Part.SETTLE:
+                        value.set()         # after the frames it waits for are handed on
             except Exception:
                 logger.exception("InferenceFrameSync: matching failed")
                 for part, _, value, _ in parts:
@@ -216,7 +221,6 @@ class InferenceFrameSync:
 
     def _take(self, part: _Part, cam_id: int, value: Any) -> list[InferenceFrame]:
         if part == _Part.SETTLE:
-            value.set()
             return []
         if part == _Part.IMAGE:
             self._images[cam_id].add(value.timestamp, value)
@@ -311,6 +315,9 @@ class InferenceFrameSync:
         misses: int = self._missed.total('image') + self._missed.at_start('image')
         if self.settings.misses != misses:
             self.settings.misses = misses
+        missed_depth: int = self._missed.total('depth')
+        if self.settings.missed_depth != missed_depth:
+            self.settings.missed_depth = missed_depth
         with self._lock:
             dropped: int = self._dropped
         if self.settings.dropped != dropped:
