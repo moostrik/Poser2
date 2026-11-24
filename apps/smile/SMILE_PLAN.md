@@ -7,12 +7,6 @@ The new smile goes on location. The Mako, the lights and the sphere are on site;
 A new PC is installed as the root README's "New PC" says (`scripts\install.bat <app>`); smile's site folder, what git
 does not bring, is on the scratch disk, `F:\_scratch\SMILE`.
 
-## A. Before leaving
-
-- A2 The rule lines in `CLAUDE.md`, for Matthias to change at the desktop (a PC session does not edit it):
-  - Project shape: `... never a backend package such as `modules/camera/oakd/``
-  - the test commands: `python -m unittest discover -s modules/<pkg>/tests -t .    # camera/oakd in .venv-oakd`
-
 ## B. Install on site
 
 - B1 No app runs. The old smile (not a Poser2 checkout) stays where it is, untouched, until C1 passes; its entry in
@@ -31,6 +25,5 @@ does not bring, is on the scratch disk, `F:\_scratch\SMILE`.
 
 ## The rules it touches
 
-- `CLAUDE.md` Project shape and Running code, the backend's path and the test commands per venv: A2 (Matthias edits it)
 - `.claude/rules/docs.md`, each fact in one place: C1 (the struck lines go)
 - `.claude/rules/smile.md`, README.md current (on-site checks): C1
