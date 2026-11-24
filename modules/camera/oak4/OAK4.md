@@ -8,7 +8,7 @@ Every number assumes this configuration unless its table says otherwise:
 |----------|---------------------------------------------------------|
 | Camera   | OAK-4-PRO-W, serial 2856515419, RVC4                    |
 | Sensors  | IMX586 color on CAM_A, OV9282 stereo on CAM_B and CAM_C |
-| Software | Luxonis OS 1.45.0, depthai 3.11                         |
+| Software | Luxonis OS 1.45.0, depthai 3.11; runs depthai 3.12.2    |
 | Link     | USB, reading 5 Gbps                                     |
 | Frame    | `P720`, 60 fps, 896x720 NV12, undistorted               |
 | Boxes    | `model_chain` `DETECTOR`: yolov8n, 640x512              |

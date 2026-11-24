@@ -19,8 +19,6 @@ previous run's CLOSED **(seen)**. The camera runs depthai 3.11.0 and Luxonis OS 
 session before the old process had exited"; no note names timesync **(site fact, the release notes)**. That the
 camera's side of the last session was not finished is **(deduction)**.
 
-- B1. depthai in `.venv` to the latest release, confirmed on PyPI: the `oak4` group in `pyproject.toml`, `uv.lock`,
-  `.venv` rebuilt with `scripts\install.bat`. Checked by the camera unit tests and one deep_flow open (about 1 min).
 - B2. The OAK4's Luxonis OS to the latest: `oakctl self-update`, then `oakctl device update`, over USB with the
   camera on steady power; its version read with `oakctl list` before and after. Checked by one deep_flow open (about
   1 min).
@@ -59,4 +57,4 @@ camera's side of the last session was not finished is **(deduction)**.
 
 ## Rules it touches
 
-- Run a test of the app or a GPU harness only on the user's go, and only what the plan names: B1, B2, B3
+- Run a test of the app or a GPU harness only on the user's go, and only what the plan names: B2, B3

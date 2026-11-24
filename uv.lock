@@ -270,17 +270,17 @@ wheels = [
 
 [[package]]
 name = "depthai"
-version = "3.11.0"
+version = "3.12.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/67/2f/ab1f8254598da8f5601543cfac165e422e9322e5607ddd27e023fb326b39/depthai-3.11.0-cp39.cp310.cp311.cp312.cp313.cp314-cp39.cp310.cp311.cp312.cp313.cp314-macosx_11_0_arm64.whl", hash = "sha256:d152c8b37d35951e9cdb8ded236414748004e1fecb97f0447a8c2ff28627c423", size = 68009064, upload-time = "2026-10-10T20:53:30.831Z" },
-    { url = "https://files.pythonhosted.org/packages/b4/7f/9bf7295af0a08dee1de560423d09964df6320a2a661b619beb22b24ef739/depthai-3.11.0-cp39.cp310.cp311.cp312.cp313.cp314-cp39.cp310.cp311.cp312.cp313.cp314-macosx_11_0_x86_64.whl", hash = "sha256:47e7b84123ac8822925179cfa5534aafb19ce648c0a844c554fe373d043ff7f9", size = 71694985, upload-time = "2026-10-10T20:53:34.554Z" },
-    { url = "https://files.pythonhosted.org/packages/5e/9d/9c483bd6db6b35b83727a954932c8080ada78c7ca0ce63d9b773a7b60e2c/depthai-3.11.0-cp39.cp310.cp311.cp312.cp313.cp314-cp39.cp310.cp311.cp312.cp313.cp314-manylinux_2_28_aarch64.whl", hash = "sha256:c828e08ff0de64c666a33ae3cfa09c6a45155d704e14e83369ec6e9b6d7f431f", size = 83588221, upload-time = "2026-10-10T20:53:38.361Z" },
-    { url = "https://files.pythonhosted.org/packages/9c/c7/54298f010d2648831fdbca59dbc72a7e83722bed3e05fdf361f4a4b3eb6b/depthai-3.11.0-cp39.cp310.cp311.cp312.cp313.cp314-cp39.cp310.cp311.cp312.cp313.cp314-manylinux_2_28_x86_64.whl", hash = "sha256:f035fb1b150b3b440601d63b778ca879e98186b5cc6d697475bca4e0d7aee615", size = 89256679, upload-time = "2026-10-10T20:53:42.389Z" },
-    { url = "https://files.pythonhosted.org/packages/92/d6/8bb7d4f523ca0d40aa4f8e19942f7a2cd554628cd6127d978dd1ce9c62fc/depthai-3.11.0-cp39.cp310.cp311.cp312.cp313.cp314-cp39.cp310.cp311.cp312.cp313.cp314-win_amd64.whl", hash = "sha256:49259f1a8486a3eeb5cdef95030b95b485c31690874af19d345eeab2c4800a77", size = 71825320, upload-time = "2026-10-10T20:53:46.267Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/55/a95960b2af040e2731a065f251ec94dca7a109e98e9bda103a0d954b48e3/depthai-3.12.2-cp39.cp310.cp311.cp312.cp313.cp314.cp315-cp39.cp310.cp311.cp312.cp313.cp314.cp315-macosx_11_0_arm64.whl", hash = "sha256:8127760dead9bd9a41d055e604c57025f47ad3927e8db4c35c7913063313980d", size = 70740720, upload-time = "2026-11-19T01:53:10.943Z" },
+    { url = "https://files.pythonhosted.org/packages/61/36/c0ccb09196afe0d7d4a5f5c69325d74f901e9e5324a57ccd0f030405c192/depthai-3.12.2-cp39.cp310.cp311.cp312.cp313.cp314.cp315-cp39.cp310.cp311.cp312.cp313.cp314.cp315-macosx_11_0_x86_64.whl", hash = "sha256:b7eb7df1806d8387e255195e00d3ed649e663e48b5ecb4a9ed0c78a9534f6401", size = 76303307, upload-time = "2026-11-19T01:53:15.67Z" },
+    { url = "https://files.pythonhosted.org/packages/ca/d9/33d28adfe2aa60bd91e155755bf1c0f26175732357e724ffc4ad7eb5b00c/depthai-3.12.2-cp39.cp310.cp311.cp312.cp313.cp314.cp315-cp39.cp310.cp311.cp312.cp313.cp314.cp315-manylinux_2_28_aarch64.whl", hash = "sha256:8fcfbe44f3db7a116b712899842e0afbc5f927d8d75d38f3480159a7731ecdc6", size = 89692946, upload-time = "2026-11-19T01:53:20.774Z" },
+    { url = "https://files.pythonhosted.org/packages/65/ca/5f8ad9e9239a760c477f21bee2b731aae188a638afc9e12dc1a889d90ab5/depthai-3.12.2-cp39.cp310.cp311.cp312.cp313.cp314.cp315-cp39.cp310.cp311.cp312.cp313.cp314.cp315-manylinux_2_28_x86_64.whl", hash = "sha256:6038adfad4e4dc4c967aec55f9a3c0daa3c2930bd09fd7497ffe793f974f188e", size = 96161359, upload-time = "2026-11-19T01:53:27.517Z" },
+    { url = "https://files.pythonhosted.org/packages/a1/18/3af540c75f22858a57e9fc6655a0316c593f46f42de58cffae1b420d28bb/depthai-3.12.2-cp39.cp310.cp311.cp312.cp313.cp314.cp315-cp39.cp310.cp311.cp312.cp313.cp314.cp315-win_amd64.whl", hash = "sha256:6c59a398c75fe8a832d7200b390b5ecf5b625396e7fff0935fcab898e591fb41", size = 78940926, upload-time = "2026-11-19T01:53:32.897Z" },
 ]
 
 [[package]]
@@ -288,7 +288,7 @@ name = "depthai-nodes"
 version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "depthai", version = "3.11.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "depthai", version = "3.12.2", source = { registry = "https://pypi.org/simple" } },
     { name = "numpy" },
     { name = "opencv-python-headless", marker = "sys_platform == 'never'" },
 ]
@@ -1017,7 +1017,7 @@ dependencies = [
 
 [package.dev-dependencies]
 oak4 = [
-    { name = "depthai", version = "3.11.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "depthai", version = "3.12.2", source = { registry = "https://pypi.org/simple" } },
     { name = "depthai-nodes" },
 ]
 oakd = [
@@ -1051,7 +1051,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 oak4 = [
-    { name = "depthai", specifier = ">=3.11" },
+    { name = "depthai", specifier = ">=3.12.2" },
     { name = "depthai-nodes", specifier = ">=0.7" },
 ]
 oakd = [{ name = "depthai", specifier = "==2.30.0" }]
