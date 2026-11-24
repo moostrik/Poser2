@@ -8,21 +8,6 @@ and smile, `vimba` and `webcam` by smile. That is general code with one user, wh
 
 **(seen)** is read in the code, **(deduction)** inferred.
 
-## A. The detector's skipped frames
-
-The detector's input is non-blocking (`setBlocking(False)` in both `pipeline.py`) and skips the frames it has no
-time for; the panel shows it only as `tracker_fps` against `video_fps` **(seen)**. The tracker works on the network's
-passthrough, so its tracklets should carry the number of the frame they were inferred on, and a gap in those numbers
-is a skipped frame **(deduction)**.
-
-- A1. One gap counter for both OAKs, from `ClipInput.returned` (`oakd/clip_input.py`), moved to `oak_device/` as
-  `SequenceGaps`; the clip input keeps using it. Each OAK's tracker hand-over counts its tracklets' gaps into a new
-  READ field `dropped_detections` on `RigCameraReadings` ("Frames the detector skipped, since the start"), reset at
-  each open. A unit test of the counter. Checked by one short live open of each, on Matthias's go: deep_flow on the
-  OAK4 (about 1 min) and white_space on the OAK-Ds (about 1 min). The log's first tracklet number matches a video
-  frame's, and the count's rise per second is `video_fps` less `tracker_fps`. If ImageManip renumbers, the check shows
-  it, and the step stops there with what it found.
-
 ## B. Capture times later than now
 
 One OAK4 open in seven started with a wrong clock mapping: every stream's capture times drifted ahead of their
@@ -62,6 +47,9 @@ pair no depth **(deduction)**. Matthias sees wrong times often when an OAK4 app 
   `FrameCropper` and `remapPointTo`), a stamp set on the host frame comes back through `capture_time`, and 720p NV12
   sent at 60 fps holds the rate **(deduction, not run)**. deep_flow and low_flow have no `replay` switch; their -sim
   always runs `replay.Camera` **(seen)**.
+- An OAK-D fed clips numbers its tracklets after the clip frames, so a clip frame the host queue let go
+  (`dropped_clips`) is a gap in the tracklets too, and counts in `dropped_detections` as well **(deduction)**.
+  Whether that needs telling apart waits on a -sim run that drops clips.
 - Upside-down camera. The warp treats `flip_v` as a pure mirror of the delivered frame, and the panoramic tracker
   turns a flipped camera's boxes over with `flip_v_roi` before reading rows (tracker B12, 208def79) **(seen)**. If
   `flip_v` is ever used for a camera mounted upside down, the warp's tilt (the OAK-D's `clip_warp_mesh` negates tilt
@@ -71,6 +59,5 @@ pair no depth **(deduction)**. Matthias sees wrong times often when an OAK4 app 
 
 ## Rules it touches
 
-- A part that drops an item shows the count to the user: A1, B2
+- A part that drops an item shows the count to the user: B2
 - Stamp a frame once, where the backend hands it over: B2
-- Run a test of the app or a GPU harness only on the user's go, and only what the plan names: A1

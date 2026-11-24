@@ -11,6 +11,7 @@ import numpy as np
 from cv2 import COLOR_BGR2GRAY, cvtColor
 
 from .. import ClipFrame
+from ..oak_device import SequenceGaps
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +33,7 @@ class ClipInput:
         self.cam_id: int = cam_id
         self._warned_size: tuple[int, int] | None = None        # the last size warned of, so it warns once per size
         self._next_sequence: int = 0                            # the sender's thread's
-        self._last_returned: int | None = None                  # the device's output thread's
+        self.returned: SequenceGaps = SequenceGaps(f'cam {cam_id} clips', first=0)   # the device's output thread's
 
     def send(self, clip: ClipFrame) -> None:
         """The clip frame into the device, stamped with its recorded capture on the play's clock, or with its send
@@ -56,15 +57,6 @@ class ClipInput:
         img.setSequenceNum(self._next_sequence)
         self._next_sequence += 1
         self.queue.send(img)
-
-    def returned(self, sequence: int) -> int:
-        """The clip frames dropped since the last one back, from the number of the one that came back now."""
-        last: int | None = self._last_returned
-        self._last_returned = sequence
-        if last is None:
-            logger.info("cam %d: first clip frame back is number %d", self.cam_id, sequence)
-            return sequence
-        return max(sequence - last - 1, 0)
 
     def _check_size(self, width: int, height: int) -> None:
         """Warn once per size when the clip's frames are not the size the pipeline was built for."""

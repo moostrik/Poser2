@@ -67,10 +67,10 @@ class ClipInputTest(unittest.TestCase):
 
     def test_a_gap_in_the_numbers_back_counts_the_frames_dropped(self) -> None:
         clip_input = ClipInput(FakeQueue(), False, (6, 4), 0)
-        with self.assertLogs('modules.camera.oakd.clip_input', 'INFO'):
-            self.assertEqual(clip_input.returned(1), 1)            # number 0 never came back
-        self.assertEqual(clip_input.returned(2), 0)
-        self.assertEqual(clip_input.returned(5), 2)
+        with self.assertLogs('modules.camera.oak_device.sequence_gaps', 'INFO'):
+            self.assertEqual(clip_input.returned.count(1), 1)      # number 0 never came back
+        self.assertEqual(clip_input.returned.count(2), 0)
+        self.assertEqual(clip_input.returned.count(5), 2)
 
     def test_a_frame_of_another_size_warns_once(self) -> None:
         queue = FakeQueue()

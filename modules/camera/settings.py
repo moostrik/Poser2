@@ -20,6 +20,7 @@ class RigCameraReadings(CameraReadings):
     tracker_fps:      Field[float] = Field(0.0, access=Field.READ, newline=True, description="Tracker updates/s")
     tracker_latency:  Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the tracklets' arrival on the PC")
     tracklets:      Field[int]   = Field(0, access=Field.READ, description="Active tracklets")
+    dropped_detections: Field[int] = Field(0, access=Field.READ, description="Frames the detector skipped, since the camera opened")
     dropped_tracklets: Field[int] = Field(0, access=Field.READ, description="Frames dropped without their keypoints, since the start")
     depth_fps:        Field[float] = Field(0.0, access=Field.READ, description="Depth FPS")
     depth_latency:    Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the depth's arrival on the PC")

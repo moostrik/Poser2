@@ -31,7 +31,9 @@ One job: hand an app a camera. That is three things.
   `homography` array stands for one correction, so a consumer keeps what it derives from it until the array
   changes. A frame's `readings` and `intrinsics` are what a recording needs to redo the correction.
 - The tracklet callback gets every message, an empty one too: no player is a tick as well; a camera without a
-  detector never calls it.
+  detector never calls it. An OAK's detector skips the frames it has no time for, and its tracklets carry the
+  number of the frame they were found in, so the numbers missing between two messages are the frames skipped,
+  counted from each open in `dropped_detections` (`oak_device.SequenceGaps`).
 - `connected` says whether the device is open now: a backend that keeps looking for its device (Vimba) is started
   without one and connects when it is there.
 - A backend's settings extend `CameraSettings` or `RigCameraSettings` with its device's fields, so the settings file keys
@@ -330,7 +332,8 @@ latency grows over the first seconds to the queues' depth **(deduction)**.
 |                      | `depth_projection`, `mount` (`MountConfig`, the open log's frame and lens lines)             |
 | `oak_device/`        | what an OAK reports through depthai, for both OAKs: `capture_clock` (a message's capture and |
 |                      | latency), `calibration` (lens, IMU extrinsics), `sensors`, `tracklets` (`TRACKING_STATUS`),  |
-|                      | `color_sensor_control` (the color sensor's controls, which the OAK4's extend)                |
+|                      | `sequence_gaps` (the numbers a stream skipped), `color_sensor_control` (the color sensor's   |
+|                      | controls, which the OAK4's extend)                                                           |
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `control`, `pipeline`, `warp_mesh`, `settings`, `sensor`, |
 |                      | `device`, `imu`, `models`                                                                    |
 | `oak4/`              | the OAK4: `camera`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,            |

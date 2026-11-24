@@ -15,7 +15,7 @@ from .. import CameraResolution, CameraFrame, DepthAlignment, FrameReadings, Rig
     TrackletCallback, TiltCorrection
 from ..geometry import MountConfig, MountReadout, delivered_height, rectilinear_field, frame_summary, lens_report
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, TRACKING_STATUS
+    log_connected_sensors, TRACKING_STATUS, SequenceGaps
 from modules.utils import Broadcast, FPS, Rect
 
 from .control import DepthControl, SensorControl
@@ -87,6 +87,7 @@ class Camera(Thread):
         self.queues: list[dai.MessageQueue] = []
         self.control: SensorControl | None = None
         self.depth_control: DepthControl | None = None
+        self.detection_gaps: SequenceGaps | None = None     # the open pipeline's tracklet numbers, with a model
         self.flip_h_on_host: bool = False
         self.flip_v_on_host: bool = False
         self._frame_transformation: dai.ImgTransformation | None = None     # the delivered frame's, for the crops' keypoints
@@ -226,6 +227,7 @@ class Camera(Thread):
         if self.depth_control is not None:
             self.depth_control.close()
             self.depth_control = None
+        self.detection_gaps = None
         if self.pipeline is not None:
             try:
                 self.pipeline.stop()
@@ -259,6 +261,8 @@ class Camera(Thread):
         video.addCallback(self._video_callback)
         self.queues.append(video)
         if outputs.tracklets is not None:
+            self.detection_gaps = SequenceGaps(f'{self.device_id} tracklets')
+            self.settings.readings.dropped_detections = 0
             tracklets: dai.MessageQueue = outputs.tracklets.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             tracklets.addCallback(self._tracker_callback)
             self.queues.append(tracklets)
@@ -379,6 +383,9 @@ class Camera(Thread):
         self.settings.readings.tracker_latency = smoothed_latency(self.settings.readings.tracker_latency, msg)
         self.tracklet_fps.processed()
         self.settings.readings.tracker_fps = self.tracklet_fps.get_rate_average()
+        detection_gaps: SequenceGaps | None = self.detection_gaps
+        if detection_gaps is not None:
+            self.settings.readings.dropped_detections += detection_gaps.count(msg.getSequenceNum())
         one_model: bool = self.keypoint_join is None
         tracklets: list[CameraTracklet] = [
             self._tracklet(t, tracklet_keypoints(t.srcImgDetection) if one_model else None, timestamp)
