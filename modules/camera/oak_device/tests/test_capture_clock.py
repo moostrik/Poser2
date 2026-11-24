@@ -30,15 +30,16 @@ class CaptureTimeTest(unittest.TestCase):
         self.assertGreaterEqual(stamp, before - 0.030 - 0.001)
         self.assertLessEqual(stamp, after - 0.030 + 0.001)
 
-    def test_a_capture_time_after_now_is_stamped_with_the_arrival_and_logged_once(self) -> None:
+    def test_a_capture_time_after_now_is_kept_and_logged_once(self) -> None:
         capture_clock._future_capture_warned = False
-        message = FakeMessage(-0.040)       # 40 ms in the future
+        before: float = time.perf_counter()
+        message = FakeMessage(-0.040)       # 40 ms after now
+        after: float = time.perf_counter()
         with self.assertLogs('modules.camera.oak_device.capture_clock', 'WARNING') as logs:
-            before: float = time.perf_counter()
             stamp: float = capture_time(message)
-            after: float = time.perf_counter()
             capture_time(message)
-        self.assertTrue(before <= stamp <= after)
+        self.assertGreaterEqual(stamp, before + 0.040 - 0.001)
+        self.assertLessEqual(stamp, after + 0.040 + 0.001)
         self.assertEqual(len(logs.records), 1)
 
     def test_the_first_latency_is_the_reading_and_later_ones_pull_it(self) -> None:
