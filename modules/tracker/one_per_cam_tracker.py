@@ -15,13 +15,20 @@ logger = logging.getLogger(__name__)
 
 
 class OnePerCamTrackerSettings(BaseSettings):
-    tracklet_min_age:         Field[int]   = Field(3,    min=0,   max=9,   step=1)
-    add_center_threshold:     Field[float] = Field(0.15, min=0.0, max=1.0, step=0.05)
-    update_center_threshold:  Field[float] = Field(0.3,  min=0.0, max=1.0, step=0.05)
-    timeout:                  Field[float] = Field(2.0,  min=1.0, max=5.0, step=0.1)
-    add_height_threshold:     Field[float] = Field(0.5,  min=0.0, max=1.0, step=0.05)
-    update_height_threshold:  Field[float] = Field(0.25, min=0.0, max=1.0, step=0.05)
-    add_bottom_threshold:     Field[float] = Field(0.2,  min=0.0, max=1.0, step=0.05)
+    tracklet_min_age:         Field[int]   = Field(3,    min=0,   max=9,   step=1,
+                                                   description="Minimum device track age (frames) before a detection counts")
+    add_center_threshold:     Field[float] = Field(0.15, min=0.0, max=1.0, step=0.05,
+                                                   description="Largest offset of a new player's box center from the frame center (fraction of width)")
+    update_center_threshold:  Field[float] = Field(0.3,  min=0.0, max=1.0, step=0.05,
+                                                   description="Largest offset of a tracked player's box center from the frame center (fraction of width)")
+    timeout:                  Field[float] = Field(2.0,  min=1.0, max=5.0, step=0.1,
+                                                   description="Seconds a player is remembered after their last detection")
+    add_height_threshold:     Field[float] = Field(0.5,  min=0.0, max=1.0, step=0.05,
+                                                   description="Minimum box height of a new player (fraction of frame)")
+    update_height_threshold:  Field[float] = Field(0.25, min=0.0, max=1.0, step=0.05,
+                                                   description="Minimum box height of a tracked player (fraction of frame)")
+    add_bottom_threshold:     Field[float] = Field(0.2,  min=0.0, max=1.0, step=0.05,
+                                                   description="Largest gap from a new player's box bottom to the frame's bottom (fraction of frame)")
 
 
 class OnePerCamTracker(Thread):
