@@ -13,15 +13,13 @@ and smile, `vimba` and `webcam` by smile. That is general code with one user, wh
 One OAK4 open in seven ran 0.33 s ahead of now for its first 9.9 s, all streams, until depthai's next clock sync; the
 OAK-D had none ([Capture time](oak4/OAK4.md#capture-time)) **(seen)**. Our close completes on the PC: every live OAK4
 run logs CLOSED after `device.close()`, and the four live runs with the warning each started 3 to 16 s after the
-previous run's CLOSED **(seen)**. The camera runs depthai 3.11.0 and Luxonis OS 1.45.0 **(seen)**. depthai 3.12.0:
+previous run's CLOSED **(seen)**. Those runs had depthai 3.11.0 and Luxonis OS 1.45.0; the camera now runs depthai
+3.12.2 and OS 1.49.1 **(seen)**. depthai 3.12.0:
 "Resolved a firmware crash when a device is opened right after the previous session closes (USB, OS >= 1.41.0)" and
 "[RVC4, OS >= 1.47.0] depthai-gate v0.0.30 * Resolved issue where firmware would crash because gate would accept new
 session before the old process had exited"; no note names timesync **(site fact, the release notes)**. That the
 camera's side of the last session was not finished is **(deduction)**.
 
-- B2. The OAK4's Luxonis OS to the latest: `oakctl self-update`, then `oakctl device update`, over USB with the
-  camera on steady power; its version read with `oakctl list` before and after. Checked by one deep_flow open (about
-  1 min).
 - B3. The open-after-close probe again (about 8 min): seven opens each its own process, five straight after a close
   and two after 10 s, and seven deep_flow runs, each started right after the last closed. Recorded per open: each
   message's `getTimestampDevice()` beside its synced stamp, and when the camera is listed free again after the close.
@@ -57,4 +55,4 @@ camera's side of the last session was not finished is **(deduction)**.
 
 ## Rules it touches
 
-- Run a test of the app or a GPU harness only on the user's go, and only what the plan names: B2, B3
+- Run a test of the app or a GPU harness only on the user's go, and only what the plan names: B3

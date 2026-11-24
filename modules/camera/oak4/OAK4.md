@@ -8,7 +8,7 @@ Every number assumes this configuration unless its table says otherwise:
 |----------|---------------------------------------------------------|
 | Camera   | OAK-4-PRO-W, serial 2856515419, RVC4                    |
 | Sensors  | IMX586 color on CAM_A, OV9282 stereo on CAM_B and CAM_C |
-| Software | Luxonis OS 1.45.0, depthai 3.11; runs depthai 3.12.2    |
+| Software | OS 1.45.0, depthai 3.11; runs OS 1.49.1, depthai 3.12.2 |
 | Link     | USB, reading 5 Gbps                                     |
 | Frame    | `P720`, 60 fps, 896x720 NV12, undistorted               |
 | Boxes    | `model_chain` `DETECTOR`: yolov8n, 640x512              |
@@ -20,7 +20,7 @@ Every number assumes this configuration unless its table says otherwise:
 ### First setup
 
 1. Build the venv and the model archives with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)): it runs `scripts/oak4_models.py`, which fetches the pose models from the zoo; the person detector, compiled through HubAI ([models.py](models.py), `PERSON_DETECTOR_ARCHIVE`), comes with git LFS.
-2. Update the camera to Luxonis OS 1.45.0 with `oakctl device update`. On 1.25.3 depthai could not start a session over USB. The `--info` form of that command needs `-y`, or it waits on a prompt.
+2. Update the camera to Luxonis OS 1.49.1 with `oakctl device update -d usb:<location> -y`, after `oakctl self-update --skip-usbd` in an Administrator terminal (the USB internet sharing service is not needed). depthai 3.12 fixes a new session taken before the old one has exited only from OS 1.47.0, and on 1.25.3 depthai could not start a session over USB. The `--info` form of the update command needs `-y`, or it waits on a prompt. From 1.47.0 a camera that used a fallback MAC gets a new one, so its Ethernet address can change.
 3. Connect USB. A camera on USB and Ethernet at once is listed twice under one id, so `link` picks the route; when that route is missing, the camera opens on the other with a warning.
 
 Start an app from the venv: `.venv\Scripts\python launcher.py -app deep_flow`.
