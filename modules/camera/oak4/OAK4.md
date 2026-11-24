@@ -124,7 +124,19 @@ Measured over 90 s, deep_flow's setup (P720 color NV12 at 60 fps, the detector, 
 
 The color and mono sensors are synchronized: they end their exposures together. The middle of the exposure lies half the exposure before the stamp, so a color frame's motion is centered up to 8 ms earlier than depth's at long exposures **(deduction)**. On Windows `dai.Clock` and `perf_counter` read one counter; `capture_time` does not depend on it.
 
-depthai maps the device's clock onto the host's again about every 8 s, in steps of 0.01 to 0.24 ms, measured over three opens of 25 s from the first message. Once, in a run started seconds after another process had closed the camera, more than half the messages carried a capture time after now; five other opens had none. Why is open ([the camera's plan](../CAMERA_PLAN.md#open)). A capture time after now cannot be, so `capture_time` stamps such a message with its arrival and logs a warning once.
+depthai maps the device's clock onto the host's again about every 8 s, in steps of 0.01 to 0.24 ms, measured over three opens of 25 s from the first message. An open can start with a wrong mapping: its capture times drift ahead of the arrivals until they lie about 0.33 s after now, and the first step of the mapping, about 10 s in, sets every stream right at once. A capture time after now cannot be, so `capture_time` stamps such a message with its arrival and logs a warning once; the fix is open ([the camera's plan](../CAMERA_PLAN.md#b-capture-times-later-than-now)).
+
+Seven opens, each its own process, five straight after the previous one closed the camera and two after a 10 s pause; deep_flow's setup at P800 (color NV12 at 60 fps, the detector, NEURAL_480, flood light 1.0), USB, 20 s from each open's first message, 2026-11-24:
+
+| Measure                              | Result                                                         |
+|--------------------------------------|----------------------------------------------------------------|
+| Opens with a wrong mapping           | 1 of 7, the second after a 10 s pause                          |
+| Its messages after now               | 599 of 1205 color, every one from 2 ms to 9.92 s in            |
+| Its latency                          | 29.7 ms first, −326 ms from 4.5 s, +29.5 ms at 9.93 s          |
+| Its capture intervals, 0.5 to 4 s    | 5.8 % longer than the arrivals'                                |
+| Streams wrong                        | color, tracklets and depth alike                               |
+| Right opens, capture to arrival (ms) | medians: color 29.7–30.4, tracklets 34.6–35.6, depth 37.1–37.7 |
+| Seven opens at 30 fps, no depth      | none wrong                                                     |
 
 ### What arrives
 

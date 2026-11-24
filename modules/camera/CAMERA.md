@@ -300,6 +300,21 @@ letterboxed: nothing at the frame's edges goes undetected, and the detections' n
 the full frame, so an aspect mismatch costs detection quality, never geometry, and the tracker's azimuths are right
 whatever blob is in use. The input size is read off the blob, so a file name and a size cannot disagree.
 
+**Capture time.** The OAK-D stamps through the same `capture_time` as the OAK4, on depthai 2's clock mapping, and
+gave no capture time after now where the OAK4 does ([Capture time](oak4/OAK4.md#capture-time)). Seven opens, each its
+own process, five straight after the previous one closed the camera and two after a 10 s pause; one OAK-D in
+white_space's setup (mono, wide, P800, the detector), 20 s from each open's first message, 2026-11-24:
+
+| Measure                                  | 23 fps (`input_fps`)  | 30 fps                    |
+|------------------------------------------|-----------------------|---------------------------|
+| Opens with a capture time after now      | 0 of 7                | 0 of 7                    |
+| Frames delivered                         | 23 fps                | 23 fps                    |
+| Frames, capture to arrival, median       | 19.3 to 19.8 ms       | 193 to 197 ms             |
+| Tracklets, capture to arrival, median    | 111 to 118 ms         | 527 to 533 ms             |
+
+Asked for more than the detector keeps up with, the device still delivers 23 fps and its frames queue on it, so the
+latency grows over the first seconds to the queues' depth **(deduction)**.
+
 ## The package's parts
 
 | Part                 | Holds                                                                                        |
