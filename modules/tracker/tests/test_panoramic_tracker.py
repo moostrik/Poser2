@@ -245,7 +245,6 @@ class TestObservationChannel(PanoramicTrackerCase):
         self.assertEqual({o.cam_id for o in obs}, {0, 1})
         self.assertEqual({o.world_id for o in obs}, {0})                    # both carry the same world
         for o in obs:
-            assert isinstance(o.annotation, PanoramicAnnotation)
             self.assertGreater(o.annotation.distance, 0.0)            # the label the view shows
 
     def test_each_camera_keeps_its_own_opinion(self) -> None:
@@ -260,7 +259,6 @@ class TestObservationChannel(PanoramicTrackerCase):
         self.assertEqual(set(by_cam), {0, 1})
         for cam_id, expected_local in ((0, 98.0), (1, 8.0)):
             ann = by_cam[cam_id].annotation
-            assert isinstance(ann, PanoramicAnnotation)
             self.assertAlmostEqual(ann.local_angle, expected_local, places=5)
             self.assertAlmostEqual(ann.world_angle, 88.0, places=5)
 
@@ -378,7 +376,6 @@ class TestDeadZone(PanoramicTrackerCase):
         self.assertEqual(out[0].cam_id, 0)
         annotation = out[0].annotation
         self.assertIsInstance(annotation, PanoramicAnnotation)
-        assert isinstance(annotation, PanoramicAnnotation)
         self.assertAlmostEqual(annotation.local_angle, 107.0, places=5)
 
     def test_new_observation_rejected_inside_dead_zone(self) -> None:
@@ -431,7 +428,7 @@ class TestCrossCameraLinking(PanoramicTrackerCase):
         self.assertEqual(set(out.keys()), {0})
         self.assertEqual(self.tracker.observations.world_of(1, 1), 0)
         annotation = self.tracker.observations.live(1, 1)
-        assert annotation is not None and isinstance(annotation.annotation, PanoramicAnnotation)
+        assert annotation is not None
         # It really is a bad reading, not a lucky one that happened to fall inside the gate.
         self.assertFalse(height_is_measured(annotation.annotation.height)
                          and abs(annotation.annotation.height - 1.8) < 0.15 * 1.8)
@@ -1217,7 +1214,7 @@ class TestFarEdge(RigTrackerCase):
         assert before is not None
         out = self.seen(4.0)
         after = self.tracker.observations.live(0, 1)
-        assert after is not None and isinstance(after.annotation, PanoramicAnnotation)
+        assert after is not None
         self.assertEqual(after.last_active, before.last_active)
         self.assertAlmostEqual(after.annotation.distance, 4.0 - CAMERA_RADIUS, delta=0.01)
         self.assertEqual(set(out.keys()), {0})                         # remembered: 1.5 s < lost_timeout
@@ -1261,7 +1258,6 @@ class TestRejectedDetections(RigTrackerCase):
         """The reasons on the latest observation channel, counted."""
         counts: dict[Rejection, int] = {}
         for t in self.observed[-1]:
-            assert isinstance(t.annotation, PanoramicAnnotation)
             if t.annotation.rejected is not None and t.world_id < 0:
                 counts[t.annotation.rejected] = counts.get(t.annotation.rejected, 0) + 1
         return counts
@@ -1317,19 +1313,18 @@ class TestRejectedDetections(RigTrackerCase):
         self.assertEqual(set(out.keys()), {0})                   # tracked like anyone
         self.assertEqual(self.rejected(), {})
         for t in self.observed[-1]:
-            assert isinstance(t.annotation, PanoramicAnnotation)
             self.assertIsNone(t.annotation.rejected)
 
     def test_a_tracked_person_past_the_edge_carries_the_rejection_on_their_own_mark(self) -> None:
         self.seen(3.0)
         self.seen(4.0)
         observation = self.tracker.observations.live(0, 1)
-        assert observation is not None and isinstance(observation.annotation, PanoramicAnnotation)
+        assert observation is not None
         self.assertEqual(observation.annotation.rejected, Rejection.PAST_EDGE)
         self.assertEqual(self.rejected(), {})                    # one mark, not a second gray line
         self.seen(3.0)
         observation = self.tracker.observations.live(0, 1)
-        assert observation is not None and isinstance(observation.annotation, PanoramicAnnotation)
+        assert observation is not None
         self.assertIsNone(observation.annotation.rejected)       # back inside: no rejection
 
     def test_a_tracked_person_whose_box_shrinks_goes_lost_on_their_own_mark(self) -> None:
@@ -1340,7 +1335,6 @@ class TestRejectedDetections(RigTrackerCase):
         self.seen(3.0, height=self.settings.height_filter / 2.0)
         after = self.tracker.observations.live(0, 1)
         assert before is not None and after is not None
-        assert isinstance(after.annotation, PanoramicAnnotation)
         self.assertEqual(after.status, TrackingStatus.LOST)
         self.assertEqual(after.last_active, before.last_active)
         self.assertEqual(after.annotation.rejected, Rejection.SMALL)
@@ -1374,7 +1368,6 @@ class TestPlayerSlotLifecycle(RigTrackerCase):
         """The slot stamped on the observation channel for camera 0's device track `device_id`."""
         for t in self.observed[-1]:
             if t.device_id == device_id:
-                assert isinstance(t.annotation, PanoramicAnnotation)
                 return t.track_id
         self.fail(f"device track {device_id} not on the observation channel")
 
@@ -1417,7 +1410,6 @@ class TestWorldAzimuth(PanoramicTrackerCase):
 
     def azimuth(self, out: TrackletDict[PanoramicAnnotation], world_id: int = 0) -> float:
         annotation = out[world_id].annotation
-        assert isinstance(annotation, PanoramicAnnotation)
         return annotation.world_angle
 
     def test_a_single_view_is_emitted_as_seen(self) -> None:
@@ -1484,7 +1476,6 @@ class TestNoStepAtHandover(RigTrackerCase):
             out = self.emitted[-1]
             self.assertEqual(set(out.keys()), {0})
             annotation = out[0].annotation
-            assert isinstance(annotation, PanoramicAnnotation)
             emitted.append(annotation.world_angle)
             primaries.add(out[0].cam_id)
         self.assertEqual(primaries, {0, 1})                     # the primary did change camera

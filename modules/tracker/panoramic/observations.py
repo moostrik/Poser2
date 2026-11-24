@@ -106,7 +106,7 @@ class ObservationStore:
         if obs_id is None or obs_id not in self._obs:
             logger.warning(f"Attempted to lose non-live observation {(cam_id, device_id)}.")
             return
-        old: Tracklet[PanoramicAnnotation] =self._obs[obs_id]
+        old: Tracklet[PanoramicAnnotation] = self._obs[obs_id]
         if latest is None:
             self._obs[obs_id] = replace(old, status=TrackingStatus.LOST)
         else:

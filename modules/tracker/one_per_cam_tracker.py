@@ -141,7 +141,7 @@ class OnePerCamTracker(Thread):
             return
 
         add_tracklets = sorted(add_tracklets, key=lambda x: x.device_age, reverse=True)
-        add_tracklet: Tracklet[None] =add_tracklets[0]
+        add_tracklet: Tracklet[None] = add_tracklets[0]
         self._add(add_tracklet)
 
     def _add(self, tracklet: Tracklet[None]) -> None:
@@ -157,7 +157,7 @@ class OnePerCamTracker(Thread):
 
     def _replace(self, tracklet: Tracklet[None]) -> None:
         """The camera's player detected again: the new box, its creation kept; never NEW."""
-        old: Tracklet[None] =self._tracklets[tracklet.cam_id]
+        old: Tracklet[None] = self._tracklets[tracklet.cam_id]
         status: TrackingStatus = tracklet.status
         if status == TrackingStatus.NEW:
             status = TrackingStatus.TRACKED
