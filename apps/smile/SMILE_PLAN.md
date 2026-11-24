@@ -9,9 +9,7 @@ does not bring, is on the scratch disk, `F:\_scratch\SMILE`.
 
 ## A. Before leaving
 
-- A2 A committed state that passes smile's tests, the guard tests and pyright; no other thread's uncommitted work in
-  it.
-- A3 The rule lines, for Matthias to change at the desktop (a PC session does not edit them):
+- A2 The rule lines, for Matthias to change at the desktop (a PC session does not edit them):
   - `CLAUDE.md`, the test commands: `python -m unittest discover -s modules/<pkg>/tests -t .    # camera/oak in .venv-oakd`
   - `.claude/rules/camera.md`: `- `modules/camera/oak4/` runs on depthai 3 in `.venv` (`install.bat`) and
     `modules/camera/oak/` on depthai 2 in `.venv-oakd` (`install.bat oakd`); an app imports one of them, never both`
@@ -34,7 +32,7 @@ does not bring, is on the scratch disk, `F:\_scratch\SMILE`.
 
 ## The rules it touches
 
-- `.claude/rules/camera.md`, which backend runs in which venv: A3 (Matthias edits it)
-- `CLAUDE.md` Running code, the test commands per venv: A3 (Matthias edits it)
+- `.claude/rules/camera.md`, which backend runs in which venv: A2 (Matthias edits it)
+- `CLAUDE.md` Running code, the test commands per venv: A2 (Matthias edits it)
 - `.claude/rules/docs.md`, each fact in one place: C1 (the struck lines go)
 - `.claude/rules/smile.md`, README.md current (on-site checks): C1
