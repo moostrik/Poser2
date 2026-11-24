@@ -23,11 +23,11 @@ def camera_0_now() -> dict[int, float]:
     return {0: time.perf_counter()}
 
 
-def tracklet(world_id: int, seconds_ago: float = 0.0, world_angle: float | None = None,
+def tracklet(track_id: int, seconds_ago: float = 0.0, world_angle: float | None = None,
              zone_distance: float = math.nan, cam_id: int = 0) -> Tracklet:
     annotation = None if world_angle is None else PanoramicAnnotation(10.0, world_angle, False,
                                                                       zone_distance=zone_distance)
-    return Tracklet(cam_id=cam_id, id=world_id, roi=Rect(x=0.4, y=0.2, width=0.1, height=0.6),
+    return Tracklet(cam_id=cam_id, track_id=track_id, roi=Rect(x=0.4, y=0.2, width=0.1, height=0.6),
                     annotation=annotation, **stamps(seconds_ago))
 
 
@@ -106,7 +106,7 @@ class TestFrameContents(TrackerFrameSourceCase):
         poses = TrackerFrameSource(self.settings, max_players=4, frame_aspect=2.0)
         keypoints = np.full((17, 3), (0.375, 0.5, 0.9), dtype=np.float32)
         keypoints[0, :2] = (0.25, 0.25)
-        poses.set_tracklets({0: Tracklet(cam_id=0, id=0, roi=Rect(x=0.25, y=0.25, width=0.25, height=0.5),
+        poses.set_tracklets({0: Tracklet(cam_id=0, track_id=0, roi=Rect(x=0.25, y=0.25, width=0.25, height=0.5),
                                          keypoints=keypoints, **stamps())})
         frame = poses.process(camera_0_now())[0]
         box = frame[BBox].to_rect()

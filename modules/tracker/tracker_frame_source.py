@@ -195,7 +195,7 @@ class TrackerFrameSource(Thread):
                         features[Distance] = Distance.from_value(annotation.zone_distance)
 
                 generated_poses[track_id] = Frame(
-                    track_id=tracklet.id,
+                    track_id=track_id,
                     cam_id=tracklet.cam_id,
                     timestamp=tracklet.timestamp,
                     features=features,

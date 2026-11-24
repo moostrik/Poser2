@@ -26,8 +26,6 @@ class PanoramicAnnotation:
     re-projection, since the same camera sees the person's feet and head; NaN without a reading
     (`height_is_measured`). `rejected` is set when a
     filter rejected this detection (or, for a person already tracked, stopped counting it).
-    `player` is the slot this person is emitted on downstream, stamped by the tracker on its
-    callback copies; None while they wait for a free slot.
     """
     local_angle: float
     world_angle: float
@@ -37,4 +35,3 @@ class PanoramicAnnotation:
     rejected: Rejection | None = None
     radius: float = 0.0
     zone_distance: float = math.nan
-    player: int | None = None

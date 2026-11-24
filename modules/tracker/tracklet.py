@@ -26,8 +26,9 @@ class Tracklet:
     one clock: `from_camera` takes the message's host time, and expiry is judged against the time
     of the tick that asks (`is_expired`), never a clock read."""
     cam_id: int
-    id: int = field(default=-1)          # world identity in a tracker's store; the player slot on its emitted copies
-    obs_id: int = field(default=-1)      # this observation's identity, assigned by a store
+    track_id: int | None = field(default=None)   # the player slot; None while not on one
+    world_id: int = field(default=-1)            # the identity in the panoramic store, never reused
+    obs_id: int = field(default=-1)              # this observation's identity, assigned by a store
 
     timestamp: float = field(kw_only=True)     # the message this observation came with
     created_at: float = field(kw_only=True)
@@ -37,8 +38,8 @@ class Tracklet:
     roi: Rect = field(default_factory=Rect)
 
     annotation: TrackerAnnotation | None = field(default=None)
-    external_id: int = field(default=-1)
-    external_age_in_frames: int = field(default=0)
+    device_id: int = field(default=-1)
+    device_age: int = field(default=0)
     keypoints: np.ndarray | None = field(default=None)   # the camera's, as `CameraTracklet.keypoints` has them
 
     @property
@@ -73,8 +74,8 @@ class Tracklet:
             last_active=tracklet.timestamp,
             status=tracklet.status,
             roi=tracklet.roi,
-            external_id=tracklet.id,
-            external_age_in_frames=tracklet.age,
+            device_id=tracklet.id,
+            device_age=tracklet.age,
             keypoints=tracklet.keypoints,
         )
 

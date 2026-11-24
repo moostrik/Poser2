@@ -114,7 +114,7 @@ def _mark(tracklet: Tracklet, primaries: set[int],
         bottom_y = _row_y(roi_bottom, c, cylinder, c.parallax_radius)
 
     # Rejected by a filter and never given a world: a gray line, no field, labeled with why.
-    rejected: bool = annotation.rejected is not None and tracklet.id < 0
+    rejected: bool = annotation.rejected is not None and tracklet.world_id < 0
     is_primary: bool = tracklet.obs_id in primaries
     if rejected:
         field_lo = field_hi = annotation.world_angle
@@ -125,17 +125,17 @@ def _mark(tracklet: Tracklet, primaries: set[int],
         # The player slot's color — the index the pose figures use — so the strip and the pose row
         # can never disagree about who is who. Waiting for a slot: its own color, belonging to
         # nobody downstream yet.
-        if annotation.player is not None and colors:
-            base: Color = colors[annotation.player % len(colors)]
-        elif annotation.player is not None:
+        if tracklet.track_id is not None and colors:
+            base: Color = colors[tracklet.track_id % len(colors)]
+        elif tracklet.track_id is not None:
             base = (1.0, 1.0, 1.0, 1.0)
         else:
             base = waiting_color
         color, field_color = _colors(tracklet, is_primary, base, rejected_color, c)
 
     return Mark(
-        world_id=tracklet.id,
-        player=annotation.player,
+        world_id=tracklet.world_id,
+        player=tracklet.track_id,
         cam_id=tracklet.cam_id,
         x=(annotation.world_angle % 360.0) / 360.0,
         top_y=top_y,
@@ -199,12 +199,12 @@ def _label(tracklet: Tracklet, annotation: PanoramicAnnotation, center_dist: flo
         return reason
     distance: str = f'R{center_dist:.1f}m' if math.isfinite(center_dist) else 'R-'
     height: str = f'H{annotation.height:.1f}m' if math.isfinite(annotation.height) else 'H-'
-    player: str = '-' if annotation.player is None else str(annotation.player)
+    player: str = '-' if tracklet.track_id is None else str(tracklet.track_id)
     readout: str = (f'#{player} c{tracklet.cam_id} '
                     f'az{annotation.world_angle % 360.0:03.0f} '
                     f'{distance} '
                     f'{height}')
-    if annotation.player is None:
+    if tracklet.track_id is None:
         readout = f'{readout} waiting'
     return f'{readout} {reason}' if reason else readout
 

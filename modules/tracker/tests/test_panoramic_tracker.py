@@ -33,14 +33,14 @@ def stamps(seconds_ago: float = 0.0) -> dict[str, float]:
     return {'timestamp': t, 'created_at': t, 'last_active': t}
 
 
-def make_tracklet(cam_id: int, ext_id: int, local_angle: float, *,
+def make_tracklet(cam_id: int, device_id: int, local_angle: float, *,
                   status: TrackingStatus = TrackingStatus.TRACKED,
                   height: float = 0.5, age: int = 10, top: float = 0.1) -> Tracklet:
     width = 0.1
     center_x = local_angle / FOV
     roi = Rect(x=center_x - width / 2.0, y=top, width=width, height=height)
     return Tracklet(cam_id=cam_id, status=status, roi=roi,
-                    external_id=ext_id, external_age_in_frames=age, **stamps())
+                    device_id=device_id, device_age=age, **stamps())
 
 
 class PanoramicTrackerCase(unittest.TestCase):
@@ -59,7 +59,7 @@ class PanoramicTrackerCase(unittest.TestCase):
         self.emitted: list[TrackletDict] = []
         self.tracker.add_tracklet_callback(self.emitted.append)
 
-    def person(self, cam_id: int, ext_id: int, local_angle: float, *,
+    def person(self, cam_id: int, device_id: int, local_angle: float, *,
                height_m: float = 1.8, distance: float = 3.0,
                status: TrackingStatus = TrackingStatus.TRACKED, age: int = 10,
                feet_off_floor: float = 0.0) -> Tracklet:
@@ -75,7 +75,7 @@ class PanoramicTrackerCase(unittest.TestCase):
         lift: float = focal_rows * feet_off_floor / distance
         bottom: float = horizon_row + focal_rows * p.camera_height / distance - lift
         box_h: float = focal_rows * height_m / distance
-        return make_tracklet(cam_id, ext_id, local_angle, status=status, age=age,
+        return make_tracklet(cam_id, device_id, local_angle, status=status, age=age,
                              height=box_h, top=bottom - box_h)
 
     def submit(self, *tracklets: Tracklet) -> TrackletDict:
@@ -242,7 +242,7 @@ class TestObservationChannel(PanoramicTrackerCase):
         obs = self.observed[-1]
         self.assertEqual(len(obs), 2)                                 # unfused: two cameras
         self.assertEqual({o.cam_id for o in obs}, {0, 1})
-        self.assertEqual({o.id for o in obs}, {0})                    # both carry the same world
+        self.assertEqual({o.world_id for o in obs}, {0})                    # both carry the same world
         for o in obs:
             assert isinstance(o.annotation, PanoramicAnnotation)
             self.assertGreater(o.annotation.distance, 0.0)            # the label the view shows
@@ -1107,7 +1107,7 @@ class TestSeamBirths(unittest.TestCase):
             roi, _distance = synth_observation(cam_id, world_azimuth=90.0, radius=radius)
             self.tracker._add_tracklet(
                 Tracklet(cam_id=cam_id, status=TrackingStatus.TRACKED, roi=roi,
-                         external_id=1, external_age_in_frames=10, **stamps()))
+                         device_id=1, device_age=10, **stamps()))
         self.tracker._update_and_notify(time.perf_counter())
         return self.emitted[-1]
 
@@ -1142,7 +1142,7 @@ class RigTrackerCase(unittest.TestCase):
         self.tracker.add_tracklet_callback(self.emitted.append)
         self.tracker.add_observation_callback(self.observed.append)
 
-    def seen(self, radius: float, ext_id: int = 1, seconds_ago: float = 0.0,
+    def seen(self, radius: float, device_id: int = 1, seconds_ago: float = 0.0,
              status: TrackingStatus = TrackingStatus.TRACKED, age: int = 10,
              height: float | None = None, azimuth: float | None = None) -> TrackletDict:
         """Camera 0 sees someone at `radius`, on its own axis unless `azimuth` says otherwise
@@ -1153,8 +1153,8 @@ class RigTrackerCase(unittest.TestCase):
                                            radius=radius)
         if height is not None:
             roi = replace(roi, y=roi.y + roi.height - height, height=height)
-        self.tracker._add_tracklet(Tracklet(cam_id=0, status=status, roi=roi, external_id=ext_id,
-                                            external_age_in_frames=age, **stamps(seconds_ago)))
+        self.tracker._add_tracklet(Tracklet(cam_id=0, status=status, roi=roi, device_id=device_id,
+                                            device_age=age, **stamps(seconds_ago)))
         self.tracker._update_and_notify(time.perf_counter())
         return self.emitted[-1]
 
@@ -1225,9 +1225,9 @@ class TestFarEdge(RigTrackerCase):
         # yet. Back inside, the same world picks them up.
         self.seen(3.0)
         self.seen(3.0, status=TrackingStatus.REMOVED)
-        self.seen(4.0, ext_id=2)
+        self.seen(4.0, device_id=2)
         self.assertIsNone(self.tracker.observations.world_of(0, 2))
-        self.seen(3.0, ext_id=3)
+        self.seen(3.0, device_id=3)
         self.assertEqual(self.tracker.observations.world_of(0, 3), 0)
 
 
@@ -1240,7 +1240,7 @@ class TestRejectedDetections(RigTrackerCase):
         counts: dict[Rejection, int] = {}
         for t in self.observed[-1]:
             assert isinstance(t.annotation, PanoramicAnnotation)
-            if t.annotation.rejected is not None and t.id < 0:
+            if t.annotation.rejected is not None and t.world_id < 0:
                 counts[t.annotation.rejected] = counts.get(t.annotation.rejected, 0) + 1
         return counts
 
@@ -1264,7 +1264,7 @@ class TestRejectedDetections(RigTrackerCase):
         for cam_id in (0, 1):
             roi, _d = synth_observation(cam_id, world_azimuth=90.0, radius=1.35)
             self.tracker._add_tracklet(Tracklet(cam_id=cam_id, status=TrackingStatus.TRACKED, roi=roi,
-                                                external_id=1, external_age_in_frames=10, **stamps()))
+                                                device_id=1, device_age=10, **stamps()))
         self.tracker._update_and_notify(time.perf_counter())
         self.assertEqual(self.emitted[-1], {})
         self.assertEqual(self.rejected(), {Rejection.DEAD_ZONE: 2})
@@ -1275,9 +1275,9 @@ class TestRejectedDetections(RigTrackerCase):
         self.seen(3.0)                                           # old enough: a person
         self.assertEqual(self.rejected(), {})
         self.assertEqual(self.tracker.observations.world_ids(), [0])
-        self.seen(4.0, ext_id=2)                                 # someone else, past the edge
+        self.seen(4.0, device_id=2)                                 # someone else, past the edge
         self.assertEqual(self.rejected(), {Rejection.PAST_EDGE: 1})
-        self.seen(4.0, ext_id=2, status=TrackingStatus.REMOVED)  # the device lets them go
+        self.seen(4.0, device_id=2, status=TrackingStatus.REMOVED)  # the device lets them go
         self.assertEqual(self.rejected(), {})
 
     def test_a_camera_that_stops_reporting_does_not_leave_it_behind(self) -> None:
@@ -1331,7 +1331,7 @@ class TestRejectedDetections(RigTrackerCase):
         self.tracker.add_observation_callback(self.observed.append)
         self.seen(3.0)                                           # takes the only slot
         with self.assertNoLogs('modules.tracker.panoramic', level='WARNING'):
-            out = self.seen(3.0, ext_id=2, azimuth=self.AXIS + 10.0)   # tracked and waiting, not refused
+            out = self.seen(3.0, device_id=2, azimuth=self.AXIS + 10.0)   # tracked and waiting, not refused
         self.assertEqual(self.rejected(), {})
         self.assertEqual(self.tracker.observations.world_ids(), [0, 1])
         self.assertEqual(set(out.keys()), {0})                   # but only the slotted one is emitted
@@ -1348,18 +1348,18 @@ class TestPlayerSlotLifecycle(RigTrackerCase):
         self.tracker.add_tracklet_callback(self.emitted.append)
         self.tracker.add_observation_callback(self.observed.append)
 
-    def player_of(self, ext_id: int) -> int | None:
-        """The slot stamped on the observation channel for camera 0's device track `ext_id`."""
+    def player_of(self, device_id: int) -> int | None:
+        """The slot stamped on the observation channel for camera 0's device track `device_id`."""
         for t in self.observed[-1]:
-            if t.external_id == ext_id:
+            if t.device_id == device_id:
                 assert isinstance(t.annotation, PanoramicAnnotation)
-                return t.annotation.player
-        self.fail(f"ext {ext_id} not on the observation channel")
+                return t.track_id
+        self.fail(f"device track {device_id} not on the observation channel")
 
     def test_a_waiter_gets_the_slot_a_leaver_frees(self) -> None:
         self.capped(1)
         self.seen(3.0, seconds_ago=1.5)                          # person 1: world 0, the only slot
-        self.seen(3.0, ext_id=2, azimuth=self.AXIS + 10.0)       # person 2: world 1, waiting
+        self.seen(3.0, device_id=2, azimuth=self.AXIS + 10.0)       # person 2: world 1, waiting
         self.assertEqual(self.player_of(1), 0)
         self.assertIsNone(self.player_of(2))
         self.assertEqual((self.settings.players, self.settings.waiting), (1, 1))
@@ -1368,18 +1368,18 @@ class TestPlayerSlotLifecycle(RigTrackerCase):
         # time passing until the tracker forgets them (the pattern of the camera-gone-quiet test).
         self.seen(3.0, status=TrackingStatus.REMOVED, seconds_ago=1.5)
         self.settings.lost_timeout = 1.2
-        out = self.seen(3.0, ext_id=2, azimuth=self.AXIS + 10.0)   # the tick that forgets person 1
+        out = self.seen(3.0, device_id=2, azimuth=self.AXIS + 10.0)   # the tick that forgets person 1
         self.assertEqual(out, {})                                # no overlap on the freed slot
-        out = self.seen(3.0, ext_id=2, azimuth=self.AXIS + 10.0)   # the next tick emits the waiter
+        out = self.seen(3.0, device_id=2, azimuth=self.AXIS + 10.0)   # the next tick emits the waiter
         self.assertEqual(set(out.keys()), {0})
-        self.assertEqual(out[0].id, 0)                           # stamped with the slot...
+        self.assertEqual(out[0].track_id, 0)                         # stamped with the slot...
         self.assertEqual(self.tracker.observations.world_of(0, 2), 1)   # ...the world id stays 1
         self.assertEqual((self.settings.players, self.settings.waiting), (1, 0))
 
     def test_a_lost_person_keeps_their_slot(self) -> None:
         self.capped(1)
         self.seen(3.0)                                           # person 1: the only slot
-        self.seen(3.0, ext_id=2, azimuth=self.AXIS + 10.0)       # person 2 waits
+        self.seen(3.0, device_id=2, azimuth=self.AXIS + 10.0)       # person 2 waits
         self.seen(3.0, status=TrackingStatus.LOST)               # person 1 missed, still remembered
         self.assertEqual(self.player_of(1), 0)                   # LOST holds the slot
         self.assertIsNone(self.player_of(2))
@@ -1456,7 +1456,7 @@ class TestNoStepAtHandover(RigTrackerCase):
                 # Out of a camera's field the device reports the track LOST, as the ObjectTracker does.
                 in_field: bool = 0.0 < roi.x + roi.width / 2.0 < 1.0
                 self.tracker._add_tracklet(Tracklet(
-                    cam_id=cam_id, roi=roi, external_id=1, external_age_in_frames=10,
+                    cam_id=cam_id, roi=roi, device_id=1, device_age=10,
                     status=TrackingStatus.TRACKED if in_field else TrackingStatus.LOST, **stamps()))
             self.tracker._update_and_notify(time.perf_counter())
             out = self.emitted[-1]

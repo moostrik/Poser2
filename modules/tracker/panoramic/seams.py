@@ -54,13 +54,13 @@ class Seams:
                 continue
             if not self._observations_match(new_tracklet, t):
                 continue
-            if self._observations.camera_sees_world(new_tracklet.cam_id, t.id):
+            if self._observations.camera_sees_world(new_tracklet.cam_id, t.world_id):
                 continue
             assert isinstance(t.annotation, PanoramicAnnotation)
             diff: float = self._rig.angle_diff(new_tracklet.annotation.world_angle, t.annotation.world_angle)
             if diff < best_diff:
                 best_diff = diff
-                best_world = t.id
+                best_world = t.world_id
         return best_world
 
     def split_worlds(self) -> None:
@@ -260,9 +260,9 @@ class Seams:
         used: set[int] = set()
         pairs: list[tuple[int, int]] = []
         for a, b in combinations(active, 2):
-            if a.cam_id != b.cam_id or a.id == b.id:
+            if a.cam_id != b.cam_id or a.world_id == b.world_id:
                 continue
-            if a.id in used or b.id in used:
+            if a.world_id in used or b.world_id in used:
                 continue
             assert isinstance(a.annotation, PanoramicAnnotation) and isinstance(b.annotation, PanoramicAnnotation)
             if abs(a.annotation.local_angle - b.annotation.local_angle) > self.settings.same_cam_angle:
@@ -270,9 +270,9 @@ class Seams:
             smaller: float = min(a.roi.area, b.roi.area)
             if smaller <= 0.0 or a.roi.intersect(b.roi).area / smaller < _SAME_CAM_OVERLAP:
                 continue
-            keep_id, drop_id = (a.id, b.id) if a.id < b.id else (b.id, a.id)
-            used.add(a.id)
-            used.add(b.id)
+            keep_id, drop_id = (a.world_id, b.world_id) if a.world_id < b.world_id else (b.world_id, a.world_id)
+            used.add(a.world_id)
+            used.add(b.world_id)
             pairs.append((keep_id, drop_id))
         return pairs
 
@@ -304,9 +304,9 @@ class Seams:
         used: set[int] = set()  # world ids already committed to a pair
         pairs: list[tuple[int, int]] = []
         for (i, a), (j, b) in combinations(enumerate(observations), 2):
-            if a.id == b.id:
+            if a.world_id == b.world_id:
                 continue
-            if a.id in used or b.id in used:
+            if a.world_id in used or b.world_id in used:
                 continue
             # A LOST observation may anchor a merge, but never merge two
             # worlds on lost data alone.
@@ -314,17 +314,17 @@ class Seams:
                 continue
             if nearest[i] is not b or nearest[j] is not a:
                 continue
-            if any(self._observations.camera_sees_world(t.cam_id, b.id)
-                   for t in self._observations.members(a.id) if t.is_active):
+            if any(self._observations.camera_sees_world(t.cam_id, b.world_id)
+                   for t in self._observations.members(a.world_id) if t.is_active):
                 continue
 
             # Older world wins
-            members_a: list[Tracklet] = self._observations.members(a.id)
-            members_b: list[Tracklet] = self._observations.members(b.id)
+            members_a: list[Tracklet] = self._observations.members(a.world_id)
+            members_b: list[Tracklet] = self._observations.members(b.world_id)
             oldest_a: float = min(t.created_at for t in members_a) if members_a else float('inf')
             oldest_b: float = min(t.created_at for t in members_b) if members_b else float('inf')
-            keep_id, drop_id = (a.id, b.id) if oldest_a <= oldest_b else (b.id, a.id)
-            used.add(a.id)
-            used.add(b.id)
+            keep_id, drop_id = (a.world_id, b.world_id) if oldest_a <= oldest_b else (b.world_id, a.world_id)
+            used.add(a.world_id)
+            used.add(b.world_id)
             pairs.append((keep_id, drop_id))
         return pairs

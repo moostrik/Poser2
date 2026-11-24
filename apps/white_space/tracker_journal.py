@@ -52,7 +52,7 @@ def _round(value: float, digits: int) -> float | None:
 def in_item(tracklet: Tracklet) -> list:
     """One raw device tracklet, as `LEGEND['in']` reads it."""
     roi = tracklet.roi
-    return [tracklet.external_id, tracklet.status.value, tracklet.external_age_in_frames,
+    return [tracklet.device_id, tracklet.status.value, tracklet.device_age,
             _round(roi.x, 4), _round(roi.y, 4), _round(roi.width, 4), _round(roi.height, 4)]
 
 
@@ -61,9 +61,9 @@ def obs_item(tracklet: Tracklet) -> list:
     a = tracklet.annotation
     assert isinstance(a, PanoramicAnnotation)
     rejected: int | None = None if a.rejected is None else int(a.rejected)
-    return [tracklet.obs_id, tracklet.id, tracklet.cam_id, tracklet.external_id,
+    return [tracklet.obs_id, tracklet.world_id, tracklet.cam_id, tracklet.device_id,
             tracklet.status.value, _round(a.local_angle, 2), _round(a.world_angle, 2),
-            _round(a.height, 3), rejected, a.player]
+            _round(a.height, 3), rejected, tracklet.track_id]
 
 
 def emit_item(player: int, tracklet: Tracklet) -> list:

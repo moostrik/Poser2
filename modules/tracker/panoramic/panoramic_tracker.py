@@ -155,8 +155,8 @@ class PanoramicTracker(Thread):
     # INTAKE
     def _add_tracklet(self, new_tracklet: Tracklet) -> None:
         cam_id: int = new_tracklet.cam_id
-        ext_id: int = new_tracklet.external_id
-        key: tuple[int, int] = (cam_id, ext_id)
+        device_id: int = new_tracklet.device_id
+        key: tuple[int, int] = (cam_id, device_id)
 
         # The device has finished with this track: its id is now free to be handed to a
         # different person, so the observation leaves the live index. It stays LOST and keeps
@@ -164,16 +164,16 @@ class PanoramicTracker(Thread):
         # after the near one gave up.
         if new_tracklet.is_removed:
             self._rejected.pop(key, None)
-            if self.observations.world_of(cam_id, ext_id) is not None:
-                self.observations.end_device_track(cam_id, ext_id)
+            if self.observations.world_of(cam_id, device_id) is not None:
+                self.observations.end_device_track(cam_id, device_id)
             return
 
         # No detection this frame, but the device still holds the track: the same id will come
         # back, so the observation stays live.
         if new_tracklet.is_lost:
             self._rejected.pop(key, None)
-            if self.observations.world_of(cam_id, ext_id) is not None:
-                self.observations.lose(cam_id, ext_id)
+            if self.observations.world_of(cam_id, device_id) is not None:
+                self.observations.lose(cam_id, device_id)
             return
 
         if not new_tracklet.is_active:
@@ -184,7 +184,7 @@ class PanoramicTracker(Thread):
         # order changes nothing that is decided below.
         annotation: PanoramicAnnotation = self.rig.annotate(new_tracklet.roi, cam_id)
         new_tracklet = replace(new_tracklet, annotation=annotation)
-        existing: bool = self.observations.world_of(cam_id, ext_id) is not None
+        existing: bool = self.observations.world_of(cam_id, device_id) is not None
 
         # Too young, too small, or past the zone's far edge: not counted — handled exactly like a
         # missed detection, before every branch below, so nobody is born, re-acquired or linked on
@@ -194,7 +194,7 @@ class PanoramicTracker(Thread):
         # that. Their latest box is kept with its rejection, so the panorama's mark follows them and says why it
         # is fading.
         reason: Rejection | None = None
-        if new_tracklet.external_age_in_frames <= self.settings.age_filter:
+        if new_tracklet.device_age <= self.settings.age_filter:
             reason = Rejection.YOUNG
         elif new_tracklet.roi.height < self.settings.height_filter:
             reason = Rejection.SMALL
@@ -203,7 +203,7 @@ class PanoramicTracker(Thread):
         if reason is not None:
             if existing:
                 self._rejected.pop(key, None)
-                self.observations.lose(cam_id, ext_id, latest=self._with_rejection(new_tracklet, reason))
+                self.observations.lose(cam_id, device_id, latest=self._with_rejection(new_tracklet, reason))
             else:
                 self._reject(new_tracklet, reason)
             return
@@ -267,11 +267,11 @@ class PanoramicTracker(Thread):
             diff: float = abs(t.annotation.local_angle - new_angle)
             if diff > self.settings.reacquire_angle:
                 continue
-            if self._refound_elsewhere(new_tracklet, t.id):
+            if self._refound_elsewhere(new_tracklet, t.world_id):
                 continue                    # already re-found: this is someone else
             if diff < best_diff:
                 best_diff = diff
-                best_world = t.id
+                best_world = t.world_id
         return best_world
 
     def _refound_elsewhere(self, new_tracklet: Tracklet, world_id: int) -> bool:
@@ -294,17 +294,14 @@ class PanoramicTracker(Thread):
         assert isinstance(tracklet.annotation, PanoramicAnnotation)
         return replace(tracklet, annotation=replace(tracklet.annotation, rejected=reason))
 
-    def _with_player(self, tracklet: Tracklet) -> Tracklet:
-        """The callback copy of an observation, its world's player slot stamped on the annotation.
+    def _with_track_id(self, tracklet: Tracklet) -> Tracklet:
+        """The callback copy of an observation, its world's player slot stamped as its `track_id`.
         The stored observation keeps pure world identity."""
-        if not isinstance(tracklet.annotation, PanoramicAnnotation):
-            return tracklet
-        player: int | None = self.observations.players.slot_of(tracklet.id)
-        return replace(tracklet, annotation=replace(tracklet.annotation, player=player))
+        return replace(tracklet, track_id=self.observations.players.slot_of(tracklet.world_id))
 
     def _reject(self, tracklet: Tracklet, reason: Rejection) -> None:
         """Not counted this frame: keep the detection, with its rejection, for the panorama."""
-        self._rejected[(tracklet.cam_id, tracklet.external_id)] = self._with_rejection(tracklet, reason)
+        self._rejected[(tracklet.cam_id, tracklet.device_id)] = self._with_rejection(tracklet, reason)
 
     # TICK
     def _update_and_notify(self, now: float) -> None:
@@ -334,8 +331,8 @@ class PanoramicTracker(Thread):
                 continue
             assert isinstance(primary.annotation, PanoramicAnnotation)
             azimuth: float = self.seams.world_azimuth(world_id, primary)
-            emitted[player] = replace(primary, id=player,
-                                      annotation=replace(primary.annotation, world_angle=azimuth, player=player))
+            emitted[player] = replace(primary, track_id=player,
+                                      annotation=replace(primary.annotation, world_angle=azimuth))
         self._tracklet_callbacks(emitted)
 
         # Dropped detections a camera has stopped reporting: a device track normally ends with LOST
@@ -349,7 +346,7 @@ class PanoramicTracker(Thread):
         # detection a filter rejected, so nobody vanishes from the strip without a reason. Each
         # observation's copy carries its world's player slot, None while waiting.
         self._observation_callbacks(
-            [self._with_player(t) for t in self.observations.all() if not t.is_removed]
+            [self._with_track_id(t) for t in self.observations.all() if not t.is_removed]
             + list(self._rejected.values())
         )
 

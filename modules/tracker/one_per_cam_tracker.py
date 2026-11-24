@@ -94,7 +94,7 @@ class OnePerCamTracker(Thread):
         update_tracklet: Tracklet | None = None
         for t in tracklets:
             held: Tracklet | None = self._tracklets.get(t.cam_id)
-            if held is not None and held.external_id == t.external_id:
+            if held is not None and held.device_id == t.device_id:
                 update_tracklet = t
                 break
 
@@ -120,7 +120,7 @@ class OnePerCamTracker(Thread):
         add_tracklets: list[Tracklet] = []
         for t in tracklets:
 
-            if t.external_age_in_frames <= self.settings.age_filter:
+            if t.device_age <= self.settings.age_filter:
                 continue
 
             if not t.is_active:
@@ -140,7 +140,7 @@ class OnePerCamTracker(Thread):
         if not add_tracklets:
             return
 
-        add_tracklets = sorted(add_tracklets, key=lambda x: x.external_age_in_frames, reverse=True)
+        add_tracklets = sorted(add_tracklets, key=lambda x: x.device_age, reverse=True)
         add_tracklet: Tracklet = add_tracklets[0]
         self._add(add_tracklet)
 
@@ -153,7 +153,7 @@ class OnePerCamTracker(Thread):
         if cam_id >= self._num_cams:
             logger.warning(f"Tracklet with cam_id {cam_id} exceeds max size {self._num_cams}. Skipping addition.")
             return
-        self._tracklets[cam_id] = replace(tracklet, id=cam_id, status=TrackingStatus.NEW)
+        self._tracklets[cam_id] = replace(tracklet, track_id=cam_id, status=TrackingStatus.NEW)
 
     def _replace(self, tracklet: Tracklet) -> None:
         """The camera's player detected again: the new box, its creation kept; never NEW."""
@@ -164,7 +164,7 @@ class OnePerCamTracker(Thread):
         last_active: float = tracklet.last_active
         if tracklet.status == TrackingStatus.LOST:
             last_active = max(old.last_active, tracklet.last_active)
-        self._tracklets[tracklet.cam_id] = replace(tracklet, id=tracklet.cam_id, created_at=old.created_at,
+        self._tracklets[tracklet.cam_id] = replace(tracklet, track_id=tracklet.cam_id, created_at=old.created_at,
                                                    last_active=last_active, status=status)
 
     def _set_status(self, cam_id: int, status: TrackingStatus) -> None:
