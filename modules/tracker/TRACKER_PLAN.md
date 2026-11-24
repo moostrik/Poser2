@@ -10,7 +10,6 @@ What is left in `modules/tracker`. From the package scan of 2026-11-24. hd_trio 
 
 ## B. The code
 
-- B3. Remove `tracker_base.py`. `BaseTracker` is an ABC that shares no code, and no caller types against it **(seen)**. `TrackerAnnotation` is an empty base class; it becomes a `Protocol` in `tracklet.py` for what `TrackerFrameSource` reads (`world_angle`, `zone_distance`). Then the frame source no longer imports `PanoramicAnnotation` (the `isinstance` check in `process`, **seen**).
 - B4. Use `utils.Broadcast` for the callbacks of both trackers and the frame source. Why: there are three hand-written lists, all called under a lock, and the trackers' lists stop at the first failing callback **(seen)**.
 - B5. In both trackers, `stop()` sets the update event and `run` waits without the 0.1 s timeout. The one-per-camera `stop()` joins only a thread that has started. Why: the timeout only polls for stop, so stop takes up to 100 ms. `OnePerCamTracker.stop()` before `start()` raises `RuntimeError` from `join` **(seen)**.
 - B6. Fold `onepercam/` into one root file, `one_per_cam_tracker.py`, with `TrackletStore` becoming a plain dict in the tracker. Why: it is a folder of two files. The store's lock guards a dict that only the tracker thread touches **(seen)**.
@@ -27,7 +26,6 @@ What is left in `modules/tracker`. From the package scan of 2026-11-24. hd_trio 
 - `docs.md` "A component is described in its own document": A1
 - `docs.md` "Put open questions and unbuilt work in the package's or app's plan": A3
 - `CLAUDE.md` Naming, one term everywhere: B7, B10, B11
-- `CLAUDE.md` Types, "Use a `Protocol` for what a consumer needs …, an `ABC` for a family of classes that share code": B3
 - `CLAUDE.md` Concurrency, "A callback list is a `utils.Broadcast`" and "A failing callback does not stop the others": B4
 - `CLAUDE.md` Packages, "Prefer no folder for one or two files": B6
 - `CLAUDE.md` Settings, "Prefer a description for every field": B8

@@ -8,7 +8,6 @@ from threading import Lock, Thread, Event
 # Local application imports
 from modules.camera import CameraTracklets, TrackingStatus
 from modules.utils import PerformanceTimer
-from ..tracker_base import BaseTracker
 from ..tracklet import Tracklet, TrackletDict, TrackletDictCallback, TrackletListCallback
 from .panoramic_annotation import PanoramicAnnotation, Rejection
 from .observations import ObservationStore
@@ -20,7 +19,7 @@ from .settings import RigSettings, PanoramicTrackerSettings
 logger = logging.getLogger(__name__)
 
 
-class PanoramicTracker(Thread, BaseTracker):
+class PanoramicTracker(Thread):
     """Tracks people across a rig of cameras sharing a 360° field of view.
 
     **The second of two tiers.** Each camera runs YOLO into depthai's `ObjectTracker`

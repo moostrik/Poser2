@@ -3,9 +3,6 @@ import math
 from dataclasses import dataclass
 from enum import IntEnum, auto
 
-# Local application imports
-from ..tracker_base import TrackerAnnotation
-
 
 class Rejection(IntEnum):
     """Why the tracker did not count a detection this frame — one member per filter in the intake.
@@ -20,7 +17,7 @@ class Rejection(IntEnum):
 
 
 @dataclass(frozen=True)
-class PanoramicAnnotation(TrackerAnnotation):
+class PanoramicAnnotation:
     """What one camera's box says about one person, all of it derived in `Rig`.
 
     `distance` is from that camera (m); `radius` is the same reading from the fixture axis (m), and

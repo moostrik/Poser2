@@ -20,8 +20,7 @@ import numpy as np
 from modules.pose import Frame, FrameDict, BBox, BBoxAzimuth, Distance, Points2D, SourceFramesCallback
 from modules.settings import BaseSettings, Field
 from modules.utils import PerformanceTimer, Rect
-from .tracklet import Tracklet
-from .panoramic.panoramic_annotation import PanoramicAnnotation
+from .tracklet import TrackerAnnotation, Tracklet
 
 logger = logging.getLogger(__name__)
 
@@ -187,7 +186,7 @@ class TrackerFrameSource(Thread):
 
             try:
                 bounding_box = BBox.from_rect(tracklet.roi)
-                annotation = tracklet.annotation if isinstance(tracklet.annotation, PanoramicAnnotation) else None
+                annotation: TrackerAnnotation | None = tracklet.annotation
                 features: dict = {BBox: bounding_box}
                 if tracklet.keypoints is not None:
                     window, points = self.keypoint_window(tracklet.roi, tracklet.keypoints)

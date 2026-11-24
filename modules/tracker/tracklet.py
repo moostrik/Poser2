@@ -1,13 +1,22 @@
 # Standard library imports
 from dataclasses import dataclass, field
-from typing import Callable, TypeAlias
+from typing import Callable, Protocol, TypeAlias
 
 import numpy as np
 
 # Local application imports
 from modules.camera import CameraTracklet, TrackingStatus
 from modules.utils import Rect
-from .tracker_base import TrackerAnnotation
+
+
+class TrackerAnnotation(Protocol):
+    """What a tracker says about a tracklet beyond its box: its world azimuth (degrees) and where
+    it stands in the tracked zone (0 near edge, 1 far edge, NaN without a reading)."""
+    @property
+    def world_angle(self) -> float: ...
+
+    @property
+    def zone_distance(self) -> float: ...
 
 
 @dataclass(frozen=True)

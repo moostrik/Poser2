@@ -1,5 +1,4 @@
-from .tracker_base import TrackerAnnotation, BaseTracker
-from .tracklet import Tracklet, TrackletCallback, TrackletDict, TrackletDictCallback, TrackletListCallback
+from .tracklet import TrackerAnnotation, Tracklet, TrackletCallback, TrackletDict, TrackletDictCallback, TrackletListCallback
 from .panoramic.panoramic_annotation import PanoramicAnnotation, Rejection
 from .panoramic.panoramic_tracker import PanoramicTracker
 from .panoramic.settings import PanoramicTrackerSettings

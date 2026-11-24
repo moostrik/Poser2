@@ -9,7 +9,6 @@ from modules.camera import CameraTracklets, TrackingStatus
 from modules.settings import BaseSettings, Field
 from modules.utils import PerformanceTimer
 from .. import (
-    BaseTracker,
     Tracklet, TrackletDict, TrackletDictCallback,
 )
 from .store import TrackletStore
@@ -27,7 +26,7 @@ class OnePerCamTrackerSettings(BaseSettings):
     add_bottom_threshold:     Field[float] = Field(0.2,  min=0.0, max=1.0, step=0.05)
 
 
-class OnePerCamTracker(Thread, BaseTracker):
+class OnePerCamTracker(Thread):
     def __init__(self, settings: OnePerCamTrackerSettings, num_trackers: int) -> None:
         super().__init__()
 
