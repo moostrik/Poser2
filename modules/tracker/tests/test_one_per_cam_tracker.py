@@ -105,7 +105,7 @@ class TestLifecycle(unittest.TestCase):
 
 class TestAddFilters(OnePerCamTrackerCase):
     def test_age_at_the_minimum_is_too_young(self) -> None:
-        age: int = self.settings.tracklet_min_age
+        age: int = self.settings.age_filter
         self.assertEqual(self.submit([make_tracklet(0, 1, age=age)]), {})
         self.assertEqual(set(self.submit([make_tracklet(0, 2, age=age + 1)])), {0})
 
@@ -205,7 +205,7 @@ class TestRetire(OnePerCamTrackerCase):
 
     def test_a_player_expires_after_the_timeout(self) -> None:
         first = self.submit([make_tracklet(0, 1)])[0]
-        timeout: float = self.settings.timeout
+        timeout: float = self.settings.lost_timeout
         self.assertEqual(self.submit(now=first.last_active + timeout - 0.1)[0].status, TrackingStatus.NEW)
         out = self.submit(now=first.last_active + timeout + 0.1)
         self.assertEqual(out[0].status, TrackingStatus.REMOVED)
@@ -213,13 +213,13 @@ class TestRetire(OnePerCamTrackerCase):
 
     def test_a_lost_player_expires_from_its_last_detection(self) -> None:
         first = self.submit([make_tracklet(0, 1)])[0]
-        timeout: float = self.settings.timeout
+        timeout: float = self.settings.lost_timeout
         self.submit([make_tracklet(0, 1, status=TrackingStatus.LOST)], now=first.last_active + 0.5)
         out = self.submit(now=first.last_active + timeout + 0.1)
         self.assertEqual(out[0].status, TrackingStatus.REMOVED)
 
     def test_one_camera_expiring_leaves_the_others(self) -> None:
-        old = self.submit([make_tracklet(0, 1, seconds_ago=self.settings.timeout + 1.0)])[0]
+        old = self.submit([make_tracklet(0, 1, seconds_ago=self.settings.lost_timeout + 1.0)])[0]
         self.assertEqual(old.status, TrackingStatus.REMOVED)     # already past the timeout on its first tick
         out = self.submit([make_tracklet(1, 1)])
         self.assertEqual(set(out), {1})

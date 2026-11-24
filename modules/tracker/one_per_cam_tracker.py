@@ -15,13 +15,13 @@ logger = logging.getLogger(__name__)
 
 
 class OnePerCamTrackerSettings(BaseSettings):
-    tracklet_min_age:         Field[int]   = Field(3,    min=0,   max=9,   step=1,
+    age_filter:               Field[int]   = Field(3,    min=0,   max=9,   step=1,
                                                    description="Minimum device track age (frames) before a detection counts")
     add_center_threshold:     Field[float] = Field(0.15, min=0.0, max=1.0, step=0.05,
                                                    description="Largest offset of a new player's box center from the frame center (fraction of width)")
     update_center_threshold:  Field[float] = Field(0.3,  min=0.0, max=1.0, step=0.05,
                                                    description="Largest offset of a tracked player's box center from the frame center (fraction of width)")
-    timeout:                  Field[float] = Field(2.0,  min=1.0, max=5.0, step=0.1,
+    lost_timeout:             Field[float] = Field(2.0,  min=1.0, max=5.0, step=0.1,
                                                    description="Seconds a player is remembered after their last detection")
     add_height_threshold:     Field[float] = Field(0.5,  min=0.0, max=1.0, step=0.05,
                                                    description="Minimum box height of a new player (fraction of frame)")
@@ -120,7 +120,7 @@ class OnePerCamTracker(Thread):
         add_tracklets: list[Tracklet] = []
         for t in tracklets:
 
-            if t.external_age_in_frames <= self.settings.tracklet_min_age:
+            if t.external_age_in_frames <= self.settings.age_filter:
                 continue
 
             if not t.is_active:
@@ -173,7 +173,7 @@ class OnePerCamTracker(Thread):
     def _update_and_notify(self, now: float) -> None:
         # retire expired tracklets
         for cam_id, tracklet in list(self._tracklets.items()):
-            if tracklet.is_expired(now, self.settings.timeout):
+            if tracklet.is_expired(now, self.settings.lost_timeout):
                 self._set_status(cam_id, TrackingStatus.REMOVED)
 
         # Notify callbacks

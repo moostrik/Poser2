@@ -132,10 +132,10 @@
         "verbose": false
       },
       "tracker": {
-        "tracklet_min_age": 3,
+        "age_filter": 3,
         "add_center_threshold": 0.25,
         "update_center_threshold": 0.35,
-        "timeout": 2.0,
+        "lost_timeout": 2.0,
         "add_height_threshold": 0.25,
         "update_height_threshold": 0.2,
         "add_bottom_threshold": 0.25

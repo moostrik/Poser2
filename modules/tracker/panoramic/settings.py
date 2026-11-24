@@ -87,7 +87,7 @@ class PanoramicTrackerSettings(BaseSettings):
     lens_center_y: Field[float] = Field(0.0, access=Field.INIT, description="Optical center offset (px), shared")
     # The intake's filters. A detection one rejects is drawn gray on the panorama, labelled with the
     # filter; a person already tracked goes LOST instead, their own label naming it.
-    age_filter: Field[int] = Field(5, min=0, max=9, step=1,
+    age_filter: Field[int] = Field(3, min=0, max=9, step=1,
                                    description="Minimum device track age (frames) before a detection counts")
     height_filter: Field[float] = Field(0.25, min=0.0, max=1.0, step=0.05,
                                         description="Minimum box height (fraction of frame) before a detection counts")
