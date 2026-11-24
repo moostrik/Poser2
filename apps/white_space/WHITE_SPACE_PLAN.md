@@ -14,8 +14,7 @@ works is in [RECORDING.md](../../modules/recording/RECORDING.md):
 - B1. The session mode goes: never used or needed (his word, 2026-11-24). `SessionModeSettings` and
   `statemachine.settings.session`, `StateContext.session`, the session transitions in `statemachine/states.py`
   (INTRO and PLAY on time, END without its wind-back), the session-mode text in `docs/STATES.md`, the `session` block
-  in `public.json` and `studio.json`, and the session cases in `test_state_machine.py` **(seen)**. Built after the
-  session plan's B3 ([SESSION_PLAN.md](../../modules/session/SESSION_PLAN.md)), which rewrites the same files.
+  in `public.json` and `studio.json`, and the session cases in `test_state_machine.py` **(seen)**.
   Checked by `test_state_machine.py`.
 
 ## Questions
