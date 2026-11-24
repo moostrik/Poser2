@@ -10,20 +10,24 @@ and smile, `vimba` and `webcam` by smile. That is general code with one user, wh
 
 ## B. Capture times later than now
 
-One OAK4 open in seven started with a wrong clock mapping: every stream's capture times drifted ahead of their
-arrivals to about 0.33 s after now, and depthai's first remapping, 9.9 s after the first message, set them right in one
-step ([Capture time](oak4/OAK4.md#capture-time)) **(seen)**. The OAK-D had none in seven
-([Capture time](CAMERA.md#the-oak-d)) **(seen)**. `capture_time` stamps a message after now with its arrival and
-warns once a run, so the panel does not show how many there are **(seen)**. Arrival stamps put color and depth of one
-capture further apart than `CAPTURE_TOLERANCE` (their latencies differ by about 7 ms), so for those 10 s the syncs
-pair no depth **(deduction)**. Matthias sees wrong times often when an OAK4 app opens right after another app closed
-**(site fact)**.
+One OAK4 open in seven ran 0.33 s ahead of now for its first 9.9 s, all streams, until depthai's next clock sync; the
+OAK-D had none ([Capture time](oak4/OAK4.md#capture-time)) **(seen)**. Our close completes on the PC: every live OAK4
+run logs CLOSED after `device.close()`, and the four live runs with the warning each started 3 to 16 s after the
+previous run's CLOSED **(seen)**. The camera runs depthai 3.11.0 and Luxonis OS 1.45.0 **(seen)**. depthai 3.12.0:
+"Resolved a firmware crash when a device is opened right after the previous session closes (USB, OS >= 1.41.0)" and
+"[RVC4, OS >= 1.47.0] depthai-gate v0.0.30 * Resolved issue where firmware would crash because gate would accept new
+session before the old process had exited"; no note names timesync **(site fact, the release notes)**. That the
+camera's side of the last session was not finished is **(deduction)**.
 
-- Question for B2: neither planned fix fits. The negatives do not end within the first seconds, and they do not last
-  the run: they last until the first remapping, about 10 s. Holding the frames (counted in a READ field
-  `early_frames`) keeps every time right but leaves the camera dark for those 10 s; stamping from the arrival less a
-  measured latency keeps the frames but has no right latency to take at an open that starts wrong, and pairs depth
-  only within the arrivals' jitter.
+- B1. depthai in `.venv` to the latest release, confirmed on PyPI: the `oak4` group in `pyproject.toml`, `uv.lock`,
+  `.venv` rebuilt with `scripts\install.bat`. Checked by the camera unit tests and one deep_flow open (about 1 min).
+- B2. The OAK4's Luxonis OS to the latest: `oakctl self-update`, then `oakctl device update`, over USB with the
+  camera on steady power; its version read with `oakctl list` before and after. Checked by one deep_flow open (about
+  1 min).
+- B3. The open-after-close probe again (about 8 min): seven opens each its own process, five straight after a close
+  and two after 10 s, and seven deep_flow runs, each started right after the last closed. Recorded per open: each
+  message's `getTimestampDevice()` beside its synced stamp, and when the camera is listed free again after the close.
+  The result goes in OAK4.md; a fix is planned only if the problem persists.
 
 ## Open
 
@@ -55,5 +59,4 @@ pair no depth **(deduction)**. Matthias sees wrong times often when an OAK4 app 
 
 ## Rules it touches
 
-- A part that drops an item shows the count to the user: B2
-- Stamp a frame once, where the backend hands it over: B2
+- Run a test of the app or a GPU harness only on the user's go, and only what the plan names: B1, B2, B3
