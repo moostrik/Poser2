@@ -726,7 +726,7 @@
       },
       "control": {},
       "sequencer": {
-        "stages": [
+        "states": [
           "WELCOME_IN",
           "WELCOME",
           "MOVEMENT",
@@ -738,7 +738,7 @@
           "PLAY",
           "CONCLUSION",
           "BLACKOUT",
-          "IDLE"
+          "OUTRO"
         ],
         "durations": [
           3.0,

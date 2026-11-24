@@ -728,7 +728,7 @@
       },
       "control": {},
       "sequencer": {
-        "stages": [
+        "states": [
           "WHITE_POSE",
           "FLUID",
           "PRACTICE",
@@ -737,7 +737,7 @@
           "PLAY",
           "CONCLUSION",
           "BLACKOUT",
-          "IDLE"
+          "OUTRO"
         ],
         "durations": [
           3.0,

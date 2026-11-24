@@ -16,8 +16,8 @@ from modules import render
 from modules.utils import Rect, Point2f, Color
 
 from ..board import RenderBoard
-from ..settings import Layers, RenderSettings, ShowStage, WindowsSettings
-from ..render_stages import STAGES, StageLayer
+from ..settings import Layers, RenderSettings, ShowState, WindowsSettings
+from ..render_states import STATES, StateLayer
 from ..intro_sequence import IntroSequencePlayer, SequenceDataProxy, FixedColorProxy
 from .layers import CenterGeometry, CenterCamLayer, CenterMaskLayer, CenterForegroundLayer, SourceSpace, Motion2DLayer, Bridge2DLayer, \
                     Fluid2DLayer, MotionInput, BridgeInput, BridgeOutput, Injection, FluidInput
@@ -38,7 +38,7 @@ UPDATE_LAYERS: list[Layers] = [
     Layers.motion,
     Layers.bridge,
     Layers.fluid,
-    # Layers.composite, -> updated via stage system
+    # Layers.composite, -> updated via the show's states
 ]
 
 INTERFACE_LAYERS: list[Layers] = [
@@ -53,7 +53,7 @@ LARGE_LAYERS: list[Layers] = [
     Layers.composite,
 ]
 
-INTRO_STAGES: tuple[ShowStage, ...] = (ShowStage.WHITE_POSE, ShowStage.FLUID, ShowStage.PRACTICE, ShowStage.ENJOY_IN)    # the white example figure plays
+INTRO_STATES: tuple[ShowState, ...] = (ShowState.WHITE_POSE, ShowState.FLUID, ShowState.PRACTICE, ShowState.ENJOY_IN)    # the white example figure plays
 FADE_TIME_STILL: float = 18.0   # s: the density's fade while the player stands still
 FADE_TIME_RANGE: float = 14.0   # s: how much faster it fades at full motion
 BORDER: Color = Color(0.4, 0.4, 0.4)    # the border around each panel in the main window, so a black layer shows
@@ -76,7 +76,7 @@ class HDTrioRender(Render):
         self._draw_layers: list[Layers] = settings.layer.select.final
 
         self.L: dict[Layers, dict[int, render.LayerBase]] = {layer: {} for layer in Layers}
-        self._stages: dict[ShowStage, list[StageLayer]] = {stage: [] for stage in STAGES}
+        self._states: dict[ShowState, list[StateLayer]] = {state: [] for state in STATES}
 
         # intro sequence overlay — shared objects must exist before the per-camera loop
         self._intro_proxy = SequenceDataProxy()
@@ -119,8 +119,8 @@ class HDTrioRender(Render):
             self.L[Layers.data_time][i] = render.MotionTimeDraw(i, self.board, settings.data_time)
 
             cam_layers = {layer: cam_dict[i] for layer, cam_dict in self.L.items() if i in cam_dict}
-            for stage, cls in STAGES.items():
-                self._stages[stage].append(cls(i, board, settings, cam_layers))
+            for state, cls in STATES.items():
+                self._states[state].append(cls(i, board, settings, cam_layers))
 
         # composition
         self.subdivision_rows: list[render.SubdivisionRow] = [
@@ -136,8 +136,8 @@ class HDTrioRender(Render):
         # The border around each panel in the main window
         self._border: shaders.StrokeRect = shaders.StrokeRect()
 
-        self._prev_stage: ShowStage | None = None
-        self._active_stages: list[StageLayer] = []
+        self._prev_state: ShowState | None = None
+        self._active_states: list[StateLayer] = []
 
     def on_window_resize(self, window: int, width: int, height: int) -> None:
         if window != 0:
@@ -213,18 +213,18 @@ class HDTrioRender(Render):
         self._draw_layers = self.settings.layer.select.final
         self._preview_layers = self.settings.layer.select.preview
 
-        # Stage transitions — enter/exit before layer updates so settings writes take effect
+        # State transitions — enter/exit before layer updates so settings writes take effect
         sequencer_state = self.board.get_sequencer_state()
-        stage = ShowStage(sequencer_state.state)
+        state = ShowState(sequencer_state.state)
         progress = sequencer_state.state_progress
-        prev_stage = self._prev_stage
-        if stage != prev_stage:
-            for s in self._active_stages:
+        prev_state = self._prev_state
+        if state != prev_state:
+            for s in self._active_states:
                 s.exit()
-            self._active_stages = self._stages.get(stage, [])
-            for s in self._active_stages:
+            self._active_states = self._states.get(state, [])
+            for s in self._active_states:
                 s.enter()
-            self._prev_stage = stage
+            self._prev_state = state
 
         self._wire_flow()
 
@@ -238,8 +238,8 @@ class HDTrioRender(Render):
                     layer.update()
 
         # Intro sequence overlay — tick player while the white example is on screen
-        if stage in INTRO_STAGES:
-            if prev_stage not in INTRO_STAGES:  # first frame of intro sequence
+        if state in INTRO_STATES:
+            if prev_state not in INTRO_STATES:  # first frame of intro sequence
                 self._intro_player.start(self.frame_timestamp)
             frames = self._intro_player.update(self.frame_timestamp)
             self._intro_proxy.set_frames(frames)
@@ -251,8 +251,8 @@ class HDTrioRender(Render):
                 self._intro_player.stop()
             self._intro_proxy.clear()
 
-        # Stage composition — after layer updates so textures are fresh
-        for s in self._active_stages:
+        # State composition — after layer updates so textures are fresh
+        for s in self._active_states:
             s.update(progress)
 
     def draw(self, window: int, width: int, height: int) -> None:

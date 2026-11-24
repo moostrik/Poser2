@@ -65,7 +65,6 @@ class SequencerTest(unittest.TestCase):
         sequencer.submit_event('nothing')
         sequencer.update(0.1)
         self.assertEqual(sequencer.state, 1)
-        self.assertEqual(sequencer.dropped_events, 1)
         sequencer.update(0.2)
         self.assertEqual(sequencer.state, 1)
 

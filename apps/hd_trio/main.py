@@ -20,8 +20,9 @@ from modules.window import WindowManagerSettings
 from .artnet_bars import ArtNetBars
 from .board import RenderBoard
 from .pose.pipeline import pipeline_spec
-from .sequencer import Sequencer
-from .settings import Settings, Stage, ShowStage, IntroSequenceSettings
+from .settings import Settings, Stage, ShowState, IntroSequenceSettings
+from .show_sequencer import ShowSequencer
+from .sound_extras import SoundExtras
 from .render import HDTrioRender
 
 logger = logging.getLogger(__name__)
@@ -61,8 +62,8 @@ class HDTrioMain:
         self.session_osc.bind('/start/recording', self._on_osc_start_recording)
         self.session_osc.bind('/stop/recording',  self._on_osc_stop_recording)
         self.session_osc.bind('/group/id',        self._on_osc_group_id)
-        self.osc_sound = OscSound(self.settings.setup.inout.osc_sound)
-        self.sequencer = Sequencer(self.settings.setup.session.sequencer)
+        self.sequencer = ShowSequencer(self.settings.setup.session.sequencer)
+        self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, extras=SoundExtras(self.sequencer))
         self.sequencer.add_state_callback(self.board.set_sequencer_state)
         self.sequencer.add_state_callback(self.osc_sound.set_sequencer_state)
         self.video_recorder = VideoRecorder(self.settings.setup.session.video, data_path=DATA_PATH)
@@ -304,10 +305,10 @@ class HDTrioMain:
         self.intro_recorder.submit_frames(stage, {track_id: frame} if frame is not None else {})
 
     def _on_show_state(self, state: SequencerState) -> None:
-        """Start and stop the intro recording on its stage window, `record_start` to `record_end` in show order."""
+        """Start and stop the intro recording on its state window, `record_start` to `record_end` in show order."""
         intro = self.settings.setup.render.intro_sequence
-        stage = ShowStage(state.state)
-        in_window: bool = intro.record_start <= stage <= intro.record_end
+        show_state = ShowState(state.state)
+        in_window: bool = intro.record_start <= show_state <= intro.record_end
         entering: bool = in_window and not self._prev_in_record_window
         leaving: bool = self._prev_in_record_window and not in_window
         self._prev_in_record_window = in_window

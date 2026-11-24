@@ -31,14 +31,16 @@ and `yolo` on, the detector on TensorRT); the replay hands the frames on as stor
 
 ## The show
 
-The sequencer plays the stages of `ShowStage` in order, each for its duration; a stage's value is its audio cue,
-sent on `/global/state`, so the Max patch plays `state<value>.wav`. IDLE is the resting stage: the sequencer parks
-on the playlist's last entry when the show stops, so IDLE stays last. The panel's start, stop and skip are requests
-the sequencer carries out at the render's next tick, so the show changes on the render's thread only. The show's
-start and stop are shared with the session's, so the session's recorders run with the show.
+The show is a `Playlist` ([SEQUENCER.md](../../modules/sequencer/SEQUENCER.md)) of the states of `ShowState`, each
+for its duration (`show_sequencer.py`); a state's value is its audio cue, sent on `/global/state`, so the Max patch
+plays `state<value>.wav`. OUTRO is the show's last cue: the show ends on the playlist's last entry, at the end of its
+time or on stop, so OUTRO stays last. The panel's start, stop and skip are requests the playlist carries out at the
+render's next tick, so the show changes on the render's thread only. The show's start and stop are shared with the
+session's, so the session's recorders run with the show and stop when it ends. `/global/progress`, the show's
+progress through the playlist, is hd_trio's own message (`sound_extras.py`).
 
-Each stage composes the layers and sets the cross-camera response (`similarity_scale`): none while the player
-learns the movement, rising in ENJOY, full in PLAY (`render_stages.py`). The density fades faster the more the
+Each state composes the layers and sets the cross-camera response (`similarity_scale`): none while the player
+learns the movement, rising in ENJOY, full in PLAY (`render_states.py`). The density fades faster the more the
 player moves (`FADE_TIME_STILL`, `FADE_TIME_RANGE` in `render/hd_trio_render.py`).
 
 ## The intro figure

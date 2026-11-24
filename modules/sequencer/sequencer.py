@@ -39,7 +39,6 @@ class Sequencer:
         self._lock = Lock()
         self._requests: list[tuple[str, Any]] = []
         self._pause: bool = False
-        self.dropped_events: int = 0            # events no transition took
 
         self._state_callbacks: Broadcast[[SequencerState]] = Broadcast(name='sequencer state')
 
@@ -137,15 +136,13 @@ class Sequencer:
         self._switch(target, inputs)
 
     def _event(self, event: Hashable, paused: bool, inputs: Any) -> None:
-        if self._is_done():
-            self.dropped_events += 1
-            return
-        candidates = self._shared if paused else self._shared + self._current.transitions
-        for transition in candidates:
-            if isinstance(transition.trigger, On) and transition.trigger.event == event:
-                self._take(transition, inputs)
-                return
-        self.dropped_events += 1
+        if not self._is_done():
+            candidates = self._shared if paused else self._shared + self._current.transitions
+            for transition in candidates:
+                if isinstance(transition.trigger, On) and transition.trigger.event == event:
+                    self._take(transition, inputs)
+                    return
+        logger.debug("Sequencer: event %r dropped in state %s", event, self._current.id)
 
     def _fire_first(self, transitions: Sequence[Transition], inputs: Any, include_after: bool) -> bool:
         """Take the first transition whose time or change event fires; True when one did."""

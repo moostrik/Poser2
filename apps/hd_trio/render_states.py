@@ -1,4 +1,4 @@
-"""HD Trio show stages — per-stage composition and settings control."""
+"""HD Trio show states — per-state composition and settings control."""
 
 import math
 from collections.abc import Callable
@@ -10,7 +10,7 @@ from modules.board import HasFrames
 from modules.pose import MotionTime
 from modules import render
 
-from .settings import Layers, RenderSettings, ShowStage, Stage
+from .settings import Layers, RenderSettings, ShowState, Stage
 from .render.layers import Fluid2DLayer
 
 if TYPE_CHECKING:
@@ -31,7 +31,7 @@ def _lerp(a: float, b: float, t: float, ease: Callable[[float], float] = linear)
 
 def _fade_in(progress: float, start: float = 0.0, end: float = 1.0,
              ease: Callable[[float], float] = linear) -> float:
-    """Ramp 0→1 over [start, end] of stage progress."""
+    """Ramp 0→1 over [start, end] of state progress."""
     if end == start:
         return 1.0 if progress >= start else 0.0
     return ease(_clamp((progress - start) / (end - start)))
@@ -39,7 +39,7 @@ def _fade_in(progress: float, start: float = 0.0, end: float = 1.0,
 
 def _fade_out(progress: float, start: float = 0.0, end: float = 1.0,
               ease: Callable[[float], float] = linear) -> float:
-    """Ramp 1→0 over [start, end] of stage progress."""
+    """Ramp 1→0 over [start, end] of state progress."""
     return 1.0 - _fade_in(progress, start, end, ease)
 
 
@@ -47,8 +47,8 @@ def _fade_out(progress: float, start: float = 0.0, end: float = 1.0,
 #  Base class
 # ---------------------------------------------------------------------------
 
-class StageLayer:
-    """Base for per-stage orchestration — settings control + composition."""
+class StateLayer:
+    """Base for per-state orchestration — settings control + composition."""
 
     def __init__(self, cam_id: int, board: HasFrames, settings: RenderSettings,
                  layers: dict[Layers, render.LayerBase]) -> None:
@@ -59,13 +59,13 @@ class StageLayer:
         self._start_mt: float = 0.0
 
     def enter(self) -> None:
-        """Called once when this stage becomes active."""
+        """Called once when this state becomes active."""
 
     def update(self, progress: float) -> None:
-        """Called every frame with stage_progress in [0, 1]."""
+        """Called every frame with state_progress in [0, 1]."""
 
     def exit(self) -> None:
-        """Called once when leaving this stage."""
+        """Called once when leaving this state."""
 
     # -- convenience ----------------------------------------------------------
 
@@ -90,7 +90,7 @@ class StageLayer:
         """Set how strongly other cameras contribute to the fluid and the color mask.
 
         Shared from RenderSettings, so both layers follow one write. Settings values
-        persist across stages, so every stage states its own.
+        persist across states, so every state sets its own.
         """
         self.settings.similarity_scale = value
 
@@ -113,10 +113,10 @@ class StageLayer:
 
 
 # ---------------------------------------------------------------------------
-#  Concrete stages
+#  Concrete states
 # ---------------------------------------------------------------------------
 
-class WelcomeInStage(StageLayer):
+class WelcomeInState(StateLayer):
     """Attract state fades away, the center pose appears."""
 
     def enter(self) -> None:
@@ -132,7 +132,7 @@ class WelcomeInStage(StageLayer):
         ])
 
 
-class WelcomeStage(StageLayer):
+class WelcomeState(StateLayer):
     """Center pose alone, while the welcome is spoken."""
 
     def enter(self) -> None:
@@ -143,7 +143,7 @@ class WelcomeStage(StageLayer):
         self.compose([(Layers.center_pose, 1.0)])
 
 
-class MovementStage(StageLayer):
+class MovementState(StateLayer):
     """"Move and a silhouette appears" — the mask opens up as the visitor moves."""
 
     def enter(self) -> None:
@@ -153,9 +153,9 @@ class MovementStage(StageLayer):
 
     def update(self, progress: float) -> None:
         # MotionTime accumulated since enter() before the mask envelope is fully open.
-        # Not wall-clock seconds and not the sequencer's stage duration — a separate
+        # Not wall-clock seconds and not the sequencer's state duration — a separate
         # "visitor has moved enough" threshold, so the fade completes on whichever
-        # comes first: the stage running out or the visitor moving.
+        # comes first: the state running out or the visitor moving.
         #
         # Opening on progress alone reveals nothing: SimilaritySilhouetteLayer already weights
         # the own-camera slot by AngleMotion, so a motionless visitor stays dark at
@@ -169,7 +169,7 @@ class MovementStage(StageLayer):
         ])
 
 
-class WhitePoseStage(StageLayer):
+class WhitePoseState(StateLayer):
     """Brings in the white example figure. Intro playback starts here (see hd_trio_render.py)."""
 
     def enter(self) -> None:
@@ -184,7 +184,7 @@ class WhitePoseStage(StageLayer):
         ])
 
 
-class FluidStage(StageLayer):
+class FluidState(StateLayer):
     """Brings in the fluid, alongside the white example figure."""
 
     def enter(self) -> None:
@@ -201,7 +201,7 @@ class FluidStage(StageLayer):
         ])
 
 
-class PracticeStage(StageLayer):
+class PracticeState(StateLayer):
     """Everything on — the visitor copies the white example."""
 
     def enter(self) -> None:
@@ -217,7 +217,7 @@ class PracticeStage(StageLayer):
         ])
 
 
-class EnjoyInStage(StageLayer):
+class EnjoyInState(StateLayer):
     """Guidance withdraws — center pose and white example fade out."""
 
     def enter(self) -> None:
@@ -235,14 +235,14 @@ class EnjoyInStage(StageLayer):
         ])
 
 
-class EnjoyStage(StageLayer):
+class EnjoyState(StateLayer):
     """The cross-camera response reveals itself — moving in sync starts to show."""
 
     def enter(self) -> None:
         self.set_geometry_stage(Stage.SMOOTH)
         # enter() runs before the layer updates and update() after, so the held
         # value is stated here too — otherwise the transition frame would still
-        # carry the previous stage's scale.
+        # carry the previous state's scale.
         self.set_similarity_scale(0.0)
 
     def update(self, progress: float) -> None:
@@ -253,7 +253,7 @@ class EnjoyStage(StageLayer):
         ])
 
 
-class PlayStage(StageLayer):
+class PlayState(StateLayer):
     """Free play — fluid and mask at full cross-camera response."""
 
     def enter(self) -> None:
@@ -267,7 +267,7 @@ class PlayStage(StageLayer):
         ])
 
 
-class ConclusionStage(StageLayer):
+class ConclusionState(StateLayer):
     def enter(self) -> None:
         self.set_geometry_stage(Stage.SMOOTH)
         self.set_similarity_scale(1.0)
@@ -284,13 +284,13 @@ class ConclusionStage(StageLayer):
         ])
 
 
-class BlackoutStage(StageLayer):
+class BlackoutState(StateLayer):
     def update(self, progress: float) -> None:
         self.compose([])
 
 
-class IdleStage(StageLayer):
-    """Attract state — parked here whenever the show is stopped."""
+class OutroState(StateLayer):
+    """The show's last cue; the show ends on it, also when it is stopped."""
 
     def enter(self) -> None:
         self.set_geometry_stage(Stage.SMOOTH)
@@ -306,22 +306,22 @@ class IdleStage(StageLayer):
 
 
 # ---------------------------------------------------------------------------
-#  Stage registry
+#  State registry
 # ---------------------------------------------------------------------------
 
-# Must stay total over ShowStage — render.py falls back to composing nothing
-# for a stage with no entry here.
-STAGES: dict[ShowStage, type[StageLayer]] = {
-    ShowStage.WELCOME_IN: WelcomeInStage,
-    ShowStage.WELCOME:    WelcomeStage,
-    ShowStage.MOVEMENT:   MovementStage,
-    ShowStage.WHITE_POSE: WhitePoseStage,
-    ShowStage.FLUID:      FluidStage,
-    ShowStage.PRACTICE:   PracticeStage,
-    ShowStage.ENJOY_IN:   EnjoyInStage,
-    ShowStage.ENJOY:      EnjoyStage,
-    ShowStage.PLAY:       PlayStage,
-    ShowStage.CONCLUSION: ConclusionStage,
-    ShowStage.BLACKOUT:   BlackoutStage,
-    ShowStage.IDLE:       IdleStage,
+# Must stay total over ShowState — render.py falls back to composing nothing
+# for a state with no entry here.
+STATES: dict[ShowState, type[StateLayer]] = {
+    ShowState.WELCOME_IN: WelcomeInState,
+    ShowState.WELCOME:    WelcomeState,
+    ShowState.MOVEMENT:   MovementState,
+    ShowState.WHITE_POSE: WhitePoseState,
+    ShowState.FLUID:      FluidState,
+    ShowState.PRACTICE:   PracticeState,
+    ShowState.ENJOY_IN:   EnjoyInState,
+    ShowState.ENJOY:      EnjoyState,
+    ShowState.PLAY:       PlayState,
+    ShowState.CONCLUSION: ConclusionState,
+    ShowState.BLACKOUT:   BlackoutState,
+    ShowState.OUTRO:      OutroState,
 }

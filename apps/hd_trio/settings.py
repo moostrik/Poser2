@@ -18,11 +18,10 @@ from modules.gl import BlendState
 from modules.window import WindowManagerSettings, WindowSettings
 from .flow import GradientFlowSettings, Fluid2DSettings, bridge_2d
 from .artnet_bars import ArtNetBarsSettings
-from .sequencer import SequencerSettings
 
 
 # ---------------------------------------------------------------------------
-#  Show stages & sequencer settings
+#  Pipeline stages, show states & sequencer settings
 # ---------------------------------------------------------------------------
 
 class Stage(IntEnum):
@@ -33,8 +32,8 @@ class Stage(IntEnum):
     LERP =      auto()
 
 
-class ShowStage(IntEnum):
-    """Show stages, in play order.
+class ShowState(IntEnum):
+    """Show states, in play order.
 
     The integer value is also the audio cue: it is sent verbatim on
     ``/global/state`` and the Max patch plays ``state{value}.wav``.
@@ -51,33 +50,38 @@ class ShowStage(IntEnum):
     PLAY =          auto()
     CONCLUSION =    auto()
     BLACKOUT =      auto()
-    IDLE =          auto()
+    OUTRO =         auto()
 
-# IDLE is the resting state: the sequencer parks on the LAST playlist entry when
-# the show stops, so it must stay last.
-_SHOW_STAGES = list(ShowStage)
-_STAGE_DURATIONS: dict[ShowStage, float] = {
-    ShowStage.WELCOME_IN: 3.0,
-    ShowStage.WELCOME: 5.0,
-    ShowStage.MOVEMENT: 24.0,
-    ShowStage.WHITE_POSE: 3.0,
-    ShowStage.FLUID: 3.0,
-    ShowStage.PRACTICE: 10.0,
-    ShowStage.ENJOY_IN: 3.0,
-    ShowStage.ENJOY: 10.0,
-    ShowStage.PLAY: 170.0,
-    ShowStage.CONCLUSION: 6.0,
-    ShowStage.BLACKOUT: 12.0,
-    ShowStage.IDLE: 6.0,
+# OUTRO is the show's last cue: the show ends on the playlist's last entry, so it stays last.
+_SHOW_STATES = list(ShowState)
+_STATE_DURATIONS: dict[ShowState, float] = {
+    ShowState.WELCOME_IN: 3.0,
+    ShowState.WELCOME: 5.0,
+    ShowState.MOVEMENT: 24.0,
+    ShowState.WHITE_POSE: 3.0,
+    ShowState.FLUID: 3.0,
+    ShowState.PRACTICE: 10.0,
+    ShowState.ENJOY_IN: 3.0,
+    ShowState.ENJOY: 10.0,
+    ShowState.PLAY: 170.0,
+    ShowState.CONCLUSION: 6.0,
+    ShowState.BLACKOUT: 12.0,
+    ShowState.OUTRO: 6.0,
 }
 
 
-class ShowSequencerSettings(SequencerSettings):
-    """HD Trio show sequencer with project-specific stages."""
-    stages:     Field[list[ShowStage]] = Field(_SHOW_STAGES, widget=Widget.checklist, description="Stages to play")
-    # Indexed by ShowStage value, not by playlist position — must cover every member.
-    durations:  Field[list] = Field([_STAGE_DURATIONS[s] for s in ShowStage], min=0.0, max=600.0, step=0.1, description="Stage durations")
-    stage:      Field[ShowStage]   = Field(ShowStage.IDLE, access=Field.READ, description="Current stage", newline=True)
+class ShowSequencerSettings(BaseSettings):
+    """The show's playlist: which states, how long each, and the panel's controls."""
+    states:         Field[list[ShowState]] = Field(_SHOW_STATES, widget=Widget.checklist, description="States to play")
+    # Indexed by ShowState value, not by playlist position — must cover every member.
+    durations:      Field[list]        = Field([_STATE_DURATIONS[s] for s in ShowState], min=0.0, max=600.0, step=0.1, description="State durations (s)")
+    state:          Field[ShowState]   = Field(ShowState.OUTRO, access=Field.READ, description="Current state", newline=True)
+    state_progress: Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.READ, description="State progress")
+    progress:       Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.READ, description="Overall progress")
+    start:          Field[bool]        = Field(False, widget=Widget.button, description="Start show", newline=True)
+    stop:           Field[bool]        = Field(False, widget=Widget.button, description="Stop show")
+    skip:           Field[bool]        = Field(False, widget=Widget.button, description="Skip to next state")
+    loop:           Field[bool]        = Field(False, description="Loop show back to start")
 
 
 # ---------------------------------------------------------------------------
@@ -456,7 +460,7 @@ class CenterGroup(BaseSettings):
     color   : Group[render.SimilaritySilhouetteLayerSettings]        = Group(render.SimilaritySilhouetteLayerSettings, share=[similarity_scale])
 
 class IntroSequenceSettings(BaseSettings):
-    """Settings for prerecorded pose overlay during INTRO stages."""
+    """Settings for prerecorded pose overlay during the show's intro states."""
     verbose:           Field[bool]      = Field(False, description="Log start/stop events")
     loop:              Field[bool]      = Field(False, description="Loop recording continuously")
     intro_path:        Field[str]       = Field("intro", access=Field.INIT, description="Path to intro recordings folder")
@@ -467,8 +471,8 @@ class IntroSequenceSettings(BaseSettings):
 
     # -- authoring a new intro recording --
     record_track:      Field[int]       = Field(1, min=0, max=7, description="Camera to record the intro from — set source_track to match when playing it back")
-    record_start:      Field[ShowStage] = Field(ShowStage.WHITE_POSE, newline=True, description="Show stage where recording begins")
-    record_end:        Field[ShowStage] = Field(ShowStage.ENJOY_IN, description="Last show stage recorded (inclusive)")
+    record_start:      Field[ShowState] = Field(ShowState.WHITE_POSE, newline=True, description="Show state where recording begins")
+    record_end:        Field[ShowState] = Field(ShowState.ENJOY_IN, description="Last show state recorded (inclusive)")
     arm_record:        Field[bool]      = Field(False, widget=Widget.toggle, description="Record the next show's window into a new intro folder", access=Field.READWRITE)
     recorder:          Group[_IntroRecorderSettings]     = Group(_IntroRecorderSettings)
 
@@ -478,7 +482,7 @@ class IntroSequenceSettings(BaseSettings):
 
 class RenderSettings(BaseSettings):
     stage:       Field[Stage] = Field(Stage.LERP, description="Pipeline stage for flow/fluid/color layers")
-    similarity_scale: Field[float] = Field(1.0, min=0.0, max=1.0, description="Cross-camera response for fluid and color mask (driven per show stage)", access=Field.READWRITE)
+    similarity_scale: Field[float] = Field(1.0, min=0.0, max=1.0, description="Cross-camera response for fluid and color mask (driven per show state)", access=Field.READWRITE)
     num_cams:    Field[int]   = Field(3, access=Field.INIT, visible=False, description="Number of cameras")
     max_players: Field[int]   = Field(3, access=Field.INIT, visible=False, description="Number of players")
     input_fps:   Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
