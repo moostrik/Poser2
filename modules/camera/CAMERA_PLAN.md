@@ -35,8 +35,12 @@ pair no depth **(deduction)**. Matthias sees wrong times often when an OAK4 app 
   step then is that measurement.
 - The depth's drops. The OAK4's depth `Sync` (`add_depth`) pairs a depth and a confidence from one `NeuralDepth`
   with one stamp, so it should never let one go **(deduction)**. A capture NeuralDepth does not make shows as
-  `depth_fps` below `video_fps` **(seen)**; whether the syncs that pair color and depth count the color frames left
-  without depth (`MissedParts`) is to be read in their code before a step is written.
+  `depth_fps` below `video_fps` **(seen)**. Both syncs that pair color and depth count the color frames left without
+  depth, as `MissedParts` part `depth` **(seen)**. The recording sync shows it on the recorder's panel as
+  `missed_depth`, from each recording's first capture. The inference sync (`InferenceFrameSync`) sends no frame
+  without its depth where the app has depth, and logs the count in its warning, but its READ field `misses` holds only
+  the depths without an image (part `image`), so the panel does not show the color frames it let go. A READ field
+  for them beside `misses` is the step to write, in the inference package's plan.
 - Feeding the OAK4 a recording, when an OAK4 app needs it; no OAK4 app is fed one, and depth is not fed back
   (Matthias, 2026-11-23 and 2026-11-24). One input node, its queue from `createInputQueue()`, as the frames source in
   place of `add_camera`'s (OAK4.md, The backend); `oak4.Camera(settings, cam_id, clips: ClipSource | None = None)`
