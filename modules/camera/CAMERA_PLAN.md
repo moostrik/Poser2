@@ -32,5 +32,11 @@ and smile, `vimba` and `webcam` by smile. That is general code with one user, wh
   `ImgTransformation` made from the recorded lens and size, through `FrameCropper` and `remapPointTo`), a stamp set on
   the host frame comes back through `capture_time`, and 720p NV12 sent at 60 fps holds the rate **(deduction, not
   run)**. deep_flow and low_flow have no `replay` switch; their -sim always runs `replay.Camera` **(seen)**.
+- Upside-down camera. The warp treats `flip_v` as a pure mirror of the delivered frame, and the panoramic tracker
+  turns a flipped camera's boxes over with `flip_v_roi` before reading rows (tracker B12, 208def79) **(seen)**. If
+  `flip_v` is ever used for a camera mounted upside down, the warp's tilt (the OAK-D's `clip_warp_mesh` negates tilt
+  and `lens_center_y` for `flip_v`) and the tracker's row model need a look **(deduction, untested; all cameras run
+  `flip_v` off)**. The OAK4 flips by `flip_v` in its warp mesh (`add_warp`, tilt 0.0) and, for a color camera, on
+  the host (`flip_v_on_host`) **(seen)**.
 
 ## Rules it touches
