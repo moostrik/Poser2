@@ -38,5 +38,11 @@ and smile, `vimba` and `webcam` by smile. That is general code with one user, wh
   and `lens_center_y` for `flip_v`) and the tracker's row model need a look **(deduction, untested; all cameras run
   `flip_v` off)**. The OAK4 flips by `flip_v` in its warp mesh (`add_warp`, tilt 0.0) and, for a color camera, on
   the host (`flip_v_on_host`) **(seen)**.
+- OAK4 capture times later than now. Once, in a run started seconds after another process had closed the camera,
+  more than half the messages carried a capture time later than now; five other opens had none (OAK4.md,
+  [Capture time](oak4/OAK4.md#capture-time)). `capture_time` stamps such a message with its arrival and warns once a
+  run, so the panel does not show how many there are **(seen)**. Matthias sees wrong times often when an OAK4 app opens
+  right after another app closed **(site fact)**. To look into: whether depthai's mapping of the device's clock onto
+  the host's is not yet settled at open, and what the stamps are in the first seconds of an open that follows a close.
 
 ## Rules it touches

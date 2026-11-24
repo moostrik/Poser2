@@ -124,7 +124,7 @@ Measured over 90 s, deep_flow's setup (P720 color NV12 at 60 fps, the detector, 
 
 The color and mono sensors are synchronized: they end their exposures together. The middle of the exposure lies half the exposure before the stamp, so a color frame's motion is centered up to 8 ms earlier than depth's at long exposures **(deduction)**. On Windows `dai.Clock` and `perf_counter` read one counter; `capture_time` does not depend on it.
 
-depthai maps the device's clock onto the host's again about every 8 s, in steps of 0.01 to 0.24 ms, measured over three opens of 25 s from the first message. Once, in a run started seconds after another process had closed the camera, more than half the messages carried a capture time after now. That did not happen in five other opens and is not explained. A capture time after now cannot be, so `capture_time` stamps such a message with its arrival and logs a warning once.
+depthai maps the device's clock onto the host's again about every 8 s, in steps of 0.01 to 0.24 ms, measured over three opens of 25 s from the first message. Once, in a run started seconds after another process had closed the camera, more than half the messages carried a capture time after now; five other opens had none. Why is open ([the camera's plan](../CAMERA_PLAN.md#open)). A capture time after now cannot be, so `capture_time` stamps such a message with its arrival and logs a warning once.
 
 ### What arrives
 
