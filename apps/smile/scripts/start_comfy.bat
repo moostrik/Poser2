@@ -26,7 +26,7 @@ set "PYTHONWARNINGS=ignore::FutureWarning:insightface.utils.face_align,ignore::U
 
 @REM a log file per start next to the app's, with a time on every line
 if not exist "%LOG_DIR%" mkdir "%LOG_DIR%"
-for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd_HHmmss"') do set "STAMP=%%i"
+for /f %%i in ('pwsh -NoProfile -Command "Get-Date -Format yyyyMMdd_HHmmss"') do set "STAMP=%%i"
 
 pushd "%COMFY_DIR%"
 .venv\Scripts\python.exe main.py --preview-method auto --verbose INFO "%LOG_DIR%\comfy_%STAMP%.log" %*

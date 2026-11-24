@@ -7,7 +7,7 @@ ComfyUI\models as ComfyUI has it; scripts\install.bat fills that folder afterwar
 (comfy\models.py). Safe to run again: everything in place is skipped, so a second run is the
 check. Exit 1 on the first failure, with its reason.
 
-    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install_comfy.ps1 [-Target DIR]
+    pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\install_comfy.ps1 [-Target DIR]
 
 Updating (first on the dev PC, never on the ICK PC during the show):
 

@@ -35,6 +35,16 @@ if %errorlevel% neq 0 (
 )
 echo [92mGit and Git LFS found[0m
 
+@REM PowerShell 7: the scripts call pwsh; Windows PowerShell 5.1 fails when started from a PowerShell 7 terminal
+where pwsh >nul 2>nul
+if %errorlevel% neq 0 (
+    call :offer "PowerShell 7" Microsoft.PowerShell
+    if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" set "PATH=%ProgramFiles%\PowerShell\7;!PATH!"
+    where pwsh >nul 2>nul || (echo [91mPowerShell 7 is needed for the scripts[0m & goto endofscript)
+) else (
+    echo [92mPowerShell 7 found[0m
+)
+
 reg query "HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" /v Installed 2>nul | find "0x1" >nul
 if %errorlevel% neq 0 (
     call :offer "Visual C++ Redistributable" Microsoft.VCRedist.2015+.x64
@@ -155,7 +165,7 @@ if not defined START (
     echo [93m%~1 has no start script: no shortcut in the Startup folder[0m
     exit /b 0
 )
-powershell -NoProfile -Command "$s = (New-Object -ComObject WScript.Shell).CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath('Startup'), 'Poser2 %~1.lnk')); $s.TargetPath = (Resolve-Path '%START%').Path; $s.WorkingDirectory = Split-Path $s.TargetPath; $s.Save()"
+pwsh -NoProfile -Command "$s =(New-Object -ComObject WScript.Shell).CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath('Startup'), 'Poser2 %~1.lnk')); $s.TargetPath = (Resolve-Path '%START%').Path; $s.WorkingDirectory = Split-Path $s.TargetPath; $s.Save()"
 if !errorlevel! neq 0 (
     echo [91mThe shortcut in the Startup folder could not be written[0m
     exit /b 0
@@ -195,6 +205,6 @@ if !errorlevel! neq 0 (
     exit /b 0
 )
 @REM winget puts what it installs on the PATH of new terminals; this run reads that PATH again
-for /f "delims=" %%p in ('powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"') do set "PATH=%%p;%PATH%"
+for /f "delims=" %%p in ('pwsh -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')" 2^>nul') do set "PATH=%%p;%PATH%"
 echo [92m%~1 installed[0m
 exit /b 0

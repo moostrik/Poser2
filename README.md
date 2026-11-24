@@ -5,14 +5,14 @@ depth cam pose synchony detection
 
 ### New PC
 1. Git for Windows from [site](https://git-scm.com/download/win), then ```git clone https://github.com/moostrik/Poser2.git```
-2. ```scripts\install.bat <app>``` (deep_flow, low_flow, smile, white_space, hd_trio), with ```--startup``` for a show PC: it offers what is missing and winget installs (Visual C++ Redistributable, uv, ffmpeg, VS Code), runs `git lfs install`, checks the NVIDIA driver (580 or newer, CUDA 13) and Quick Sync, pulls the LFS files, builds the app's venv (`scripts\app_venv.bat`), its TensorRT engines and, for deep_flow and low_flow, the OAK4's archives; ```--startup``` puts the app's start script in the Startup folder
+2. ```scripts\install.bat <app>``` (deep_flow, low_flow, smile, white_space, hd_trio), with ```--startup``` for a show PC: it offers what is missing and winget installs (PowerShell 7, which the scripts call, Visual C++ Redistributable, uv, ffmpeg, VS Code), runs `git lfs install`, checks the NVIDIA driver (580 or newer, CUDA 13) and Quick Sync, pulls the LFS files, builds the app's venv (`scripts\app_venv.bat`), its TensorRT engines and, for deep_flow and low_flow, the OAK4's archives; ```--startup``` puts the app's start script in the Startup folder
 3. By hand, what no script installs:
     * every app: the NVIDIA driver from [nvidia.com/drivers](https://www.nvidia.com/drivers) and the Intel graphics driver with the iGPU on in the BIOS (the apps record and decode on Quick Sync); `install.bat` says which is missing
     * every app: Max (Cycling '74) for the sound
     * deep_flow, low_flow: the OAK4 on Luxonis OS 1.45.0 (`oakctl device update`, [OAK4.md](modules/camera/oak4/OAK4.md))
     * smile: the Vimba 6 SDK, the Mako's UserSet2, the Windows sound and Max's audio, the PC section, then ```apps\smile\scripts\install.bat --from <site folder>``` ([smile's README](apps/smile/README.md))
     * a show machine: [docs/WINDOWS.md](docs/WINDOWS.md)
-4. Development: VS Code's extensions, PowerShell 7 and Git's user name and email (below)
+4. Development: VS Code's extensions and default terminal, and Git's user name and email (below)
 
 ### ~~Visual C++ Redistributable and Visual Studio~~
 * ~~Maybe it is necessary to instal visual studio with python and c++ modules (investigate on next clean install)~~
@@ -41,7 +41,8 @@ depth cam pose synchony detection
     * Python Environments
     * Python Indent
     * Shader languages support for VS Code
-* Install PowerShell 7 ```winget install Microsoft.PowerShell``` and make it the default terminal: Command Palette > Terminal: Select Default Profile > PowerShell
+* ~~Install PowerShell 7 ```winget install Microsoft.PowerShell```~~
+* Make PowerShell 7 the default terminal: Command Palette > Terminal: Select Default Profile > PowerShell
 
 ### ~~ExecutionPolicy~~
 * ~~open powershell as administrator and type ```Set-ExecutionPolicy -ExecutionPolicy RemoteSigned```~~

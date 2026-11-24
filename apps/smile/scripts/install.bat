@@ -49,7 +49,7 @@ echo https://www.alliedvision.com/en/products/vimba-sdk/ and open a new terminal
 echo.
 
 echo [44m ComfyUI [0m
-powershell -NoProfile -ExecutionPolicy Bypass -File "%SMILE_DIR%\scripts\install_comfy.ps1"
+pwsh -NoProfile -ExecutionPolicy Bypass -File "%SMILE_DIR%\scripts\install_comfy.ps1"
 if %errorlevel% neq 0 (
     echo [91mComfyUI install failed, see above[0m
     goto fail

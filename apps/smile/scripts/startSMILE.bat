@@ -9,11 +9,11 @@ set "CURRENT_DIR=%~dp0..\..\..\"
 cd /d "%CURRENT_DIR%"
 
 echo Closing SMILE
-powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe' or Name='python.exe'\" | Where-Object { $_.CommandLine -like '*-app smile*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
+pwsh -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe' or Name='python.exe'\" | Where-Object { $_.CommandLine -like '*-app smile*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
 
 @REM whatever listens on ComfyUI's port, however it was started; then wait until the port is free
 echo Closing Image Generator (ComfyUI)
-powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 8188 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }; foreach ($i in 1..20) { if (-not (Get-NetTCPConnection -LocalPort 8188 -State Listen -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 500 }"
+pwsh -NoProfile -Command "Get-NetTCPConnection -LocalPort 8188 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }; foreach ($i in 1..20) { if (-not (Get-NetTCPConnection -LocalPort 8188 -State Listen -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 500 }"
 
 @REM Max is asked to close; forced only when it has not after 10 s
 tasklist /FI "IMAGENAME eq Max.exe" 2>NUL | find /I "Max.exe">NUL
