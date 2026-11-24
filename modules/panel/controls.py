@@ -2,34 +2,9 @@
 
 The base class owns what every control shares: the label and tooltip, the read-only state, the bind
 that shows a value the moment the mirror is set, the commit of a value the user entered and the echo
-guard that keeps the bind from pushing that value back. A subclass writes only its elements: ``build`` creates them in
-the current slot, ``show`` puts a value into them. ``CONTROLS`` maps each Widget to its class.
-
-Design principles for settings widgets and layout:
-- Prefer vanilla NiceGUI and Quasar primitives over custom-composed pseudo-widgets.
-- Do not invent new visual widget types when an existing NiceGUI control can
-    express the behavior.
-- Keep builder logic thin: layout, labels, descriptions, and spacing should be
-    centralized instead of reimplemented inside each builder.
-- Controls should have one obvious title or label area when the control already
-    has one; descriptions belong to that existing title area only, and should
-    not cause a new title or label area to be introduced just to host a
-    description.
-- Avoid absolute positioning, magic offsets, and one-off spacing hacks for
-    field metadata.
-- Compound controls are allowed only when one vanilla control cannot express
-    the behavior cleanly; when used, they should still read like a standard
-    field, not a special gadget.
-- Reuse shared field structure for label, description, body, and optional
-    actions so widgets align consistently.
-- Prefer fewer nested rows and columns; use the smallest NiceGUI structure that
-    expresses the layout clearly.
-- Preserve declaration order and predictable placement.
-- Treat mobile collapse behavior as a first-class requirement.
-- Prefer simple CSS-based solutions (parent-class toggling, cascading
-    selectors) over client-side JavaScript for show/hide and styling changes.
-    Resort to ``ui.run_javascript`` only when no CSS or NiceGUI API equivalent
-    exists.
+guard that keeps the bind from pushing that value back. A subclass writes only its elements: ``build``
+creates them in the current slot, ``show`` puts a value into them. ``CONTROLS`` maps each Widget to its class.
+Their layout principles are in PANEL.md, *The controls*.
 """
 
 from __future__ import annotations
@@ -56,7 +31,7 @@ ElementT = TypeVar('ElementT', bound=ui.element)
 # -- Shared helpers ----------------------------------------------------------
 
 def generate_label(name: str) -> str:
-    """Convert field/config name to a human-readable label.
+    """Convert a field or group name to a human-readable label.
 
     Examples:
         "min_cutoff"  -> "Min Cutoff"

@@ -12,10 +12,8 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-# Dedicated Edge profile: forces a browser process we own, and holds Edge's own record of the
-# window's last position/size. Deleting the directory resets the window to the settings file defaults.
-# Lives under LOCALAPPDATA, not TEMP: temp cleaners prune half a profile, and its broken HTTP
-# cache then serves truncated page resources (the "ES modules" banner, unstyled panels).
+# The panel window's own Edge profile, with Edge's record of the window's last position and size; deleting it
+# resets the window to the settings' geometry (PANEL.md, The window).
 EDGE_PROFILE_DIR = Path(os.environ.get("LOCALAPPDATA", tempfile.gettempdir())) / "Poser2" / "settings_edge"
 
 # The script the page injects into the app window (?app=1) so the window closes itself when the
@@ -59,8 +57,7 @@ def open_app_window(port: int, *, x: int, y: int, width: int, height: int) -> No
 
     Falls back to the default browser when Edge is not there. *x*, *y*, *width* and *height* place
     the window on its first run only; afterwards Edge restores it where the user last left it."""
-    # localhost, never 127.0.0.1: Edge keys the window's saved position by host, and dots in the
-    # key are swallowed by Chromium's pref writer, so the position never restores.
+    # localhost, never 127.0.0.1 (PANEL.md, The window)
     url = f"http://localhost:{port}"
     _wait_for_server(url, port)
 

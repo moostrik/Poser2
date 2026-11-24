@@ -15,7 +15,7 @@ window.panel = (function () {
   // An overlay over the whole page while the server is gone: shown 1.5 s after the socket drops
   // (an external quit, Ctrl-C, stop() from code) and taken away when it is back. The exit button
   // shows it at once (`showShutdownScreen`). `drawerHeight` is a CSS length: the message is
-  // centred in the part of the page above the log drawer.
+  // centered in the part of the page above the log drawer.
   function installShutdownOverlay(title, drawerHeight) {
     function show() {
       if (document.getElementById("shutdown-overlay")) return;

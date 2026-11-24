@@ -47,6 +47,13 @@ class LogRingBuffer(logging.Handler):
             self._counter += 1
 
     @property
+    def maxlen(self) -> int:
+        """The most entries it holds."""
+        maxlen = self._entries.maxlen
+        assert maxlen is not None       # the deque is made with one
+        return maxlen
+
+    @property
     def cursor(self) -> int:
         """The cursor past every entry so far."""
         with self._lock:

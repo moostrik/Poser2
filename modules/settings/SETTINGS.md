@@ -2,7 +2,8 @@
 
 `modules/settings` holds the reactive settings every app and module is configured with: a tree of `BaseSettings`
 classes, each a pure data container whose fields are declared as class attributes, read and written as plain
-attributes, and bound to callbacks. The panel (`modules/panel`) is built from the tree; the store saves and loads it.
+attributes, and bound to callbacks. The panel (`modules/panel`, PANEL.md) is built from the tree; the store saves
+and loads it.
 
 ## Fields
 
@@ -32,16 +33,17 @@ down to the children it is shared to and up to its parent's field. A button is n
 
 `access` says who writes a field: whether the panel lets the user edit it, and whether it can change at all.
 
-| Access      | The panel     | Polled | Written by                                   |
+| Access      | The panel     | Live   | Written by                                   |
 |-------------|---------------|--------|----------------------------------------------|
 | `READ`      | shows it      | yes    | the code (a frame rate)                      |
 | `WRITE`     | edits it      | yes    | the user                                     |
 | `READWRITE` | edits it      | yes    | the user and the code (a window's size)      |
 | `INIT`      | a fixed label | no     | the files and the constructor, until `initialize()` |
 
-`WRITE` is the default. The panel polls every field but an `INIT` one, so a value the code writes shows whatever its
-access says; `READ` and `READWRITE` say the code writes it. `READ` is a hint: the code may write any field. `INIT` is
-enforced: after `initialize()` a write raises `AttributeError` and a load skips the field.
+`WRITE` is the default. The panel shows a change of every field but an `INIT` one as it comes (PANEL.md, *How a
+value reaches the screen*), so a value the code writes shows whatever its access says; `READ` and `READWRITE` say the
+code writes it. `READ` is a hint: the code may write any field. `INIT` is enforced: after `initialize()` a write
+raises `AttributeError` and a load skips the field.
 
 ## Groups and sharing
 

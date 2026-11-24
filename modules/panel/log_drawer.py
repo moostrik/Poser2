@@ -14,7 +14,7 @@ from modules.utils import LogRingBuffer
 logger = logging.getLogger(__name__)
 
 LOG_DRAWER_DEFAULT_HEIGHT = '33vh'
-LOG_INTERVAL = 0.25     # seconds between the looks for new log lines
+LOG_INTERVAL = 0.25     # seconds between the looks for new log lines while the drawer is open
 
 _LOG_LEVEL_COLORS = {
     'DEBUG':    '#888888',
@@ -37,8 +37,8 @@ _LOG_SOURCE_ICON = 'code'
 
 
 def build_log_drawer(buf: LogRingBuffer | None) -> tuple:
-    """Build a slide-up log drawer anchored to the bottom of the page, polling *buf* every
-    `LOG_INTERVAL` seconds.
+    """Build a slide-up log drawer anchored to the bottom of the page, showing *buf*'s new lines every
+    `LOG_INTERVAL` while it is open, at most as many as *buf* holds.
 
     Returns (drawer_element, toggle_function) so the caller can place
     a toggle button in the header.
@@ -157,6 +157,9 @@ def build_log_drawer(buf: LogRingBuffer | None) -> tuple:
                     ui.label(text).classes('log-line w-full').style(
                         f'color: {color}; white-space: pre-wrap;'
                     )
+        lines = log_area.default_slot.children
+        for line in lines[:max(0, len(lines) - buf.maxlen)] if buf else []:
+            log_area.remove(line)
         if state['auto_scroll']:
             _scroll_to_bottom()
 
@@ -167,7 +170,7 @@ def build_log_drawer(buf: LogRingBuffer | None) -> tuple:
         log_area.clear()
         if not buf:
             return
-        _, all_entries = buf.get_entries_since(0)
+        state['cursor'], all_entries = buf.get_entries_since(0)
         _append_entries(all_entries)
         state['auto_scroll'] = True
         _scroll_to_bottom()
@@ -175,7 +178,7 @@ def build_log_drawer(buf: LogRingBuffer | None) -> tuple:
     failed = {'v': False}
 
     def _poll_log():
-        if not buf:
+        if not buf or not visible['v']:     # an open refreshes the whole drawer
             return
         try:
             new_cursor, entries = buf.get_entries_since(state['cursor'])
