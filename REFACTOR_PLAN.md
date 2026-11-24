@@ -14,7 +14,6 @@ Nothing now; low_flow's G4 and the view's 2.9 ms wait in LOW_FLOW_PLAN.md for la
 
 ## Open questions
 
-- The OAK-D's capture stamp, as the oak4's `capture_time`: needs an OAK-D to test (RECORDING_PLAN.md 2).
 - The box predictor's `lead`, a fixed 1/30 s past the tracklet's stamp, against the box predicted to the image's
   own capture time.
 - The panel's rates as frame-time analysis gives them (RTSS, CapFrameX), one pinned line per stream (Render,
@@ -35,7 +34,6 @@ their own plans: flow (FLOW_PLAN.md J).
 - A1. The apps: `deep_flow`, `white_space` (smile is with the smile thread). white_space's checks at the rig, you there:
   - live and back to back with `main`: its camera threads only hand over (under 1 ms per frame at p95), every sync
     runs the pose step, the pose latency and the light's tick no worse than on `main`, its tests pass
-  - its clip camera (`oakd.ClipCamera`), which needs an OAK
   - the playhead's smoothing (`playhead.tracking`, `speed_smoothing`) against the motor's phase: on `perf_counter`
     its error is 0.26° at p95 at 32 rpm against 4.3° on `monotonic` (simulated with the motor's own code,
     2026-11-13), so the smoothing may be stronger than it needs
