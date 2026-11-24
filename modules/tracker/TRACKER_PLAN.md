@@ -10,7 +10,6 @@ What is left in `modules/tracker`. From the package scan of 2026-11-24. hd_trio 
 
 ## B. The code
 
-- B7. Change the constructor to `OnePerCamTracker(settings, num_cams)`. Today the parameter is called `num_trackers`, it is stored as `_num_cams`, and the apps pass `max_players` **(seen)**. Its slots are cam ids. Behavior stays the same while `max_players` ≥ `num_cams` **(deduction; the step checks each app's settings file)**.
 - B8. Add field descriptions to `OnePerCamTrackerSettings`. None of its seven fields has one **(seen)**.
 - B9. Remove `TrackerFrameSource._batch_id_counter`. It is written and never read **(seen)**.
 - B10. Rename the one-per-camera `tracklet_min_age` and `timeout` to the panoramic `age_filter` and `lost_timeout`, and update the keys in the four settings files (deep_flow, low_flow, hd_trio studio and umu) with the same values; `age_filter`'s default becomes 3 in both trackers, the value every settings file holds. The `add_*`/`update_*` thresholds keep their names: `add_height_threshold` and `update_height_threshold` are a pair (new and tracked players), and the panoramic `height_filter` is one value for both. Why: the same filter has two names **(seen)**.
@@ -22,7 +21,7 @@ What is left in `modules/tracker`. From the package scan of 2026-11-24. hd_trio 
 - `CLAUDE.md` Docstrings, "A docstring says what the thing is": A2
 - `docs.md` "A component is described in its own document": A1
 - `docs.md` "Put open questions and unbuilt work in the package's or app's plan": A3
-- `CLAUDE.md` Naming, one term everywhere: B7, B10, B11
+- `CLAUDE.md` Naming, one term everywhere: B10, B11
 - `CLAUDE.md` Settings, "Prefer a description for every field": B8
 - `CLAUDE.md` API evolution, remove obsolete pathways: B9
 - `CLAUDE.md` Composition, "Pass collaborators and fixed structure … through constructors": B12

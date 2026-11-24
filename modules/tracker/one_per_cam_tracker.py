@@ -25,7 +25,7 @@ class OnePerCamTrackerSettings(BaseSettings):
 
 
 class OnePerCamTracker(Thread):
-    def __init__(self, settings: OnePerCamTrackerSettings, num_trackers: int) -> None:
+    def __init__(self, settings: OnePerCamTrackerSettings, num_cams: int) -> None:
         super().__init__()
 
         self._running: bool = False
@@ -36,7 +36,7 @@ class OnePerCamTracker(Thread):
         self._timer: PerformanceTimer = PerformanceTimer(name="OnePerCamTracker", sample_count=200)
         self._tracklet_callbacks: Broadcast[[TrackletDict]] = Broadcast(name='OnePerCamTracker tracklets')
 
-        self._num_cams: int = num_trackers
+        self._num_cams: int = num_cams
         self.settings: OnePerCamTrackerSettings = settings
 
         # The player per camera, keyed by cam id; touched only on the tracker thread.

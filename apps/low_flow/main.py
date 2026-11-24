@@ -82,7 +82,7 @@ class LowFlowMain:
         else:
             for i in range(num_cams):
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i))
-        self.tracker = OnePerCamTracker(self.settings.setup.camera.tracker, max_players)
+        self.tracker = OnePerCamTracker(self.settings.setup.camera.tracker, num_cams)
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # The frame domain's async step: the crop step in (the pose model's crops at their interval and the
         # segmentation's every frame, in one pass, from the same images and boxes), the pose model out

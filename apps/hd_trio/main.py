@@ -98,7 +98,7 @@ class HDTrioMain:
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], i))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
         self.uploader = BatchUploader()          # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
-        self.tracker = OnePerCamTracker(self.settings.setup.camera.tracker, max_players)
+        self.tracker = OnePerCamTracker(self.settings.setup.camera.tracker, num_cams)
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # The frame domain's async step: the crop step in (the pose model's crops and the segmentation's, in one pass,
         # from the same images and boxes), the pose model out
