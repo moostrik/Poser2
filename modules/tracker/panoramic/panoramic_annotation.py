@@ -20,7 +20,7 @@ class Rejection(IntEnum):
 
 
 @dataclass(frozen=True)
-class Annotation(TrackerAnnotation):
+class PanoramicAnnotation(TrackerAnnotation):
     """What one camera's box says about one person, all of it derived in `Rig`.
 
     `distance` is from that camera (m); `radius` is the same reading from the fixture axis (m), and

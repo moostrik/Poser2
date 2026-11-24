@@ -22,7 +22,7 @@ The one-per-camera tracker (`modules/tracker/onepercam/`) is not described here.
 1. **On each camera**, YOLO feeds depthai's `ObjectTracker` (`modules/camera/oakd/pipeline.py`,
    `TRACKER_TYPE` in `models.py`). It detects people, associates them frame to frame, bridges
    short misses as LOST under the same id, de-duplicates, and hands out device ids.
-2. **On the host**, the panoramic tracker (`modules/tracker/panoramic/`, `Tracker`) joins those
+2. **On the host**, the panoramic tracker (`modules/tracker/panoramic/`, `PanoramicTracker`) joins those
    per-camera tracks into people across the seams, chooses which camera's view speaks for each,
    and gives each an azimuth.
 
@@ -52,7 +52,7 @@ camera gave up on them. `ObservationStore` (`modules/tracker/panoramic/observati
 
 ### Intake
 
-Each detection is handled by the first row that applies (`Tracker._add_tracklet`):
+Each detection is handled by the first row that applies (`PanoramicTracker._add_tracklet`):
 
 | # | the detection                                              | result                                  |
 |---|------------------------------------------------------------|-----------------------------------------|
@@ -77,7 +77,7 @@ Each detection is handled by the first row that applies (`Tracker._add_tracklet`
 
 ### Each tick
 
-`Tracker._update_and_notify`, after the intake:
+`PanoramicTracker._update_and_notify`, after the intake:
 
 1. Observations older than `lost_timeout` are retired.
 2. **Split** (`Seams.split_worlds`). A world's active view that is more than 1.5 × `link_angle`

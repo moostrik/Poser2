@@ -11,7 +11,7 @@ from modules.camera import FrameWindow, degrees_per_pixel, delivered_height, fra
     frame_window, mode_size
 from .projection import camera_bearing, focus_distance
 from .rig import Rig
-from .settings import RigSettings, TrackerSettings
+from .settings import RigSettings, PanoramicTrackerSettings
 
 # The reference person's overhead reach (m): 1.8 m tall, hands at 2.2 m with the arms up —
 # CALIBRATION.md, *Tilt — derived from the build*. The height the `hands_*` read-outs are
@@ -82,8 +82,8 @@ class RigSync:
     the tracker calls it on its own thread.
     """
 
-    def __init__(self, settings: TrackerSettings, rig: Rig) -> None:
-        self.settings: TrackerSettings = settings
+    def __init__(self, settings: PanoramicTrackerSettings, rig: Rig) -> None:
+        self.settings: PanoramicTrackerSettings = settings
         self._rig: Rig = rig
         # Where the sensor's picture ends, per camera bearing: (top, bottom) in degrees from eye
         # level. The reach read-outs are measured against it.
@@ -93,7 +93,7 @@ class RigSync:
 
     def apply(self) -> None:
         """Push the live rig settings into the `Rig` and republish what they move."""
-        c: TrackerSettings = self.settings
+        c: PanoramicTrackerSettings = self.settings
         r: RigSettings = c.rig
         self._rig.set_camera_radius(r.camera_radius)
         self._rig.set_camera_height(r.camera_height)
@@ -111,7 +111,7 @@ class RigSync:
         for the columns, `frame_window` for the rows (tangents of elevation, so a window rather than
         a `vfov`). Published as the frame's two edge angles, from which `projection.row_model`
         rebuilds the row form exactly. Mono and landscape."""
-        c: TrackerSettings = self.settings
+        c: PanoramicTrackerSettings = self.settings
         fov: float = c.fov
         self._rig.set_fov(fov)
         lens_center: tuple[float, float] = (c.lens_center_x, c.lens_center_y)

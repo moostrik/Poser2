@@ -17,7 +17,7 @@ from .store import TrackletStore
 logger = logging.getLogger(__name__)
 
 
-class TrackerSettings(BaseSettings):
+class OnePerCamTrackerSettings(BaseSettings):
     tracklet_min_age:         Field[int]   = Field(3,    min=0,   max=9,   step=1)
     add_center_threshold:     Field[float] = Field(0.15, min=0.0, max=1.0, step=0.05)
     update_center_threshold:  Field[float] = Field(0.3,  min=0.0, max=1.0, step=0.05)
@@ -27,8 +27,8 @@ class TrackerSettings(BaseSettings):
     add_bottom_threshold:     Field[float] = Field(0.2,  min=0.0, max=1.0, step=0.05)
 
 
-class Tracker(Thread, BaseTracker):
-    def __init__(self, settings: TrackerSettings, num_trackers: int) -> None:
+class OnePerCamTracker(Thread, BaseTracker):
+    def __init__(self, settings: OnePerCamTrackerSettings, num_trackers: int) -> None:
         super().__init__()
 
         self._running: bool = False
@@ -36,12 +36,12 @@ class Tracker(Thread, BaseTracker):
         self._update_time: float = 0.0     # the time of the bang that asked for the tick
         self._input_queue: Queue[list[Tracklet]] = Queue()
         # One tick: the intake, the expiry and the emission (its callbacks only store)
-        self._timer: PerformanceTimer = PerformanceTimer(name="Tracker", sample_count=200)
+        self._timer: PerformanceTimer = PerformanceTimer(name="OnePerCamTracker", sample_count=200)
         self._callback_lock = Lock()
         self._tracklet_callbacks: list[TrackletDictCallback] = []       # run in registration order
 
         self._num_cams: int = num_trackers
-        self.settings: TrackerSettings = settings
+        self.settings: OnePerCamTrackerSettings = settings
 
         self.store: TrackletStore = TrackletStore(self._num_cams)
 

@@ -21,7 +21,7 @@ from modules.pose import Frame, FrameDict, BBox, BBoxAzimuth, Distance, Points2D
 from modules.settings import BaseSettings, Field
 from modules.utils import PerformanceTimer, Rect
 from .tracklet import Tracklet
-from .panoramic.annotation import Annotation as PanoramicAnnotation
+from .panoramic.panoramic_annotation import PanoramicAnnotation
 
 logger = logging.getLogger(__name__)
 

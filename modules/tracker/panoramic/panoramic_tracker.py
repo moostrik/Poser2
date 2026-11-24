@@ -10,17 +10,17 @@ from modules.camera import CameraTracklets, TrackingStatus
 from modules.utils import PerformanceTimer
 from ..tracker_base import BaseTracker
 from ..tracklet import Tracklet, TrackletDict, TrackletDictCallback, TrackletListCallback
-from .annotation import Annotation, Rejection
+from .panoramic_annotation import PanoramicAnnotation, Rejection
 from .observations import ObservationStore
 from .rig import Rig
 from .rig_sync import RigSync
 from .seams import Seams
-from .settings import RigSettings, TrackerSettings
+from .settings import RigSettings, PanoramicTrackerSettings
 
 logger = logging.getLogger(__name__)
 
 
-class Tracker(Thread, BaseTracker):
+class PanoramicTracker(Thread, BaseTracker):
     """Tracks people across a rig of cameras sharing a 360° field of view.
 
     **The second of two tiers.** Each camera runs YOLO into depthai's `ObjectTracker`
@@ -31,7 +31,7 @@ class Tracker(Thread, BaseTracker):
     (`reacquire_angle`), simultaneous duplicates by the per-tick collapse (`same_cam_angle`), and
     views across seams — it adds no motion model and no per-frame assignment of its own. The parts:
 
-    - `Rig` models the installation and turns a box into an `Annotation` (local angle, world
+    - `Rig` models the installation and turns a box into a `PanoramicAnnotation` (local angle, world
       azimuth, distance, height); `RigSync` keeps it and the published read-outs in step with
       `RigSettings`.
     - `ObservationStore` holds the per-camera observations — immutable, host-owned ids — grouped
@@ -48,7 +48,7 @@ class Tracker(Thread, BaseTracker):
     detection, for the panorama.
     """
 
-    def __init__(self, settings: TrackerSettings, max_players: int, num_cams: int) -> None:
+    def __init__(self, settings: PanoramicTrackerSettings, max_players: int, num_cams: int) -> None:
         super().__init__()
 
         self._running: bool = False
@@ -57,11 +57,11 @@ class Tracker(Thread, BaseTracker):
 
         self._input_queue: Queue[CameraTracklets] = Queue()     # each camera's messages as they came, converted on this thread
         # One tick: the intake, the expiry and the emission (its callbacks only store)
-        self._timer: PerformanceTimer = PerformanceTimer(name="Tracker", sample_count=200)
+        self._timer: PerformanceTimer = PerformanceTimer(name="PanoramicTracker", sample_count=200)
 
         self.observations: ObservationStore = ObservationStore(max_players)
 
-        self.settings: TrackerSettings = settings
+        self.settings: PanoramicTrackerSettings = settings
         # Each camera owns 360/num_cams degrees of the turn; whatever its field has beyond
         # that is the overlap it shares with its neighbours.
         self.rig: Rig = Rig(settings.fov, 360.0 / num_cams)
@@ -76,7 +76,7 @@ class Tracker(Thread, BaseTracker):
             (settings.rig, RigSettings.camera_height),
             (settings.rig, RigSettings.zone_min_radius),
             (settings.rig, RigSettings.zone_max_radius),
-            (settings, TrackerSettings.foot_offset),
+            (settings, PanoramicTrackerSettings.foot_offset),
         )
         for owner, field in self._rig_fields:
             owner.bind(field, self._on_rig_changed)
@@ -182,7 +182,7 @@ class Tracker(Thread, BaseTracker):
         # Annotate first, before any filter: a detection a filter rejects is still drawn on the
         # panorama, labelled with the reason, and it needs its angles for that. Pure geometry, so the
         # order changes nothing that is decided below.
-        annotation: Annotation = self.rig.annotate(new_tracklet.roi, cam_id)
+        annotation: PanoramicAnnotation = self.rig.annotate(new_tracklet.roi, cam_id)
         new_tracklet = replace(new_tracklet, annotation=annotation)
         existing: bool = self.observations.world_of(cam_id, ext_id) is not None
 
@@ -255,14 +255,14 @@ class Tracker(Thread, BaseTracker):
         can be stale (a quiet camera freezes it), so a simultaneous duplicate is settled by the
         per-tick same-camera collapse on fresh boxes instead (`Seams.collapse_worlds`).
         """
-        assert isinstance(new_tracklet.annotation, Annotation)
+        assert isinstance(new_tracklet.annotation, PanoramicAnnotation)
         new_angle: float = new_tracklet.annotation.local_angle
         best_world: int | None = None
         best_diff: float = float('inf')
         for t in self.observations.all():
             if t.cam_id != new_tracklet.cam_id or t.is_active or t.is_removed:
                 continue
-            if not isinstance(t.annotation, Annotation):
+            if not isinstance(t.annotation, PanoramicAnnotation):
                 continue
             diff: float = abs(t.annotation.local_angle - new_angle)
             if diff > self.settings.reacquire_angle:
@@ -278,12 +278,12 @@ class Tracker(Thread, BaseTracker):
         """Whether this camera already tracks ``world_id`` actively away from the new track: the
         LOST anchor was re-found elsewhere, so a new track near the anchor is someone else. An
         active view near the new track is not "elsewhere" — it is the duplicate the matcher joins."""
-        assert isinstance(new_tracklet.annotation, Annotation)
+        assert isinstance(new_tracklet.annotation, PanoramicAnnotation)
         new_angle: float = new_tracklet.annotation.local_angle
         for t in self.observations.members(world_id):
             if t.cam_id != new_tracklet.cam_id or not t.is_active:
                 continue
-            if not isinstance(t.annotation, Annotation):
+            if not isinstance(t.annotation, PanoramicAnnotation):
                 continue
             if abs(t.annotation.local_angle - new_angle) > self.settings.same_cam_angle:
                 return True
@@ -291,13 +291,13 @@ class Tracker(Thread, BaseTracker):
 
     @staticmethod
     def _with_rejection(tracklet: Tracklet, reason: Rejection) -> Tracklet:
-        assert isinstance(tracklet.annotation, Annotation)
+        assert isinstance(tracklet.annotation, PanoramicAnnotation)
         return replace(tracklet, annotation=replace(tracklet.annotation, rejected=reason))
 
     def _with_player(self, tracklet: Tracklet) -> Tracklet:
         """The callback copy of an observation, its world's player slot stamped on the annotation.
         The stored observation keeps pure world identity."""
-        if not isinstance(tracklet.annotation, Annotation):
+        if not isinstance(tracklet.annotation, PanoramicAnnotation):
             return tracklet
         player: int | None = self.observations.players.slot_of(tracklet.id)
         return replace(tracklet, annotation=replace(tracklet.annotation, player=player))
@@ -332,7 +332,7 @@ class Tracker(Thread, BaseTracker):
             player: int | None = self.observations.players.slot_of(world_id)
             if player is None:
                 continue
-            assert isinstance(primary.annotation, Annotation)
+            assert isinstance(primary.annotation, PanoramicAnnotation)
             azimuth: float = self.seams.world_azimuth(world_id, primary)
             emitted[player] = replace(primary, id=player,
                                       annotation=replace(primary.annotation, world_angle=azimuth, player=player))

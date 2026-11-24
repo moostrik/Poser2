@@ -3,7 +3,7 @@ import math
 from modules.camera import FrameWindow, frame_window
 from modules.utils import Rect
 
-from .annotation import Annotation
+from .panoramic_annotation import PanoramicAnnotation
 from .projection import azimuth_to_camera_x, camera_azimuth, camera_local_to_azimuth, \
     center_distance, wrap180
 
@@ -63,7 +63,7 @@ class Rig:
         # Until `set_window`, an untilted 1280 x 800 frame with the ideal lens.
         self.set_window(frame_window((1280, 800), (1280, 800), 1280, cam_fov, 0.0), 800)
 
-    def annotate(self, roi: Rect, cam_id: int) -> Annotation:
+    def annotate(self, roi: Rect, cam_id: int) -> PanoramicAnnotation:
         """Everything one box says about one person.
 
         The overlap flag is the *picture* — this column is inside the band a neighbour also sees —
@@ -72,7 +72,7 @@ class Rig:
         """
         local_angle, world_angle, distance = self.calc_angle(roi, cam_id)
         radius: float = self._radius(local_angle, distance)
-        return Annotation(local_angle, world_angle, self.angle_in_overlap(local_angle), distance,
+        return PanoramicAnnotation(local_angle, world_angle, self.angle_in_overlap(local_angle), distance,
                           self.estimate_height(roi), radius=radius,
                           zone_distance=self.zone_distance(radius))
 

@@ -5,10 +5,10 @@ from typing import cast
 
 # Local application imports
 from ..tracklet import Tracklet
-from .annotation import Annotation
+from .panoramic_annotation import PanoramicAnnotation
 from .observations import ObservationStore
 from .rig import Rig, height_is_measured
-from .settings import TrackerSettings
+from .settings import PanoramicTrackerSettings
 
 # How far past a pair's agreement gate — `seam.link_angle` across cameras, `same_cam_angle` within
 # one — two active views of one world may drift before they are split. Above the collapse rule, so
@@ -31,10 +31,10 @@ class Seams:
     tracker thread only.
     """
 
-    def __init__(self, observations: ObservationStore, rig: Rig, settings: TrackerSettings) -> None:
+    def __init__(self, observations: ObservationStore, rig: Rig, settings: PanoramicTrackerSettings) -> None:
         self._observations: ObservationStore = observations
         self._rig: Rig = rig
-        self.settings: TrackerSettings = settings
+        self.settings: PanoramicTrackerSettings = settings
         # Last emitted primary per world id, as an observation id — for hysteresis — and when a
         # LOST primary was last replaced, for `seam.hold`.
         self._primary_for_world: dict[int, int] = {}
@@ -46,7 +46,7 @@ class Seams:
         """The world whose other-camera observation matches ``new_tracklet`` (closest in azimuth
         wins), or None. LOST observations still anchor, so the link survives the near camera losing
         the person first."""
-        assert isinstance(new_tracklet.annotation, Annotation)
+        assert isinstance(new_tracklet.annotation, PanoramicAnnotation)
         best_world: int | None = None
         best_diff: float = float('inf')
         for t in self._observations.all():
@@ -56,7 +56,7 @@ class Seams:
                 continue
             if self._observations.camera_sees_world(new_tracklet.cam_id, t.id):
                 continue
-            assert isinstance(t.annotation, Annotation)
+            assert isinstance(t.annotation, PanoramicAnnotation)
             diff: float = self._rig.angle_diff(new_tracklet.annotation.world_angle, t.annotation.world_angle)
             if diff < best_diff:
                 best_diff = diff
@@ -80,13 +80,13 @@ class Seams:
         limit: float = _SPLIT_FACTOR * self.settings.seam.link_angle
         same_cam: float = _SPLIT_FACTOR * self.settings.same_cam_angle
 
-        def annotation(tracklet: Tracklet) -> Annotation:   # of an `active` view, which the filter below checks
-            return cast(Annotation, tracklet.annotation)
+        def annotation(tracklet: Tracklet) -> PanoramicAnnotation:   # of an `active` view, which the filter below checks
+            return cast(PanoramicAnnotation, tracklet.annotation)
 
         for world_id in self._observations.world_ids():
             while True:
                 active: list[Tracklet] = [t for t in self._observations.members(world_id)
-                                          if t.is_active and isinstance(t.annotation, Annotation)]
+                                          if t.is_active and isinstance(t.annotation, PanoramicAnnotation)]
                 if len(active) < 2:
                     break
                 inconsistent: list[Tracklet] = [t for t in active if any(
@@ -141,12 +141,12 @@ class Seams:
         carries weight is active again or it is retired; only then does the sliver stand in.
         """
         members: list[Tracklet] = [t for t in self._observations.members(world_id)
-                                   if not t.is_removed and isinstance(t.annotation, Annotation)]
+                                   if not t.is_removed and isinstance(t.annotation, PanoramicAnnotation)]
         if not members:
             return None
 
         def edge(t: Tracklet) -> float:
-            assert isinstance(t.annotation, Annotation)
+            assert isinstance(t.annotation, PanoramicAnnotation)
             return self._rig.angle_from_edge(t.annotation.local_angle)
 
         dead_zone: float = self.settings.seam.dead_zone
@@ -196,14 +196,14 @@ class Seams:
         weighed, and a view the camera still refreshes while it is not counted keeps steering it.
         The primary's own azimuth only when no view carries weight.
         """
-        assert isinstance(primary.annotation, Annotation)
+        assert isinstance(primary.annotation, PanoramicAnnotation)
         members: list[Tracklet] = [t for t in self._observations.members(world_id)
-                                   if not t.is_removed and isinstance(t.annotation, Annotation)]
+                                   if not t.is_removed and isinstance(t.annotation, PanoramicAnnotation)]
         dead_zone: float = self.settings.seam.dead_zone
         x: float = 0.0
         y: float = 0.0
         for t in members:
-            assert isinstance(t.annotation, Annotation)
+            assert isinstance(t.annotation, PanoramicAnnotation)
             weight: float = max(0.0, self._rig.angle_from_edge(t.annotation.local_angle) - dead_zone)
             angle: float = math.radians(t.annotation.world_angle)
             x += weight * math.cos(angle)
@@ -231,7 +231,7 @@ class Seams:
         """
         if a.cam_id == b.cam_id:
             return False
-        if not isinstance(a.annotation, Annotation) or not isinstance(b.annotation, Annotation):
+        if not isinstance(a.annotation, PanoramicAnnotation) or not isinstance(b.annotation, PanoramicAnnotation):
             return False
         if self._rig.angle_diff(a.annotation.world_angle, b.annotation.world_angle) > self.settings.seam.link_angle:
             return False
@@ -256,7 +256,7 @@ class Seams:
         pair per tick.
         """
         active: list[Tracklet] = [t for t in self._observations.all()
-                                  if t.is_active and isinstance(t.annotation, Annotation)]
+                                  if t.is_active and isinstance(t.annotation, PanoramicAnnotation)]
         used: set[int] = set()
         pairs: list[tuple[int, int]] = []
         for a, b in combinations(active, 2):
@@ -264,7 +264,7 @@ class Seams:
                 continue
             if a.id in used or b.id in used:
                 continue
-            assert isinstance(a.annotation, Annotation) and isinstance(b.annotation, Annotation)
+            assert isinstance(a.annotation, PanoramicAnnotation) and isinstance(b.annotation, PanoramicAnnotation)
             if abs(a.annotation.local_angle - b.annotation.local_angle) > self.settings.same_cam_angle:
                 continue
             smaller: float = min(a.roi.area, b.roi.area)
@@ -282,17 +282,17 @@ class Seams:
         own world cannot drag a neighbour in; each world in at most one pair."""
         observations: list[Tracklet] = [
             t for t in self._observations.all()
-            if not t.is_removed and isinstance(t.annotation, Annotation)
+            if not t.is_removed and isinstance(t.annotation, PanoramicAnnotation)
         ]
 
         def nearest_match(t: Tracklet) -> Tracklet | None:
             best: Tracklet | None = None
             best_diff: float = float('inf')
-            assert isinstance(t.annotation, Annotation)
+            assert isinstance(t.annotation, PanoramicAnnotation)
             for o in observations:
                 if o is t or not self._observations_match(t, o):
                     continue
-                assert isinstance(o.annotation, Annotation)
+                assert isinstance(o.annotation, PanoramicAnnotation)
                 diff: float = self._rig.angle_diff(t.annotation.world_angle, o.annotation.world_angle)
                 if diff < best_diff:
                     best_diff = diff

@@ -76,7 +76,7 @@ class RigSettings(BaseSettings):
                                      description="Nearest radius (m) with 2.2 m raised hands in frame, on a seam")
 
 
-class TrackerSettings(BaseSettings):
+class PanoramicTrackerSettings(BaseSettings):
     fov: Field[float] = Field(110.0, access=Field.INIT)
     # The frame geometry, shared from the camera group: what the warp was built with.
     resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT,
