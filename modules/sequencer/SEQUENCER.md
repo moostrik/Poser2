@@ -6,27 +6,30 @@ timed show. Hierarchy adds no power over a flat machine, so there is none.
 
 ## Building a show on it
 
-1. Give each state an id from the app's `IntEnum` and subclass `State` for what it does: `enter`, `update` each tick
-   (abstract), `exit`, and `progress` (0 to 1) when its default does not fit.
-2. Declare its transitions in priority order: `after(seconds, target)`, `when(guard, target)`, `on(event, target)`.
-3. Build `Sequencer(states, initial, shared)` and call `update(timestamp, inputs)` on the app's tick.
+1. Give each state an id from the app's `IntEnum` and subclass `State[I]`, `I` the app's tick inputs, for what it
+   does: `enter`, `update` each tick (abstract), `exit`, and `progress` (0 to 1) when its default does not fit.
+2. Declare its transitions in priority order: `after(seconds, target)`, `when(guard, target)`, `on(event, target)`;
+   the events are the app's `IntEnum` too.
+3. Build `Sequencer[I](states, initial, shared)` and call `update(timestamp, inputs)` on the app's tick.
 4. Send `goto`, `submit_event` and `set_pause` from any thread; listen with `add_state_callback`.
 
 A timed show of fixed lengths needs no states of its own: a `Playlist` builds them.
 
 ## The model
 
-| Part             | What it is                                                                                     |
-|------------------|------------------------------------------------------------------------------------------------|
-| `State`          | entry, `update` each tick, exit, progress; `elapsed` and `prev` kept up to date by the sequencer |
-| `after(seconds)` | a time event: fires once the state has run `seconds`, a number or a callable read when used    |
-| `when(guard)`    | a change event: fires on the first tick `guard(inputs)` is true                                |
-| `on(event)`      | a signal event: fires when the event is submitted; an event no transition takes is dropped    |
-| target           | a state id, `FINAL`, or a callable that picks one when it fires (UML's choice)                  |
-| shared           | the transitions from any state                                                                 |
-| `FINAL`          | UML's final state: the machine is done, on its last state at progress 1, until a `goto`         |
-| `pause`          | a cue list's pause: time stops and the state's transitions wait; `update`, goto and the shared transitions still act |
-| `inputs`         | the app's own tick data, handed to the states and the guards as it is                          |
+| Part             | What it is                                                                                       |
+|------------------|--------------------------------------------------------------------------------------------------|
+| `State[I]`       | entry, `update` each tick, exit, progress; `elapsed` and `prev` kept up to date by the sequencer |
+| `after(seconds)` | a time event: fires once the state has run `seconds`, a number or a callable read when used      |
+| `when(guard)`    | a change event: fires on the first tick `guard(inputs)` is true                                  |
+| `on(event)`      | a signal event: fires when the event is submitted; an event no transition takes is dropped       |
+| target           | a state id, `FINAL`, or a callable that picks one when it fires (UML's choice)                   |
+| shared           | the transitions from any state                                                                   |
+| `FINAL`          | UML's final state (`FinalState`): the machine is done, on its last state at progress 1           |
+| `set_pause`      | a cue list's pause: time stops and the state's transitions wait                                  |
+| `inputs`         | the app's own tick data, `I`, handed to the states and the guards as it is                       |
+
+While paused, `update`, goto and the shared transitions still act. Once done, only a `goto` acts.
 
 `progress` is by default elapsed over the state's first `after` time, and 0 for a state without one. `elapsed`
 leaves paused time out.
@@ -44,7 +47,7 @@ Each `update(timestamp, inputs)`:
 
 A switch exits the old state and enters the new one; a transition takes no time, so whatever takes time is a state.
 The sequencer has no clock and no thread: time is the tick's `timestamp`, and the callbacks run on the tick's
-thread. Once done, only a goto acts.
+thread.
 
 ## The playlist
 

@@ -48,7 +48,7 @@ def _ease(t: float) -> float:
 
 # -- Base -----------------------------------------------------------------------
 
-class StateBase(State):
+class StateBase(State[StateContext]):
     """One show state: commands ``MOTOR`` on entry, sets its look every tick and declares its transitions. The
     sequencer keeps ``elapsed`` (seconds since entry) and ``prev`` (the state it came from); ``bars`` is the playhead
     bars since entry."""
@@ -70,15 +70,13 @@ class StateBase(State):
         """The transitions out, in priority order."""
         return []
 
-    def enter(self, ctx: StateContext | None = None) -> None:
+    def enter(self, ctx: StateContext) -> None:
         """Commands the motor and starts the bar count; a state that resets layers or captures values to ramp from
         extends it."""
-        assert ctx is not None
         self._entered_bars = ctx.playhead_bars
         self._set_motor(self.MOTOR)
 
-    def update(self, ctx: StateContext | None = None) -> None:
-        assert ctx is not None
+    def update(self, ctx: StateContext) -> None:
         self._set_mix(self.mix(ctx))
 
     def mix(self, ctx: StateContext) -> Mix:
@@ -89,7 +87,7 @@ class StateBase(State):
         """Playhead bars since entry."""
         return ctx.playhead_bars - self._entered_bars
 
-    def progress(self, ctx: StateContext | None = None) -> float:
+    def progress(self, ctx: StateContext) -> float:
         """Progress through this state (0..1); 1.0 for open-ended steady states."""
         return 1.0
 
@@ -145,7 +143,7 @@ class IntroState(StateBase):
         self._unsynced_since: float | None = None     # disarmed: elapsed at which the hits last fell out of sync
         super().__init__(*args)
 
-    def enter(self, ctx: StateContext | None = None) -> None:
+    def enter(self, ctx: StateContext) -> None:
         super().enter(ctx)
         self._reset_layers([LayerId.beam_flash])   # no stale flash decay from a previous cycle
         # After the sync end the room is still posing: the intro arms only once the hits have been
@@ -172,7 +170,7 @@ class IntroState(StateBase):
                 when(self._spins_up, StateId.INTRO_PLAY),
                 when(lambda c: c.session and self.elapsed >= self._settings.session.intro_seconds, StateId.INTRO_PLAY)]
 
-    def progress(self, ctx: StateContext | None = None) -> float:
+    def progress(self, ctx: StateContext) -> float:
         """Disarmed: the grace as it is waited out (0 → 1 while the hits stay out of sync); 1.0 armed."""
         if self._armed:
             return 1.0
@@ -189,7 +187,7 @@ class PlayState(StateBase):
         self._hold = Envelope()                       # the sync end's hold: builds while group sync holds, drains while not
         super().__init__(*args)
 
-    def enter(self, ctx: StateContext | None = None) -> None:
+    def enter(self, ctx: StateContext) -> None:
         super().enter(ctx)
         self._hold.reset()                            # no layer reset: PLAY inherits the running instrument
 
@@ -208,7 +206,7 @@ class PlayState(StateBase):
                 when(lambda c: not c.session and s.play_group_sync_seconds > 0.0 and self._hold.level >= _FULL,
                      StateId.PLAY_INTRO)]
 
-    def progress(self, ctx: StateContext | None = None) -> float:
+    def progress(self, ctx: StateContext) -> float:
         """The sync end's hold, 0 → 1."""
         return self._hold.level
 
@@ -227,8 +225,7 @@ class OffIdleState(StateBase):
         return [when(lambda c: c.hit, StateId.INTRO),                  # swept mid-wake → the intro begins
                 when(lambda c: self.bars(c) >= self._settings.off_idle_bars, StateId.IDLE)]
 
-    def progress(self, ctx: StateContext | None = None) -> float:
-        assert ctx is not None
+    def progress(self, ctx: StateContext) -> float:
         return _clamp(self.bars(ctx) / self._settings.off_idle_bars)
 
 
@@ -242,7 +239,7 @@ class IntroIdleState(StateBase):
         super().__init__(*args)
         self._start_playhead = self._settings.dim_level
 
-    def enter(self, ctx: StateContext | None = None) -> None:
+    def enter(self, ctx: StateContext) -> None:
         super().enter(ctx)
         # Ramp from where the show was: DIM line and no sound visuals from INTRO, both
         # already full on the IDLE_INTRO pass-through.
@@ -259,8 +256,7 @@ class IntroIdleState(StateBase):
         return [when(lambda c: c.hit, StateId.INTRO),                  # someone returned and was swept mid-fade → back to the intro
                 when(lambda c: self.bars(c) >= self._settings.intro_idle_bars, StateId.IDLE)]
 
-    def progress(self, ctx: StateContext | None = None) -> float:
-        assert ctx is not None
+    def progress(self, ctx: StateContext) -> float:
         return _clamp(self.bars(ctx) / self._settings.intro_idle_bars)
 
 
@@ -272,7 +268,7 @@ class IntroPlayState(StateBase):
         self._projecting_elapsed: float | None = None
         super().__init__(*args)
 
-    def enter(self, ctx: StateContext | None = None) -> None:
+    def enter(self, ctx: StateContext) -> None:
         super().enter(ctx)
         # A new show cycle's instrument starts clean (patterns and sync fill alike).
         # Deliberately NOT in PLAY's enter — PLAY is re-entered from END's wind-back
@@ -292,7 +288,7 @@ class IntroPlayState(StateBase):
     def outgoing(self) -> list[Transition]:
         return [after(lambda: self._settings.spin_up_seconds, StateId.PLAY)]
 
-    def progress(self, ctx: StateContext | None = None) -> float:
+    def progress(self, ctx: StateContext) -> float:
         return _clamp(self.elapsed / self._settings.spin_up_seconds)
 
 
@@ -305,9 +301,8 @@ class EndState(StateBase):
         self._last_bars: float = 0.0
         super().__init__(*args)
 
-    def enter(self, ctx: StateContext | None = None) -> None:
+    def enter(self, ctx: StateContext) -> None:
         super().enter(ctx)
-        assert ctx is not None
         self._p = 0.0
         self._last_bars = ctx.playhead_bars
 
@@ -327,7 +322,7 @@ class EndState(StateBase):
                 when(lambda c: self._p >= 1.0, StateId.END_IDLE),
                 when(lambda c: self._p <= 0.0 and not c.session and c.players >= s.min_players, StateId.PLAY)]
 
-    def progress(self, ctx: StateContext | None = None) -> float:
+    def progress(self, ctx: StateContext) -> float:
         return self._p
 
 
@@ -342,14 +337,14 @@ class WindDownStateBase(StateBase):
     TARGET: StateId
     LAYER: LayerId = LayerId.beam_wind_down       # the wall this state dies under
 
-    def enter(self, ctx: StateContext | None = None) -> None:
+    def enter(self, ctx: StateContext) -> None:
         super().enter(ctx)
         self._reset_layers([self.LAYER])            # restart the fade at the full wall
 
     def outgoing(self) -> list[Transition]:
         return [when(lambda c: c.is_playhead_locked and self.progress(c) >= 1.0, self.TARGET)]
 
-    def progress(self, ctx: StateContext | None = None) -> float:
+    def progress(self, ctx: StateContext) -> float:
         return getattr(self._light.beam_layers, self.LAYER.name).progress
 
 
@@ -375,7 +370,7 @@ class PlayIntroState(WindDownStateBase):
     TARGET = StateId.INTRO
     LAYER = LayerId.beam_sync_wind_down           # the strobing wall: the sync strobe carries across
 
-    def enter(self, ctx: StateContext | None = None) -> None:
+    def enter(self, ctx: StateContext) -> None:
         StateBase.enter(self, ctx)
         # The strobing wall restarts full, and the instrument is done: PLAY_INTRO never returns to
         # PLAY (the layer is not drawn again before S6 resets it). The gate is the pipeline's and

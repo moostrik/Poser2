@@ -8,12 +8,12 @@ from typing import Any
 from modules.utils import Broadcast
 
 from .sequencer_state import SequencerState
-from .state import FINAL, After, On, State, Transition, When, _Final
+from .state import After, FinalState, On, State, Transition, When
 
 logger = logging.getLogger(__name__)
 
 
-class Sequencer:
+class Sequencer[I]:
     """Holds the current state and switches on its transitions at each `update(timestamp, inputs)`; no clock or thread
     of its own. Each tick: the requests (goto, events) one at a time, the shared transitions, the state's `update`,
     then its transitions; a switch exits the old state and enters the new, whose `update` then runs in the same tick.
@@ -21,14 +21,14 @@ class Sequencer:
     `FINAL` ends the machine on its state at progress 1, until a goto. Each tick a `SequencerState` goes to the state
     callbacks, on the tick's thread."""
 
-    def __init__(self, states: Iterable[State], initial: int, shared: Sequence[Transition] = ()) -> None:
-        self._states: dict[int, State] = {state.id: state for state in states}
+    def __init__(self, states: Iterable[State[I]], initial: int, shared: Sequence[Transition] = ()) -> None:
+        self._states: dict[int, State[I]] = {state.id: state for state in states}
         if int(initial) not in self._states:
             raise ValueError(f"initial state {initial} is not among the states")
         self._shared: list[Transition] = list(shared)
         self._initial: int = int(initial)
 
-        self._current: State = self._states[self._initial]
+        self._current: State[I] = self._states[self._initial]
         self._started: bool = False
         self._done: bool = False
         self._entered_at: float = 0.0
@@ -44,7 +44,7 @@ class Sequencer:
 
     # -- Requests, from any thread --------------------------------------------
 
-    def goto(self, state: int | _Final) -> None:
+    def goto(self, state: int | FinalState) -> None:
         """Switch to `state` at the next tick; `FINAL` ends the machine on its current state."""
         with self._lock:
             self._requests.append(('goto', state))
@@ -78,7 +78,7 @@ class Sequencer:
 
     # -- Tick -------------------------------------------------------------------
 
-    def update(self, timestamp: float, inputs: Any = None) -> None:
+    def update(self, timestamp: float, inputs: I) -> None:
         """One tick at `timestamp` (`perf_counter`), with the app's `inputs` for the states and their guards."""
         self._now = timestamp
         with self._lock:
@@ -126,8 +126,8 @@ class Sequencer:
         paused = self._paused_for + (self._now - self._paused_since if self._paused_since is not None else 0.0)
         self._current.elapsed = max(self._now - self._entered_at - paused, 0.0)
 
-    def _goto(self, target: int | _Final, inputs: Any) -> None:
-        if target is FINAL:
+    def _goto(self, target: int | FinalState, inputs: I) -> None:
+        if isinstance(target, FinalState):
             self._end()
             return
         if self._is_done():
@@ -135,7 +135,7 @@ class Sequencer:
                 self._done = False
         self._switch(target, inputs)
 
-    def _event(self, event: Hashable, paused: bool, inputs: Any) -> None:
+    def _event(self, event: Hashable, paused: bool, inputs: I) -> None:
         if not self._is_done():
             candidates = self._shared if paused else self._shared + self._current.transitions
             for transition in candidates:
@@ -144,7 +144,7 @@ class Sequencer:
                     return
         logger.debug("Sequencer: event %r dropped in state %s", event, self._current.id)
 
-    def _fire_first(self, transitions: Sequence[Transition], inputs: Any, include_after: bool) -> bool:
+    def _fire_first(self, transitions: Sequence[Transition], inputs: I, include_after: bool) -> bool:
         """Take the first transition whose time or change event fires; True when one did."""
         self._set_elapsed()
         for transition in transitions:
@@ -159,9 +159,9 @@ class Sequencer:
                     return True
         return False
 
-    def _take(self, transition: Transition, inputs: Any) -> None:
+    def _take(self, transition: Transition, inputs: I) -> None:
         target = transition.resolve()
-        if target is FINAL:
+        if isinstance(target, FinalState):
             self._end()
         else:
             self._switch(target, inputs)
@@ -170,16 +170,15 @@ class Sequencer:
         with self._lock:
             self._done = True
 
-    def _switch(self, target: int | _Final, inputs: Any) -> None:
-        assert not isinstance(target, _Final)
-        if int(target) not in self._states:
+    def _switch(self, target: int, inputs: I) -> None:
+        if target not in self._states:
             logger.error("Sequencer: no state %s, staying in %s", target, self._current.id)
             return
         self._set_elapsed()
         self._current.exit(inputs)
-        self._enter(int(target), self._current.id, inputs)
+        self._enter(target, self._current.id, inputs)
 
-    def _enter(self, target: int, prev: int | None, inputs: Any) -> None:
+    def _enter(self, target: int, prev: int | None, inputs: I) -> None:
         self._current = self._states[target]
         self._current.prev = prev
         self._entered_at = self._now
@@ -189,7 +188,7 @@ class Sequencer:
         self._current.elapsed = 0.0
         self._current.enter(inputs)
 
-    def _snapshot(self, inputs: Any) -> SequencerState:
+    def _snapshot(self, inputs: I) -> SequencerState:
         done = self._is_done()
         progress = 1.0 if done else min(max(self._current.progress(inputs), 0.0), 1.0)
         return SequencerState(state=self._current.id, state_progress=progress, elapsed=self._current.elapsed, done=done)

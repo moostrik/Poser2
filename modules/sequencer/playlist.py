@@ -1,19 +1,22 @@
 """Playlist: a show-control cue list on a `Sequencer`, each state running its seconds and going on to the next."""
 
 from collections.abc import Callable, Iterable, Sequence
-from typing import Any
+from enum import IntEnum
 
 from .sequencer import Sequencer
 from .sequencer_state import SequencerState
-from .state import FINAL, State, _Final, after, on
-
-NEXT = 'next'
+from .state import FINAL, FinalState, State, after, on
 
 
-class PlaylistState(State):
+class PlaylistEvent(IntEnum):
+    """The events a playlist submits to its sequencer."""
+    NEXT = 0
+
+
+class PlaylistState(State[None]):
     """A state that only waits its seconds."""
 
-    def update(self, inputs: Any = None) -> None:
+    def update(self, inputs: None) -> None:
         pass
 
 
@@ -30,40 +33,40 @@ class Playlist:
         self._loop = loop
         ids = [int(state) for state in states]
         listed = [state for state in self._list() if state in ids]
-        self.sequencer = Sequencer(
-            [PlaylistState(id, [after(self._seconds_of(id), self._next_of(id)), on(NEXT, self._next_of(id))])
-             for id in ids],
+        self._sequencer: Sequencer[None] = Sequencer(
+            [PlaylistState(id, [after(self._seconds_of(id), self._next_of(id)),
+                                on(PlaylistEvent.NEXT, self._next_of(id))]) for id in ids],
             initial=listed[-1] if listed else ids[-1])
-        self.sequencer.goto(FINAL)
+        self._sequencer.goto(FINAL)
 
     # -- Requests, from any thread --------------------------------------------
 
     def start(self) -> None:
         """From done, to the first state; running, nothing."""
         order = self._list()
-        if self.sequencer.done and order:
-            self.sequencer.goto(order[0])
+        if self._sequencer.done and order:
+            self._sequencer.goto(order[0])
 
     def stop(self) -> None:
         """Running, to the last state and done; done, nothing."""
-        if not self.sequencer.done:
-            self.sequencer.goto(self._last())
-            self.sequencer.goto(FINAL)
+        if not self._sequencer.done:
+            self._sequencer.goto(self._last())
+            self._sequencer.goto(FINAL)
 
     def next(self) -> None:
         """To the next state, as if this one had run out."""
-        self.sequencer.submit_event(NEXT)
+        self._sequencer.submit_event(PlaylistEvent.NEXT)
 
     # -- Tick and output ----------------------------------------------------------
 
     def update(self, timestamp: float) -> None:
-        self.sequencer.update(timestamp)
+        self._sequencer.update(timestamp, None)
 
     def add_state_callback(self, callback: Callable[[SequencerState], None]) -> None:
-        self.sequencer.add_state_callback(callback)
+        self._sequencer.add_state_callback(callback)
 
     def remove_state_callback(self, callback: Callable[[SequencerState], None]) -> None:
-        self.sequencer.remove_state_callback(callback)
+        self._sequencer.remove_state_callback(callback)
 
     def progress(self, snapshot: SequencerState) -> float:
         """The show's progress, 0 to 1: the seconds of the states before this one plus its elapsed, over the total;
@@ -85,13 +88,13 @@ class Playlist:
 
     def _last(self) -> int:
         order = self._list()
-        return order[-1] if order else self.sequencer.state
+        return order[-1] if order else self._sequencer.state
 
     def _seconds_of(self, state: int) -> Callable[[], float]:
         return lambda: self._seconds(state)
 
-    def _next_of(self, state: int) -> Callable[[], int | _Final]:
-        def pick() -> int | _Final:
+    def _next_of(self, state: int) -> Callable[[], int | FinalState]:
+        def pick() -> int | FinalState:
             order = self._list()
             if state not in order:
                 return FINAL

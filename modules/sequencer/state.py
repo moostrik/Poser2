@@ -6,15 +6,15 @@ from dataclasses import dataclass
 from typing import Any
 
 
-class _Final:
+class FinalState:
     """UML's final state: a transition to it ends the machine."""
     def __repr__(self) -> str:
         return 'FINAL'
 
 
-FINAL = _Final()
+FINAL = FinalState()
 
-Target = int | _Final | Callable[[], 'int | _Final']     # a callable is UML's choice: the target picked when it fires
+Target = int | FinalState | Callable[[], 'int | FinalState']     # a callable is UML's choice: the target picked when it fires
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +41,7 @@ class Transition:
     trigger: After | When | On
     target: Target
 
-    def resolve(self) -> 'int | _Final':
+    def resolve(self) -> 'int | FinalState':
         """The target; a choice is picked now."""
         return self.target() if callable(self.target) else self.target
 
@@ -62,10 +62,10 @@ def on(event: Hashable, target: Target) -> Transition:
     return Transition(On(event), target)
 
 
-class State(ABC):
+class State[I](ABC):
     """A state of a `Sequencer`: its id, its transitions in priority order, and what it does on entry, each tick and
-    on exit. The sequencer keeps `elapsed` (seconds since entry, paused time left out) and `prev` (the state it came
-    from, None at the start) up to date before each call."""
+    on exit, each given the app's inputs `I`. The sequencer keeps `elapsed` (seconds since entry, paused time left
+    out) and `prev` (the state it came from, None at the start) up to date before each call."""
 
     def __init__(self, id: int, transitions: Sequence[Transition] = ()) -> None:
         self.id = int(id)
@@ -73,17 +73,17 @@ class State(ABC):
         self.elapsed: float = 0.0
         self.prev: int | None = None
 
-    def enter(self, inputs: Any = None) -> None:
+    def enter(self, inputs: I) -> None:
         """Once, on entry."""
 
     @abstractmethod
-    def update(self, inputs: Any = None) -> None:
+    def update(self, inputs: I) -> None:
         """Each tick: the app's work in this state."""
 
-    def exit(self, inputs: Any = None) -> None:
+    def exit(self, inputs: I) -> None:
         """Once, on leaving."""
 
-    def progress(self, inputs: Any = None) -> float:
+    def progress(self, inputs: I) -> float:
         """0 to 1: elapsed over the first `after` time; 0 for a state without one."""
         for transition in self.transitions:
             if isinstance(transition.trigger, After):

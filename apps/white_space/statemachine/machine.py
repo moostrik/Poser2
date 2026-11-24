@@ -72,7 +72,7 @@ class StateMachine:
         # at start. Nothing in the settings file is forced: a saved hold or blackout comes back as saved.
         # Pinning blackout is OFF's entry door: from anywhere, beating hold and goto. Leaving OFF is a
         # normal condition — OffState wakes through OFF_IDLE once the toggle is released and the lock holds.
-        self._sequencer = Sequencer(states, initial=StateId.OFF,
+        self._sequencer: Sequencer[StateContext] = Sequencer(states, initial=StateId.OFF,
                                     shared=[when(self._blackout_entry, StateId.OFF)])
         self._sequencer.add_state_callback(self._on_state)
 
