@@ -4,7 +4,6 @@ What is left in `modules/tracker`, from the package scan of 2026-11-24 at d3ecfb
 
 ## A. The code
 
-- A1. `OnePerCamTracker.submit_cam_tracklets` queues the `CameraTracklets` as they came and converts them on the tracker's thread, as `PanoramicTracker` does. Why: it runs `Tracklet.from_camera` on the camera's callback thread **(seen)**. hd_trio decides as before: the times come from the message, and an empty message changes nothing in `_add_tracklet`.
 - A2. Both trackers' `_running` becomes an `Event`. Why: a plain `bool` is the lifecycle signal shared with the thread (`start`, `stop`, `update`, `run`) **(seen)**.
 - A3. `OnePerCamTracker._replace` loses its LOST branch. Why: a LOST update goes to `_set_status`, so `max(old.last_active, …)` never runs; it is the store's leftover **(seen)**.
 - A4. Ties by id in `Seams`: `_collapse_pairs` keeps the world with the earliest `created_at`, and between equal ones the lower world id; `pick_primary` breaks each of its `max` ties (over `edge` and `last_active`) by the lower `obs_id` instead of the order of `members()`, a set. A test for each tie. Why: both ties fall to iteration order today; ids are handed out in order **(seen)**. Which world survives a merge decides the slot when both hold one (`PlayerSlots.merge`), so the age stays `created_at`.
@@ -14,7 +13,6 @@ What is left in `modules/tracker`, from the package scan of 2026-11-24 at d3ecfb
 
 ## The rules it touches
 
-- `CLAUDE.md` Concurrency, "A callback only hands the item over and returns": A1
 - `CLAUDE.md` Concurrency, "Use `Lock` and `Event` for shared mutable state and lifecycle signals": A2
 - `CLAUDE.md` API evolution, remove obsolete pathways: A3
 - `tracking.md` "Break ties by an id handed out in order, never by a timestamp": A4

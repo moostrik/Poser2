@@ -38,7 +38,7 @@ class OnePerCamTracker(Thread):
         self._running: bool = False
         self._update_event: Event = Event()
         self._update_time: float = 0.0     # the time of the bang that asked for the tick
-        self._input_queue: Queue[list[Tracklet]] = Queue()
+        self._input_queue: Queue[CameraTracklets] = Queue()     # each camera's messages as they came, converted on this thread
         # One tick: the intake, the expiry and the emission (its callbacks only store)
         self._timer: PerformanceTimer = PerformanceTimer(name="OnePerCamTracker", sample_count=200)
         self._tracklet_callbacks: Broadcast[[TrackletDict]] = Broadcast(name='OnePerCamTracker tracklets')
@@ -79,10 +79,10 @@ class OnePerCamTracker(Thread):
             try:
                 while True:
                     try:
-                        tracklets: list[Tracklet] = self._input_queue.get(block=False)
-                        self._add_tracklet(tracklets)
+                        cam_tracklets: CameraTracklets = self._input_queue.get(block=False)
                     except Empty:
                         break
+                    self._add_tracklet([Tracklet.from_camera(t) for t in cam_tracklets.tracklets])
 
                 self._update_and_notify(self._update_time)
             except Exception:
@@ -187,6 +187,5 @@ class OnePerCamTracker(Thread):
         self._tracklet_callbacks.add_callback(callback)
 
     def submit_cam_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        tracklet_list: list[Tracklet] = [Tracklet.from_camera(t) for t in cam_tracklets.tracklets]
-        if tracklet_list:
-            self._input_queue.put(tracklet_list)
+        """A camera's tracklet message, queued as it came; the tracker's thread converts it."""
+        self._input_queue.put(cam_tracklets)

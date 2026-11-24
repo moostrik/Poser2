@@ -5,7 +5,7 @@ decides."""
 import time
 import unittest
 
-from modules.camera import TrackingStatus
+from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus
 from modules.tracker import OnePerCamTracker, OnePerCamTrackerSettings, Tracklet, TrackletDict
 from modules.utils import Rect
 
@@ -93,6 +93,12 @@ class TestCallbacks(OnePerCamTrackerCase):
 class TestLifecycle(unittest.TestCase):
     def test_stop_before_start(self) -> None:
         OnePerCamTracker(OnePerCamTrackerSettings(), 1).stop()
+
+    def test_a_camera_message_is_queued_as_it_came(self) -> None:
+        tracker = OnePerCamTracker(OnePerCamTrackerSettings(), 1)
+        message = CameraTracklets(0, 1.0, [CameraTracklet(0, 7, TrackingStatus.TRACKED, Rect(0.4, 0.2, 0.2, 0.7), 10, 1.0)])
+        tracker.submit_cam_tracklets(message)
+        self.assertIs(tracker._input_queue.get_nowait(), message)      # converted on the tracker's thread, not the camera's
 
     def test_stop_ends_the_thread_at_once(self) -> None:
         tracker = OnePerCamTracker(OnePerCamTrackerSettings(), 1)
