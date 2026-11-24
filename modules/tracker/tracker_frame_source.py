@@ -30,7 +30,7 @@ WAITING: int = 2        # bangs waiting for the thread; a newer image makes an o
 class TrackerFrameSourceSettings(BaseSettings):
     # Why freshness is judged here, and the keypoint window: TRACKER.md, *TrackerFrameSource*.
     detection_timeout: Field[float] = Field(2.0, min=0.1, max=5.0, step=0.05,
-                                            description="Seconds after the last detection a person still gets a pose")
+                                            description="Seconds after the last detection a player still gets a pose")
     crop_aspect:       Field[float] = Field(0.75, min=0.25, max=4.0, step=0.05,
                                             description="Width over height of the window the camera's keypoints are normalised to (the host crop's 384/512)")
     crop_padding:      Field[float] = Field(0.0, min=0.0, max=1.0, step=0.05,

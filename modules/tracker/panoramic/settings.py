@@ -6,9 +6,9 @@ class SeamSettings(BaseSettings):
     """When two cameras' views of a seam are one player, where a player may be born, and which view
     speaks for them; in degrees of world azimuth, a fraction of a measured height and seconds."""
     dead_zone: Field[float] = Field(5.0, min=0.0, max=20.0, step=0.5,
-                                    description="No new person is born within this many ° of a camera's field edge")
+                                    description="No new player is born within this many ° of a camera's field edge")
     link_angle: Field[float] = Field(8.0, min=0.0, max=40.0, step=0.5,
-                                     description="Two cameras' observations within this many ° of azimuth are one person")
+                                     description="Two cameras' observations within this many ° of azimuth are one player")
     link_height: Field[float] = Field(0.15, min=0.0, max=1.0, step=0.01,
                                       description="Maximum fraction the two measured heights may differ when linking")
     hysteresis: Field[float] = Field(0.9, min=0.1, max=1.0, step=0.05,
@@ -19,7 +19,7 @@ class SeamSettings(BaseSettings):
 
 class RigSettings(BaseSettings):
     """The installation in metres, each length a radius from the fixture axis: where the lenses are
-    (``camera_``) and where people are tracked (``zone_``), measured and taped; and the read-only
+    (``camera_``) and where players are tracked (``zone_``), measured and taped; and the read-only
     numbers the tracker derives and tracks with (TRACKER.md, *The azimuth*)."""
     camera_radius: Field[float] = Field(0.0, min=0.0, max=1.0, step=0.01,
                                         description="Distance (m) of each lens from the fixture axis; 0 = no parallax correction")
@@ -68,19 +68,19 @@ class PanoramicTrackerSettings(BaseSettings):
     height_filter: Field[float] = Field(0.25, min=0.0, max=1.0, step=0.05,
                                         description="Minimum box height (fraction of frame) before a detection counts")
     zone_filter: Field[bool] = Field(True, widget=Widget.switch,
-                                     description="Ignore people past rig.zone_max_radius")
+                                     description="Ignore players past rig.zone_max_radius")
     foot_offset: Field[float] = Field(0.0, min=0.0, max=0.2, step=0.005,
                                       description="How far below the feet the detector's box bottom sits (frame heights)")
     reacquire_angle: Field[float] = Field(5.0, min=0.0, max=20.0, step=0.5,
-                                          description="How far (°) a re-acquired person may be from the lost one and still be them")
+                                          description="How far (°) a re-acquired player may be from the lost one and still be them")
     same_cam_angle: Field[float] = Field(5.0, min=0.0, max=20.0, step=0.5,
-                                         description="Gap (°) at which two tracks in one camera are still one person")
+                                         description="Gap (°) at which two tracks in one camera are still one player")
     lost_timeout: Field[float] = Field(2.0, min=1.0, max=5.0, step=0.1,
-                                       description="Seconds a lost person is remembered, for seam links and re-acquisition")
+                                       description="Seconds a lost player is remembered, for seam links and re-acquisition")
     # Live read-outs, written by the tracker each tick (`PlayerSlots`).
     players: Field[int] = Field(0, access=Field.READ, newline=True,
-                                description="People holding a player slot, of max players")
+                                description="Players holding a player slot, of max players")
     waiting: Field[int] = Field(0, access=Field.READ,
-                                description="People tracked but waiting for a free player slot")
+                                description="Players tracked but waiting for a free player slot")
     seam: Group[SeamSettings] = Group(SeamSettings)
     rig: Group[RigSettings] = Group(RigSettings)
