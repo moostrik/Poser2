@@ -13,6 +13,7 @@ import logging
 import math
 import time
 from collections import deque
+from collections.abc import Mapping
 from threading import Condition, Lock, Thread
 
 import numpy as np
@@ -51,7 +52,7 @@ class TrackerFrameSource(Thread):
             raise ValueError(f"TrackerFrameSource needs at least one track slot, got {max_players}")
         self._max_players = max_players
         # Store submitted tracklets per track ID
-        self._tracklets: dict[int, Tracklet | None] = {
+        self._tracklets: dict[int, Tracklet[TrackerAnnotation | None] | None] = {
             track_id: None for track_id in range(max_players)
         }
         self._lock = Lock()
@@ -125,7 +126,7 @@ class TrackerFrameSource(Thread):
         """The ids this source can emit: one slot per player."""
         return list(range(self._max_players))
 
-    def set_tracklets(self, tracklet_dict: dict[int, Tracklet]) -> None:
+    def set_tracklets(self, tracklet_dict: Mapping[int, Tracklet[TrackerAnnotation | None]]) -> None:
         """Set tracklets for pose generation.
 
         Args:

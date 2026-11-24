@@ -6,6 +6,7 @@ from dataclasses import replace
 from modules.camera import TrackingStatus
 
 from ..tracklet import Tracklet
+from .panoramic_annotation import PanoramicAnnotation
 from .players import PlayerSlots
 
 logger = logging.getLogger(__name__)
@@ -21,7 +22,7 @@ class ObservationStore:
     track lives, and the player slots of the worlds (`players`)."""
 
     def __init__(self, max_players: int) -> None:
-        self._obs: dict[ObsId, Tracklet] = {}
+        self._obs: dict[ObsId, Tracklet[PanoramicAnnotation]] = {}
         self._live: dict[DeviceKey, ObsId] = {}
         self._world_members: dict[int, set[ObsId]] = {}
         self._world_for: dict[ObsId, int] = {}
@@ -37,14 +38,14 @@ class ObservationStore:
         obs_id: ObsId | None = self._live.get((cam_id, device_id))
         return None if obs_id is None else self._world_for.get(obs_id)
 
-    def live(self, cam_id: int, device_id: int) -> Tracklet | None:
+    def live(self, cam_id: int, device_id: int) -> Tracklet[PanoramicAnnotation] | None:
         """The observation of the LIVE device track with this id, or None."""
         obs_id: ObsId | None = self._live.get((cam_id, device_id))
         return None if obs_id is None else self._obs.get(obs_id)
 
     # ── mutation ───────────────────────────────────────────────────────
 
-    def add(self, tracklet: Tracklet, world_id: int | None = None) -> int | None:
+    def add(self, tracklet: Tracklet[PanoramicAnnotation], world_id: int | None = None) -> int | None:
         """
         Store a brand-new observation. If `world_id` is None, a fresh world is created (and given a
         player slot if one is free); otherwise the observation is linked into the existing world.
@@ -72,14 +73,14 @@ class ObservationStore:
         self._world_for[obs_id] = world_id
         return world_id
 
-    def refresh(self, new_tracklet: Tracklet) -> int:
+    def refresh(self, new_tracklet: Tracklet[PanoramicAnnotation]) -> int:
         """
         Refresh the live observation for this device track with a new detection. Preserves
         `created_at` and the observation's identity. A missed detection is `lose`.
         """
         key: DeviceKey = (new_tracklet.cam_id, new_tracklet.device_id)
         obs_id: ObsId | None = self._live.get(key)
-        old_tracklet: Tracklet | None = None if obs_id is None else self._obs.get(obs_id)
+        old_tracklet: Tracklet[PanoramicAnnotation] | None = None if obs_id is None else self._obs.get(obs_id)
         if obs_id is None or old_tracklet is None:
             logger.warning(f"Attempted to refresh non-live observation {key}.")
             return -1
@@ -98,14 +99,14 @@ class ObservationStore:
         )
         return world_id
 
-    def lose(self, cam_id: int, device_id: int, latest: Tracklet | None = None) -> None:
+    def lose(self, cam_id: int, device_id: int, latest: Tracklet[PanoramicAnnotation] | None = None) -> None:
         """Mark the live observation LOST, still live. With `latest`, a detection the intake does not
         count, its newest `roi` and `annotation` are kept but `last_active` is not advanced."""
         obs_id: ObsId | None = self._live.get((cam_id, device_id))
         if obs_id is None or obs_id not in self._obs:
             logger.warning(f"Attempted to lose non-live observation {(cam_id, device_id)}.")
             return
-        old: Tracklet = self._obs[obs_id]
+        old: Tracklet[PanoramicAnnotation] =self._obs[obs_id]
         if latest is None:
             self._obs[obs_id] = replace(old, status=TrackingStatus.LOST)
         else:
@@ -131,7 +132,7 @@ class ObservationStore:
 
     def remove(self, obs_id: ObsId) -> None:
         """Delete an observation. Releases its world id if it was the last member."""
-        tracklet: Tracklet | None = self._obs.pop(obs_id, None)
+        tracklet: Tracklet[PanoramicAnnotation] | None = self._obs.pop(obs_id, None)
         if tracklet is None:
             logger.warning(f"Attempted to remove non-existent observation {obs_id}.")
             return
@@ -188,12 +189,12 @@ class ObservationStore:
         same-camera collapse (`Seams.collapse_worlds`)."""
         return any(t.cam_id == cam_id and t.is_active for t in self.members(world_id))
 
-    def members(self, world_id: int) -> list[Tracklet]:
+    def members(self, world_id: int) -> list[Tracklet[PanoramicAnnotation]]:
         """Every observation in this world."""
         obs_ids: set[ObsId] = self._world_members.get(world_id, set())
         return [self._obs[o] for o in obs_ids if o in self._obs]
 
-    def all(self) -> list[Tracklet]:
+    def all(self) -> list[Tracklet[PanoramicAnnotation]]:
         """Every observation, in every world."""
         return list(self._obs.values())
 

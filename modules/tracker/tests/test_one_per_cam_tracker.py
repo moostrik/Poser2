@@ -12,7 +12,7 @@ from modules.utils import Rect
 
 def make_tracklet(cam_id: int, device_id: int, *, center_x: float = 0.5, height: float = 0.7,
                   bottom: float = 0.95, age: int = 10, seconds_ago: float = 0.0,
-                  status: TrackingStatus = TrackingStatus.TRACKED) -> Tracklet:
+                  status: TrackingStatus = TrackingStatus.TRACKED) -> Tracklet[None]:
     """A device track as the camera reports it; by default one every add filter accepts."""
     width: float = 0.2
     t: float = time.perf_counter() - seconds_ago
@@ -31,10 +31,10 @@ class OnePerCamTrackerCase(unittest.TestCase):
     def setUp(self) -> None:
         self.settings = OnePerCamTrackerSettings()
         self.tracker = OnePerCamTracker(self.settings, self.NUM_CAMS)
-        self.emitted: list[TrackletDict] = []
+        self.emitted: list[TrackletDict[None]] = []
         self.tracker.add_tracklet_callback(self.emitted.append)
 
-    def submit(self, *messages: list[Tracklet], now: float | None = None) -> TrackletDict:
+    def submit(self, *messages: list[Tracklet[None]], now: float | None = None) -> TrackletDict[None]:
         """One tick: each camera message through the intake, then the expiry and the emission."""
         for message in messages:
             self.tracker._add_tracklet(message)
@@ -79,10 +79,10 @@ class TestAdd(OnePerCamTrackerCase):
 
 class TestCallbacks(OnePerCamTrackerCase):
     def test_a_failing_callback_does_not_stop_the_others(self) -> None:
-        def failing(_tracklets: TrackletDict) -> None:
+        def failing(_tracklets: TrackletDict[None]) -> None:
             raise RuntimeError('fails')
 
-        heard: list[TrackletDict] = []
+        heard: list[TrackletDict[None]] = []
         self.tracker.add_tracklet_callback(failing)
         self.tracker.add_tracklet_callback(heard.append)
         with self.assertLogs('modules.utils.broadcast', level='ERROR'):
@@ -165,7 +165,7 @@ class TestUpdate(OnePerCamTrackerCase):
 
 
 class TestLose(OnePerCamTrackerCase):
-    def assert_lost(self, update: Tracklet) -> None:
+    def assert_lost(self, update: Tracklet[None]) -> None:
         first = self.submit([make_tracklet(0, 1)])[0]
         out = self.submit([update])[0]
         self.assertEqual(out.status, TrackingStatus.LOST)

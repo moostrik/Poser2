@@ -41,13 +41,13 @@ class OnePerCamTracker(Thread):
         self._input_queue: Queue[CameraTracklets] = Queue()     # each camera's messages as they came, converted on this thread
         # One tick: the intake, the expiry and the emission (its callbacks only store)
         self._timer: PerformanceTimer = PerformanceTimer(name="OnePerCamTracker", sample_count=200)
-        self._tracklet_callbacks: Broadcast[[TrackletDict]] = Broadcast(name='OnePerCamTracker tracklets')
+        self._tracklet_callbacks: Broadcast[[TrackletDict[None]]] = Broadcast(name='OnePerCamTracker tracklets')
 
         self._num_cams: int = num_cams
         self.settings: OnePerCamTrackerSettings = settings
 
         # The player per camera, keyed by cam id; touched only on the tracker thread.
-        self._tracklets: TrackletDict = {}
+        self._tracklets: TrackletDict[None] = {}
 
     def start(self) -> None:
         if self._running.is_set():
@@ -89,11 +89,11 @@ class OnePerCamTracker(Thread):
                 logger.exception("OnePerCamTracker error")
             self._timer.add_time((time.perf_counter() - start) * 1000.0, report=False)
 
-    def _add_tracklet(self, tracklets: list[Tracklet]) -> None:
+    def _add_tracklet(self, tracklets: list[Tracklet[None]]) -> None:
         # UPDATE EXISTING TRACKLET
-        update_tracklet: Tracklet | None = None
+        update_tracklet: Tracklet[None] | None = None
         for t in tracklets:
-            held: Tracklet | None = self._tracklets.get(t.cam_id)
+            held: Tracklet[None] | None = self._tracklets.get(t.cam_id)
             if held is not None and held.device_id == t.device_id:
                 update_tracklet = t
                 break
@@ -117,7 +117,7 @@ class OnePerCamTracker(Thread):
             return
 
         # ADD TRACKLET
-        add_tracklets: list[Tracklet] = []
+        add_tracklets: list[Tracklet[None]] = []
         for t in tracklets:
 
             if t.device_age <= self.settings.age_filter:
@@ -141,10 +141,10 @@ class OnePerCamTracker(Thread):
             return
 
         add_tracklets = sorted(add_tracklets, key=lambda x: x.device_age, reverse=True)
-        add_tracklet: Tracklet = add_tracklets[0]
+        add_tracklet: Tracklet[None] =add_tracklets[0]
         self._add(add_tracklet)
 
-    def _add(self, tracklet: Tracklet) -> None:
+    def _add(self, tracklet: Tracklet[None]) -> None:
         """The camera's new player, on its cam id, while the camera has none."""
         cam_id: int = tracklet.cam_id
         if cam_id in self._tracklets:
@@ -155,9 +155,9 @@ class OnePerCamTracker(Thread):
             return
         self._tracklets[cam_id] = replace(tracklet, track_id=cam_id, status=TrackingStatus.NEW)
 
-    def _replace(self, tracklet: Tracklet) -> None:
+    def _replace(self, tracklet: Tracklet[None]) -> None:
         """The camera's player detected again: the new box, its creation kept; never NEW."""
-        old: Tracklet = self._tracklets[tracklet.cam_id]
+        old: Tracklet[None] =self._tracklets[tracklet.cam_id]
         status: TrackingStatus = tracklet.status
         if status == TrackingStatus.NEW:
             status = TrackingStatus.TRACKED
@@ -180,7 +180,7 @@ class OnePerCamTracker(Thread):
         for cam_id in [c for c, t in self._tracklets.items() if t.status == TrackingStatus.REMOVED]:
             del self._tracklets[cam_id]
 
-    def add_tracklet_callback(self, callback: TrackletDictCallback) -> None:
+    def add_tracklet_callback(self, callback: TrackletDictCallback[None]) -> None:
         self._tracklet_callbacks.add_callback(callback)
 
     def submit_cam_tracklets(self, cam_tracklets: CameraTracklets) -> None:

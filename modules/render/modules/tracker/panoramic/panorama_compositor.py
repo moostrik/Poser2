@@ -4,7 +4,7 @@ from typing import Protocol
 # Local application imports
 from modules.board import HasObservations, HasTracklets
 from modules.gl import Fbo, BlendState, Texture, clear_color
-from modules.tracker import PanoramicTrackerSettings, Tracklet, row_model
+from modules.tracker import PanoramicAnnotation, PanoramicTrackerSettings, Tracklet, row_model
 
 from ....layer_base import LayerBase
 from ....color_settings import ColorSettings
@@ -205,11 +205,11 @@ class PanoramaCompositor(LayerBase):
 
     def _set_marks(self, window: tuple[float, float]) -> None:
         """Build the marks once, for the mark and label Draw classes."""
-        chosen: list[Tracklet] = [t for t in self._board.get_tracklets().values() if t is not None]
+        chosen: list[Tracklet[PanoramicAnnotation]] = [t for t in self._board.get_tracklets().values() if t is not None]
         primaries: set[int] = {t.obs_id for t in chosen}
         # Every camera's own view, or only the primary. The disagreement is the whole point, so all
         # of them by default; primaries-only is the fallback for reading a busy room.
-        observations: list[Tracklet] = \
+        observations: list[Tracklet[PanoramicAnnotation]] = \
             self._board.get_observations() if self._settings.show_all_observations else chosen
 
         context: MarkContext = MarkContext(

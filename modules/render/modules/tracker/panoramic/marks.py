@@ -67,7 +67,7 @@ class Mark:
     label: str
 
 
-def build_marks(observations: list[Tracklet], primaries: set[int],
+def build_marks(observations: list[Tracklet[PanoramicAnnotation]], primaries: set[int],
                 colors: list[tuple[float, float, float, float]],
                 rejected_color: tuple[float, float, float, float],
                 waiting_color: tuple[float, float, float, float],
@@ -83,14 +83,12 @@ def build_marks(observations: list[Tracklet], primaries: set[int],
     return marks
 
 
-def _mark(tracklet: Tracklet, primaries: set[int],
+def _mark(tracklet: Tracklet[PanoramicAnnotation], primaries: set[int],
           colors: list[tuple[float, float, float, float]],
           rejected_color: tuple[float, float, float, float],
           waiting_color: tuple[float, float, float, float],
           c: MarkContext) -> Mark | None:
-    if tracklet is None or tracklet.is_removed:
-        return None
-    if not isinstance(tracklet.annotation, PanoramicAnnotation):
+    if tracklet.is_removed:
         return None
 
     annotation: PanoramicAnnotation = tracklet.annotation
@@ -152,7 +150,7 @@ def _mark(tracklet: Tracklet, primaries: set[int],
     )
 
 
-def _fade(tracklet: Tracklet, c: MarkContext) -> float:
+def _fade(tracklet: Tracklet[PanoramicAnnotation], c: MarkContext) -> float:
     """How far a LOST observation is toward being forgotten: 0 just lost, 1 at `lost_timeout`.
     0 for anything the device is still detecting."""
     if tracklet.status != TrackingStatus.LOST:
@@ -160,7 +158,7 @@ def _fade(tracklet: Tracklet, c: MarkContext) -> float:
     return min(1.0, max(0.0, c.now - tracklet.last_active) / max(1e-6, c.lost_timeout))
 
 
-def _colors(tracklet: Tracklet, is_primary: bool, base: Color, gray: Color,
+def _colors(tracklet: Tracklet[PanoramicAnnotation], is_primary: bool, base: Color, gray: Color,
             c: MarkContext) -> tuple[Color, Color]:
     """(line, field) colors: the person's color, alpha saying how much to trust it.
 
@@ -186,7 +184,7 @@ def rejection_label(reason: Rejection, zone_max_radius: float) -> str:
     return {Rejection.YOUNG: 'young', Rejection.SMALL: 'small', Rejection.DEAD_ZONE: 'dead zone'}[reason]
 
 
-def _label(tracklet: Tracklet, annotation: PanoramicAnnotation, center_dist: float,
+def _label(tracklet: Tracklet[PanoramicAnnotation], annotation: PanoramicAnnotation, center_dist: float,
            rejected: bool, c: MarkContext) -> str:
     """The label beside a mark: the rejection for a rejected detection, the readout otherwise,
     followed by the rejection for a tracked person a filter stopped counting.

@@ -49,27 +49,25 @@ def _round(value: float, digits: int) -> float | None:
     return round(value, digits) if math.isfinite(value) else None
 
 
-def in_item(tracklet: Tracklet) -> list:
+def in_item(tracklet: Tracklet[None]) -> list:
     """One raw device tracklet, as `LEGEND['in']` reads it."""
     roi = tracklet.roi
     return [tracklet.device_id, tracklet.status.value, tracklet.device_age,
             _round(roi.x, 4), _round(roi.y, 4), _round(roi.width, 4), _round(roi.height, 4)]
 
 
-def obs_item(tracklet: Tracklet) -> list:
+def obs_item(tracklet: Tracklet[PanoramicAnnotation]) -> list:
     """One observation or rejected detection, as `LEGEND['obs']` reads it."""
-    a = tracklet.annotation
-    assert isinstance(a, PanoramicAnnotation)
+    a: PanoramicAnnotation = tracklet.annotation
     rejected: int | None = None if a.rejected is None else int(a.rejected)
     return [tracklet.obs_id, tracklet.world_id, tracklet.cam_id, tracklet.device_id,
             tracklet.status.value, _round(a.local_angle, 2), _round(a.world_angle, 2),
             _round(a.height, 3), rejected, tracklet.track_id]
 
 
-def emit_item(player: int, tracklet: Tracklet) -> list:
+def emit_item(player: int, tracklet: Tracklet[PanoramicAnnotation]) -> list:
     """One emitted primary, as `LEGEND['emit']` reads it."""
-    a = tracklet.annotation
-    assert isinstance(a, PanoramicAnnotation)
+    a: PanoramicAnnotation = tracklet.annotation
     return [player, tracklet.obs_id, tracklet.cam_id, _round(a.world_angle, 2)]
 
 
@@ -231,13 +229,13 @@ class TrackerJournal:
             return
         self._put(('in', time.perf_counter(), cam_tracklets.cam_id, cam_tracklets.tracklets))
 
-    def submit_observations(self, observations: list[Tracklet]) -> None:
+    def submit_observations(self, observations: list[Tracklet[PanoramicAnnotation]]) -> None:
         """Every observation plus every rejected detection — once per tracker tick."""
         if not self._capturing:
             return
         self._put(('obs', time.perf_counter(), observations))
 
-    def submit_tracklets(self, tracklets: TrackletDict) -> None:
+    def submit_tracklets(self, tracklets: TrackletDict[PanoramicAnnotation]) -> None:
         """The emitted primaries, keyed by player slot."""
         if not self._capturing:
             return

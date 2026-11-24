@@ -15,7 +15,7 @@ from apps.white_space.tracker_journal import (
 )
 
 
-def make_observation(obs_id: int = 7, world_id: int = 3, track_id: int | None = 1) -> Tracklet:
+def make_observation(obs_id: int = 7, world_id: int = 3, track_id: int | None = 1) -> Tracklet[PanoramicAnnotation]:
     annotation = PanoramicAnnotation(50.0, 95.0, False, 2.5, 1.8)
     return Tracklet(cam_id=0, track_id=track_id, world_id=world_id, obs_id=obs_id, status=TrackingStatus.TRACKED,
                     roi=Rect(0.4, 0.1, 0.1, 0.5), annotation=annotation,

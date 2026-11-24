@@ -32,7 +32,9 @@ The host adds no motion model and no per-frame assignment of its own.
 
 Both trackers run one thread. A camera's message is queued (`submit_cam_tracklets`); the tracklet bang (`update`) wakes it for a tick at the time of the message that triggered
 it. A tick takes the queued messages through the intake, expires, and emits a `TrackletDict` keyed by player slot.
-`Tracklet.track_id` is that slot.
+`Tracklet.track_id` is that slot. A `Tracklet` is generic over its annotation: `Tracklet[None]` as the camera
+reports it and in the one-per-camera tracker, `Tracklet[PanoramicAnnotation]` in the panoramic store and on its
+channels; `TrackerFrameSource` takes either, reading only the `TrackerAnnotation` protocol.
 
 ## The one-per-camera tracker
 

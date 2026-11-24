@@ -60,11 +60,13 @@ class PanoramicTracker(Thread):
         for owner, field in self._rig_fields:
             owner.bind(field, self._on_rig_changed)
 
-        self._tracklet_callbacks: Broadcast[[TrackletDict]] = Broadcast(name='PanoramicTracker tracklets')
-        self._observation_callbacks: Broadcast[[list[Tracklet]]] = Broadcast(name='PanoramicTracker observations')
+        self._tracklet_callbacks: Broadcast[[TrackletDict[PanoramicAnnotation]]] = \
+            Broadcast(name='PanoramicTracker tracklets')
+        self._observation_callbacks: Broadcast[[list[Tracklet[PanoramicAnnotation]]]] = \
+            Broadcast(name='PanoramicTracker observations')
 
         # Detections the intake rejected, the latest per device track, with their `Rejection`; tracker thread only
-        self._rejected: dict[tuple[int, int], Tracklet] = {}
+        self._rejected: dict[tuple[int, int], Tracklet[PanoramicAnnotation]] = {}
 
     def column_to_azimuth(self, cam_id: int, x: float) -> float:
         """World azimuth (degrees, [0, 360)) of a normalised column of camera `cam_id`, through the
@@ -131,7 +133,7 @@ class PanoramicTracker(Thread):
         self.rig_sync.apply()
 
     # INTAKE
-    def _add_tracklet(self, new_tracklet: Tracklet) -> None:
+    def _add_tracklet(self, new_tracklet: Tracklet[None]) -> None:
         cam_id: int = new_tracklet.cam_id
         device_id: int = new_tracklet.device_id
         key: tuple[int, int] = (cam_id, device_id)
@@ -155,64 +157,61 @@ class PanoramicTracker(Thread):
 
         # Annotated before any filter, so a rejected detection can be drawn with its angles
         annotation: PanoramicAnnotation = self.rig.annotate(new_tracklet.roi, cam_id)
-        new_tracklet = replace(new_tracklet, annotation=annotation)
+        tracklet: Tracklet[PanoramicAnnotation] = new_tracklet.annotated(annotation)
         existing: bool = self.observations.world_of(cam_id, device_id) is not None
 
         # The filters, before every identity branch: tracked goes LOST with its newest box, new is rejected
         reason: Rejection | None = None
-        if new_tracklet.device_age <= self.settings.age_filter:
+        if tracklet.device_age <= self.settings.age_filter:
             reason = Rejection.YOUNG
-        elif new_tracklet.roi.height < self.settings.height_filter:
+        elif tracklet.roi.height < self.settings.height_filter:
             reason = Rejection.SMALL
         elif self.settings.zone_filter and self.rig.beyond_zone(annotation.local_angle, annotation.distance):
             reason = Rejection.PAST_EDGE
         if reason is not None:
             if existing:
                 self._rejected.pop(key, None)
-                self.observations.lose(cam_id, device_id, latest=self._with_rejection(new_tracklet, reason))
+                self.observations.lose(cam_id, device_id, latest=self._with_rejection(tracklet, reason))
             else:
-                self._reject(new_tracklet, reason)
+                self._reject(tracklet, reason)
             return
 
         # Already tracked: refreshed anywhere in frame, the dead zone included
         if existing:
             self._rejected.pop(key, None)
-            self.observations.refresh(new_tracklet)
+            self.observations.refresh(tracklet)
             return
 
         # Re-acquired in the same camera, from a LOST anchor only
-        anchor_world: int | None = self._reacquired_world(new_tracklet)
+        anchor_world: int | None = self._reacquired_world(tracklet)
         if anchor_world is not None:
             self._rejected.pop(key, None)
-            self.observations.add(new_tracklet, world_id=anchor_world)
+            self.observations.add(tracklet, world_id=anchor_world)
             return
 
         # A birth inside the dead zone is rejected
         if self.rig.angle_in_edge(annotation.local_angle, self.settings.seam.dead_zone):
-            self._reject(new_tracklet, Rejection.DEAD_ZONE)
+            self._reject(tracklet, Rejection.DEAD_ZONE)
             return
         # The seam link, tried for every arrival
-        linked_world: int | None = self.seams.linked_world(new_tracklet)
+        linked_world: int | None = self.seams.linked_world(tracklet)
         if linked_world is not None:
             self._rejected.pop(key, None)
-            self.observations.add(new_tracklet, world_id=linked_world)
+            self.observations.add(tracklet, world_id=linked_world)
             return
 
         # A new player: a new world, waiting for a slot when none is free
         self._rejected.pop(key, None)
-        self.observations.add(new_tracklet)
+        self.observations.add(tracklet)
 
-    def _reacquired_world(self, new_tracklet: Tracklet) -> int | None:
+    def _reacquired_world(self, new_tracklet: Tracklet[PanoramicAnnotation]) -> int | None:
         """The world of the nearest not-active observation in the same camera within
         ``reacquire_angle`` of this new one, unless that world was re-found elsewhere; or None."""
-        assert isinstance(new_tracklet.annotation, PanoramicAnnotation)
         new_angle: float = new_tracklet.annotation.local_angle
         best_world: int | None = None
         best_diff: float = float('inf')
         for t in self.observations.all():
             if t.cam_id != new_tracklet.cam_id or t.is_active or t.is_removed:
-                continue
-            if not isinstance(t.annotation, PanoramicAnnotation):
                 continue
             diff: float = abs(t.annotation.local_angle - new_angle)
             if diff > self.settings.reacquire_angle:
@@ -224,31 +223,27 @@ class PanoramicTracker(Thread):
                 best_world = t.world_id
         return best_world
 
-    def _refound_elsewhere(self, new_tracklet: Tracklet, world_id: int) -> bool:
+    def _refound_elsewhere(self, new_tracklet: Tracklet[PanoramicAnnotation], world_id: int) -> bool:
         """Whether this camera already tracks ``world_id`` actively more than ``same_cam_angle`` from
         the new track."""
-        assert isinstance(new_tracklet.annotation, PanoramicAnnotation)
         new_angle: float = new_tracklet.annotation.local_angle
         for t in self.observations.members(world_id):
             if t.cam_id != new_tracklet.cam_id or not t.is_active:
-                continue
-            if not isinstance(t.annotation, PanoramicAnnotation):
                 continue
             if abs(t.annotation.local_angle - new_angle) > self.settings.same_cam_angle:
                 return True
         return False
 
     @staticmethod
-    def _with_rejection(tracklet: Tracklet, reason: Rejection) -> Tracklet:
-        assert isinstance(tracklet.annotation, PanoramicAnnotation)
+    def _with_rejection(tracklet: Tracklet[PanoramicAnnotation], reason: Rejection) -> Tracklet[PanoramicAnnotation]:
         return replace(tracklet, annotation=replace(tracklet.annotation, rejected=reason))
 
-    def _with_track_id(self, tracklet: Tracklet) -> Tracklet:
+    def _with_track_id(self, tracklet: Tracklet[PanoramicAnnotation]) -> Tracklet[PanoramicAnnotation]:
         """The callback copy of an observation, its world's player slot stamped as its `track_id`.
         The stored observation keeps pure world identity."""
         return replace(tracklet, track_id=self.observations.players.slot_of(tracklet.world_id))
 
-    def _reject(self, tracklet: Tracklet, reason: Rejection) -> None:
+    def _reject(self, tracklet: Tracklet[PanoramicAnnotation], reason: Rejection) -> None:
         """Not counted this frame: keep the detection, with its rejection, for the panorama."""
         self._rejected[(tracklet.cam_id, tracklet.device_id)] = self._with_rejection(tracklet, reason)
 
@@ -263,15 +258,14 @@ class PanoramicTracker(Thread):
         self.seams.collapse_worlds()
 
         # One primary per slotted world, keyed and stamped by its slot, at the world's azimuth
-        emitted: TrackletDict = {}
+        emitted: TrackletDict[PanoramicAnnotation] = {}
         for world_id in self.observations.world_ids():
-            primary: Tracklet | None = self.seams.pick_primary(world_id, now)
+            primary: Tracklet[PanoramicAnnotation] | None = self.seams.pick_primary(world_id, now)
             if primary is None:
                 continue
             player: int | None = self.observations.players.slot_of(world_id)
             if player is None:
                 continue
-            assert isinstance(primary.annotation, PanoramicAnnotation)
             azimuth: float = self.seams.world_azimuth(world_id, primary)
             emitted[player] = replace(primary, track_id=player,
                                       annotation=replace(primary.annotation, world_angle=azimuth))
@@ -299,10 +293,10 @@ class PanoramicTracker(Thread):
         self.settings.waiting = self.observations.players.waiting
 
     # CALLBACKS
-    def add_tracklet_callback(self, callback: TrackletDictCallback) -> None:
+    def add_tracklet_callback(self, callback: TrackletDictCallback[PanoramicAnnotation]) -> None:
         self._tracklet_callbacks.add_callback(callback)
 
-    def add_observation_callback(self, callback: TrackletListCallback) -> None:
+    def add_observation_callback(self, callback: TrackletListCallback[PanoramicAnnotation]) -> None:
         """Every live observation each tick, one per camera that sees a player, and every rejected
         detection."""
         self._observation_callbacks.add_callback(callback)

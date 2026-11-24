@@ -1,6 +1,6 @@
 # Standard library imports
-from dataclasses import dataclass, field
-from typing import Callable, Protocol, TypeAlias
+from dataclasses import dataclass, field, replace
+from typing import Callable, Protocol, cast
 
 import numpy as np
 
@@ -20,9 +20,9 @@ class TrackerAnnotation(Protocol):
 
 
 @dataclass(frozen=True)
-class Tracklet:
+class Tracklet[A: TrackerAnnotation | None]:
     """A player as a host tracker knows them: what the camera reports (`CameraTracklet`), with the
-    tracker's identity, timing and annotation; its times are the messages' host times."""
+    tracker's identity, timing and annotation `A`; its times are the messages' host times."""
     cam_id: int
     track_id: int | None = field(default=None)   # the player slot; None while not on one
     world_id: int = field(default=-1)            # the identity in the panoramic store, never reused
@@ -35,7 +35,8 @@ class Tracklet:
     status: TrackingStatus = field(default=TrackingStatus.NEW)
     roi: Rect = field(default_factory=Rect)
 
-    annotation: TrackerAnnotation | None = field(default=None)
+    # A generic field's default cannot be typed before Python 3.13 (PEP 696)
+    annotation: A = field(default=None)  # pyright: ignore[reportAssignmentType]
     device_id: int = field(default=-1)
     device_age: int = field(default=0)
     keypoints: np.ndarray | None = field(default=None)   # the camera's, as `CameraTracklet.keypoints` has them
@@ -62,10 +63,14 @@ class Tracklet:
         time of the frame or tick that asks."""
         return (now - self.last_active) > threshold
 
-    @classmethod
-    def from_camera(cls, tracklet: CameraTracklet) -> 'Tracklet':
+    def annotated[B: TrackerAnnotation | None](self, annotation: B) -> 'Tracklet[B]':
+        """This tracklet with `annotation`."""
+        return cast('Tracklet[B]', replace(self, annotation=annotation))
+
+    @staticmethod
+    def from_camera(tracklet: CameraTracklet) -> 'Tracklet[None]':
         """The tracklet a camera reports, as the tracker takes it in."""
-        return cls(
+        return Tracklet(
             cam_id=tracklet.cam_id,
             timestamp=tracklet.timestamp,
             created_at=tracklet.timestamp,
@@ -78,9 +83,8 @@ class Tracklet:
         )
 
 
-
 # Type Aliases
-TrackletCallback: TypeAlias = Callable[[Tracklet], None]
-TrackletDict: TypeAlias = dict[int, Tracklet]
-TrackletDictCallback: TypeAlias = Callable[[TrackletDict], None]
-TrackletListCallback: TypeAlias = Callable[[list[Tracklet]], None]
+type TrackletCallback[A: TrackerAnnotation | None] = Callable[[Tracklet[A]], None]
+type TrackletDict[A: TrackerAnnotation | None] = dict[int, Tracklet[A]]
+type TrackletDictCallback[A: TrackerAnnotation | None] = Callable[[TrackletDict[A]], None]
+type TrackletListCallback[A: TrackerAnnotation | None] = Callable[[list[Tracklet[A]]], None]

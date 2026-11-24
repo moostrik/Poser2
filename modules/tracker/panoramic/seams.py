@@ -1,7 +1,6 @@
 # Standard library imports
 import math
 from itertools import combinations
-from typing import cast
 
 # Local application imports
 from ..tracklet import Tracklet
@@ -35,10 +34,9 @@ class Seams:
 
     # ── linking ────────────────────────────────────────────────────────
 
-    def linked_world(self, new_tracklet: Tracklet) -> int | None:
+    def linked_world(self, new_tracklet: Tracklet[PanoramicAnnotation]) -> int | None:
         """The world whose other-camera observation, LOST anchors included, matches ``new_tracklet``,
         the closest in azimuth; or None."""
-        assert isinstance(new_tracklet.annotation, PanoramicAnnotation)
         best_world: int | None = None
         best_diff: float = float('inf')
         for t in self._observations.all():
@@ -48,7 +46,6 @@ class Seams:
                 continue
             if self._observations.camera_sees_world(new_tracklet.cam_id, t.world_id):
                 continue
-            assert isinstance(t.annotation, PanoramicAnnotation)
             diff: float = self._rig.angle_diff(new_tracklet.annotation.world_angle, t.annotation.world_angle)
             if diff < best_diff:
                 best_diff = diff
@@ -62,25 +59,22 @@ class Seams:
         limit: float = _SPLIT_FACTOR * self.settings.seam.link_angle
         same_cam: float = _SPLIT_FACTOR * self.settings.same_cam_angle
 
-        def annotation(tracklet: Tracklet) -> PanoramicAnnotation:   # of an `active` view, which the filter below checks
-            return cast(PanoramicAnnotation, tracklet.annotation)
-
         for world_id in self._observations.world_ids():
             while True:
-                active: list[Tracklet] = [t for t in self._observations.members(world_id)
-                                          if t.is_active and isinstance(t.annotation, PanoramicAnnotation)]
+                active: list[Tracklet[PanoramicAnnotation]] = [t for t in self._observations.members(world_id)
+                                                               if t.is_active]
                 if len(active) < 2:
                     break
-                inconsistent: list[Tracklet] = [t for t in active if any(
+                inconsistent: list[Tracklet[PanoramicAnnotation]] = [t for t in active if any(
                     o.cam_id == t.cam_id
-                    and abs(annotation(t).local_angle - annotation(o).local_angle) > same_cam
+                    and abs(t.annotation.local_angle - o.annotation.local_angle) > same_cam
                     for o in active if o is not t) or all(
-                    self._rig.angle_diff(annotation(t).world_angle, annotation(o).world_angle) > limit
+                    self._rig.angle_diff(t.annotation.world_angle, o.annotation.world_angle) > limit
                     for o in active if o is not t)]
                 if not inconsistent:
                     break
                 # Observation ids are handed out in order and never reused: the highest is the youngest.
-                youngest: Tracklet = max(inconsistent, key=lambda t: t.obs_id)
+                youngest: Tracklet[PanoramicAnnotation] = max(inconsistent, key=lambda t: t.obs_id)
                 if self._observations.detach(youngest.obs_id) is None:
                     break
                 if self._primary_for_world.get(world_id) == youngest.obs_id:
@@ -97,34 +91,33 @@ class Seams:
 
     # ── handover ───────────────────────────────────────────────────────
 
-    def pick_primary(self, world_id: int, now: float) -> Tracklet | None:
+    def pick_primary(self, world_id: int, now: float) -> Tracklet[PanoramicAnnotation] | None:
         """The one view a world is emitted as: with no view active the most recently seen; when the
         primary loses the player the best-placed active view at once; otherwise the primary until a
         view beats its edge distance by ``seam.hysteresis``, not within ``seam.hold`` of a forced
         handover. Views inside ``seam.dead_zone`` come last; a tie goes to the lower ``obs_id``."""
-        members: list[Tracklet] = [t for t in self._observations.members(world_id)
-                                   if not t.is_removed and isinstance(t.annotation, PanoramicAnnotation)]
+        members: list[Tracklet[PanoramicAnnotation]] = [t for t in self._observations.members(world_id)
+                                                        if not t.is_removed]
         if not members:
             return None
 
-        def edge(t: Tracklet) -> float:
-            assert isinstance(t.annotation, PanoramicAnnotation)
+        def edge(t: Tracklet[PanoramicAnnotation]) -> float:
             return self._rig.angle_from_edge(t.annotation.local_angle)
 
         dead_zone: float = self.settings.seam.dead_zone
 
-        def weighted(views: list[Tracklet]) -> list[Tracklet]:
+        def weighted(views: list[Tracklet[PanoramicAnnotation]]) -> list[Tracklet[PanoramicAnnotation]]:
             """The views outside the dead zone, or all of them when none is."""
             return [t for t in views if edge(t) > dead_zone] or views
 
         current_key: int | None = self._primary_for_world.get(world_id)
-        current: Tracklet | None = next((t for t in members if t.obs_id == current_key), None)
-        active: list[Tracklet] = [t for t in members if t.is_active]
-        chosen: Tracklet
+        current: Tracklet[PanoramicAnnotation] | None = next((t for t in members if t.obs_id == current_key), None)
+        active: list[Tracklet[PanoramicAnnotation]] = [t for t in members if t.is_active]
+        chosen: Tracklet[PanoramicAnnotation]
         if not active:
             chosen = max(weighted(members), key=lambda t: (t.last_active, -t.obs_id))
         elif current is None or not current.is_active:
-            heavy: list[Tracklet] = [t for t in active if edge(t) > dead_zone]
+            heavy: list[Tracklet[PanoramicAnnotation]] = [t for t in active if edge(t) > dead_zone]
             if not heavy and current is not None and edge(current) > dead_zone:
                 chosen = current                # held: only edge slivers are active
             else:
@@ -132,7 +125,7 @@ class Seams:
                 if current is not None:
                     self._handed_over_at[world_id] = now
         else:
-            best: Tracklet = max(active, key=lambda t: (edge(t), -t.obs_id))
+            best: Tracklet[PanoramicAnnotation] = max(active, key=lambda t: (edge(t), -t.obs_id))
             held: bool = now - self._handed_over_at.get(world_id, -math.inf) < self.settings.seam.hold
             beaten: bool = edge(best) >= edge(current) / self.settings.seam.hysteresis
             chosen = best if best is not current and beaten and not held else current
@@ -140,18 +133,16 @@ class Seams:
         self._primary_for_world[world_id] = chosen.obs_id
         return chosen
 
-    def world_azimuth(self, world_id: int, primary: Tracklet) -> float:
+    def world_azimuth(self, world_id: int, primary: Tracklet[PanoramicAnnotation]) -> float:
         """The azimuth a world is emitted at: the circular mean of its views, LOST ones included, each
         weighted by its distance from its field edge less `seam.dead_zone`; the primary's own when no
         view carries weight."""
-        assert isinstance(primary.annotation, PanoramicAnnotation)
-        members: list[Tracklet] = [t for t in self._observations.members(world_id)
-                                   if not t.is_removed and isinstance(t.annotation, PanoramicAnnotation)]
+        members: list[Tracklet[PanoramicAnnotation]] = [t for t in self._observations.members(world_id)
+                                                        if not t.is_removed]
         dead_zone: float = self.settings.seam.dead_zone
         x: float = 0.0
         y: float = 0.0
         for t in members:
-            assert isinstance(t.annotation, PanoramicAnnotation)
             weight: float = max(0.0, self._rig.angle_from_edge(t.annotation.local_angle) - dead_zone)
             angle: float = math.radians(t.annotation.world_angle)
             x += weight * math.cos(angle)
@@ -169,12 +160,10 @@ class Seams:
 
     # ── rules ──────────────────────────────────────────────────────────
 
-    def _observations_match(self, a: Tracklet, b: Tracklet) -> bool:
+    def _observations_match(self, a: Tracklet[PanoramicAnnotation], b: Tracklet[PanoramicAnnotation]) -> bool:
         """Whether two observations from different cameras are one player: within ``seam.link_angle``
         of world azimuth, and not vetoed by their heights (`_heights_match`)."""
         if a.cam_id == b.cam_id:
-            return False
-        if not isinstance(a.annotation, PanoramicAnnotation) or not isinstance(b.annotation, PanoramicAnnotation):
             return False
         if self._rig.angle_diff(a.annotation.world_angle, b.annotation.world_angle) > self.settings.seam.link_angle:
             return False
@@ -192,8 +181,7 @@ class Seams:
         """(keep_id, drop_id) pairs of worlds one camera sees twice: two active views within
         ``same_cam_angle`` of local angle whose boxes overlap by `_SAME_CAM_OVERLAP` of the smaller;
         the lower world id kept, each world in one pair at most."""
-        active: list[Tracklet] = [t for t in self._observations.all()
-                                  if t.is_active and isinstance(t.annotation, PanoramicAnnotation)]
+        active: list[Tracklet[PanoramicAnnotation]] = [t for t in self._observations.all() if t.is_active]
         used: set[int] = set()
         pairs: list[tuple[int, int]] = []
         for a, b in combinations(active, 2):
@@ -201,7 +189,6 @@ class Seams:
                 continue
             if a.world_id in used or b.world_id in used:
                 continue
-            assert isinstance(a.annotation, PanoramicAnnotation) and isinstance(b.annotation, PanoramicAnnotation)
             if abs(a.annotation.local_angle - b.annotation.local_angle) > self.settings.same_cam_angle:
                 continue
             smaller: float = min(a.roi.area, b.roi.area)
@@ -216,26 +203,21 @@ class Seams:
     def _collapse_pairs(self) -> list[tuple[int, int]]:
         """(keep_id, drop_id) pairs of worlds whose observations are mutual nearest matches across
         cameras, one of them active; the older world kept, each world in one pair at most."""
-        observations: list[Tracklet] = [
-            t for t in self._observations.all()
-            if not t.is_removed and isinstance(t.annotation, PanoramicAnnotation)
-        ]
+        observations: list[Tracklet[PanoramicAnnotation]] = [t for t in self._observations.all() if not t.is_removed]
 
-        def nearest_match(t: Tracklet) -> Tracklet | None:
-            best: Tracklet | None = None
+        def nearest_match(t: Tracklet[PanoramicAnnotation]) -> Tracklet[PanoramicAnnotation] | None:
+            best: Tracklet[PanoramicAnnotation] | None = None
             best_diff: float = float('inf')
-            assert isinstance(t.annotation, PanoramicAnnotation)
             for o in observations:
                 if o is t or not self._observations_match(t, o):
                     continue
-                assert isinstance(o.annotation, PanoramicAnnotation)
                 diff: float = self._rig.angle_diff(t.annotation.world_angle, o.annotation.world_angle)
                 if diff < best_diff:
                     best_diff = diff
                     best = o
             return best
 
-        nearest: list[Tracklet | None] = [nearest_match(t) for t in observations]
+        nearest: list[Tracklet[PanoramicAnnotation] | None] = [nearest_match(t) for t in observations]
 
         used: set[int] = set()  # world ids already committed to a pair
         pairs: list[tuple[int, int]] = []
@@ -255,8 +237,8 @@ class Seams:
                 continue
 
             # Older world wins
-            members_a: list[Tracklet] = self._observations.members(a.world_id)
-            members_b: list[Tracklet] = self._observations.members(b.world_id)
+            members_a: list[Tracklet[PanoramicAnnotation]] = self._observations.members(a.world_id)
+            members_b: list[Tracklet[PanoramicAnnotation]] = self._observations.members(b.world_id)
             oldest_a: float = min(t.created_at for t in members_a) if members_a else float('inf')
             oldest_b: float = min(t.created_at for t in members_b) if members_b else float('inf')
             older_a: bool = (oldest_a, a.world_id) < (oldest_b, b.world_id)

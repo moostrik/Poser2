@@ -48,7 +48,7 @@ WAITING: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 0.8)
 def observation(cam_id: int, local_angle: float, world_angle: float, *, overlap: bool,
                 distance: float = 3.0, top: float = 0.2, height: float = 0.5,
                 world_id: int = 0, status: TrackingStatus = TrackingStatus.TRACKED,
-                track_id: int | None = 0) -> Tracklet:
+                track_id: int | None = 0) -> Tracklet[PanoramicAnnotation]:
     """One camera's annotated view of one person, as the tracker would have published it.
 
     `local_angle` and `world_angle` are passed independently on purpose: the tracker derives the
@@ -64,7 +64,7 @@ def observation(cam_id: int, local_angle: float, world_angle: float, *, overlap:
     )
 
 
-def mark(tracklet: Tracklet, context: MarkContext = CONTEXT) -> Mark:
+def mark(tracklet: Tracklet[PanoramicAnnotation], context: MarkContext = CONTEXT) -> Mark:
     marks: list[Mark] = build_marks([tracklet], set(), WHITE, GRAY, WAITING, context)
     assert len(marks) == 1
     return marks[0]
@@ -124,9 +124,9 @@ class TestPlacement(unittest.TestCase):
         self.assertEqual(build_marks([removed], set(), WHITE, GRAY, WAITING, CONTEXT), [])
 
 
-def rejected(reason: Rejection, **kwargs) -> Tracklet:
+def rejected(reason: Rejection, **kwargs) -> Tracklet[PanoramicAnnotation]:
     """A detection a filter rejected, as the tracker publishes it: no world, with its rejection."""
-    t: Tracklet = observation(0, 63.5, 45.0, overlap=False, track_id=None, **kwargs)
+    t: Tracklet[PanoramicAnnotation] =observation(0, 63.5, 45.0, overlap=False, track_id=None, **kwargs)
     assert isinstance(t.annotation, PanoramicAnnotation)
     return replace(t, world_id=-1, annotation=replace(t.annotation, rejected=reason))
 
@@ -155,7 +155,7 @@ class TestRejectedDetections(unittest.TestCase):
 
     def test_a_tracked_person_past_the_edge_keeps_their_own_mark(self) -> None:
         # Rejected but holding a world: its own mark, not a gray line, and the label says why it is fading.
-        t: Tracklet = observation(0, 63.5, 45.0, overlap=False, status=TrackingStatus.LOST)
+        t: Tracklet[PanoramicAnnotation] =observation(0, 63.5, 45.0, overlap=False, status=TrackingStatus.LOST)
         assert isinstance(t.annotation, PanoramicAnnotation)
         t = replace(t, world_id=0, last_active=NOW, annotation=replace(t.annotation, rejected=Rejection.PAST_EDGE))
         m: Mark = build_marks([t], set(), RED, GRAY, WAITING, CONTEXT)[0]
@@ -169,7 +169,7 @@ class TestWaitingForASlot(unittest.TestCase):
     waiting color and labeled `waiting` — on the strip, belonging to no slot yet."""
 
     def test_a_waiting_mark_has_the_waiting_color_and_label(self) -> None:
-        t: Tracklet = replace(observation(0, 63.5, 45.0, overlap=False, track_id=None), world_id=6)
+        t: Tracklet[PanoramicAnnotation] =replace(observation(0, 63.5, 45.0, overlap=False, track_id=None), world_id=6)
         m: Mark = build_marks([t], set(), RED, GRAY, WAITING, CONTEXT)[0]
         self.assertFalse(m.rejected)
         self.assertIsNone(m.player)
@@ -182,7 +182,7 @@ class TestWaitingForASlot(unittest.TestCase):
         # The same index the pose figures color by, so the strip and the pose row cannot disagree;
         # the world id is unbounded and never displayed.
         colors = [(1.0, 0.0, 0.0, 1.0), (0.0, 1.0, 0.0, 1.0)]
-        t: Tracklet = replace(observation(0, 63.5, 45.0, overlap=False, track_id=1), world_id=7)
+        t: Tracklet[PanoramicAnnotation] =replace(observation(0, 63.5, 45.0, overlap=False, track_id=1), world_id=7)
         m: Mark = build_marks([t], set(), colors, GRAY, WAITING, CONTEXT)[0]
         self.assertEqual(m.color[:3], (0.0, 1.0, 0.0))
         self.assertEqual(m.player, 1)
@@ -195,7 +195,7 @@ class TestLostFade(unittest.TestCase):
     field fades out, keeping its color."""
 
     def lost(self, seconds_lost: float, status: TrackingStatus = TrackingStatus.LOST) -> Mark:
-        t: Tracklet = replace(observation(0, 63.5, 45.0, overlap=False, status=status),
+        t: Tracklet[PanoramicAnnotation] =replace(observation(0, 63.5, 45.0, overlap=False, status=status),
                               world_id=0, last_active=NOW - seconds_lost)
         return build_marks([t], set(), RED, GRAY, WAITING, CONTEXT)[0]
 
@@ -209,7 +209,7 @@ class TestLostFade(unittest.TestCase):
         self.assertEqual(self.lost(LOST_TIMEOUT, TrackingStatus.TRACKED).field_color, (1.0, 0.0, 0.0, 1.0))
 
     def test_a_lost_field_is_outlined_even_as_primary(self) -> None:
-        t: Tracklet = replace(observation(0, 63.5, 45.0, overlap=False, status=TrackingStatus.LOST),
+        t: Tracklet[PanoramicAnnotation] =replace(observation(0, 63.5, 45.0, overlap=False, status=TrackingStatus.LOST),
                               world_id=0, last_active=NOW)
         self.assertTrue(build_marks([t], {t.obs_id}, RED, GRAY, WAITING, CONTEXT)[0].field_outline)
 
@@ -236,7 +236,7 @@ class TestPassiveField(unittest.TestCase):
     """The primary's field is filled; a passive view's is outlined, at full visibility."""
 
     def test_primary_filled_passive_outlined(self) -> None:
-        t: Tracklet = replace(observation(0, 63.5, 45.0, overlap=True), world_id=0)
+        t: Tracklet[PanoramicAnnotation] =replace(observation(0, 63.5, 45.0, overlap=True), world_id=0)
         primary: Mark = build_marks([t], {t.obs_id}, RED, GRAY, WAITING, CONTEXT)[0]
         passive: Mark = build_marks([t], set(), RED, GRAY, WAITING, CONTEXT)[0]
         self.assertFalse(primary.field_outline)

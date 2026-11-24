@@ -24,7 +24,7 @@ def camera_0_now() -> dict[int, float]:
 
 
 def tracklet(track_id: int, seconds_ago: float = 0.0, world_angle: float | None = None,
-             zone_distance: float = math.nan, cam_id: int = 0) -> Tracklet:
+             zone_distance: float = math.nan, cam_id: int = 0) -> Tracklet[PanoramicAnnotation | None]:
     annotation = None if world_angle is None else PanoramicAnnotation(10.0, world_angle, False,
                                                                       zone_distance=zone_distance)
     return Tracklet(cam_id=cam_id, track_id=track_id, roi=Rect(x=0.4, y=0.2, width=0.1, height=0.6),

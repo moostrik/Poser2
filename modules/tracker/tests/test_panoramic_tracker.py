@@ -36,7 +36,7 @@ def stamps(seconds_ago: float = 0.0) -> dict[str, float]:
 
 def make_tracklet(cam_id: int, device_id: int, local_angle: float, *,
                   status: TrackingStatus = TrackingStatus.TRACKED,
-                  height: float = 0.5, age: int = 10, top: float = 0.1) -> Tracklet:
+                  height: float = 0.5, age: int = 10, top: float = 0.1) -> Tracklet[None]:
     width = 0.1
     center_x = local_angle / FOV
     roi = Rect(x=center_x - width / 2.0, y=top, width=width, height=height)
@@ -57,13 +57,13 @@ class PanoramicTrackerCase(unittest.TestCase):
         # nothing else here: the overlap band is the bare field at any zone.
         self.settings.rig.zone_max_radius = 15.0
         self.tracker = PanoramicTracker(self.settings, max_players=8, num_cams=4, flip_v=[False] * 4)
-        self.emitted: list[TrackletDict] = []
+        self.emitted: list[TrackletDict[PanoramicAnnotation]] = []
         self.tracker.add_tracklet_callback(self.emitted.append)
 
     def person(self, cam_id: int, device_id: int, local_angle: float, *,
                height_m: float = 1.8, distance: float = 3.0,
                status: TrackingStatus = TrackingStatus.TRACKED, age: int = 10,
-               feet_off_floor: float = 0.0) -> Tracklet:
+               feet_off_floor: float = 0.0) -> Tracklet[None]:
         """A tracklet whose box reads back as a `height_m` person `distance` m out.
 
         Built from the row model the tracker itself published, so the gates are exercised on the
@@ -79,7 +79,7 @@ class PanoramicTrackerCase(unittest.TestCase):
         return make_tracklet(cam_id, device_id, local_angle, status=status, age=age,
                              height=box_h, top=bottom - box_h)
 
-    def submit(self, *tracklets: Tracklet) -> TrackletDict:
+    def submit(self, *tracklets: Tracklet[None]) -> TrackletDict[PanoramicAnnotation]:
         for t in tracklets:
             self.tracker._add_tracklet(t)
         self.tracker._update_and_notify(time.perf_counter())
@@ -100,7 +100,7 @@ class TestCallbackOrder(PanoramicTrackerCase):
         def failing(_payload: object) -> None:
             raise RuntimeError('fails')
 
-        observations: list[list[Tracklet]] = []
+        observations: list[list[Tracklet[PanoramicAnnotation]]] = []
         self.tracker.add_tracklet_callback(failing)
         self.tracker.add_observation_callback(failing)
         self.tracker.add_observation_callback(observations.append)
@@ -233,7 +233,7 @@ class TestObservationChannel(PanoramicTrackerCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.observed: list[list[Tracklet]] = []
+        self.observed: list[list[Tracklet[PanoramicAnnotation]]] = []
         self.tracker.add_observation_callback(self.observed.append)
 
     def test_a_seam_person_appears_once_per_camera(self) -> None:
@@ -535,7 +535,7 @@ class TestCrossCameraLinking(PanoramicTrackerCase):
     def test_collapse_of_equal_age_keeps_the_lower_world_id(self) -> None:
         t: float = time.perf_counter()
 
-        def at_t(tracklet: Tracklet) -> Tracklet:
+        def at_t(tracklet: Tracklet[None]) -> Tracklet[None]:
             return replace(tracklet, timestamp=t, created_at=t, last_active=t)
 
         self.tracker._add_tracklet(at_t(self.person(1, 1, 8.0, height_m=1.8, distance=2.5)))     # world 0
@@ -560,8 +560,8 @@ class TestSameCameraIdentity(PanoramicTrackerCase):
     always de-duplicate (NMS double boxes, a re-acquired person's old id coming back). Farther
     apart they are two people, and `split_worlds` repairs a joined pair that separates."""
 
-    def annotated(self, tracklet: Tracklet) -> Tracklet:
-        return replace(tracklet, annotation=self.tracker.rig.annotate(tracklet.roi, tracklet.cam_id))
+    def annotated(self, tracklet: Tracklet[None]) -> Tracklet[PanoramicAnnotation]:
+        return tracklet.annotated(self.tracker.rig.annotate(tracklet.roi, tracklet.cam_id))
 
     def test_a_duplicate_box_joins_its_world(self) -> None:
         # NMS passed two boxes on one body: the second device id births a world, and the same
@@ -1120,7 +1120,7 @@ class TestSeamBirths(unittest.TestCase):
         self.tracker = PanoramicTracker(self.settings, max_players=8, num_cams=4, flip_v=[False] * 4)
         # The fixture's own frame, as in `TestRigParallax`: P800 up 16 on the full reach.
         self.tracker.rig.set_window(WINDOW, ROWS)
-        self.emitted: list[TrackletDict] = []
+        self.emitted: list[TrackletDict[PanoramicAnnotation]] = []
         self.tracker.add_tracklet_callback(self.emitted.append)
 
     def arrive(self, radius: float) -> TrackletDict:
@@ -1159,8 +1159,8 @@ class RigTrackerCase(unittest.TestCase):
         self.settings.lost_timeout = 2.0
         self.tracker = PanoramicTracker(self.settings, max_players=8, num_cams=4, flip_v=[False] * 4)
         self.tracker.rig.set_window(WINDOW, ROWS)
-        self.emitted: list[TrackletDict] = []
-        self.observed: list[list[Tracklet]] = []
+        self.emitted: list[TrackletDict[PanoramicAnnotation]] = []
+        self.observed: list[list[Tracklet[PanoramicAnnotation]]] = []
         self.tracker.add_tracklet_callback(self.emitted.append)
         self.tracker.add_observation_callback(self.observed.append)
 
@@ -1415,7 +1415,7 @@ class TestWorldAzimuth(PanoramicTrackerCase):
     from its own field edge less the dead zone (5° here), so it does not step when the primary
     changes camera and a weightless edge view never defines it alone."""
 
-    def azimuth(self, out: TrackletDict, world_id: int = 0) -> float:
+    def azimuth(self, out: TrackletDict[PanoramicAnnotation], world_id: int = 0) -> float:
         annotation = out[world_id].annotation
         assert isinstance(annotation, PanoramicAnnotation)
         return annotation.world_angle
