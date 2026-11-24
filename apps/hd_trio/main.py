@@ -14,7 +14,7 @@ from modules.tracker import OnePerCamTracker, TrackerFrameSource
 from modules.pose import nodes, features, analytics, FrameDict, has_points, Recorder as PoseRecorder, RecorderSettings as PoseRecorderSettings
 from modules.pose.pipeline import Domain, PosePipeline
 from modules.inference import pose, segmentation, person, BatchUploader, CameraSync, CropExtractor
-from modules.session import SequencerState
+from modules.sequencer import SequencerState
 from modules.window import WindowManagerSettings
 
 from .artnet_bars import ArtNetBars
@@ -306,7 +306,7 @@ class HDTrioMain:
     def _on_show_state(self, state: SequencerState) -> None:
         """Start and stop the intro recording on its stage window, `record_start` to `record_end` in show order."""
         intro = self.settings.setup.render.intro_sequence
-        stage = ShowStage(state.stage)
+        stage = ShowStage(state.state)
         in_window: bool = intro.record_start <= stage <= intro.record_end
         entering: bool = in_window and not self._prev_in_record_window
         leaving: bool = self._prev_in_record_window and not in_window

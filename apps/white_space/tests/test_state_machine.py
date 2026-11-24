@@ -128,7 +128,7 @@ class StateMachineTest(unittest.TestCase):
         self.assertEqual(self.current, StateId.OFF)
         self.assertEqual(self.motors, [MotorMode.BEAM])
         self.assertEqual(self.mixes[-1], [])
-        self.assertEqual(self.emitted[-1].stage, 0)
+        self.assertEqual(self.emitted[-1].state,0)
 
     def test_boot_waits_for_the_lock(self) -> None:
         # Booting is the same wake as a blackout release, gated on the physics: OFF holds
@@ -139,7 +139,7 @@ class StateMachineTest(unittest.TestCase):
         self.board.is_locked = True
         self.tick()
         self.assertEqual(self.current, StateId.OFF_IDLE)
-        self.assertEqual(self.emitted[-1].stage, int(StateId.OFF_IDLE))
+        self.assertEqual(self.emitted[-1].state,int(StateId.OFF_IDLE))
         self.tick(dbar=self.settings.off_idle_bars + 0.1)
         self.assertEqual(self.current, StateId.IDLE)
 
@@ -306,7 +306,7 @@ class StateMachineTest(unittest.TestCase):
         self.assertEqual(self.mixes[-1], [(LayerId.beam_wind_down, 1.0), (LayerId.beam_playhead, 0.4)])
         self.light.beam_layers.beam_wind_down.progress = 0.5                # the layer's fade readout
         self.tick()
-        self.assertAlmostEqual(self.emitted[-1].stage_progress, 0.5)
+        self.assertAlmostEqual(self.emitted[-1].state_progress, 0.5)
         self.tick(dt=999.0, dbar=5.0)                  # time and bars alone never exit
         self.assertEqual(self.current, StateId.END_INTRO)
         self.light.beam_layers.beam_wind_down.progress = 1.0                # fade complete — but no lock yet
@@ -370,10 +370,10 @@ class StateMachineTest(unittest.TestCase):
         self._to_play()
         self.set_group_sync(True)
         self.tick(dt=16.0)
-        self.assertAlmostEqual(self.emitted[-1].stage_progress, 0.8, places=6)
+        self.assertAlmostEqual(self.emitted[-1].state_progress, 0.8, places=6)
         self.set_group_sync(False)
         self.tick(dt=1.0)
-        self.assertAlmostEqual(self.emitted[-1].stage_progress, 0.6, places=6)
+        self.assertAlmostEqual(self.emitted[-1].state_progress, 0.6, places=6)
         self.set_group_sync(True)
         self.tick(dt=7.9)
         self.assertEqual(self.current, StateId.PLAY)
@@ -388,7 +388,7 @@ class StateMachineTest(unittest.TestCase):
         self.tick(dt=16.0)
         self.set_group_sync(False)
         self.tick(dt=5.0)                                             # drained
-        self.assertEqual(self.emitted[-1].stage_progress, 0.0)
+        self.assertEqual(self.emitted[-1].state_progress, 0.0)
         self.set_group_sync(True)
         self.tick(dt=19.9)
         self.assertEqual(self.current, StateId.PLAY)
@@ -402,7 +402,7 @@ class StateMachineTest(unittest.TestCase):
         self.tick(dt=self.settings.play_group_sync_seconds * 0.8)
         self.set_group_sync(False)
         self.tick()                                                   # one tick out: gone
-        self.assertEqual(self.emitted[-1].stage_progress, 0.0)
+        self.assertEqual(self.emitted[-1].state_progress, 0.0)
         self.set_group_sync(True)
         self.tick(dt=self.settings.play_group_sync_seconds * 0.8)
         self.assertEqual(self.current, StateId.PLAY)
@@ -411,10 +411,10 @@ class StateMachineTest(unittest.TestCase):
 
     def test_plays_progress_is_the_hold(self) -> None:
         self._to_play()
-        self.assertEqual(self.emitted[-1].stage_progress, 0.0)
+        self.assertEqual(self.emitted[-1].state_progress, 0.0)
         self.set_group_sync(True)
         self.tick(dt=self.settings.play_group_sync_seconds / 2)
-        self.assertAlmostEqual(self.emitted[-1].stage_progress, 0.5, places=6)
+        self.assertAlmostEqual(self.emitted[-1].state_progress, 0.5, places=6)
 
     def test_a_zero_hold_never_ends_play_on_sync(self) -> None:
         self.settings.play_group_sync_seconds = 0.0
@@ -442,7 +442,7 @@ class StateMachineTest(unittest.TestCase):
         self.assertEqual(self.mixes[-1], [(LayerId.beam_sync_wind_down, 1.0), (LayerId.beam_playhead, 0.4)])
         self.light.beam_layers.beam_sync_wind_down.progress = 0.5
         self.tick()
-        self.assertAlmostEqual(self.emitted[-1].stage_progress, 0.5)
+        self.assertAlmostEqual(self.emitted[-1].state_progress, 0.5)
         self.tick(dt=999.0, dbar=5.0)                                 # time and bars alone never exit
         self.hit()                                                    # nor a crossing: the wall is up
         self.assertEqual(self.current, StateId.PLAY_INTRO)
@@ -473,13 +473,13 @@ class StateMachineTest(unittest.TestCase):
         for _ in range(5):
             self.tick(dt=10.0)
         self.assertEqual(self.current, StateId.INTRO)                 # disarmed: a streak counts for nothing
-        self.assertEqual(self.emitted[-1].stage_progress, 0.0)        # and no grace under way
+        self.assertEqual(self.emitted[-1].state_progress, 0.0)        # and no grace under way
         self.set_streak(1)
         self.tick()                                                   # the anchor: out of sync from here
         self.tick(dt=self.settings.intro_grace_seconds / 2)
-        self.assertAlmostEqual(self.emitted[-1].stage_progress, 0.5, places=2)   # the grace shows as progress
+        self.assertAlmostEqual(self.emitted[-1].state_progress, 0.5, places=2)   # the grace shows as progress
         self.tick(dt=self.settings.intro_grace_seconds / 2 + 0.1)
-        self.assertEqual(self.emitted[-1].stage_progress, 1.0)        # armed
+        self.assertEqual(self.emitted[-1].state_progress, 1.0)        # armed
         self.assertEqual(self.current, StateId.INTRO)
         self.set_streak(3)
         self.tick()
@@ -493,7 +493,7 @@ class StateMachineTest(unittest.TestCase):
         self.set_streak(3)                                            # alike again: the grace restarts
         self.tick()
         self.assertEqual(self.current, StateId.INTRO)
-        self.assertEqual(self.emitted[-1].stage_progress, 0.0)
+        self.assertEqual(self.emitted[-1].state_progress, 0.0)
         self.set_streak(1)
         self.tick()
         self.tick(dt=self.settings.intro_grace_seconds * 0.8)           # 1.6 × the grace since the first anchor
@@ -504,7 +504,7 @@ class StateMachineTest(unittest.TestCase):
     def test_a_zero_grace_arms_the_intro_at_once(self) -> None:
         self.settings.intro_grace_seconds = 0.0
         self._to_intro_after_the_sync_end()
-        self.assertEqual(self.emitted[-1].stage_progress, 1.0)
+        self.assertEqual(self.emitted[-1].state_progress, 1.0)
         self.set_streak(3)
         self.tick()
         self.assertEqual(self.current, StateId.INTRO_PLAY)
@@ -575,7 +575,7 @@ class StateMachineTest(unittest.TestCase):
         self.assertEqual(self.current, StateId.OFF)
         self.assertEqual(self.motors[-1], MotorMode.BEAM)      # still sweeping — no re-acquire
         self.assertEqual(self.mixes[-1], [])                  # empty mix: dark
-        self.assertEqual(self.emitted[-1].stage, 0)           # /global/state 0 = off
+        self.assertEqual(self.emitted[-1].state,0)           # /global/state 0 = off
         self.set_players(3)                              # presence alone never leaves OFF
         self.tick(dt=999.0)
         self.assertEqual(self.current, StateId.OFF)

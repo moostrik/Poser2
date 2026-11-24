@@ -215,8 +215,8 @@ class HDTrioRender(Render):
 
         # Stage transitions — enter/exit before layer updates so settings writes take effect
         sequencer_state = self.board.get_sequencer_state()
-        stage = ShowStage(sequencer_state.stage)
-        progress = sequencer_state.stage_progress
+        stage = ShowStage(sequencer_state.state)
+        progress = sequencer_state.state_progress
         prev_stage = self._prev_stage
         if stage != prev_stage:
             for s in self._active_stages:

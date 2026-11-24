@@ -4,7 +4,7 @@ from threading import Lock
 from typing import Callable
 
 from modules.settings import BaseSettings, Field, Widget
-from modules.session import SequencerState
+from modules.sequencer import SequencerState
 
 import logging
 logger = logging.getLogger(__name__)
@@ -206,13 +206,8 @@ class Sequencer:
         with self._callback_lock:
             if callback not in self._state_callbacks:
                 self._state_callbacks.append(callback)
-        callback(SequencerState(
-            stage=self.settings.stage,
-            stage_progress=self.settings.stage_progress,
-            progress=self.settings.progress,
-            elapsed=0.0,
-            active=self._active,
-        ))
+        callback(SequencerState(state=self.settings.stage, state_progress=self.settings.stage_progress, elapsed=0.0,
+                                done=not self._active))
 
     def remove_state_callback(self, callback: Callable[[SequencerState], None]) -> None:
         with self._callback_lock:
@@ -220,13 +215,8 @@ class Sequencer:
                 self._state_callbacks.remove(callback)
 
     def _notify_state(self, elapsed: float) -> None:
-        state = SequencerState(
-            stage=self.settings.stage,
-            stage_progress=self.settings.stage_progress,
-            progress=self.settings.progress,
-            elapsed=elapsed,
-            active=self._active,
-        )
+        state = SequencerState(state=self.settings.stage, state_progress=self.settings.stage_progress, elapsed=elapsed,
+                               done=not self._active)
         with self._callback_lock:
             callbacks = list(self._state_callbacks)
         for callback in callbacks:

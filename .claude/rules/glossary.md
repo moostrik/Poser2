@@ -17,6 +17,7 @@ Names for things that more than one package uses. Each bullet gives the name and
 - A person in panel text and docs: "player"; not "person", "participant"
 - The pose frame: `Frame` / `FrameCallback`; every other frame type is qualified: `CameraFrame`, `CameraFrameCallback`, `FaceFrameCallback`, `LightFrame`, `LightFrameCallback`
 - The sequencer's state on the board: `HasSequencerState`, `set_sequencer_state`, `get_sequencer_state`; not `HasSequence`, `set_sequence`
+- A sequencer's state and its progress: `state`, `state_progress`; not `stage`, `stage_progress`
 - Feature words in full: `Velocity`, `Symmetry`, `Confidence`, `Foreground`, `DenseFlow`, `MotionTime`, `Temperature`, `Compositor`, `Geometry`; not `Vel`, `Sym`, `Conf`, `Frg`, `DFlow`, `MTime`, `TEMP`, `Comp`, `Geom`
 - Exponential moving average: `Ema`; not `EMA`
 - An on/off switch: `enabled`; not `active`

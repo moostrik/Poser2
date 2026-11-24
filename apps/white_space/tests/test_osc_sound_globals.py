@@ -13,7 +13,7 @@ import unittest
 
 from modules.inout import OscSound
 from modules.pose import Frame, FrameDict
-from modules.session import SequencerState
+from modules.sequencer import SequencerState
 
 from apps.white_space.inout import SoundExtras
 from apps.white_space.light import Tick
@@ -63,7 +63,7 @@ class SoundGlobalsTest(unittest.TestCase):
         light_frame = LightFrame(360, Tick(0.0, 1 / 32, index=0))
         light_frame.sync = 0.7
         self.extras.set_light_frame(light_frame)
-        seq = SequencerState(stage=4, stage_progress=0.5, progress=0.5, elapsed=10.0, active=True)
+        seq = SequencerState(state=4, state_progress=0.5, elapsed=10.0, done=False)
         self.assertAlmostEqual(_globals(self.sender, seq)["/global/sync"], 0.7, places=6)
         self.assertEqual(_globals(self.sender, None)["/global/sync"], 0.0)
 
@@ -71,7 +71,7 @@ class SoundGlobalsTest(unittest.TestCase):
         """/global/players counts the occupied live slots; the dummy doesn't count."""
         dummy = self.settings.max_players
         frames = {id: Frame(id, 0, 0.0) for id in (0, 2, dummy, dummy + 1)}
-        seq = SequencerState(stage=4, stage_progress=0.5, progress=0.5, elapsed=10.0, active=True)
+        seq = SequencerState(state=4, state_progress=0.5, elapsed=10.0, done=False)
         self.assertEqual(_globals(self.sender, seq, frames)["/global/players"], 2)
 
     def test_players_is_presence_and_survives_idle(self) -> None:

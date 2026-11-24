@@ -43,13 +43,13 @@ app sends it as an int.
 the app passes more); the per-player rows stay `max_players` wide. An app adds its own messages through
 `OscSoundExtras`: globals, a present player's messages, an empty slot's messages and the angle values. Switched off
 (`enabled`), it sends one blackout and then nothing; stop sends a blackout too. The blackout is every global at 0
-(`/global/state` −1, so no stage's cue fires) and every slot's reset.
+(`/global/state` −1, so no state's cue fires) and every slot's reset. The show's progress, `/global/progress`, is a
+playlist's, so an app with one sends it through its extras.
 
 | Address                         | Arguments              | Value                                                   |
 |---------------------------------|------------------------|---------------------------------------------------------|
-| `/global/state`                 | int                    | the sequencer's stage; −1 in the blackout               |
-| `/global/state/progress`        | float                  | the stage's progress, 0..1                              |
-| `/global/progress`              | float                  | the show's progress, 0..1                               |
+| `/global/state`                 | int                    | the sequencer's state; −1 in the blackout               |
+| `/global/state/progress`        | float                  | the state's progress, 0..1                              |
 | `/pose/{id}/active`             | int                    | 1 present, 0 for the first two ticks after it left      |
 | `/pose/{id}/bbox`               | 4 floats               | center x, center y, width, height; NaN without one      |
 | `/pose/{id}/time/motion`        | float                  | motion time, about 1 a second while moving              |

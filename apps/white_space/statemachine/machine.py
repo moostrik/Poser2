@@ -14,9 +14,7 @@ The machine is the only component that talks to the Conductor, through three exp
 command callables: ``set_mix`` (the mix), ``reset_layers`` (explicit layer resets), and
 ``set_motor`` (the motor command; ``None`` relinquishes — the motor stops).
 
-``SequencerState`` is a boundary wire format only — reusing it keeps the board/OSC wiring
-and the Max-facing contract identical to hd_trio's; its legacy ``stage`` field naming stays
-at the wire, the internals speak ``state`` throughout.
+``SequencerState`` is the snapshot every show sends the board and the OSC sound.
 """
 
 from __future__ import annotations
@@ -25,7 +23,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from modules.pose import GroupSync
-from modules.session import SequencerState
+from modules.sequencer import SequencerState
 
 from ..board import RenderBoard
 from ..light import LightSettings, LayerId, Mix, MotorMode, Tick
@@ -180,13 +178,7 @@ class StateMachine:
         p = self._active.progress(ctx)
         self._settings.progress = p
         self._settings.players = players
-        self._notify_state(SequencerState(
-            stage=int(self._current),                       # wire-format naming (see module doc)
-            stage_progress=p,
-            progress=(int(self._current) + p) / len(StateId),
-            elapsed=ctx.elapsed,
-            active=True,           # wire-format legacy field; nothing consumes it
-        ))
+        self._notify_state(SequencerState(state=int(self._current), state_progress=p, elapsed=ctx.elapsed, done=False))
 
     def _switch(self, target: StateId, now: float, dt: float, bars_now: float,
                 players: int, hit: bool, signals) -> None:
@@ -212,13 +204,8 @@ class StateMachine:
     def add_state_callback(self, callback: Callable[[SequencerState], None]) -> None:
         if callback not in self._state_callbacks:
             self._state_callbacks.append(callback)
-        callback(SequencerState(
-            stage=int(self._current),
-            stage_progress=self._settings.progress,
-            progress=(int(self._current) + self._settings.progress) / len(StateId),
-            elapsed=0.0,
-            active=True,           # wire-format legacy field; nothing consumes it
-        ))
+        callback(SequencerState(state=int(self._current), state_progress=self._settings.progress, elapsed=0.0,
+                                done=False))
 
     def remove_state_callback(self, callback: Callable[[SequencerState], None]) -> None:
         if callback in self._state_callbacks:

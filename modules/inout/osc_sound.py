@@ -7,7 +7,7 @@ import numpy as np
 
 from modules.pose import Frame, FrameDict, Angles, AngleVelocity, AngleSymmetry, Similarity, MotionGate, LeaderScore, MotionTime, Age, AngleLandmark, BBox, LegDeviation, TorsoTilt
 
-from modules.session import SequencerState
+from modules.sequencer import SequencerState
 from modules.settings import BaseSettings, Field, Widget
 from .osc_client import OscClient
 from .osc_encoder import OscMessage, encode_message
@@ -16,8 +16,8 @@ import logging
 logger = logging.getLogger(__name__)
 
 # Sent as /global/state when there is no show running (shutdown blackout). Shutdown is
-# not a show stage, and receivers key scenes off this integer — an out-of-band value
-# keeps them from firing a cue for whichever stage happens to be numbered 0.
+# not a show state, and receivers key scenes off this integer — an out-of-band value
+# keeps them from firing a cue for whichever state happens to be numbered 0.
 _NO_STATE = -1
 
 
@@ -202,9 +202,8 @@ class OscSound:
         """Tick-wide messages, built from the tick's frames and sequencer state. A None
         seq_state yields the all-zero (idle/blackout) globals."""
         messages: list[OscMessage] = [
-            ("/global/state", (int(seq_state.stage) if seq_state is not None else _NO_STATE,)),
-            ("/global/state/progress", (float(seq_state.stage_progress) if seq_state is not None else 0.0,)),
-            ("/global/progress", (float(seq_state.progress) if seq_state is not None else 0.0,)),
+            ("/global/state", (int(seq_state.state) if seq_state is not None else _NO_STATE,)),
+            ("/global/state/progress", (float(seq_state.state_progress) if seq_state is not None else 0.0,)),
         ]
         if self._extras is not None:
             messages += self._extras.global_messages(frames, seq_state)

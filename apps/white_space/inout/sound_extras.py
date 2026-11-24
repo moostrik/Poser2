@@ -6,7 +6,7 @@ import numpy as np
 
 from modules.inout import OscMessage
 from modules.pose import Frame, FrameDict, Azimuth, Distance, Angles, ArmTravel, TravelElement, ShoulderDifference
-from modules.session import SequencerState
+from modules.sequencer import SequencerState
 from ..light import LightFrame
 from ..pose import PlayheadOffset
 

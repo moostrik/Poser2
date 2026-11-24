@@ -3,7 +3,7 @@ from __future__ import annotations
 from threading import Lock
 from typing import Protocol
 
-from modules.session import SequencerState
+from modules.sequencer import SequencerState
 
 
 class HasSequencerState(Protocol):
@@ -17,9 +17,7 @@ class SequencerStateStoreMixin:
 
     def __init__(self) -> None:
         self._sequencer_state_lock = Lock()
-        self._sequencer_state: SequencerState = SequencerState(
-            stage=0, stage_progress=0.0, progress=0.0, elapsed=0.0, active=False,
-        )
+        self._sequencer_state: SequencerState = SequencerState(state=0, state_progress=0.0, elapsed=0.0, done=True)
 
     def get_sequencer_state(self) -> SequencerState:
         with self._sequencer_state_lock:

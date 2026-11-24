@@ -3,7 +3,7 @@
 import threading
 import unittest
 
-from modules.session import SequencerState
+from modules.sequencer import SequencerState
 
 from ..sequencer import Sequencer, SequencerSettings
 
@@ -53,7 +53,7 @@ class SequencerTest(unittest.TestCase):
             now += 0.05
         stop.set()
         thread.join()
-        active = [state.stage for state in self.states if state.active]
+        active = [state.state for state in self.states if not state.done]
         self.assertTrue(all(b in (a, a + 1) for a, b in zip(active, active[1:])))      # never back, never a stage left out
 
     def test_the_end_of_the_show_stops_it(self) -> None:
