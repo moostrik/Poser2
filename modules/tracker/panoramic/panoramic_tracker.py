@@ -32,7 +32,7 @@ class PanoramicTracker(Thread):
         if len(flip_v) != num_cams:
             raise ValueError(f"PanoramicTracker needs a flip_v per camera, got {len(flip_v)} for {num_cams}")
 
-        self._running: bool = False
+        self._running: Event = Event()
         self._update_event: Event = Event()
         self._update_time: float = 0.0     # the time of the bang that asked for the tick
 
@@ -73,13 +73,13 @@ class PanoramicTracker(Thread):
 
     # LIFECYCLE
     def start(self) -> None:
-        if self._running:
+        if self._running.is_set():
             return
-        self._running = True
+        self._running.set()
         super().start()
 
     def stop(self) -> None:
-        self._running = False
+        self._running.clear()
 
         for owner, field in self._rig_fields:
             owner.unbind(field, self._on_rig_changed)
@@ -93,15 +93,15 @@ class PanoramicTracker(Thread):
 
     def update(self, timestamp: float) -> None:
         """The tracklet bang: a tick at the time of the message that triggered it."""
-        if self._running:
+        if self._running.is_set():
             self._update_time = timestamp
             self._update_event.set()
 
     def run(self) -> None:
-        while self._running:
+        while self._running.is_set():
             self._update_event.wait()
             self._update_event.clear()
-            if not self._running:
+            if not self._running.is_set():
                 break
 
             start: float = time.perf_counter()
