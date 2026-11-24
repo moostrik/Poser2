@@ -1,6 +1,6 @@
 import math
 
-from modules.camera import FrameWindow, frame_window
+from modules.camera import FrameWindow, flip_v_roi, frame_window
 from modules.utils import Rect
 
 from .panoramic_annotation import PanoramicAnnotation
@@ -40,9 +40,12 @@ class Rig:
     `warp_mesh_points`), so there is no distortion correction here.
     """
 
-    def __init__(self, cam_fov: float, target_fov: float) -> None:
+    def __init__(self, cam_fov: float, target_fov: float, flip_v: tuple[bool, ...] = ()) -> None:
         self.cam_fov: float = cam_fov
         self.target_fov: float = target_fov
+        # Per cam id, whether the warp delivers that camera's frame flipped top to bottom; the row
+        # model is the unflipped frame's. A cam id past the tuple is not flipped.
+        self._flip_v: tuple[bool, ...] = flip_v
 
         # Lens distance from the fixture axis (m); 0 disables the parallax correction.
         self._camera_radius: float = 0.0
@@ -73,7 +76,7 @@ class Rig:
         local_angle, world_angle, distance = self.calc_angle(roi, cam_id)
         radius: float = self._radius(local_angle, distance)
         return PanoramicAnnotation(local_angle, world_angle, self.angle_in_overlap(local_angle), distance,
-                          self.estimate_height(roi), radius=radius,
+                          self.estimate_height(self.row_roi(roi, cam_id)), radius=radius,
                           zone_distance=self.zone_distance(radius))
 
     def calc_angle(self, roi: Rect, cam_id: int) -> tuple[float, float, float]:
@@ -87,7 +90,14 @@ class Rig:
         """
         local_angle: float = self._calc_local_angle(roi)
         world_angle: float = self._local_to_azimuth(local_angle, cam_id)
-        return local_angle, world_angle, self.estimate_distance(roi)
+        return local_angle, world_angle, self.estimate_distance(self.row_roi(roi, cam_id))
+
+    def row_roi(self, roi: Rect, cam_id: int) -> Rect:
+        """Camera `cam_id`'s box in the rows of the row model: turned over when the warp delivers that
+        camera's frame flipped top to bottom (`flip_v`)."""
+        if cam_id < len(self._flip_v) and self._flip_v[cam_id]:
+            return flip_v_roi(roi)
+        return roi
 
     def column_to_azimuth(self, cam_id: int, x: float) -> float:
         """World azimuth (degrees, [0, 360)) of a normalised column of camera `cam_id`.

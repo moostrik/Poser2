@@ -47,8 +47,12 @@ class PanoramicTracker(Thread):
     detection, for the panorama.
     """
 
-    def __init__(self, settings: PanoramicTrackerSettings, max_players: int, num_cams: int) -> None:
+    def __init__(self, settings: PanoramicTrackerSettings, max_players: int, num_cams: int,
+                 flip_v: list[bool]) -> None:
+        """`flip_v`: per cam id, whether the warp delivers that camera's frame flipped top to bottom."""
         super().__init__()
+        if len(flip_v) != num_cams:
+            raise ValueError(f"PanoramicTracker needs a flip_v per camera, got {len(flip_v)} for {num_cams}")
 
         self._running: bool = False
         self._update_event: Event = Event()
@@ -63,7 +67,7 @@ class PanoramicTracker(Thread):
         self.settings: PanoramicTrackerSettings = settings
         # Each camera owns 360/num_cams degrees of the turn; whatever its field has beyond
         # that is the overlap it shares with its neighbours.
-        self.rig: Rig = Rig(settings.fov, 360.0 / num_cams)
+        self.rig: Rig = Rig(settings.fov, 360.0 / num_cams, tuple(flip_v))
         self.rig_sync: RigSync = RigSync(settings, self.rig)
         self.seams: Seams = Seams(self.observations, self.rig, settings)
 

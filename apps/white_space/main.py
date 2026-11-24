@@ -96,7 +96,8 @@ class WhiteSpaceMain:
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], i))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
         self.uploader = BatchUploader()          # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
-        self.tracker = PanoramicTracker(self.settings.setup.tracker, max_players, num_cams)
+        self.tracker = PanoramicTracker(self.settings.setup.tracker, max_players, num_cams,
+                                        [c.flip_v for c in self.settings.setup.camera.cameras[:num_cams]])
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # The frame domain's async step: the crop step in, the pose model out
         self.crops = CropExtractor(ps.pose_crop)
