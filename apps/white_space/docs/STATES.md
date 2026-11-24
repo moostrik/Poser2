@@ -1,8 +1,9 @@
 # White Space — States
-Twelve states played by the `StateMachine` (`apps/white_space/statemachine/`). This document is the
-source of truth for the installation's dramaturgy; the state classes in `statemachine/states.py` point
-here. Transition lists are in **priority order**, matching each class's `needs_state_change()`. Timing
-tunables live in the `states` settings group; each state returns its mix from `update()`.
+Twelve states played by the `StateMachine` (`apps/white_space/statemachine/`) on a `Sequencer`
+([SEQUENCER.md](../../../modules/sequencer/SEQUENCER.md)). This document is the source of truth for the
+installation's dramaturgy; the state classes in `statemachine/states.py` point here. Transition lists are in
+**priority order**, matching each class's `outgoing()`. Timing tunables live in the `states` settings group; each
+state returns its mix from `mix()`.
 
 Vocabulary:
 

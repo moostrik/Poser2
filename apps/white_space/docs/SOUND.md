@@ -131,7 +131,6 @@ Sent once per bundle.
 |---------------------------|---------|----------|--------------------------------------------------------------|
 | `/global/state`           | int     | −1..11   | the show state (`STATES.md`); −1 in the shutdown blackout    |
 | `/global/state/progress`  | float   | 0..1     | the state's progress (`STATES.md`)                           |
-| `/global/progress`        | float   | 0..1     | the show's progress                                          |
 | `/global/playhead`        | float   | −π..π    | the playhead as an azimuth (`CALIBRATION.md`, *Playhead*)    |
 | `/global/motor`           | int     | mode     | the motor command's mode                                     |
 | `/global/sync`            | float   | 0..1     | group sync's envelope: the sync strobe's attack and release while every present pair holds the band (`POSE_INSTRUMENT.md`, *The sync strobe*); 0 under S11's strobing wall, which carries the strobe in light only |

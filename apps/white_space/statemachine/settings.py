@@ -37,7 +37,7 @@ class ManualSettings(BaseSettings):
     """The operator's manual corner: jump the show anywhere, freeze it in place."""
     select: Field[StateId] = Field(StateId.IDLE, description="State to jump to with the goto button")
     goto:   Field[bool]    = Field(False, widget=Widget.button, description="Jump to the selected state now")
-    hold:   Field[bool]    = Field(False, description="Freeze transitions; the active state keeps updating")
+    hold:   Field[bool]    = Field(False, description="Pause the show: transitions wait and the state's time stops; its look keeps updating")
 
 
 class SessionModeSettings(BaseSettings):
