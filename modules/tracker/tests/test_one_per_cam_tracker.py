@@ -1,0 +1,203 @@
+"""Tests for the one-per-camera tracker: adding a player per camera, the add filters, updating,
+losing and retiring them, and expiry. hd_trio decides with this tracker, so these pin what it
+decides."""
+
+import time
+import unittest
+
+from modules.camera import TrackingStatus
+from modules.tracker import OnePerCamTracker, OnePerCamTrackerSettings, Tracklet, TrackletDict
+from modules.utils import Rect
+
+
+def make_tracklet(cam_id: int, ext_id: int, *, center_x: float = 0.5, height: float = 0.7,
+                  bottom: float = 0.95, age: int = 10, seconds_ago: float = 0.0,
+                  status: TrackingStatus = TrackingStatus.TRACKED) -> Tracklet:
+    """A device track as the camera reports it; by default one every add filter accepts."""
+    width: float = 0.2
+    t: float = time.perf_counter() - seconds_ago
+    roi = Rect(x=center_x - width / 2.0, y=bottom - height, width=width, height=height)
+    return Tracklet(cam_id=cam_id, status=status, roi=roi,
+                    external_id=ext_id, external_age_in_frames=age,
+                    timestamp=t, created_at=t, last_active=t)
+
+
+class OnePerCamTrackerCase(unittest.TestCase):
+    """Drives the tracker synchronously via _add_tracklet/_update_and_notify; the background thread
+    is never started."""
+
+    NUM_CAMS: int = 3
+
+    def setUp(self) -> None:
+        self.settings = OnePerCamTrackerSettings()
+        self.tracker = OnePerCamTracker(self.settings, self.NUM_CAMS)
+        self.emitted: list[TrackletDict] = []
+        self.tracker.add_tracklet_callback(self.emitted.append)
+
+    def submit(self, *messages: list[Tracklet], now: float | None = None) -> TrackletDict:
+        """One tick: each camera message through the intake, then the expiry and the emission."""
+        for message in messages:
+            self.tracker._add_tracklet(message)
+        self.tracker._update_and_notify(time.perf_counter() if now is None else now)
+        return self.emitted[-1]
+
+
+class TestAdd(OnePerCamTrackerCase):
+    def test_a_player_is_added_on_its_cam_id(self) -> None:
+        out = self.submit([make_tracklet(1, 7)])
+        self.assertEqual(set(out), {1})
+        self.assertEqual(out[1].id, 1)
+        self.assertEqual(out[1].cam_id, 1)
+        self.assertEqual(out[1].external_id, 7)
+        self.assertEqual(out[1].status, TrackingStatus.NEW)
+
+    def test_each_camera_holds_its_own_player(self) -> None:
+        out = self.submit([make_tracklet(0, 1)], [make_tracklet(2, 1)])
+        self.assertEqual(set(out), {0, 2})
+        self.assertEqual(out[0].cam_id, 0)
+        self.assertEqual(out[2].cam_id, 2)
+
+    def test_the_oldest_candidate_is_added(self) -> None:
+        out = self.submit([make_tracklet(0, 1, age=5), make_tracklet(0, 2, age=20), make_tracklet(0, 3, age=9)])
+        self.assertEqual(out[0].external_id, 2)
+
+    def test_a_second_track_does_not_replace_the_player(self) -> None:
+        self.submit([make_tracklet(0, 1)])
+        out = self.submit([make_tracklet(0, 2, age=50)])
+        self.assertEqual(out[0].external_id, 1)
+
+    def test_a_message_with_the_player_only_updates(self) -> None:
+        self.submit([make_tracklet(0, 1)])
+        out = self.submit([make_tracklet(0, 2, age=50), make_tracklet(0, 1, center_x=0.55)])
+        self.assertEqual(out[0].external_id, 1)
+        self.assertAlmostEqual(out[0].roi.center.x, 0.55)
+
+    def test_a_cam_id_beyond_the_slots_is_not_added(self) -> None:
+        out = self.submit([make_tracklet(self.NUM_CAMS, 1)])
+        self.assertEqual(out, {})
+
+
+class TestAddFilters(OnePerCamTrackerCase):
+    def test_age_at_the_minimum_is_too_young(self) -> None:
+        age: int = self.settings.tracklet_min_age
+        self.assertEqual(self.submit([make_tracklet(0, 1, age=age)]), {})
+        self.assertEqual(set(self.submit([make_tracklet(0, 2, age=age + 1)])), {0})
+
+    def test_a_lost_track_is_not_added(self) -> None:
+        self.assertEqual(self.submit([make_tracklet(0, 1, status=TrackingStatus.LOST)]), {})
+
+    def test_a_removed_track_is_not_added(self) -> None:
+        self.assertEqual(self.submit([make_tracklet(0, 1, status=TrackingStatus.REMOVED)]), {})
+
+    def test_a_new_track_is_added(self) -> None:
+        self.assertEqual(set(self.submit([make_tracklet(0, 1, status=TrackingStatus.NEW)])), {0})
+
+    def test_off_center_is_not_added(self) -> None:
+        limit: float = self.settings.add_center_threshold
+        self.assertEqual(self.submit([make_tracklet(0, 1, center_x=0.5 + limit + 0.02)]), {})
+        self.assertEqual(self.submit([make_tracklet(0, 2, center_x=0.5 - limit - 0.02)]), {})
+        self.assertEqual(set(self.submit([make_tracklet(0, 3, center_x=0.5 + limit - 0.02)])), {0})
+
+    def test_too_small_is_not_added(self) -> None:
+        limit: float = self.settings.add_height_threshold
+        self.assertEqual(self.submit([make_tracklet(0, 1, height=limit - 0.02)]), {})
+        self.assertEqual(set(self.submit([make_tracklet(0, 2, height=limit + 0.02)])), {0})
+
+    def test_feet_too_high_is_not_added(self) -> None:
+        limit: float = self.settings.add_bottom_threshold
+        self.assertEqual(self.submit([make_tracklet(0, 1, bottom=1.0 - limit - 0.02)]), {})
+        self.assertEqual(set(self.submit([make_tracklet(0, 2, bottom=1.0 - limit + 0.02)])), {0})
+
+    def test_a_rejected_candidate_leaves_the_next_oldest(self) -> None:
+        out = self.submit([make_tracklet(0, 1, age=30, center_x=0.9), make_tracklet(0, 2, age=10)])
+        self.assertEqual(out[0].external_id, 2)
+
+
+class TestUpdate(OnePerCamTrackerCase):
+    def test_an_update_is_tracked_and_keeps_its_creation(self) -> None:
+        first = self.submit([make_tracklet(0, 1, seconds_ago=0.5)])[0]
+        out = self.submit([make_tracklet(0, 1, center_x=0.6)])[0]
+        self.assertEqual(out.status, TrackingStatus.TRACKED)
+        self.assertEqual(out.created_at, first.created_at)
+        self.assertGreater(out.last_active, first.last_active)
+        self.assertAlmostEqual(out.roi.center.x, 0.6)
+        self.assertEqual(out.id, 0)
+
+    def test_an_update_passes_the_add_filters_it_no_longer_needs(self) -> None:
+        # Tracked players are held by the looser update thresholds, not the add ones.
+        self.submit([make_tracklet(0, 1)])
+        out = self.submit([make_tracklet(0, 1, center_x=0.5 + self.settings.add_center_threshold + 0.05,
+                                         height=self.settings.add_height_threshold - 0.1,
+                                         bottom=0.5, age=0)])[0]
+        self.assertEqual(out.status, TrackingStatus.TRACKED)
+
+
+class TestLose(OnePerCamTrackerCase):
+    def assert_lost(self, update: Tracklet) -> None:
+        first = self.submit([make_tracklet(0, 1)])[0]
+        out = self.submit([update])[0]
+        self.assertEqual(out.status, TrackingStatus.LOST)
+        self.assertEqual(out.roi, first.roi)                    # the last box is kept
+        self.assertEqual(out.last_active, first.last_active)    # and its time
+
+    def test_a_lost_track_is_lost(self) -> None:
+        self.assert_lost(make_tracklet(0, 1, status=TrackingStatus.LOST, center_x=0.6))
+
+    def test_too_small_is_lost(self) -> None:
+        self.assert_lost(make_tracklet(0, 1, height=self.settings.update_height_threshold - 0.02))
+
+    def test_off_center_is_lost(self) -> None:
+        self.assert_lost(make_tracklet(0, 1, center_x=0.5 + self.settings.update_center_threshold + 0.02))
+
+    def test_a_lost_player_found_again_is_tracked(self) -> None:
+        self.submit([make_tracklet(0, 1)])
+        self.submit([make_tracklet(0, 1, status=TrackingStatus.LOST)])
+        out = self.submit([make_tracklet(0, 1, center_x=0.55)])[0]
+        self.assertEqual(out.status, TrackingStatus.TRACKED)
+        self.assertAlmostEqual(out.roi.center.x, 0.55)
+
+    def test_a_lost_player_holds_the_camera(self) -> None:
+        self.submit([make_tracklet(0, 1)])
+        self.submit([make_tracklet(0, 1, status=TrackingStatus.LOST)])
+        out = self.submit([make_tracklet(0, 2, age=50)])
+        self.assertEqual(out[0].external_id, 1)
+
+
+class TestRetire(OnePerCamTrackerCase):
+    def test_a_removed_track_is_emitted_removed_once_then_gone(self) -> None:
+        self.submit([make_tracklet(0, 1)])
+        out = self.submit([make_tracklet(0, 1, status=TrackingStatus.REMOVED)])
+        self.assertEqual(out[0].status, TrackingStatus.REMOVED)
+        self.assertEqual(self.submit(), {})
+
+    def test_the_camera_takes_a_new_player_after_removal(self) -> None:
+        self.submit([make_tracklet(0, 1)])
+        self.submit([make_tracklet(0, 1, status=TrackingStatus.REMOVED)])
+        out = self.submit([make_tracklet(0, 2)])
+        self.assertEqual(out[0].external_id, 2)
+        self.assertEqual(out[0].status, TrackingStatus.NEW)
+
+    def test_a_player_expires_after_the_timeout(self) -> None:
+        first = self.submit([make_tracklet(0, 1)])[0]
+        timeout: float = self.settings.timeout
+        self.assertEqual(self.submit(now=first.last_active + timeout - 0.1)[0].status, TrackingStatus.NEW)
+        out = self.submit(now=first.last_active + timeout + 0.1)
+        self.assertEqual(out[0].status, TrackingStatus.REMOVED)
+        self.assertEqual(self.submit(now=first.last_active + timeout + 0.2), {})
+
+    def test_a_lost_player_expires_from_its_last_detection(self) -> None:
+        first = self.submit([make_tracklet(0, 1)])[0]
+        timeout: float = self.settings.timeout
+        self.submit([make_tracklet(0, 1, status=TrackingStatus.LOST)], now=first.last_active + 0.5)
+        out = self.submit(now=first.last_active + timeout + 0.1)
+        self.assertEqual(out[0].status, TrackingStatus.REMOVED)
+
+    def test_one_camera_expiring_leaves_the_others(self) -> None:
+        old = self.submit([make_tracklet(0, 1, seconds_ago=self.settings.timeout + 1.0)])[0]
+        self.assertEqual(old.status, TrackingStatus.REMOVED)     # already past the timeout on its first tick
+        out = self.submit([make_tracklet(1, 1)])
+        self.assertEqual(set(out), {1})
+
+
+if __name__ == '__main__':
+    unittest.main()

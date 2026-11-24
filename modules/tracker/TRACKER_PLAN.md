@@ -10,7 +10,6 @@ What is left in `modules/tracker`. From the package scan of 2026-11-24. hd_trio 
 
 ## B. The code
 
-- B1. Unit tests for the one-per-camera tracker (add, update, lose, retire, the add filters), driven synchronously like the panoramic tests. Why: it has none **(seen)**, and B2 to B12 must leave hd_trio's decisions unchanged.
 - B2. Give each class one name: `PanoramicTracker`, `PanoramicTrackerSettings`, `PanoramicAnnotation`, `OnePerCamTracker`, `OnePerCamTrackerSettings` in their own files, with no `as` aliases in `__init__.py`. Why: the package has two classes called `Tracker` and two called `TrackerSettings`, renamed only at its boundary **(seen)**. Settings files do not change, because class names are not keys **(deduction)**.
 - B3. Remove `tracker_base.py`. `BaseTracker` is an ABC that shares no code, and no caller types against it **(seen)**. `TrackerAnnotation` is an empty base class; it becomes a `Protocol` in `tracklet.py` for what `TrackerFrameSource` reads (`world_angle`, `zone_distance`). Then the frame source no longer imports the panoramic `Annotation` (the `isinstance` check in `process`, **seen**).
 - B4. Use `utils.Broadcast` for the callbacks of both trackers and the frame source. Why: there are three hand-written lists, all called under a lock, and the trackers' lists stop at the first failing callback **(seen)**.
@@ -28,7 +27,6 @@ What is left in `modules/tracker`. From the package scan of 2026-11-24. hd_trio 
 - `CLAUDE.md` Docstrings, "A docstring says what the thing is": A2
 - `docs.md` "A component is described in its own document": A1
 - `docs.md` "Put open questions and unbuilt work in the package's or app's plan": A3
-- `CLAUDE.md` Testing, unit-test infrastructure: B1
 - `CLAUDE.md` Naming, one term everywhere: B2, B7, B10, B11
 - `CLAUDE.md` Types, "Use a `Protocol` for what a consumer needs …, an `ABC` for a family of classes that share code": B3
 - `CLAUDE.md` Concurrency, "A callback list is a `utils.Broadcast`" and "A failing callback does not stop the others": B4
