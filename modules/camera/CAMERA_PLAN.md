@@ -23,18 +23,21 @@ is a skipped frame **(deduction)**.
   frame's, and the count's rise per second is `video_fps` less `tracker_fps`. If ImageManip renumbers, the check shows
   it, and the step stops there with what it found.
 
-## B. OAK4 capture times later than now
+## B. Capture times later than now
 
 Once, in a run started seconds after another process had closed the camera, more than half the messages carried a
 capture time later than now; five other opens had none (OAK4.md,
 [Capture time](oak4/OAK4.md#capture-time)). `capture_time` stamps such a message with its arrival and warns once a
 run, so the panel does not show how many there are **(seen)**. Matthias sees wrong times often when an OAK4 app opens
 right after another app closed **(site fact)**. depthai maps the device's clock onto the host's again about every 8 s
-(OAK4.md); the first mapping after an open may not be settled yet **(deduction)**.
+(OAK4.md); the first mapping after an open may not be settled yet **(deduction)**. The OAK-D stamps through the same
+`capture_time` (`oak_device/capture_clock.py`) on depthai 2, which maps its clock its own way; whether it shows the
+same is not measured **(seen, deduction)**.
 
-- B1. A probe, no app, OAK4 attached, on Matthias's go (about 3 min): five opens each straight after a close, and two
-  after a 10 s pause. For each open, the latency of every video message over its first 20 s (depthai's clock less the
-  message's stamp), and when the last negative one came. The result goes in OAK4.md's Capture time.
+- B1. A probe, no app, on Matthias's go: the OAK4 (about 3 min), then one OAK-D in `.venv-oakd` (about 3 min). For each,
+  five opens each straight after a close, and two after a 10 s pause. For each open, the latency of every video
+  message over its first 20 s (depthai's clock less the message's stamp), and when the last negative one came. The
+  result goes in OAK4.md's Capture time and CAMERA.md's for the OAK-D.
 - B2. From B1's result, one of: if the negatives end within the first seconds after an open, the camera holds its
   frames until depthai's clock mapping gives a positive latency, counted in a READ field `early_frames`; if they last,
   the stamps are taken from the arrival less the measured latency for the rest of the run, counted the same way.
