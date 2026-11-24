@@ -77,6 +77,19 @@ class TestAdd(OnePerCamTrackerCase):
         self.assertEqual(out, {})
 
 
+class TestCallbacks(OnePerCamTrackerCase):
+    def test_a_failing_callback_does_not_stop_the_others(self) -> None:
+        def failing(_tracklets: TrackletDict) -> None:
+            raise RuntimeError('fails')
+
+        heard: list[TrackletDict] = []
+        self.tracker.add_tracklet_callback(failing)
+        self.tracker.add_tracklet_callback(heard.append)
+        with self.assertLogs('modules.utils.broadcast', level='ERROR'):
+            self.submit([make_tracklet(0, 1)])
+        self.assertEqual(set(heard[-1]), {0})
+
+
 class TestAddFilters(OnePerCamTrackerCase):
     def test_age_at_the_minimum_is_too_young(self) -> None:
         age: int = self.settings.tracklet_min_age

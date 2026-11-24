@@ -3,11 +3,11 @@ import logging
 import time
 from dataclasses import replace
 from queue import Empty, Queue
-from threading import Lock, Thread, Event
+from threading import Thread, Event
 
 # Local application imports
 from modules.camera import CameraTracklets, TrackingStatus
-from modules.utils import PerformanceTimer
+from modules.utils import Broadcast, PerformanceTimer
 from ..tracklet import Tracklet, TrackletDict, TrackletDictCallback, TrackletListCallback
 from .panoramic_annotation import PanoramicAnnotation, Rejection
 from .observations import ObservationStore
@@ -80,9 +80,8 @@ class PanoramicTracker(Thread):
         for owner, field in self._rig_fields:
             owner.bind(field, self._on_rig_changed)
 
-        self._callback_lock = Lock()
-        self._tracklet_callbacks: list[TrackletDictCallback] = []       # run in registration order
-        self._observation_callbacks: list[TrackletListCallback] = []
+        self._tracklet_callbacks: Broadcast[[TrackletDict]] = Broadcast(name='PanoramicTracker tracklets')
+        self._observation_callbacks: Broadcast[[list[Tracklet]]] = Broadcast(name='PanoramicTracker observations')
 
         # Detections the intake rejected, latest per device track, with their `Rejection` — published
         # on the observation channel so the panorama can draw them, never on the primary channel.
@@ -107,9 +106,8 @@ class PanoramicTracker(Thread):
         for owner, field in self._rig_fields:
             owner.unbind(field, self._on_rig_changed)
 
-        with self._callback_lock:
-            self._tracklet_callbacks.clear()
-            self._observation_callbacks.clear()
+        self._tracklet_callbacks.clear()
+        self._observation_callbacks.clear()
 
         if self.is_alive():
             self.join(timeout=1.0)  # Wait for the thread to finish
@@ -335,7 +333,7 @@ class PanoramicTracker(Thread):
             azimuth: float = self.seams.world_azimuth(world_id, primary)
             emitted[player] = replace(primary, id=player,
                                       annotation=replace(primary.annotation, world_angle=azimuth, player=player))
-        self._notify_callback(emitted)
+        self._tracklet_callbacks(emitted)
 
         # Dropped detections a camera has stopped reporting: a device track normally ends with LOST
         # or REMOVED, which clears its entry, but a camera that simply goes quiet does not.
@@ -347,7 +345,7 @@ class PanoramicTracker(Thread):
         # of a person on a seam, which the primaries above deliberately reduce to one — and every
         # detection a filter rejected, so nobody vanishes from the strip without a reason. Each
         # observation's copy carries its world's player slot, None while waiting.
-        self._notify_observation_callback(
+        self._observation_callbacks(
             [self._with_player(t) for t in self.observations.all() if not t.is_removed]
             + list(self._rejected.values())
         )
@@ -364,27 +362,13 @@ class PanoramicTracker(Thread):
         self.settings.waiting = self.observations.players.waiting
 
     # CALLBACKS
-    def _notify_callback(self, tracklets: TrackletDict) -> None:
-        with self._callback_lock:
-            for c in self._tracklet_callbacks:
-                c(tracklets)
-
-    def _notify_observation_callback(self, observations: list[Tracklet]) -> None:
-        with self._callback_lock:
-            for c in self._observation_callbacks:
-                c(observations)
-
     def add_tracklet_callback(self, callback: TrackletDictCallback) -> None:
-        with self._callback_lock:
-            if callback not in self._tracklet_callbacks:
-                self._tracklet_callbacks.append(callback)
+        self._tracklet_callbacks.add_callback(callback)
 
     def add_observation_callback(self, callback: TrackletListCallback) -> None:
         """Every live observation each tick, one per camera that can see a person — not one per
         person. For the calibration view; poses come from ``add_tracklet_callback``."""
-        with self._callback_lock:
-            if callback not in self._observation_callbacks:
-                self._observation_callbacks.append(callback)
+        self._observation_callbacks.add_callback(callback)
 
     def submit_cam_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """A camera's tracklet message, queued as it came; the tracker's thread converts it."""

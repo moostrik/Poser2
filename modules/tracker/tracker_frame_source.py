@@ -19,7 +19,7 @@ import numpy as np
 
 from modules.pose import Frame, FrameDict, BBox, BBoxAzimuth, Distance, Points2D, SourceFramesCallback
 from modules.settings import BaseSettings, Field
-from modules.utils import PerformanceTimer, Rect
+from modules.utils import Broadcast, PerformanceTimer, Rect
 from .tracklet import TrackerAnnotation, Tracklet
 
 logger = logging.getLogger(__name__)
@@ -74,14 +74,11 @@ class TrackerFrameSource(Thread):
         self._dropped: int = 0
         self._wait: PerformanceTimer = PerformanceTimer(name="Wait pose step")
         self._stopped: bool = False
-        self._callback_lock: Lock = Lock()
-        self._frames_callbacks: list[SourceFramesCallback] = []     # run in registration order
+        self._frames_callbacks: Broadcast[[FrameDict, dict[int, float]]] = Broadcast(name='TrackerFrameSource frames')
 
     def add_frames_callback(self, callback: SourceFramesCallback) -> None:
         """Each bang's poses with its capture times (the pipeline's push)."""
-        with self._callback_lock:
-            if callback not in self._frames_callbacks:
-                self._frames_callbacks.append(callback)
+        self._frames_callbacks.add_callback(callback)
 
     # ── Lifecycle ─────────────────────────────────────────────────────
 
@@ -210,13 +207,7 @@ class TrackerFrameSource(Thread):
                     f"TrackerFrameSource: Error generating pose "
                     f"{track_id}: {e}"
                 )
-        with self._callback_lock:
-            frames_callbacks: list[SourceFramesCallback] = list(self._frames_callbacks)
-        for frames_callback in frames_callbacks:
-            try:
-                frames_callback(generated_poses, cam_timestamps)
-            except Exception:
-                logger.exception("TrackerFrameSource: a frames callback failed")
+        self._frames_callbacks(generated_poses, cam_timestamps)
 
         return generated_poses
 

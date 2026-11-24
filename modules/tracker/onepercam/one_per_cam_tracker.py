@@ -2,12 +2,12 @@
 import logging
 import time
 from queue import Empty, Queue
-from threading import Lock, Thread, Event
+from threading import Thread, Event
 
 # Local application imports
 from modules.camera import CameraTracklets, TrackingStatus
 from modules.settings import BaseSettings, Field
-from modules.utils import PerformanceTimer
+from modules.utils import Broadcast, PerformanceTimer
 from .. import (
     Tracklet, TrackletDict, TrackletDictCallback,
 )
@@ -36,8 +36,7 @@ class OnePerCamTracker(Thread):
         self._input_queue: Queue[list[Tracklet]] = Queue()
         # One tick: the intake, the expiry and the emission (its callbacks only store)
         self._timer: PerformanceTimer = PerformanceTimer(name="OnePerCamTracker", sample_count=200)
-        self._callback_lock = Lock()
-        self._tracklet_callbacks: list[TrackletDictCallback] = []       # run in registration order
+        self._tracklet_callbacks: Broadcast[[TrackletDict]] = Broadcast(name='OnePerCamTracker tracklets')
 
         self._num_cams: int = num_trackers
         self.settings: OnePerCamTrackerSettings = settings
@@ -52,8 +51,7 @@ class OnePerCamTracker(Thread):
 
     def stop(self) -> None:
         self._running = False
-        with self._callback_lock:
-            self._tracklet_callbacks.clear()
+        self._tracklet_callbacks.clear()
         self.join(timeout=1.0)
 
     def update(self, timestamp: float) -> None:
@@ -145,22 +143,15 @@ class OnePerCamTracker(Thread):
         callback_tracklets: TrackletDict = {}
         for tracklet in self.store.all_tracklets():
             callback_tracklets[tracklet.id] = tracklet
-        self._notify_callback(callback_tracklets)
+        self._tracklet_callbacks(callback_tracklets)
 
         # Remove expired tracklets
         for tracklet in self.store.all_tracklets():
             if tracklet.status == TrackingStatus.REMOVED:
                 self.store.remove_tracklet(tracklet.id)
 
-    def _notify_callback(self, tracklets: TrackletDict) -> None:
-        with self._callback_lock:
-            for callback in self._tracklet_callbacks:
-                callback(tracklets)
-
     def add_tracklet_callback(self, callback: TrackletDictCallback) -> None:
-        with self._callback_lock:
-            if callback not in self._tracklet_callbacks:
-                self._tracklet_callbacks.append(callback)
+        self._tracklet_callbacks.add_callback(callback)
 
     def submit_cam_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         tracklet_list: list[Tracklet] = [Tracklet.from_camera(t) for t in cam_tracklets.tracklets]

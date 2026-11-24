@@ -95,6 +95,19 @@ class TestCallbackOrder(PanoramicTrackerCase):
         self.submit(make_tracklet(0, 1, 50.0))
         self.assertEqual(calls, list(range(16)))
 
+    def test_a_failing_callback_does_not_stop_the_others(self) -> None:
+        def failing(_payload: object) -> None:
+            raise RuntimeError('fails')
+
+        observations: list[list[Tracklet]] = []
+        self.tracker.add_tracklet_callback(failing)
+        self.tracker.add_observation_callback(failing)
+        self.tracker.add_observation_callback(observations.append)
+        with self.assertLogs('modules.utils.broadcast', level='ERROR'):
+            out = self.submit(make_tracklet(0, 1, 50.0))
+        self.assertEqual(set(out), {0})
+        self.assertEqual(len(observations[-1]), 1)
+
 
 class TestDeviceIdReuse(PanoramicTrackerCase):
     """The device tracker hands out the smallest free id, so a departed person's number goes
