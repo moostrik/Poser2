@@ -221,9 +221,9 @@ def main() -> None:
         with ui.column().classes("w-full max-w-3xl mx-auto p-4"):
             controls = build_page(root, state, title=title, port=port, on_exit=link.exit, log_buffer=log_buffer,
                                   link=link, store=store)
-        # The page is built on the event loop, which holds every other client's poll and commit
-        # meanwhile: the number says whether the build must get cheaper.
-        logger.info("Panel built in %.0f ms, %d polled controls", (time.perf_counter() - started) * 1000, controls)
+        # The page is built on the event loop, which holds the app's values and every other client's
+        # commit meanwhile: the number says whether the build must get cheaper.
+        logger.info("Panel built in %.0f ms, %d bound controls", (time.perf_counter() - started) * 1000, controls)
 
     nicegui_app.on_startup(lambda: threading.Thread(target=link.receive, daemon=True, name="receive").start())
 

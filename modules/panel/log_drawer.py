@@ -14,6 +14,7 @@ from modules.utils import LogRingBuffer
 logger = logging.getLogger(__name__)
 
 LOG_DRAWER_DEFAULT_HEIGHT = '33vh'
+LOG_INTERVAL = 0.25     # seconds between the looks for new log lines
 
 _LOG_LEVEL_COLORS = {
     'DEBUG':    '#888888',
@@ -35,9 +36,9 @@ _LOG_LEVELS = ['DEBUG', 'INFO', 'WARNING', 'ERROR']
 _LOG_SOURCE_ICON = 'code'
 
 
-def build_log_drawer(buf: LogRingBuffer | None, *, poll_interval: float) -> tuple:
+def build_log_drawer(buf: LogRingBuffer | None) -> tuple:
     """Build a slide-up log drawer anchored to the bottom of the page, polling *buf* every
-    *poll_interval* seconds.
+    `LOG_INTERVAL` seconds.
 
     Returns (drawer_element, toggle_function) so the caller can place
     a toggle button in the header.
@@ -189,7 +190,7 @@ def build_log_drawer(buf: LogRingBuffer | None, *, poll_interval: float) -> tupl
             return
         failed['v'] = False
 
-    ui.timer(poll_interval, _poll_log)   # stopped by NiceGUI when the client is gone
+    ui.timer(LOG_INTERVAL, _poll_log)   # stopped by NiceGUI when the client is gone
 
     # The page's script (panel.js) tells the server when the user scrolls away from the bottom
     # and makes the handle drag the drawer's height.

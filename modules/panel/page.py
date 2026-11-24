@@ -21,7 +21,6 @@ from modules.settings import BaseSettings, Field, Access, Group, SettingsStore, 
 
 from .controls import DEPTH_BG, ActionButton, Control, PinnedReadout, access_css_class, build_control, build_entry, generate_label
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
-from .poll import POLL_INTERVAL, tick
 from .file_controls import SettingsLink, file_controls
 from .state import PanelState
 
@@ -129,8 +128,8 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
     card per child with visible content.
 
     A field's `newline` is a full-width break that carries the field's access class, so it hides
-    with the field. *controls* collects the polled controls, *expansions* the cards, for the
-    page's timer and the expand/collapse-all buttons; *placed* the cards that follow a card.
+    with the field. *controls* collects the bound controls, to unbind when the client is gone,
+    *expansions* the cards, for the expand/collapse-all buttons; *placed* the cards that follow a card.
     """
     with ui.row().classes("w-full gap-4 flex-wrap items-center content-start"):
         for name, field in settings.fields.items():
@@ -142,7 +141,7 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
                 # The row's title: a fixed width, so the controls of successive rows line up.
                 ui.label(field.row_label).classes(f"{access_css_class(field)} w-24 font-bold")
             control = build_entry(settings, name, field)
-            if control.polled:
+            if control.bound:
                 controls.append(control)
 
     for name, child in settings.children.items():
@@ -327,7 +326,7 @@ def pinned_bar(root: BaseSettings, controls: list[Control]) -> None:
             with ui.row().classes("w-full gap-4 flex-wrap items-end"):
                 for settings, name, field in inputs:
                     control = build_control(settings, name, field)
-                    if control.polled:
+                    if control.bound:
                         controls.append(control)
                 for settings, name, field in actions:
                     ActionButton(settings, name, field)
@@ -426,14 +425,23 @@ class TabBar:
 
 # -- the page ----------------------------------------------------------------------------
 
+def unbind(controls: list[Control]) -> None:
+    """Unbind a gone client's controls from the mirror."""
+    for control in controls:
+        control.unbind()
+    logger.info("Panel client closed: %d controls unbound", len(controls))
+    controls.clear()
+
+
 def build_page(root: BaseSettings, state: PanelState, *, title: str, port: int,
                on_exit: Callable[[], None] | None, log_buffer: LogRingBuffer | None,
                link: SettingsLink, store: SettingsStore) -> int:
     """Build the panel page for one client inside the current NiceGUI page context.
 
-    Returns the number of polled controls. *on_exit* is called by the exit button; *log_buffer*
+    Returns the number of bound controls. *on_exit* is called by the exit button; *log_buffer*
     feeds the log drawer; *link* loads and saves the settings files on the app, *store* lists them."""
-    controls: list[Control] = []    # the polled controls of this client
+    controls: list[Control] = []    # the bound controls of this client
+    ui.context.client.on_delete(partial(unbind, controls))     # before the build, which can fail halfway
     head(title)
     entries = tab_entries(root)
     toggle_log: list[Callable[[], None]] = []
@@ -447,12 +455,8 @@ def build_page(root: BaseSettings, state: PanelState, *, title: str, port: int,
             ui.label("No settings registered.")
 
     # The log drawer is a fixed element at the page's top level, outside the header.
-    _, toggle = build_log_drawer(log_buffer, poll_interval=POLL_INTERVAL)
+    _, toggle = build_log_drawer(log_buffer)
     toggle_log.append(toggle)
-
-    # One timer per client; NiceGUI stops it when the client is gone.
-    failed: set[int] = set()
-    ui.timer(POLL_INTERVAL, lambda: tick(controls, failed))
 
     if entries:
         tab_bar.panels_for(entries, controls, placements(root))

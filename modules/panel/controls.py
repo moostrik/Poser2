@@ -1,8 +1,8 @@
 """The controls: one ``Control`` class per Widget, each tying a Field to the NiceGUI elements that show it.
 
-The base class owns what every control shares: the label and tooltip, the read-only state, whether
-the control is polled, the commit of a value the user entered and the echo guard that keeps the
-poll from pushing that value back. A subclass writes only its elements: ``build`` creates them in
+The base class owns what every control shares: the label and tooltip, the read-only state, the bind
+that shows a value the moment the mirror is set, the commit of a value the user entered and the echo
+guard that keeps the bind from pushing that value back. A subclass writes only its elements: ``build`` creates them in
 the current slot, ``show`` puts a value into them. ``CONTROLS`` maps each Widget to its class.
 
 Design principles for settings widgets and layout:
@@ -153,8 +153,11 @@ def _enum_type(field: Field) -> type[Enum] | None:
 class Control:
     """One field on the page: a Widget's elements, built in the current slot at construction.
 
-    ``shown`` is the value the control last showed, by ``show`` or ``commit``; the poll compares the
-    field with it, so a value the user entered is never pushed back into the control.
+    A control that can change binds its field, and the field its `options` name, and shows the value in
+    the callback; `unbind` ends it when the client is gone. ``shown`` is the value the control last
+    showed, by ``show`` or ``commit``; the callback compares the field with it, and a write of the
+    control's own is not shown back: the echo guard. ``show`` only sets values on the elements it
+    built: the callback of another client's commit runs in that client's slot.
     """
 
     widget: ClassVar[Widget | None] = None      # the Widget this class is registered for
@@ -171,9 +174,13 @@ class Control:
         self.label = field.label if field.label is not None else generate_label(name)
         self.description = self._wiring_tooltip(field.description)
         self.locked = field.access is Access.READ
-        self.polled = self.polls()
+        self.bound = self.binds()
         self.shown = self.value()
+        self._writing = False
         self.build()
+        self._watched: list[Field] = [f for f in (field, field.options) if f is not None] if self.bound else []
+        for watched in self._watched:
+            settings.bind(watched, self._changed)
 
     # -- what a subclass writes ------------------------------------------------
 
@@ -185,8 +192,8 @@ class Control:
         """Put *value* into the elements."""
         raise NotImplementedError
 
-    def polls(self) -> bool:
-        """Whether the page polls this control: every field but an `INIT` one, which cannot change."""
+    def binds(self) -> bool:
+        """Whether the control binds its field: every field but an `INIT` one, which cannot change."""
         return self.field.access is not Access.INIT
 
     # -- what every control shares --------------------------------------------
@@ -195,19 +202,36 @@ class Control:
         """What the field holds; a list comes as a copy (``Field.__get__``)."""
         return getattr(self.settings, self.name)
 
-    def commit(self, value: Any) -> None:
-        """Write *value* to the field and show what the field holds after it, which is the value
-        the poll then expects: the echo guard."""
-        setattr(self.settings, self.name, value)
+    def write(self, value: Any) -> None:
+        """Write *value* to the field without showing it back; ``shown`` is then what the field holds."""
+        self._writing = True
+        try:
+            setattr(self.settings, self.name, value)
+        finally:
+            self._writing = False
         self.shown = self.value()
+
+    def commit(self, value: Any) -> None:
+        """Write *value* to the field and show what the field holds after it."""
+        self.write(value)
         self.show(self.shown)
 
-    def poll(self) -> None:
+    def refresh(self) -> None:
         """Show the field's value when it changed since the control last showed one."""
         value = self.value()
         if value != self.shown:
             self.shown = value
             self.show(value)
+
+    def unbind(self) -> None:
+        """End the bind: the client is gone."""
+        for watched in self._watched:
+            self.settings.unbind(watched, self._changed)
+        self._watched = []
+
+    def _changed(self, _value: Any) -> None:
+        if not self._writing:
+            self.refresh()
 
     def _wiring_tooltip(self, description: str) -> str:
         """The description with the field's wiring (shared or source) appended."""
@@ -308,7 +332,7 @@ class Toggle(Control):
 
 
 class ActionButton(Control):
-    """A button that fires the field's callbacks; it holds no value and is not polled."""
+    """A button that fires the field's callbacks; it holds no value and binds nothing."""
     widget = Widget.button
 
     def build(self) -> None:
@@ -321,7 +345,7 @@ class ActionButton(Control):
     def show(self, value: Any) -> None:
         pass
 
-    def polls(self) -> bool:
+    def binds(self) -> bool:
         return False
 
 
@@ -405,16 +429,16 @@ class Timeline(Control):
         self.commit([handles["min"], handles["max"]])
         setattr(self.settings, self.drag_field.name, -1.0)
 
-    def polls(self) -> bool:
+    def binds(self) -> bool:
         return True
 
-    def poll(self) -> None:
+    def refresh(self) -> None:
         position: list[float] = self._read_position()
         if position != self.position:
             self.position = position
             self._show_position()
             self._show_times(self._dragged())
-        super().poll()
+        super().refresh()
 
     def show(self, value: Any) -> None:
         self.range.set_value(self._handles(value))
@@ -573,8 +597,7 @@ class LogSlider(Control):
     def commit(self, value: Any) -> None:
         """Write the value and show it in the input only: the slider stands where the user put it,
         and the committed value's position lies between its steps."""
-        setattr(self.settings, self.name, value)
-        self.shown = self.value()
+        self.write(value)
         self.input.set_value(self.shown)
 
     def show(self, value: Any) -> None:
@@ -667,7 +690,7 @@ class Select(Control):
 
 
 class TextSelect(Control):
-    """A select over the current list of another field (``options``); polls both, always."""
+    """A select over the current list of another field (``options``); binds both, always."""
     widget = Widget.text_select
 
     def build(self) -> None:
@@ -684,10 +707,10 @@ class TextSelect(Control):
                 self.commit(e.value)
             self.select.on_value_change(on_change)
 
-    def polls(self) -> bool:
+    def binds(self) -> bool:
         return True
 
-    def poll(self) -> None:
+    def refresh(self) -> None:
         if self.options_field:
             options = getattr(self.settings, self.options_field.name)
             if options != self.options:
@@ -695,7 +718,7 @@ class TextSelect(Control):
                 self.select.options = options
                 self.select.update()
                 self.show(self.value())     # re-apply the value the new options may have cleared
-        super().poll()
+        super().refresh()
 
     def show(self, value: Any) -> None:
         self.select.set_value(value if value in self.options else None)
@@ -731,7 +754,7 @@ class PathSelect(Control):
     select's, its title small inside it, showing the path and opening a list of its top level, steps and paths
     side by side. A step expands in place, its level underneath on the next card tint (``DEPTH_BG``), as the
     nested panels do; the list opens with the shown path's steps expanded and the path marked. A pick writes the
-    field and the list stays open; it closes on a click outside or on Escape. Polls both, always."""
+    field and the list stays open; it closes on a click outside or on Escape. Binds both, always."""
     widget = Widget.path_select
 
     def build(self) -> None:
@@ -771,13 +794,13 @@ class PathSelect(Control):
                     item.props('active')
                 self.items[key] = item
 
-    def polls(self) -> bool:
+    def binds(self) -> bool:
         return True
 
-    def poll(self) -> None:
+    def refresh(self) -> None:
         if self.options_field:
             self.paths = list(getattr(self.settings, self.options_field.name))     # the menu takes them when it opens
-        super().poll()
+        super().refresh()
 
     def show(self, value: Any) -> None:
         self.box.set_value(path_label(value))
@@ -1039,8 +1062,7 @@ class SortableList(Control):
 
     def commit(self, value: Any) -> None:
         """Write the value and rebuild from the control's own order, inactive members included."""
-        setattr(self.settings, self.name, value)
-        self.shown = self.value()
+        self.write(value)
         self._rebuild()
 
     def show(self, value: Any) -> None:
@@ -1180,7 +1202,7 @@ class Fallback(Control):
 
 
 class InitField(Control):
-    """An init-only field as its title and value; it cannot change, so it is not polled."""
+    """An init-only field as its title and value; it cannot change, so it binds nothing."""
 
     def build(self) -> None:
         with ui.row().classes("items-center gap-2 poser-init"):
@@ -1190,12 +1212,12 @@ class InitField(Control):
     def show(self, value: Any) -> None:
         pass
 
-    def polls(self) -> bool:
+    def binds(self) -> bool:
         return False
 
 
 class PinnedReadout(Control):
-    """A read-only pinned field as one compact chip, "<Label> <value> <unit>", always polled."""
+    """A read-only pinned field as one compact chip, "<Label> <value> <unit>", always bound."""
 
     def build(self) -> None:
         self.unit = f" {self.field.unit}" if self.field.unit else ""
@@ -1207,7 +1229,7 @@ class PinnedReadout(Control):
     def show(self, value: Any) -> None:
         self.chip.set_text(self._text(value))
 
-    def polls(self) -> bool:
+    def binds(self) -> bool:
         return True
 
 

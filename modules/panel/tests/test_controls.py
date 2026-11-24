@@ -39,17 +39,17 @@ class TestControl(unittest.TestCase):
         self.probe = Probe()
         self.probe.initialize()
 
-    def test_resolves_label_lock_and_poll(self):
+    def test_resolves_label_lock_and_bind(self):
         gain = FakeControl(self.probe, "gain", self.probe.fields["gain"])
         self.assertEqual(gain.label, "Gain")
         self.assertFalse(gain.locked)
-        self.assertTrue(gain.polled)        # READWRITE: the app may write it
-        self.assertTrue(FakeControl(self.probe, "level", self.probe.fields["level"]).polled)     # WRITE, the default: polled too
-        self.assertFalse(FakeControl(self.probe, "port", self.probe.fields["port"]).polled)      # INIT: cannot change
+        self.assertTrue(gain.bound)        # READWRITE: the app may write it
+        self.assertTrue(FakeControl(self.probe, "level", self.probe.fields["level"]).bound)     # WRITE, the default: bound too
+        self.assertFalse(FakeControl(self.probe, "port", self.probe.fields["port"]).bound)      # INIT: cannot change
         self.assertEqual(gain.shown, 1.0)
         readout = FakeControl(self.probe, "readout", self.probe.fields["readout"])
         self.assertTrue(readout.locked)
-        self.assertTrue(readout.polled)
+        self.assertTrue(readout.bound)
 
     def test_commit_writes_and_shows_the_field_value(self):
         gain = FakeControl(self.probe, "gain", self.probe.fields["gain"])
@@ -58,24 +58,23 @@ class TestControl(unittest.TestCase):
         self.assertEqual(gain.shows, [2.0])
         self.assertEqual(gain.shown, 2.0)
 
-    def test_poll_shows_only_what_changed_outside(self):
+    def test_the_bind_shows_only_what_changed_outside(self):
         gain = FakeControl(self.probe, "gain", self.probe.fields["gain"])
-        gain.poll()
+        gain.refresh()
         self.assertEqual(gain.shows, [])
-        gain.commit(3.0)
-        gain.poll()                          # the echo guard: a committed value is not pushed back
+        gain.commit(3.0)                     # the echo guard: a committed value is not pushed back
+        gain.refresh()
         self.assertEqual(gain.shows, [3.0])
         self.probe.gain = 4.0
-        gain.poll()
-        gain.poll()
+        self.probe.gain = 4.0                # no change, no callback
+        gain.refresh()
         self.assertEqual(gain.shows, [3.0, 4.0])
 
     def test_a_list_value_is_compared_by_content(self):
         names = FakeControl(self.probe, "names", self.probe.fields["names"])
-        names.poll()
+        names.refresh()
         self.assertEqual(names.shows, [])
         self.probe.names = ["a", "b", "c"]
-        names.poll()
         self.assertEqual(names.shows, [["a", "b", "c"]])
 
 
