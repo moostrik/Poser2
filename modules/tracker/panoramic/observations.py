@@ -16,26 +16,9 @@ DeviceKey = tuple[int, int]  # (cam_id, device_id) — only meaningful while a d
 
 
 class ObservationStore:
-    """
-    Stores per-camera observations and groups them into world identities.
-
-    Observations are **host-owned**, keyed by an ``obs_id`` this store hands out and never
-    reuses. A device tracklet id is only a token for the life of one device track: once the
-    device reports ``REMOVED`` that number is dead, and the next tracklet carrying it is a
-    different person. So ``(cam_id, device_id)`` is kept only in a *live* index, dropped the
-    moment the device track ends (``end_device_track``). A reused device number then lands on a
-    new observation, while the old one lives on as a ``LOST`` anchor until the tracker times it
-    out — which is what lets a far camera still link across a seam after the near one gave up.
-
-    Observations are immutable and never rewritten when worlds are joined: each one's ``cam_id``,
-    ``device_id``, ``roi`` and ``annotation`` always reflect the camera it was actually seen by.
-
-    World identities own one or more observations. A person visible in two cameras simultaneously
-    has two observations linked to the same world id; one is selected as primary
-    (`Seams.pick_primary`). World ids are unbounded — handed out in order, never reused — so
-    identity never runs out; which worlds reach the show is `players` (`PlayerSlots`), assigned and
-    freed only inside this store's world lifecycle (`add`, `detach`, `merge_worlds`, `remove`).
-    """
+    """The per-camera observations, keyed by an ``obs_id`` handed out once, grouped into worlds
+    (``world_id``, handed out once), with a live index by ``(cam_id, device_id)`` while a device
+    track lives, and the player slots of the worlds (`players`)."""
 
     def __init__(self, max_players: int) -> None:
         self._obs: dict[ObsId, Tracklet] = {}
@@ -49,8 +32,8 @@ class ObservationStore:
     # ── live-index lookups ─────────────────────────────────────────────
 
     def world_of(self, cam_id: int, device_id: int) -> int | None:
-        """The world of the LIVE device track with this id, or None. A device track that has
-        ended is deliberately invisible here, even while its observation still anchors."""
+        """The world of the live device track with this id, or None; an ended device track is not
+        live."""
         obs_id: ObsId | None = self._live.get((cam_id, device_id))
         return None if obs_id is None else self._world_for.get(obs_id)
 
@@ -116,15 +99,8 @@ class ObservationStore:
         return world_id
 
     def lose(self, cam_id: int, device_id: int, latest: Tracklet | None = None) -> None:
-        """The device has no detection this frame but still holds the track: mark LOST and keep
-        it live, because the same device id legitimately comes back.
-
-        `latest` is for a person the camera *does* see but the tracker does not count — past the
-        zone's far edge, or a box a filter rejects. Their newest `roi` and `annotation` are kept, so
-        the observation (and the panorama's mark) follows them, but `last_active` is **not** advanced:
-        that is the clock `lost_timeout` and pose's `detection_timeout` run on, and restarting it would
-        keep them forever. (`refresh` with a LOST copy cannot do this — it takes the newer time.)
-        """
+        """Mark the live observation LOST, still live. With `latest`, a detection the intake does not
+        count, its newest `roi` and `annotation` are kept but `last_active` is not advanced."""
         obs_id: ObsId | None = self._live.get((cam_id, device_id))
         if obs_id is None or obs_id not in self._obs:
             logger.warning(f"Attempted to lose non-live observation {(cam_id, device_id)}.")
@@ -137,9 +113,8 @@ class ObservationStore:
                                         roi=latest.roi, annotation=latest.annotation)
 
     def end_device_track(self, cam_id: int, device_id: int) -> None:
-        """The device has dropped the track for good. The observation stays as a LOST anchor
-        until the tracker times it out, but leaves the live index so the device is free to hand
-        that id to someone else without the newcomer inheriting this world."""
+        """The device dropped the track: the observation stays as a LOST anchor and leaves the live
+        index."""
         key: DeviceKey = (cam_id, device_id)
         obs_id: ObsId | None = self._live.pop(key, None)
         if obs_id is None or obs_id not in self._obs:
@@ -160,8 +135,7 @@ class ObservationStore:
         if tracklet is None:
             logger.warning(f"Attempted to remove non-existent observation {obs_id}.")
             return
-        # Only if the key is still this observation's: after `end_device_track` the device may have
-        # handed the same id to a newer observation, whose entry this must not take.
+        # Only while the key is still this observation's, not a newer one's
         key: DeviceKey = (tracklet.cam_id, tracklet.device_id)
         if self._live.get(key) == obs_id:
             del self._live[key]

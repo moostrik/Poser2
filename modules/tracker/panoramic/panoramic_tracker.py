@@ -43,14 +43,12 @@ class PanoramicTracker(Thread):
         self.observations: ObservationStore = ObservationStore(max_players)
 
         self.settings: PanoramicTrackerSettings = settings
-        # Each camera owns 360/num_cams degrees of the turn; whatever its field has beyond
-        # that is the overlap it shares with its neighbours.
+        # Each camera owns 360/num_cams degrees of the turn
         self.rig: Rig = Rig(settings.fov, 360.0 / num_cams, tuple(flip_v))
         self.rig_sync: RigSync = RigSync(settings, self.rig)
         self.seams: Seams = Seams(self.observations, self.rig, settings)
 
-        # A live rig change only raises this; the tracker thread applies it before its next tick, so
-        # the `Rig` is never written while the intake reads it.
+        # Raised by a live rig change; the tracker thread applies it before its next tick
         self._rig_changed: Event = Event()
         self._rig_fields = (
             (settings.rig, RigSettings.camera_radius),
@@ -65,9 +63,7 @@ class PanoramicTracker(Thread):
         self._tracklet_callbacks: Broadcast[[TrackletDict]] = Broadcast(name='PanoramicTracker tracklets')
         self._observation_callbacks: Broadcast[[list[Tracklet]]] = Broadcast(name='PanoramicTracker observations')
 
-        # Detections the intake rejected, latest per device track, with their `Rejection` — published
-        # on the observation channel so the panorama can draw them, never on the primary channel.
-        # Touched only on the tracker thread (`_add_tracklet` and `_update_and_notify`).
+        # Detections the intake rejected, the latest per device track, with their `Rejection`; tracker thread only
         self._rejected: dict[tuple[int, int], Tracklet] = {}
 
     def column_to_azimuth(self, cam_id: int, x: float) -> float:
@@ -202,20 +198,13 @@ class PanoramicTracker(Thread):
             self.observations.add(new_tracklet, world_id=linked_world)
             return
 
-        # A new person: a new world, waiting for a slot when none is free
+        # A new player: a new world, waiting for a slot when none is free
         self._rejected.pop(key, None)
         self.observations.add(new_tracklet)
 
     def _reacquired_world(self, new_tracklet: Tracklet) -> int | None:
-        """The world of a LOST observation in the SAME camera that this new one continues.
-
-        The device tracker has no appearance model, so a person it drops returns under a new id.
-        Matching on position makes that continuity our rule. Bounded by ``reacquire_angle`` alone —
-        a dropped person's box usually changed, so requiring it to agree asks the wrong question.
-        Nearest wins. Active views are never matched here: a one-shot comparison against the store
-        can be stale (a quiet camera freezes it), so a simultaneous duplicate is settled by the
-        per-tick same-camera collapse on fresh boxes instead (`Seams.collapse_worlds`).
-        """
+        """The world of the nearest not-active observation in the same camera within
+        ``reacquire_angle`` of this new one, unless that world was re-found elsewhere; or None."""
         assert isinstance(new_tracklet.annotation, PanoramicAnnotation)
         new_angle: float = new_tracklet.annotation.local_angle
         best_world: int | None = None
@@ -236,9 +225,8 @@ class PanoramicTracker(Thread):
         return best_world
 
     def _refound_elsewhere(self, new_tracklet: Tracklet, world_id: int) -> bool:
-        """Whether this camera already tracks ``world_id`` actively away from the new track: the
-        LOST anchor was re-found elsewhere, so a new track near the anchor is someone else. An
-        active view near the new track is not "elsewhere" — it is the duplicate the matcher joins."""
+        """Whether this camera already tracks ``world_id`` actively more than ``same_cam_angle`` from
+        the new track."""
         assert isinstance(new_tracklet.annotation, PanoramicAnnotation)
         new_angle: float = new_tracklet.annotation.local_angle
         for t in self.observations.members(world_id):
@@ -274,14 +262,7 @@ class PanoramicTracker(Thread):
         self.seams.split_worlds()
         self.seams.collapse_worlds()
 
-        # Emit one primary per world holding a player slot, keyed and id-stamped by that slot — the
-        # id everything downstream indexes on. A world waiting for a slot is tracked but kept to the
-        # observation channel; a world is remembered until `lost_timeout` retires it, LOST only when
-        # no camera sees the person. How stale is too stale is the consumer's call: pose stops posing
-        # a person after `pose.frame_source.detection_timeout`, and the show reads poses. A world
-        # retired just above is still in the store until the end of this tick; it is not emitted.
-        # The primary supplies the box and the camera (the crop); the azimuth is the world's blend of
-        # its views, so it does not step when the primary changes camera.
+        # One primary per slotted world, keyed and stamped by its slot, at the world's azimuth
         emitted: TrackletDict = {}
         for world_id in self.observations.world_ids():
             primary: Tracklet | None = self.seams.pick_primary(world_id, now)
@@ -296,16 +277,12 @@ class PanoramicTracker(Thread):
                                       annotation=replace(primary.annotation, world_angle=azimuth))
         self._tracklet_callbacks(emitted)
 
-        # Dropped detections a camera has stopped reporting: a device track normally ends with LOST
-        # or REMOVED, which clears its entry, but a camera that simply goes quiet does not.
+        # Rejected detections of a camera gone quiet, older than `lost_timeout`
         lost_timeout: float = self.settings.lost_timeout
         for key in [k for k, t in self._rejected.items() if now - t.last_active > lost_timeout]:
             del self._rejected[key]
 
-        # Every live observation, for the calibration view: the two cameras' separate opinions
-        # of a person on a seam, which the primaries above deliberately reduce to one — and every
-        # detection a filter rejected, so nobody vanishes from the strip without a reason. Each
-        # observation's copy carries its world's player slot, None while waiting.
+        # Every live observation, stamped with its slot, and every rejected detection
         self._observation_callbacks(
             [self._with_track_id(t) for t in self.observations.all() if not t.is_removed]
             + list(self._rejected.values())
@@ -317,8 +294,7 @@ class PanoramicTracker(Thread):
                 self.observations.remove(t.obs_id)
         self.seams.prune(set(self.observations.world_ids()))
 
-        # The panel's live read-outs, at end-of-tick truth: slots freed by the removals just above
-        # have moved on to the oldest waiters.
+        # The panel's live read-outs, after the removals
         self.settings.players = self.observations.players.in_use
         self.settings.waiting = self.observations.players.waiting
 
@@ -327,8 +303,8 @@ class PanoramicTracker(Thread):
         self._tracklet_callbacks.add_callback(callback)
 
     def add_observation_callback(self, callback: TrackletListCallback) -> None:
-        """Every live observation each tick, one per camera that can see a person — not one per
-        person. For the calibration view; poses come from ``add_tracklet_callback``."""
+        """Every live observation each tick, one per camera that sees a player, and every rejected
+        detection."""
         self._observation_callbacks.add_callback(callback)
 
     def submit_cam_tracklets(self, cam_tracklets: CameraTracklets) -> None:

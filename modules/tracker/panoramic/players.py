@@ -3,14 +3,9 @@ from collections import deque
 
 
 class PlayerSlots:
-    """Assigns live worlds to the player slots 0..max_players-1 everything downstream is wired for.
-
-    A world gets a slot when one is free — the oldest waiting world first; world ids are handed out
-    in order — and keeps it for life, LOST included. The slot frees when the world is removed, and
-    freed slots are reused as late as possible (FIFO), so a new person never inherits a just-departed
-    person's downstream state. Owned by `ObservationStore` and mutated only from its world lifecycle,
-    on the tracker thread.
-    """
+    """Assigns live worlds to the player slots 0..max_players-1: a free slot to a new world or the
+    oldest waiter, kept for life; a freed slot reused last (FIFO). Owned by `ObservationStore`, on
+    the tracker thread."""
 
     def __init__(self, max_players: int) -> None:
         self._free: deque[int] = deque(range(max_players))
@@ -38,11 +33,8 @@ class PlayerSlots:
         self._promote()
 
     def merge(self, keep_id: int, drop_id: int) -> None:
-        """Two worlds turned out to be one person: `keep_id` survives, slotted if either was.
-
-        A waiting `keep_id` inherits `drop_id`'s slot, so a person already on the channel stays on
-        it through a split repair — even past an older waiter: continuity beats queue fairness.
-        """
+        """Two worlds are one player: `keep_id` survives, slotted if either was; a waiting `keep_id`
+        takes `drop_id`'s slot."""
         drop_slot: int | None = self._slot_for.pop(drop_id, None)
         if drop_slot is None:
             self._waiting.remove(drop_id)

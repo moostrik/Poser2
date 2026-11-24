@@ -11,25 +11,18 @@ from .rig import Rig, height_is_measured
 from .settings import PanoramicTrackerSettings
 
 # How far past a pair's agreement gate — `seam.link_angle` across cameras, `same_cam_angle` within
-# one — two active views of one world may drift before they are split. Above the collapse rule, so
-# a pair hovering at the gate is not split and re-collapsed every tick.
+# one — two active views of one world may drift before they are split, as a factor of the gate.
 _SPLIT_FACTOR: float = 1.5
 
-# Least intersection, as a fraction of the smaller box, for two same-camera views to read as one
-# person seen twice: a duplicate box sits on the body it duplicates, while a neighbour's box at a
-# similar bearing barely touches it.
+# Least intersection, as a fraction of the smaller box, of two same-camera views that are one player.
 _SAME_CAM_OVERLAP: float = 0.25
 
 
 class Seams:
-    """Where two cameras' fields meet: the rules of `SeamSettings`.
-
-    Which world a new observation inside the overlap links to (`linked_world`), which worlds turn out
-    to be two people wrongly joined (`split_worlds`) or one person seen twice (`collapse_worlds`),
-    which camera's view a world is emitted as, handing over between cameras without flicker
-    (`pick_primary`), and at which azimuth (`world_azimuth`). The dead zone is the tracker intake's. Owns the handover state, and runs on the
-    tracker thread only.
-    """
+    """Where two cameras' fields meet, the rules of `SeamSettings`: the world a new observation links
+    to (`linked_world`), splitting and collapsing worlds, the view a world is emitted as
+    (`pick_primary`) and its azimuth (`world_azimuth`). Owns the handover state, on the tracker
+    thread."""
 
     def __init__(self, observations: ObservationStore, rig: Rig, settings: PanoramicTrackerSettings) -> None:
         self._observations: ObservationStore = observations
@@ -43,9 +36,8 @@ class Seams:
     # ── linking ────────────────────────────────────────────────────────
 
     def linked_world(self, new_tracklet: Tracklet) -> int | None:
-        """The world whose other-camera observation matches ``new_tracklet`` (closest in azimuth
-        wins), or None. LOST observations still anchor, so the link survives the near camera losing
-        the person first."""
+        """The world whose other-camera observation, LOST anchors included, matches ``new_tracklet``,
+        the closest in azimuth; or None."""
         assert isinstance(new_tracklet.annotation, PanoramicAnnotation)
         best_world: int | None = None
         best_diff: float = float('inf')
@@ -64,19 +56,9 @@ class Seams:
         return best_world
 
     def split_worlds(self) -> None:
-        """Detach a view that no longer agrees with the rest of its world.
-
-        A seam link can join the wrong pair: two people arrive together and one camera counts the
-        second person before the other camera does. Nothing about that link is wrong at the moment it
-        is made, so it is repaired when the evidence changes — an active view whose azimuth is more
-        than `_SPLIT_FACTOR × seam.link_angle` from every other active view of its world moves to a
-        world of its own (the youngest first), and `collapse_worlds` then joins it to its own person.
-        Two active views from one camera are two people once their local angles are more than
-        `_SPLIT_FACTOR × same_cam_angle` apart; within that they are one person seen twice (a
-        double box, or a re-acquired person whose old device track comes back) and stay together —
-        the factor leaves room over the collapse gate, so a pair at the gate does not flap.
-        Only active views count: a LOST anchor left behind by someone walking on is not a disagreement.
-        """
+        """Detach, the youngest first, each active view that disagrees with its world: more than
+        `_SPLIT_FACTOR × seam.link_angle` from every other active view, or more than
+        `_SPLIT_FACTOR × same_cam_angle` from an active view of its own camera."""
         limit: float = _SPLIT_FACTOR * self.settings.seam.link_angle
         same_cam: float = _SPLIT_FACTOR * self.settings.same_cam_angle
 
@@ -106,12 +88,8 @@ class Seams:
                     self._handed_over_at.pop(world_id, None)
 
     def collapse_worlds(self) -> None:
-        """The repair that completes the intake: merge worlds whose observations match each other.
-        Across cameras, ambiguous simultaneous arrivals that each got their own world
-        (`_collapse_pairs`); within one camera, two views whose fresh boxes converge on one body
-        (`_same_camera_pairs`) — the intake never joins a simultaneous track, because its store
-        can be stale, so this runs every tick on this tick's boxes and heals a duplicate in the
-        tick it is born, before emission. Older world wins."""
+        """Merge worlds whose observations match, within one camera (`_same_camera_pairs`) and across
+        cameras (`_collapse_pairs`); the older world wins."""
         for keep_id, drop_id in self._same_camera_pairs() + self._collapse_pairs():
             if self._observations.merge_worlds(keep_id, drop_id):
                 self._primary_for_world.pop(drop_id, None)
@@ -120,26 +98,10 @@ class Seams:
     # ── handover ───────────────────────────────────────────────────────
 
     def pick_primary(self, world_id: int, now: float) -> Tracklet | None:
-        """The one view a world is emitted as: sticky, but never a LOST view while another is active.
-
-        - **No member active**: the most recently seen one.
-        - **The primary lost the person**: the best-placed active view takes over at once. A LOST
-          primary's `last_active` is frozen, so pose would drop a person a camera still sees.
-        - **Otherwise** the primary yields only to a view whose distance from its field edge beats
-          its own by the ``seam.hysteresis`` ratio.
-
-        The two guards cover different switches. The ratio keeps an active-to-active handover from
-        bouncing, since going back needs the ratio again. A forced handover skipped the ratio, so the
-        new primary is often the worse-placed view and the ratio would hand the person straight back
-        the moment the old camera returns; ``seam.hold`` blocks that for a while after a forced
-        handover, so a one-frame miss costs one camera switch, not two.
-
-        Views inside ``seam.dead_zone`` — the ones `world_azimuth` gives no weight — come last in
-        both of the first two cases: an exit sliver never takes over from a view firmly in frame
-        that merely missed a frame (the device, or a filter no longer counting it), so pose keeps
-        the whole body rather than a clipped edge box. Such a view is held LOST until a view that
-        carries weight is active again or it is retired; only then does the sliver stand in.
-        """
+        """The one view a world is emitted as: with no view active the most recently seen; when the
+        primary loses the player the best-placed active view at once; otherwise the primary until a
+        view beats its edge distance by ``seam.hysteresis``, not within ``seam.hold`` of a forced
+        handover. Views inside ``seam.dead_zone`` come last."""
         members: list[Tracklet] = [t for t in self._observations.members(world_id)
                                    if not t.is_removed and isinstance(t.annotation, PanoramicAnnotation)]
         if not members:
@@ -179,23 +141,9 @@ class Seams:
         return chosen
 
     def world_azimuth(self, world_id: int, primary: Tracklet) -> float:
-        """The azimuth a world is emitted at: its views blended, each weighted by how far it sits
-        inside its camera's dead zone.
-
-        Two views at a seam disagree by the parallax residual — up to ~6.6° at the zone's edges, in
-        opposite directions — so emitting only the primary's would step by that much whenever the
-        primary changes camera. A view's weight is its distance from its field edge less
-        `seam.dead_zone`: a new view can only link once it is that far in, so it arrives weighing
-        nothing, and one walking out weighs nothing before it is lost. The blend then moves
-        continuously through appearance, handover and disappearance, and near the seam it lies
-        between the two errors. A circular mean, so views either side of 0° blend across it.
-
-        LOST views blend too, so a view the dead zone discounts never defines the azimuth on its
-        own: when the deep view misses a frame — the device, or a filter no longer counting it —
-        the edge sliver still holds the primary, but the bearing stays where the person was last
-        weighed, and a view the camera still refreshes while it is not counted keeps steering it.
-        The primary's own azimuth only when no view carries weight.
-        """
+        """The azimuth a world is emitted at: the circular mean of its views, LOST ones included, each
+        weighted by its distance from its field edge less `seam.dead_zone`; the primary's own when no
+        view carries weight."""
         assert isinstance(primary.annotation, PanoramicAnnotation)
         members: list[Tracklet] = [t for t in self._observations.members(world_id)
                                    if not t.is_removed and isinstance(t.annotation, PanoramicAnnotation)]
@@ -222,13 +170,8 @@ class Seams:
     # ── rules ──────────────────────────────────────────────────────────
 
     def _observations_match(self, a: Tracklet, b: Tracklet) -> bool:
-        """True if two observations from DIFFERENT cameras are one person.
-
-        **Azimuth** decides: within ``seam.link_angle`` degrees of world bearing. **Height** can veto,
-        as a fraction of the larger measured height (``seam.link_height``), scale-free so two cameras
-        at different distances agree — but only when both readings are measurements
-        (`height_is_measured`), so a jump cannot refuse a link the azimuth supports.
-        """
+        """Whether two observations from different cameras are one player: within ``seam.link_angle``
+        of world azimuth, and not vetoed by their heights (`_heights_match`)."""
         if a.cam_id == b.cam_id:
             return False
         if not isinstance(a.annotation, PanoramicAnnotation) or not isinstance(b.annotation, PanoramicAnnotation):
@@ -238,23 +181,17 @@ class Seams:
         return self._heights_match(a.annotation.height, b.annotation.height)
 
     def _heights_match(self, height_a: float, height_b: float) -> bool:
-        """The scale-free height veto: `|a - b| / max(a, b)` against ``seam.link_height``, a
-        fraction. Passes whenever either side has no usable reading — see `_observations_match`."""
+        """Whether two heights agree: `|a - b| / max(a, b)` within ``seam.link_height``, or either
+        reading no measurement."""
         if not (height_is_measured(height_a) and height_is_measured(height_b)):
             return True
         largest: float = max(height_a, height_b)
         return abs(height_a - height_b) / largest <= self.settings.seam.link_height
 
     def _same_camera_pairs(self) -> list[tuple[int, int]]:
-        """(keep_id, drop_id) pairs of worlds that are one person seen twice by one camera.
-
-        Both views must be active this tick — fresh boxes, so a stale store cannot mislead the
-        way it can at intake — within ``same_cam_angle`` of local angle, and overlapping by at
-        least `_SAME_CAM_OVERLAP` of the smaller box: a duplicate sits on the body it duplicates,
-        a neighbour at a similar bearing barely touches it. The lower world id is the older world
-        — ids are handed out in order and never reused — so it wins; each world in at most one
-        pair per tick.
-        """
+        """(keep_id, drop_id) pairs of worlds one camera sees twice: two active views within
+        ``same_cam_angle`` of local angle whose boxes overlap by `_SAME_CAM_OVERLAP` of the smaller;
+        the lower world id kept, each world in one pair at most."""
         active: list[Tracklet] = [t for t in self._observations.all()
                                   if t.is_active and isinstance(t.annotation, PanoramicAnnotation)]
         used: set[int] = set()
@@ -277,9 +214,8 @@ class Seams:
         return pairs
 
     def _collapse_pairs(self) -> list[tuple[int, int]]:
-        """(keep_id, drop_id) pairs of worlds whose observations match across cameras; older world
-        wins. Only mutual nearest matches, so an observation already explained by a partner in its
-        own world cannot drag a neighbour in; each world in at most one pair."""
+        """(keep_id, drop_id) pairs of worlds whose observations are mutual nearest matches across
+        cameras, one of them active; the older world kept, each world in one pair at most."""
         observations: list[Tracklet] = [
             t for t in self._observations.all()
             if not t.is_removed and isinstance(t.annotation, PanoramicAnnotation)

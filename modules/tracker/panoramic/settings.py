@@ -3,13 +3,8 @@ from modules.settings import BaseSettings, Field, Group, Widget
 
 
 class SeamSettings(BaseSettings):
-    """When two cameras' views of a seam are one person, where a person may be born, and which view
-    speaks for them.
-
-    In real units — degrees of world azimuth, a fraction of a measured height, seconds — so a number
-    means the same after a change of `fov`, mount or lens. The derived overlap is published on
-    `RigSettings`, beside what it comes from.
-    """
+    """When two cameras' views of a seam are one player, where a player may be born, and which view
+    speaks for them; in degrees of world azimuth, a fraction of a measured height and seconds."""
     dead_zone: Field[float] = Field(5.0, min=0.0, max=20.0, step=0.5,
                                     description="No new person is born within this many ° of a camera's field edge")
     link_angle: Field[float] = Field(8.0, min=0.0, max=40.0, step=0.5,
@@ -18,8 +13,6 @@ class SeamSettings(BaseSettings):
                                       description="Maximum fraction the two measured heights may differ when linking")
     hysteresis: Field[float] = Field(0.9, min=0.1, max=1.0, step=0.05,
                                      description="Edge-distance ratio another camera must beat to take over; lower is stickier")
-    # A primary that loses the person hands over at once, skipping `hysteresis`; without this a
-    # one-frame miss would switch cameras twice.
     hold: Field[float] = Field(0.5, min=0.0, max=2.0, step=0.05,
                                description="Wait after a primary's replacement before the better camera takes it back (s)")
 
@@ -69,26 +62,19 @@ class PanoramicTrackerSettings(BaseSettings):
     lens_fov: Field[float] = Field(0.0, access=Field.INIT, description="Lens field (°) across the sensor width, shared; 0 = fov")
     lens_center_x: Field[float] = Field(0.0, access=Field.INIT, description="Optical center offset (px), shared")
     lens_center_y: Field[float] = Field(0.0, access=Field.INIT, description="Optical center offset (px), shared")
-    # The intake's filters. A detection one rejects is drawn gray on the panorama, labelled with the
-    # filter; a person already tracked goes LOST instead, their own label naming it.
+    # The intake's filters
     age_filter: Field[int] = Field(3, min=0, max=9, step=1,
                                    description="Minimum device track age (frames) before a detection counts")
     height_filter: Field[float] = Field(0.25, min=0.0, max=1.0, step=0.05,
                                         description="Minimum box height (fraction of frame) before a detection counts")
     zone_filter: Field[bool] = Field(True, widget=Widget.switch,
                                      description="Ignore people past rig.zone_max_radius")
-    # A property of the detector, not the site, hence not in `rig`. Tuned by walking one person out
-    # until the panorama's `H` stops drifting.
     foot_offset: Field[float] = Field(0.0, min=0.0, max=0.2, step=0.005,
                                       description="How far below the feet the detector's box bottom sits (frame heights)")
-    # The same camera re-finding a person, anywhere in its field: not a seam setting.
     reacquire_angle: Field[float] = Field(5.0, min=0.0, max=20.0, step=0.5,
                                           description="How far (°) a re-acquired person may be from the lost one and still be them")
-    # Simultaneous tracks in one camera: the device does not always de-duplicate — NMS can pass two
-    # boxes on one body, and a re-acquired person's old device id can come back.
     same_cam_angle: Field[float] = Field(5.0, min=0.0, max=20.0, step=0.5,
                                          description="Gap (°) at which two tracks in one camera are still one person")
-    # How long they keep a pose from their last box is the pose side's `detection_timeout`.
     lost_timeout: Field[float] = Field(2.0, min=1.0, max=5.0, step=0.1,
                                        description="Seconds a lost person is remembered, for seam links and re-acquisition")
     # Live read-outs, written by the tracker each tick (`PlayerSlots`).

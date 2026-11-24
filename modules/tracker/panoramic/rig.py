@@ -8,37 +8,23 @@ from .projection import azimuth_to_camera_x, camera_azimuth, camera_local_to_azi
     center_distance, wrap180
 
 
-# Tallest reading `estimate_height` will report (m). Feet a pixel below the horizon divide by
-# almost nothing, so the ratio needs a validity bound — above any real reach (~2.4 m with arms up),
-# so only a mangled box reaches it, and such a reading is NaN rather than a clamped value.
+# Tallest `estimate_height` reading that is a measurement (m), above any real reach.
 _MAX_HEIGHT: float = 3.0
 
-# A box this close to (or past) any frame edge is clipped: a cut head or feet, or the sliver of a
-# person half out of frame at a side edge, makes the height ratio read plausible and wrong, and
-# `estimate_height` reports `_MAX_HEIGHT` instead of a measurement.
+# How near any frame edge (fraction of the frame) a box is clipped, its height no measurement.
 _CLIP_MARGIN: float = 0.005
 
 
 def height_is_measured(height: float) -> bool:
-    """Whether an `estimate_height` reading is a measurement. NaN means "no reading": feet at or
-    above the horizon, a ratio past `_MAX_HEIGHT` (feet barely below it), or a box clipped by any
-    frame edge. A gate comparing two heights asks this first, so a person mid-jump or half out of
-    frame is not dropped at the moment they are hardest to re-find.
-    """
+    """Whether an `estimate_height` reading is a measurement, not NaN."""
     return math.isfinite(height) and 0.0 < height
 
 
 class Rig:
     """The installation as the tracker models it — the camera radius, the lens height, the tracked
-    zone and the delivered frame — and what a camera's box means in it: world azimuth, distance and
-    height (`annotate`), and where a column falls relative to the field edges, the overlap and the
-    zone.
-
-    `RigSync` keeps it in step with `RigSettings`. The delivered frame is **level** and
-    **cylindrical** — a column is one azimuth at every height, a row one elevation (as its tangent)
-    at every column — because the camera's warp makes it so (`modules/camera/geometry/warp.py`,
-    `warp_mesh_points`), so there is no distortion correction here.
-    """
+    zone and the delivered frame's row model — and what a camera's box means in it: world azimuth,
+    distance and height (`annotate`), and where a column falls against the field edges, the overlap
+    and the zone."""
 
     def __init__(self, cam_fov: float, target_fov: float, flip_v: tuple[bool, ...] = ()) -> None:
         self.cam_fov: float = cam_fov
@@ -51,7 +37,7 @@ class Rig:
         self._camera_radius: float = 0.0
         # How far below the feet the detector's box bottom sits, in frame heights (`_foot_px`).
         self._foot_offset: float = 0.0
-        # Lens height above the floor (m) — the one measured constant the distance estimate needs.
+        # Lens height above the floor (m).
         self._camera_height: float = 0.5
         # The tracked floor, as radii from the fixture axis. `set_zone` replaces these defaults.
         self._min_radius: float = 1.5
@@ -67,12 +53,7 @@ class Rig:
         self.set_window(frame_window((1280, 800), (1280, 800), 1280, cam_fov, 0.0), 800)
 
     def annotate(self, roi: Rect, cam_id: int) -> PanoramicAnnotation:
-        """Everything one box says about one person.
-
-        The overlap flag is the *picture* — this column is inside the band a neighbour also sees —
-        a read-out for the panorama, not a gate: the seam link is attempted everywhere and
-        `seam.link_angle` decides.
-        """
+        """Everything one box of camera `cam_id` says about one player."""
         local_angle, world_angle, distance = self.calc_angle(roi, cam_id)
         radius: float = self._radius(local_angle, distance)
         return PanoramicAnnotation(local_angle, world_angle, self.angle_in_overlap(local_angle), distance,
@@ -80,14 +61,7 @@ class Rig:
                           zone_distance=self.zone_distance(radius))
 
     def calc_angle(self, roi: Rect, cam_id: int) -> tuple[float, float, float]:
-        """Local angle, world azimuth and distance (m) for one box.
-
-        **The world azimuth does not use the distance**: it goes through `camera_local_to_azimuth`
-        at the fixed `parallax_radius` (why: `_update_parallax_depth`), the stitch's own chain, so
-        the tracker and `azimuth_to_camera_x` are one exact inverse pair. Edge, overlap, dead-zone,
-        hysteresis and re-acquisition tests all stay in the camera's own `local_angle`; only the
-        world azimuth is comparable between cameras.
-        """
+        """Local angle, world azimuth at `parallax_radius`, and distance (m) of one box."""
         local_angle: float = self._calc_local_angle(roi)
         world_angle: float = self._local_to_azimuth(local_angle, cam_id)
         return local_angle, world_angle, self.estimate_distance(self.row_roi(roi, cam_id))
@@ -100,11 +74,8 @@ class Rig:
         return roi
 
     def column_to_azimuth(self, cam_id: int, x: float) -> float:
-        """World azimuth (degrees, [0, 360)) of a normalised column of camera `cam_id`.
-
-        The chain `calc_angle` puts a box center through, so a keypoint's column and its box
-        center's are directly comparable in world degrees.
-        """
+        """World azimuth (degrees, [0, 360)) of a normalised column of camera `cam_id`, through
+        `calc_angle`'s chain."""
         return self._local_to_azimuth(x * self.cam_fov, cam_id)
 
     def _local_to_azimuth(self, local_angle: float, cam_id: int) -> float:
@@ -112,87 +83,39 @@ class Rig:
                                        self._camera_radius, self.parallax_radius)
 
     def _foot_px(self, roi: Rect) -> float:
-        """The row (px) the feet are on: the box bottom less `foot_offset`.
-
-        The one place the correction exists, shared by `estimate_distance` and `estimate_height`.
-        The detector's box bottom sits below the feet by what measures as a fixed pad in pixels, so
-        it is subtracted as a fraction of frame height rather than scaled. The ROI itself is never
-        rewritten, so `height_filter` and the crop extractor still see the detector's box.
-        """
+        """The row (px) the feet are on: the box bottom less `foot_offset` frame heights."""
         return (roi.y + roi.height - self._foot_offset) * (self._rows - 1)
 
     def estimate_distance(self, roi: Rect) -> float:
-        """Distance from the camera (m), from where the feet meet the floor.
-
-        The rows below the horizon are the tangent of the depression, so on a floor plane
-        `distance = camera_height * focal / (foot_px - horizon_px)`. Nothing about the person enters
-        it — raised arms or bending over change a box's height, not its feet. The tilt is inside the
-        window (`set_window`, derived with the warp's own `frame_window`): the horizon is not the
-        center row, and none of this holds on footage that has not been through the warp.
-
-        The frame's bottom row bounds it from below (the sensor's lowest reach on the center column);
-        anyone closer has their feet below the frame. A box may extend past the frame edge — the
-        detector extrapolates a partly visible person — and the formula is continuous across it, but
-        it is a guess there.
-
-        Reads short until `foot_offset` is calibrated (TRACKER.md, *The box bottom is not the feet*).
-        Unclamped: the far-edge filter (`beyond_zone`) and the panorama's `R` and foot tick need a
-        reading past the zone to be past the zone. Feet at or above the horizon read `inf`.
-        """
+        """Distance (m) from the camera to where the feet meet the floor,
+        `camera_height * focal / (foot_px - horizon_px)`; unclamped, `inf` for feet at or above the
+        horizon."""
         below: float = self._foot_px(roi) - self._horizon_px  # px below the horizon
         if below <= 0.0:
             return math.inf
         return self._camera_height * self._focal / below
 
     def beyond_zone(self, local_angle: float, distance: float) -> bool:
-        """Whether a person at this column and camera distance stands past the zone's far edge.
-
-        Tested as a **radius from the fixture**, not a camera distance: a camera sits `camera_radius`
-        out toward the person, so on its own axis at R 3.6 it reads 3.24 m, which a camera-distance
-        test against 3.5 would accept. The radius is also what two cameras at a seam agree on.
-
-        **Far edge only**: near the fixture the feet are often below the frame and the foot row is
-        the detector's guess. No margin: brief errors are absorbed by the tracker's timeouts, steady
-        ones are calibration. An uncalibrated `foot_offset` reads everyone nearer, so this fails open.
-        """
+        """Whether a player at this column and camera distance stands past the zone's far edge, as a
+        radius from the fixture."""
         return self._radius(local_angle, distance) > self._max_radius
 
     def _radius(self, local_angle: float, distance: float) -> float:
-        """The radius from the fixture axis (m) of a person at this column and camera distance."""
+        """The radius from the fixture axis (m) of a player at this column and camera distance."""
         return center_distance(local_angle - self.cam_fov / 2.0, distance, self._camera_radius)
 
     def zone_distance(self, radius: float) -> float:
         """Where a radius from the fixture axis (m) falls in the zone: 0 at its near edge, 1 at its
-        far edge, clamped. A read-out for the pose, never a gate.
-
-        NaN without a reading (feet at or above the horizon read `inf`) or without a zone to
-        measure in (both edges at one radius).
-        """
+        far edge, clamped; NaN without a reading or without a zone."""
         width: float = self._max_radius - self._min_radius
         if not math.isfinite(radius) or width <= 0.0:
             return math.nan
         return min(max((radius - self._min_radius) / width, 0.0), 1.0)
 
     def estimate_height(self, roi: Rect) -> float:
-        """How tall the person is (m), from the box's top and bottom rows.
-
-        A pure pixel ratio on the cylindrical frame, the single-view horizon ratio:
-
-            height = camera_height * (foot_px - top_px) / (foot_px - horizon_px)
-
-        Focal, field, tilt and distance all cancel, and so does the camera radius: one camera sees both feet
-        and head, so two cameras at different distances agree in metres. That is what
-        ``seam.link_height`` compares, as a fraction of the larger reading.
-
-        It reads **reach, not stature** — raised arms read ~2.2 m where arms down read 1.8 m — and it
-        is the signal `foot_offset` is tuned by: with the detector's pad uncorrected it reads low and
-        *falls* with distance; tune until it is flat (TRACKER.md, *The box bottom is not the feet*).
-        NaN without a reading: feet at or above the horizon; a ratio past ``_MAX_HEIGHT`` (feet
-        barely below it — a mangled box, not a person); or a box touching or crossing any frame
-        edge (``_CLIP_MARGIN``) — a clipped head or feet, or the sliver of a person walking out at
-        a side edge, makes the ratio read plausible and wrong, which no bound can catch. Every
-        finite return is a measurement.
-        """
+        """The player's height (m) from the box's top and bottom rows,
+        `camera_height * (foot_px - top_px) / (foot_px - horizon_px)`; NaN for feet at or above the
+        horizon, a reading past `_MAX_HEIGHT`, or a box within `_CLIP_MARGIN` of a frame edge."""
         rows: int = self._rows - 1
         foot_px: float = self._foot_px(roi)
         below: float = foot_px - self._horizon_px
@@ -206,20 +129,13 @@ class Rig:
         return height if 0.0 < height < _MAX_HEIGHT else math.nan
 
     def _calc_local_angle(self, roi: Rect) -> float:
-        """The bearing of the box center within this camera's field. Exact: the frame is
-        cylindrical."""
+        """The bearing (degrees) of the box center within this camera's field."""
         normalized_x: float = roi.x + roi.width / 2.0
         return normalized_x * self.cam_fov
 
     def angle_in_overlap(self, local_angle: float) -> bool:
-        """Is this column inside the band a neighbouring camera also sees — `overlap_band` in from
-        either field edge?
-
-        A read-out for the panorama, not a gate: the seam link is attempted everywhere, and finds
-        no partner outside `seam.link_angle` anyway. Deliberately not per person: the true band
-        narrows with distance, so it is derived once at the zone's far edge, where it is widest
-        (`_update_overlap_band`).
-        """
+        """Whether this column is inside the band a neighbouring camera also sees, `overlap_band` in
+        from either field edge."""
         return local_angle <= self.overlap_band or local_angle >= self.cam_fov - self.overlap_band
 
     def angle_in_edge(self, local_angle: float, degrees: float) -> bool:
@@ -237,50 +153,15 @@ class Rig:
         return diff
 
     def _update_parallax_depth(self) -> None:
-        """The one depth the world azimuth is corrected at: the zone's **harmonic mean**.
-
-        **Why a fixed depth and not each person's own.** The only per-person length is
-        `estimate_distance`, off the box bottom, which reads short — and the two cameras at a seam
-        err in opposite directions, doubling the disagreement. Seam disagreement for one person, in
-        degrees:
-
-            distance used           R 1.5   R 2.25   R 3.5   worst
-            no correction at all    23.1     14.5     9.0     23.1
-            per-person, 50% short   16.5     11.6     7.8     16.5
-            fixed, R 2.1             6.7      1.0     6.0      6.7
-            per-person, exact        0.0      0.0     0.0      0.0
-
-        A real body's own seam disagreement is 5.9 / 2.3 / 0.85 at those radii, so the fixed depth
-        already sits at the irreducible floor. A bias is calibratable; a detector box's per-person
-        variance is not.
-
-        **Why the harmonic mean.** The correction is linear in `1/d`, so its worst case over the
-        zone is smallest at the midpoint of `1/d`: `2·min·max/(min+max)`, R 2.1 for R 1.5–3.5 (the
-        true optimum, R 2.06, buys a third of a degree).
-
-        **Two depths from one zone, on purpose.** The overlap flag (`_update_overlap_band`) takes the
-        far edge, because a gate on whether a link is attempted must never under-report; this takes
-        the middle, because a correction wants its worst case smallest.
-        """
+        """`parallax_radius`, the one depth the world azimuth is corrected at: the zone's harmonic
+        mean, `2·min·max/(min+max)`."""
         self.parallax_radius = (2.0 * self._min_radius * self._max_radius
                                 / max(1e-6, self._min_radius + self._max_radius))
 
     def _update_overlap_band(self) -> None:
-        """The overlap threshold, in the two frames it is needed in.
-
-        **`overlap_band`, a local angle, at the zone's far edge**, where a camera's coverage of the
-        room is widest (see `_update_parallax_depth` for why the far edge). The neighbour's field
-        begins `target_fov - half_span` off this camera's axis, with `half_span` the center azimuth
-        from the axis to the field edge; `azimuth_to_camera_x` turns that back into a local angle.
-
-        **`overlap_azimuth`, the same threshold in azimuth at `parallax_radius`**, because that is
-        the depth the panorama draws marks at: the line then sits exactly where a mark's field changes
-        width. It is not the geometric overlap at that depth — the flag is generous,
-        and the line inherits that.
-
-        At `camera_radius = 0` both are `cam_fov - target_fov`. The local band is clamped to
-        `[0, cam_fov/2]`, so it cannot become always-true on a rig of more, narrower sectors.
-        """
+        """The overlap threshold: `overlap_band`, a local angle at the zone's far edge, clamped to
+        `[0, cam_fov/2]`; and `overlap_azimuth`, the same threshold in world azimuth at
+        `parallax_radius`. Both are `cam_fov - target_fov` at `camera_radius` 0."""
         bare: float = max(0.0, self.cam_fov - self.target_fov)
         if self._camera_radius <= 0.0 or self._max_radius <= 0.0:
             self.overlap_band = bare
@@ -297,10 +178,8 @@ class Rig:
         band: float = self.cam_fov - x * self.cam_fov if x is not None else 0.0
         self.overlap_band = min(max(0.0, band), self.cam_fov / 2.0)
 
-        # The same threshold in azimuth, at the depth the marks are drawn on, measured from the
-        # seam this camera's far edge sits on (`target_fov`, one sector along from its own axis 0).
-        # No threshold, no line: a zero band must stay zero here, not become the distance from the
-        # seam to an unthresholded field edge.
+        # The same threshold in azimuth at `parallax_radius`, from the seam this camera's far edge
+        # sits on; zero when the band is zero.
         if self.overlap_band <= 0.0:
             self.overlap_azimuth = 0.0
             return

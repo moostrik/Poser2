@@ -159,7 +159,15 @@ Each detection is handled by the first row that applies (`PanoramicTracker._add_
 
 A seam link can join the wrong pair: two players arrive together and one camera counts the second before the other
 camera does. Nothing about the link is wrong when it is made, so it is repaired when the views disagree. The 1.5
-margin keeps a pair hovering at the gate from being split and collapsed on alternate ticks.
+margin keeps a pair hovering at the gate from being split and collapsed on alternate ticks. Only active views
+count: a LOST anchor left behind by a player walking on is not a disagreement.
+
+The collapse runs every tick on that tick's boxes, so a duplicate is healed in the tick it is born, before
+emission. Across cameras only mutual nearest matches merge, so an observation already explained by a partner in
+its own world cannot drag a neighbour in, and a LOST observation may anchor a merge but two worlds never merge on
+lost data alone. Within one camera two views must also overlap by a quarter of the smaller box: a duplicate box
+sits on the body it duplicates, while a neighbour at a similar bearing barely touches it. World ids are handed out
+in order, so the lower one is the older.
 
 The primary is the view a world is emitted as. It supplies the box (the crop) and the camera:
 
@@ -174,13 +182,20 @@ A LOST primary's box stops updating, so the pose would drop a player another cam
 replaced at once. That forced handover skips the ratio and often picks the worse-placed view, which the ratio
 would hand straight back when the first camera returns; `hold` blocks that, so a one-frame miss costs one camera
 switch, not two. Views inside `seam.dead_zone` come last in both cases, so an exit sliver never takes over from a
-view firmly in frame.
+view firmly in frame that merely missed a frame, and the pose keeps the whole body rather than a clipped edge box.
+Such a view is held LOST until a view that carries weight is active again or it is retired.
 
 The azimuth is the circular mean of the world's views, each weighted by its distance from its field edge less
 `seam.dead_zone`. A view can only link once it is that far in, so it arrives weighing nothing, and a view walking
 out weighs nothing before it is lost: the azimuth moves continuously through appearance, handover and
-disappearance. The two views at a seam disagree by the parallax residual in opposite directions, so the blend lies
-between them. LOST views blend too, so a view the dead zone discounts never defines the azimuth alone.
+disappearance. The two views at a seam disagree by the parallax residual in opposite directions, so emitting only
+the primary's would step whenever the primary changes camera; the blend lies between them. It is a circular mean,
+so views either side of 0° blend across it. LOST views blend too, so a view the dead zone discounts never defines
+the azimuth alone: when the deep view misses a frame, the bearing stays where the player was last weighed.
+
+A freed slot is reused last, and a merge keeps a slot if either world held one: a waiting world kept in a merge
+takes the dropped world's slot even past an older waiter, so a player already on the channel stays on it through a
+split repair.
 
 The tracker filters nothing on freshness; how stale is too stale is each consumer's call (`TrackerFrameSource`).
 
@@ -211,7 +226,17 @@ more. A bias can be calibrated away; the per-player variance of a box bottom can
 
 So the tracker assumes one depth, `rig.parallax_radius`, derived and never set: the tracked zone's harmonic mean,
 `2·min·max/(min+max)`. The correction is linear in `1/d`, and its worst case over the zone is smallest at the
-midpoint of `1/d` (`Rig._update_parallax_depth`). What follows from it:
+midpoint of `1/d` (`Rig._update_parallax_depth`); on the White Space rig the true optimum, R 2.06, would buy a
+third of a degree. The overlap band takes the zone's far edge instead (*Linking on a seam*): a flag on whether a
+link is attempted must never under-report, while a correction wants its worst case smallest.
+
+The depth in every projection is assumed, never a player's measurement: the stitch assumes `focus_radius`, the
+tracker `parallax_radius`, so `projection`'s depth parameter is named after no caller, and two results are
+comparable only at the same depth. The tracker's azimuth goes through the stitch's own chain
+(`camera_local_to_azimuth`, inverse `azimuth_to_camera_x`, one triangle), so the tracker's azimuths and the
+stitch's placement are the same arithmetic; the round-trip tests guard it. Edge, overlap, dead-zone, hysteresis
+and re-acquisition tests stay in the camera's own local angle; only the world azimuth is compared between cameras.
+What follows from the fixed depth:
 
 - Nothing behavioural is in metres. Every gate is in degrees, a fraction or seconds; the metres that remain
   (`camera_radius`, `camera_height`, the zone) are tape measurements and declarations.
@@ -254,7 +279,10 @@ supports.
 The overlap band, the local angle a neighbour also sees, is derived once at the zone's far edge, where it is
 widest, rather than per player (`Rig._update_overlap_band`). On the White Space rig someone truly at R 3.5, 27° in
 from their field edge, is inside the R 3.5 band (28.3°); a band computed from a distance reading of R 2.25 would be
-22.8°. Too wide costs nothing, too narrow splits a player. The band is a read-out for the panorama, not a gate.
+22.8°. Too wide costs nothing, too narrow splits a player. The band is a read-out for the panorama, not a gate. The
+same threshold is published in world azimuth at `parallax_radius` (`rig.overlap`), the depth the panorama draws its
+marks at, so the line sits where a mark's field changes width. The local band is clamped to half the field, so it
+cannot become always-true on a rig of more, narrower sectors.
 
 ---
 
@@ -276,8 +304,15 @@ passed per camera to `PanoramicTracker`) has its boxes turned over before their 
 flip does not go into the window as a negative focal, because `FrameWindow`, `projection` and the warp all read a
 focal ≤ 0 as no window.
 
+Nothing about the player enters it: raised arms or bending over change a box's height, not its feet. The tilt is
+inside the window, so the horizon is not the center row, and none of it holds on footage that has not been through
+the warp. The row model's two angles carry all of it, so the tracker publishes only the angles, readable and in
+the panel's units; `projection.row_from_elevation` is transcribed into the stitch shader. The reach read-outs are
+judged against the sensor's picture, not the frame's rows, because the sensor fills less than the frame toward
+the sides; per column, because a player on a line is seen at the wider camera bearing.
+
 It cannot see nearer than the picture reaches: anyone closer has their feet below the frame, and the reading is
-the detector's extrapolated box bottom. It is weak at range: an error in the horizon row grows with the square of
+the detector's extrapolated box bottom, a guess, though the formula is continuous across the edge. It is weak at range: an error in the horizon row grows with the square of
 the distance. The reading is not clamped, so the far-edge filter, the panorama's `R` and the foot tick read past
 the zone; feet at or above the horizon read as infinitely far.
 
@@ -335,9 +370,11 @@ The last row is what `foot_offset` corrects.
 The focal length, the field, the tilt, the distance and the camera radius all cancel, because the player and the
 camera stand on one floor and one camera sees both feet and head. It is scale-free and parallax-free, so two
 cameras at a seam must agree, which `seam.link_height` checks. It reads reach, not stature: arms up read about
-2.2 m where arms down read 1.8 m. It is NaN, not a measurement, when the feet are at or above the horizon, past
-`_MAX_HEIGHT` (feet barely below it), or when the box touches a frame edge (`_CLIP_MARGIN`): a cut head or feet, or
-a sliver at a side edge, makes the ratio read plausible and wrong.
+2.2 m where arms down read 1.8 m; with the detector's pad uncorrected it reads low and falls with distance, the
+signal `foot_offset` is tuned by. It is NaN, not a measurement, when the feet are at or above the horizon, past
+`_MAX_HEIGHT` (3 m, above any real reach: feet a pixel below the horizon divide by almost nothing, and only a
+mangled box reaches it), or when the box touches a frame edge (`_CLIP_MARGIN`): a cut head or feet, or a sliver at
+a side edge, makes the ratio read plausible and wrong, which no bound can catch.
 
 ---
 

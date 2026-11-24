@@ -21,10 +21,8 @@ class TrackerAnnotation(Protocol):
 
 @dataclass(frozen=True)
 class Tracklet:
-    """A person as a host tracker knows them: the world identity it decides on top of what the
-    camera reports (`CameraTracklet`), with its own timing and annotation. Its times are on the
-    one clock: `from_camera` takes the message's host time, and expiry is judged against the time
-    of the tick that asks (`is_expired`), never a clock read."""
+    """A player as a host tracker knows them: what the camera reports (`CameraTracklet`), with the
+    tracker's identity, timing and annotation; its times are the messages' host times."""
     cam_id: int
     track_id: int | None = field(default=None)   # the player slot; None while not on one
     world_id: int = field(default=-1)            # the identity in the panoramic store, never reused
@@ -32,7 +30,7 @@ class Tracklet:
 
     timestamp: float = field(kw_only=True)     # the message this observation came with
     created_at: float = field(kw_only=True)
-    last_active: float = field(kw_only=True)    # Last time person was actually detected (NEW/TRACKED)
+    last_active: float = field(kw_only=True)    # when the player was last detected (NEW/TRACKED)
 
     status: TrackingStatus = field(default=TrackingStatus.NEW)
     roi: Rect = field(default_factory=Rect)
@@ -56,7 +54,7 @@ class Tracklet:
 
     @property
     def age_in_seconds(self) -> float:
-        """Get how long this person has been tracked"""
+        """How long this player has been tracked (s)."""
         return self.last_active - self.created_at
 
     def is_expired(self, now: float, threshold: float) -> bool:
