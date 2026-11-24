@@ -66,7 +66,6 @@ class TrackerFrameSource(Thread):
             track_id: None for track_id in range(max_players)
         }
         self._lock = Lock()
-        self._batch_id_counter = 0
         # The bangs waiting for the thread: (cam_timestamps, the moment it was queued)
         self._wake: Condition = Condition()
         self._running: bool = False
@@ -168,7 +167,6 @@ class TrackerFrameSource(Thread):
         # Copy tracklets under lock to avoid holding lock during processing
         with self._lock:
             tracklets_snapshot = self._tracklets.copy()
-            self._batch_id_counter += 1
 
         generated_poses: FrameDict = {}
         # Checked on every frame, not when the tracker last published: a latched box goes stale
