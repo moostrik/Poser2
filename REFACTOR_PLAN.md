@@ -29,23 +29,22 @@ line by line (where the code belongs, leftovers, tests, pyright spelled out), it
 and plan. The scan changes nothing. A decided fix becomes a step in the package's plan (or this one), built on your
 go; what is not decided is a question. Rule findings go to the rules thread as "Rules that go" and "New rules".
 
-Done: inference (20 Nov), settings (21 Nov), board (21 Nov), logging (21 Nov; now utils/logging), gl (21 Nov), window (21 Nov), render (21 Nov), smile (21 Nov), inout (21 Nov), video (22 Nov), camera (24 Nov), recording (24 Nov), utils (24 Nov), sequencer (24 Nov; was session), tracker (24 Nov). Held up in
+Done: inference (20 Nov), settings (21 Nov), board (21 Nov), logging (21 Nov; now utils/logging), gl (21 Nov), window (21 Nov), render (21 Nov), smile (21 Nov), inout (21 Nov), video (22 Nov), camera (24 Nov), recording (24 Nov), utils (24 Nov), sequencer (24 Nov; was session), tracker (24 Nov), panel (24 Nov). Held up in
 their own plans: flow (FLOW_PLAN.md J).
 
-- A1. `panel`
-- A2. The apps: `deep_flow`, `white_space` (smile is with the smile thread). white_space's checks at the rig, you there:
+- A1. The apps: `deep_flow`, `white_space` (smile is with the smile thread). white_space's checks at the rig, you there:
   - live and back to back with `main`: its camera threads only hand over (under 1 ms per frame at p95), every sync
     runs the pose step, the pose latency and the light's tick no worse than on `main`, its tests pass
   - its clip camera (`oakd.ClipCamera`), which needs an OAK
   - the playhead's smoothing (`playhead.tracking`, `speed_smoothing`) against the motor's phase: on `perf_counter`
     its error is 0.26° at p95 at 32 rpm against 4.3° on `monotonic` (simulated with the motor's own code,
     2026-11-13), so the smoothing may be stronger than it needs
-- A3. `hd_trio`, after its rebuild with the flow ([the flow's line I](modules/flow/FLOW_PLAN.md#i-the-2d-flow-follows-the-3d)), with its check at the rig: a live recording with `mirrored` on (a live frame
+- A2. `hd_trio`, after its rebuild with the flow ([the flow's line I](modules/flow/FLOW_PLAN.md#i-the-2d-flow-follows-the-3d)), with its check at the rig: a live recording with `mirrored` on (a live frame
   comes with `flip_h` on, which a -sim clip does not); the fluid's look
   - its render writes `fluid.density.fade_time` every tick from the player's motion, and its show stages write
     `similarity_scale` (and the center geometry's `stage`): settings used to carry values while running. They become
     inputs of the fluid and the color mask in the rebuild, and hd_trio looks exactly as before
-- A4. `pose`, after hd_trio (A3); its `pipeline` changed with inference C4 (`SourceFramesCallback` and `AsyncInput` carry the capture
+- A3. `pose`, after hd_trio (A2); its `pipeline` changed with inference C4 (`SourceFramesCallback` and `AsyncInput` carry the capture
   times, `dict[int, float]`). It starts with one `py-spy record --gil` of the pose pipeline (deep_flow and
   white_space `-sim`, 30 s after 10 s warm-up), so its fixes are chosen on measured numbers. Its hot path: the steps
   run per player with a `Frame` replace each (white_space 37 a pose and 21 on the light tick), and every stage's
@@ -60,5 +59,5 @@ their own plans: flow (FLOW_PLAN.md J).
 
 - `CLAUDE.md` Project shape and Packages, what a package holds: A
 - `CLAUDE.md` Concurrency, work that numpy or the GPU does faster is not done in a Python loop; the loop holds the GIL
-  and delays every other thread: A4
-- `CLAUDE.md` Settings, settings connect the user and a component, not two components: A3
+  and delays every other thread: A3
+- `CLAUDE.md` Settings, settings connect the user and a component, not two components: A2
