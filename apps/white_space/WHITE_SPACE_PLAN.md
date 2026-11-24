@@ -17,12 +17,6 @@ works is in [RECORDING.md](../../modules/recording/RECORDING.md):
   in `public.json` and `studio.json`, and the session cases in `test_state_machine.py` **(seen)**.
   Checked by `test_state_machine.py`.
 
-## C. Tracking
-
-- C1. Shrink `seam.link_angle`, provisional at 15° with `link_height` 0.2 and `reacquire_angle` 7, until one
-  player's two fields still overlap with their arms down at R 3.5 and two players a metre apart do not overlap at
-  all; the body table in `docs/TRACKING.md`, *Seam settings*, says 8° should be enough. On the rig.
-
 ## Questions
 
 - A plan view: `R` and the azimuth drawn on a floor plan, a way to read the installation now that the metres are

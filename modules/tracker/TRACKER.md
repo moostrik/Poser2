@@ -22,9 +22,9 @@ are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
 ## Two tiers
 
 1. On each camera, YOLO feeds depthai's `ObjectTracker` (`modules/camera/oakd/pipeline.py`, `TRACKER_TYPE` in
-   `models.py`). It detects people, associates them frame to frame, bridges short misses as LOST under the same
+   `models.py`). It detects players, associates them frame to frame, bridges short misses as LOST under the same
    id, and hands out device ids. It does not always de-duplicate: NMS can pass two boxes on one body, and a
-   dropped person returns under a new id.
+   dropped player returns under a new id.
 2. On the host, a tracker (`modules/tracker/`) works on those device tracks. It adds what one camera cannot
    know, and the same-camera identity the device fails to settle.
 
@@ -48,7 +48,7 @@ passes `num_cams`. Each camera message is handled whole:
 
 The add filters are `age_filter`, `add_center_threshold`, `add_height_threshold` and `add_bottom_threshold`; a
 tracked player is held by the looser `update_center_threshold` and `update_height_threshold`, so a player moving
-off center or crouching stays. A player not detected for `lost_timeout` is removed. A second person in the
+off center or crouching stays. A player not detected for `lost_timeout` is removed. A second player in the
 camera's view is ignored while the camera has a player.
 
 ## TrackerFrameSource
@@ -62,7 +62,7 @@ the oldest is dropped and counted in `dropped`.
 - Its slots are `max_players`, keyed by the tracker's `track_id`; a key at or above it produces no pose and is
   logged. The one-per-camera apps hold `max_players` = `num_cams`.
 - Freshness is judged here, not in the tracker, which emits everyone it still remembers. Inside
-  `detection_timeout` a person the detector dropped keeps their pose, so a missed detection neither interrupts
+  `detection_timeout` a player the detector dropped keeps their pose, so a missed detection neither interrupts
   it nor resets the filters downstream. It is not set below a few frames: a fresh detection is already some
   milliseconds old when the frame bang crops it, so at 0 nobody would be posed.
 - A camera that runs the pose model itself (OAK4) hands its keypoints over in the tracklet. The frame carries
@@ -89,25 +89,25 @@ collapse (`same_cam_angle`), and views across the seams. Its parts:
 | `PanoramicTracker` | the thread: the intake, the tick, the two output channels                |
 
 Two output channels: `add_tracklet_callback` delivers one primary per slotted world, LOST only when no camera sees
-the person; `add_observation_callback` delivers every observation (its slot as `track_id`, None while waiting)
+the player; `add_observation_callback` delivers every observation (its slot as `track_id`, None while waiting)
 and every rejected detection, for the panorama.
 
 ### Observations and worlds
 
 Each device track becomes an observation with a host-owned `obs_id` that is never reused. An observation is
 immutable and always carries its own camera's box and angles. Observations are grouped into worlds, one per
-person; a `world_id` is handed out in order and never reused, so identity never runs out.
+player; a `world_id` is handed out in order and never reused, so identity never runs out.
 
 Which worlds reach the show is the player slots: up to `max_players` concurrent worlds hold a slot
 0..`max_players`−1, the `track_id` everything downstream uses. A world gets a slot at birth if one is free and
 keeps it for life, LOST included. A freed slot goes to the back of the queue, so it is reused as late as possible
-and a new person never inherits a just-departed person's downstream state. A person beyond capacity is tracked,
+and a new player never inherits a just-departed player's downstream state. A player beyond capacity is tracked,
 shown waiting on the panorama, and gets a slot when one frees, the oldest waiter first; merging two worlds keeps a
 slot if either held one. The panel's `players` and `waiting` read-outs publish it.
 
 A device id means something only while its device track lives. After REMOVED the device may hand the number to
 someone else, so the observation leaves the live index and stays behind as a LOST anchor until `lost_timeout`.
-Anchors let a far camera link a person after the near camera gave up on them.
+Anchors let a far camera link a player after the near camera gave up on them.
 
 ### Intake
 
@@ -127,21 +127,21 @@ Each detection is handled by the first row that applies (`PanoramicTracker._add_
 - Every detection is annotated first, before any filter: a rejected detection is still drawn on the panorama with
   its reason, and it needs its angles for that. The annotation is pure geometry, so the order decides nothing.
 - The filters come before every identity branch, so nobody is born, re-acquired or linked on a box a filter
-  rejects. A tracked person a filter stops counting is a missed detection: their pose carries on from the last
+  rejects. A tracked player a filter stops counting is a missed detection: their pose carries on from the last
   box for `detection_timeout`, so a jump or a moment of hidden feet changes nothing visible; their box keeps
   following them with its rejection, but `last_active` does not advance, so both timeouts run.
 - Re-acquisition is matched on position alone, nearest wins. The device tracker has no appearance model, so a
-  person it drops returns under a new id, and whatever made it drop them usually changed their box. An anchor
+  player it drops returns under a new id, and whatever made it drop them usually changed their box. An anchor
   this camera has already re-found elsewhere (beyond `same_cam_angle`) is someone else.
 - Re-acquisition joins only LOST anchors, never a simultaneous track: the store can be stale after a quiet camera,
   so a second box on one body births a world and the same tick's collapse settles it on fresh boxes.
-- The dead zone applies to births only. An existing person is refreshed and re-acquired inside it; starving them
+- The dead zone applies to births only. An existing player is refreshed and re-acquired inside it; starving them
   would freeze their angles and expire them while the camera still sees them.
 - The seam link is tried for every arrival. The overlap band is geometry for the panorama, not a gate: the link
   finds no partner outside `seam.link_angle`, and a fast crossing may only be counted past the band while its
   anchor is still within reach.
 - A link or collapse skips a world the camera already sees actively. Two active views from one camera are one
-  person only through the same-camera collapse (*Each tick*).
+  player only through the same-camera collapse (*Each tick*).
 
 ### Each tick
 
@@ -157,7 +157,7 @@ Each detection is handled by the first row that applies (`PanoramicTracker._add_
 4. Primary (`Seams.pick_primary`) and azimuth (`Seams.world_azimuth`) per world, then one tracklet per slotted
    world is emitted, keyed and stamped by its slot. A world retired in step 1 is not emitted.
 
-A seam link can join the wrong pair: two people arrive together and one camera counts the second before the other
+A seam link can join the wrong pair: two players arrive together and one camera counts the second before the other
 camera does. Nothing about the link is wrong when it is made, so it is repaired when the views disagree. The 1.5
 margin keeps a pair hovering at the gate from being split and collapsed on alternate ticks.
 
@@ -166,11 +166,11 @@ The primary is the view a world is emitted as. It supplies the box (the crop) an
 | situation                           | primary                                                        |
 |-------------------------------------|----------------------------------------------------------------|
 | no view active                      | the most recently seen view                                    |
-| the primary loses the person        | the active view furthest from its field edge, at once          |
+| the primary loses the player        | the active view furthest from its field edge, at once          |
 | within `seam.hold` of that handover | unchanged                                                      |
 | otherwise                           | a view whose edge distance ≥ the primary's ÷ `seam.hysteresis` |
 
-A LOST primary's box stops updating, so the pose would drop a person another camera still sees; that is why it is
+A LOST primary's box stops updating, so the pose would drop a player another camera still sees; that is why it is
 replaced at once. That forced handover skips the ratio and often picks the worse-placed view, which the ratio
 would hand straight back when the first camera returns; `hold` blocks that, so a one-frame miss costs one camera
 switch, not two. Views inside `seam.dead_zone` come last in both cases, so an exit sliver never takes over from a
@@ -190,24 +190,24 @@ The tracker filters nothing on freshness; how stale is too stale is each consume
 
 ### Why the azimuth does not use the measured distance
 
-The cameras sit `camera_radius` out from the center, aimed radially outward. Two neighbours see one person at
+The cameras sit `camera_radius` out from the center, aimed radially outward. Two neighbours see one player at
 different bearings, and turning a camera bearing into a rig-center azimuth takes a distance
 (`camera_local_to_azimuth`, `panoramic/projection.py`).
 
-The tracker can measure a person's distance, off their feet on the floor plane, and does not use it here. The
-detector's box bottom varies per person, so the reading is noisy, and the two cameras at a seam err in opposite
-directions, so the disagreement doubles. Seam disagreement for one person, White Space rig:
+The tracker can measure a player's distance, off their feet on the floor plane, and does not use it here. The
+detector's box bottom varies per player, so the reading is noisy, and the two cameras at a seam err in opposite
+directions, so the disagreement doubles. Seam disagreement for one player, White Space rig:
 
 | distance the correction uses           | R 1.5 | R 2.25 | R 3.5 | worst |
 |----------------------------------------|-------|--------|-------|-------|
 | none, no correction at all             | 23.1° | 14.5°  | 9.0°  | 23.1° |
 | the measured one, reading ~50% short   | 16.5° | 11.6°  | 7.8°  | 16.5° |
 | a fixed assumed depth, R 2.1           | 6.7°  | 1.0°   | 6.0°  | 6.7°  |
-| a perfect per-person distance          | 0°    | 0°     | 0°    | 0°    |
+| a perfect per-player distance          | 0°    | 0°     | 0°    | 0°    |
 
 A real body's own seam disagreement, one camera on the chest and the other on a shoulder, is 5.9° / 2.3° / 0.85°
 at those radii. A fixed depth therefore sits at the irreducible floor, while the measured distance costs about 10°
-more. A bias can be calibrated away; the per-person variance of a box bottom cannot.
+more. A bias can be calibrated away; the per-player variance of a box bottom cannot.
 
 So the tracker assumes one depth, `rig.parallax_radius`, derived and never set: the tracked zone's harmonic mean,
 `2·min·max/(min+max)`. The correction is linear in `1/d`, and its worst case over the zone is smallest at the
@@ -217,31 +217,31 @@ midpoint of `1/d` (`Rig._update_parallax_depth`). What follows from it:
   (`camera_radius`, `camera_height`, the zone) are tape measurements and declarations.
 - The box bottom cannot move a bearing; only the reported metres move.
 - The bound is the zone's. Outside it the residual keeps growing (White Space rig: 11.7° at R 1.25, 7.1° at R 4,
-  10.1° at R 7). Past the far edge `zone_filter` stops counting people; nearer than the zone nothing filters, so a
-  near person crossing a seam can split. The zone has to be taped as it is.
+  10.1° at R 7). Past the far edge `zone_filter` stops counting players; nearer than the zone nothing filters, so a
+  near player crossing a seam can split. The zone has to be taped as it is.
 - `seam.link_angle` has to cover the residual plus the body (*Linking on a seam*).
 
-`RigSettings` holds the installation in metres: where the lenses are (`camera_`) and where people are tracked
+`RigSettings` holds the installation in metres: where the lenses are (`camera_`) and where players are tracked
 (`zone_`). One number goes unconverted into `Rig`, `projection`, the stitch shader and the panorama's `R` label.
 Its read-only fields are published by the tracker, so the panel and the panorama use the numbers it tracks with:
 `parallax_radius`, `overlap` in world azimuth as the panorama's grid measures it, the frame's shape, and the reach.
 
 ## Linking on a seam
 
-A person on a seam is seen twice. The settings are in degrees of world azimuth, a fraction of a measured height or
+A player on a seam is seen twice. The settings are in degrees of world azimuth, a fraction of a measured height or
 seconds, never in metres and never as a fraction of the overlap:
 
 | setting            | unit                          | what it decides                                                 |
 |--------------------|-------------------------------|-----------------------------------------------------------------|
-| `seam.dead_zone`   | ° from a camera's field edge  | where that camera refuses to start a new person                 |
-| `seam.link_angle`  | ° of world azimuth            | how far apart two cameras' views may be and still be one person |
+| `seam.dead_zone`   | ° from a camera's field edge  | where that camera refuses to start a new player                 |
+| `seam.link_angle`  | ° of world azimuth            | how far apart two cameras' views may be and still be one player |
 | `seam.link_height` | fraction of the larger height | a veto on that link when the two heights disagree               |
 | `seam.hysteresis`  | ratio                         | how sticky the primary is (*Each tick*)                         |
 | `seam.hold`        | s                             | how long a forced handover blocks the way back (*Each tick*)    |
-| `reacquire_angle`  | ° of local angle, same camera | how far a returning person may be from the one just lost        |
-| `same_cam_angle`   | ° of local angle, same camera | how far apart two tracks in one camera may be and be one person |
+| `reacquire_angle`  | ° of local angle, same camera | how far a returning player may be from the one just lost        |
+| `same_cam_angle`   | ° of local angle, same camera | how far apart two tracks in one camera may be and be one player |
 
-Azimuth decides because it is the quantity the calibration verifies; the distance estimate is not, and a person
+Azimuth decides because it is the quantity the calibration verifies; the distance estimate is not, and a player
 mid-jump sends it far past the zone.
 
 The height gate is a fraction. The height is measured in metres and needs no re-projection, because one camera
@@ -252,9 +252,9 @@ any change of frame. It is a veto only, skipped whenever either reading is not a
 supports.
 
 The overlap band, the local angle a neighbour also sees, is derived once at the zone's far edge, where it is
-widest, rather than per person (`Rig._update_overlap_band`). On the White Space rig someone truly at R 3.5, 27° in
+widest, rather than per player (`Rig._update_overlap_band`). On the White Space rig someone truly at R 3.5, 27° in
 from their field edge, is inside the R 3.5 band (28.3°); a band computed from a distance reading of R 2.25 would be
-22.8°. Too wide costs nothing, too narrow splits a person. The band is a read-out for the panorama, not a gate.
+22.8°. Too wide costs nothing, too narrow splits a player. The band is a read-out for the panorama, not a gate.
 
 ---
 
@@ -268,7 +268,7 @@ one azimuth, a row one tangent of elevation. The row model is the frame's own (`
 `RigSync._set_frame` from the camera fields the warp uses) and is published under `rig` as the frame's two edge
 angles, `angle_bottom` and `angle_top`, from which `projection.row_model` rebuilds it. `angle_top` may sit above
 what the sensor fills; `feet_from`, `hands_from` and `hands_seam` measure against what it fills, for the feet and
-for the reference reach (`HANDS_HEIGHT`, 2.2 m: a 1.8 m person with arms up), the hands twice because the
+for the reference reach (`HANDS_HEIGHT`, 2.2 m: a 1.8 m player with arms up), the hands twice because the
 sensor's top edge falls toward the seams. They are the numbers a tilt is chosen by.
 
 The row model is the unflipped frame's. A camera whose warp delivers its frame flipped top to bottom (`flip_v`,
@@ -283,21 +283,21 @@ the zone; feet at or above the horizon read as infinitely far.
 
 ### The far edge
 
-Past `rig.zone_max_radius` the tracker does not count a person while `zone_filter` is on. It is handled as a
+Past `rig.zone_max_radius` the tracker does not count a player while `zone_filter` is on. It is handled as a
 missed detection:
 
 | situation                                         | what happens                                           |
 |---------------------------------------------------|--------------------------------------------------------|
 | someone first seen past the edge                  | never started: not born, re-acquired or linked         |
-| a tracked person steps past briefly (jump, feet)  | nothing visible: posed from their last box             |
-| a tracked person walks out                        | leaves the show, then is forgotten                     |
-| they step back inside before `lost_timeout`       | the same person, the same slot                         |
+| a tracked player steps past briefly (jump, feet)  | nothing visible: posed from their last box             |
+| a tracked player walks out                        | leaves the show, then is forgotten                     |
+| they step back inside before `lost_timeout`       | the same player, the same slot                         |
 
 It tests a radius from the fixture, not a camera distance (`Rig.beyond_zone`): a camera sits `camera_radius`
-toward the person and always reads them nearer than their radius, and the radius is what two cameras at a seam
+toward the player and always reads them nearer than their radius, and the radius is what two cameras at a seam
 agree on. Far edge only, because near the fixture the feet are often below the frame and a near test would judge
 the detector's guesses. No margin: brief errors are the timeouts' job, steady ones are calibration. An
-uncalibrated `foot_offset` reads everyone nearer, so the filter fails open; too much reads people inside the zone
+uncalibrated `foot_offset` reads everyone nearer, so the filter fails open; too much reads players inside the zone
 past the edge.
 
 ### The pose's distance
@@ -332,7 +332,7 @@ The last row is what `foot_offset` corrects.
 
     height = camera_height · (foot_px − top_px) / (foot_px − horizon_px)
 
-The focal length, the field, the tilt, the distance and the camera radius all cancel, because the person and the
+The focal length, the field, the tilt, the distance and the camera radius all cancel, because the player and the
 camera stand on one floor and one camera sees both feet and head. It is scale-free and parallax-free, so two
 cameras at a seam must agree, which `seam.link_height` checks. It reads reach, not stature: arms up read about
 2.2 m where arms down read 1.8 m. It is NaN, not a measurement, when the feet are at or above the horizon, past
@@ -351,6 +351,6 @@ a sliver at a side edge, makes the ratio read plausible and wrong.
   about the ROI.
 - A stalled camera **(deduction)**. A camera that stops sending leaves its views TRACKED with a frozen
   `last_active` until `lost_timeout`. If one is a primary, the pose ends at `detection_timeout` while another
-  camera still sees the person, for up to `lost_timeout − detection_timeout`.
+  camera still sees the player, for up to `lost_timeout − detection_timeout`.
 - A dropped REMOVED message **(deduction)**. The camera's tracklet queue is `maxSize=1, blocking=False`. If a
   REMOVED message were lost, the next holder of that device id would inherit the world.

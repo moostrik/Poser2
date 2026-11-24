@@ -23,11 +23,11 @@ the panorama), `STATES.md` and `LAYERS.md`.
 | show layers, state machine | pose frames only (`LAYERS.md`, *Inputs*)                        |
 | panorama                   | every observation and rejected detection; primaries by `obs_id` |
 
-Two clocks follow a person the cameras lose:
+Two clocks follow a player the cameras lose:
 
 | after                                 | studio | what ends                                          |
 |---------------------------------------|--------|----------------------------------------------------|
-| `pose.frame_source.detection_timeout` | 1.0 s  | the pose, so the person leaves the show            |
+| `pose.frame_source.detection_timeout` | 1.0 s  | the pose, so the player leaves the show            |
 | `lost_timeout`                        | 2.0 s  | the identity: no more seam links or re-acquisition |
 
 ## Seam settings
@@ -64,9 +64,9 @@ At R 1.5 the budget exceeds the 12.2° the two pictures share there (`CALIBRATIO
 allows*), so near the fixture the link is tightest. A mark's field widens 5.8° before the two pictures overlap at
 R 2.1, and exactly 0 at R 3.5, where the overlap band is derived.
 
-A person arriving on a seam inside about R 1.5 sits within `dead_zone` of both field edges and is not picked up
+A player arriving on a seam inside about R 1.5 sits within `dead_zone` of both field edges and is not picked up
 until they move (the red bands overlap there, `CALIBRATION.md`, *Two axes, and the depth that varies*). Half a
-person tracked from one frame edge is worse than no person. The play zone starts at R 1.35 for a separate reason:
+player tracked from one frame edge is worse than no player. The play zone starts at R 1.35 for a separate reason:
 the sectors stop meeting at R 1.0.
 
 ---
@@ -85,7 +85,7 @@ The far edge's precision, on a camera's axis:
 | R 3.5 | 3.4 cm                | 35 cm                               |
 
 The far edge is the weak side and angle errors dominate; roll doubles at the seams, so the cameras are levelled
-(`CALIBRATION.md`, *The horizon check*, *The mount readout*) before this is trusted. A person near the far edge
+(`CALIBRATION.md`, *The horizon check*, *The mount readout*) before this is trusted. A player near the far edge
 whose feet stay hidden for longer than `detection_timeout` drops out of the show while still in view, and at a seam
 a second camera's view of someone jumping is not linked until they land; the first camera still carries them.
 

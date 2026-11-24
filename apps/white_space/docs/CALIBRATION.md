@@ -901,7 +901,7 @@ sound and both screen views are self-consistent.
   the sector boundaries and centers on the wall would make it easier. The IMU cannot help with azimuth
   — its magnetometer is useless next to the motor and the LED strips.
 
-Tracking's open work is in `WHITE_SPACE_PLAN.md`, *Tracking*; the tracker's known limits are in `modules/tracker/TRACKER.md`, *Known limits*.
+The tracker's known limits are in `modules/tracker/TRACKER.md`, *Known limits*.
 
 ---
 
