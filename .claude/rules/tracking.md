@@ -16,5 +16,6 @@ paths:
 - Do not add motion models or per-frame assignment to a host tracker
 - The camera pipeline stays fixed; treat a within-camera identity problem with the host's same-camera gates (`same_cam_angle`, `reacquire_angle`)
 - A device id is valid for one device track only: after `REMOVED` its next holder is a new person
-- Break ties by an id handed out in order, never by a timestamp: `time.time()` has ~16 ms resolution on Windows
+- Break ties by an id handed out in order, never by a timestamp
 - In tests, send LOST and REMOVED as the device would
+- Drive tracker tests synchronously through `_add_tracklet` / `_update_and_notify`

@@ -24,7 +24,6 @@ The panoramic tracker owns cross-camera identity only: seam links, world merges 
 - Never emit a LOST primary while another view of that world carrying dead-zone weight is active; a view inside `seam.dead_zone` does not take over from one that carries weight
 - Break ties between observations by `obs_id`
 
-## Threads and tests
+## Threads
 
 - Write the `Rig` only on the tracker thread (`RigSync.apply`); other threads read the published READ fields or `column_to_azimuth`
-- Drive tracker tests synchronously through `_add_tracklet` / `_update_and_notify`
