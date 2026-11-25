@@ -11,6 +11,17 @@ works is in [RECORDING.md](../../modules/recording/RECORDING.md):
 - A1. hd_trio: its wiring (the tracklets from each camera as they come, `expect_parts` per camera, `expect_poses` per
   camera and set), as white_space's is wired, and its pose `.h5` cut at the recorder's split.
 
+## B. Its render after the data pipeline's refactor
+
+For hd_trio's rebuild. Why: the camera's plan, topic D ([CAMERA_PLAN.md](../../modules/camera/CAMERA_PLAN.md)),
+takes box smoothing out of the data pipeline (D8) and joins hd_trio's crop, mask and pose of one capture time (D6):
+
+- B1. The render reads the inference join, a crop with its mask and its pose of one capture time (topic D, D6), in
+  place of today's separate board slots (`set_crop_images`, `set_segmentation_images`) **(seen)**.
+- B2. The render cuts its own steady view window from the camera image at the LERP box (`BBoxChaseInterpolator`)
+  and draws the pose and the mask in it, the mask mapped from the model's crop space by a GPU resample. The cost: a
+  GPU cut per player and the resample **(deduction)**; "a clean pipeline is worth more" (Matthias, 2026-11-25).
+
 ## The rules it touches
 
 - `CLAUDE.md` API evolution, update all affected call sites in the same change: A1
