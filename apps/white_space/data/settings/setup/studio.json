@@ -365,7 +365,8 @@
         "onnx_path": "data/models",
         "confidence": 0.5,
         "overlap": 0.5,
-        "verbose": false
+        "verbose": false,
+        "enabled": false
       },
       "frame_sync": {},
       "tracklet_sync": {}

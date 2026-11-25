@@ -52,7 +52,6 @@ class FakeDetector:
     """The host detector: notes each image it is handed, after which crop step call."""
 
     def __init__(self, crops: FakeCrops) -> None:
-        self.enabled: bool = True
         self.crops: FakeCrops = crops
         self.heard: list[tuple[str, int, float, int]] = []
 

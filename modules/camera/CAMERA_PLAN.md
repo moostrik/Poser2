@@ -35,9 +35,6 @@ The design, each module agnostic and the app combining them:
   no boxes and no players, a valid choice, no warning.
 - The cost is GPU time per image per camera (not measured live).
 
-- A4. The PC detector (YOLO with SORT) has its own `enabled` (INIT), off by default in white_space and hd_trio; the
-  app builds it whenever it is on, live and in playback, and does not build or load the model when it is off. The
-  settings files of all four apps follow.
 - A5. One rule per track: when the model that makes a track's data is on, its data is used. The PC detector's boxes
   over the camera's own or the recorded tracklets, kept as `_host_detecting` is today, now also live; the pose
   model's poses over the recorded ones (`RecordedPoses`).

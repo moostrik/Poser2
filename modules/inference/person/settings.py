@@ -1,5 +1,5 @@
-"""The person detector's settings: the runtime and input size the other models have, and the two
-thresholds the device detector has."""
+"""The PC detector's settings: whether the app builds it, the runtime and input size the other models have, and the
+two thresholds the device detector has."""
 
 from enum import IntEnum, auto
 
@@ -25,11 +25,11 @@ RESOLUTION_DIMS: dict[Resolution, tuple[int, int]] = {  # (width, height)
 
 
 class PersonDetectorSettings(ModelWorkerSettings):
-    """A YOLO person detector on the host, the replay backend's stand-in for the device's detector;
-    `confidence` and `overlap` default to the values the oak pipeline sets."""
+    """The PC detector: a YOLO person detector on the host, live and in playback, beside or in place of the camera's
+    own; `confidence` and `overlap` default to the values the oak pipeline sets."""
 
+    enabled:     Field[bool]  = Field(False, access=Field.INIT, description="Find the players on the PC, live and in playback (restart to switch)")
     model_type:  Field[ModelType]  = Field(ModelType.ONNX, access=Field.INIT, description="Runtime the model runs on")
-    enabled:     Field[bool]  = Field(True, description="Find the players on the host; off, a recording's own tracklets play")
     resolution:  Field[Resolution] = Field(Resolution.R512X448, access=Field.INIT, description="Model input size, width x height")
     confidence:  Field[float] = Field(0.5, min=0.0, max=1.0, step=0.05, description="Minimum person score")
     overlap:     Field[float] = Field(0.5, min=0.0, max=1.0, step=0.05, description="Boxes overlapping more than this (IoU) are one person")

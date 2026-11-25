@@ -107,7 +107,7 @@ The metadata, attached or beside, is the same lines:
 
 deep_flow records live and in -sim alike: a recording played is recorded again as the replay camera hands it on,
 with the poses the app finds in it, so a recording without poses gets them by being played once with the pose
-model on. The host detector's tracklets are not a camera's and stay out. The recorder sits behind the live path:
+model on. The PC detector's tracklets are not a camera's and stay out. The recorder sits behind the live path:
 the app hands a camera's frames and tracklets to the uploader first.
 
 The rules the recorder keeps, each with its reason:
@@ -216,7 +216,7 @@ newest tilt, the recording keeps the tilt read with the frame **(deduction)**. I
 
 Its tracklets are the recorded ones, at their frame's stamp plus their `tracklet_latency`: the same messages at the
 same timing as live. They go out from the camera's own thread, so nothing but the hand-over runs on the player's. It
-makes no data of its own and does not know what is used: an app with host detection on (`PersonDetector.enabled`)
+makes no data of its own and does not know what is used: an app with the PC detector on (`person_detector.enabled`)
 hands its tracker the SORT trackers' tracklets in their place ([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage),
 [TRACKER.md](../tracker/TRACKER.md#the-sort-tracker)), another model, timing and GPU load than live.
 

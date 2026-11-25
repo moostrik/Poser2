@@ -70,16 +70,16 @@ class LowFlowMain:
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, data_path=DATA_PATH)
         self.chunk_timer = ChunkTimer(self.settings.setup.camera.control)       # splits the recording into chunks
-        self.person_detector: person.PersonDetector | None = None      # host detection, -sim: the last model of inference
+        self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of inference
         self.sort_trackers: list[SortTracker] = []                     # its boxes into each camera's tracklets
+        if self.settings.setup.camera.person_detector.enabled:
+            self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector)
+            self.sort_trackers = [SortTracker(i) for i in range(num_cams)]
+            for sort_tracker in self.sort_trackers:
+                self.person_detector.add_detection_callback(sort_tracker.submit_detection)
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
-            # the recordings on the host, without a device; with host detection on, the people found and followed here
-            if self.settings.setup.camera.cam_0.model_chain != ModelChain.OFF:
-                self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector)
-                self.sort_trackers = [SortTracker(i) for i in range(num_cams)]
-                for sort_tracker in self.sort_trackers:
-                    self.person_detector.add_detection_callback(sort_tracker.submit_detection)
+            # the recordings on the host, without a device
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
                 self.cameras.append(replay.Camera(self.player, cam.readings, i, cam.tilt))
@@ -112,7 +112,7 @@ class LowFlowMain:
 
         # The camera's thread only hands its frames and tracklets over: to the recorder as they came, to the uploader
         # for the rest, which straightens the tracklets with their frame and hands them to the tracker and the board.
-        # The tracklets are the camera's, or with host detection on the SORT trackers': the tracker gets one source
+        # The tracklets are the camera's, or with the PC detector on the SORT trackers': the tracker gets one source
         for camera in self.cameras:
             camera.add_frame_callback(self.uploader.submit_frame)           # the live path first, the recorder after it
             camera.add_frame_callback(self.recorder.submit_frame)
@@ -232,15 +232,15 @@ class LowFlowMain:
         self.recorder.submit_poses(frames, time.perf_counter())
 
     def _host_detecting(self) -> bool:
-        return self.person_detector is not None and self.person_detector.enabled
+        return self.person_detector is not None
 
     def _on_camera_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The camera's tracklets (a replay's recorded ones in -sim), on its thread, unless host detection is on."""
+        """The camera's tracklets (a replay's recorded ones in -sim), on its thread, unless the PC detector is on."""
         if not self._host_detecting():
             self._hand_over_tracklets(cam_tracklets)
 
     def _on_detected_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The SORT trackers' tracklets, on the detector's thread, while host detection is on."""
+        """The SORT trackers' tracklets, on the detector's thread, while the PC detector is on."""
         if self._host_detecting():
             self._hand_over_tracklets(cam_tracklets)
 

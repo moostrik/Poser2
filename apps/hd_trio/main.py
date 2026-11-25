@@ -81,17 +81,17 @@ class HDTrioMain:
         # CAMERA
         self.cameras: list[CameraSource] = []
         self.player: Player | None = None
-        self.person_detector: person.PersonDetector | None = None      # host detection, -sim replay: the last model of inference
+        self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of inference
         self.sort_trackers: list[SortTracker] = []                     # its boxes into each camera's tracklets
+        if self.settings.setup.camera.person_detector.enabled:
+            self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector)
+            self.sort_trackers = [SortTracker(i) for i in range(num_cams)]
+            for sort_tracker in self.sort_trackers:
+                self.person_detector.add_detection_callback(sort_tracker.submit_detection)
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, data_path=DATA_PATH)
             if self.settings.setup.camera.replay:
-                # the recordings on the host, without a device; with host detection on, the people found and followed here
-                if self.settings.setup.camera.yolo:
-                    self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector)
-                    self.sort_trackers = [SortTracker(i) for i in range(num_cams)]
-                    for sort_tracker in self.sort_trackers:
-                        self.person_detector.add_detection_callback(sort_tracker.submit_detection)
+                # the recordings on the host, without a device
                 for i in range(num_cams):
                     self.cameras.append(replay.Camera(self.player, self.settings.setup.camera.cameras[i].readings, i))
             else:
@@ -115,7 +115,7 @@ class HDTrioMain:
 
         # The camera's thread only hands its frames and tracklets over: the frames to the frames' sync and the
         # recorder, the tracklets as they come to the tracker, the board, the tracklets' sync and the recorder. The
-        # tracklets are the camera's, or with host detection on the SORT trackers': the tracker gets one source
+        # tracklets are the camera's, or with the PC detector on the SORT trackers': the tracker gets one source
         for camera in self.cameras:
             camera.add_frame_callback(self.frame_sync.submit)          # the live path first, the recorder after it
             camera.add_frame_callback(self.video_recorder.submit_frame)
@@ -221,15 +221,15 @@ class HDTrioMain:
         self.is_running = True
 
     def _host_detecting(self) -> bool:
-        return self.person_detector is not None and self.person_detector.enabled
+        return self.person_detector is not None
 
     def _on_camera_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The camera's tracklets (a replay's recorded ones in -sim), on its thread, unless host detection is on."""
+        """The camera's tracklets (a replay's recorded ones in -sim), on its thread, unless the PC detector is on."""
         if not self._host_detecting():
             self._hand_over_tracklets(cam_tracklets)
 
     def _on_detected_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The SORT trackers' tracklets, on the detector's thread, while host detection is on."""
+        """The SORT trackers' tracklets, on the detector's thread, while the PC detector is on."""
         if self._host_detecting():
             self._hand_over_tracklets(cam_tracklets)
 

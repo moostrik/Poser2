@@ -153,7 +153,7 @@ class OakGroup(BaseSettings):
     cam_2        : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]      = Group(CameraHealthSettings)
     simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[num_cams, fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
-    person_detector     : Group[PersonDetectorSettings] = Group(PersonDetectorSettings)     # the replay backend's person detector
+    person_detector     : Group[PersonDetectorSettings] = Group(PersonDetectorSettings)     # the PC detector, live and in playback
     tracker      : Group[OnePerCamTrackerSettings]  = Group(OnePerCamTrackerSettings)
     frame_sync   : Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])

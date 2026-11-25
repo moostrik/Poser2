@@ -28,7 +28,7 @@ are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
 2. On the host, a tracker (`modules/tracker/`) works on those device tracks. It adds what one camera cannot
    know, and the same-camera identity the device fails to settle.
 
-With host detection on (-sim's replay), the first tier runs on the host instead: inference's person detector and the
+With the PC detector on (live and in playback), the first tier runs on the host instead: inference's person detector and the
 SORT tracker ([below](#the-sort-tracker)) stand in for the camera's YOLO and `ObjectTracker`, and their tracklets
 take the camera's place.
 

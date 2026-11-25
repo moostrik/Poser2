@@ -85,7 +85,7 @@ class Oak4Group(BaseSettings):
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[num_cams, fps], defaults={
         "expected_tracks": [Track.VIDEO, Track.TRACKLETS, Track.POSES]})
     uploader       : Group[SerialUploaderSettings] = Group(SerialUploaderSettings)
-    person_detector: Group[PersonDetectorSettings] = Group(PersonDetectorSettings)   # the replay backend's person detector
+    person_detector: Group[PersonDetectorSettings] = Group(PersonDetectorSettings)   # the PC detector, live and in playback
     control        : Group[ChunkTimerSettings]             = Group(ChunkTimerSettings, share=[start, stop, split, split_seconds])
     recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[num_cams, fps, keyframe_interval, start, stop, split])
     tracker        : Group[OnePerCamTrackerSettings]       = Group(OnePerCamTrackerSettings)

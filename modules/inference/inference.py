@@ -63,8 +63,6 @@ class CropStep(Protocol):
 
 class Detector(Protocol):
     """A model on the whole images, run last (`person.PersonDetector`)."""
-    @property
-    def enabled(self) -> bool: ...
     def submit(self, image: GpuImage) -> None: ...
 
 
@@ -144,7 +142,7 @@ class Inference:
             if image is not None:
                 self._sizes[cam_id] = (int(image.shape[2]), int(image.shape[1]))
         self._crops.process(self.frames(timestamps, self._sizes), snapshot)
-        if self._detector is not None and self._detector.enabled and ready is not None:
+        if self._detector is not None and ready is not None:
             for cam_id, image in images.items():
                 if image is not None:
                     self._detector.submit(GpuImage(cam_id, timestamps[cam_id], image, ready))

@@ -15,7 +15,7 @@ Writes the report as JSON in `--out` and prints it. The app is stopped in a `fin
 twice the time it should take.
 
 With `--record` it records over the stretch, as `probe_<LABEL>` in the app's recordings, and reports what the
-recording went without. With `--detector` the host detector finds the players in place of the recorded tracklets.
+recording went without. With `--detector` the PC detector finds the players in place of the recorded tracklets.
 
     python scripts/cadence_probe.py LABEL --folder FOLDER --start S --end S [--out DIR] [--record] [--detector]
 """
@@ -27,6 +27,7 @@ import time
 from argparse import ArgumentParser
 from pathlib import Path
 from typing import Protocol, cast
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 os.environ.setdefault('DEPTHAI_LEVEL', 'error')
@@ -39,10 +40,11 @@ import numpy as np  # noqa: E402
 from modules.camera import CameraFrame, FrameType  # noqa: E402
 from modules.pose import FrameDict  # noqa: E402
 from modules.recording import Track  # noqa: E402
+from modules.settings import BaseSettings, SettingsStore  # noqa: E402
 from modules.render import Motion3DLayer, MotionInput  # noqa: E402
 from modules.utils import Broadcast, PerformanceTimer, install_excepthooks, setup_logging  # noqa: E402
 from apps.deep_flow.main import DeepFlowMain  # noqa: E402
-from apps.deep_flow.settings import Stage  # noqa: E402
+from apps.deep_flow.settings import Settings, Stage  # noqa: E402
 
 STARTUP: float = 30.0       # s the app takes at most to load its models and start playing
 
@@ -78,15 +80,22 @@ def main() -> int:
     parser.add_argument('--end', type=float, required=True, help='its end in the recording (s)')
     parser.add_argument('--out', default='.', help='the folder the report goes in')
     parser.add_argument('--record', action='store_true', help='record over the stretch, as `probe_<label>` in the recordings')
-    parser.add_argument('--detector', action='store_true', help='the host detector finds the players, in place of the recorded tracklets')
+    parser.add_argument('--detector', action='store_true', help='the PC detector finds the players, in place of the recorded tracklets')
     args = parser.parse_args()
 
     setup_logging(verbose=False, name='deep_flow')
     install_excepthooks()
-    app = DeepFlowMain(simulation=True, interface=False)
+    load_startup = SettingsStore.load_startup
+
+    def load_with_detector(store: SettingsStore, root: BaseSettings) -> None:
+        """The settings files, then the PC detector or the recorded tracklets: it is INIT, so set before the app builds."""
+        load_startup(store, root)
+        cast(Settings, root).setup.camera.person_detector.enabled = args.detector
+
+    with patch.object(SettingsStore, 'load_startup', load_with_detector):
+        app = DeepFlowMain(simulation=True, interface=False)
     settings = app.settings.setup
     settings.camera.simulator.folder = args.folder
-    settings.camera.person_detector.enabled = args.detector     # the host detector, or the recorded tracklets
     settings.camera.simulator.tracks = [t for t in settings.camera.simulator.tracks if t != Track.POSES]     # the pose model in the app
     settings.pose.pose.enabled = True
 

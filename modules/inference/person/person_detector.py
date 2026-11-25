@@ -40,16 +40,8 @@ class PersonDetector(ModelWorker[GpuImage, PersonDetectorSettings]):
     def add_detection_callback(self, callback: DetectionCallback) -> None:
         self._callbacks.add_callback(callback)
 
-    @property
-    def enabled(self) -> bool:
-        """Whether it looks for players: off, a replay plays the recording's own tracklets."""
-        return self.settings.enabled
-
     def submit(self, image: GpuImage) -> None:
-        """An uploaded image to look at (from the inference stage, after its crops); the newest per camera is kept.
-        Disabled, it looks at nothing."""
-        if not self.settings.enabled:
-            return
+        """An uploaded image to look at (from the inference stage, after its crops); the newest per camera is kept."""
         self._put(image.cam_id, image)
 
     def _drop(self, key: int, item: GpuImage) -> None:

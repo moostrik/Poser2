@@ -26,7 +26,7 @@ models share; each model has its package; the inference frame and its join, whic
 | `PoseEstimator`                      | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
 | `RecordedPoses`                      | `pose/recorded_poses.py`                            | its own        | the recorded poses, in place of the pose model in -sim             |
 | `Segmenter`                          | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
-| `PersonDetector`                     | `person/`                                           | its own        | YOLOv8n, the players' boxes on the host (host detection, inference's last model) |
+| `PersonDetector`                     | `person/`                                           | its own        | YOLOv8n, the players' boxes on the PC (the PC detector, inference's last model) |
 | `FaceDetector`                       | `face/`                                             | its own        | SCRFD and the 106 landmarks, the faces (smile)                     |
 | `ModelWorker`                        | `engine/model_worker.py`                            | its stage's    | the four workers' base, a `utils.Stage`                            |
 | `Engine` (`OnnxEngine`, `TrtEngine`) | `engine/`                                           | the worker's   | a model file run on GPU tensors, ONNX Runtime or TensorRT          |
@@ -59,7 +59,8 @@ their results (NaN points, masks and crops None) in capture order.
   keypoints belong to it.
 - A tracker annotation (`TrackerAnnotation`) adds `BBoxAzimuth` from its `world_angle`, and `Distance` from its
   `zone_distance` when that is a reading.
-- With host detection (a `PersonDetector` given, and its `enabled` on), the detector is the last model: after the
+- With the PC detector (a `PersonDetector` given; the app builds it when its `enabled` is on, INIT, live and in
+  playback, and loads no model when it is off), the detector is the last model: after the
   crops, each image of the set goes to it (a None image of a dropped set to none), on the same upload and in submission order
   behind the crop models. Its boxes serve the images after this one, through the SORT tracker
   ([TRACKER.md](../tracker/TRACKER.md#the-sort-tracker)) and the host tracker, so no image waits for detection; they
