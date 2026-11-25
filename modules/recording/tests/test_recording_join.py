@@ -51,7 +51,6 @@ class RecordingJoinThreadTest(unittest.TestCase):
         self.assertEqual([c.video.timestamp for c in self.captures], [i * INTERVAL for i in range(FRAMES)])
         self.assertTrue(all(c.tracklets is not None for c in self.captures))
         self.assertEqual(set(self.threads), {'RecordingJoin'})
-        self.assertEqual(self.join.missed.total('tracklets'), 0)
 
     def test_a_submit_returns_before_its_capture_is_handed_on(self) -> None:
         handed: threading.Event = threading.Event()
@@ -118,14 +117,35 @@ class PairingTest(unittest.TestCase):
         self.assertEqual(int(capture.depth.image[0, 0]), 1000)
         self.assertTrue(self.recorder.frames[0].empty())
 
-    def test_a_color_frame_whose_depth_never_comes_is_left_out_and_counted(self) -> None:
+    def test_a_color_frame_whose_depth_never_comes_is_written_with_an_empty_depth(self) -> None:
         for i in range(3):
             self.recorder.submit_frame(video_frame(i))
+        self.recorder.submit_frame(depth_frame(1000, 0.0, confidence=200))     # the first capture
+        self.recorder.submit_frame(depth_frame(1000, 2.0, confidence=200))     # frame 1's depth was dropped upstream
+        captures = [self.recorder.frames[0].get_nowait() for _ in range(3)]
+        self.assertEqual([c.video.timestamp for c in captures], [0.0, 1.0, 2.0])
+        empty = captures[1].depth
+        assert empty is not None and empty.confidence is not None
+        self.assertEqual((empty.timestamp, int(empty.image.max()), int(empty.confidence.max()), empty.image.shape),
+                         (1.0, 0, 0, (300, 374)))
+
+    def test_a_color_frame_past_kept_is_written_with_an_empty_depth(self) -> None:
+        self.recorder.submit_frame(video_frame(0))
         self.recorder.submit_frame(depth_frame(1000, 0.0))      # the first capture
-        self.recorder.submit_frame(depth_frame(1000, 2.0))      # frame 1's depth was dropped
-        timestamps = [self.recorder.frames[0].get_nowait().video.timestamp for _ in range(2)]
-        self.assertEqual(timestamps, [0.0, 2.0])
-        self.assertEqual(self.recorder.recording_join.missed.total('depth'), 1)
+        for i in range(1, KEPT + 2):
+            self.recorder.submit_frame(video_frame(i))          # no depth comes for any of them
+        captures = [self.recorder.frames[0].get_nowait() for _ in range(2)]
+        assert captures[1].depth is not None
+        self.assertEqual((captures[1].video.timestamp, int(captures[1].depth.image.max())), (1.0, 0))
+
+    def test_a_depth_whose_color_frame_never_comes_is_not_written(self) -> None:
+        self.recorder.submit_frame(video_frame(0))
+        self.recorder.submit_frame(depth_frame(1000, 0.0))
+        self.recorder.submit_frame(depth_frame(1000, 1.0))      # frame 1 was lost upstream
+        self.recorder.submit_frame(video_frame(2))
+        self.recorder.submit_frame(depth_frame(1000, 2.0))
+        self.assertEqual([self.recorder.frames[0].get_nowait().video.timestamp for _ in range(2)], [0.0, 2.0])
+        self.assertTrue(self.recorder.frames[0].empty())
 
     def test_a_color_frame_captured_after_the_depth_waits_for_its_own(self) -> None:
         self.recorder.submit_frame(video_frame(5))
@@ -188,7 +208,6 @@ class TrackletTest(unittest.TestCase):
         self.recorder.submit_tracklets(tracklets(2.0))          # frame 1's never came
         captures = [self.recorder.frames[0].get_nowait() for _ in range(2)]
         self.assertIsNone(captures[1].tracklets)
-        self.assertEqual(self.recorder.recording_join.missed.total('tracklets'), 1)
 
     def test_a_stream_that_stopped_holds_no_more_than_kept(self) -> None:
         self.recorder.submit_tracklets(tracklets(0.0))
@@ -218,7 +237,6 @@ class TrackletTest(unittest.TestCase):
         self.recorder.submit_frame(video_frame(0))
         self.recorder.submit_frame(depth_frame(1000, 0.0))
         self.assertIsNone(self.recorder.frames[0].get_nowait().tracklets)
-        self.assertEqual(self.recorder.recording_join.missed.total('tracklets'), 0)
 
     def test_a_capture_waits_for_the_poses_asked_for(self) -> None:
         self.recorder.expect_poses(0, 0.0, True)
@@ -235,7 +253,6 @@ class TrackletTest(unittest.TestCase):
         self.recorder.submit_frame(video_frame(0))
         self.recorder.submit_frame(depth_frame(1000, 0.0))
         self.assertIsNone(self.recorder.frames[0].get_nowait().poses)
-        self.assertEqual(self.recorder.recording_join.missed.total('poses'), 0)
 
     def test_a_frame_not_yet_said_waits_to_know(self) -> None:
         self.recorder.expect_poses(0, 0.0, False)               # this app says per frame
@@ -247,14 +264,13 @@ class TrackletTest(unittest.TestCase):
         self.recorder.expect_poses(0, 1.0, False)
         self.assertEqual(self.recorder.frames[0].qsize(), 2)
 
-    def test_poses_asked_for_and_passed_by_a_later_frame_s_are_counted(self) -> None:
+    def test_poses_asked_for_and_passed_by_a_later_frame_s_go_without(self) -> None:
         self.recorder.expect_poses(0, 0.0, True)
         self.recorder.submit_frame(video_frame(0))
         self.recorder.submit_frame(depth_frame(1000, 0.0))
         self.assertTrue(self.recorder.frames[0].empty())
         self.recorder.submit_poses(poses(1.0), 1.05)                  # the batch of frame 0 was dropped
         self.assertIsNone(self.recorder.frames[0].get_nowait().poses)
-        self.assertEqual(self.recorder.recording_join.missed.total('poses'), 1)
 
     def test_a_later_frame_s_word_settles_a_frame_none_was_said_of(self) -> None:
         self.recorder.expect_poses(0, 0.0, False)

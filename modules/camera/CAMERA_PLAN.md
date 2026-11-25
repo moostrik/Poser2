@@ -52,16 +52,6 @@ None of them hands anything on for a drop **(seen)**.
 
 The remaining steps:
 
-- D13. `InferenceFrameJoin` and `RecordingJoin` count an item whose counterpart never came (`misses`,
-  `missed_depth`, `missed_color`, `missed_tracklets`, `missed_poses`) **(seen)**: that was lost upstream. These five
-  Fields and `MissedParts`' `at_start` go. `RecordingJoin` throws away a color frame that waited past `KEPT` for its
-  depth (`CaptureStream.add`, `_take_item`) **(seen)**; it writes it out without its depth instead, as `_release`
-  writes a capture without tracklets or poses that did not come **(seen)**, so a recording loses nothing it got in
-  full; a depth whose color frame never came is not written, as a capture needs its color frame, and is not counted,
-  its color lost upstream. Apps: all (the recorder), deep_flow and low_flow (the inference join). Tests in `test_inference_frame_join` and
-  `test_recording_join`: a counterpart that never came counts 0; a color frame past `KEPT` is written without its
-  depth and counts 0. The `inference_frame_join.py` docstring, `recorder.py`'s Field texts, RECORDING.md,
-  `scripts/cadence_probe.py` and `scripts/pose_recording_probe.py` follow.
 - D14. Drops outside the stage class: `PoseEstimator.submit` cuts players past `max_batch` without a count **(seen)**; they get counted and handed on as missing. The detector's drops are
   counted and handed on as missing already. `CropExtractor` drops nothing **(seen)**. Apps: all with poses (`PoseEstimator`). Test per
   case: a drop counts 1 and hands on one missing result at its capture time.

@@ -1,8 +1,9 @@
-"""`CaptureStream` and `MissedParts`: a part's values found by capture time, and the parts no capture took, counted."""
+"""`CaptureStream` and `MissedItems`: an item's values found by capture time, those no capture took handed back, and
+a count warned of."""
 
 import unittest
 
-from modules.camera import CAPTURE_TOLERANCE, CaptureStream, MissedParts
+from modules.camera import CAPTURE_TOLERANCE, CaptureStream, MissedItems
 
 
 class CaptureStreamTest(unittest.TestCase):
@@ -24,37 +25,26 @@ class CaptureStreamTest(unittest.TestCase):
         self.assertFalse(self.stream.keeps_up(3.1))
         self.assertFalse(CaptureStream(4).keeps_up(0.0))
 
-    def test_taking_through_a_capture_counts_what_came_before_it(self) -> None:
-        self.assertEqual(self.stream.take_through(2.0), 1)      # 'a' was never taken, 'b' is the capture's
+    def test_taking_through_a_capture_hands_back_what_came_before_it(self) -> None:
+        self.assertEqual(self.stream.take_through(2.0), [(1.0, 'a')])   # 'a' was never taken, 'b' is the capture's
         self.assertEqual([value for _, value in self.stream], ['c'])
 
-    def test_it_keeps_only_the_newest(self) -> None:
-        self.stream.add(4.0, 'd')
-        self.stream.add(5.0, 'e')
+    def test_it_keeps_only_the_newest_and_hands_back_the_one_pushed_out(self) -> None:
+        self.assertIsNone(self.stream.add(4.0, 'd'))
+        self.assertEqual(self.stream.add(5.0, 'e'), (1.0, 'a'))
         self.assertEqual([value for _, value in self.stream], ['b', 'c', 'd', 'e'])
 
 
-class MissedPartsTest(unittest.TestCase):
-    def test_the_start_is_counted_apart(self) -> None:
-        missed = MissedParts('test')
-        missed.count(0, 'depth', 3)
-        missed.started()
-        missed.count(0, 'depth')
-        self.assertEqual((missed.at_start('depth'), missed.total('depth')), (3, 1))
-
-    def test_counts_per_part_and_a_reset(self) -> None:
-        missed = MissedParts('test')
-        missed.started()
+class MissedItemsTest(unittest.TestCase):
+    def test_counts_per_kind(self) -> None:
+        missed = MissedItems('test')
         missed.count(0, 'depth')
         missed.count(1, 'depth', 2)
         missed.count(0, 'tracklets')
         self.assertEqual((missed.total('depth'), missed.total('tracklets')), (3, 1))
-        missed.reset()
-        self.assertEqual(missed.total('depth'), 0)
 
     def test_counting_logs_nothing_the_owner_warns(self) -> None:
-        missed = MissedParts('test')
-        missed.started()
+        missed = MissedItems('test')
         with self.assertNoLogs('modules.camera.capture_match', 'WARNING'):
             missed.count(0, 'depth')
         with self.assertLogs('modules.camera.capture_match', 'WARNING') as logs:
@@ -64,8 +54,7 @@ class MissedPartsTest(unittest.TestCase):
         self.assertEqual(len(logs.records), 1)
 
     def test_nothing_new_nothing_said(self) -> None:
-        missed = MissedParts('test')
-        missed.started()
+        missed = MissedItems('test')
         with self.assertNoLogs('modules.camera.capture_match', 'WARNING'):
             missed.warn()
 

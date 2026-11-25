@@ -200,8 +200,7 @@ def main() -> int:
                                      uploader=app.uploader.dropped, inference=settings.pose.inference.dropped,
                                      pose_model=settings.pose.pose.dropped))
             if args.record:
-                report['recorded'] = dict(missed_tracklets=recorder.missed_tracklets, missed_poses=recorder.missed_poses,
-                                          dropped=recorder.dropped)
+                report['recorded'] = dict(dropped=recorder.dropped)
             out: Path = Path(args.out) / f'white_space_{args.label}.json'
             out.write_text(json.dumps(report, indent=2))
             print(json.dumps(report, indent=2), flush=True)

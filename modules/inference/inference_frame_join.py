@@ -14,9 +14,8 @@ The submits queue what they take for the join's own thread (`utils.Stage`): at m
 oldest dropped beyond that and counted in `dropped`; a dropped result is matched in its place with its data None or
 NaN (`InferenceResult.dropped`), a dropped image leaves its moment out. An item before `start` is an error; one after
 `stop` is let go. Each frame's latency per item, from its capture to the item's arrival at the join, shows on the panel
-(`depth_latency`, `pose_latency`, `mask_latency`, `crop_latency`). An image or a depth no frame took is counted and
-warned of (`MissedParts`), the depths without an image as `misses`, the images without a depth, from each camera's
-first frame, as `missed_depth`.
+(`depth_latency`, `pose_latency`, `mask_latency`, `crop_latency`). An item whose counterpart never came is not
+counted: that was lost upstream, where it is counted.
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ from dataclasses import dataclass
 from enum import IntEnum, auto
 from typing import Any
 
-from modules.camera import CAPTURE_TOLERANCE, CaptureStream, MissedParts
+from modules.camera import CAPTURE_TOLERANCE, CaptureStream
 from modules.settings import BaseSettings, Field
 from modules.utils import Broadcast, Stage
 
@@ -46,8 +45,6 @@ class InferenceFrameJoinSettings(BaseSettings):
     pose_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's poses, from its capture to the join (ms)")
     mask_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's masks, from its capture to the join (ms)")
     crop_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's crops, from its capture to the join (ms)")
-    misses:        Field[int]   = Field(0, access=Field.READ, description="Depth frames that found no image")
-    missed_depth:  Field[int]   = Field(0, access=Field.READ, description="Color frames left out, their depth missing")
     dropped:       Field[int]   = Field(0, access=Field.READ, description="Items dropped while the join fell behind")
 
 
@@ -90,7 +87,6 @@ class InferenceFrameJoin:
             kind: defaultdict(lambda: CaptureStream(KEPT)) for kind in results}
         self._asks: dict[int, CaptureStream[bool]] = defaultdict(lambda: CaptureStream(KEPT))
         self._last: dict[int, float] = {}               # the capture time of each camera's last frame
-        self._missed: MissedParts = MissedParts('Inference frame join')
         self._callbacks: Broadcast[[InferenceFrame]] = Broadcast(name="inference frame")
         self._stage: Stage[_Item] = Stage('InferenceFrameJoin', job=self._take, drop=self._dropped,
                                           key=lambda item: item.stream, size=KEPT, on_dropped=self._count_dropped)
@@ -200,29 +196,15 @@ class InferenceFrameJoin:
             setattr(self.settings, LATENCIES[kind], round((arrival - timestamp) * 1000.0, 2))
         self._last[cam_id] = timestamp
         # What came before this frame and was not taken never will be: a moment goes out in capture order
-        if self._has_depth:
-            self._missed.count(cam_id, 'image', self._results[Depth][cam_id].take_through(timestamp))     # a depth without its image
-            self._missed.count(cam_id, 'depth', self._images[cam_id].take_through(timestamp))             # an image without its depth
-        else:
-            self._images[cam_id].take_through(timestamp)
-        for kind in self._asked:
-            self._results[kind][cam_id].take_through(timestamp)
+        self._images[cam_id].take_through(timestamp)
+        for streams in self._results.values():
+            streams[cam_id].take_through(timestamp)
         self._asks[cam_id].take_through(timestamp)
-        self._missed.started(cam_id)
         return InferenceFrame(image, results, timestamp)
 
     # ── Output ─────────────────────────────────────────────────────────
 
     def _emit(self, frames: list[InferenceFrame]) -> None:
         """Frames to the callbacks, in order."""
-        if not frames:
-            return
-        misses: int = self._missed.total('image') + self._missed.at_start('image')
-        if self.settings.misses != misses:
-            self.settings.misses = misses
-        missed_depth: int = self._missed.total('depth')
-        if self.settings.missed_depth != missed_depth:
-            self.settings.missed_depth = missed_depth
-        self._missed.warn()
         for frame in frames:
             self._callbacks(frame)

@@ -117,13 +117,15 @@ class InferenceFrameJoinTest(unittest.TestCase):
             self.moment(1.0 + i * FRAME, True)                  # no model ever answers
         self.assertEqual([f.timestamp for f in self.handed()], [1.0])
 
-    def test_a_depth_frame_that_never_met_its_image_is_a_miss(self) -> None:
-        self.join.submit(depth(1.0))
+    def test_a_depth_frame_that_never_met_its_image_is_let_go_uncounted(self) -> None:
+        self.join.submit(depth(1.0))                            # its image was lost upstream
         self.moment(1.0 + FRAME, False)
-        self.handed()
-        self.assertEqual(self.settings.misses, 1)
+        frames = self.handed()
+        self.assertEqual([f.timestamp for f in frames], [1.0 + FRAME])
+        self.assertEqual(frames[0][Depth].timestamp, 1.0 + FRAME)
+        self.assertEqual(self.settings.dropped, 0)
 
-    def test_an_image_whose_depth_never_came_is_left_out_and_counted(self) -> None:
+    def test_an_image_whose_depth_never_came_goes_out_without_it(self) -> None:
         self.moment(1.0 - FRAME, False)                         # the camera's first frame
         self.join.expect(0, 1.0, False)
         self.join.submit_image(image(1.0))

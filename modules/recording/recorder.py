@@ -17,7 +17,7 @@ chunk with it; a stop drops a split still waiting, so every camera ends at the s
 still waiting are settled by the parts that still come, for at most `STOP_WAIT`. Recordings hold what
 the camera delivered, not straightened, turned or mirrored;
 `rotate90`, `flip_v` and `flip_h` say the frames are still to be turned and flipped, and replay applies them. What a
-capture went without is counted on the panel and warned of. Every stream shares `keyframe_interval`. The depth's
+capture went without was lost upstream and is not counted here. Every stream shares `keyframe_interval`. The depth's
 confidence rides on its depth frame and goes into a stream of its own when the chunk's first depth has one
 (`ChunkInfo.confidence`); a later depth without one gets 255, sure."""
 
@@ -66,12 +66,8 @@ class RecorderSettings(BaseSettings):
     output_path:        Field[str]              = Field("recordings", access=Field.INIT, description="Video recordings directory")
     name:               Field[str]              = Field("", widget=Widget.input, description="Recording name")
 
-    # ── What a recording went without ─────────────────────────────────
-    missed_depth:       Field[int]              = Field(0, access=Field.READ, description="Color frames left out, their depth missing")
-    missed_color:       Field[int]              = Field(0, access=Field.READ, description="Depth frames left out, their color frame missing")
-    missed_tracklets:   Field[int]              = Field(0, access=Field.READ, description="Frames recorded without their tracklets")
-    missed_poses:       Field[int]              = Field(0, access=Field.READ, description="Frames recorded without the poses asked for")
-    dropped:            Field[int]              = Field(0, access=Field.READ, description="Frames dropped because the writing fell behind")
+    # ── Drops and the inbox ───────────────────────────────────────────
+    dropped:           Field[int]              = Field(0, access=Field.READ, description="Frames dropped because the writing fell behind")
     join_queued:        Field[int]              = Field(0, access=Field.READ, description="Items waiting in the join's inbox")
 
 
@@ -290,8 +286,7 @@ class Recorder(Thread):
         if self._unmerged is not None:
             self._unmerged.join()
         self._remove_temp_folder()
-        self._update_missed()
-        self.recording_join.missed.warn()
+        self._update_counts()
         logger.info("Recorder stopped")
 
     def _split_camera(self, cam_id: int) -> None:
@@ -349,25 +344,15 @@ class Recorder(Thread):
         if self._split_at is not None and time.perf_counter() > self._split_deadline:
             self._cut()                 # a camera with no capture after the split time is cut too
             self._write_queued()
-        self._update_missed()
-        self.recording_join.missed.warn()
+        self._update_counts()
         failed: list[str] = [w.output_file for writers in self.recorders.values() for w in writers.values() if w.failed]
         if failed:
             logger.error("Recording ended: the encoder of %s died", ', '.join(failed))
             self._on_stop()
 
-    def _update_missed(self) -> None:
-        """The counts of what a recording went without and the join's inbox, to the panel when they change; a warning,
-        once a recording, when the inbox holds more than a `KEPT` window of every camera's items."""
-        depth, color, tracklets, poses = (self.recording_join.missed.total(part) for part in ('depth', 'color', 'tracklets', 'poses'))
-        if self.settings.missed_depth != depth:
-            self.settings.missed_depth = depth
-        if self.settings.missed_color != color:
-            self.settings.missed_color = color
-        if self.settings.missed_tracklets != tracklets:
-            self.settings.missed_tracklets = tracklets
-        if self.settings.missed_poses != poses:
-            self.settings.missed_poses = poses
+    def _update_counts(self) -> None:
+        """The drops and the join's inbox, to the panel when they change; a warning, once a recording, when the inbox
+        holds more than a `KEPT` window of every camera's items."""
         with self._held_lock:
             dropped: int = self._dropped
         if self.settings.dropped != dropped:

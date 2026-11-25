@@ -123,10 +123,10 @@ The rules the recorder keeps, each with its reason:
 | A stop drops a split still waiting                                   | every camera ends at the same chunk: the player plays chunk `n` of all together       |
 | On stop, the captures waiting are settled by the frames after it     | their tracklets and poses still come, after the last frame taken                      |
 
-What a capture went without is counted on the panel (`missed_depth`, `missed_color`, `missed_tracklets`,
-`missed_poses`, `dropped`) and warned of by the recorder's thread, at most once a second; what came before a
-camera's first capture of a recording, a few frames at every start, is counted apart and not warned of. The join's
-inbox shows as `join_queued`, and is warned of once a recording past four items (frame, tracklets, asked, poses) of
+What a capture went without was lost upstream, where it is counted; the join writes the capture without it, a color
+frame whose depth never came with an empty depth (0, no depth; confidence 0) from the camera's last, so a depth
+chunk's frame `n` stays one capture; a depth whose color frame never came is not written. The captures the recorder
+drops for its bound show as `dropped`. The join's inbox shows as `join_queued`, and is warned of once a recording past four items (frame, tracklets, asked, poses) of
 `KEPT` frames per camera: the join's thread is then a whole `KEPT` window behind, where captures leave without their
 items anyway **(deduction)**. An encoder
 that dies ends its writer and the recording; a recording that cannot start says why once and is given up. What a

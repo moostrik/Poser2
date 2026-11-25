@@ -2,7 +2,7 @@
 
 record: plays the settings file's recording with the pose model on (`recorded_poses.enabled` off), records it again for
 `--seconds`, and reports what the new recording holds: its frames, those with poses, the poses' latency, the
-recorder's counts.
+recorder's drops.
 
 play FOLDER: plays a recording with its recorded poses (`recorded_poses.enabled` on) for `--seconds`, and reports
 the RAW stage's poses against the recording's: how many came, how many match the recorded box and points, how late
@@ -53,8 +53,7 @@ def record(app: DeepFlowMain, seconds: float) -> None:
     app.settings.setup.camera.stop = True
     time.sleep(3.0)                                         # the chunk merges
     recorder = app.settings.setup.camera.recorder
-    print(f'recorder counts: depth {recorder.missed_depth}, color {recorder.missed_color}, '
-          f'tracklets {recorder.missed_tracklets}, poses {recorder.missed_poses}')
+    print(f'recorder drops: {recorder.dropped}')
     new = sorted(p for p in RECORDINGS.iterdir() if p.name not in before)
     for folder in new:
         for chunk in sorted(folder.glob('*.mkv')):

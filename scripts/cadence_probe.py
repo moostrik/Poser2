@@ -10,8 +10,7 @@ recording's metadata, `scripts/recording_motion.py`):
 - the latencies: from a frame's stamp to the frame on the board, and to the poses out of RAW and of SMOOTH;
 - every hand-over's wait: how long an item waits in a queue for its receiver (the timers named `Wait …`);
 - the uploader's time per color and per depth frame;
-- the drops: the uploader's queue, the board's inference frames, the join's depth frames without an image and its
-  inbox's.
+- the drops: the uploader's queue, the board's inference frames, the join's inbox.
 Writes the report as JSON in `--out` and prints it. The app is stopped in a `finally`, and the run is given up at
 twice the time it should take.
 
@@ -180,14 +179,12 @@ def main() -> int:
                           camera_thread_ms=spread(camera_thread), latency_ms={k: spread(v) for k, v in latency.items()},
                           waits_ms={k: spread(v) for k, v in sorted(waits.items())}, uploads_ms={k: spread(v) for k, v in uploads.items()},
                           drops=dict(uploader=app.uploader.dropped, board=app.board.get_dropped_inference_frames(),
-                                     depth_without_image=app.inference_frame_join.settings.misses, inference_frame_join=app.inference_frame_join.settings.dropped,
+                                     inference_frame_join=app.inference_frame_join.settings.dropped,
                                      inference=app.settings.setup.pose.inference.dropped,
                                      pose_model=app.settings.setup.pose.pose.dropped))
             if args.record:
                 recorder = settings.camera.recorder
-                report['recorded'] = dict(missed_depth=recorder.missed_depth, missed_color=recorder.missed_color,
-                                          missed_tracklets=recorder.missed_tracklets, missed_poses=recorder.missed_poses,
-                                          dropped=recorder.dropped)
+                report['recorded'] = dict(dropped=recorder.dropped)
             out: Path = Path(args.out) / f'cadence_{args.label}.json'
             out.write_text(json.dumps(report, indent=2))
             print(json.dumps(report, indent=2), flush=True)

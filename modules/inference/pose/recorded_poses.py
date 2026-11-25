@@ -18,7 +18,7 @@ from collections import defaultdict
 from threading import Lock, Thread
 import numpy as np
 
-from modules.camera import CaptureStream, ClipFrame, FrameType, MissedParts
+from modules.camera import CaptureStream, ClipFrame, FrameType, MissedItems
 from modules.recording import FrameMetadata, PoseArrays
 from modules.pose import BBox, Frame, FrameDict, FrameDictCallbackMixin, Points2D, replace
 from modules.settings import BaseSettings, Field
@@ -52,8 +52,7 @@ class RecordedPoses(FrameDictCallbackMixin):
         self._pose.add_frames_callback(self._on_model)
         self._lock: Lock = Lock()
         self._recorded: dict[int, CaptureStream[FrameMetadata]] = defaultdict(lambda: CaptureStream(KEPT))
-        self.missed: MissedParts = MissedParts('Recorded poses')       # poses whose track_id the recording has not
-        self.missed.started()
+        self.missed: MissedItems = MissedItems('Recorded poses')       # poses whose track_id the recording has not
         # The poses waiting for their moment: (due, order, poses), on this node's thread
         self._waiting: list[tuple[float, int, FrameDict]] = []
         self._order: int = 0

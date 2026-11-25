@@ -35,7 +35,7 @@ class QueueTest(unittest.TestCase):
                 self.recorder.submit_frame(video_frame(i))
         self.assertEqual(self.recorder.frames[0].qsize(), 3)
         self.assertEqual([self.recorder.frames[0].get_nowait().video.timestamp for _ in range(3)], [0.0, 1.0, 2.0])
-        self.recorder._update_missed()
+        self.recorder._update_counts()
         self.assertEqual(self.recorder.settings.dropped, 2)
 
     def test_a_capture_left_from_the_last_recording_is_not_in_the_next(self) -> None:

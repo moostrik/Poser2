@@ -8,9 +8,12 @@ color frame and, when depth is recorded and the camera sends it, its depth, matc
 depth. Then a capture waits for its tracklets, once the camera has sent any, and for its poses, once the app says per
 frame whether the pose model was asked poses for it (`expect_poses`); a frame nobody asked poses for does not wait
 for them. No wait is timed: an item of a later frame says that this frame's item will not come. Then the capture goes
-out without it, counted and warned of (`MissedParts`: `tracklets`, `poses`; and a color frame or a depth no capture
-took: `depth`, `color`). A camera's captures go out in order: one still waiting holds the newer ones behind it, at most
-`KEPT` of them, beyond which the oldest goes out without what it waits for.
+out without it, so a recording loses nothing it got. A color frame whose depth never came (a later depth came, or it
+waited past `KEPT`) goes out with an empty depth (0, no depth; confidence 0) made from the camera's last depth, so a
+chunk's color, depth and metadata still count alike; before a camera's first depth nothing is recorded. A depth whose
+color frame never came is not written, as a capture needs its color frame. What never came is not counted: it was
+lost upstream, where it is counted. A camera's captures go out in order: one still waiting holds the newer ones behind
+it, at most `KEPT` of them, beyond which the oldest goes out without what it waits for.
 
 The submits only queue what they take, on the threads they come on, in one inbox that is not bounded. The join's own
 thread (`utils.Stage`) matches the items in the order they came and hands the captures on. An item before `start` is an
@@ -18,14 +21,14 @@ error; one after `stop` is let go."""
 
 import logging
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import IntEnum, auto
 from threading import Event, Lock
 from typing import Any, Callable, TypeAlias
 
 import numpy as np
 
-from modules.camera import CAPTURE_TOLERANCE, CameraFrame, CameraTracklets, CaptureStream, FrameType, MissedParts
+from modules.camera import CAPTURE_TOLERANCE, CameraFrame, CameraTracklets, CaptureStream, FrameType
 from modules.pose import BBox, FrameDict, Points2D, has_points
 from modules.utils import Broadcast, Rect, Stage
 
@@ -119,11 +122,18 @@ class _Camera:
     asks: CaptureStream[bool] = field(default_factory=lambda: CaptureStream(KEPT))
     poses: CaptureStream[FramePoses] = field(default_factory=lambda: CaptureStream(KEPT))
     last: float = float('-inf')                         # the capture time of its last complete capture
+    last_depth: CameraFrame | None = None               # its last depth, the pattern of an empty one
     sends_depth: bool = False
     color_only: bool = False                            # it sent no depth while `KEPT` color frames came
     sends_tracklets: bool = False
     asks_poses: bool = False                            # the app says per frame whether it asked poses
     waiting: deque[_Waiting] = field(default_factory=deque)
+
+
+def _empty_depth(depth: CameraFrame, timestamp: float) -> CameraFrame:
+    """A depth with nothing in it (0, no depth; confidence 0) on `depth`'s view, captured at `timestamp`."""
+    confidence = np.zeros_like(depth.confidence) if depth.confidence is not None else None
+    return replace(depth, image=np.zeros_like(depth.image), timestamp=timestamp, arrival=None, confidence=confidence)
 
 
 def _later(stream: CaptureStream, timestamp: float) -> bool:
@@ -141,7 +151,6 @@ class RecordingJoin:
         self._cameras_lock: Lock = Lock()
         self._cameras: dict[int, _Camera] = {}
         self._expected: dict[int, tuple[bool, bool]] = {}      # each camera's items said ahead: (tracklets, poses)
-        self.missed: MissedParts = MissedParts('Recorder')
         self._callbacks: Broadcast[[RecordedCapture]] = Broadcast(name='RecordingJoin capture')
         self._stage: Stage[tuple[_ItemKind, Any]] = Stage('RecordingJoin', job=self._run, size=None)
 
@@ -178,7 +187,7 @@ class RecordingJoin:
                 return
 
     def reset(self) -> None:
-        """A new recording: nothing kept, nothing waiting, the counts from zero."""
+        """A new recording: nothing kept, nothing waiting."""
         self._done(_ItemKind.RESET)
 
     def settle(self) -> None:
@@ -246,7 +255,6 @@ class RecordingJoin:
         if kind == _ItemKind.RESET:
             with self._cameras_lock:
                 self._cameras = {}
-            self.missed.reset()
             value.set()
             return
         if kind == _ItemKind.SETTLE:
@@ -254,10 +262,10 @@ class RecordingJoin:
             return
         if kind == _ItemKind.FLUSH:
             with self._cameras_lock:
-                cameras: dict[int, _Camera] = dict(self._cameras)
-            for flushed_id, flushed in cameras.items():
+                cameras: list[_Camera] = list(self._cameras.values())
+            for flushed in cameras:
                 with flushed.lock:
-                    released: list[RecordedCapture] = self._release(flushed_id, flushed, force=True)
+                    released: list[RecordedCapture] = self._release(flushed, force=True)
                 self._emit(released)
             value.set()
             return
@@ -275,13 +283,13 @@ class RecordingJoin:
             if kind == _ItemKind.FRAME:
                 frame: CameraFrame = value
                 if frame.kind == FrameType.VIDEO:
-                    if camera.videos.add(frame.timestamp, frame):
-                        self.missed.count(cam_id, 'depth')          # a color frame pushed out unmatched
+                    pushed: tuple[float, CameraFrame] | None = camera.videos.add(frame.timestamp, frame)
+                    if pushed is not None:
+                        self._without_depth(camera, pushed[1])      # waited past `KEPT` for its depth
                 else:
                     camera.sends_depth = True
-                    if camera.depths.add(frame.timestamp, frame):
-                        self.missed.count(cam_id, 'color')          # a depth pushed out unmatched
-                self._complete(cam_id, camera)
+                    camera.depths.add(frame.timestamp, frame)       # one pushed out unmatched lost its color upstream
+                self._complete(camera)
             elif kind == _ItemKind.TRACKLETS:
                 camera.tracklets.add(value.timestamp, value)
                 camera.sends_tracklets = True
@@ -291,10 +299,18 @@ class RecordingJoin:
                 camera.asks_poses = True
             else:
                 camera.poses.add(value.timestamp, value)
-            captures: list[RecordedCapture] = self._release(cam_id, camera, force=False)
+            captures: list[RecordedCapture] = self._release(camera, force=False)
         self._emit(captures)
 
-    def _complete(self, cam_id: int, camera: _Camera) -> None:
+    def _without_depth(self, camera: _Camera, video: CameraFrame) -> None:
+        """A color frame whose depth never comes, into the camera's waiting line with an empty depth; before the
+        camera's first depth, or older than its last capture, it is let go."""
+        if camera.last_depth is None or video.timestamp <= camera.last + CAPTURE_TOLERANCE:
+            return
+        camera.last = video.timestamp
+        camera.waiting.append(_Waiting(video, _empty_depth(camera.last_depth, video.timestamp)))
+
+    def _complete(self, camera: _Camera) -> None:
         """The camera's complete captures newer than its last, oldest first, into its waiting line."""
         if self.with_depth and not camera.sends_depth and not camera.color_only and len(camera.videos) >= KEPT:
             camera.color_only = True        # no depth while `KEPT` color frames came: recorded without depth
@@ -308,12 +324,14 @@ class RecordingJoin:
         else:
             complete = [(video_time, video, None) for video_time, video in camera.videos if video_time > camera.last + CAPTURE_TOLERANCE]
         for timestamp, video, depth in complete:
-            self.missed.count(cam_id, 'depth', camera.videos.take_through(timestamp))     # color frames without depth
+            for _, before in camera.videos.take_through(timestamp):        # color frames whose depth never comes
+                self._without_depth(camera, before)
             if self.with_depth:
-                self.missed.count(cam_id, 'color', camera.depths.take_through(timestamp))
+                camera.depths.take_through(timestamp)                       # depths whose color never comes
             camera.last = timestamp
+            if depth is not None:
+                camera.last_depth = depth
             camera.waiting.append(_Waiting(video, depth))
-            self.missed.started(cam_id)
 
     def _attach(self, camera: _Camera) -> None:
         """The items come in the waiting captures' streams kept with them, before newer ones can push them out."""
@@ -326,7 +344,7 @@ class RecordingJoin:
             if waiting.asked and waiting.poses is None:
                 waiting.poses = camera.poses.at(timestamp)
 
-    def _release(self, cam_id: int, camera: _Camera, force: bool) -> list[RecordedCapture]:
+    def _release(self, camera: _Camera, force: bool) -> list[RecordedCapture]:
         """The captures at the head of the camera's line whose items are in, or whose streams are past them."""
         self._attach(camera)
         captures: list[RecordedCapture] = []
@@ -344,10 +362,6 @@ class RecordingJoin:
             if not force and len(waiting) <= KEPT and (tracklets_due or poses_due):
                 break
             waiting.popleft()
-            if found_tracklets is None and camera.sends_tracklets:
-                self.missed.count(cam_id, 'tracklets')
-            if found_poses is None and asked is not False:
-                self.missed.count(cam_id, 'poses')      # asked, or never said, and none came
             camera.tracklets.take_through(timestamp)
             camera.poses.take_through(timestamp)
             camera.asks.take_through(timestamp)
