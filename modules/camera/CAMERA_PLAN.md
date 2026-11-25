@@ -35,9 +35,23 @@ The design, each module agnostic and the app combining them:
   no boxes and no players, a valid choice, no warning.
 - The cost is GPU time per image per camera (not measured live).
 
-- A7. The recorder: `expect_parts(tracklets=…)` (by then the track's name) is true when the camera's detector or the
-  PC detector is on, so live with the PC detector on it records the PC detector's tracklets (today it expects the
-  device's, `white_space/main.py:124-126`) **(seen)**.
+- A7. One space for what the models make: the straight image the models see, where tracklets and poses live (as
+  labels live in a dataset's rectified frame). Images are recorded as delivered: the OAK-D straightens on the device
+  (`warp_mesh.py`, its YOLO runs on the warped frames), the OAK4 delivers raw frames with the readings to redo the
+  correction **(seen)**. The recorder takes every tracklet after the uploader has straightened it, the camera's own
+  and the PC detector's alike, and no longer refuses straightened ones (`Recorder.submit_tracklets`); playback hands
+  recorded tracklets on without straightening them again. `expect_tracks(tracklets=…)` is true when the camera's
+  detector or the PC detector is on (today white_space expects the device's, `white_space/main.py:124-126`)
+  **(seen)**. An OAK4 recording whose tilt is tuned anew plays its tracklets and poses on the old straightening;
+  the PC detector and the pose model switched on make fresh ones (A5). Older OAK4 recordings are test data,
+  recreated, not converted; white_space's show recordings and hd_trio's hold video only (Matthias, 2026-11-26).
+  The recording says its spaces: `ChunkInfo` gains `straightened`, whether the chunk's video was straightened when
+  delivered (the OAK-D's true, the OAK4's false), beside the tracks it holds; tracklets and poses are always in the
+  straight image, said in RECORDING.md. The OAK-D's frames carry no `homography`, so nothing
+  straightens them again **(seen)**; the replay builds a homography only for a chunk not straightened. A chunk
+  recorded without the flag, white_space's straightened show videos among them, plays as today. RECORDING.md's
+  "What is recorded" and CAMERA.md's hand-over line follow. Test: the recording round trip with straightened
+  tracklets and the flag.
 - A8. deep_flow and low_flow follow the same design (both read `person_detector.enabled`); their camera's own
   detector is `cam_0.model_chain` (`deep_flow/main.py:74`) **(seen)**, as `camera.yolo` is the OAK-D's.
 
