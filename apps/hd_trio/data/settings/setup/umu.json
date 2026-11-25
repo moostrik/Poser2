@@ -215,8 +215,9 @@
         "enabled": true,
         "reset_interval": 240
       },
-      "frame_source": {
-        "detection_timeout": 2.0
+      "inference": {
+        "detection_timeout": 2.0,
+        "box_prediction": true
       },
       "pose_crop": {
         "padding": 0.1,
@@ -232,14 +233,6 @@
         "aspect_ratio": 0.75
       },
       "bbox": {
-        "smoother": {
-          "min_cutoff": 0.01,
-          "cutoff_rise": 0.2,
-          "d_cutoff": 1.0
-        },
-        "prediction": {
-          "method": "QUADRATIC"
-        },
         "interpolator": {
           "responsiveness": 0.16,
           "friction": 0.05

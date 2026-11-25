@@ -21,7 +21,7 @@ from modules.camera import CameraFrame
 from modules.utils import Broadcast, PerformanceTimer
 
 from .image_upload import ImageUpload
-from .source import CaptureCallback, GpuImage, GpuImageCallback, ImageDict, ImageSnapshot, ImageSnapshotCallback
+from .source import GpuImage, GpuImageCallback, ImageDict, ImageSnapshot, ImageSnapshotCallback
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +44,6 @@ class BatchUploader:
                                                          color="green", omit_init=25)
         self._image_callbacks: Broadcast[[GpuImage]] = Broadcast(name="BatchUploader image")
         self._snapshot_callbacks: Broadcast[[ImageSnapshot]] = Broadcast(name="BatchUploader snapshot")
-        self._capture_callbacks: Broadcast[[dict[int, float]]] = Broadcast(name="BatchUploader capture")
         self._finished_image_callbacks: Broadcast[[GpuImage]] = Broadcast(name="BatchUploader finished image")
         self._finish_timer: PerformanceTimer = PerformanceTimer(name="Wait upload finished")
 
@@ -61,9 +60,6 @@ class BatchUploader:
         """Every uploaded set as an `ImageSnapshot`, on this thread, after the image callbacks."""
         self._snapshot_callbacks.add_callback(callback)
 
-    def add_capture_callback(self, callback: CaptureCallback) -> None:
-        """Every uploaded set's capture times by cam_id, on this thread, after the snapshot callbacks."""
-        self._capture_callbacks.add_callback(callback)
 
     def add_finished_gpu_image_callback(self, callback: GpuImageCallback) -> None:
         """Every uploaded image, written, on this thread, last."""
@@ -138,7 +134,6 @@ class BatchUploader:
         for gpu_image in gpu_images:
             self._image_callbacks(gpu_image)
         self._snapshot_callbacks(snapshot)
-        self._capture_callbacks(timestamps)
         if not self._finished_image_callbacks:
             return
         finish_start: float = time.perf_counter()

@@ -27,8 +27,8 @@ class Segmenter(ModelWorker[Batch, SegmenterSettings]):
     """Person masks (Robust Video Matting) for the crops of a batch of poses, on its own thread, kept on the GPU.
 
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted in `settings.dropped`.
-    A dropped batch reaches no callback. Poses without crops go to the callbacks without masks, from the submitting thread;
-    the masks from this thread.
+    A dropped batch's poses, and the poses of a batch without crops, go to the callbacks without masks in its place;
+    everything from this thread.
     """
 
     def __init__(self, settings: SegmenterSettings) -> None:
@@ -49,7 +49,7 @@ class Segmenter(ModelWorker[Batch, SegmenterSettings]):
 
     def submit(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
         """The poses and their crops on the GPU, keyed by track id, to run; the results go to the callbacks."""
-        if not self.is_ready or not self.settings.enabled:
+        if not self.settings.enabled:
             return
 
         track_ids: list[int] = []
@@ -62,10 +62,6 @@ class Segmenter(ModelWorker[Batch, SegmenterSettings]):
                 images.append(crops[track_id].crop)
                 boxes.append(crops[track_id].box)
                 ready = crops[track_id].ready
-
-        if not images:      # no crops: the poses go on without masks
-            self._notify_callbacks(poses, {})
-            return
 
         max_batch: int = self.max_batch
         if len(images) > max_batch:
@@ -84,6 +80,9 @@ class Segmenter(ModelWorker[Batch, SegmenterSettings]):
 
     def _process(self, items: dict[int, Batch]) -> None:
         poses, track_ids, images, boxes, ready = items[0]
+        if not images:      # no crops: the poses go on without masks
+            self._notify_callbacks(poses, {})
+            return
 
         # Every player's memory cleared each `reset_interval` batches
         self._batch_count += 1
@@ -100,6 +99,10 @@ class Segmenter(ModelWorker[Batch, SegmenterSettings]):
                 results[track_id] = Image(mask=masks[i], foreground=foregrounds[i], timestamp=poses[track_id].timestamp,
                                            ready=written, box=boxes[i])
         self._notify_callbacks(poses, results)
+
+    def _missing(self, key: int, item: Batch) -> None:
+        """A dropped batch: its poses without masks."""
+        self._notify_callbacks(item[0], {})
 
     def _setup(self) -> None:
         assert self._stream is not None

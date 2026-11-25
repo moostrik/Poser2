@@ -398,7 +398,7 @@
       "pose": {
         "enabled": true
       },
-      "frame_source": {
+      "inference": {
         "detection_timeout": 1.0
       },
       "pose_crop": {

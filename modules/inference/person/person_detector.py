@@ -47,7 +47,7 @@ class PersonDetector(ModelWorker[GpuImage, PersonDetectorSettings]):
     def submit(self, image: GpuImage) -> None:
         """An uploaded image to look at (an uploader's image callback, the uploader's thread); the newest per camera is kept.
         Disabled, it looks at nothing."""
-        if not self.is_ready or not self.settings.enabled:
+        if not self.settings.enabled:
             return
         self._put(image.cam_id, image)
 

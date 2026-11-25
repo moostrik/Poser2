@@ -13,7 +13,6 @@ TimestampDict: TypeAlias = dict[int, float]     # each camera's image's capture 
 # recorded after them on the upload's stream, which a reader on another stream waits on first
 ImageSnapshot: TypeAlias = tuple[ImageDict, TimestampDict, torch.cuda.Event]
 ImageSnapshotCallback: TypeAlias = Callable[[ImageSnapshot], None]
-CaptureCallback: TypeAlias = Callable[[TimestampDict], None]     # an uploaded set's capture times, no images
 
 
 @dataclass(frozen=True)

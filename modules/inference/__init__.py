@@ -6,3 +6,4 @@ from .preprocessing import (crop, source, GpuDepth, GpuImage, ImageSnapshot, Ima
 from .pose import RecordedPoses, RecordedPosesSettings
 from .inference_frame import Depth, InferenceFrame, InferenceFrameCallback, InferenceResult, Masks, Poses
 from .inference_frame_sync import InferenceFrameSync, InferenceFrameSyncSettings
+from .inference import Inference, InferenceSettings

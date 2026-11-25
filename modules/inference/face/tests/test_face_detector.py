@@ -5,6 +5,7 @@ On ONNX Runtime, and on TensorRT where smile's engines are built (`scripts/makem
 import json
 import os
 import time
+import threading
 import unittest
 from pathlib import Path
 
@@ -88,13 +89,20 @@ class FaceDetectorTest(unittest.TestCase):
 
     def test_a_newer_image_replaces_one_waiting(self) -> None:
         faces = detector(ModelType.ONNX)
-        faces.submit(uploaded(self.image, 1.0))
-        faces.submit(uploaded(self.image, 2.0))
-        self.assertEqual(faces.settings.dropped, 1)
+        setup, opened = faces._setup, threading.Event()
+
+        def held_setup() -> None:                       # the items come while the model is set up
+            opened.wait(5.0)
+            setup()
+        faces._setup = held_setup
         frames: list[FaceFrame] = []
         faces.add_face_callback(frames.append)
         faces.start()
         try:
+            faces.submit(uploaded(self.image, 1.0))
+            faces.submit(uploaded(self.image, 2.0))
+            self.assertEqual(faces.settings.dropped, 1)
+            opened.set()
             end = time.perf_counter() + 30.0
             while not frames and time.perf_counter() < end:
                 time.sleep(0.05)

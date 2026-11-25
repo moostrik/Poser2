@@ -181,7 +181,7 @@ def main() -> int:
                           waits_ms={k: spread(v) for k, v in sorted(waits.items())}, uploads_ms={k: spread(v) for k, v in uploads.items()},
                           drops=dict(uploader=app.uploader.dropped, board=app.board.get_dropped_inference_frames(),
                                      depth_without_image=app.inference_frame_sync.settings.misses, inference_frame_sync=app.inference_frame_sync.settings.dropped,
-                                     pose_step=app.settings.setup.pose.frame_source.dropped, pose_pipeline=app.pipeline.dropped,
+                                     inference=app.settings.setup.pose.inference.dropped,
                                      pose_model=app.settings.setup.pose.pose.dropped))
             if args.record:
                 recorder = settings.camera.recorder

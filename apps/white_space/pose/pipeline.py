@@ -1,7 +1,7 @@
 """White Space's pose pipeline: the stages, their steps and their clock domains.
 
-The frame domain (the camera's frame bang) runs the tracklet poses through the pose model and the RAW,
-CLEAN, SMOOTH and PREDICT stages on the model's thread. The light tick drives LERP: the interpolated
+The frame domain (the inference stage's poses, one push per image set) runs the RAW, CLEAN, SMOOTH and PREDICT
+stages on the pose model's thread. The light tick drives LERP: the interpolated
 players and the dummy meet there, and everything a person has is stamped on both, the hit included; the hit
 streak and the group sync, the gate on the group's similarity, go to the LERP group record. ``docs/POSE_INSTRUMENT.md``
 says what the stages mean to the show and ``docs/SIMILARITY.md`` what the similarity steps compute.
@@ -12,8 +12,7 @@ from __future__ import annotations
 from typing import Callable
 
 from modules.pose import features, nodes
-from modules.pose.pipeline import AsyncInput, AsyncOutput, AsyncStep, Domain, FrameSource, GroupStep, Merge, PipelineSpec, PoseStep, \
-                                  StageSpec
+from modules.pose.pipeline import Domain, FrameSource, GroupStep, Merge, PipelineSpec, PoseStep, StageSpec
 
 from ..light import LightSettings
 from ..settings import PoseGroup, Stage
@@ -24,18 +23,15 @@ from .neutral_weight import NeutralWeight
 from .playhead_offset import PlayheadOffset, PlayheadOffsetExtractor
 
 
-def pipeline_spec(ps: PoseGroup, light: LightSettings, frame_source: FrameSource, crops: AsyncInput, poses: AsyncOutput, dummy: Dummy,
+def pipeline_spec(ps: PoseGroup, light: LightSettings, inference: FrameSource, dummy: Dummy,
                   column_to_azimuth: Callable[[int, float], float], playhead_phase: Callable[[], float],
                   playhead_bars: Callable[[], float]) -> PipelineSpec:
     """The pipeline on the app's pose settings ``ps`` and the light settings (the playhead's rate, for the hit);
-    ``frame_source`` is the tracker's frame source, ``crops`` the crop step and ``poses`` the pose model
-    it feeds, ``column_to_azimuth`` the
+    ``inference`` is the inference stage its poses come from, ``column_to_azimuth`` the
     tracker's geometry for the eye azimuth, ``playhead_phase`` and ``playhead_bars`` the board's playhead for the
     LERP stage's playhead offset and the hit sync's round."""
     return PipelineSpec([
-        StageSpec(Stage.RAW, frame_source, [
-            AsyncStep(crops, poses),
-        ], window=ps.window_raw),
+        StageSpec(Stage.RAW, inference, [], window=ps.window_raw),
 
         StageSpec(Stage.CLEAN, Stage.RAW, [
             PoseStep(nodes.PointDualConfidenceFilter, ps.point.confidence),

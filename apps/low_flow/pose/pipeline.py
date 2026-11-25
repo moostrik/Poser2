@@ -1,28 +1,22 @@
 """Low Flow's pose pipeline: the stages, their steps and their clock domains.
 
-The frame domain (the camera's frame bang) smooths and predicts the tracklet boxes, runs the crops through
-the pose model and the RAW, CLEAN and SMOOTH stages on the model's thread; the render tick drives LERP, where the
-predict interpolators show each feature where its fit puts it at the tick's time.
+The frame domain (the inference stage's poses, one push per image) runs the RAW, CLEAN and SMOOTH stages on the
+pose model's thread; the render tick drives LERP, where the predict interpolators show each feature where its fit
+puts it at the tick's time.
 """
 
 from __future__ import annotations
 
 from modules.pose import nodes
-from modules.pose.pipeline import AsyncInput, AsyncOutput, AsyncStep, Domain, FrameSource, GroupStep, PipelineSpec, PoseStep, StageSpec
+from modules.pose.pipeline import Domain, FrameSource, GroupStep, PipelineSpec, PoseStep, StageSpec
 
 from ..settings import PoseGroup, Stage
 
 
-def pipeline_spec(ps: PoseGroup, frame_source: FrameSource, crops: AsyncInput, poses: AsyncOutput) -> PipelineSpec:
-    """The pipeline on the app's pose settings ``ps``; ``frame_source`` is the tracker's frame source and
-    ``crops`` the crop step and ``poses`` the pose model
-    it feeds."""
+def pipeline_spec(ps: PoseGroup, inference: FrameSource) -> PipelineSpec:
+    """The pipeline on the app's pose settings ``ps``; ``inference`` is the inference stage its poses come from."""
     return PipelineSpec([
-        StageSpec(Stage.RAW, frame_source, [
-            PoseStep(nodes.BBoxEuroSmoother, ps.bbox.smoother),
-            PoseStep(nodes.BBoxPredictor, ps.bbox.prediction),
-            AsyncStep(crops, poses),
-        ], window=ps.window_raw),
+        StageSpec(Stage.RAW, inference, [], window=ps.window_raw),
 
         StageSpec(Stage.CLEAN, Stage.RAW, [
             PoseStep(nodes.PointDualConfidenceFilter, ps.point.confidence_filter),

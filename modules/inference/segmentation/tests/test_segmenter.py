@@ -43,7 +43,7 @@ def crop_image() -> crop.Image:
 
 
 class SegmenterTest(unittest.TestCase):
-    def test_a_batch_replaced_while_the_model_runs_is_counted_not_run(self) -> None:
+    def test_a_batch_replaced_while_the_model_runs_is_counted_and_goes_on_as_missing(self) -> None:
         settings = segmentation.SegmenterSettings(model_type=ModelType.ONNX, reset_interval=2)
         settings.initialize()
         segmenter = segmentation.Segmenter(settings)
@@ -60,7 +60,7 @@ class SegmenterTest(unittest.TestCase):
         def on_masks(poses, masks) -> None:
             told.append((sorted(masks), threading.current_thread().name))
             events.extend(image.ready for image in masks.values())
-            if len(told) == 2:
+            if len(told) == 3:
                 done.set()
 
         segmenter.add_segmentation_callback(on_masks)
@@ -81,7 +81,7 @@ class SegmenterTest(unittest.TestCase):
             segmenter.stop()
 
         self.assertEqual(settings.dropped, 1)
-        self.assertEqual([ids for ids, _ in told], [[0], [2]])
+        self.assertEqual([ids for ids, _ in told], [[0], [], [2]])      # the replaced one in its place, without masks
         self.assertTrue(all(name == 'Segmenter' for _, name in told))
         self.assertTrue(events and all(event is WRITTEN for event in events))    # every image carries the runner's event
         self.assertEqual(states.resets, 1)                     # at the second batch

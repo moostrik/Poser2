@@ -1,7 +1,7 @@
 # Tracker
 
-How the cameras' detections become players: the two tiers, the one-per-camera tracker, the panoramic tracker,
-and `TrackerFrameSource`, which turns a tracker's players into the pose pipeline's frames. The code-side rules
+How the cameras' detections become players: the two tiers, the one-per-camera tracker and the panoramic tracker,
+which inference turns into the pose pipeline's frames ([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage)). The code-side rules
 are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
 
 - Everything here is code-verified unless marked **(site fact)** or **(deduction)**.
@@ -34,7 +34,7 @@ Both trackers run one thread. A camera's message is queued (`submit_cam_tracklet
 it. A tick takes the queued messages through the intake, expires, and emits a `TrackletDict` keyed by player slot.
 `Tracklet.track_id` is that slot. A `Tracklet` is generic over its annotation: `Tracklet[None]` as the camera
 reports it and in the one-per-camera tracker, `Tracklet[PanoramicAnnotation]` in the panoramic store and on its
-channels; `TrackerFrameSource` takes either, reading only the `TrackerAnnotation` protocol.
+channels; inference takes either, reading only the `TrackerAnnotation` protocol.
 
 ## The one-per-camera tracker
 
@@ -52,26 +52,6 @@ The add filters are `age_filter`, `add_center_threshold`, `add_height_threshold`
 tracked player is held by the looser `update_center_threshold` and `update_height_threshold`, so a player moving
 off center or crouching stays. A player not detected for `lost_timeout` is removed. A second player in the
 camera's view is ignored while the camera has a player.
-
-## TrackerFrameSource
-
-`TrackerFrameSource` (`tracker_frame_source.py`) is the pose pipeline's frame source. The tracker's callback
-latches each slot's newest tracklet (`set_tracklets`); a frame bang (`submit`, each camera's capture time in the
-set) is queued for its own thread, which makes a `Frame` per slot whose camera is in the set and whose last
-detection is within `detection_timeout` of that camera's capture time. At most `WAITING` bangs wait; beyond that
-the oldest is dropped and counted in `dropped`.
-
-- Its slots are `max_players`, keyed by the tracker's `track_id`; a key at or above it produces no pose and is
-  logged. The one-per-camera apps hold `max_players` = `num_cams`.
-- Freshness is judged here, not in the tracker, which emits everyone it still remembers. Inside
-  `detection_timeout` a player the detector dropped keeps their pose, so a missed detection neither interrupts
-  it nor resets the filters downstream. It is not set below a few frames: a fresh detection is already some
-  milliseconds old when the frame bang crops it, so at 0 nobody would be posed.
-- A camera that runs the pose model itself (OAK4) hands its keypoints over in the tracklet. The frame carries
-  them in the host crop's convention, normalised to a window of `crop_aspect` around the box, padded by
-  `crop_padding`, and the box becomes that window (`keypoint_window`).
-- A tracker annotation (`TrackerAnnotation`) adds `BBoxAzimuth` from its `world_angle`, and `Distance` from its
-  `zone_distance` when that is a reading.
 
 ---
 
@@ -201,7 +181,7 @@ A freed slot is reused last, and a merge keeps a slot if either world held one: 
 takes the dropped world's slot even past an older waiter, so a player already on the channel stays on it through a
 split repair.
 
-The tracker filters nothing on freshness; how stale is too stale is each consumer's call (`TrackerFrameSource`).
+The tracker filters nothing on freshness; how stale is too stale is each consumer's call (inference's `detection_timeout`).
 
 ---
 
@@ -343,7 +323,7 @@ past the edge.
 
 The same radius reaches the pose as the `Distance` feature: the radius within the zone, 0 at
 `rig.zone_min_radius` and 1 at `rig.zone_max_radius`, clamped (`Rig.zone_distance`, carried as
-`PanoramicAnnotation.zone_distance` and stamped by `TrackerFrameSource`). It is a read-out, never a gate. Without a
+`PanoramicAnnotation.zone_distance` and stamped by inference). It is a read-out, never a gate. Without a
 reading or without a zone it is absent. It inherits the distance's limits, and at a seam it is the primary view's,
 so it can step when the primary changes camera.
 

@@ -2,9 +2,8 @@
 
 A ``PipelineSpec`` is plain data: node classes with their settings objects, built node instances for the
 steps that are made once, and the sources the app owns. ``PosePipeline`` turns it into callback chains at
-startup. Every stage belongs to a clock domain: the frame domain runs on the camera's frame bang (the
-source pushes poses with the capture times of the images they are for, the async step is handed those and emits on
-its thread), an output domain runs on the consumer's tick
+startup. Every stage belongs to a clock domain: the frame domain runs on the poses the source pushes (the inference
+stage's, one push per image set), an output domain runs on the consumer's tick
 (``PosePipeline.update``). The interpolators of a stage are the one crossing from the frame domain to an
 output domain; a tick source joins at a stage the tick drives. A stage emits its poses and a group record
 (``GroupRecord``): the per-pose steps and the group steps stamp the poses, the group steps write the record.
@@ -21,27 +20,22 @@ from ..frame import FrameDict, FrameDictCallback
 from ..nodes import FilterNode, GroupNode, InterpolatorNode
 from ..window import WindowNodeSettings
 
-# A frame source's poses with the capture times, by cam_id, of the images they are for: the pipeline carries them to
-# the async step
-SourceFramesCallback: TypeAlias = Callable[[FrameDict, dict[int, float]], None]
-
 
 class Domain(IntEnum):
-    FRAME  = 0      # the camera's frame bang: the source, the inference step and the stages it feeds
+    FRAME  = 0      # the source's pushes: the stages it feeds
     OUTPUT = 1      # the consumer's tick: the stages after the crossing
 
 
 @runtime_checkable
 class FrameSource(Protocol):
-    """A source that pushes poses in the frame domain (``TrackerFrameSource``), each push with the capture times of
-    the images its poses are for."""
+    """A source that pushes poses in the frame domain (``modules.inference.Inference``)."""
 
     @property
     def track_ids(self) -> list[int]:
         """The ids this source can emit."""
         ...
 
-    def add_frames_callback(self, callback: SourceFramesCallback) -> None: ...
+    def add_frames_callback(self, callback: FrameDictCallback) -> None: ...
 
 
 @runtime_checkable
@@ -61,20 +55,6 @@ class TickSource(Protocol):
     def update(self, now: float) -> FrameDict:
         """The source's poses at ``now``, the tick's time (perf_counter)."""
         ...
-
-
-@runtime_checkable
-class AsyncInput(Protocol):
-    """Where an async step's frames go in, with the capture times the source pushed with the poses (the crop step)."""
-
-    def process(self, frames: FrameDict, cam_timestamps: dict[int, float] | None) -> None: ...
-
-
-@runtime_checkable
-class AsyncOutput(Protocol):
-    """What an async step's frames come out of later, on its own thread, frames dropped under load (the pose model)."""
-
-    def add_frames_callback(self, callback: FrameDictCallback) -> None: ...
 
 
 class PoseStep:
@@ -107,21 +87,7 @@ class GroupStep:
         return f"GroupStep({type(self.node).__name__})"
 
 
-class AsyncStep:
-    """An async step, built once: the stage's frames go into ``input``, and the stage goes on from what ``output``
-    emits, on its thread. The two may be one object."""
-
-    __slots__ = ('input', 'output')
-
-    def __init__(self, input: AsyncInput, output: AsyncOutput) -> None:
-        self.input = input
-        self.output = output
-
-    def __repr__(self) -> str:
-        return f"AsyncStep({type(self.input).__name__}, {type(self.output).__name__})"
-
-
-Step = PoseStep | GroupStep | AsyncStep
+Step = PoseStep | GroupStep
 
 
 class Merge:

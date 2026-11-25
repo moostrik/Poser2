@@ -11,9 +11,10 @@ from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettin
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
-from modules.tracker import OnePerCamTrackerSettings, TrackerFrameSourceSettings
+from modules.tracker import OnePerCamTrackerSettings
 from modules.pose import nodes, trackers, window, analytics, RecorderSettings as PoseRecorderSettings
 from modules import inference
+from modules.inference import InferenceSettings
 from modules.gl import BlendState
 from modules.window import WindowManagerSettings, WindowSettings
 from .flow import GradientFlowSettings, Fluid2DSettings, bridge_2d
@@ -189,8 +190,6 @@ class BboxFeature(BaseSettings):
     frequency        : Field[float] = Field(30.0, access=Field.INIT)
     output_frequency : Field[float] = Field(60.0)
 
-    smoother    : Group[nodes.EuroSmootherSettings]      = Group(nodes.EuroSmootherSettings)
-    prediction  : Group[nodes.PredictorSettings]         = Group(nodes.PredictorSettings)
     interpolator: Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
 
 class PointFeature(BaseSettings):
@@ -255,9 +254,9 @@ class PoseGroup(BaseSettings):
 
     pose            : Group[inference.pose.PoseEstimatorSettings]          = Group(inference.pose.PoseEstimatorSettings, share=_batch_share)
     segmentation    : Group[inference.segmentation.SegmenterSettings]  = Group(inference.segmentation.SegmenterSettings, share=_batch_share)
-    frame_source    : Group[TrackerFrameSourceSettings]       = Group(TrackerFrameSourceSettings)
     pose_crop       : Group[inference.CropExtractorSettings]          = Group(inference.CropExtractorSettings, share=[max_players])
     segmentation_crop: Group[inference.CropExtractorSettings]         = Group(inference.CropExtractorSettings, share=[max_players])
+    inference        : Group[InferenceSettings]                = Group(InferenceSettings)    # last: its name hides the package below
     angle_extractor : Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     bbox            : Group[BboxFeature]                      = Group(BboxFeature, share=_feature_share)
     point           : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)
@@ -507,7 +506,7 @@ class CadenceSettings(BaseSettings):
     upload_drops:        Field[int] = Field(0, access=Field.READ, pinned=True, label="Upload drops",
                                             description="Camera sets the uploader dropped whole, its queue full")
     pose_drops:          Field[int] = Field(0, access=Field.READ, pinned=True, label="Pose drops",
-                                            description="Pose model results dropped before the stages after it took them")
+                                            description="Image sets and pose batches inference dropped, handed on as missing")
 
 
 # ---------------------------------------------------------------------------

@@ -1,8 +1,8 @@
 """The host's poses recorded with the video, played back in place of the pose model. The recorder packs them
 (`frame_poses` in `modules/recording/recording_sync.py`).
 
-`RecordedPoses` is the RAW stage's async output in -sim, between the crop step and the pose model: it takes the crop
-step's poses with their crops (`submit`, an `ImageCallback`) and emits the stage's poses. It hears the player's frames
+`RecordedPoses` is the inference stage's pose output in -sim, between the crop step and the pose model: it takes the
+crop step's poses with their crops (`submit`, an `ImageCallback`) and emits the poses. It hears the player's frames
 (`set_clip_frame`, a `ClipFrameCallback`) and keeps each frame's recorded poses by its capture on the play's clock, the
 stamp the crops give the stage's poses. With `enabled` on, it sets each cropped pose's box and points from the
 recording by track_id, without the pose model. It is a player: its own thread makes each frame's poses at the moment
@@ -82,7 +82,6 @@ class RecordedPoses(FrameDictCallbackMixin):
     def reset(self) -> None:
         with self._waiting_lock:
             self._waiting.clear()
-        self._pose.reset()
 
     # ── The player's frames ────────────────────────────────────────────
 
@@ -103,7 +102,7 @@ class RecordedPoses(FrameDictCallbackMixin):
         with self._waiting_lock:
             self._waiting.clear()
 
-    # ── The async step ─────────────────────────────────────────────────
+    # ── The crop step's poses ─────────────────────────────────────────
 
     def submit(self, cropped: FrameDict, crops: crop.CropImageDict) -> None:
         """The crop step's poses with their crops: with `enabled`, the recorded poses played in place of the pose

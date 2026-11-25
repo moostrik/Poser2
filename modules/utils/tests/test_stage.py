@@ -136,6 +136,28 @@ class StageTest(unittest.TestCase):
         with self.assertNoLogs('modules.utils.stage', 'WARNING'):
             stage._warn()
 
+    def test_the_setup_runs_on_the_thread_first_and_the_items_wait_for_it(self) -> None:
+        opened, done = threading.Event(), threading.Event()
+        heard: list[str] = []
+
+        def setup() -> None:
+            opened.wait(2.0)
+            heard.append(f'setup on {threading.current_thread().name}')
+
+        def job(item: int) -> None:
+            heard.append(f'job {item}')
+            done.set()
+
+        stage: Stage[int] = Stage('test', job=job, setup=setup)
+        stage.start()
+        try:
+            stage.submit(0)
+            opened.set()
+            self.assertTrue(done.wait(2.0))
+        finally:
+            stage.stop()
+        self.assertEqual(heard, ['setup on test', 'job 0'])
+
     def test_an_item_before_start_is_an_error_and_after_stop_let_go(self) -> None:
         stage: Stage[int] = Stage('test', job=lambda item: None)
         with self.assertRaises(RuntimeError):

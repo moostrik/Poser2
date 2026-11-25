@@ -23,11 +23,17 @@ IMAGENET_STD = torch.tensor([0.229, 0.224, 0.225], dtype=torch.float32).view(1, 
 Batch: TypeAlias = tuple[FrameDict, list[int], list[torch.Tensor], torch.cuda.Event | None]     # poses, ids, crops, their event
 
 
+def _without_points(poses: FrameDict) -> FrameDict:
+    """The poses as missing: their points NaN with score 0.0."""
+    return {track_id: replace(frame, {Points2D: Points2D.create_dummy()}) for track_id, frame in poses.items()}
+
+
 class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallbackMixin):
     """2D pose points (RTMPose) for the crops of a batch of poses, on its own thread.
 
-    A single-slot queue: a batch still waiting when a newer one comes is dropped and counted in `settings.dropped`;
-    only the batches the model ran reach the callbacks, from this thread. With the model off (`enabled`), the poses
+    A single-slot queue: a batch still waiting when a newer one comes is dropped and counted in `settings.dropped`,
+    and its poses go to the callbacks without points, from this thread in their place, as do the poses of a batch
+    without crops. With the model off (`enabled`), the poses
     that already carry the camera's own keypoints (an OAK4 pose chain, put on by the frame source) are handed on as
     they are, from the submitting thread, and the others are not posed.
     """
@@ -52,8 +58,6 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
             if posed:
                 self._notify_frames_callbacks(posed)
             return
-        if not self.is_ready:
-            return
 
         track_ids: list[int] = []
         images: list[torch.Tensor] = []
@@ -73,7 +77,7 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
     def _process(self, items: dict[int, Batch]) -> None:
         poses, track_ids, images, ready = items[0]
         if not images:
-            self._notify_frames_callbacks({})
+            self._notify_frames_callbacks(_without_points(poses))
             return
 
         start: float = time.perf_counter()
@@ -88,6 +92,10 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
             if i < len(keypoints) and track_id in poses:
                 results[track_id] = replace(poses[track_id], {Points2D: Points2D(values=keypoints[i], scores=scores[i])})
         self._notify_frames_callbacks(results)
+
+    def _missing(self, key: int, item: Batch) -> None:
+        """A dropped batch: its poses without points."""
+        self._notify_frames_callbacks(_without_points(item[0]))
 
     def _setup(self) -> None:
         assert self._stream is not None

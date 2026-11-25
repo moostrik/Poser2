@@ -29,14 +29,15 @@ class Stage(Generic[T]):
     `key` is None), or any number when `size` is None; a full key drops its oldest item. A dropped item keeps its
     place: the thread hands it to `missing` where it would have run, so what the stage hands on stays in the order
     the items came. The thread hands its job the items one by one (`job`), or all that wait as one batch (`batch`),
-    the dropped ones of that batch to `missing` first, as each is older than the waiting ones of its key. A failing
+    the dropped ones of that batch to `missing` first, as each is older than the waiting ones of its key. The thread
+    runs `setup` first (a model loaded on it); the items that come meanwhile wait, and a failing setup ends it. A failing
     item is logged and the next taken. The drops are counted (`dropped`, `on_dropped` with each new total) and warned
     of from the thread, at most once in `WARN_INTERVAL`, with the count since the last warning."""
 
     def __init__(self, name: str, *, job: Callable[[T], None] | None = None,
                  batch: Callable[[list[T]], None] | None = None, missing: Callable[[T], None] | None = None,
                  key: Callable[[T], Hashable] | None = None, size: int | None = 1,
-                 on_dropped: Callable[[int], None] | None = None,
+                 on_dropped: Callable[[int], None] | None = None, setup: Callable[[], None] | None = None,
                  clock: Callable[[], float] = time.perf_counter) -> None:
         if (job is None) == (batch is None):
             raise ValueError(f"Stage {name}: give one of job and batch")
@@ -49,6 +50,7 @@ class Stage(Generic[T]):
         self._key: Callable[[T], Hashable] | None = key
         self._size: int | None = size
         self._on_dropped: Callable[[int], None] | None = on_dropped
+        self._setup: Callable[[], None] | None = setup
         self._clock: Callable[[], float] = clock
         self._wake: Condition = Condition()
         self._inbox: deque[_Entry[T]] = deque()
@@ -122,6 +124,12 @@ class Stage(Generic[T]):
     # ── The thread ─────────────────────────────────────────────────────
 
     def _run(self) -> None:
+        if self._setup is not None:
+            try:
+                self._setup()
+            except Exception:
+                logger.exception("%s: its setup failed; the stage takes no items", self.name)
+                return
         while True:
             with self._wake:
                 while self._running and not self._inbox:

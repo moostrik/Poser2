@@ -9,7 +9,7 @@ Runs white_space -sim headless on `--folder`, replayed on the host with the pers
 - the poses per camera out of RAW, and the latencies from a frame's capture to the poses out of RAW and of SMOOTH;
 - the tracker's update rate and the light's tick;
 - every hand-over's wait (the timers named `Wait …`);
-- the drops: the two syncs', the uploader's, the frame source's, the pipeline's, the pose model's.
+- the drops: the two syncs', the uploader's, inference's, the pose model's.
 Writes the report as JSON in `--out` and prints it. The app is stopped in a `finally`, and the run is given up at
 twice the time it should take.
 
@@ -197,8 +197,8 @@ def main() -> int:
                           tracker_updates=gaps(updates), light_ticks=gaps(ticks),
                           waits_ms={k: spread(v) for k, v in sorted(waits.items())},
                           drops=dict(frame_sync=app.frame_sync.dropped, tracklet_sync=app.tracklet_sync.dropped,
-                                     uploader=app.uploader.dropped, pose_step=settings.pose.frame_source.dropped,
-                                     pose_pipeline=app.pipeline.dropped, pose_model=settings.pose.pose.dropped))
+                                     uploader=app.uploader.dropped, inference=settings.pose.inference.dropped,
+                                     pose_model=settings.pose.pose.dropped))
             if args.record:
                 report['recorded'] = dict(missed_tracklets=recorder.missed_tracklets, missed_poses=recorder.missed_poses,
                                           dropped=recorder.dropped)

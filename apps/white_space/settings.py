@@ -12,9 +12,10 @@ from modules.camera.oakd import OakCameraSettings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
-from modules.tracker import PanoramicTrackerSettings, TrackerFrameSourceSettings
+from modules.tracker import PanoramicTrackerSettings
 from modules.pose import nodes, trackers, window, analytics
 from modules import inference
+from modules.inference import InferenceSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from .light import LightSettings, PoseInstrumentSettings
 from .inout import OscLightSenderSettings, UdpLightReceiverSettings
@@ -243,8 +244,8 @@ class PoseGroup(BaseSettings):
     _feature_share: list = [frequency, output_frequency]
 
     pose            : Group[inference.pose.PoseEstimatorSettings]         = Group(inference.pose.PoseEstimatorSettings, share=[max_players, model_type, onnx_path, engine_path, verbose])
-    frame_source    : Group[TrackerFrameSourceSettings]      = Group(TrackerFrameSourceSettings)
     pose_crop       : Group[inference.CropExtractorSettings]         = Group(inference.CropExtractorSettings, share=[max_players])
+    inference       : Group[InferenceSettings]                = Group(InferenceSettings)    # last: its name hides the package below
     angle_extractor : Group[nodes.AngleExtractorSettings]    = Group(nodes.AngleExtractorSettings)
     angle_calibrator: Group[nodes.AngleCalibratorSettings]   = Group(nodes.AngleCalibratorSettings)
     leg_deviation_extractor: Group[nodes.LegDeviationExtractorSettings] = Group(nodes.LegDeviationExtractorSettings)
@@ -385,7 +386,7 @@ class CadenceSettings(BaseSettings):
     upload_drops:        Field[int] = Field(0, access=Field.READ, pinned=True, label="Upload drops",
                                             description="Camera sets the uploader dropped whole, its queue full")
     pose_drops:          Field[int] = Field(0, access=Field.READ, pinned=True, label="Pose drops",
-                                            description="Pose model results dropped before the stages after it took them")
+                                            description="Image sets and pose batches inference dropped, handed on as missing")
 
 
 # ---------------------------------------------------------------------------

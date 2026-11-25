@@ -1,29 +1,23 @@
 """HD Trio's pose pipeline: the stages, their steps and their clock domains.
 
-The frame domain (the camera's frame bang) smooths and predicts the tracklet boxes, runs the crops through
-the pose model and the RAW, CLEAN, SMOOTH and PREDICT stages on the model's thread; the render tick drives
-LERP. The threaded analytics (window similarity and correlation) read the SMOOTH window and return through
-the similarity hold, a group step of SMOOTH.
+The frame domain (the inference stage's poses, one push per image set) runs the RAW, CLEAN, SMOOTH and PREDICT
+stages on the pose model's thread; the render tick drives LERP. The threaded analytics (window similarity and
+correlation) read the SMOOTH window and return through the similarity hold, a group step of SMOOTH.
 """
 
 from __future__ import annotations
 
 from modules.pose import nodes
-from modules.pose.pipeline import AsyncInput, AsyncOutput, AsyncStep, Domain, FrameSource, GroupStep, PipelineSpec, PoseStep, StageSpec
+from modules.pose.pipeline import Domain, FrameSource, GroupStep, PipelineSpec, PoseStep, StageSpec
 
 from ..settings import PoseGroup, Stage
 
 
-def pipeline_spec(ps: PoseGroup, frame_source: FrameSource, crops: AsyncInput, poses: AsyncOutput,
-                  similarity_hold: nodes.SimilarityResultHold) -> PipelineSpec:
-    """The pipeline on the app's pose settings ``ps``; ``frame_source`` is the tracker's frame source, ``crops``
-    the crop step, ``poses`` the pose model it feeds and ``similarity_hold`` the step the threaded analytics write their result to."""
+def pipeline_spec(ps: PoseGroup, inference: FrameSource, similarity_hold: nodes.SimilarityResultHold) -> PipelineSpec:
+    """The pipeline on the app's pose settings ``ps``; ``inference`` is the inference stage its poses come from and
+    ``similarity_hold`` the step the threaded analytics write their result to."""
     return PipelineSpec([
-        StageSpec(Stage.RAW, frame_source, [
-            PoseStep(nodes.BBoxEuroSmoother, ps.bbox.smoother),
-            PoseStep(nodes.BBoxPredictor, ps.bbox.prediction),
-            AsyncStep(crops, poses),
-        ], window=ps.window_raw),
+        StageSpec(Stage.RAW, inference, [], window=ps.window_raw),
 
         StageSpec(Stage.CLEAN, Stage.RAW, [
             PoseStep(nodes.PointDualConfidenceFilter, ps.point.confidence_filter),

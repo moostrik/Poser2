@@ -9,7 +9,7 @@ from functools import partial
 from modules.pose.features import Age, BaseFeature, MotionTime
 from modules.pose.frame import Frame, FrameDict, GroupRecord, replace, replace_group
 from modules.pose.nodes import FilterNode, GroupNode, InterpolatorNode
-from modules.pose.pipeline import AsyncStep, Domain, GroupStep, Merge, PipelineSpec, PosePipeline, PoseStep, StageSpec
+from modules.pose.pipeline import Domain, GroupStep, Merge, PipelineSpec, PosePipeline, PoseStep, StageSpec
 from modules.pose.window import WindowNodeSettings
 
 from ._builders import frame
@@ -23,7 +23,7 @@ class S(IntEnum):
 
 
 class _Source:
-    """A frame source: pushes what it is given, with the capture times it is for, to the stage that reads it."""
+    """A frame source: pushes what it is given to the stage that reads it."""
 
     def __init__(self, track_ids: list[int]) -> None:
         self.track_ids = track_ids
@@ -32,9 +32,9 @@ class _Source:
     def add_frames_callback(self, callback) -> None:
         self._callbacks.append(callback)
 
-    def emit(self, frames: FrameDict, cam_timestamps: dict[int, float] | None = None) -> None:
+    def emit(self, frames: FrameDict) -> None:
         for callback in self._callbacks:
-            callback(frames, cam_timestamps)
+            callback(frames)
 
 
 class _TickSource:
@@ -48,34 +48,6 @@ class _TickSource:
     def update(self, now: float) -> FrameDict:
         self.polled.append(now)
         return {tid: frame(track_id=tid, t=now) for tid in self.track_ids}
-
-
-def _wait_until(done) -> None:
-    """Until `done()` holds, a second at most: the steps after an async step run on the split's thread."""
-    end: float = time.perf_counter() + 1.0
-    while not done() and time.perf_counter() < end:
-        time.sleep(0.001)
-
-
-class _Async:
-    """An async node that holds what it gets until ``release``."""
-
-    def __init__(self) -> None:
-        self.processed: list[FrameDict] = []
-        self.cam_timestamps: list[dict[int, float] | None] = []
-        self._callbacks: list = []
-
-    def process(self, frames: FrameDict, cam_timestamps: dict[int, float] | None) -> None:
-        self.processed.append(frames)
-        self.cam_timestamps.append(cam_timestamps)
-
-    def add_frames_callback(self, callback) -> None:
-        self._callbacks.append(callback)
-
-    def release(self) -> None:
-        frames = self.processed[-1]
-        for callback in self._callbacks:
-            callback(frames)
 
 
 class _Tag(FilterNode):
@@ -212,39 +184,6 @@ class BuildTest(unittest.TestCase):
         source.emit({0: frame(track_id=0, features={Age: Age.from_value(1.0)})})
         self.assertEqual(order, ['app', 'window', 'reader'])
 
-    def test_an_async_step_splits_the_stage_at_its_thread(self) -> None:
-        log: list = []
-        source = _Source([0])
-        node = _Async()
-        pipeline = PosePipeline(PipelineSpec([
-            StageSpec(S.RAW, source, [PoseStep(_Tag, 'before', log), AsyncStep(node, node), PoseStep(_Tag, 'after', log)]),
-        ]))
-        out = _Collect()
-        pipeline.add_frames_callback(S.RAW, partial(out, 'raw'))
-        pipeline.start()
-        try:
-            source.emit(_frames(0))
-            self.assertEqual([tag for tag, _, _ in log], ['before'])
-            self.assertEqual(len(node.processed), 1)
-            self.assertIn(Age, node.processed[0][0])          # the steps before it ran on what it got
-            self.assertEqual(out.events, [])
-            node.release()
-            _wait_until(lambda: out.events)
-            self.assertEqual([tag for tag, _, _ in log], ['before', 'after'])
-            self.assertEqual(out.events, [('raw', {0})])
-        finally:
-            pipeline.stop()
-
-    def test_the_capture_times_a_source_pushes_reach_the_async_step_with_their_poses(self) -> None:
-        source = _Source([0])
-        node = _Async()
-        PosePipeline(PipelineSpec([
-            StageSpec(S.RAW, source, [PoseStep(_Tag, 'before', []), AsyncStep(node, node)]),
-        ]))
-        cam_timestamps: dict[int, float] = {0: 1.5}
-        source.emit(_frames(0), cam_timestamps)
-        self.assertIs(node.cam_timestamps[0], cam_timestamps)
-
     def test_the_tick_enters_at_the_crossing_and_polls_the_sources(self) -> None:
         source = _Source([0, 1])
         dummy = _TickSource([5])
@@ -374,39 +313,6 @@ class GroupRecordTest(unittest.TestCase):
         self.assertEqual(groups[-1][Age].value, 1.0)
         self.assertEqual(groups[-1].timestamp, 1.0)
 
-    def test_the_record_waits_for_the_frames_at_an_async_step(self) -> None:
-        source = _Source([0])
-        node = _Async()
-        pipeline = PosePipeline(PipelineSpec([
-            StageSpec(S.RAW, source, [GroupStep(_Count([])), AsyncStep(node, node)]),
-        ]))
-        groups: list[GroupRecord] = []
-        pipeline.add_group_callback(S.RAW, groups.append)
-        pipeline.start()
-        try:
-            source.emit(_frames(0, t=4.0))
-            self.assertEqual(groups, [])
-            node.release()
-            _wait_until(lambda: groups)
-            self.assertEqual(groups[-1][Age].value, 1.0)
-            self.assertEqual(groups[-1].timestamp, 4.0)
-        finally:
-            pipeline.stop()
-
-    def test_a_result_before_start_is_an_error_and_one_after_stop_is_dropped(self) -> None:
-        source = _Source([0])
-        node = _Async()
-        pipeline = PosePipeline(PipelineSpec([StageSpec(S.RAW, source, [AsyncStep(node, node)])]))
-        out = _Collect()
-        pipeline.add_frames_callback(S.RAW, partial(out, 'raw'))
-        source.emit(_frames(0))
-        with self.assertRaises(RuntimeError):
-            node.release()
-        pipeline.start()
-        pipeline.stop()
-        node.release()
-        self.assertEqual(out.events, [])
-
     def test_reset_reaches_the_group_steps_and_forgets_the_held_record(self) -> None:
         source = _Source([0])
         count = _Count([])
@@ -456,64 +362,12 @@ class RefusalTest(unittest.TestCase):
                       StageSpec(S.LERP, S.RAW, [], domain=Domain.OUTPUT, interpolators=[PoseStep(_Hold)]),
                       StageSpec(S.AFTER, Merge(S.LERP, _TickSource([5])), [], domain=Domain.OUTPUT))
 
-    def test_an_async_step_runs_in_the_frame_domain(self) -> None:
-        self._refuses(StageSpec(S.RAW, _Source([0]), []),
-                      StageSpec(S.LERP, S.RAW, [AsyncStep(*[_Async()] * 2)], domain=Domain.OUTPUT, interpolators=[PoseStep(_Hold)]))
-
     def test_a_window_is_only_where_it_is_declared(self) -> None:
         pipeline = PosePipeline(PipelineSpec([StageSpec(S.RAW, _Source([0]), [])]))
         with self.assertRaises(ValueError):
             pipeline.window(S.RAW)
         with self.assertRaises(ValueError):
             pipeline.window(S.CLEAN)
-
-
-class AsyncThreadTest(unittest.TestCase):
-    """Once started, the steps after an async step run on the split's own thread; the node's thread only queues."""
-
-    def setUp(self) -> None:
-        self.source = _Source([0])
-        self.node = _Async()
-        self.pipeline = PosePipeline(PipelineSpec([
-            StageSpec(S.RAW, self.source, [AsyncStep(self.node, self.node)]),
-            StageSpec(S.CLEAN, S.RAW, []),
-        ]))
-        self.threads: list[str] = []
-        self.pipeline.add_frames_callback(S.CLEAN, lambda frames: self.threads.append(threading.current_thread().name))
-        self.pipeline.start()
-
-    def tearDown(self) -> None:
-        self.pipeline.stop()
-
-    def wait_for(self, count: int) -> None:
-        end: float = time.perf_counter() + 1.0
-        while len(self.threads) < count and time.perf_counter() < end:
-            time.sleep(0.001)
-
-    def test_the_steps_after_run_on_the_split_thread(self) -> None:
-        self.source.emit(_frames(0))
-        self.node.release()
-        self.wait_for(1)
-        self.assertEqual(self.threads, ['PosePipeline raw'])
-
-    def test_beyond_four_waiting_the_oldest_is_dropped_and_counted(self) -> None:
-        release: threading.Event = threading.Event()
-        held: threading.Event = threading.Event()
-
-        def hold(frames: FrameDict) -> None:
-            if not held.is_set():
-                held.set()
-                release.wait(2.0)
-        self.pipeline.add_frames_callback(S.RAW, hold)
-        self.source.emit(_frames(0))
-        self.node.release()
-        self.assertTrue(held.wait(1.0))                 # the split's thread is held: what comes now waits
-        for _ in range(6):
-            self.node.release()
-        release.set()
-        self.wait_for(5)
-        self.assertEqual(len(self.threads), 5)
-        self.assertEqual(self.pipeline.dropped, 2)
 
 
 if __name__ == "__main__":

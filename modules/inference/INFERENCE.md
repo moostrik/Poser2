@@ -21,15 +21,44 @@ models share; each model has its package; the inference frame and its sync, whic
 | `CameraSync`, `BatchUploader`        | `preprocessing/camera_sync.py`, `batch_uploader.py` | its own, each  | several cameras' frames of one moment, as one set, onto the GPU    |
 | `ImageUpload`                        | `preprocessing/image_upload.py`                     | the uploader's | the GPU work both uploaders share                                  |
 | `DepthAligner`                       | `preprocessing/depth_align.py`, `cuda_kernels.py`   | the uploader's | the depth moved onto the color's view                              |
-| `CropExtractor`                      | `preprocessing/crop_extractor.py`, `crop.py`        | the caller's   | every player's box cut at every size, in one pass                  |
+| `Inference`                          | `inference.py`                                      | its own        | each image set and the players: a frame each, their boxes, the crops |
+| `CropExtractor`                      | `preprocessing/crop_extractor.py`, `crop.py`        | inference's    | every player's box cut at every size, in one pass                  |
 | `PoseEstimator`                      | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
 | `RecordedPoses`                      | `pose/recorded_poses.py`                            | its own        | the recorded poses, in place of the pose model in -sim             |
 | `Segmenter`                          | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
 | `PersonDetector`                     | `person/`                                           | its own        | YOLOv8n, the players' boxes on the host (replay)                   |
 | `FaceDetector`                       | `face/`                                             | its own        | SCRFD and the 106 landmarks, the faces (smile)                     |
-| `ModelWorker`                        | `engine/model_worker.py`                            |                | the four workers' base                                             |
+| `ModelWorker`                        | `engine/model_worker.py`                            | its stage's    | the four workers' base, a `utils.Stage`                            |
 | `Engine` (`OnnxEngine`, `TrtEngine`) | `engine/`                                           | the worker's   | a model file run on GPU tensors, ONNX Runtime or TensorRT          |
 | `InferenceFrameSync`                 | `inference_frame_sync.py`, `inference_frame.py`     | its own        | an image and the results of one moment, as an `InferenceFrame`     |
+
+## The inference stage
+
+`Inference` (`inference.py`) is the data pipeline's inference stage, and the pose pipeline's frame source: the
+pose model's poses come out of it. The tracker's callback latches each slot's newest tracklet (`set_tracklets`); an
+uploaded image set (`submit`, the uploader's snapshot callback) is queued for its own thread (`utils.Stage`), which
+makes a `Frame` per slot whose camera is in the set and whose last detection is within `detection_timeout` of that
+camera's capture time, and hands the frames and the set to the crop step. At most `WAITING` sets wait; beyond that
+the oldest is dropped, counted in `dropped`, and its frames go to the crop step's `missing` in its place, so the
+models hand on their results as missing in capture order.
+
+- Its slots are `max_players`, keyed by the tracker's `track_id`; a key at or above it produces no pose and is
+  logged. The one-per-camera apps hold `max_players` = `num_cams`.
+- Freshness is judged here, not in the tracker, which emits everyone it still remembers. Inside
+  `detection_timeout` a player the detector dropped keeps their pose, so a missed detection neither interrupts
+  it nor resets the filters downstream. It is not set below a few frames: a fresh detection is already some
+  milliseconds old when its image is cropped, so at 0 nobody would be posed.
+- The tracker's boxes come late: a box is measured on an earlier image than the one it is cut from. With
+  `box_prediction`, each player's box is predicted to the image's capture time by a Kalman filter on the tracker's
+  boxes, each at its own capture time (`utils.BoxKalmanFilter`, in the image's pixels, as SORT's noises are). A
+  new player on a slot (another `created_at`) starts a new filter. Without it the tracker's latest box stands.
+  deep_flow, low_flow and hd_trio predict; white_space does not.
+- A camera that runs the pose model itself (OAK4) hands its keypoints over in the tracklet. The frame carries
+  them in the host crop's convention, normalized to a window of `crop_aspect` around the box, padded by
+  `crop_padding`, and the box becomes that window (`keypoint_window`); such a box is not predicted, as the
+  keypoints belong to it.
+- A tracker annotation (`TrackerAnnotation`) adds `BBoxAzimuth` from its `world_angle`, and `Distance` from its
+  `zone_distance` when that is a reading.
 
 ## From the frame to the model
 
@@ -44,25 +73,23 @@ in any order unless they are synchronized so
 **(site fact: [CUDA streams](https://docs.pytorch.org/docs/stable/notes/cuda.html#cuda-streams))**.
 
 - The uploader hands each image on as a `GpuImage` with its `ready` event, and as an `ImageSnapshot`: each
-  camera's image, their capture times, the event (`preprocessing/source.py`). Then it hands
-  the set's capture times to the capture callbacks, and then, for the readers outside the package, it waits for its
-  stream and hands the images and the depth on written (`add_finished_gpu_image_callback`,
+  camera's image, their capture times, the event (`preprocessing/source.py`). Then, for the readers outside the
+  package, it waits for its stream and hands the images and the depth on written (`add_finished_gpu_image_callback`,
   `add_finished_gpu_depth_callback`), only when such a callback is registered. The readers in the package are queued
   before that wait, so none of them waits for it.
-- The crop step keeps the uploader's last snapshots (`set_snapshot`), takes the poses with the capture times
-  they are for, which the frame source and the pose pipeline carry without the images, and cuts from exactly the
-  images of those times, never a newer one, at each size it was made with (the pose model's, and where a segmentation runs, its own), from one box per
-  player. It keeps three snapshots (`KEPT`): the frame source's waiting bangs (`TrackerFrameSource`'s `WAITING`) and
-  the one it runs. A size's padding is one value for both axes: the crop is grown to the output's aspect, which
+- The crop step takes the frames with the snapshot they are for, from the inference stage, and cuts from exactly
+  those images at each size it was made with (the pose model's, and where a segmentation runs, its own), from one box
+  per player. A size's padding is one value for both axes: the crop is grown to the output's aspect, which
   recomputes one axis from the other, so only one padding counts, the height for a narrow (standing) box, the width
   for a wide one (arms out, crouching); RTMPose was trained on boxes padded by 0.25, scale-jittered around that. A
   crop larger than the output is scaled down antialiased: plain bilinear would sample only a 2x2 neighborhood of each
   output pixel and alias. All sizes share one `crops_ready` event; each size has its own callbacks, and its finished callbacks
-  for readers outside the package, called after the crop stream has run. It cuts the RAW stage's smoothed
-  and predicted box, so it runs after that stage, on the frame source's thread, not in the upload. A size is cut
+  for readers outside the package, called after the crop stream has run. It cuts the inference stage's predicted
+  box, so it runs on that stage's thread, not in the upload. A size is cut
   every `interval`-th set (the pose's every other frame, the segmentation's every frame); after the crops it tells
   each size's asked callbacks per camera which poses were cut, none on a passed set, so the inference frame sync
-  and the recorder do not wait for poses that do not come. Each crop carries the box it was cut at
+  and the recorder do not wait for poses that do not come. A set the inference stage dropped (`missing`) is cut from
+  nothing: each size whose turn it is hands its frames on without crops, and the asked callbacks hear none come. Each crop carries the box it was cut at
   (`crop.Image.box`), and the segmentation's mask takes it (`segmentation.Image.box`), where the mask lies in the
   camera image.
 - Each model worker waits for the crops' event on its stream and runs there. The pose estimator synchronizes once,
@@ -73,16 +100,18 @@ in any order unless they are synchronized so
 
 ### The model workers
 
-`ModelWorker` is a model on its own thread and stream. A worker queues an item under a key and returns: the newest
-item per key waits, and one it replaces is counted in the worker's `settings.dropped`. The pose estimator and the
-segmenter keep one key, the batch of players; the detectors one per camera, each
+`ModelWorker` is a model on its own thread and stream, a stage of the data pipeline (`utils.Stage`). A worker queues
+an item under a key and returns: the newest item per key waits, and one it replaces is counted in the worker's
+`settings.dropped` and handed to its `_missing` in its place, so what it hands on stays in capture order. The pose
+estimator and the segmenter keep one key, the batch of players; the detectors one per camera, each
 camera's newest image. The thread loads its model on its stream, runs it once at its largest batch so no kernel is
-made while running, and then runs every waiting item. Each worker keeps its model's own steps (the pose's ImageNet
-normalization and SimCC decode, the segmentation's recurrent states) and its callbacks.
+made while running, and then runs every waiting item; items that come meanwhile wait. Each worker keeps its model's
+own steps (the pose's ImageNet normalization and SimCC decode, the segmentation's recurrent states) and its callbacks.
 
-A batch the segmenter drops reaches no callback: a newer one is already waiting, and an empty one would read as no
-player and blank the masks until it arrives. Its players' recurrent states are cleared each `reset_interval` batches,
-a failsafe against a state gone wrong. The person detector stretches each image whole into its input, as the device
+A missing batch, dropped or without crops, goes on as missing: the pose estimator's poses without points (NaN, score
+0), the segmenter's poses without masks. A reader that keeps the latest masks (hd_trio's board) keeps them over a
+missing batch, so the masks do not blank for a frame. The segmenter's players' recurrent states are cleared each
+`reset_interval` batches, a failsafe against a state gone wrong. The person detector stretches each image whole into its input, as the device
 manip does: nothing is cropped, nobody is lost at the edges, and its boxes map 1:1 onto the frame. It holds the
 images until its stream has synchronized, so the upload's memory is not reused while that stream reads it.
 

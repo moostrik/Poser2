@@ -1,5 +1,4 @@
 """The pose pipeline builder: an app declares its stages as a ``PipelineSpec``, ``PosePipeline`` builds them."""
 
-from .spec import Domain, FrameSource, TickSource, AsyncInput, AsyncOutput, PoseStep, GroupStep, AsyncStep, Step, Merge, \
-                  StageInput, StageSpec, PipelineSpec, SourceFramesCallback
+from .spec import Domain, FrameSource, TickSource, PoseStep, GroupStep, Step, Merge, StageInput, StageSpec, PipelineSpec
 from .pose_pipeline import PosePipeline

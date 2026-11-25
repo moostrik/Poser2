@@ -16,7 +16,7 @@ from modules.settings import BaseSettings, Field
 from modules.utils import Broadcast, PerformanceTimer
 from .depth_align import DepthAligner
 from .image_upload import ImageUpload
-from .source import CaptureCallback, GpuDepth, GpuDepthCallback, GpuImage, GpuImageCallback, ImageSnapshot, ImageSnapshotCallback
+from .source import GpuDepth, GpuDepthCallback, GpuImage, GpuImageCallback, ImageSnapshot, ImageSnapshotCallback
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +69,6 @@ class SerialUploader:
         )
         self._gpu_image_callbacks: Broadcast[[GpuImage]] = Broadcast(name="SerialUploader image")
         self._snapshot_callbacks: Broadcast[[ImageSnapshot]] = Broadcast(name="SerialUploader snapshot")
-        self._capture_callbacks: Broadcast[[dict[int, float]]] = Broadcast(name="SerialUploader capture")
         self._finished_image_callbacks: Broadcast[[GpuImage]] = Broadcast(name="SerialUploader finished image")
         self._gpu_depth_callbacks: Broadcast[[GpuDepth]] = Broadcast(name="SerialUploader depth")
         self._finished_depth_callbacks: Broadcast[[GpuDepth]] = Broadcast(name="SerialUploader finished depth")
@@ -178,9 +177,6 @@ class SerialUploader:
         time and the event that says it is written, on this thread, after the image callbacks."""
         self._snapshot_callbacks.add_callback(callback)
 
-    def add_capture_callback(self, callback: CaptureCallback) -> None:
-        """Every uploaded color image's capture time by cam_id, a set of one, on this thread, after the snapshot callbacks."""
-        self._capture_callbacks.add_callback(callback)
 
     def add_finished_gpu_image_callback(self, callback: GpuImageCallback) -> None:
         """Every uploaded image, written, on this thread, last."""
@@ -213,7 +209,6 @@ class SerialUploader:
         snapshot: ImageSnapshot = ({cam_id: rgb}, {cam_id: frame.timestamp}, ready)
         self._gpu_image_callbacks(gpu_image)
         self._snapshot_callbacks(snapshot)
-        self._capture_callbacks({cam_id: frame.timestamp})
         if self._finished_image_callbacks:
             self._finish()
             self._finished_image_callbacks(gpu_image)

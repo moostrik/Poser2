@@ -1,7 +1,5 @@
 import logging
 import time
-from collections import deque
-from threading import Lock
 
 import torch
 import torch.nn.functional as F
@@ -13,9 +11,6 @@ from .source import ImageDict, ImageSnapshot
 from modules.utils import Broadcast, PerformanceTimer, Rect, Point2f
 
 logger = logging.getLogger(__name__)
-
-
-KEPT: int = 3      # snapshots kept
 
 
 class CropExtractorSettings(BaseSettings):
@@ -31,9 +26,8 @@ class CropExtractorSettings(BaseSettings):
 class CropExtractor:
     """The crop step: every pose's box cut out of the images it is for, at each size it is given, in one pass.
 
-    `set_snapshot` takes each `ImageSnapshot` from the uploader and keeps the last `KEPT`, by their capture times.
-    `process` takes the poses with the capture times they are for (carried by the frame source and the pipeline),
-    finds the snapshot of those times and cuts each pose's box from exactly its images, at every size
+    `process` takes the poses with the uploader's `ImageSnapshot` they are for (from the inference stage) and cuts
+    each pose's box from exactly its images, at every size
     (`CropExtractorSettings`: the pose model's, and, where a segmentation runs, its own), from the one image and box.
     Each size's consumers get the poses with their crops (`add_image_callback`): the pose leaves with its crop as its box and the image's capture time as its stamp,
     so its keypoints, box and time all belong to the one image. The crops are queued on the crop stream, not waited
@@ -43,7 +37,8 @@ class CropExtractor:
 
     A size is cut every `interval`-th process and handed on only then. After the crops, each size's asked callbacks
     hear, per camera in the capture times, its capture time and the poses cut for its image: none on a process the
-    interval passes or whose snapshot is no longer kept, so a consumer that waits for the results knows none come.
+    interval passes, so a consumer that waits for the results knows none come. A set the inference stage dropped
+    (`missing`) is cut from nothing: its poses go on without crops, and the asked callbacks hear none come.
 
     All tensors are float16 RGB CHW [0, 1].
     """
@@ -60,8 +55,6 @@ class CropExtractor:
         self._finished_callbacks: dict[int, Broadcast[[FrameDict, CropImageDict]]] = {
             id(size): Broadcast(name="finished crop") for size in self._sizes}
         self._stream: torch.cuda.Stream = torch.cuda.Stream()
-        self._snapshot_lock: Lock = Lock()              # the uploader's thread keeps them, the frame source's takes them
-        self._snapshots: deque[ImageSnapshot] = deque(maxlen=KEPT)
         self._finish_timer: PerformanceTimer = PerformanceTimer(name="Wait crops finished")
 
     def add_image_callback(self, callback: ImageCallback, size: CropExtractorSettings | None = None) -> None:
@@ -88,40 +81,17 @@ class CropExtractor:
             raise ValueError("CropExtractor: no crops at that size; it cuts the sizes it was made with")
         return key
 
-    def set_snapshot(self, snapshot: ImageSnapshot) -> None:
-        """An uploader's snapshot (its snapshot callback), kept for the poses of its capture times; the oldest of
-        `KEPT` goes."""
-        with self._snapshot_lock:
-            self._snapshots.append(snapshot)
-
-    def _snapshot(self, cam_timestamps: dict[int, float]) -> ImageSnapshot | None:
-        with self._snapshot_lock:
-            for snapshot in reversed(self._snapshots):
-                if snapshot[1] == cam_timestamps:
-                    return snapshot
-        return None
-
-    def process(self, frames: FrameDict, cam_timestamps: dict[int, float] | None) -> None:
-        """Cut the poses' boxes from the snapshot of `cam_timestamps` at every size whose turn it is and hand each
-        size's crops on, then tell each size's asked callbacks, on the caller's thread and without waiting for the GPU
-        unless a finished callback is due. A snapshot no longer kept is logged, and its poses are cut from nothing."""
-        if cam_timestamps is None:
-            raise ValueError("CropExtractor: poses came without the capture times they are for")
-        snapshot: ImageSnapshot | None = self._snapshot(cam_timestamps)
-        due: list[CropExtractorSettings] = [size for size in self._sizes if self._processed % size.interval == 0]
-        self._processed += 1
-        timestamps: dict[int, float] = cam_timestamps
-        if snapshot is None:
-            logger.warning("CropExtractor: the images of %s are no longer kept; their poses are not cut", cam_timestamps)
-            due = []
-        else:
-            current, timestamps, ready = snapshot
+    def process(self, frames: FrameDict, snapshot: ImageSnapshot) -> None:
+        """Cut the poses' boxes from the snapshot's images at every size whose turn it is and hand each size's crops
+        on, then tell each size's asked callbacks, on the caller's thread and without waiting for the GPU unless a
+        finished callback is due."""
+        current, timestamps, ready = snapshot
+        due: list[CropExtractorSettings] = self._due()
         crops_ready: torch.cuda.Event = torch.cuda.Event()      # recorded after the last crop, before anyone reads one
         cut: dict[int, tuple[FrameDict, CropImageDict]] = {}
-        if due and snapshot is not None:
+        if due:
             with torch.cuda.stream(self._stream):
-                if ready is not None:
-                    self._stream.wait_event(ready)
+                self._stream.wait_event(ready)
                 for image in current.values():
                     image.record_stream(self._stream)       # read here: not reused before this stream has run
                 for size in due:
@@ -131,11 +101,7 @@ class CropExtractor:
         for size in due:
             cropped, crops = cut[id(size)]
             self._callbacks[id(size)](cropped, crops)
-        for size in self._sizes:
-            cropped = cut[id(size)][0] if id(size) in cut else {}
-            for cam_id, timestamp in timestamps.items():
-                cam_asked: FrameDict = {track_id: pose for track_id, pose in cropped.items() if pose.cam_id == cam_id}
-                self._asked_callbacks[id(size)](timestamp, cam_id, cam_asked)
+        self._tell_asked(timestamps, cut)
 
         finished: list[int] = [id(size) for size in due if self._finished_callbacks[id(size)]]
         if finished:
@@ -145,6 +111,30 @@ class CropExtractor:
         for key in finished:
             cropped, crops = cut[key]
             self._finished_callbacks[key](cropped, crops)
+
+    def missing(self, frames: FrameDict, timestamps: dict[int, float]) -> None:
+        """A set dropped before it was cut: each size whose turn it is hands on the poses without crops, stamped with
+        their image's capture time, so its models hand on their results as missing in order; the asked callbacks hear
+        that no results come for the images."""
+        stamped: FrameDict = {track_id: replace(pose, {}, timestamps[pose.cam_id])
+                              for track_id, pose in frames.items() if pose.cam_id in timestamps}
+        for size in self._due():
+            self._callbacks[id(size)](stamped, {})
+        self._tell_asked(timestamps, {})
+
+    def _due(self) -> list[CropExtractorSettings]:
+        """The sizes whose turn it is, by each one's `interval`, counting this set."""
+        due: list[CropExtractorSettings] = [size for size in self._sizes if self._processed % size.interval == 0]
+        self._processed += 1
+        return due
+
+    def _tell_asked(self, timestamps: dict[int, float], cut: dict[int, tuple[FrameDict, CropImageDict]]) -> None:
+        """Each size's asked callbacks, per camera of the set: the poses cut for its image, none for a size not cut."""
+        for size in self._sizes:
+            cropped: FrameDict = cut[id(size)][0] if id(size) in cut else {}
+            for cam_id, timestamp in timestamps.items():
+                cam_asked: FrameDict = {track_id: pose for track_id, pose in cropped.items() if pose.cam_id == cam_id}
+                self._asked_callbacks[id(size)](timestamp, cam_id, cam_asked)
 
     def _cut(self, size: CropExtractorSettings, frames: FrameDict, current: ImageDict,
              timestamps: dict[int, float], crops_ready: torch.cuda.Event) -> tuple[FrameDict, CropImageDict]:

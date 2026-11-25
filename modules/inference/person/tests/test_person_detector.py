@@ -127,9 +127,11 @@ class MissingModelTest(unittest.TestCase):
         settings = PersonDetectorSettings(onnx_path=tempfile.mkdtemp())
         settings.initialize()
         detector = PersonDetector(settings)
-        with self.assertLogs('modules.inference.engine.model_worker', level='ERROR') as logs:
+        with self.assertLogs('modules.utils.stage', level='ERROR') as logs:
             detector.start()
-            detector._thread.join(timeout=5.0)
+            thread = detector._stage._thread
+            assert thread is not None
+            thread.join(timeout=5.0)
         self.assertFalse(detector.is_ready)
         self.assertIn(MODEL_FILE, logs.output[0])
 

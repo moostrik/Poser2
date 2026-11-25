@@ -13,10 +13,10 @@ from modules.recording import ChunkTimer, Player, Recorder, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
-from modules.tracker import OnePerCamTracker, TrackerFrameSource
+from modules.tracker import OnePerCamTracker
 from modules.pose import FrameDict, configure_features, has_points
 from modules.pose.pipeline import Domain, PosePipeline
-from modules.inference import pose, person, CropExtractor, GpuDepth, GpuImage, RecordedPoses, Depth, InferenceFrame, InferenceFrameSync, Poses, SerialUploader
+from modules.inference import pose, person, CropExtractor, GpuDepth, GpuImage, Inference, RecordedPoses, Depth, InferenceFrame, InferenceFrameSync, Poses, SerialUploader
 from modules.utils import FPS, PerformanceTimer
 
 from .board import RenderBoard
@@ -80,7 +80,7 @@ class DeepFlowMain:
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i))
         self.tracker = OnePerCamTracker(self.settings.setup.camera.tracker, num_cams)
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
-        # The frame domain's async step: the crop step in, the pose model out
+        # INFERENCE — each uploaded image and the tracker's players, through the crop step to the pose model
         self.crops = CropExtractor(p.pose_crop)
         self.pose_estimator = pose.PoseEstimator(p.pose)
         # -sim plays the recording's poses in place of the pose model, between the crops and it (`recorded_poses.enabled`)
@@ -92,6 +92,7 @@ class DeepFlowMain:
             self.player.add_jump_callback(self.recorded_poses.clear_waiting)
             poses = self.recorded_poses
         self.crops.add_image_callback(poses.submit)
+        self.inference = Inference(p.inference, max_players, self.crops, poses)
         self.inference_frame_sync = InferenceFrameSync(p.inference_frame_sync, (Depth, Poses))    # the color, depth and poses of one moment, for the render
         self.inference_frame_rate: FPS = FPS()                                # the frames it hands on, for the panel's cadence
 
@@ -111,19 +112,14 @@ class DeepFlowMain:
         self.uploader.add_tracklet_callback(self.board.set_camera_tracklets)
         self.uploader.add_tracklet_callback(self._on_tracklets)
 
-        # DETECTION
-        self.frame_source = TrackerFrameSource(p.frame_source, max_players)
-
-        self.tracker.add_tracklet_callback(self.frame_source.set_tracklets)
-        # The frame source's thread: each bang's poses with its capture times to the pipeline; the crop step in it
-        # then tells the poses asked
+        # The tracker's players to inference; the crop step, on inference's thread, tells the poses asked
+        self.tracker.add_tracklet_callback(self.inference.set_tracklets)
         self.crops.add_asked_callback(self._on_asked)
 
-        # POSE PIPELINE — the stages are declared in pose/pipeline.py. Each uploaded image drives the frame domain
-        # through the tracklet poses (the uploader's capture times);
+        # POSE PIPELINE — the stages are declared in pose/pipeline.py. Inference's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames
         # go to the board and the sound; the board also reads each stage's window.
-        self.pipeline = PosePipeline(pipeline_spec(p, self.frame_source, self.crops, poses))
+        self.pipeline = PosePipeline(pipeline_spec(p, self.inference))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
@@ -133,15 +129,14 @@ class DeepFlowMain:
         self.pipeline.add_frames_callback(Stage.SMOOTH, partial(self._on_pose_frames, Series.POSE_LATENCY_SMOOTH))
 
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the detector (-sim), the inference
-        # frame sync, the board and the camera's interval, then its snapshot to the frame source; each uploaded depth to
+        # frame sync, the board and the camera's interval, then its snapshot to inference; each uploaded depth to
         # the inference frame sync
         if self.person_detector is not None:
             self.uploader.add_gpu_image_callback(self.person_detector.submit)
         self.uploader.add_finished_gpu_image_callback(self.inference_frame_sync.submit_image)
         self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
         self.uploader.add_finished_gpu_image_callback(self._on_image)
-        self.uploader.add_snapshot_callback(self.crops.set_snapshot)
-        self.uploader.add_capture_callback(self.frame_source.submit)
+        self.uploader.add_snapshot_callback(self.inference.submit)
         self.uploader.add_finished_gpu_depth_callback(self._on_depth)
 
         # INFERENCE FRAME SYNC — each uploaded image, its depth and its SMOOTH poses, as one frame on the board
@@ -171,20 +166,20 @@ class DeepFlowMain:
     def start(self) -> None:
         self.panel_server.start()
 
+        # The models before inference, inference before the uploader: each stage's inputs come once it runs
         if self.person_detector is not None:
             self.person_detector.start()
-        self.pipeline.start()
-        self.frame_source.start()
+        if self.recorded_poses is not None:
+            self.recorded_poses.start()         # starts the pose model with it
+        else:
+            self.pose_estimator.start()
+        self.inference.start()
         self.inference_frame_sync.start()
         self.uploader.start()
         for camera in self.cameras:
             camera.start()
 
         self.tracker.start()
-        if self.recorded_poses is not None:
-            self.recorded_poses.start()         # starts the pose model with it
-        else:
-            self.pose_estimator.start()
 
         self.osc_sound.start()
 
@@ -202,7 +197,7 @@ class DeepFlowMain:
             self.board.set_time_sample(Series.CAMERA_INTERVAL, (image.timestamp - last) * 1000.0, image.timestamp)
 
     def _on_asked(self, timestamp: float, cam_id: int, asked: FrameDict) -> None:
-        """A frame bang's poses, on the frame source's thread: the recorder and the inference frame sync hear whether poses
+        """An image's poses, on inference's thread: the recorder and the inference frame sync hear whether poses
         come for the image (the pose model asked, the recording's played, or the camera's own keypoints handed on),
         so a frame without a player, or passed by the pose crop's `interval`, does not wait."""
         modelled: bool = (self.recorded_poses is not None and self.settings.setup.camera.recorded_poses.enabled) or self.settings.setup.pose.pose.enabled
@@ -259,7 +254,7 @@ class DeepFlowMain:
         cadence.motion_min_fps = round(min((rate.get_rate_minimum() for rate in rates), default=0.0), 1)
         cadence.upload_drops = self.uploader.dropped
         cadence.inference_frame_drops = self.board.get_dropped_inference_frames()
-        cadence.pose_drops = self.pipeline.dropped
+        cadence.pose_drops = self.settings.setup.pose.inference.dropped + self.settings.setup.pose.pose.dropped
 
     def _update_poses(self, now: float) -> None:
         """The render tick drives the pipeline's output domain (LERP) at the frame's time."""
@@ -280,7 +275,7 @@ class DeepFlowMain:
         for camera in self.cameras:
             camera.stop()
         self.uploader.stop()
-        self.frame_source.stop()
+        self.inference.stop()
         self.pipeline.stop()
         self.chunk_timer.stop()
         self.recorder.stop()

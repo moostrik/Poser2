@@ -13,10 +13,10 @@ from modules.recording import ChunkTimer, Player, Recorder as VideoRecorder, rep
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
-from modules.tracker import PanoramicTracker, TrackerFrameSource
+from modules.tracker import PanoramicTracker
 from modules.pose import FrameDict, features, has_points
 from modules.pose.pipeline import Domain, PosePipeline
-from modules.inference import pose, person, BatchUploader, CameraSync, CropExtractor
+from modules.inference import pose, person, BatchUploader, CameraSync, CropExtractor, Inference
 
 from .board import RenderBoard
 from .pose import Dummy, dummy_id
@@ -99,10 +99,11 @@ class WhiteSpaceMain:
         self.tracker = PanoramicTracker(self.settings.setup.tracker, max_players, num_cams,
                                         [c.flip_v for c in self.settings.setup.camera.cameras[:num_cams]])
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
-        # The frame domain's async step: the crop step in, the pose model out
+        # INFERENCE — each uploaded set and the tracker's players, through the crop step to the pose model
         self.crops = CropExtractor(ps.pose_crop)
         self.pose_estimator = pose.PoseEstimator(ps.pose)
         self.crops.add_image_callback(self.pose_estimator.submit)
+        self.inference = Inference(ps.inference, max_players, self.crops, self.pose_estimator)
 
         # The camera's thread only hands its frames and tracklets over: the frames to the recorder and the frames'
         # sync, the tracklets as they come to the tracker, the board and the tracklets' sync (the journal's below)
@@ -123,15 +124,12 @@ class WhiteSpaceMain:
         # DETECTION
         features.configure_features(max_players)
 
-        self.frame_source = TrackerFrameSource(ps.frame_source, max_players)
-
-        self.tracker.add_tracklet_callback(self.frame_source.set_tracklets)
+        self.tracker.add_tracklet_callback(self.inference.set_tracklets)
         self.tracker.add_tracklet_callback(self.board.set_tracklets)
         # The unfused view, for the calibration display only — two observations of one person on
         # a seam, which the line above reduces to one.
         self.tracker.add_observation_callback(self.board.set_observations)
-        # The frame source's thread: each set's poses with its images to the pipeline; the crop step in it then
-        # tells the poses asked per camera
+        # The crop step, on inference's thread, tells the poses asked per camera
         self.crops.add_asked_callback(self._on_asked)
 
         # THE SYNCS' HAND-OFFS, each on its own thread: the frames' set to the uploader, the tracklets' to the tracker
@@ -139,12 +137,11 @@ class WhiteSpaceMain:
         self.tracklet_sync.add_set_callback(self._on_tracklet_set)
 
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the detector (-sim) and the board,
-        # then the set's snapshot to the frame source
+        # then the set's snapshot to inference
         if self.person_detector is not None:
             self.uploader.add_gpu_image_callback(self.person_detector.submit)
         self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
-        self.uploader.add_snapshot_callback(self.crops.set_snapshot)
-        self.uploader.add_capture_callback(self.frame_source.submit)
+        self.uploader.add_snapshot_callback(self.inference.submit)
 
         # DIAGNOSIS — a subscribe-only journal of the tracker's inputs, observations and emitted
         # primaries (JSONL under data/diagnosis), for dissecting identity incidents offline.
@@ -160,13 +157,11 @@ class WhiteSpaceMain:
 
         self.crops.add_finished_image_callback(lambda _f, gpu: self.board.set_crop_images(gpu))
 
-        # POSE PIPELINE — the stages are declared in pose/pipeline.py. Each uploaded set drives the frame domain
-        # through the tracklet poses (the uploader's capture times);
+        # POSE PIPELINE — the stages are declared in pose/pipeline.py. Inference's poses drive the frame domain;
         # the light tick drives the output domain (LERP, where the dummy joins).
         # Every stage's frames and group record go to the board, which also reads each stage's window; the sound
         # reads LERP, and so do the instrument and the state machine (the group sync on the LERP record).
-        self.pipeline = PosePipeline(pipeline_spec(ps, self.settings.setup.light, self.frame_source, self.crops, self.pose_estimator,
-                                                   self.dummy, self._column_to_azimuth, self.board.get_playhead_phase,
+        self.pipeline = PosePipeline(pipeline_spec(ps, self.settings.setup.light, self.inference, self.dummy, self._column_to_azimuth, self.board.get_playhead_phase,
                                                    self.board.get_playhead_bars))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
@@ -222,10 +217,11 @@ class WhiteSpaceMain:
     def start(self) -> None:
         self.panel_server.start()
 
+        # The models before inference, inference before the uploader: each stage's inputs come once it runs
         if self.person_detector is not None:
             self.person_detector.start()
-        self.pipeline.start()
-        self.frame_source.start()
+        self.pose_estimator.start()
+        self.inference.start()
         self.uploader.start()
         self.frame_sync.start()
         self.tracklet_sync.start()
@@ -233,7 +229,6 @@ class WhiteSpaceMain:
             camera.start()
 
         self.tracker.start()
-        self.pose_estimator.start()
         self.conductor.start()
         self.osc_light_sender.start()
         self.osc_sound_receiver.start()
@@ -262,7 +257,7 @@ class WhiteSpaceMain:
         self.tracker.update(max(message.timestamp for message in items.values()))
 
     def _on_asked(self, timestamp: float, cam_id: int, asked: FrameDict) -> None:
-        """A set's poses for one camera, on the frame source's thread: the recorder hears whether poses come for the
+        """A set's poses for one camera, on inference's thread: the recorder hears whether poses come for the
         camera's image (the pose model asked, or the camera's own keypoints handed on), so a frame without a player
         does not wait."""
         posing: bool = self.settings.setup.pose.pose.enabled or any(has_points(frame) for frame in asked.values())
@@ -274,12 +269,12 @@ class WhiteSpaceMain:
         self.video_recorder.submit_poses(frames, time.perf_counter())
 
     def _update_drops(self, _now: float) -> None:
-        """The panel's drops, counted where they happen (the frame source's are on its own panel)."""
+        """The panel's drops, counted where they happen."""
         cadence = self.settings.setup.cadence
         cadence.frame_sync_drops = self.frame_sync.dropped
         cadence.tracklet_sync_drops = self.tracklet_sync.dropped
         cadence.upload_drops = self.uploader.dropped
-        cadence.pose_drops = self.pipeline.dropped
+        cadence.pose_drops = self.settings.setup.pose.inference.dropped + self.settings.setup.pose.pose.dropped
 
     def _column_to_azimuth(self, cam_id: int, x: float) -> float:
         """A camera column's world azimuth in radians, through the tracker's own geometry."""
@@ -324,7 +319,7 @@ class WhiteSpaceMain:
         self.frame_sync.stop()
         self.tracklet_sync.stop()
         self.uploader.stop()
-        self.frame_source.stop()
+        self.inference.stop()
         self.pipeline.stop()
         self.chunk_timer.stop()
         self.video_recorder.stop()
