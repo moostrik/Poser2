@@ -74,7 +74,10 @@
         "video_decoder": "iGPU",
         "tracks": [
           "VIDEO",
-          "DEPTH"
+          "DEPTH",
+          "CONFIDENCE",
+          "TRACKLETS",
+          "POSES"
         ],
         "folder": "20261121-010616_measure_confidence"
       },
@@ -90,9 +93,6 @@
         "resolution": "R640X512",
         "confidence": 0.5,
         "overlap": 0.5
-      },
-      "recorded_poses": {
-        "enabled": false
       },
       "control": {},
       "recorder": {

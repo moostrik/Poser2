@@ -38,6 +38,7 @@ import numpy as np  # noqa: E402
 
 from modules.camera import CameraFrame, FrameType  # noqa: E402
 from modules.pose import FrameDict  # noqa: E402
+from modules.recording import Track  # noqa: E402
 from modules.render import Motion3DLayer, MotionInput  # noqa: E402
 from modules.utils import Broadcast, PerformanceTimer, install_excepthooks, setup_logging  # noqa: E402
 from apps.deep_flow.main import DeepFlowMain  # noqa: E402
@@ -86,7 +87,7 @@ def main() -> int:
     settings = app.settings.setup
     settings.camera.simulator.folder = args.folder
     settings.camera.person_detector.enabled = args.detector     # the host detector, or the recorded tracklets
-    settings.camera.recorded_poses.enabled = False          # the pose model in the app
+    settings.camera.simulator.tracks = [t for t in settings.camera.simulator.tracks if t != Track.POSES]     # the pose model in the app
     settings.pose.pose.enabled = True
 
     on = threading.Event()

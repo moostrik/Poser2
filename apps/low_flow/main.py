@@ -95,11 +95,11 @@ class LowFlowMain:
         # The segmentation, every frame, on its own crops
         self.segmenter = segmentation.Segmenter(p.segmentation)
         self.crops.add_image_callback(self.segmenter.submit, p.segmentation_crop)
-        # -sim plays the recording's poses in place of the pose model, between the crops and it (`recorded_poses.enabled`)
+        # -sim plays the recording's poses in place of the pose model, between the crops and it, while the poses track plays
         self.recorded_poses: RecordedPoses | None = None
         poses: pose.PoseEstimator | RecordedPoses = self.pose_estimator
         if self.player is not None:
-            self.recorded_poses = RecordedPoses(self.settings.setup.camera.recorded_poses, self.pose_estimator)
+            self.recorded_poses = RecordedPoses(self.player, self.pose_estimator)
             self.player.add_frame_callback(self.recorded_poses.set_clip_frame)
             self.player.add_jump_callback(self.recorded_poses.clear_waiting)
             poses = self.recorded_poses
@@ -213,7 +213,7 @@ class LowFlowMain:
         """An image's poses, on inference's thread: the recorder hears whether poses come for the image (the
         pose model asked, the recording's played, or the camera's own keypoints handed on), so a frame without a
         player, or passed by the pose crop's `interval`, does not wait."""
-        modelled: bool = (self.recorded_poses is not None and self.settings.setup.camera.recorded_poses.enabled) or self.settings.setup.pose.pose.enabled
+        modelled: bool = (self.recorded_poses is not None and self.recorded_poses.plays(cam_id)) or self.settings.setup.pose.pose.enabled
         posing: bool = modelled or any(has_points(frame) for frame in asked.values())
         self.recorder.expect_poses(cam_id, timestamp, bool(asked) and posing)
 

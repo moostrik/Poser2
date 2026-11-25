@@ -143,7 +143,7 @@ def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recor
 def player(root: Path, num_cams: int) -> Player:
     settings = PlayerSettings()
     settings.num_cams = num_cams
-    settings.tracks = [Track.VIDEO, Track.DEPTH]
+    settings.expected_tracks = settings.tracks = list(Track)
     settings.video_decoder = video.Hardware.iGPU
     settings.video_path = 'recordings'
     settings.fps = 120.0

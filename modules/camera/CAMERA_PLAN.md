@@ -35,13 +35,6 @@ The design, each module agnostic and the app combining them:
   no boxes and no players, a valid choice, no warning.
 - The cost is GPU time per image per camera (not measured live).
 
-- A3. The track selection: `PlayerSettings.tracks: Field[list[Track]]` with `Widget.checklist` (as
-  `PanoramaCompositorSettings.parts`), saved in the settings file, all expected tracks on by default. `Checklist`
-  gets a per-item disabled state, an item greyed and unclickable on its own (today it greys only as a whole,
-  `SortableList._rebuild`) **(seen)**, taken from a READ field of the recording's tracks (as `Player.folder` takes
-  its options from `available_folders`). The player plays only the selected tracks. It replaces
-  `PlayerSettings.video_frame_types` and `recorded_poses.enabled` (`RecordedPoses`, `_on_asked` in deep_flow and
-  low_flow). The settings files of all four apps follow.
 - A4. The PC detector (YOLO with SORT) has its own `enabled` (INIT), off by default in white_space and hd_trio; the
   app builds it whenever it is on, live and in playback, and does not build or load the model when it is off. The
   settings files of all four apps follow.

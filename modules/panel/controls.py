@@ -956,7 +956,9 @@ class SortableList(Control):
     """A list of enum members as rows: checkboxes pick them, arrows order them.
 
     The rows are rebuilt from the control's own order on every change, since the order of the
-    inactive members is more than the field's value and would be lost in a rebuild from it.
+    inactive members is more than the field's value and would be lost in a rebuild from it. With
+    ``items`` the rows are the members that field holds, else every member; with ``options`` a member
+    that field does not hold is greyed and cannot be picked, its check kept.
     """
     widget = None
     with_checkboxes: ClassVar[bool] = True
@@ -965,7 +967,8 @@ class SortableList(Control):
     def build(self) -> None:
         enum_type = _enum_type(self.field)
         assert enum_type is not None    # control_class sends any other field to Fallback
-        self.members = list(enum_type)
+        self.members = list(getattr(self.settings, self.field.items.name)) if self.field.items is not None else list(enum_type)
+        self.pickable = self._pickable()
         with ui.column().classes("w-72 max-w-full gap-1"):
             with ui.row().classes("w-full items-center gap-1"):
                 self.title(classes="flex-1")
@@ -975,7 +978,7 @@ class SortableList(Control):
 
     def _take(self, value: list) -> None:
         """Set the order and the active set from a field value."""
-        self.active = set(value) if self.with_checkboxes else set(self.members)
+        self.active = set(value) & set(self.members) if self.with_checkboxes else set(self.members)
         if self.with_checkboxes and self.with_order:
             # Playlist: active first, then inactive
             self.order = list(value) + [m for m in self.members if m not in self.active]
@@ -986,22 +989,37 @@ class SortableList(Control):
             # Order-only: all members always active, ordered as in value
             self.order = list(value)
 
+    def _pickable(self) -> set[Enum]:
+        """The members that can be picked: those ``options`` holds, or every member."""
+        if self.field.options is None:
+            return set(self.members)
+        return set(getattr(self.settings, self.field.options.name))
+
+    def _changed(self, _value: Any) -> None:
+        """The field or the one ``options`` names changed: the rows anew, the pickable members with them."""
+        if self._writing:
+            return
+        self.pickable = self._pickable()
+        self.shown = self.value()
+        self.show(self.shown)
+
     def _rebuild(self) -> None:
         self.container.clear()
         with self.container:
             for idx, member in enumerate(self.order):
                 is_active = member in self.active
+                pickable = member in self.pickable
                 with ui.row().classes(
                     "w-full items-center gap-2 px-2 py-0.5 rounded"
                     + ("" if self.locked else " cursor-move")
-                    + ("" if is_active else " opacity-50")
+                    + ("" if is_active and pickable else " opacity-50")
                 ).style(
                     "background: color-mix(in srgb, var(--q-primary) 15%, transparent);" if is_active else ""
                 ):
                     if self.with_checkboxes and not self.locked:
                         ui.checkbox(
                             value=is_active, on_change=lambda e, m=member: self._check(m, bool(e.value)),
-                        ).props("dense").classes("my-0")
+                        ).props("dense" + ("" if pickable else " disable")).classes("my-0")
                     ui.label(generate_label(member.name)).classes("flex-1")
                     if self.with_order and not self.locked:
                         up = ui.button(
@@ -1033,7 +1051,8 @@ class SortableList(Control):
             # Playlist: active items first in their order, then the inactive in the enum's, so one taken out goes
             # back to its place
             self.order = [m for m in self.order if m in self.active] + [m for m in self.members if m not in self.active]
-        self.commit([m for m in self.order if m in self.active])
+        hidden: list = [m for m in self.value() if m not in self.members]     # picked, but not shown: kept
+        self.commit([m for m in self.order if m in self.active] + hidden)
 
     def commit(self, value: Any) -> None:
         """Write the value and rebuild from the control's own order, inactive members included."""

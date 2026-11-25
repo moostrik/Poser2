@@ -56,7 +56,7 @@ def record(root: Path, count: int) -> Path:
 
 def make_player(root: Path, recording: Path) -> Player:
     settings = PlayerSettings()
-    settings.tracks = [Track.VIDEO, Track.DEPTH]
+    settings.expected_tracks = settings.tracks = list(Track)
     settings.video_decoder = video.Hardware.iGPU
     settings.video_path = 'recordings'
     settings.fps = 30.0

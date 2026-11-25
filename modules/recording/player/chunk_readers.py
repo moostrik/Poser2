@@ -11,7 +11,7 @@ that too (`ChunkInfo.confidence`)."""
 
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, cast
 
@@ -20,7 +20,7 @@ import numpy as np
 from modules.camera import CAPTURE_TOLERANCE
 from modules.video import Hardware, StreamFrameCallback, StreamReader
 
-from ..chunk import ChunkInfo, ChunkMetadata, Track, FrameMetadata, chunk_tracks, make_chunk_name, make_file_name, read_metadata
+from ..chunk import ChunkInfo, ChunkMetadata, Track, FrameMetadata, chunk_tracks, image_tracks, make_chunk_name, make_file_name, read_metadata
 from .play_clock import PlayClock
 from .recording_folder import RecordingFolder
 
@@ -57,10 +57,13 @@ class ChunkReaders:
     def __init__(self, folder: RecordingFolder, chunk: int, lo: int, hi: int | None, num_cams: int, tracks: list[Track],
                  frame_callback: ChunkFrameCallback, decoding: Decoding, known: 'ChunkReaders | None' = None) -> None:
         """The readers of `folder`'s `chunk`, camera 0's frames `lo` up to `hi` (None: to its end) and every other
-        camera's of the same moments, of the `tracks` each camera has, each reader handing its frames to
-        `frame_callback` on its own thread. `known`: readers of the same chunk of the same folder, whose metadata is
-        taken instead of read again (a loop over one chunk, a seek in it)."""
+        camera's of the same moments, of the image `tracks` each camera has, each reader handing its frames to
+        `frame_callback` on its own thread; a frame's tracklets and poses are None where `tracks` has not those
+        tracks. `known`: readers of the same chunk of the same folder, whose metadata is taken instead of read again
+        (a loop over one chunk, a seek in it)."""
         self.folder: RecordingFolder = folder
+        self._unplayed: set[Track] = {Track.TRACKLETS, Track.POSES} - set(tracks)      # left out of a frame's metadata
+        tracks = image_tracks(tracks)
         self.chunk: int = chunk
         self.tracks: dict[int, set[Track]] = {}       # each camera's tracks: what its frames wait for
         self.metadata: dict[int, ChunkMetadata] = {}
@@ -131,7 +134,11 @@ class ChunkReaders:
         metadata: ChunkMetadata | None = self.metadata.get(cam_id)
         if metadata is None or not 0 <= frame_id < len(metadata.frames):
             return None
-        return metadata.frames[frame_id]
+        frame: FrameMetadata = metadata.frames[frame_id]
+        if not self._unplayed:
+            return frame
+        return replace(frame, tracklets=None if Track.TRACKLETS in self._unplayed else frame.tracklets,
+                       poses=None if Track.POSES in self._unplayed else frame.poses)
 
     def loaded(self) -> bool:
         return all(reader.is_loaded() for reader in self._readers)

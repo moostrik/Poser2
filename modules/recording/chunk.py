@@ -57,8 +57,8 @@ TRACK_LABELS: dict[Track, str] = {     # an image track's letter in its file's n
 
 
 def image_tracks(tracks: Sequence[Track]) -> list[Track]:
-    """The image tracks of `tracks`, in the `.mkv`'s order: the color, and with depth the depth and its confidence."""
-    return [Track.VIDEO] + ([Track.DEPTH, Track.CONFIDENCE] if Track.DEPTH in tracks else [])
+    """The image tracks of `tracks`, in the `.mkv`'s order; the confidence only with its depth, which it rides on."""
+    return [track for track in IMAGE_TRACKS if track in tracks and (track != Track.CONFIDENCE or Track.DEPTH in tracks)]
 
 
 class Container(Enum):

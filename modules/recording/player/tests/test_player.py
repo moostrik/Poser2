@@ -57,5 +57,28 @@ class ReadoutsTest(unittest.TestCase):
         self.assertEqual(self.player.settings.playhead, [7.0, 2.0])
 
 
+class TracksTest(unittest.TestCase):
+    def test_the_picked_tracks_save_and_load_and_what_the_app_or_the_recording_says_is_not_saved(self) -> None:
+        settings = PlayerSettings(expected_tracks=[Track.VIDEO, Track.DEPTH, Track.TRACKLETS])
+        settings.initialize()
+        settings.tracks = [Track.VIDEO, Track.TRACKLETS]
+        settings.held_tracks = [Track.VIDEO, Track.DEPTH]
+        saved: dict = settings.to_dict()
+        self.assertEqual(saved['tracks'], ['VIDEO', 'TRACKLETS'])
+        self.assertNotIn('expected_tracks', saved)
+        self.assertNotIn('held_tracks', saved)
+        loaded = PlayerSettings()
+        loaded.update_from_dict(saved)
+        loaded.initialize()
+        self.assertEqual(loaded.tracks, [Track.VIDEO, Track.TRACKLETS])
+
+    def test_the_player_plays_the_app_s_tracks_the_panel_picked(self) -> None:
+        settings = PlayerSettings(expected_tracks=[Track.VIDEO, Track.TRACKLETS])
+        settings.initialize()
+        settings.tracks = [Track.POSES, Track.TRACKLETS, Track.VIDEO]
+        player: Player = Player(settings)
+        self.assertEqual(player._picked(), [Track.VIDEO, Track.TRACKLETS])     # POSES is not the app's
+
+
 if __name__ == '__main__':
     unittest.main()

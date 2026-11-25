@@ -73,7 +73,9 @@
         "video_path": "recordings",
         "video_decoder": "iGPU",
         "tracks": [
-          "VIDEO"
+          "VIDEO",
+          "TRACKLETS",
+          "POSES"
         ],
         "folder": "20261112-125832_measure"
       },
@@ -89,9 +91,6 @@
         "confidence": 0.5,
         "overlap": 0.5,
         "verbose": false
-      },
-      "recorded_poses": {
-        "enabled": false
       },
       "control": {},
       "recorder": {

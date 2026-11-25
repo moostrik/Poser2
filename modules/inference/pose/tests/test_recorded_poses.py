@@ -7,8 +7,8 @@ import unittest
 import numpy as np
 
 from modules.camera import ClipFrame, FrameType
-from modules.recording import FrameMetadata
-from modules.inference import RecordedPoses, RecordedPosesSettings
+from modules.recording import FrameMetadata, Track
+from modules.inference import RecordedPoses
 from modules.inference.tests.wait import wait_for
 from modules.pose import BBox, Frame, FrameDict, FrameDictCallbackMixin, Points2D
 from modules.utils import Rect
@@ -41,13 +41,20 @@ class FakePose(FrameDictCallbackMixin):
     def reset(self) -> None: ...
 
 
+class FakeFeed:
+    """The player as the recorded poses see it: whether a camera's frames play the poses track."""
+    def __init__(self) -> None:
+        self.playing: bool = True
+
+    def plays(self, cam_id: int, track: Track) -> bool:
+        return self.playing and track == Track.POSES
+
+
 class RecordedPosesTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.settings = RecordedPosesSettings()
-        self.settings.initialize()
-        self.settings.enabled = True
+        self.feed = FakeFeed()
         self.inference = FakePose()
-        self.node = RecordedPoses(self.settings, self.inference)   # pyright: ignore[reportArgumentType]
+        self.node = RecordedPoses(self.feed, self.inference)   # pyright: ignore[reportArgumentType]
         self.played: list[tuple[float, FrameDict]] = []
         self.node.add_frames_callback(lambda frames: self.played.append((time.perf_counter(), frames)))
         self.node.start()
@@ -107,16 +114,12 @@ class RecordedPosesTest(unittest.TestCase):
         time.sleep(0.25)
         self.assertEqual([frames[3].timestamp for _, frames in self.played], [captured + 0.01])
 
-    def test_off_the_pose_model_runs_and_its_poses_go_on(self) -> None:
-        self.settings.enabled = False
+    def test_without_the_poses_track_the_pose_model_runs_and_its_poses_go_on(self) -> None:
+        self.feed.playing = False
         self.node.submit({3: pose(3, 1.0)}, CROPS)
         self.assertEqual(self.inference.model_runs, 1)
         self.inference._notify_frames_callbacks({3: pose(3, 1.0, with_points=True)})
         self.assertEqual(len(self.played), 1)
-
-    def test_on_the_pose_model_s_poses_do_not_go_on(self) -> None:
-        self.inference._notify_frames_callbacks({3: pose(3, 1.0, with_points=True)})
-        self.assertEqual(self.played, [])
 
 
 if __name__ == '__main__':

@@ -2,9 +2,10 @@
 (`PlayClock`), each frame handed over as late after its recorded capture as it came live, a frame's
 tracks together (`FrameHandOver`), between in and out markers on the timeline, and the panel's playback
 readouts. It feeds a source (the oak `Camera` with clips, or the replay camera). A chunk is one `.mkv` with color,
-depth and its confidence when they were recorded, and metadata (`chunk`), or a color-only clip of before; a folder plays with the
-tracks it has, whatever `tracks` asks for, and the tracks it holds are read from its chunks when it opens
-(`held_tracks`); the app declares the tracks it plays (`expected_tracks`). A chunk's readers are `ChunkReaders`; the folders,
+depth and its confidence when they were recorded, and metadata (`chunk`), or a color-only clip of before. The app
+declares the tracks it plays (`expected_tracks`), the panel picks among them (`tracks`), and the tracks a folder holds
+are read from its chunks when it opens (`held_tracks`); a chunk plays the picked tracks it holds, and a change of the
+pick plays the folder anew. A chunk's readers are `ChunkReaders`; the folders,
 their markers and the timeline are `RecordingFolder` and `Timeline`.
 
 Each folder keeps its own markers (`RecordingFolder`). Dragging one pauses playback and shows the frame under it, the newest one
@@ -26,7 +27,7 @@ from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Broadcast, DropWarning, Waker
 from modules.video import Hardware
 
-from ..chunk import ChunkInfo, Track, Container, image_tracks
+from ..chunk import IMAGE_TRACKS, ChunkInfo, Track, Container, chunk_tracks
 from .chunk_readers import ChunkReaders, Decoding
 from .recording_folder import FolderProbe, RecordingFolder, Timeline, locate
 from .frame_hand_over import FrameHandOver
@@ -41,7 +42,6 @@ class PlayerSettings(BaseSettings):
     fps:                Field[float]            = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Frame rate of the playhead and of untimed clips (fps)")
     video_path:         Field[str]              = Field("recordings", access=Field.INIT, description="Video recordings directory")
     video_decoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, description="The chip the video is decoded on")
-    tracks:             Field[list[Track]]      = Field([Track.VIDEO], access=Field.INIT, description="Image tracks to play", visible=False)
     expected_tracks:    Field[list[Track]]      = Field([Track.VIDEO], access=Field.INIT, visible=False, saved=False, description="The tracks the app plays, declared by the app")
 
     # ── Playback controls ─────────────────────────────────────────────
@@ -49,6 +49,8 @@ class PlayerSettings(BaseSettings):
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop playback")
     available_folders:  Field[list[str]]        = Field([""], access=Field.READ, visible=False, description="Available recording folders")
     held_tracks:        Field[list[Track]]      = Field([Track.VIDEO], access=Field.READ, visible=False, saved=False, description="The tracks the recording holds")
+    tracks:             Field[list[Track]]      = Field([Track.VIDEO], widget=Widget.checklist, items=expected_tracks, options=held_tracks,
+                                                        description="Tracks to play; greyed where the recording holds none")
     folder:             Field[str]              = Field("", widget=Widget.text_select, options=available_folders, description="Recording folder")
     refresh:            Field[bool]             = Field(False, widget=Widget.button, description="Refresh recording folders")
     playhead:           Field[list[float]]      = Field([0.0, 0.0], access=Field.READ, visible=False, description="Playhead and length of the recording (s)")
@@ -104,7 +106,7 @@ class Player(Thread):
         self.gray: bool = gray
         self.nv12: bool = nv12 and not gray
         self.num_cams: int = settings.num_cams
-        self.tracks: list[Track] = image_tracks(settings.tracks)      # the image tracks it plays, those a chunk has
+        self.tracks: list[Track] = self._picked()      # the tracks it plays, those a chunk holds; set at each start
         self.fps: float = settings.fps
 
         self.running: bool = False
@@ -135,7 +137,7 @@ class Player(Thread):
         self.ending: ChunkReaders | None = None         # of the one before it, its last frames while the next plays,
         self.closing: list[ChunkReaders] = []           # and of those stopped, until their threads end
         self.known: ChunkReaders | None = None          # the last chunk played: its metadata for a seek after a stop
-        self.hand_over: FrameHandOver = FrameHandOver(self.tracks)
+        self.hand_over: FrameHandOver = FrameHandOver(list(IMAGE_TRACKS))
         self._drop_warning: DropWarning = DropWarning("Player frames")    # the hand-over's drops, warned of as a stage's
 
         self.playback_lock: Lock = Lock()
@@ -147,6 +149,7 @@ class Player(Thread):
         self.settings.bind(PlayerSettings.start, self._on_start)
         self.settings.bind(PlayerSettings.stop, self._on_stop)
         self.settings.bind(PlayerSettings.folder, self._on_folder_changed)
+        self.settings.bind(PlayerSettings.tracks, self._on_tracks)
         self.settings.bind(PlayerSettings.in_out, self._on_in_out)
         self.settings.bind(PlayerSettings.scrub, self._on_scrub)
         self.settings.bind(PlayerSettings.seek, self._on_seek)
@@ -160,6 +163,7 @@ class Player(Thread):
         self.settings.unbind(PlayerSettings.start, self._on_start)
         self.settings.unbind(PlayerSettings.stop, self._on_stop)
         self.settings.unbind(PlayerSettings.folder, self._on_folder_changed)
+        self.settings.unbind(PlayerSettings.tracks, self._on_tracks)
         self.settings.unbind(PlayerSettings.in_out, self._on_in_out)
         self.settings.unbind(PlayerSettings.scrub, self._on_scrub)
         self.settings.unbind(PlayerSettings.seek, self._on_seek)
@@ -197,6 +201,7 @@ class Player(Thread):
                         self._prepare_folder(message.value)
                     self.hand_over.take_dropped()
                     self.settings.dropped_frames = 0
+                    self.tracks = self._picked()
                     self._set_load_folder(message.value)
                     self._set_load_chunk(-1)
                     self._set_play_chunk(-1)
@@ -486,6 +491,10 @@ class Player(Thread):
         """How far apart the cameras' last frames gone out were captured, in ms."""
         return self.hand_over.drift
 
+    def plays(self, cam_id: int, track: Track) -> bool:
+        """Whether a camera's frames play `track`: it is picked, and the chunk they play from holds it."""
+        return track in self.tracks and track in chunk_tracks(self.hand_over.info(cam_id))
+
     def get_chunk_info(self, cam_id: int) -> ChunkInfo | None:
         """The fixed info of the chunk a camera's frames play from; None for a recording without it."""
         return self.hand_over.info(cam_id)
@@ -526,6 +535,16 @@ class Player(Thread):
             # prepare on the player thread: the probe decodes whole clips and this callback
             # runs on the GUI event loop, which must not stall past the socket heartbeat
             self.play(True, folder, prepare=True)
+
+    def _on_tracks(self, _=None) -> None:
+        """The pick changed: the folder playing plays anew with it."""
+        if self.active_folder:
+            self.play(True, self.active_folder)
+
+    def _picked(self) -> list[Track]:
+        """The tracks to play: the app's that the panel picked, in their order."""
+        picked: list[Track] = self.settings.tracks
+        return [track for track in self.settings.expected_tracks if track in picked]
 
     def _on_refresh_path(self, _=None) -> None:
         self.folders = RecordingFolder.find(Path(self.data_path) / self.settings.video_path)

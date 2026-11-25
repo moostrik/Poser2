@@ -119,7 +119,8 @@
         "video_path": "test_video",
         "video_decoder": "iGPU",
         "tracks": [
-          "VIDEO"
+          "VIDEO",
+          "TRACKLETS"
         ],
         "folder": "20260607-152033_3_square_color_UMU260607-1500"
       },

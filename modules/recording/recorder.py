@@ -37,7 +37,7 @@ from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Waker
 from modules.video import ClipCodec, DEPTH_CODEC, DEPTH_HARDWARE, Hardware, StreamWriter
 
-from .chunk import DEPTH_SUFFIX, IMAGE_TRACKS, ChunkInfo, Track, Container, FrameMetadata, image_tracks, finish_unmerged, frame_line, \
+from .chunk import DEPTH_SUFFIX, IMAGE_TRACKS, ChunkInfo, Track, Container, FrameMetadata, finish_unmerged, frame_line, \
     info_line, keep_chunk, make_chunk_name, make_file_name, make_folder_name, make_metadata_name, merge_chunk
 from .recording_join import KEPT, FramePoses, RecordedCapture, RecordingJoin
 
@@ -103,7 +103,7 @@ class Recorder(Thread):
             logger.warning("An mp4 chunk holds no depth: recording color only")
             self.with_depth = False
         self.types: list[FrameType] = [FrameType.VIDEO] + ([FrameType.DEPTH] if self.with_depth else [])     # the frames taken
-        self.tracks: list[Track] = image_tracks([Track.DEPTH] if self.with_depth else [])                   # the image tracks written
+        self.tracks: list[Track] = [Track.VIDEO] + ([Track.DEPTH, Track.CONFIDENCE] if self.with_depth else [])  # the image tracks written
         self.recorders: dict[int, dict[Track, StreamWriter]] = {}
         self.frames: dict[int, Queue[RecordedCapture]] = {}
         self._held_lock: Lock = Lock()

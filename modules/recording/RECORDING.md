@@ -149,12 +149,19 @@ crash left unmerged is merged beside the next recording.
 ## Playback
 
 `Player` plays a recording folder between the panel's in and out markers, on one clock, the recorded time
-(`PlayClock`). An app declares the tracks it plays (`expected_tracks`, beside its player settings): deep_flow and
-low_flow the images, the depth, its confidence, the tracklets and the poses; white_space and hd_trio the images and
-the tracklets. When a folder opens, the player reads the tracks it holds from camera 0's chunks, an `.mkv`'s tags or
-an `.mp4`'s info line, with no scan (`RecordingFolder.probe`, `held_tracks`): a folder holds a track when one of its
-chunks does, and a chunk without it plays nothing for that track. What a folder holds is read anew each time it
-opens and never saved. The rules it keeps, each with its reason:
+(`PlayClock`). An app declares the tracks it plays (`expected_tracks`, beside its player settings): deep_flow the
+images, the depth, its confidence, the tracklets and the poses; low_flow the images, the tracklets and the poses;
+white_space and hd_trio the images and the tracklets. When a folder opens, the player reads the tracks it holds from
+camera 0's chunks, an `.mkv`'s tags or an `.mp4`'s info line, with no scan (`RecordingFolder.probe`, `held_tracks`): a
+folder holds a track when one of its chunks does, and a chunk without it plays nothing for that track. What a folder
+holds is read anew each time it opens and never saved.
+
+The panel's track checklist (`tracks`, saved in the settings file) shows the app's tracks, all on by default, and
+greys the ones the recording does not hold; a greyed track keeps its check, so it plays again in a recording that
+holds it. The player plays only the picked tracks: the readers decode the picked image tracks, the confidence only
+with its depth, and a frame's tracklets and poses are None where they are not picked (`ChunkReaders.frame`), as in a
+chunk without them. A change of the pick plays the folder anew. `Player.plays` says whether a camera's frames play a
+track: picked and held by the chunk they play from. The rules it keeps, each with its reason:
 
 | Rule                                                                       | Why                                                                              |
 |----------------------------------------------------------------------------|----------------------------------------------------------------------------------|
@@ -215,16 +222,15 @@ hands its tracker the SORT trackers' tracklets in their place ([INFERENCE.md](..
 
 ## The recorded poses
 
-`RecordedPoses` (`modules/inference`) is the inference stage's pose output in -sim, between the crop step and the pose model. Its
-`recorded_poses.enabled` is off by default, so -sim runs the pose model as live does. With it on the pose model
-does not run: the crops are cut for what reads them (hd_trio's masks, the previews), and each pose gets its recorded box and points by
-`track_id`, handed on after the recorded `pose_latency`. The `track_id`s come from the host tracker on the recorded
-tracklets, the same tracker on the same messages as live, so they match the recording's **(deduction)**. With it
-off the pose model runs as live, with live's GPU load, its poses differing a little every play. It is apart from
-`pose.enabled`, which the settings file shares between live and -sim.
+`RecordedPoses` (`modules/inference`) is the inference stage's pose output in -sim, between the crop step and the pose
+model. While a camera's frames play the poses track (`Player.plays`), the pose model does not run for it: the crops are
+cut for what reads them (the previews), and each pose gets its recorded box and points by `track_id`, handed on after
+the recorded `pose_latency`. The `track_id`s come from the host tracker on the recorded tracklets, the same tracker on
+the same messages as live, so they match the recording's **(deduction)**. While it does not (the track not picked, or
+a chunk without it), the pose model runs as live, with live's GPU load, its poses differing a little every play.
 
-A recording without poses plays boxes without points while it is on, as one without tracklets plays no players with
-the detector off. The pose recorder of `modules/pose` (`Recorder`, HDF5 per stage) is another thing: it records a
+A frame of a poses track that holds none plays no poses, a drop, as a recording without tracklets plays no players
+with the detector off. The pose recorder of `modules/pose` (`Recorder`, HDF5 per stage) is another thing: it records a
 stage's features for the show to play, on the wall clock, apart from the video.
 
 ## The package's layout
