@@ -15,18 +15,6 @@ and smile, `vimba` and `webcam` by smile. That is general code with one user, wh
   point filler before them (white_space has one) **(seen)**, so each skip would make their points jump. A missing
   joint should not reset its smoothing, at least not directly (Matthias, 2026-11-25). For later; who fixes it is
   decided later.
-- The next crop from the previous pose's keypoints: real-time top-down pose systems (MMPose's RTMPose pipeline) take
-  a player's next crop from the last pose and run the detector only to find new or lost players **(deduction, not in
-  our code)**. For later (Matthias, 2026-11-25).
-- Box prediction stays: boxes are an estimate, and with a host detector they may come a frame late too; inference
-  predicts them to the image's capture time anyway. The prediction lives in inference for now; when a better tracker
-  answers "a box at time t", the predictor moves there (Matthias, 2026-11-25).
-- A better tracker, one that answers "a box at time t" for any reader. A detector's tracker, on the camera or the
-  host's SORT, keeps a filter only to associate and hands on the detected box **(seen:
-  `tracker/sort_tracker.py`)**; every source's boxes come late, so inference's filter is the one estimate
-  anyone reads. Recorded tracklets carry their frame's capture time and are played their recorded `tracklet_latency`
-  after it, as live **(seen: `replay/camera.py` `_queue_recorded`, RECORDING.md)**, so inference predicts them as it
-  does live. For later (Matthias, 2026-11-25).
 - Host detection live for white_space and hd_trio: the app turns its `enabled` on and the OAK-D's on-device YOLO
   off. YOLO is inference's last model on the same uploaded image, and the SORT tracker in `modules/tracker` hands its
   boxes on for the next image (built in D4 for -sim), so the pose stage never waits for detection, and the image is
