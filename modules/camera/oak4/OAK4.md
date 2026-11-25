@@ -306,10 +306,12 @@ the video output all take that one output, so another source (a clip input) can 
 It reads the frames, the tracklets and the IMU through queues on the node outputs, on depthai's callback thread,
 where they become the contract's and get their capture time. The device runs the chain `model_chain` names:
 `DETECTOR` gives boxes only; with a pose chain a tracklet carries its keypoints, from its own detection in the
-one-model chain, or in the two-model chain from its crop's pose, put on it per frame by `KeypointJoin`. A frame
-whose other half has not come within `keep` newer frames is dropped, neither half goes out, and it counts once in
-`dropped_tracklets`; a half that comes after that is turned away. The join is emptied at each open, as a new
-pipeline numbers its frames anew; what it held counts as dropped. With
+one-model chain, or in the two-model chain from its crop's pose, put on it per frame by `KeypointJoin`. The join
+hands the frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. A frame whose
+keypoints have not come within `keep` newer frames goes out with its tracklets without keypoints and counts once in
+`dropped_tracklets`; one whose tracklets never came lost them upstream, goes out with nothing and is not counted; a
+half that comes after its frame went out is turned away. The join is emptied at each open, as a new pipeline numbers
+its frames anew; a frame it held with its tracklets counts as dropped. With
 `depth_model` it delivers depth as DEPTH frames on the left camera's view, each with its confidence and the `DepthAlignment` that puts
 it on the frames' view on the GPU. An NV12 frame goes on packed, so the callback thread does no color work; the
 boxes and keypoints go on as the model found them, and the uploader straightens, rotates and flips them with their frame.

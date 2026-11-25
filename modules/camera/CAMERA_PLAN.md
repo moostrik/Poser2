@@ -52,14 +52,6 @@ None of them hands anything on for a drop **(seen)**.
 
 The remaining steps:
 
-- D12. `KeypointJoin`, built for the on-device detector and pose chain that no app runs today **(seen: deep_flow and
-  low_flow run `DETECTOR`)**, hands on a frame once both halves are in, so frame N+1 can go before N **(seen:
-  `_complete`)**, and counts a frame aged out with either half in **(seen)**. It hands on in capture order: a
-  completed frame waits for the ones before it. At the age-out it hands on that frame's result as missing; it counts
-  only a frame whose tracklets came and whose keypoints did not, as one without tracklets lost them upstream. Apps:
-  none running it. Tests in `test_keypoint_join`: frames completed out of order go out in order; a tracklets-only
-  frame aged out counts 1 and goes out with missing keypoints; a keypoints-only one counts 0. OAK4.md's join
-  paragraph follows.
 - D13. `InferenceFrameJoin` and `RecordingJoin` count an item whose counterpart never came (`misses`,
   `missed_depth`, `missed_color`, `missed_tracklets`, `missed_poses`) **(seen)**: that was lost upstream. These five
   Fields and `MissedParts`' `at_start` go. `RecordingJoin` throws away a color frame that waited past `KEPT` for its

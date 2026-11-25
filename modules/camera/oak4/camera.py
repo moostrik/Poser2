@@ -397,9 +397,8 @@ class Camera(Thread):
             return
         boxes: list[Box] = [(t.srcImgDetection.xmin, t.srcImgDetection.ymin, t.srcImgDetection.xmax,
                              t.srcImgDetection.ymax) for t in msg.tracklets]
-        joined = self.keypoint_join.put_tracklets(msg.getSequenceNum(), tracklets, boxes)
-        if joined is not None:
-            self._emit_tracklets(joined, timestamp, arrival)
+        for frame_time, joined in self.keypoint_join.put_tracklets(msg.getSequenceNum(), timestamp, tracklets, boxes):
+            self._emit_tracklets(joined, frame_time, arrival)
 
     def _poses_callback(self, name: str, msg) -> None:
         """The two-model chain's poses: depthai-nodes' `GatheredData`, the players' detections of one
@@ -414,9 +413,9 @@ class Camera(Thread):
         if len(keypoints) != len(boxes):
             logger.debug(f'{self.device_id} frame {detections.getSequenceNum()}: {len(keypoints)} poses for {len(boxes)} players')
             keypoints = (keypoints + [None] * len(boxes))[:len(boxes)]
-        joined = self.keypoint_join.put_keypoints(detections.getSequenceNum(), boxes, keypoints)
-        if joined is not None:
-            self._emit_tracklets(joined, capture_time(detections), arrival)
+        for frame_time, joined in self.keypoint_join.put_keypoints(detections.getSequenceNum(), capture_time(detections),
+                                                                   boxes, keypoints):
+            self._emit_tracklets(joined, frame_time, arrival)
 
     def _set_dropped_tracklets(self, dropped: int) -> None:
         """The join's drop count, into the readings; called under the join's lock."""

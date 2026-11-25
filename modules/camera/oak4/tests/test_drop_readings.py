@@ -25,8 +25,8 @@ class DropReadingsTest(unittest.TestCase):
     def test_a_frame_the_join_drops_shows_in_the_readings(self) -> None:
         camera = Camera(Oak4CameraSettings(model_chain=ModelChain.TWO_MODELS))
         assert camera.keypoint_join is not None
-        camera.keypoint_join.put_keypoints(1, [], [])
-        camera.keypoint_join.put_keypoints(1 + camera.keypoint_join.keep + 1, [], [])
+        camera.keypoint_join.put_tracklets(1, 0.0, [], [])              # its keypoints never come
+        camera.keypoint_join.put_keypoints(1 + camera.keypoint_join.keep + 1, 1.0, [], [])
         self.assertEqual(camera.readings.dropped_tracklets, 1)
 
     def test_a_depth_frame_before_the_lens_is_known_does_not_go_out(self) -> None:
