@@ -10,24 +10,33 @@ and smile, `vimba` and `webcam` by smile. That is general code with one user, wh
 
 ## Open
 
-- Skipped poses and the pose smoothers. Under topic D a skipped pose goes on as NaN points; pose's own smoothers
-  (`ArrayEuroSmooth`, `ArrayEmaSmooth`) restart a joint on a single NaN **(seen)**, and deep_flow and hd_trio have no
-  point filler before them (white_space has one) **(seen)**, so each skip would make their points jump. A missing
-  joint should not reset its smoothing, at least not directly (Matthias, 2026-11-25). For later; who fixes it is
-  decided later.
-- Host detection live for white_space and hd_trio: the app turns its `enabled` on and the OAK-D's on-device YOLO
-  off. YOLO is inference's last model on the same uploaded image, and the SORT tracker in `modules/tracker` hands its
-  boxes on for the next image (built in D4 for -sim), so the pose stage never waits for detection, and the image is
-  uploaded once and cropped once. Boxes of the image's own capture time and possibly a higher frame rate, as the
-  OAK-D's 23 fps is its detector's limit **(seen: CAMERA.md)**; the two tiers stay. The cost is GPU time per image
-  per camera (not measured live). Matthias's question, for later (Matthias, 2026-11-25).
+- Detection in every app, live and in playback (Matthias, 2026-11-25). Today one flag means two things:
+  `camera.yolo` (INIT) builds the OAK-D's own detector live and the PC detector in replay, so the two can't be set
+  apart, and the PC detector exists only in replay (`white_space/main.py:82-92`, `hd_trio/main.py:86-94`) **(seen)**.
+  `person_detector.enabled` defaults to True and no settings file saves it; with it off the model is still loaded
+  and warmed up (`person_detector.py:34`, `:59-65`) **(seen)**. The design, each module agnostic and the app
+  combining them:
+  - Playback shows the tracks the app expects (deep_flow images and depth, white_space images and tracklets, and so
+    on, declared by the app), in a track widget: the enum widget's row of boxes, but each box toggles on its own (an
+    `IntFlag`), and a box whose track the recording does not hold is greyed out and can't be clicked. Tracks the
+    recording holds but the app doesn't expect are not shown. The selection is a setting, saved in the settings
+    file, all expected tracks on by default; which tracks the recording holds is read when it opens and never saved,
+    so a track switched on plays whenever the recording holds it (Matthias, 2026-11-25). Whether the panel can grey
+    out a box is not checked; the widget is panel work.
+  - Each inference step has its own `enabled`, on by default for the steps the app needs; the PC detector (YOLO
+    with SORT) is off by default in white_space and hd_trio. The app builds it whenever it is on, live and in
+    playback.
+  - One rule: when a source hands on boxes and the PC detector is on, the PC detector's boxes are used. Live, the
+    OAK's own YOLO is the source's boxes, as the recorded tracklets are in playback, so live and playback follow the
+    same rule **(deduction)**.
+  - Both on: the recorded or device tracklets still arrive and go unused, at next to no cost **(deduction)**. Both
+    off: no boxes and no players, a valid choice, no warning.
+  - `camera.yolo` then means only the camera's own detector.
 
-- Capture times after now. On depthai 3.12.2 and Luxonis OS 1.49.1 none of thirteen opens had one, where one of seven
-  had on 3.11 and 1.45.0 ([Capture time](oak4/OAK4.md#capture-time)) **(seen)**; thirteen is too few to call it gone
-  **(deduction)**. `capture_time` warns once a run, so the apps' logs show whether it comes back.
-- First opens that fail. Four of those thirteen opens failed their first try and got in on the backend's retry, 5 to
-  37 s after the start **(seen)**; the probe read the device list from another process all along, which may have
-  caused it **(deduction)**. The apps' logs show whether an app's open retries without such a reader.
+  To check when it is built: the recorder expects the device's tracklets whenever the input is not a replay
+  (`white_space/main.py:124-126`) **(seen)**; with the PC detector on it records SORT's. deep_flow and low_flow read
+  `person_detector.enabled` too (low_flow's settings file saves it off) **(seen)**, and follow the same design. The
+  cost is GPU time per image per camera (not measured live).
 
 - The OAK4 is to run standalone, as an OAK App **(site fact)**. Depth alignment then needs a home: `ImageAlign` is
   the only alignment on the camera and fattens near objects ([Depth](oak4/OAK4.md#depth)), and its firmware cannot be

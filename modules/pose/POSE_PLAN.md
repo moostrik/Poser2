@@ -1,6 +1,6 @@
 # The pose package's plan
 
-What is not built in `modules/pose`. **(deduction)** marks what is inferred.
+What is not built in `modules/pose`. **(seen)** marks what is read in the code, **(deduction)** what is inferred.
 
 ## A. Names
 
@@ -66,6 +66,41 @@ filters for the other packages (his word 2026-11-22).
   **(seen)**. The log text already says `PoseRecorder` **(seen)**. Why: "Similar things share the noun and differ
   by a qualifier"; the user chose this on 2026-11-22. Tests: the pose tests, the recording tests, pyright.
 
+## E. One estimator from CLEAN to LERP
+
+Today a NaN point resets every stateful step it meets: the One Euro and Ema smoothers, Chase, Lerp and the rate
+limiter pass the next valid value raw and restart from it (`nodes/_utils/array_euro_smooth.py:66-87`,
+`array_ema_smooth.py:44-50`, `array_chase.py:176`, `array_lerp.py:117`, `array_rate_limit.py:42-46`), and
+`PointDualConfidenceFilter` resets its hysteresis on a pose with no points (`dual_confidence_filters.py:55-57`)
+**(seen)**. Since the data pipeline hands a drop on as NaN points, each drop makes deep_flow's and hd_trio's points
+jump; white_space bridges it with `PointStickyFiller` in CLEAN, which holds with no time limit **(seen)**. SMOOTH
+smooths the points, derives the angles and velocities from them and smooths those again **(seen)**: double
+smoothing, more lag for the same noise (Matthias, 2026-11-25). PREDICT then fits the already smoothed, lagging window
+**(seen)**. In the textbook a state estimator (Kalman) does filtering, prediction to any time and a missing
+measurement in one model: update on a measurement, predict only when it is missing (Matthias, 2026-11-25). A Kalman
+alone steps at each correction between poses, where the chase is smooth because it never jumps; the textbook
+combination is the estimator with a follower that blends the display toward it (dead reckoning) **(deduction)**.
+
+- E1. A time-stepped constant-velocity Kalman per joint point, vectorized over the joints: update on a valid point,
+  predict only on a NaN (its output stays NaN, so a drop stays a value), reset after a gap longer than `reset_gap`
+  seconds. Each point's measurement noise comes from its score; the SimCC width (question in A) would be that noise.
+  `utils.BoxKalmanFilter` is the box version **(seen)**.
+- E2. In SMOOTH it replaces `PointEuroSmoother`; the angles and velocities are derived once from its state, and their
+  second smoothing goes.
+- E3. The PREDICT stage goes. The estimator's state (position, velocity, the time it holds for) crosses to the output
+  domain as a copy, and LERP's chase follows the estimate at the tick's time.
+- E4. `PointDualConfidenceFilter` keeps its hysteresis through a gap shorter than `reset_gap`.
+- Check: deep_flow -sim on `20261124-102304_Test`, current against E, baseline / change / baseline, by eye and by
+  latency; Matthias decides. It is also C1's check.
+
+Questions:
+- One Euro adapts to speed, a plain Kalman has fixed noise; is an adaptive variant needed to match today's calm at
+  rest and quickness in motion?
+- Are the angle and velocity sticky fillers still needed once the estimator bridges a gap?
+- The levels (angle velocity, motion, symmetry, similarity) keep their own smoothers; the Ema rates question in C then
+  only concerns them.
+- B1 touches the smoothers, predictors and interpolators E replaces; settle E first.
+
 ## The rules it touches
 
 - `CLAUDE.md` Naming: use no synonyms for one concept across modules
@@ -75,3 +110,5 @@ filters for the other packages (his word 2026-11-22).
   how much the filter follows it
 - `CLAUDE.md` Naming, similar things share the noun and differ by a qualifier: D1
 - `glossary.md`, a settings class is `<ClassName>Settings`, after the class it configures: D1
+- `CLAUDE.md` Data pipeline, a stage treats a missing value the same whatever its cause: E1
+- `CLAUDE.md` Composition and wiring, fix a problem where it is made, not where it shows: E
