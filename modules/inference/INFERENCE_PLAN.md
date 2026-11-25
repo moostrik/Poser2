@@ -23,6 +23,17 @@ the refactor's steps were checked in [TIMING.md](TIMING.md). **(deduction)** mar
   the three tracker values go away (CLAUDE.md: settings connect the user and a component, not two components; fix a
   problem where it is made). Undecided: `Points2D` would then hold frame space before the crop and crop space after
   it, one feature with two meanings; settle how the device keypoints travel to the crop step first.
+- The models' GPU order. Every model worker runs on a plain `torch.cuda.Stream()`, so the pose model, the segmenter
+  and YOLO share the default CUDA stream priority **(seen: `ModelWorker._prepare`)**; ONNX Runtime and TensorRT run
+  their kernels on that stream (`user_compute_stream`, `execute_async_v3`) **(seen)**. Today the order is the CPU's
+  submission order only: the crop models first, YOLO last. A per-worker `torch.cuda.Stream(priority=…)` would make
+  the GPU order follow each app's model order **(deduction, untested)**. The priority follows the order the app
+  already lists its models in, the first highest and YOLO last, with no new setting (Matthias, 2026-11-25). A GPU has
+  only a few stream priority levels, often two, so two models may share one; check the card's range
+  (`torch.cuda` / `cudaDeviceGetStreamPriorityRange`) first **(deduction)**. A fixed order, the models one after
+  another, was weighed and not chosen: it loses the overlap on a GPU the pose model doesn't fill, and the next
+  image's pose still waits behind a running YOLO **(deduction)**. It is a speed-up: baseline / change / baseline,
+  and Matthias's decision.
 
 ## The rules it touches
 

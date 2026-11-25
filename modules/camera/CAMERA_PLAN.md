@@ -21,12 +21,6 @@ and smile, `vimba` and `webcam` by smile. That is general code with one user, wh
   uploaded once and cropped once. Boxes of the image's own capture time and possibly a higher frame rate, as the
   OAK-D's 23 fps is its detector's limit **(seen: CAMERA.md)**; the two tiers stay. The cost is GPU time per image
   per camera (not measured live). Matthias's question, for later (Matthias, 2026-11-25).
-- The models' GPU order. Every model worker runs on a plain `torch.cuda.Stream()`, so the pose model, the segmenter
-  and YOLO share the default CUDA stream priority **(seen: `ModelWorker._prepare`)**; ONNX Runtime and TensorRT run
-  their kernels on that stream (`user_compute_stream`, `execute_async_v3`) **(seen)**. Today the order is the CPU's
-  submission order only: the crop models first, YOLO last. A per-worker `torch.cuda.Stream(priority=…)` would make
-  the GPU order follow each app's model order **(deduction, untested)**. It is a speed-up: baseline / change /
-  baseline, and Matthias's decision.
 
 - Capture times after now. On depthai 3.12.2 and Luxonis OS 1.49.1 none of thirteen opens had one, where one of seven
   had on 3.11 and 1.45.0 ([Capture time](oak4/OAK4.md#capture-time)) **(seen)**; thirteen is too few to call it gone
