@@ -26,8 +26,9 @@ mirrored. The recorder runs with `mirrored` on ([RECORDING.md](../../modules/rec
 as mp4 chunks any player plays, so every hd_trio recording, old and new, is mirrored in the file and needs no flag
 read to match its poses. Nothing is straightened (the cameras' tilt is 0).
 
-The recordings hold no tracklets, so `-sim` replays them on the host with the person detector (`camera.replay`
-and `yolo` on, the detector on TensorRT); the replay hands the frames on as stored.
+The recordings hold no tracklets, so `-sim` finds the players with the PC detector (`camera.replay` and
+`person_detector.enabled` on, the detector on TensorRT; the settings files leave it off, so a replay plays no
+players until it is switched on); the replay hands the frames on as stored.
 
 ## The show
 

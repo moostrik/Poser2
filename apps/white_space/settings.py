@@ -90,7 +90,7 @@ class OakGroup(BaseSettings):
     fov               : Field[float]           = Field(127.0, access=Field.INIT, description="Camera horizontal FOV (°), quoted for the full sensor width")
     num_cams       : Field[int]             = Field(4, access=Field.INIT, visible=False, description="Number of cameras")
     fps               : Field[float]           = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera frame rate")
-    yolo              : Field[bool]            = Field(True, access=Field.INIT, description="Enable YOLO person detection")
+    yolo              : Field[bool]            = Field(True, access=Field.INIT, description="Run the cameras' own YOLO detector and tracker, on the devices")
     color             : Field[bool]            = Field(False, access=Field.INIT, description="Color camera (False = mono)")
     square            : Field[bool]            = Field(True, access=Field.INIT, description="Use square aspect ratio")
     resolution        : Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode, all four cameras. P800 is the full readout, P720 a vertical crop")

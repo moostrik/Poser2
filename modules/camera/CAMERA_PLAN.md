@@ -35,10 +35,6 @@ The design, each module agnostic and the app combining them:
   no boxes and no players, a valid choice, no warning.
 - The cost is GPU time per image per camera (not measured live).
 
-- A6. `camera.yolo` means only the camera's own detector, and its description says so: `OakCameraSettings.yolo`,
-  and white_space's and hd_trio's `camera.yolo` shared to every camera through `_cam_share`;
-  `person_detector.enabled`'s description and its settings class's docstring lose "the replay backend's stand-in"
-  and say what it is: the PC detector, live and in playback. The settings files follow.
 - A7. The recorder: `expect_parts(tracklets=…)` (by then the track's name) is true when the camera's detector or the
   PC detector is on, so live with the PC detector on it records the PC detector's tracklets (today it expects the
   device's, `white_space/main.py:124-126`) **(seen)**.

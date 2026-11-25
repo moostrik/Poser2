@@ -137,7 +137,7 @@ class LayerSettings(BaseSettings):
 class OakGroup(BaseSettings):
     num_cams       : Field[int]             = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     fps               : Field[float]           = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera frame rate")
-    yolo              : Field[bool]            = Field(True, access=Field.INIT, description="Enable YOLO person detection")
+    yolo              : Field[bool]            = Field(True, access=Field.INIT, description="Run the cameras' own YOLO detector and tracker, on the devices")
     color             : Field[bool]            = Field(True, access=Field.INIT, description="Color camera (False = mono)")
     square            : Field[bool]            = Field(True, access=Field.INIT, description="Use square aspect ratio")
     resolution        : Field[CameraResolution] = Field(CameraResolution.P1080, access=Field.INIT, description="Sensor mode. P720 and P800 on both sensors, P1080 color only.")
