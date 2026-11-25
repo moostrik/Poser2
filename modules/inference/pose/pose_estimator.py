@@ -7,7 +7,7 @@ import numpy as np
 import torch
 
 from modules.pose import Frame, Points2D, FrameDictCallbackMixin, replace, FrameDict
-from modules.utils import PerformanceTimer
+from modules.utils import DropWarning, PerformanceTimer
 
 from ..engine import Engine, ModelType, ModelWorker, make_engine
 from ..preprocessing import crop
@@ -44,8 +44,7 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
         FrameDictCallbackMixin.__init__(self)
 
         self.max_batch: int = min(settings.max_players, 8)
-        self._cut_warned: float = float('-inf')     # the submitting thread's: when players past the batch were warned of
-        self._unwarned_cut: int = 0
+        self._cut_warning: DropWarning = DropWarning(f"Pose: players past the largest batch ({self.max_batch})")
         self._model_size: tuple[int, int] = (settings.width, settings.height)
         self._engine: Engine = make_engine(settings.model_type, settings.model_file(settings.model),
                                            self.max_batch if settings.model_type is ModelType.ONNX else None)
@@ -72,18 +71,14 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
 
         max_batch: int = self.max_batch
         if len(images) > max_batch:             # the players past it go on without points, counted
-            self._count_cut(len(images) - max_batch)
+            cut: int = len(images) - max_batch
+            self.settings.dropped_players += cut
+            self._cut_warning.add(cut)
             track_ids, images = track_ids[:max_batch], images[:max_batch]
+        for frame in poses.values():            # the warning paced by the poses' capture time
+            self._cut_warning.warn(frame.timestamp)
+            break
         self._put(0, (poses, track_ids, images, ready))
-
-    def _count_cut(self, cut: int) -> None:
-        """Players past the largest batch: counted, and warned of at most once a second with the count since."""
-        self.settings.dropped_players += cut
-        self._unwarned_cut += cut
-        now: float = time.perf_counter()
-        if now - self._cut_warned >= 1.0:
-            logger.warning("Pose: %d players past the largest batch (%d) went on without points", self._unwarned_cut, self.max_batch)
-            self._cut_warned, self._unwarned_cut = now, 0
 
     def _process(self, items: dict[int, Batch]) -> None:
         poses, track_ids, images, ready = items[0]

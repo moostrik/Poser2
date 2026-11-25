@@ -8,11 +8,11 @@ from dataclasses import dataclass
 from threading import Condition, Thread
 from typing import Generic, TypeVar
 
+from .drop_warning import DropWarning
+
 logger = logging.getLogger(__name__)
 
 T = TypeVar('T')
-
-WARN_INTERVAL: float = 1.0      # s: the shortest time between two warnings of a stage's drops
 
 
 @dataclass
@@ -33,7 +33,7 @@ class Stage(Generic[T]):
     older than the waiting ones of its key. The thread
     runs `setup` first (a model loaded on it); the items that come meanwhile wait, and a failing setup ends it. A failing
     item is logged and the next taken. The drops are counted (`dropped`, `on_dropped` with each new total) and warned
-    of from the thread, at most once in `WARN_INTERVAL`, with the count since the last warning."""
+    of from the thread (`DropWarning`)."""
 
     def __init__(self, name: str, *, job: Callable[[T], None] | None = None,
                  batch: Callable[[list[T]], None] | None = None, drop: Callable[[T], None] | None = None,
@@ -61,8 +61,7 @@ class Stage(Generic[T]):
         self._busy: bool = False                    # the thread is handing items on
         self._thread: Thread | None = None
         self.dropped: int = 0
-        self._warned_at: float = float('-inf')
-        self._unwarned: int = 0
+        self._drop_warning: DropWarning = DropWarning(name)
 
     # ── Lifecycle ─────────────────────────────────────────────────────
 
@@ -125,7 +124,7 @@ class Stage(Generic[T]):
                         entry.dropped = True
                         break
                 self.dropped += 1
-                self._unwarned += 1
+                self._drop_warning.add()
                 total = self.dropped
             else:
                 self._waiting[key] = self._waiting.get(key, 0) + 1
@@ -162,7 +161,7 @@ class Stage(Generic[T]):
             with self._wake:
                 self._busy = False
                 self._wake.notify_all()
-            self._warn()
+            self._drop_warning.warn(self._clock())
 
     def _hand_on(self, entries: list[_Entry[T]]) -> None:
         for entry in entries:
@@ -183,14 +182,3 @@ class Stage(Generic[T]):
             function(value)
         except Exception:
             logger.exception("%s: an item failed", self.name)
-
-    def _warn(self) -> None:
-        """The drops since the last warning, logged at most once in `WARN_INTERVAL`."""
-        with self._wake:
-            now: float = self._clock()
-            if not self._unwarned or now - self._warned_at < WARN_INTERVAL:
-                return
-            unwarned: int = self._unwarned
-            self._unwarned = 0
-            self._warned_at = now
-        logger.warning("%s: %d dropped", self.name, unwarned)

@@ -22,7 +22,7 @@ from time import perf_counter
 
 from modules.camera import ClipFrameCallback, FrameType
 from modules.settings import BaseSettings, Field, Widget
-from modules.utils import Broadcast, Waker
+from modules.utils import Broadcast, DropWarning, Waker
 from modules.video import Hardware
 
 from ..chunk import ChunkInfo, ChunkStream, Container, chunk_streams
@@ -133,6 +133,7 @@ class Player(Thread):
         self.closing: list[ChunkReaders] = []           # and of those stopped, until their threads end
         self.known: ChunkReaders | None = None          # the last chunk played: its metadata for a seek after a stop
         self.hand_over: FrameHandOver = FrameHandOver(self.streams)
+        self._drop_warning: DropWarning = DropWarning("Player frames")    # the hand-over's drops, warned of as a stage's
 
         self.playback_lock: Lock = Lock()
         self._loop_callbacks: Broadcast[[]] = Broadcast(name='Player loop')
@@ -408,6 +409,8 @@ class Player(Thread):
         dropped: int = self.hand_over.take_dropped()
         if dropped:
             self.settings.dropped_frames += dropped
+            self._drop_warning.add(dropped)
+        self._drop_warning.warn(perf_counter())
 
     def _reset_readouts(self) -> None:
         """On the player's thread, at a stop: the playhead and the chunk back to 0; a pause keeps them."""

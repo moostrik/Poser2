@@ -8,57 +8,6 @@ and smile, `vimba` and `webcam` by smile. That is general code with one user, wh
 
 **(seen)** is read in the code, **(deduction)** inferred.
 
-## D. The data pipeline: stages, order and drops
-
-Held to CLAUDE.md's Data pipeline and Concurrency lines and the glossary's Pipelines (15c8ec9b, 1368ffc4). Only D11,
-D12 and the camera's part of D15 are the camera package's; the rest is utils', inference's, tracker's, recording's and
-pose's. This thread builds all of topic D, the other packages' steps included (Matthias, 2026-11-25).
-
-A drop is a value a stage could not keep up with: its queue full, replaced by a newer one before it ran, past its
-keep limit. A value not asked for gets no item and is no drop (`expect(asked=False)`, the crop step's `interval`).
-A device's drops are counted where the host sees its streams meet. A missing pose is the tracked players' Frames with
-NaN points and score 0.0; a missing image or depth is None. A join shows each item's latency.
-
-deep_flow's data pipeline before topic D **(seen: INPUT_THREADS.md, the code)**:
-- Source: the camera, on depthai's callback thread, or the player in -sim.
-- Uploader (`SerialUploader`): its own thread.
-- Tracker: its own thread.
-- Inference has no class or thread of its own: every app's pose spec puts the crop and the model in the pose
-  pipeline's RAW stage (`AsyncStep(crops, poses)` in deep_flow, low_flow, white_space and hd_trio). The
-  `TrackerFrameSource` thread makes a Frame per tracked player from the tracker's boxes and pushes it into RAW,
-  which runs the box steps (`BBoxEuroSmoother`, `BBoxPredictor`) and the crop step (`CropExtractor`) on that thread;
-  each model (`ModelWorker`) has its own thread, as it blocks.
-- Pose pipeline: `_AsyncSplit`'s thread runs RAW's steps after the model, CLEAN and SMOOTH (7964e01a: so the model's
-  thread is free for its next run). It is the pose pipeline's own thread, started halfway through RAW.
-- Joins: `InferenceFrameSync`, and `RecordingSync` inside the recorder, each its own thread.
-- Sinks: the board (the render pipeline's source), the recorder, OSC.
-
-Before topic D nine classes held their own thread and inbox, each written anew (`TrackerFrameSource`, `ModelWorker`'s own and `_AsyncSplit` are gone: the inference stage and `utils.Stage`, D3); `utils.Broadcast` and `utils.Waker` hold neither
-**(seen)**:
-
-| Class                | Inbox                                   | Drop policy                         | Apps                         |
-|----------------------|-----------------------------------------|-------------------------------------|------------------------------|
-| `SerialUploader`     | 2 per camera and kind                   | oldest dropped, counted             | deep_flow, low_flow, smile   |
-| `BatchUploader`      | 2 sets                                  | oldest set dropped, counted         | hd_trio, white_space         |
-| `CameraSync`         | 16 per camera                           | oldest dropped, counted             | hd_trio, white_space         |
-| trackers             | unbounded                               | none                                | all but smile                |
-| `TrackerFrameSource` | 2                                       | oldest dropped, counted             | all but smile                |
-| `ModelWorker`        | a slot of one per key                   | the waiting one replaced, counted   | all                          |
-| `_AsyncSplit`        | 4                                       | oldest dropped, counted             | all but smile                |
-| `InferenceFrameSync` | 8 per stream and camera                 | oldest dropped, counted             | deep_flow, low_flow          |
-| `RecordingSync`      | unbounded, 16 kept per part and camera  | none                                | all (the recorder)           |
-
-None of them hands anything on for a drop **(seen)**.
-
-The remaining steps:
-
-- D15. The cameras' drop counts warn as the stage class does: `CameraHealth.update` logs the rise of every
-  camera drop Field on its tick, at most once a second with the count since the last warning. smile gets a
-  `CameraHealth`, so its OAK4's counts warn. The player's `dropped_frames` (`FrameHandOver`: a frame without its other
-  stream, or older than one gone out) **(seen)** warns the same way; a source is no stage, as it has no inbox, and
-  shares only the warning. Apps: all; smile's main. Test in `test_camera_health`: rises within one
-  second give one warning with their sum; a second without one gives none. **(Matthias's choice, 2026-11-25)**
-
 ## Open
 
 - Skipped poses and the pose smoothers. Under topic D a skipped pose goes on as NaN points; pose's own smoothers

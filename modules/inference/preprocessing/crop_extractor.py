@@ -8,7 +8,7 @@ from modules.pose import BBox, FrameDict, replace
 from modules.settings import BaseSettings, Field
 from .crop import AskedCallback, Image, CropImageDict, ImageCallback
 from .source import ImageSnapshot
-from modules.utils import Broadcast, PerformanceTimer, Rect, Point2f
+from modules.utils import Broadcast, DropWarning, PerformanceTimer, Rect, Point2f
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +49,7 @@ class CropExtractor:
         self.settings: CropExtractorSettings = settings
         self._sizes: tuple[CropExtractorSettings, ...] = (settings, *more)
         self._processed: int = 0                        # the processes taken, for each size's `interval`
-        self._cut_warned: float = float('-inf')         # when players past `max_players` were last warned of
-        self._unwarned_cut: int = 0
+        self._cut_warning: DropWarning = DropWarning("Crop: players past max_players")
         # each size's callbacks, by the size's id
         self._callbacks: dict[int, Broadcast[[FrameDict, CropImageDict]]] = {
             id(size): Broadcast(name="crop") for size in self._sizes}
@@ -148,7 +147,8 @@ class CropExtractor:
                 image = current[cam_id]
                 past: bool = sum(1 for c in crops.values() if c.crop is not None) >= size.max_players
                 if past:
-                    self._count_cut(size)
+                    size.dropped_players += 1
+                    self._cut_warning.add()
                 if image is None or past or pose[BBox].valid_count < len(BBox.enum()):
                     cropped[track_id] = replace(pose, {}, timestamps.get(cam_id, pose.timestamp))
                     crops[track_id] = Image(crop=None)
@@ -161,16 +161,9 @@ class CropExtractor:
                 crops[track_id] = Image(crop=crop, ready=crops_ready, box=box)
             except Exception:
                 logger.exception(f"Error processing pose {track_id}")
+        if timestamps:
+            self._cut_warning.warn(max(timestamps.values()))     # paced by the images' capture time
         return cropped, crops
-
-    def _count_cut(self, size: CropExtractorSettings) -> None:
-        """A player past the size's `max_players`: counted, and warned of at most once a second with the count since."""
-        size.dropped_players += 1
-        self._unwarned_cut += 1
-        now: float = time.perf_counter()
-        if now - self._cut_warned >= 1.0:
-            logger.warning("Crop: %d players past max_players (%d) went on without a crop", self._unwarned_cut, size.max_players)
-            self._cut_warned, self._unwarned_cut = now, 0
 
     @staticmethod
     def _roi(size: CropExtractorSettings, box: Rect, width: int, height: int) -> Rect:

@@ -243,6 +243,8 @@ drawn on that camera's own view (`CameraReadingsDraw`).
 - A camera that delivers no frames reads 0 and fails `camera_fps`.
 - `video_rate` catches what the average hides: single late frames, which a viewer sees as stutter.
 - The slowest camera's latencies and each link are published without a verdict.
+- Each camera's drop counts (`dropped_tracklets`, `dropped_depth`, `dropped_clips`) are warned of on the tick, as a
+  stage's drops are: their rise, at most once a second with its sum (`utils.DropWarning`).
 - `fov_factory` and `lens_error` are not judged: they describe the build, not how the tripod was set this
   morning, and a warning at every launch teaches the operator to ignore warnings.
 

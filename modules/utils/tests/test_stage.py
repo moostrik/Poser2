@@ -48,7 +48,7 @@ class StageTest(unittest.TestCase):
 
         stage: Stage[int] = Stage('test', job=job, drop=lambda item: heard.append(f'dropped {item}'), size=1,
                                   on_dropped=totals.append)
-        with self.assertLogs('modules.utils.stage', 'WARNING'):
+        with self.assertLogs('modules.utils.drop_warning', 'WARNING'):
             self._run(stage, [0, 1, 2, 3], gate, done)
         self.assertEqual(heard, ['job 0', 'dropped 1', 'dropped 2', 'job 3'])
         self.assertEqual((stage.dropped, totals), (2, [1, 2]))
@@ -78,7 +78,7 @@ class StageTest(unittest.TestCase):
                 done.set()
 
         stage: Stage[int] = Stage('test', batch=batch, drop=lambda item: heard.append(f'dropped {item}'), size=2)
-        with self.assertLogs('modules.utils.stage', 'WARNING'):
+        with self.assertLogs('modules.utils.drop_warning', 'WARNING'):
             self._run(stage, [0, 1, 2, 3, 4], gate, done)
         self.assertEqual(heard, ['batch [0]', 'dropped 1', 'dropped 2', 'batch [3, 4]'])
 
@@ -116,25 +116,6 @@ class StageTest(unittest.TestCase):
         finally:
             stage.stop()
         self.assertEqual(heard, [1])
-
-    def test_drops_are_warned_of_once_a_second_with_their_sum(self) -> None:
-        now: list[float] = [100.0]
-        stage: Stage[int] = Stage('test', job=lambda item: None, clock=lambda: now[0])
-        stage.dropped, stage._unwarned = 3, 3
-        with self.assertLogs('modules.utils.stage', 'WARNING') as logs:
-            stage._warn()
-        self.assertIn('3 dropped', logs.output[0])
-        stage._unwarned = 2
-        now[0] += 0.5
-        with self.assertNoLogs('modules.utils.stage', 'WARNING'):
-            stage._warn()
-        now[0] += 0.6
-        with self.assertLogs('modules.utils.stage', 'WARNING') as logs:
-            stage._warn()
-        self.assertIn('2 dropped', logs.output[0])
-        now[0] += 2.0
-        with self.assertNoLogs('modules.utils.stage', 'WARNING'):
-            stage._warn()
 
     def test_the_setup_runs_on_the_thread_first_and_the_items_wait_for_it(self) -> None:
         opened, done = threading.Event(), threading.Event()
