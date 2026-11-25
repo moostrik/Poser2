@@ -41,7 +41,7 @@ their own plans: flow (FLOW_PLAN.md J).
   comes with `flip_h` on, which a -sim clip does not); the fluid's look
   - its render writes `fluid.density.fade_time` every tick from the player's motion, and its show stages write
     `similarity_scale` (and the center geometry's `stage`): settings used to carry values while running. They become
-    inputs of the fluid and the color mask in the rebuild, and hd_trio looks exactly as before
+    inputs of the fluid and the color mask in the rebuild
 - A3. `pose`, after hd_trio (A2); its `pipeline` changed with inference C4 (`SourceFramesCallback` and `AsyncInput` carry the capture
   times, `dict[int, float]`). It starts with one `py-spy record --gil` of the pose pipeline (deep_flow and
   white_space `-sim`, 30 s after 10 s warm-up), so its fixes are chosen on measured numbers. Its hot path: the steps
