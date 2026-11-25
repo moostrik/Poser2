@@ -74,6 +74,7 @@ The metadata, attached or beside, is the same lines:
 |------------|------------------------------------------------------------------------------------------|
 | info line  | width, height, the lens (`intrinsics`), `fps`, the depth's alignment                     |
 | info line  | `depth`, `confidence`: the chunk holds a depth track, and its confidence                 |
+| info line  | `tracklets`, `poses`: the chunk holds those tracks (`Recorder.expect_tracks`)            |
 | info line  | `rotate90`, `flip_v`, `flip_h`: still to be turned and flipped, as in `CameraFrame`      |
 | per frame  | its number, `timestamp` (the capture)                                                    |
 | per frame  | tilt and roll (°), exposure (µs), ISO (`FrameReadings`), null without                    |
@@ -84,6 +85,9 @@ The metadata, attached or beside, is the same lines:
 | per frame  | `pose_latency` (s): the poses' arrival minus the frame's capture                         |
 
 - One line per frame, always, so a line's place is its frame's number.
+- The info line declares the chunk's tracks at its first frame, as a container declares its tracks at its start: a
+  chunk recorded with poses has a poses track however many poses came, and a frame none came for holds null, a drop.
+  A chunk recorded before `tracklets` and `poses` reads them as off: its tracklet and pose tracks are not held.
 - The tracklets are null for a frame none came for and an empty list for a frame with no player.
 - The poses are null for a frame the model gave none (no player, or a batch it dropped), so a replay drops the
   frames live did.
@@ -145,7 +149,12 @@ crash left unmerged is merged beside the next recording.
 ## Playback
 
 `Player` plays a recording folder between the panel's in and out markers, on one clock, the recorded time
-(`PlayClock`). The rules it keeps, each with its reason:
+(`PlayClock`). An app declares the tracks it plays (`expected_tracks`, beside its player settings): deep_flow and
+low_flow the images, the depth, its confidence, the tracklets and the poses; white_space and hd_trio the images and
+the tracklets. When a folder opens, the player reads the tracks it holds from camera 0's chunks, an `.mkv`'s tags or
+an `.mp4`'s info line, with no scan (`RecordingFolder.probe`, `held_tracks`): a folder holds a track when one of its
+chunks does, and a chunk without it plays nothing for that track. What a folder holds is read anew each time it
+opens and never saved. The rules it keeps, each with its reason:
 
 | Rule                                                                       | Why                                                                              |
 |----------------------------------------------------------------------------|----------------------------------------------------------------------------------|

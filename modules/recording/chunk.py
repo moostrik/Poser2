@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import MISSING, asdict, dataclass, fields
 from enum import Enum, IntEnum
 from pathlib import Path
 from collections.abc import Sequence
@@ -38,11 +38,13 @@ DEPTH_SUFFIX: str = '.mkv'      # the depth's and the confidence's file while th
 
 
 class Track(IntEnum):
-    """The tracks of a chunk, each an image track's stream index in the `.mkv`: the color, the depth, and the
-    depth's confidence."""
+    """The tracks of a chunk: its image tracks, each its stream index in the `.mkv` (the color, the depth, and the
+    depth's confidence), and its timed metadata tracks in the per-frame lines (the tracklets, the poses)."""
     VIDEO = 0
     DEPTH = 1
     CONFIDENCE = 2
+    TRACKLETS = 3
+    POSES = 4
 
 
 IMAGE_TRACKS: tuple[Track, ...] = (Track.VIDEO, Track.DEPTH, Track.CONFIDENCE)     # in the `.mkv`'s order
@@ -108,7 +110,8 @@ class ChunkInfo:
     """What stays the same through a chunk: the first line of its metadata, and its tags.
     `depth_alignment` is the depth's, as the camera gave it; None for depth recorded on the video's
     view already. `depth` says the chunk holds a depth track, `confidence` that it holds the depth's
-    confidence too."""
+    confidence too; `tracklets` and `poses` that it holds those tracks, set at its start from what the
+    recorder takes, however many came (`chunk_tracks`)."""
     width: int
     height: int
     intrinsics: list[list[float]] | None
@@ -119,6 +122,18 @@ class ChunkInfo:
     confidence: bool = False
     rotate90: bool = False
     flip_v: bool = False
+    tracklets: bool = False
+    poses: bool = False
+
+
+def chunk_tracks(info: ChunkInfo | None) -> set[Track]:
+    """The tracks a chunk holds by its info: the color always, the rest as the info says. A chunk without info, an
+    `.mkv` of before it, holds color and depth."""
+    if info is None:
+        return {Track.VIDEO, Track.DEPTH}
+    held: dict[Track, bool] = {Track.VIDEO: True, Track.DEPTH: info.depth, Track.CONFIDENCE: info.depth and info.confidence,
+                               Track.TRACKLETS: info.tracklets, Track.POSES: info.poses}
+    return {track for track, holds in held.items() if holds}
 
 
 # A frame's poses by track_id: the box they were found in (x, y, width, height, float32 (4,)) and the
@@ -164,6 +179,36 @@ def chunk_info(values: dict) -> ChunkInfo:
     if alignment is not None:
         depth_alignment = DepthAlignment(**{**alignment, 'color_size': tuple(alignment['color_size'])})
     return ChunkInfo(**values, depth_alignment=depth_alignment)
+
+
+def tags_info(tags: dict[str, str]) -> ChunkInfo | None:
+    """A chunk's info from its file's tags, as `merge_chunk` writes them, by their names in lower case; None for a
+    chunk whose tags lack it. A value an older chunk has no tag for takes its default."""
+    values: dict = {}
+    for entry in fields(ChunkInfo):
+        text: str | None = tags.get(entry.name)
+        if text is not None:
+            values[entry.name] = text == 'True' if text in ('True', 'False') else json.loads(text)
+    if any(entry.name not in values for entry in fields(ChunkInfo) if entry.default is MISSING):
+        return None
+    try:
+        return chunk_info(values)
+    except (ValueError, TypeError, KeyError) as e:
+        logger.warning('Chunk tags without its info: %s', e)
+        return None
+
+
+def info_beside(clip: Path) -> ChunkInfo | None:
+    """The info line of the metadata beside an `.mp4` chunk's color clip, read alone; None when it has none."""
+    beside: Path = metadata_beside(clip)
+    if not beside.is_file():
+        return None
+    try:
+        with beside.open(encoding='utf-8') as file:
+            return chunk_info(json.loads(file.readline()))
+    except (OSError, ValueError, TypeError, KeyError) as e:
+        logger.warning('No info line beside %s: %s', clip.name, e)
+        return None
 
 
 def frame_line(number: int, frame: FrameMetadata) -> str:

@@ -117,6 +117,7 @@ class Recorder(Thread):
         self.metadata_frames: dict[int, int] = {}       # the frames of each camera's chunk so far
         self.chunks: dict[int, int] = {}                # each camera's chunk
         self.with_confidence: dict[int, bool] = {}      # each camera's chunk records the depth's confidence
+        self.expected: dict[int, tuple[bool, bool]] = {}    # each camera's tracklet and pose tracks (`expect_tracks`)
         self.folder_path: Path | None = None
 
         for c in range(settings.num_cams):
@@ -420,9 +421,10 @@ class Recorder(Thread):
         if count == 0:
             height: int = frame.image.shape[0] * 2 // 3 if frame.nv12 else frame.image.shape[0]
             alignment = capture.depth.alignment if capture.depth is not None else None
+            with_tracklets, with_poses = self.expected.get(cam_id, (False, False))
             file.write(info_line(ChunkInfo(frame.image.shape[1], height, frame.intrinsics, frame.flip_h, self.settings.fps,
                                            alignment, capture.depth is not None, self.with_confidence.get(cam_id, False),
-                                           frame.rotate90, frame.flip_v)))
+                                           frame.rotate90, frame.flip_v, with_tracklets, with_poses)))
         tracklets: CameraTracklets | None = capture.tracklets
         poses: FramePoses | None = capture.poses
         file.write(frame_line(count, FrameMetadata(
@@ -464,7 +466,9 @@ class Recorder(Thread):
 
     def expect_tracks(self, cam_id: int, tracklets: bool, poses: bool) -> None:
         """Whether the camera sends tracklets and the app says per image whether it asked poses (`expect_poses`):
-        said before a recording starts, so its first frame waits for them as every later one does."""
+        said before a recording starts, so its first frame waits for them as every later one does. A chunk of the
+        camera then holds those tracks, its info line says so, however many came."""
+        self.expected[cam_id] = (tracklets, poses)
         self.recording_join.expect_tracks(cam_id, tracklets, poses)
 
     def expect_poses(self, cam_id: int, timestamp: float, asked: bool) -> None:

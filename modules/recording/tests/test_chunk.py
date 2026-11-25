@@ -11,7 +11,7 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraTracklet, DepthAlignment, FrameReadings, TrackingStatus
-from modules.recording.chunk import ChunkInfo, Track, FrameMetadata, finish_unmerged, frame_line, info_line, make_chunk_name, \
+from modules.recording.chunk import IMAGE_TRACKS, ChunkInfo, Track, FrameMetadata, finish_unmerged, frame_line, info_line, make_chunk_name, \
     make_file_name, make_folder_name, make_metadata_name, merge_chunk, parse_metadata, read_metadata
 from modules.video import StreamWriter
 from modules.recording.tests.recordings import LENS
@@ -95,8 +95,8 @@ class MergeTest(unittest.TestCase):
             color, depth, confidence, metadata = write_parts(root)
             output = root / make_chunk_name(0, 0)
             self.assertTrue(merge_chunk(color, depth, confidence, metadata, output))
-            for stream in Track:
-                self.assertEqual(video.probe(str(output), int(stream)).frames, PARTS)
+            for track in IMAGE_TRACKS:
+                self.assertEqual(video.probe(str(output), int(track)).frames, PARTS)
             self.assertEqual((video.probe(str(output), Track.CONFIDENCE).width, video.probe(str(output), Track.DEPTH).width), (480, 480))
             info = read_metadata(output).info
             assert info is not None

@@ -103,8 +103,10 @@ def cam_tracklets(cam_id: int, timestamp: float) -> CameraTracklets:
 
 
 def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recorder], None], name: str = '',
-           container: Container = Container.MKV, codec: video.ClipCodec = video.ClipCodec.H264) -> Path:
-    """A recording in `root`'s recordings, of what `feed` hands the recorder; its folder."""
+           container: Container = Container.MKV, codec: video.ClipCodec = video.ClipCodec.H264,
+           expect: tuple[bool, bool] | None = None) -> Path:
+    """A recording in `root`'s recordings, of what `feed` hands the recorder; its folder. `expect`: each camera's
+    tracklet and pose tracks, said before it starts (`Recorder.expect_tracks`)."""
     settings = RecorderSettings()
     settings.num_cams = num_cams
     settings.tracks = tracks
@@ -117,6 +119,9 @@ def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recor
     settings.keyframe_interval = 1
     settings.name = name                # two recordings in one second have their own folders
     rec = Recorder(settings, str(root))
+    if expect is not None:
+        for c in range(num_cams):
+            rec.expect_tracks(c, *expect)
     before = set((root / 'recordings').iterdir()) if (root / 'recordings').is_dir() else set()
     rec.start()
     try:

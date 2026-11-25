@@ -3,7 +3,8 @@
 tracks together (`FrameHandOver`), between in and out markers on the timeline, and the panel's playback
 readouts. It feeds a source (the oak `Camera` with clips, or the replay camera). A chunk is one `.mkv` with color,
 depth and its confidence when they were recorded, and metadata (`chunk`), or a color-only clip of before; a folder plays with the
-tracks it has, whatever `tracks` asks for. A chunk's readers are `ChunkReaders`; the folders,
+tracks it has, whatever `tracks` asks for, and the tracks it holds are read from its chunks when it opens
+(`held_tracks`); the app declares the tracks it plays (`expected_tracks`). A chunk's readers are `ChunkReaders`; the folders,
 their markers and the timeline are `RecordingFolder` and `Timeline`.
 
 Each folder keeps its own markers (`RecordingFolder`). Dragging one pauses playback and shows the frame under it, the newest one
@@ -27,7 +28,7 @@ from modules.video import Hardware
 
 from ..chunk import ChunkInfo, Track, Container, image_tracks
 from .chunk_readers import ChunkReaders, Decoding
-from .recording_folder import RecordingFolder, Timeline, locate
+from .recording_folder import FolderProbe, RecordingFolder, Timeline, locate
 from .frame_hand_over import FrameHandOver
 
 logger = logging.getLogger(__name__)
@@ -41,11 +42,13 @@ class PlayerSettings(BaseSettings):
     video_path:         Field[str]              = Field("recordings", access=Field.INIT, description="Video recordings directory")
     video_decoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, description="The chip the video is decoded on")
     tracks:             Field[list[Track]]      = Field([Track.VIDEO], access=Field.INIT, description="Image tracks to play", visible=False)
+    expected_tracks:    Field[list[Track]]      = Field([Track.VIDEO], access=Field.INIT, visible=False, saved=False, description="The tracks the app plays, declared by the app")
 
     # ── Playback controls ─────────────────────────────────────────────
     start:              Field[bool]             = Field(False, widget=Widget.button, description="Start playback", newline=True)
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop playback")
     available_folders:  Field[list[str]]        = Field([""], access=Field.READ, visible=False, description="Available recording folders")
+    held_tracks:        Field[list[Track]]      = Field([Track.VIDEO], access=Field.READ, visible=False, saved=False, description="The tracks the recording holds")
     folder:             Field[str]              = Field("", widget=Widget.text_select, options=available_folders, description="Recording folder")
     refresh:            Field[bool]             = Field(False, widget=Widget.button, description="Refresh recording folders")
     playhead:           Field[list[float]]      = Field([0.0, 0.0], access=Field.READ, visible=False, description="Playhead and length of the recording (s)")
@@ -568,9 +571,12 @@ class Player(Thread):
         self.settings.playhead = [timeline.global_frame(chunk, frame_id) / self.fps, timeline.total / self.fps]
 
     def _prepare_folder(self, name: str) -> None:
-        """Probe every chunk's frame count and take up the recording's markers; the caller starts playback."""
+        """Probe every chunk's frame count and the tracks the recording holds, and take up its markers; the caller
+        starts playback."""
         folder: RecordingFolder | None = self.folders.get(name)
-        chunk_frames: list[int] = folder.frame_counts(Track.VIDEO, self.suffix) if folder is not None else []
+        probed: FolderProbe = folder.probe(self.suffix) if folder is not None else FolderProbe([], {Track.VIDEO})
+        chunk_frames: list[int] = probed.chunk_frames
+        self.settings.held_tracks = sorted(probed.tracks)
         with self.playback_lock:
             self.timeline = Timeline.of(chunk_frames, self.settings.in_out)
         self.settings.max_chunks = len(chunk_frames)

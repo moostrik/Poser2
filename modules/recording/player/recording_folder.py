@@ -8,9 +8,9 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from modules.video import probe
+from modules.video import StreamInfo, probe
 
-from ..chunk import Track, Container, make_chunk_name, make_file_name, parse_name
+from ..chunk import Track, Container, chunk_tracks, info_beside, make_chunk_name, make_file_name, parse_name, tags_info
 
 logger = logging.getLogger(__name__)
 
@@ -37,13 +37,22 @@ def write_in_out(folder: Path, in_out: list[float]) -> None:
         logger.exception("Could not save the markers in %s", folder)
 
 
-def _frames(path: Path) -> int:
-    """The frames of a chunk's first video stream, 0 when it cannot be read."""
+def _probe(path: Path) -> StreamInfo | None:
+    """A chunk's first video stream and its tags; None when it cannot be read."""
     try:
-        return probe(str(path)).frames
+        return probe(str(path))
     except (RuntimeError, OSError, ValueError) as e:
         logger.error('No frame count for %s: %s', path, e)
-        return 0
+        return None
+
+
+@dataclass(frozen=True)
+class FolderProbe:
+    """A recording's chunks as its first camera's files tell them, without decoding: each chunk's frame count, by
+    chunk number, and the tracks a chunk holds, by its info line or its tags: a folder holds a track when one of its
+    chunks does."""
+    chunk_frames: list[int]
+    tracks: set[Track]
 
 
 @dataclass(frozen=True)
@@ -71,15 +80,25 @@ class RecordingFolder:
                     folders[folder.name] = RecordingFolder(folder.name, folder, max_chunk)
         return folders
 
-    def frame_counts(self, track: Track, suffix: str) -> list[int]:
-        """Each chunk's frame count (camera 0), by chunk number; 0 for a chunk that is missing or cannot be read."""
+    def probe(self, suffix: str) -> FolderProbe:
+        """Each chunk's frame count (camera 0) and the tracks its chunks hold; 0 frames for a chunk that is missing or
+        cannot be read. `suffix`: the color-only clips'. A clip without its metadata holds color only."""
         frames: list[int] = []
+        tracks: set[Track] = {Track.VIDEO}
         for chunk in range(self.last_chunk + 1):
             path: Path = self.path / make_chunk_name(0, chunk)
-            if not path.is_file():
-                path = self.path / make_file_name(0, track, chunk, suffix)
-            frames.append(_frames(path) if path.is_file() else 0)
-        return frames
+            clip: bool = not path.is_file()
+            if clip:
+                path = self.path / make_file_name(0, Track.VIDEO, chunk, suffix)
+            found: StreamInfo | None = _probe(path) if path.is_file() else None
+            frames.append(found.frames if found is not None else 0)
+            if found is not None and not clip:
+                tracks |= chunk_tracks(tags_info(found.tags))
+            elif found is not None:
+                info = info_beside(path)
+                if info is not None:
+                    tracks |= chunk_tracks(info)
+        return FolderProbe(frames, tracks)
 
     def read_markers(self) -> list[float]:
         return read_in_out(self.path)

@@ -35,18 +35,6 @@ The design, each module agnostic and the app combining them:
   no boxes and no players, a valid choice, no warning.
 - The cost is GPU time per image per camera (not measured live).
 
-- A1. The term: "track" everywhere, code, descriptions and documents. `ChunkStream` becomes a track type,
-  `video_frame_types` (`PlayerSettings`, `RecorderSettings`) the tracks, and `expect_parts` becomes
-  `expect_tracks`, with their uses. One line in `.claude/rules/glossary.md` under "Modules and apps": "- A timed
-  sequence of one kind of data in a recording: a "track"; not `stream`, `frame type`".
-- A2. Each app declares the tracks it expects, next to its player settings; the player reports the tracks a
-  recording holds, read from its chunks' info lines when it opens, with no scan. `ChunkInfo` gains `tracklets` and
-  `poses` beside `depth` and `confidence` (read in `ChunkReaders`) **(seen)**. The recorder writes the info line at a
-  chunk's first frame (`Recorder._write_metadata`) **(seen)** and sets them there from the tracks it takes
-  (`expect_tracks`), as a container declares its tracks at its start: a chunk recorded with poses has a poses track,
-  however many poses came. A frame none came for holds None (`FrameMetadata.tracklets`, `.poses`), a drop **(seen)**.
-  A folder holds a track when one of its chunks does; a chunk without it plays nothing for that track. Older chunks
-  have no entry, so their tracklet and pose tracks show greyed; an older `.mp4` chunk holds color only **(seen)**.
 - A3. The track selection: `PlayerSettings.tracks: Field[list[Track]]` with `Widget.checklist` (as
   `PanoramaCompositorSettings.parts`), saved in the settings file, all expected tracks on by default. `Checklist`
   gets a per-item disabled state, an item greyed and unclickable on its own (today it greys only as a whole,

@@ -1,5 +1,6 @@
 """One camera recorded and played back through the real encoders, the merge and the player, where the
-iGPU is there: a split, the recorded time, color only, two recordings, captures dropped for the bound."""
+iGPU is there: a split, the recorded time, color only, two recordings, a chunk's tracks, captures dropped for the
+bound."""
 
 import tempfile
 import time
@@ -11,11 +12,12 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraFrame, FrameReadings, FrameType
-from modules.recording import Track, Player, PlayerSettings, Recorder, RecorderSettings, read_metadata
-from modules.recording.chunk import ChunkInfo, make_chunk_name
+from modules.recording import Container, Track, Player, PlayerSettings, Recorder, RecorderSettings, read_metadata
+from modules.recording.chunk import ChunkInfo, make_chunk_name, make_file_name
+from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.recorder import RecState
 from modules.recording.tests.recordings import LENS, video_frame, poses, depth_frame, recorder, stream_frames, stream_images, stream_packets, \
-    cam_frame, record, player, Played, clip_metadata, collect, FPS
+    cam_frame, cam_tracklets, record, player, Played, clip_metadata, collect, FPS
 
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
@@ -289,6 +291,47 @@ class TwoRecordingsTest(unittest.TestCase):
             assert p[5] is not None and p[3] is not None
             self.assertIsNone(p[5].poses)
             self.assertGreaterEqual(p[3], 500.0)
+
+
+@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+class TrackTest(unittest.TestCase):
+    def test_a_chunk_declares_its_tracks_and_a_folder_reads_them_back(self) -> None:
+        def with_parts(rec: Recorder) -> None:
+            for i in range(20):
+                t: float = 100.0 + i / FPS
+                rec.submit_frame(cam_frame(0, 40, t))
+                rec.submit_tracklets(cam_tracklets(0, t))
+                rec.expect_poses(0, t, True)
+                rec.submit_poses(poses(t), t + 0.05)
+                time.sleep(0.003)
+
+        def color_only(rec: Recorder) -> None:
+            for i in range(20):
+                rec.submit_frame(cam_frame(0, 200, 500.0 + i / FPS))
+                time.sleep(0.003)
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            root = Path(folder)
+            held = record(root, [Track.VIDEO], 1, with_parts, 'held', expect=(True, True))
+            none = record(root, [Track.VIDEO], 1, color_only, 'none', expect=(False, False))
+            beside = record(root, [Track.VIDEO], 1, with_parts, 'beside', Container.MP4, expect=(True, False))
+            folders = RecordingFolder.find(root / 'recordings')
+            held_info = read_metadata(held / make_chunk_name(0, 0)).info
+            none_info = read_metadata(none / make_chunk_name(0, 0)).info
+            held_frames = read_metadata(held / make_chunk_name(0, 0)).frames
+            beside_info = read_metadata(beside / make_file_name(0, Track.VIDEO, 0, Container.MP4.value)).info
+            probed = {name: folders[name].probe(Container.MP4.value) for name in (held.name, none.name, beside.name)}
+
+        assert held_info is not None and none_info is not None and beside_info is not None
+        self.assertEqual((held_info.tracklets, held_info.poses), (True, True))
+        self.assertEqual((none_info.tracklets, none_info.poses), (False, False))
+        self.assertEqual((beside_info.tracklets, beside_info.poses), (True, False))
+        self.assertTrue(all(f.tracklets is not None for f in held_frames))
+        self.assertTrue(any(f.poses is not None for f in held_frames))
+        self.assertEqual(probed[held.name].tracks, {Track.VIDEO, Track.TRACKLETS, Track.POSES})
+        self.assertEqual(probed[none.name].tracks, {Track.VIDEO})
+        self.assertEqual(probed[beside.name].tracks, {Track.VIDEO, Track.TRACKLETS})
+        self.assertEqual(probed[held.name].chunk_frames, [20])
 
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')

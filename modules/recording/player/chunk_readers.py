@@ -20,7 +20,7 @@ import numpy as np
 from modules.camera import CAPTURE_TOLERANCE
 from modules.video import Hardware, StreamFrameCallback, StreamReader
 
-from ..chunk import ChunkInfo, ChunkMetadata, Track, FrameMetadata, make_chunk_name, make_file_name, read_metadata
+from ..chunk import ChunkInfo, ChunkMetadata, Track, FrameMetadata, chunk_tracks, make_chunk_name, make_file_name, read_metadata
 from .play_clock import PlayClock
 from .recording_folder import RecordingFolder
 
@@ -84,11 +84,9 @@ class ChunkReaders:
             first, end = ranges[c]
             path = folder.path / make_chunk_name(c, chunk)
             if path.is_file():
-                info: ChunkInfo | None = self.metadata[c].info if c in self.metadata else None
-                held: dict[Track, bool] = {Track.VIDEO: True, Track.DEPTH: info is None or info.depth,
-                                                 Track.CONFIDENCE: info is not None and info.depth and info.confidence}
+                held: set[Track] = chunk_tracks(self.metadata[c].info if c in self.metadata else None)
                 for track in tracks:
-                    if held[track]:
+                    if track in held:
                         self._load(c, track, path, int(track), first, end, frame_callback, decoding, self.clock)
                 continue
             for track in tracks:

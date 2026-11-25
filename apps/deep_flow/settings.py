@@ -10,7 +10,7 @@ from modules.settings import BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
 from modules.camera.oak4 import Oak4CameraSettings
-from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings
+from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import OnePerCamTrackerSettings
@@ -83,7 +83,8 @@ class Oak4Group(BaseSettings):
     _cam_share: list = [fps, color, resolution, model_path, fov]
     cam_0          : Group[Oak4CameraSettings]             = Group(Oak4CameraSettings, share=_cam_share)
     camera_health  : Group[_CameraHealthSettings]          = Group(_CameraHealthSettings)
-    simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[num_cams, fps])
+    simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[num_cams, fps], defaults={
+        "expected_tracks": [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE, Track.TRACKLETS, Track.POSES]})
     uploader       : Group[SerialUploaderSettings] = Group(SerialUploaderSettings)
     person_detector: Group[PersonDetectorSettings] = Group(PersonDetectorSettings)   # the replay backend's person detector
     recorded_poses : Group[RecordedPosesSettings]  = Group(RecordedPosesSettings)   # the replay's poses in place of the pose model

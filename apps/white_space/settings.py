@@ -9,7 +9,7 @@ from modules.settings import BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
 from modules.camera.oakd import OakCameraSettings
-from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings
+from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
@@ -112,7 +112,7 @@ class OakGroup(BaseSettings):
     cam_2     : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)
     cam_3     : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]   = Group(CameraHealthSettings)
-    simulator : Group[PlayerSettings]         = Group(PlayerSettings, share=[num_cams, fps])
+    simulator : Group[PlayerSettings]         = Group(PlayerSettings, share=[num_cams, fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
     person_detector  : Group[PersonDetectorSettings] = Group(PersonDetectorSettings)     # the replay backend's person detector
     frame_sync: Group[CameraSyncSettings]         = Group(CameraSyncSettings, share=[fps])
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
