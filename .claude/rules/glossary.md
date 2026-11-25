@@ -21,6 +21,7 @@ Names for things that more than one package uses. Each bullet gives the name and
 - Feature words in full: `Velocity`, `Symmetry`, `Confidence`, `Foreground`, `DenseFlow`, `MotionTime`, `Temperature`, `Compositor`, `Geometry`; not `Vel`, `Sym`, `Conf`, `Frg`, `DFlow`, `MTime`, `TEMP`, `Comp`, `Geom`
 - Exponential moving average: `Ema`; not `EMA`
 - An on/off switch: `enabled`; not `active`
+- A timed sequence of one kind of data in a recording: a "track"; not `stream`, `frame type`
 - A layer that draws into a target it is given and owns none: `Draw`; not `Renderer`
 - American spelling: `center`, `visualization`, `color`; not `centre`, `visualisation`, `colour`
 

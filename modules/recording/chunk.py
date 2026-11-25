@@ -1,9 +1,9 @@
 """One recorded chunk: color, depth and its confidence when recorded, and what the camera reported, as one `.mkv`
 or as the color `.mp4` with the metadata `.jsonl` beside it (`Container`).
 
-The streams are recorded apart, in the temp folder, and for a `.mkv` merged by stream copy when the chunk ends.
-The fixed info of the chunk goes into the file's tags; the per-frame lines go in as an attachment. The streams are `ChunkStream`'s: 0 color,
-1 depth, 2 the depth's confidence.
+The tracks are recorded apart, in the temp folder, and for a `.mkv` merged by stream copy when the chunk ends.
+The fixed info of the chunk goes into the file's tags; the per-frame lines go in as an attachment. The image tracks
+are `Track`'s, each its stream in the `.mkv`: 0 color, 1 depth, 2 the depth's confidence.
 
 Nothing in a chunk is straightened, turned or mirrored: the frames and the tracklets are as the camera
 delivered them, and `rotate90`, `flip_v` and `flip_h` say the frames are still to be turned and flipped, as
@@ -25,7 +25,7 @@ from typing import TypeAlias, overload
 
 import numpy as np
 
-from modules.camera import CameraTracklet, DepthAlignment, FrameReadings, FrameType, TrackingStatus
+from modules.camera import CameraTracklet, DepthAlignment, FrameReadings, TrackingStatus
 from modules.utils import Rect
 from modules.video import popen
 
@@ -37,35 +37,38 @@ METADATA_LABEL: str = 'M'
 DEPTH_SUFFIX: str = '.mkv'      # the depth's and the confidence's file while the chunk is recorded
 
 
-class ChunkStream(IntEnum):
-    """The streams of a chunk, each its index in the `.mkv`: the color, the depth, and the depth's confidence."""
+class Track(IntEnum):
+    """The tracks of a chunk, each an image track's stream index in the `.mkv`: the color, the depth, and the
+    depth's confidence."""
     VIDEO = 0
     DEPTH = 1
     CONFIDENCE = 2
 
 
-CHUNK_STREAM_LABELS: dict[ChunkStream, str] = {     # a stream's letter in its file's name while the chunk is recorded
-    ChunkStream.VIDEO: 'C',
-    ChunkStream.DEPTH: 'D',
-    ChunkStream.CONFIDENCE: 'F',
+IMAGE_TRACKS: tuple[Track, ...] = (Track.VIDEO, Track.DEPTH, Track.CONFIDENCE)     # in the `.mkv`'s order
+
+TRACK_LABELS: dict[Track, str] = {     # an image track's letter in its file's name while the chunk is recorded
+    Track.VIDEO: 'C',
+    Track.DEPTH: 'D',
+    Track.CONFIDENCE: 'F',
 }
 
 
-def chunk_streams(types: Sequence[FrameType]) -> list[ChunkStream]:
-    """The streams of the camera's frame types, in their order: the color, and with depth the depth and its confidence."""
-    return [ChunkStream.VIDEO] + ([ChunkStream.DEPTH, ChunkStream.CONFIDENCE] if FrameType.DEPTH in types else [])
+def image_tracks(tracks: Sequence[Track]) -> list[Track]:
+    """The image tracks of `tracks`, in the `.mkv`'s order: the color, and with depth the depth and its confidence."""
+    return [Track.VIDEO] + ([Track.DEPTH, Track.CONFIDENCE] if Track.DEPTH in tracks else [])
 
 
 class Container(Enum):
-    """The file a chunk ends as: one `.mkv` of its streams with the metadata attached, or its color stream as an
+    """The file a chunk ends as: one `.mkv` of its tracks with the metadata attached, or its color track as an
     `.mp4` any player plays, with the metadata beside it and no depth."""
     MKV = '.mkv'
     MP4 = '.mp4'
 
 
-def make_file_name(cam_id: int, stream: ChunkStream, chunk: int, suffix: str) -> str:
-    """A stream's file while the chunk is recorded, and a color-only clip of before."""
-    return f"{cam_id}_{CHUNK_STREAM_LABELS[stream]}_{chunk:03d}{suffix}"
+def make_file_name(cam_id: int, track: Track, chunk: int, suffix: str) -> str:
+    """An image track's file while the chunk is recorded, and a color-only clip of before."""
+    return f"{cam_id}_{TRACK_LABELS[track]}_{chunk:03d}{suffix}"
 
 
 def make_chunk_name(cam_id: int, chunk: int) -> str:
@@ -104,7 +107,7 @@ def make_folder_name(name: str = "", parent: Path | None = None) -> str:
 class ChunkInfo:
     """What stays the same through a chunk: the first line of its metadata, and its tags.
     `depth_alignment` is the depth's, as the camera gave it; None for depth recorded on the video's
-    view already. `depth` says the chunk holds a depth stream, `confidence` that it holds the depth's
+    view already. `depth` says the chunk holds a depth track, `confidence` that it holds the depth's
     confidence too."""
     width: int
     height: int
@@ -260,7 +263,7 @@ def _run(args: list[str]) -> bool:
 
 def merge_chunk(video: Path, depth: Path | None, confidence: Path | None, metadata: Path, output: Path) -> bool:
     """`video`, and `depth` and its `confidence` when the chunk has them, by stream copy into the `.mkv` at
-    `output` in `ChunkStream`'s order, `metadata` attached and its info line in the tags. The parts are removed
+    `output` in `Track`'s order, `metadata` attached and its info line in the tags. The parts are removed
     only when the file is there; False leaves them."""
     info: ChunkInfo | None = parse_metadata(metadata.read_text(encoding='utf-8')).info
     tags: list[str] = []
@@ -268,10 +271,10 @@ def merge_chunk(video: Path, depth: Path | None, confidence: Path | None, metada
         for key, value in info_values(info).items():
             text: str = json.dumps(value) if value is None or isinstance(value, (list, dict)) else str(value)
             tags += ['-metadata', f'{key}={text}']
-    streams: list[Path] = [video] + ([depth] if depth is not None else []) + \
+    parts: list[Path] = [video] + ([depth] if depth is not None else []) + \
         ([confidence] if depth is not None and confidence is not None else [])     # no confidence without its depth
-    inputs: list[str] = [arg for path in streams for arg in ('-i', str(path))]
-    maps: list[str] = [arg for i in range(len(streams)) for arg in ('-map', f'{i}:v:0')]
+    inputs: list[str] = [arg for path in parts for arg in ('-i', str(path))]
+    maps: list[str] = [arg for i in range(len(parts)) for arg in ('-map', f'{i}:v:0')]
     done: bool = _run(['-y', *inputs, *maps, '-c', 'copy',
                        '-attach', str(metadata), '-metadata:s:t:0', f'mimetype={METADATA_MIMETYPE}', *tags, str(output)])
     if done:
@@ -317,7 +320,7 @@ def read_metadata(path: Path, cam_id: int = 0) -> ChunkMetadata:
 
 def finish_unmerged(temp_path: Path, output_path: Path, container: Container = Container.MKV) -> None:
     """Finish what a crash left in the temp folder as `container`: a chunk with its color, its depth and its
-    confidence when it has them, and its metadata. A stream cut off mid-write has no playable file, so its merge
+    confidence when it has them, and its metadata. A track cut off mid-write has no playable file, so its merge
     fails and its parts stay."""
     if not temp_path.is_dir():
         return
@@ -335,13 +338,13 @@ def finish_unmerged(temp_path: Path, output_path: Path, container: Container = C
 
 
 def _finish_unmerged_chunk(folder: Path, metadata: Path, output_path: Path, container: Container) -> None:
-    """One chunk a crash left in `folder`, by its metadata file, once all its streams are there."""
+    """One chunk a crash left in `folder`, by its metadata file, once all its image tracks are there."""
     name: tuple[int, int] | None = parse_name(metadata.stem)
     if name is None:
         return
     cam, chunk = name
-    video, depth, confidence = (next(folder.glob(make_file_name(cam, stream, chunk, '.*')), None)
-                                for stream in ChunkStream)
+    video, depth, confidence = (next(folder.glob(make_file_name(cam, track, chunk, '.*')), None)
+                                for track in IMAGE_TRACKS)
     info: ChunkInfo | None = parse_metadata(metadata.read_text(encoding='utf-8')).info
     with_depth: bool = info is None or info.depth
     with_confidence: bool = info is not None and info.confidence

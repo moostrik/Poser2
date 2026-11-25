@@ -123,7 +123,7 @@ class WhiteSpaceMain:
         # (`_on_asked`)
         device_tracklets: bool = not (self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay)
         for i in range(num_cams):
-            self.video_recorder.expect_parts(i, tracklets=device_tracklets, poses=True)
+            self.video_recorder.expect_tracks(i, tracklets=device_tracklets, poses=True)
 
         # DETECTION
         features.configure_features(max_players)

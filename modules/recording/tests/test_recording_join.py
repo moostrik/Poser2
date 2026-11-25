@@ -7,7 +7,7 @@ import time
 import unittest
 
 from modules.camera import CameraFrame, FrameType
-from modules.recording import RecorderSettings
+from modules.recording import RecorderSettings, Track
 from modules.recording.recorder import RecState
 from modules.recording.recording_join import KEPT, RecordedCapture, RecordingJoin
 from modules.recording.tests.recordings import LENS, cam_frame, cam_tracklets, video_frame, poses, tracklets, depth_frame, recorder
@@ -26,7 +26,7 @@ class RecordingJoinThreadTest(unittest.TestCase):
             self.captures.append(capture)
             self.threads.append(threading.current_thread().name)
         self.join.add_capture_callback(on_capture)
-        self.join.expect_parts(0, tracklets=True, poses=False)
+        self.join.expect_tracks(0, tracklets=True, poses=False)
         self.join.start()
 
     def tearDown(self) -> None:
@@ -101,7 +101,7 @@ class RecordingJoinLifecycleTest(unittest.TestCase):
 
 class PairingTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.recorder = recorder([FrameType.VIDEO, FrameType.DEPTH])
+        self.recorder = recorder([Track.VIDEO, Track.DEPTH])
         self.recorder.state = RecState.REC
 
     def tearDown(self) -> None:
@@ -170,7 +170,7 @@ class PairingTest(unittest.TestCase):
 
 class TrackletTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.recorder = recorder([FrameType.VIDEO, FrameType.DEPTH])
+        self.recorder = recorder([Track.VIDEO, Track.DEPTH])
         self.recorder.state = RecState.REC
 
     def tearDown(self) -> None:
@@ -217,7 +217,7 @@ class TrackletTest(unittest.TestCase):
         self.assertEqual(self.recorder.recording_join.waiting, KEPT)
 
     def test_a_camera_said_to_send_tracklets_has_its_first_frame_wait_for_them(self) -> None:
-        self.recorder.expect_parts(0, tracklets=True, poses=False)
+        self.recorder.expect_tracks(0, tracklets=True, poses=False)
         self.recorder.submit_frame(video_frame(0))
         self.recorder.submit_frame(depth_frame(1000, 0.0))      # no tracklet has come yet: it waits
         self.assertTrue(self.recorder.frames[0].empty())
@@ -227,7 +227,7 @@ class TrackletTest(unittest.TestCase):
         self.assertEqual(capture.tracklets.timestamp, 0.0)
 
     def test_what_a_camera_is_said_to_send_holds_across_recordings(self) -> None:
-        self.recorder.expect_parts(0, tracklets=True, poses=False)
+        self.recorder.expect_tracks(0, tracklets=True, poses=False)
         self.recorder.recording_join.reset()
         self.recorder.submit_frame(video_frame(0))
         self.recorder.submit_frame(depth_frame(1000, 0.0))

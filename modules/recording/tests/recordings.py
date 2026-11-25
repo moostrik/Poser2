@@ -11,7 +11,7 @@ import numpy as np
 from modules import video
 from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, ClipFrame, FrameReadings, FrameType, TrackingStatus
 from modules.pose import BBox, Frame, FrameDict, Points2D
-from modules.recording import Container, FrameMetadata, Player, PlayerSettings, Recorder, RecorderSettings
+from modules.recording import Container, FrameMetadata, Track, Player, PlayerSettings, Recorder, RecorderSettings
 from modules.recording.recorder import RecState
 from modules.utils import Rect
 
@@ -73,9 +73,9 @@ def stream_images(path: Path, stream: int) -> list[np.ndarray]:
     return images
 
 
-def recorder(types: list[FrameType], temp: str = 'temp', output: str = 'out', data_path: str = '', keyframe_interval: int = 1) -> Recorder:
+def recorder(tracks: list[Track], temp: str = 'temp', output: str = 'out', data_path: str = '', keyframe_interval: int = 1) -> Recorder:
     settings = RecorderSettings()
-    settings.video_frame_types = types
+    settings.tracks = tracks
     settings.video_encoder = video.Hardware.iGPU
     settings.temp_path = temp
     settings.output_path = output
@@ -102,12 +102,12 @@ def cam_tracklets(cam_id: int, timestamp: float) -> CameraTracklets:
     return CameraTracklets(cam_id, timestamp, [tracklet], arrival=timestamp + 0.033)
 
 
-def record(root: Path, types: list[FrameType], num_cams: int, feed: Callable[[Recorder], None], name: str = '',
+def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recorder], None], name: str = '',
            container: Container = Container.MKV, codec: video.ClipCodec = video.ClipCodec.H264) -> Path:
     """A recording in `root`'s recordings, of what `feed` hands the recorder; its folder."""
     settings = RecorderSettings()
     settings.num_cams = num_cams
-    settings.video_frame_types = types
+    settings.tracks = tracks
     settings.container = container
     settings.video_encoder = video.Hardware.iGPU
     settings.video_codec = codec
@@ -138,7 +138,7 @@ def record(root: Path, types: list[FrameType], num_cams: int, feed: Callable[[Re
 def player(root: Path, num_cams: int) -> Player:
     settings = PlayerSettings()
     settings.num_cams = num_cams
-    settings.video_frame_types = [FrameType.VIDEO, FrameType.DEPTH]
+    settings.tracks = [Track.VIDEO, Track.DEPTH]
     settings.video_decoder = video.Hardware.iGPU
     settings.video_path = 'recordings'
     settings.fps = 120.0

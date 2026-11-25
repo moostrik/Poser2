@@ -72,7 +72,7 @@
       "simulator": {
         "video_path": "recordings",
         "video_decoder": "iGPU",
-        "video_frame_types": [
+        "tracks": [
           "VIDEO"
         ],
         "folder": "20261112-125832_measure"
@@ -100,7 +100,7 @@
         "video_codec": "H264",
         "container": "MKV",
         "video_quality": 24,
-        "video_frame_types": [
+        "tracks": [
           "VIDEO"
         ],
         "enabled": true,

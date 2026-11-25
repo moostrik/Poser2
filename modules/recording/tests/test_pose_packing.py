@@ -29,7 +29,7 @@ class FramePosesTest(unittest.TestCase):
 class PosePackingTest(unittest.TestCase):
     def test_the_packed_poses_reach_the_capture(self) -> None:
         join = RecordingJoin(with_depth=False)
-        join.expect_parts(0, tracklets=False, poses=True)
+        join.expect_tracks(0, tracklets=False, poses=True)
         captures = []
         join.add_capture_callback(captures.append)
         join.start()

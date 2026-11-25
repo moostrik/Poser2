@@ -1,5 +1,5 @@
-"""Records every camera's frames to chunked clips: one ffmpeg stream per camera and chunk stream (`ChunkStream`:
-the color, the depth, its confidence), files named `<cam>_<stream>_<chunk>` in a folder named after the start time,
+"""Records every camera's frames to chunked clips: one ffmpeg stream per camera and image track (`Track`:
+the color, the depth, its confidence), files named `<cam>_<track>_<chunk>` in a folder named after the start time,
 written to a temp folder
 and, when a chunk ends, merged into one `<cam>_<chunk>.mkv` per camera with the metadata attached
 (`chunk.merge_chunk`), or with `Container.MP4` kept as `<cam>_C_<chunk>.mp4` beside `<cam>_M_<chunk>.jsonl`:
@@ -7,18 +7,18 @@ the chunk's info line and one line per frame.
 
 The items of one capture are brought together by a `RecordingJoin`, on its own thread, which this
 recorder's thread starts and stops: the color frame, its depth when
-DEPTH is in `video_frame_types` and the camera sends it, the camera's tracklets and the host's poses,
-each part settled by the order its stream comes in. A camera that sends no depth is recorded color
+DEPTH is in `tracks` and the camera sends it, the camera's tracklets and the host's poses,
+each part settled by the order its track comes in. A camera that sends no depth is recorded color
 only. What waits for the encoders, queued here and in the writers, is bounded in bytes (`HELD`); beyond
-it a capture is dropped whole, before any part of it is written, so every stream and the metadata of a
+it a capture is dropped whole, before any part of it is written, so every track and the metadata of a
 chunk hold the same frames. A split cuts every camera's chunk at one capture time, all in one pass: a camera
 holds its first capture after it until every camera holds one, or for at most `SPLIT_WAIT`, and goes on in the new
 chunk with it; a stop drops a split still waiting, so every camera ends at the same chunk. On stop no frame is taken any more, and the captures
 still waiting are settled by the parts that still come, for at most `STOP_WAIT`. Recordings hold what
 the camera delivered, not straightened, turned or mirrored;
 `rotate90`, `flip_v` and `flip_h` say the frames are still to be turned and flipped, and replay applies them. What a
-capture went without was lost upstream and is not counted here. Every stream shares `keyframe_interval`. The depth's
-confidence rides on its depth frame and goes into a stream of its own when the chunk's first depth has one
+capture went without was lost upstream and is not counted here. Every image track shares `keyframe_interval`. The depth's
+confidence rides on its depth frame and goes into a track of its own when the chunk's first depth has one
 (`ChunkInfo.confidence`); a later depth without one gets 255, sure."""
 
 import logging
@@ -37,7 +37,7 @@ from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Waker
 from modules.video import ClipCodec, DEPTH_CODEC, DEPTH_HARDWARE, Hardware, StreamWriter
 
-from .chunk import DEPTH_SUFFIX, ChunkInfo, ChunkStream, Container, FrameMetadata, chunk_streams, finish_unmerged, frame_line, \
+from .chunk import DEPTH_SUFFIX, IMAGE_TRACKS, ChunkInfo, Track, Container, FrameMetadata, image_tracks, finish_unmerged, frame_line, \
     info_line, keep_chunk, make_chunk_name, make_file_name, make_folder_name, make_metadata_name, merge_chunk
 from .recording_join import KEPT, FramePoses, RecordedCapture, RecordingJoin
 
@@ -55,7 +55,7 @@ class RecorderSettings(BaseSettings):
     video_codec:        Field[ClipCodec]        = Field(ClipCodec.H264, access=Field.INIT, description="The color's codec")
     container:          Field[Container]        = Field(Container.MKV, access=Field.INIT, description="Chunk file: mkv with depth and metadata, or mp4 with the metadata beside")
     video_quality:      Field[int]              = Field(0, min=0, max=51, access=Field.INIT, description="Video constant quality, lower is better (0 = encoder default)")
-    video_frame_types:  Field[list[FrameType]]  = Field([FrameType.VIDEO], access=Field.INIT, description="Frame types to record", visible=False)
+    tracks:             Field[list[Track]]      = Field([Track.VIDEO], access=Field.INIT, description="Image tracks to record", visible=False)
 
     # ── Recording controls ────────────────────────────────────────────
     enabled:            Field[bool]             = Field(True, widget=Widget.switch, description="Enable video recording")
@@ -98,13 +98,13 @@ class Recorder(Thread):
         self.settings: RecorderSettings = settings
 
         self.container: Container = settings.container
-        self.types: list[FrameType] = list(settings.video_frame_types)      # the streams written
-        if self.container == Container.MP4 and FrameType.DEPTH in self.types:
+        self.with_depth: bool = Track.DEPTH in settings.tracks
+        if self.container == Container.MP4 and self.with_depth:
             logger.warning("An mp4 chunk holds no depth: recording color only")
-            self.types.remove(FrameType.DEPTH)
-        self.with_depth: bool = FrameType.DEPTH in self.types
-        self.streams: list[ChunkStream] = chunk_streams(self.types)
-        self.recorders: dict[int, dict[ChunkStream, StreamWriter]] = {}
+            self.with_depth = False
+        self.types: list[FrameType] = [FrameType.VIDEO] + ([FrameType.DEPTH] if self.with_depth else [])     # the frames taken
+        self.tracks: list[Track] = image_tracks([Track.DEPTH] if self.with_depth else [])                   # the image tracks written
+        self.recorders: dict[int, dict[Track, StreamWriter]] = {}
         self.frames: dict[int, Queue[RecordedCapture]] = {}
         self._held_lock: Lock = Lock()
         self._queued_bytes: int = 0                     # what the queues here hold
@@ -122,17 +122,17 @@ class Recorder(Thread):
         for c in range(settings.num_cams):
             self.recorders[c] = {}
             self.frames[c] = Queue()
-            self.recorders[c][ChunkStream.VIDEO] = StreamWriter(settings.video_codec, settings.video_encoder, settings.keyframe_interval,
+            self.recorders[c][Track.VIDEO] = StreamWriter(settings.video_codec, settings.video_encoder, settings.keyframe_interval,
                                                                 settings.video_quality)
             if self.with_depth:
-                self.recorders[c][ChunkStream.DEPTH] = StreamWriter(DEPTH_CODEC, DEPTH_HARDWARE, settings.keyframe_interval)
-                self.recorders[c][ChunkStream.CONFIDENCE] = StreamWriter(DEPTH_CODEC, DEPTH_HARDWARE, settings.keyframe_interval,
+                self.recorders[c][Track.DEPTH] = StreamWriter(DEPTH_CODEC, DEPTH_HARDWARE, settings.keyframe_interval)
+                self.recorders[c][Track.CONFIDENCE] = StreamWriter(DEPTH_CODEC, DEPTH_HARDWARE, settings.keyframe_interval,
                                                                          b_frames=False)     # gray, seeks with the depth
 
         if self.with_depth and settings.keyframe_interval <= 0:
             logger.warning("keyframe_interval 0 with depth: each encoder picks its own keyframes, so seeking will show the wrong depth")
 
-        # The color stream's file: the chunk itself in an mp4, an mkv merged into the chunk's otherwise; a raw stream
+        # The color track's file: the chunk itself in an mp4, an mkv merged into the chunk's otherwise; a raw stream
         # has no timestamps, and the merge refuses it.
         self.suffix: str = Container.MP4.value if self.container == Container.MP4 else Container.MKV.value
         self.split_requested = Event()
@@ -202,10 +202,10 @@ class Recorder(Thread):
             return
         self._set_state(RecState.REC)
 
-    def _stream_path(self, cam_id: int, stream: ChunkStream, chunk_index: int) -> Path:
+    def _track_path(self, cam_id: int, track: Track, chunk_index: int) -> Path:
         assert self.folder_path is not None
-        suffix: str = self.suffix if stream == ChunkStream.VIDEO else DEPTH_SUFFIX
-        return self.folder_path / make_file_name(cam_id, stream, chunk_index, suffix)
+        suffix: str = self.suffix if track == Track.VIDEO else DEPTH_SUFFIX
+        return self.folder_path / make_file_name(cam_id, track, chunk_index, suffix)
 
     def _metadata_path(self, cam_id: int, chunk_index: int) -> Path:
         assert self.folder_path is not None
@@ -252,15 +252,15 @@ class Recorder(Thread):
         self.split_requested.clear()
         for c in range(self.settings.num_cams):
             self.chunks[c] = 0
-            for t in self.streams:
-                self.recorders[c][t].start(str(self._stream_path(c, t, 0)), self.settings.fps)
+            for t in self.tracks:
+                self.recorders[c][t].start(str(self._track_path(c, t, 0)), self.settings.fps)
             self._open_metadata(c)
 
         logger.info("Recorder started to %s", self.output_folder_path)
 
     def _stop_recording(self) -> None:
         """No frame is taken any more; the captures waiting are settled by the tracklets and poses that still come,
-        for at most `STOP_WAIT`, which only a stream that stopped with the recording runs out. A split still waiting
+        for at most `STOP_WAIT`, which only a track that stopped with the recording runs out. A split still waiting
         is dropped: every camera's held capture goes into its current chunk, before its queue."""
         self.split_requested.clear()
         self._split_at = None
@@ -274,7 +274,7 @@ class Recorder(Thread):
         self.recording_join.flush()
         self._write_queued()
         for c in range(self.settings.num_cams):
-            for t in self.streams:
+            for t in self.tracks:
                 self.recorders[c][t].stop()
 
         self._close_metadata()
@@ -290,12 +290,12 @@ class Recorder(Thread):
         logger.info("Recorder stopped")
 
     def _split_camera(self, cam_id: int) -> None:
-        """Cut a camera's chunk, on the recorder's thread, between its captures: its streams and its metadata go on
+        """Cut a camera's chunk, on the recorder's thread, between its captures: its tracks and its metadata go on
         in the next chunk together."""
         old_chunk: int = self.chunks[cam_id]
         self.chunks[cam_id] = old_chunk + 1
-        for t in self.streams:
-            self.recorders[cam_id][t].split(str(self._stream_path(cam_id, t, old_chunk + 1)), self.settings.fps)
+        for t in self.tracks:
+            self.recorders[cam_id][t].split(str(self._track_path(cam_id, t, old_chunk + 1)), self.settings.fps)
         self._close_metadata(cam_id)
         self._open_metadata(cam_id)
         self._finish_chunk(cam_id, old_chunk)
@@ -315,7 +315,7 @@ class Recorder(Thread):
             logger.exception("Chunk %d of camera %d not merged", chunk_index, cam_id)
 
     def _merge_parts(self, cam_id: int, chunk_index: int) -> None:
-        video, depth, confidence = (self._stream_path(cam_id, stream, chunk_index) for stream in ChunkStream)
+        video, depth, confidence = (self._track_path(cam_id, track, chunk_index) for track in IMAGE_TRACKS)
         metadata: Path = self._metadata_path(cam_id, chunk_index)
         if not (video.exists() and metadata.exists()):
             for part in (video, depth, confidence, metadata):
@@ -366,7 +366,7 @@ class Recorder(Thread):
             logger.warning("Recorder: %d items wait in the join's inbox, past %d: the join falls behind", queued, limit)
 
     def _write_queued(self) -> None:
-        """Everything queued, on every pass: with depth three streams arrive per camera at the full frame rate, more
+        """Everything queued, on every pass: with depth three image tracks arrive per camera at the full frame rate, more
         than one frame per pass can keep up with. While a split waits, a camera's first capture after its time is held
         and its queue read no further; once every camera holds one, they are cut together."""
         self._take_queued()
@@ -397,18 +397,18 @@ class Recorder(Thread):
         self._held.clear()
 
     def _write_capture(self, cam_id: int, capture: RecordedCapture) -> None:
-        """A capture into the camera's current chunk: its streams and its metadata; its bytes leave the bound."""
+        """A capture into the camera's current chunk: its tracks and its metadata; its bytes leave the bound."""
         with self._held_lock:
             self._queued_bytes -= capture.nbytes
-        self.recorders[cam_id][ChunkStream.VIDEO].submit_frame(capture.video.image, capture.video.nv12)
+        self.recorders[cam_id][Track.VIDEO].submit_frame(capture.video.image, capture.video.nv12)
         depth: CameraFrame | None = capture.depth
         if self.metadata_frames.get(cam_id, 0) == 0:     # the chunk's first capture says whether it records a confidence
             self.with_confidence[cam_id] = depth is not None and depth.confidence is not None
         if depth is not None:
-            self.recorders[cam_id][ChunkStream.DEPTH].submit_frame(depth.image)
+            self.recorders[cam_id][Track.DEPTH].submit_frame(depth.image)
             if self.with_confidence[cam_id]:
                 confidence = depth.confidence if depth.confidence is not None else np.full(depth.image.shape, SURE, np.uint8)
-                self.recorders[cam_id][ChunkStream.CONFIDENCE].submit_frame(confidence)
+                self.recorders[cam_id][Track.CONFIDENCE].submit_frame(confidence)
         self._write_metadata(cam_id, capture)
 
     def _write_metadata(self, cam_id: int, capture: RecordedCapture) -> None:
@@ -462,10 +462,10 @@ class Recorder(Thread):
         if self._taking_parts() and not cam_tracklets.straightened:
             self.recording_join.submit_tracklets(cam_tracklets)
 
-    def expect_parts(self, cam_id: int, tracklets: bool, poses: bool) -> None:
+    def expect_tracks(self, cam_id: int, tracklets: bool, poses: bool) -> None:
         """Whether the camera sends tracklets and the app says per image whether it asked poses (`expect_poses`):
         said before a recording starts, so its first frame waits for them as every later one does."""
-        self.recording_join.expect_parts(cam_id, tracklets, poses)
+        self.recording_join.expect_tracks(cam_id, tracklets, poses)
 
     def expect_poses(self, cam_id: int, timestamp: float, asked: bool) -> None:
         """Whether the pose model was asked poses for the camera's frame captured at `timestamp`: while

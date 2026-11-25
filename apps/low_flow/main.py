@@ -123,7 +123,7 @@ class LowFlowMain:
         # come or not with the recording); the crop step says per image whether it asked poses (`_on_asked`)
         live_tracklets: bool = not self.settings.setup.camera.sim_enabled and self.settings.setup.camera.cam_0.model_chain != ModelChain.OFF
         for i in range(num_cams):
-            self.recorder.expect_parts(i, tracklets=live_tracklets, poses=True)
+            self.recorder.expect_tracks(i, tracklets=live_tracklets, poses=True)
         self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
         self.uploader.add_tracklet_callback(self.board.set_camera_tracklets)
         self.uploader.add_tracklet_callback(self._on_tracklets)

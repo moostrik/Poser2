@@ -56,6 +56,7 @@ BANNED: list[tuple[str, str]] = [
     ('glyphs, not arrows (the monitor view)', r'arrow_spacing|ArrowSpacing|VelocityArrowField|process_arrows'),
     ('lowpass and bandpass, not the trail and change bridges', r'VelocityTrailBridge|VelocityChangeBridge'),
     ('Draw, not Renderer (a layer that owns no texture)', r'Renderer'),
+    ('track, not stream / frame type (a recording)', r'ChunkStream|video_frame_types|expect_parts'),
 ]
 
 # the flow's terms (modules/flow's documents, .claude/rules/flow.md): banned in the flow's code only,

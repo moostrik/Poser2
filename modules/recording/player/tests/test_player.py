@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from modules.recording import ChunkStream, Player, PlayerSettings
+from modules.recording import Track, Player, PlayerSettings
 from modules.recording.player.recording_folder import Timeline
 from modules.recording.player.tests.test_frame_hand_over import FakeReaders
 
@@ -20,7 +20,7 @@ class ReadoutsTest(unittest.TestCase):
 
     def show(self, chunk: int, frame_id: int) -> None:
         """Camera 0's frame of a chunk handed over, and the readouts updated at once."""
-        for stream in (ChunkStream.VIDEO, ChunkStream.DEPTH):
+        for stream in (Track.VIDEO, Track.DEPTH):
             self.player.hand_over.submit_frame(0, stream, np.zeros(2), chunk, frame_id)
         self.player._gui_update_time = 0.0
         self.player._update_readouts()

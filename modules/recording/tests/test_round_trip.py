@@ -11,7 +11,7 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraFrame, FrameReadings, FrameType
-from modules.recording import Player, PlayerSettings, Recorder, RecorderSettings, read_metadata
+from modules.recording import Track, Player, PlayerSettings, Recorder, RecorderSettings, read_metadata
 from modules.recording.chunk import ChunkInfo, make_chunk_name
 from modules.recording.recorder import RecState
 from modules.recording.tests.recordings import LENS, video_frame, poses, depth_frame, recorder, stream_frames, stream_images, stream_packets, \
@@ -23,7 +23,7 @@ class RoundTripTest(unittest.TestCase):
     def test_a_split_keeps_the_streams_in_step_across_chunks(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            rec = recorder([FrameType.VIDEO, FrameType.DEPTH], str(root / 'temp'), 'recordings', str(root))
+            rec = recorder([Track.VIDEO, Track.DEPTH], str(root / 'temp'), 'recordings', str(root))
             rec.start()
             rec.settings.start = True
             deadline = time.perf_counter() + 10.0
@@ -71,7 +71,7 @@ class RoundTripTest(unittest.TestCase):
         count = 40
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:   # a stopped decoder holds its file for a moment
             root = Path(folder)
-            rec = recorder([FrameType.VIDEO, FrameType.DEPTH], str(root / 'temp'), 'recordings', str(root))
+            rec = recorder([Track.VIDEO, Track.DEPTH], str(root / 'temp'), 'recordings', str(root))
             rec.start()
             rec.settings.start = True
             deadline = time.perf_counter() + 5.0
@@ -96,7 +96,7 @@ class RoundTripTest(unittest.TestCase):
             self.assertAlmostEqual(metadata.frames[3].video_latency or 0.0, 0.01)
 
             settings = PlayerSettings()
-            settings.video_frame_types = [FrameType.VIDEO, FrameType.DEPTH]
+            settings.tracks = [Track.VIDEO, Track.DEPTH]
             settings.video_decoder = video.Hardware.iGPU
             settings.video_path = 'recordings'
             settings.fps = 120.0
@@ -134,7 +134,7 @@ class RoundTripTest(unittest.TestCase):
         count = 20
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            rec = recorder([FrameType.VIDEO], str(root / 'temp'), 'recordings', str(root))
+            rec = recorder([Track.VIDEO], str(root / 'temp'), 'recordings', str(root))
             rec.start()
             rec.settings.start = True
             deadline = time.perf_counter() + 5.0
@@ -165,7 +165,7 @@ class ConfidencePlaybackTest(unittest.TestCase):
         count: int = 90
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            rec = recorder([FrameType.VIDEO, FrameType.DEPTH], str(root / 'temp'), 'recordings', str(root), keyframe_interval=30)
+            rec = recorder([Track.VIDEO, Track.DEPTH], str(root / 'temp'), 'recordings', str(root), keyframe_interval=30)
             rec.start()
             rec.settings.start = True
             deadline = time.perf_counter() + 10.0
@@ -186,7 +186,7 @@ class ConfidencePlaybackTest(unittest.TestCase):
             self.assertEqual(keyframes[1], keyframes[0])
 
             settings = PlayerSettings()
-            settings.video_frame_types = [FrameType.VIDEO, FrameType.DEPTH]
+            settings.tracks = [Track.VIDEO, Track.DEPTH]
             settings.video_decoder = video.Hardware.iGPU
             settings.video_path = 'recordings'
             settings.fps = 30.0
@@ -231,7 +231,7 @@ class HevcChunkTest(unittest.TestCase):
                 time.sleep(0.003)
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            recording = record(Path(folder), [FrameType.VIDEO], 1, color, codec=video.ClipCodec.HEVC)
+            recording = record(Path(folder), [Track.VIDEO], 1, color, codec=video.ClipCodec.HEVC)
             chunk = recording / make_chunk_name(0, 0)
             self.assertTrue(chunk.is_file())
             info = video.probe(str(chunk))
@@ -258,8 +258,8 @@ class TwoRecordingsTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            first = record(root, [FrameType.VIDEO, FrameType.DEPTH], 1, with_poses)
-            second = record(root, [FrameType.VIDEO], 1, color_only, 'second')
+            first = record(root, [Track.VIDEO, Track.DEPTH], 1, with_poses)
+            second = record(root, [Track.VIDEO], 1, color_only, 'second')
             play = player(root, 1)
             play.settings.folder = first.name
             played: list[Played] = []
@@ -303,7 +303,7 @@ class DroppedCaptureTest(unittest.TestCase):
                 time.sleep(0.5)
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            recording = record(Path(folder), [FrameType.VIDEO, FrameType.DEPTH], 1, flood)
+            recording = record(Path(folder), [Track.VIDEO, Track.DEPTH], 1, flood)
             path = recording / make_chunk_name(0, 0)
             lines = len(read_metadata(path).frames)
             self.assertLess(lines, 120)             # some were dropped

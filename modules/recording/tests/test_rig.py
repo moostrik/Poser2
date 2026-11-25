@@ -11,7 +11,7 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraFrame, FrameType
-from modules.recording import ChunkStream, Recorder, RecorderSettings, read_metadata
+from modules.recording import Track, Recorder, RecorderSettings, read_metadata
 from modules.recording.chunk import make_chunk_name
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.player.chunk_readers import ChunkReaders, Decoding
@@ -46,7 +46,7 @@ class SeveralCamerasTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.root = Path(cls.folder.name)
-        cls.recording = record(cls.root, [FrameType.VIDEO, FrameType.DEPTH], 2, two_cameras)
+        cls.recording = record(cls.root, [Track.VIDEO, Track.DEPTH], 2, two_cameras)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -116,14 +116,14 @@ class SeveralCamerasTest(unittest.TestCase):
         folder = RecordingFolder.find(self.root / 'recordings')[self.recording.name]
         decoding = Decoding(False, False, video.Hardware.iGPU, FPS, '')
         for lo in (3, 4, 9):
-            readers = ChunkReaders(folder, 1, lo, None, 2, [ChunkStream.VIDEO, ChunkStream.DEPTH, ChunkStream.CONFIDENCE], lambda *_: None, decoding)
+            readers = ChunkReaders(folder, 1, lo, None, 2, [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE], lambda *_: None, decoding)
             try:
                 reference = readers.metadata[0].frames[lo].timestamp
                 first, _ = readers._range(1, lo, None)
                 landed = readers.metadata[1].frames[first].timestamp
                 self.assertGreaterEqual(landed, reference - 0.5 / FPS)     # its frame of the same round, or the next one where that was lost
                 self.assertLess(landed - reference, 1.5 / FPS)
-                self.assertEqual(readers.streams, {0: {ChunkStream.VIDEO, ChunkStream.DEPTH}, 1: {ChunkStream.VIDEO}})
+                self.assertEqual(readers.tracks, {0: {Track.VIDEO, Track.DEPTH}, 1: {Track.VIDEO}})
             finally:
                 readers.stop()
                 readers.join()
@@ -166,7 +166,7 @@ class RigTest(unittest.TestCase):
         kept = lambda cam, lo, hi: sum(1 for i in range(lo, hi) if i % LOST[cam] != LOST[cam] - 1)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            types = [FrameType.VIDEO, FrameType.DEPTH] if with_depth else [FrameType.VIDEO]
+            types = [Track.VIDEO, Track.DEPTH] if with_depth else [Track.VIDEO]
             recording = record(root, types, RIG, rig(with_depth))
 
             names = sorted(p.name for p in recording.iterdir() if p.suffix == '.mkv')
@@ -259,7 +259,7 @@ class SplitStopTest(unittest.TestCase):
     def chunks(self, feed: Callable[[Recorder], None]) -> dict[int, list[list[float]]]:
         """Each camera's chunks, as the recorded times of their frames; each chunk's streams hold as many."""
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            recording = record(Path(folder), [FrameType.VIDEO], 2, feed)
+            recording = record(Path(folder), [Track.VIDEO], 2, feed)
             out: dict[int, list[list[float]]] = {}
             for cam in (0, 1):
                 names = sorted(p.name for p in recording.glob(f'{cam}_*.mkv'))

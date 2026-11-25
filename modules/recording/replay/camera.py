@@ -120,7 +120,7 @@ class Camera:
             self.readings.video_fps = self.video_fps.get_rate_average()
             self.readings.video_min_fps = self.video_fps.get_rate_minimum()
             self._update_tilt(metadata.readings if metadata is not None else None, info)
-        # The player hands a frame's streams with one stamp; without metadata the depth takes its video's
+        # The player hands a frame's tracks with one stamp; without metadata the depth takes its video's
         timestamp: float = captured if captured is not None else self._video_timestamp if self._video_timestamp is not None else arrival
         homography: np.ndarray | None = self.tilt_correction.homography if self.tilt_correction is not None else None
         alignment: DepthAlignment | None = info.depth_alignment if frame_type == FrameType.DEPTH and info is not None else None

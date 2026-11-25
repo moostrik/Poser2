@@ -194,7 +194,7 @@ class RecordingJoin:
         """Return once every item submitted before is matched."""
         self._done(_ItemKind.SETTLE)
 
-    def expect_parts(self, cam_id: int, tracklets: bool, poses: bool) -> None:
+    def expect_tracks(self, cam_id: int, tracklets: bool, poses: bool) -> None:
         """Whether a camera sends tracklets and the app says per image whether it asked poses, kept across
         recordings: its first capture then waits for them as every later one does."""
         with self._cameras_lock:

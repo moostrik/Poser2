@@ -1,12 +1,12 @@
-"""The hand-over of a play's frames: each camera's frame out once all its own streams are in (color and, where its
+"""The hand-over of a play's frames: each camera's frame out once all its own tracks are in (color and, where its
 chunk has them, depth and its confidence), with one stamp, its capture on the play's clock, and what the chunk keeps
-of it. The chunk's streams become the camera's frames here: the color a VIDEO frame, the depth a DEPTH frame with its
+of it. The chunk's image tracks become the camera's frames here: the color a VIDEO frame, the depth a DEPTH frame with its
 confidence, None where the chunk has none.
 
-The streams' readers call `submit_frame` on their own threads. Each camera is handed over apart, under its own lock,
+The tracks' readers call `submit_frame` on their own threads. Each camera is handed over apart, under its own lock,
 as live: one camera's frames never wait for another's. A camera's frames leave in their order, the chunk's and then
 the frame's, and the chunk after the one playing plays beside it (`follow`) while the first ends; a frame older
-than one gone out is dropped, as are frames left without their other stream, both counted (`take_dropped`). How
+than one gone out is dropped, as are frames left without their other track, both counted (`take_dropped`). How
 far the cameras are apart in recorded time is `drift`."""
 
 import logging
@@ -19,21 +19,21 @@ from numpy import ndarray
 from modules.camera import ClipFrame, ClipFrameCallback, FrameType
 from modules.utils import Broadcast
 
-from ..chunk import ChunkInfo, ChunkStream, FrameMetadata
+from ..chunk import ChunkInfo, Track, FrameMetadata
 from .play_clock import PlayClock
 
 logger = logging.getLogger(__name__)
 
-FRAME_TYPES: dict[ChunkStream, FrameType] = {ChunkStream.VIDEO: FrameType.VIDEO, ChunkStream.DEPTH: FrameType.DEPTH}
+FRAME_TYPES: dict[Track, FrameType] = {Track.VIDEO: FrameType.VIDEO, Track.DEPTH: FrameType.DEPTH}
 
 
 class HandOverReaders(Protocol):
-    """A chunk's readers as the hand-over sees them: the chunk's number, each camera's streams, a frame's metadata,
+    """A chunk's readers as the hand-over sees them: the chunk's number, each camera's tracks, a frame's metadata,
     the chunk's info and its clock (`ChunkReaders`)."""
     @property
     def chunk(self) -> int: ...
     @property
-    def streams(self) -> dict[int, set[ChunkStream]]: ...
+    def tracks(self) -> dict[int, set[Track]]: ...
     @property
     def clock(self) -> PlayClock: ...
     def frame(self, cam_id: int, frame_id: int) -> FrameMetadata | None: ...
@@ -41,14 +41,14 @@ class HandOverReaders(Protocol):
 
 
 class FrameHandOver:
-    def __init__(self, streams: list[ChunkStream]) -> None:
-        """`streams`: in the order a frame's streams go out, VIDEO first."""
-        self.streams: list[ChunkStream] = streams
+    def __init__(self, tracks: list[Track]) -> None:
+        """`tracks`: in the order a frame's tracks go out, VIDEO first."""
+        self.tracks: list[Track] = tracks
         self._frame_callbacks: Broadcast[[ClipFrame]] = Broadcast(name='Player frame')
         self._lock: Lock = Lock()                   # the chunks handed over and the counts
         self._camera_locks: dict[int, Lock] = defaultdict(Lock)     # one camera's frames out at a time, in order
         self._readers: dict[int, HandOverReaders] = {}      # the chunks whose frames go out, by number
-        self._waiting: dict[int, dict[tuple[int, int], dict[ChunkStream, ndarray]]] = defaultdict(dict)
+        self._waiting: dict[int, dict[tuple[int, int], dict[Track, ndarray]]] = defaultdict(dict)
         self._handed_over: dict[int, tuple[int, int]] = {}  # each camera's last frame gone out: (chunk, frame)
         self._recorded: dict[int, float] = {}               # and its recorded capture time
         self._dropped: int = 0                      # frames dropped, unpaired or out of order, since taken
@@ -97,13 +97,13 @@ class FrameHandOver:
         return (max(times) - min(times)) * 1000.0 if len(times) > 1 else 0.0
 
     def take_dropped(self) -> int:
-        """The frames dropped since the last call: left without their other stream, or older than one gone out."""
+        """The frames dropped since the last call: left without their other track, or older than one gone out."""
         with self._lock:
             dropped, self._dropped = self._dropped, 0
         return dropped
 
-    def submit_frame(self, cam_id: int, stream: ChunkStream, frame: ndarray, chunk_id: int, frame_id: int) -> None:
-        """A stream's frame, on its reader's thread (`StreamFrameCallback`)."""
+    def submit_frame(self, cam_id: int, track: Track, frame: ndarray, chunk_id: int, frame_id: int) -> None:
+        """A track's frame, on its reader's thread (`StreamFrameCallback`)."""
         with self._lock:
             readers: HandOverReaders | None = self._readers.get(chunk_id)
         if readers is None:
@@ -112,15 +112,15 @@ class FrameHandOver:
 
         with self._camera_locks[cam_id]:
             with self._lock:
-                cam_frames: dict[tuple[int, int], dict[ChunkStream, ndarray]] = self._waiting[cam_id]
-                cam_frames.setdefault(key, {})[stream] = frame
-                if any(s not in cam_frames[key] for s in readers.streams.get(cam_id, ())):
+                cam_frames: dict[tuple[int, int], dict[Track, ndarray]] = self._waiting[cam_id]
+                cam_frames.setdefault(key, {})[track] = frame
+                if any(s not in cam_frames[key] for s in readers.tracks.get(cam_id, ())):
                     return
                 stale: list[tuple[int, int]] = [k for k in cam_frames if k < key]
                 for k in stale:
                     del cam_frames[k]
                 self._dropped += len(stale)
-                frames: dict[ChunkStream, ndarray] = cam_frames.pop(key)
+                frames: dict[Track, ndarray] = cam_frames.pop(key)
                 if key <= self._handed_over.get(cam_id, (-1, -1)):
                     self._dropped += 1
                     return          # a frame older than one gone out: the order holds
@@ -131,9 +131,9 @@ class FrameHandOver:
             if metadata is not None:
                 with self._lock:
                     self._recorded[cam_id] = metadata.timestamp
-            confidence: ndarray | None = frames.get(ChunkStream.CONFIDENCE)
-            for stream in self.streams:
-                kind: FrameType | None = FRAME_TYPES.get(stream)
-                if kind is not None and stream in frames:
-                    self._frame_callbacks(ClipFrame(cam_id, kind, frames[stream], confidence if kind == FrameType.DEPTH else None,
+            confidence: ndarray | None = frames.get(Track.CONFIDENCE)
+            for track in self.tracks:
+                kind: FrameType | None = FRAME_TYPES.get(track)
+                if kind is not None and track in frames:
+                    self._frame_callbacks(ClipFrame(cam_id, kind, frames[track], confidence if kind == FrameType.DEPTH else None,
                                                    metadata, timestamp))

@@ -1,9 +1,9 @@
 """Plays a folder of camera recordings: every camera's chunks in step on one clock, the recorded time
 (`PlayClock`), each frame handed over as late after its recorded capture as it came live, a frame's
-streams together (`FrameHandOver`), between in and out markers on the timeline, and the panel's playback
+tracks together (`FrameHandOver`), between in and out markers on the timeline, and the panel's playback
 readouts. It feeds a source (the oak `Camera` with clips, or the replay camera). A chunk is one `.mkv` with color,
 depth and its confidence when they were recorded, and metadata (`chunk`), or a color-only clip of before; a folder plays with the
-streams it has, whatever `video_frame_types` asks for. A chunk's readers are `ChunkReaders`; the folders,
+tracks it has, whatever `tracks` asks for. A chunk's readers are `ChunkReaders`; the folders,
 their markers and the timeline are `RecordingFolder` and `Timeline`.
 
 Each folder keeps its own markers (`RecordingFolder`). Dragging one pauses playback and shows the frame under it, the newest one
@@ -20,12 +20,12 @@ from enum import Enum, auto
 from queue import Queue, Empty
 from time import perf_counter
 
-from modules.camera import ClipFrameCallback, FrameType
+from modules.camera import ClipFrameCallback
 from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Broadcast, DropWarning, Waker
 from modules.video import Hardware
 
-from ..chunk import ChunkInfo, ChunkStream, Container, chunk_streams
+from ..chunk import ChunkInfo, Track, Container, image_tracks
 from .chunk_readers import ChunkReaders, Decoding
 from .recording_folder import RecordingFolder, Timeline, locate
 from .frame_hand_over import FrameHandOver
@@ -40,7 +40,7 @@ class PlayerSettings(BaseSettings):
     fps:                Field[float]            = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Frame rate of the playhead and of untimed clips (fps)")
     video_path:         Field[str]              = Field("recordings", access=Field.INIT, description="Video recordings directory")
     video_decoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, description="The chip the video is decoded on")
-    video_frame_types:  Field[list[FrameType]]  = Field([FrameType.VIDEO], access=Field.INIT, description="Frame types to play", visible=False)
+    tracks:             Field[list[Track]]      = Field([Track.VIDEO], access=Field.INIT, description="Image tracks to play", visible=False)
 
     # ── Playback controls ─────────────────────────────────────────────
     start:              Field[bool]             = Field(False, widget=Widget.button, description="Start playback", newline=True)
@@ -101,7 +101,7 @@ class Player(Thread):
         self.gray: bool = gray
         self.nv12: bool = nv12 and not gray
         self.num_cams: int = settings.num_cams
-        self.streams: list[ChunkStream] = chunk_streams(settings.video_frame_types)     # the streams it plays, those a chunk has
+        self.tracks: list[Track] = image_tracks(settings.tracks)      # the image tracks it plays, those a chunk has
         self.fps: float = settings.fps
 
         self.running: bool = False
@@ -132,7 +132,7 @@ class Player(Thread):
         self.ending: ChunkReaders | None = None         # of the one before it, its last frames while the next plays,
         self.closing: list[ChunkReaders] = []           # and of those stopped, until their threads end
         self.known: ChunkReaders | None = None          # the last chunk played: its metadata for a seek after a stop
-        self.hand_over: FrameHandOver = FrameHandOver(self.streams)
+        self.hand_over: FrameHandOver = FrameHandOver(self.tracks)
         self._drop_warning: DropWarning = DropWarning("Player frames")    # the hand-over's drops, warned of as a stage's
 
         self.playback_lock: Lock = Lock()
@@ -267,7 +267,7 @@ class Player(Thread):
         """The readers of the load chunk's frames `lo` up to `hi`."""
         known: ChunkReaders | None = self.playing or self.loading or self.known
         decoding = Decoding(self.gray, self.nv12, self.decoder, self.fps, self.suffix)
-        self.loading = ChunkReaders(self.folders[self.load_folder], self._get_load_chunk(), lo, hi, self.num_cams, self.streams,
+        self.loading = ChunkReaders(self.folders[self.load_folder], self._get_load_chunk(), lo, hi, self.num_cams, self.tracks,
                                     self.hand_over.submit_frame, decoding, known)
 
     def _start(self, loop: bool = True, follows: bool = False) -> None:
@@ -570,7 +570,7 @@ class Player(Thread):
     def _prepare_folder(self, name: str) -> None:
         """Probe every chunk's frame count and take up the recording's markers; the caller starts playback."""
         folder: RecordingFolder | None = self.folders.get(name)
-        chunk_frames: list[int] = folder.frame_counts(ChunkStream.VIDEO, self.suffix) if folder is not None else []
+        chunk_frames: list[int] = folder.frame_counts(Track.VIDEO, self.suffix) if folder is not None else []
         with self.playback_lock:
             self.timeline = Timeline.of(chunk_frames, self.settings.in_out)
         self.settings.max_chunks = len(chunk_frames)

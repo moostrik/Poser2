@@ -12,7 +12,7 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraFrame, FrameType, RigCameraReadings
-from modules.recording import Container, read_metadata
+from modules.recording import Container, Track, read_metadata
 from modules.recording.replay import Camera
 from modules.recording.tests.recordings import FPS, Played, cam_frame, cam_tracklets, collect, player, record
 
@@ -40,7 +40,7 @@ class Mp4Test(unittest.TestCase):
     def test_an_mp4_chunk_is_the_color_clip_with_its_metadata_beside(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             with self.assertLogs('modules.recording.recorder', 'WARNING'):     # depth asked for: color only
-                recording = record(Path(folder), [FrameType.VIDEO, FrameType.DEPTH], 1, feed, container=Container.MP4)
+                recording = record(Path(folder), [Track.VIDEO, Track.DEPTH], 1, feed, container=Container.MP4)
             self.assertEqual(sorted(p.name for p in recording.iterdir()), ['0_C_000.mp4', '0_M_000.jsonl'])
             clip = recording / '0_C_000.mp4'
             self.assertEqual(probe(clip, 'codec_name'), 'h264')
@@ -57,7 +57,7 @@ class Mp4Test(unittest.TestCase):
     def test_an_mp4_chunk_plays_at_its_recorded_times_with_its_metadata(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            recording = record(root, [FrameType.VIDEO], 1, feed, container=Container.MP4)
+            recording = record(root, [Track.VIDEO], 1, feed, container=Container.MP4)
             play = player(root, 1)
             play.settings.folder = recording.name
             played: list[Played] = []
@@ -89,7 +89,7 @@ class Mp4Test(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            recording = record(root, [FrameType.VIDEO], 1, turned, container=Container.MP4)
+            recording = record(root, [Track.VIDEO], 1, turned, container=Container.MP4)
             metadata = read_metadata(recording / '0_C_000.mp4')
             assert metadata.info is not None
             self.assertEqual((metadata.info.width, metadata.info.height), (320, 240))     # as delivered

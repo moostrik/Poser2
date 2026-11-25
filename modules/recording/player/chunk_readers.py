@@ -1,12 +1,12 @@
-"""One chunk's play: a reader for every camera's stream of the chunk, from one moment to another, its metadata and its
+"""One chunk's play: a reader for every camera's image track of the chunk, from one moment to another, its metadata and its
 clock (`PlayClock`). The player holds the readers of the chunk playing, of the one loading, of the one ending while
 the next plays, and of those closing; a chunk's readers load at once and start together.
 
 The range is given in camera 0's frames (the timeline's) and found in every other camera by recorded time: each
 camera plays its frames captured from half a frame period before camera 0's first frame to half a period after
 its last; a range from a chunk's start or to its end takes every camera's from its start or to its end, where the
-recorder cut them all at one time. A camera plays the streams it
-has (`ChunkStream`): color, depth where its chunk holds depth, and its confidence, decoded gray, where the chunk holds
+recorder cut them all at one time. A camera plays the tracks it
+has (`Track`): color, depth where its chunk holds depth, and its confidence, decoded gray, where the chunk holds
 that too (`ChunkInfo.confidence`)."""
 
 import logging
@@ -20,12 +20,12 @@ import numpy as np
 from modules.camera import CAPTURE_TOLERANCE
 from modules.video import Hardware, StreamFrameCallback, StreamReader
 
-from ..chunk import ChunkInfo, ChunkMetadata, ChunkStream, FrameMetadata, make_chunk_name, make_file_name, read_metadata
+from ..chunk import ChunkInfo, ChunkMetadata, Track, FrameMetadata, make_chunk_name, make_file_name, read_metadata
 from .play_clock import PlayClock
 from .recording_folder import RecordingFolder
 
-# (cam_id, stream, frame, chunk_id, frame_id): a reader's frame, of the stream it reads
-ChunkFrameCallback = Callable[[int, ChunkStream, np.ndarray, int, int], None]
+# (cam_id, track, frame, chunk_id, frame_id): a reader's frame, of the track it reads
+ChunkFrameCallback = Callable[[int, Track, np.ndarray, int, int], None]
 
 logger = logging.getLogger(__name__)
 
@@ -54,15 +54,15 @@ def first_at(frames: Sequence[FrameMetadata], timestamp: float) -> int:
 
 
 class ChunkReaders:
-    def __init__(self, folder: RecordingFolder, chunk: int, lo: int, hi: int | None, num_cams: int, streams: list[ChunkStream],
+    def __init__(self, folder: RecordingFolder, chunk: int, lo: int, hi: int | None, num_cams: int, tracks: list[Track],
                  frame_callback: ChunkFrameCallback, decoding: Decoding, known: 'ChunkReaders | None' = None) -> None:
         """The readers of `folder`'s `chunk`, camera 0's frames `lo` up to `hi` (None: to its end) and every other
-        camera's of the same moments, of the `streams` each camera has, each reader handing its frames to
+        camera's of the same moments, of the `tracks` each camera has, each reader handing its frames to
         `frame_callback` on its own thread. `known`: readers of the same chunk of the same folder, whose metadata is
         taken instead of read again (a loop over one chunk, a seek in it)."""
         self.folder: RecordingFolder = folder
         self.chunk: int = chunk
-        self.streams: dict[int, set[ChunkStream]] = {}      # each camera's streams: what its frames wait for
+        self.tracks: dict[int, set[Track]] = {}       # each camera's tracks: what its frames wait for
         self.metadata: dict[int, ChunkMetadata] = {}
         if known is not None and known.folder.path == folder.path and known.chunk == chunk:
             self.metadata = dict(known.metadata)
@@ -72,7 +72,7 @@ class ChunkReaders:
                 if path.is_file():
                     self.metadata[c] = read_metadata(path, c)
                     continue
-                clip: Path = folder.path / make_file_name(c, ChunkStream.VIDEO, chunk, decoding.suffix)
+                clip: Path = folder.path / make_file_name(c, Track.VIDEO, chunk, decoding.suffix)
                 beside: ChunkMetadata = read_metadata(clip, c) if clip.is_file() else ChunkMetadata(None, [])
                 if beside.info is not None:         # an mp4 chunk with its metadata beside; an old clip has none
                     self.metadata[c] = beside
@@ -85,17 +85,17 @@ class ChunkReaders:
             path = folder.path / make_chunk_name(c, chunk)
             if path.is_file():
                 info: ChunkInfo | None = self.metadata[c].info if c in self.metadata else None
-                held: dict[ChunkStream, bool] = {ChunkStream.VIDEO: True, ChunkStream.DEPTH: info is None or info.depth,
-                                                 ChunkStream.CONFIDENCE: info is not None and info.depth and info.confidence}
-                for stream in streams:
-                    if held[stream]:
-                        self._load(c, stream, path, int(stream), first, end, frame_callback, decoding, self.clock)
+                held: dict[Track, bool] = {Track.VIDEO: True, Track.DEPTH: info is None or info.depth,
+                                                 Track.CONFIDENCE: info is not None and info.depth and info.confidence}
+                for track in tracks:
+                    if held[track]:
+                        self._load(c, track, path, int(track), first, end, frame_callback, decoding, self.clock)
                 continue
-            for stream in streams:
-                path = folder.path / make_file_name(c, stream, chunk, decoding.suffix)
+            for track in tracks:
+                path = folder.path / make_file_name(c, track, chunk, decoding.suffix)
                 if path.is_file():
-                    self._load(c, stream, path, 0, first, end, frame_callback, decoding, self.clock)
-                elif stream == ChunkStream.VIDEO:
+                    self._load(c, track, path, 0, first, end, frame_callback, decoding, self.clock)
+                elif track == Track.VIDEO:
                     logger.warning(f"File {path} not found")
 
     def _range(self, cam_id: int, lo: int, hi: int | None) -> tuple[int, int | None]:
@@ -111,17 +111,17 @@ class ChunkReaders:
         end: int = first_at(own.frames, reference.frames[hi - 1].timestamp + half)
         return first, max(end, first)
 
-    def _load(self, cam_id: int, stream: ChunkStream, path: Path, index: int, lo: int, hi: int | None,
+    def _load(self, cam_id: int, track: Track, path: Path, index: int, lo: int, hi: int | None,
               frame_callback: ChunkFrameCallback, decoding: Decoding, clock: PlayClock | None) -> None:
-        """A reader of `stream`, the file's stream `index`: the color as decoded, the depth as millimeters, the
+        """A reader of `track`, the file's stream `index`: the color as decoded, the depth as millimeters, the
         confidence gray."""
-        color: bool = stream == ChunkStream.VIDEO and not decoding.gray
-        reader = StreamReader(cam_id, stream, cast(StreamFrameCallback, frame_callback), color, decoding.decoder,
-                              decoding.fps, index, stream == ChunkStream.DEPTH, clock,
+        color: bool = track == Track.VIDEO and not decoding.gray
+        reader = StreamReader(cam_id, track, cast(StreamFrameCallback, frame_callback), color, decoding.decoder,
+                              decoding.fps, index, track == Track.DEPTH, clock,
                               color and decoding.nv12)
         reader.load(str(path), self.chunk, lo, hi)
         self._readers.append(reader)
-        self.streams.setdefault(cam_id, set()).add(stream)
+        self.tracks.setdefault(cam_id, set()).add(track)
 
     def info(self, cam_id: int) -> ChunkInfo | None:
         """The chunk's fixed info for a camera; None for a recording without it."""

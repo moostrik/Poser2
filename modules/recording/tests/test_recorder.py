@@ -13,7 +13,7 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus
-from modules.recording import ChunkStream, RecorderSettings
+from modules.recording import Track, RecorderSettings
 from modules.recording.recorder import RecState
 from modules.recording.recording_join import RecordedCapture
 from modules.recording.tests.recordings import LENS, video_frame, recorder
@@ -22,7 +22,7 @@ from modules.utils import Rect
 
 class QueueTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.recorder = recorder([FrameType.VIDEO])
+        self.recorder = recorder([Track.VIDEO])
         self.recorder.state = RecState.REC
 
     def tearDown(self) -> None:
@@ -84,7 +84,7 @@ class WriterTest(unittest.TestCase):
 
 class ColorOnlyTest(unittest.TestCase):
     def test_a_color_recorder_needs_no_depth(self) -> None:
-        color = recorder([FrameType.VIDEO])
+        color = recorder([Track.VIDEO])
         color.state = RecState.REC
         color.submit_frame(video_frame(0))
         self.assertIsNone(color.frames[0].get_nowait().depth)
@@ -112,9 +112,9 @@ def _half_lit(flip_h: bool) -> RecordedCapture:
 
 class DeliveredTest(unittest.TestCase):
     def test_a_frame_is_stored_as_the_camera_delivered_it_with_its_flag(self) -> None:
-        rec = recorder([FrameType.VIDEO])
+        rec = recorder([Track.VIDEO])
         writer = _Writer()
-        rec.recorders[0] = {ChunkStream.VIDEO: writer}
+        rec.recorders[0] = {Track.VIDEO: writer}
         lines = io.StringIO()
         rec.metadata[0] = lines
         rec.metadata_frames[0] = 0

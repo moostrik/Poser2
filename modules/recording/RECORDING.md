@@ -48,22 +48,24 @@ another player shows the rest a frame early **(deduction)**, while ours plays th
 With depth asked for, `MP4` records color and warns once. A clip without its `.jsonl`, the layout of the older
 recordings, plays at `fps`, its frames as stored (`flip_h` False). An `MKV` chunk holds:
 
-| Stream / part | Holds                                                                                           |
+| Track / part  | Holds                                                                                           |
 |---------------|-------------------------------------------------------------------------------------------------|
-| stream 0      | color, the camera's encoder (`video_encoder`, `video_codec`)                                    |
-| stream 1      | depth when recorded, uint16 mm, `DEPTH_CODEC` on `DEPTH_HARDWARE`, the same `keyframe_interval` |
-| stream 2      | the depth's confidence when the camera gives one, gray 8-bit HEVC on the iGPU, no B-frames      |
+| `VIDEO`       | color, the camera's encoder (`video_encoder`, `video_codec`)                                    |
+| `DEPTH`       | depth when recorded, uint16 mm, `DEPTH_CODEC` on `DEPTH_HARDWARE`, the same `keyframe_interval` |
+| `CONFIDENCE`  | the depth's confidence when the camera gives one, gray 8-bit HEVC on the iGPU, no B-frames      |
 | tags          | the info line's values                                                                          |
 | attachment    | the metadata, one JSON line each (`.jsonl`)                                                     |
 
-The streams are written apart and merged by stream copy when the chunk ends, which re-encodes nothing and takes
-moments; the info line goes into the tags too, where any tool can read it. The streams are `ChunkStream`'s, each its
-index in the file; `FrameType` is the camera's, which has no confidence.
-The confidence keeps its own stream, as the depth's empty chroma cannot hold it: `hevc_qsv` encodes 12 bits only as
+A recording's word for a timed sequence of one kind of data is a track, the container's and the player's term:
+images, depth, confidence, tracklets and poses (`Track`). The image tracks are the file's streams, `Track`'s value
+each one's index in it; `FrameType` is the camera's, which has no confidence. They are written apart and merged by
+stream copy when the chunk ends, which re-encodes nothing and takes moments; the info line goes into the tags too,
+where any tool can read it.
+The confidence keeps its own track, as the depth's empty chroma cannot hold it: `hevc_qsv` encodes 12 bits only as
 4:2:0, which halves it to 240 × 150, and 4:4:4 only up to 10 bits, which would take the depth from 3 mm to 12 mm
-steps. Every stream shares `keyframe_interval`, so a seek, which goes to a color keyframe, lands whole in all
-three; a stream with its keyframes elsewhere would come back with its references missing. A chunk records the
-confidence when its first depth frame has one (`confidence` in the info line); a later depth without one is written as 255, so every stream of a
+steps. Every image track shares `keyframe_interval`, so a seek, which goes to a color keyframe, lands whole in all
+three; a track with its keyframes elsewhere would come back with its references missing. A chunk records the
+confidence when its first depth frame has one (`confidence` in the info line); a later depth without one is written as 255, so every track of a
 chunk holds the same frames.
 
 The metadata, attached or beside, is the same lines:
@@ -71,7 +73,7 @@ The metadata, attached or beside, is the same lines:
 | Where      | What                                                                                     |
 |------------|------------------------------------------------------------------------------------------|
 | info line  | width, height, the lens (`intrinsics`), `fps`, the depth's alignment                     |
-| info line  | `depth`, `confidence`: the chunk holds a depth stream, and its confidence                |
+| info line  | `depth`, `confidence`: the chunk holds a depth track, and its confidence                 |
 | info line  | `rotate90`, `flip_v`, `flip_h`: still to be turned and flipped, as in `CameraFrame`      |
 | per frame  | its number, `timestamp` (the capture)                                                    |
 | per frame  | tilt and roll (°), exposure (µs), ISO (`FrameReadings`), null without                    |
@@ -109,10 +111,10 @@ The rules the recorder keeps, each with its reason:
 | Rule                                                                 | Why                                                                                   |
 |----------------------------------------------------------------------|---------------------------------------------------------------------------------------|
 | Completeness first: a capture waits for its items                    | a recording is played many times; the live `InferenceFrameJoin` puts latency first    |
-| No wait is timed: an item of a later frame says this one's never comes | every stream comes in the order of capture, so the order settles it without a clock |
-| At most `KEPT` captures wait per camera                              | the one case order cannot settle: a stream that stopped                               |
+| No wait is timed: an item of a later frame says this one's never comes | every track comes in the order of capture, so the order settles it without a clock  |
+| At most `KEPT` captures wait per camera                              | the one case order cannot settle: a track that stopped                                |
 | An item a camera never sent is not waited for                        | a camera without depth, tracklets or poses records beside one with them               |
-| A camera's first capture waits for the items the app says it sends   | before its first tracklet nothing shows them coming (`Recorder.expect_parts`)         |
+| A camera's first capture waits for the items the app says it sends   | before its first tracklet nothing shows them coming (`Recorder.expect_tracks`)        |
 | A frame nobody asked poses for does not wait for them                | the app says per image whether the pose model was asked (`Recorder.expect_poses`)     |
 | Each camera is joined in its own order                               | the order between cameras is not kept live either                                     |
 | The items are matched on the join's own thread, from one inbox       | the threads they come on only queue them, a camera's among them                       |
@@ -148,8 +150,8 @@ crash left unmerged is merged beside the next recording.
 | Rule                                                                       | Why                                                                              |
 |----------------------------------------------------------------------------|----------------------------------------------------------------------------------|
 | A frame comes at its recorded capture plus its `video_latency`             | as late after its capture as live, and a frame lost live leaves its gap          |
-| One origin for every camera and stream, from the earliest first frame      | cameras that started apart or dropped unlike frames play in step                 |
-| A frame's streams go out together, stamped with its capture on the clock   | downstream takes time from the frame, as live                                    |
+| One origin for every camera and track, from the earliest first frame       | cameras that started apart or dropped unlike frames play in step                 |
+| A frame's tracks go out together, stamped with its capture on the clock    | downstream takes time from the frame, as live                                    |
 | A frame's capture is on the origin its moment was read on                  | a catch-up while it waits would stamp it after its send                          |
 | A frame's VIDEO goes out before its DEPTH                                  | its readings set up what the depth of the frame uses                             |
 | A reader that falls behind moves the origin for all, as far as it is late  | one stall moves the clock once, and the cameras stay together                    |
@@ -157,7 +159,7 @@ crash left unmerged is merged beside the next recording.
 | A loop, a seek or another folder starts the clock anew, and is told        | the replay camera and `RecordedPoses` drop what waits (`add_jump_callback`)      |
 | Each camera's frames go out under its own lock, in chunk and frame order   | a camera never waits for another's; a frame older than one gone out is dropped   |
 | A dropped frame, unpaired or out of order, counts on the panel and warns   | `dropped_frames`, from where a folder's play starts, not a chunk's or a loop's   |
-| A camera plays the streams its chunk has                                   | a color-only camera plays beside one with depth                                  |
+| A camera plays the tracks its chunk has                                    | a color-only camera plays beside one with depth                                  |
 | A depth frame goes out with its confidence, None where the chunk has none  | the confidence rides on its depth, never paired with another frame's             |
 | The markers, a seek and a scrub are places on camera 0's frames            | the other cameras play the same recorded moment, found by time                   |
 | A stop ends a reader's decoder                                             | a decoder that stalled cannot hold the player                                    |
@@ -168,7 +170,7 @@ period after its last; a range from a chunk's start or to its end takes every ca
 cut them all at one time. How far the cameras play apart is `drift`, the recorded capture times of their last
 frames gone out, in ms. A clip without metadata plays at `fps`.
 
-The player goes by the chunk's streams (`ChunkStream`) in its readers, the frames waiting to be paired and its
+The player goes by the chunk's image tracks (`Track`) in its readers, the frames waiting to be paired and its
 hand-over, and reads the confidence gray where `ChunkInfo.confidence` says the chunk has it. The hand-over turns them
 into the camera's clip frames (`ClipFrame`): the color a VIDEO frame, the depth a DEPTH frame with its confidence,
 which the replay camera puts on the DEPTH `CameraFrame`.

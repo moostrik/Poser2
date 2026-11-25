@@ -180,7 +180,7 @@
         "temp_path": "temp",
         "video_encoder": "iGPU",
         "video_codec": "H264",
-        "video_frame_types": [
+        "tracks": [
           "VIDEO"
         ],
         "enabled": true
@@ -353,7 +353,7 @@
       "simulator": {
         "video_path": "recordings",
         "video_decoder": "iGPU",
-        "video_frame_types": [
+        "tracks": [
           "VIDEO"
         ],
         "folder": "20261024-164009_ICK"

@@ -31,7 +31,7 @@ from OpenGL.GL import GL_CLAMP_TO_BORDER, GL_FLOAT, GL_NEAREST, GL_PACK_ALIGNMEN
 
 from scripts import monitor_harness as mh  # noqa: E402
 from modules.camera import CameraFrame, FrameType  # noqa: E402
-from modules.recording import ChunkStream, read_metadata  # noqa: E402
+from modules.recording import Track, read_metadata  # noqa: E402
 from modules.gl import BlendState, Tensor, Texture  # noqa: E402
 from modules.inference import GpuDepth, GpuImage, SerialUploader, SerialUploaderSettings  # noqa: E402
 from apps.deep_flow.render.layers import EDGE, ViewInput, ViewLayer  # noqa: E402
@@ -44,11 +44,11 @@ SETTINGS_FILE = Path('apps/deep_flow/data/settings/flow/settings.json')
 SETUP = Path('apps/deep_flow/data/settings/setup/studio.json')
 
 
-def frames(chunk: Path, count: int, stream: ChunkStream) -> list[np.ndarray]:
+def frames(chunk: Path, count: int, stream: Track) -> list[np.ndarray]:
     """The chunk's first `count` frames of `stream`: color as BGR, depth as millimeters, the confidence grey."""
     found: list[np.ndarray] = []
     reader = StreamReader(0, stream, lambda _c, _t, frame, _chunk, _i: found.append(frame.copy()) if len(found) < count else None,
-                          stream == ChunkStream.VIDEO, fps=1000.0, stream=int(stream), depth=stream == ChunkStream.DEPTH)
+                          stream == Track.VIDEO, fps=1000.0, stream=int(stream), depth=stream == Track.DEPTH)
     reader.load(str(chunk), 0, 0, count)
     while not reader.is_loaded():
         time.sleep(0.01)
@@ -111,9 +111,9 @@ def main() -> int:
     chunk = RECORDINGS / args.recording / '0_000.mkv'
     info = read_metadata(chunk).info
     assert info is not None, 'the recording has no metadata'
-    colors = frames(chunk, args.frames, ChunkStream.VIDEO)
-    depths = frames(chunk, args.frames, ChunkStream.DEPTH)
-    confidences: list[np.ndarray | None] = list(frames(chunk, args.frames, ChunkStream.CONFIDENCE)) if info.confidence else [None] * len(depths)
+    colors = frames(chunk, args.frames, Track.VIDEO)
+    depths = frames(chunk, args.frames, Track.DEPTH)
+    confidences: list[np.ndarray | None] = list(frames(chunk, args.frames, Track.CONFIDENCE)) if info.confidence else [None] * len(depths)
     count = min(len(colors), len(depths), len(confidences))
     alignment = info.depth_alignment
 

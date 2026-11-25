@@ -10,7 +10,7 @@ import numpy as np
 
 from modules import video
 from modules.camera import ClipFrame, FrameType
-from modules.recording import Player, PlayerSettings
+from modules.recording import Track, Player, PlayerSettings
 from modules.recording.chunk import make_chunk_name
 from modules.recording.player.recording_folder import IN_OUT_FILE, read_in_out, write_in_out
 from modules.recording.recorder import RecState
@@ -37,7 +37,7 @@ class MarkerFileTest(unittest.TestCase):
 def record(root: Path, count: int) -> Path:
     """A recording of `count` frames, one chunk, with keyframes apart as the settings files record them. Both
     streams tell the frame: the color by its gray, the depth as 1000 + 30 per frame."""
-    rec = recorder([FrameType.VIDEO, FrameType.DEPTH], str(root / 'temp'), 'recordings', str(root), keyframe_interval=30)
+    rec = recorder([Track.VIDEO, Track.DEPTH], str(root / 'temp'), 'recordings', str(root), keyframe_interval=30)
     rec.start()
     rec.settings.start = True
     deadline: float = time.perf_counter() + 10.0
@@ -56,7 +56,7 @@ def record(root: Path, count: int) -> Path:
 
 def make_player(root: Path, recording: Path) -> Player:
     settings = PlayerSettings()
-    settings.video_frame_types = [FrameType.VIDEO, FrameType.DEPTH]
+    settings.tracks = [Track.VIDEO, Track.DEPTH]
     settings.video_decoder = video.Hardware.iGPU
     settings.video_path = 'recordings'
     settings.fps = 30.0
