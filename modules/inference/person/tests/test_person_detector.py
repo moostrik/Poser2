@@ -101,6 +101,12 @@ class PersonDetectorTest(unittest.TestCase):
         red = batch[0, 0].cpu().numpy()
         self.assertTrue(np.allclose(red[:, :WIDTH // 2 - 1], 1.0) and np.allclose(red[:, WIDTH // 2 + 1:], 0.0))
 
+    def test_an_image_dropped_before_it_goes_on_as_a_missing_detection_in_its_place(self) -> None:
+        self.detector.missing(uploaded(0, 448, 512, 1.0))
+        self.detector.submit(uploaded(0, 448, 512, 2.0))
+        self.assertTrue(wait_for(lambda: len(self.detections) == 2))
+        self.assertEqual([(d.timestamp, d.missing, len(d.boxes)) for d in self.detections], [(1.0, True, 0), (2.0, False, 1)])
+
     def test_the_threshold_is_read_at_use(self) -> None:
         self.settings.confidence = 0.1
         self.detector.submit(uploaded(0, 448, 512, 0.0))

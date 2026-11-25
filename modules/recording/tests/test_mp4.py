@@ -99,7 +99,7 @@ class Mp4Test(unittest.TestCase):
             play.settings.folder = recording.name
             readings = RigCameraReadings()
             readings.initialize()
-            camera = Camera(play, readings, None, None)
+            camera = Camera(play, readings)
             frames: list[CameraFrame] = []
             camera.add_frame_callback(frames.append)
             camera.start()

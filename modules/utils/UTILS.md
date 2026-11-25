@@ -23,7 +23,8 @@ class that does a stage's job holds one and hands it the job (composition), as a
 - The inbox is per key (a camera, a kind) and holds `size` items, or any number with `size=None`; a full key drops
   its oldest. Short inboxes keep the latency low: a stage that falls behind drops rather than queues.
 - A dropped item keeps its place. The thread hands it to `missing` where it would have run, so the stage hands on its
-  result as missing in capture order; what missing is, the stage says.
+  result as missing in capture order; what missing is, the stage says. An item a stage before it dropped comes in
+  as missing (`submit(item, missing=True)`) and goes the same way, neither counted nor taking room.
 - The job takes the items one by one, or all that wait as a batch (`batch`), for a stage whose work is cheaper per
   set (a tracker's tick).
 - The drops are counted (`dropped`, `on_dropped`) and warned of from the stage's own thread, never from the callback

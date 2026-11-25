@@ -13,7 +13,6 @@ paths:
 
 ## Rules
 
-- Do not add motion models or per-frame assignment to a host tracker
 - The camera pipeline stays fixed; treat a within-camera identity problem with the host's same-camera gates (`same_cam_angle`, `reacquire_angle`)
 - A device id is valid for one device track only: after `REMOVED` its next holder is a new person
 - Break ties by an id handed out in order, never by a timestamp

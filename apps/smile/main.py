@@ -112,7 +112,7 @@ class SmileMain():
         device: CameraSource
         if simulation:
             self.recording_player = recording.Player(self.settings.setup.camera.simulator, data_path=DATA)
-            device = replay.Camera(self.recording_player, self.settings.setup.camera.replay, None, None)
+            device = replay.Camera(self.recording_player, self.settings.setup.camera.replay)
             device_name = 'replay'
         elif cam_type == CamType.VIMBA:
             # without the Vimba 6 SDK (VIMBA_HOME, VimbaC) the backend logs an error at start: no device, the image still works

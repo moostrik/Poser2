@@ -10,7 +10,7 @@ from modules.recording import ChunkTimer, ChunkTimerSettings, Player, Recorder a
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
-from modules.tracker import OnePerCamTracker
+from modules.tracker import OnePerCamTracker, SortTracker
 from modules.pose import nodes, features, analytics, FrameDict, has_points, Recorder as PoseRecorder, RecorderSettings as PoseRecorderSettings
 from modules.pose.pipeline import Domain, PosePipeline
 from modules.inference import pose, segmentation, person, BatchUploader, CameraSync, CropExtractor, Inference
@@ -81,15 +81,19 @@ class HDTrioMain:
         # CAMERA
         self.cameras: list[CameraSource] = []
         self.player: Player | None = None
-        self.person_detector: person.PersonDetector | None = None      # the replay backend's, shared by its cameras
+        self.person_detector: person.PersonDetector | None = None      # host detection, -sim replay: the last model of inference
+        self.sort_trackers: list[SortTracker] = []                     # its boxes into each camera's tracklets
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, data_path=DATA_PATH)
             if self.settings.setup.camera.replay:
-                # the recordings on the host, without a device: the people found and followed here
+                # the recordings on the host, without a device; with host detection on, the people found and followed here
                 if self.settings.setup.camera.yolo:
                     self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector)
+                    self.sort_trackers = [SortTracker(i) for i in range(num_cams)]
+                    for sort_tracker in self.sort_trackers:
+                        self.person_detector.add_detection_callback(sort_tracker.submit_detection)
                 for i in range(num_cams):
-                    self.cameras.append(replay.Camera(self.player, self.settings.setup.camera.cameras[i].readings, self.person_detector, replay.Tracker(), i))
+                    self.cameras.append(replay.Camera(self.player, self.settings.setup.camera.cameras[i].readings, i))
             else:
                 for i in range(num_cams):
                     self.cameras.append(Camera(self.settings.setup.camera.cameras[i], i, clips=self.player))
@@ -105,17 +109,17 @@ class HDTrioMain:
         self.crops = CropExtractor(ps.pose_crop, ps.segmentation_crop)
         self.pose_estimator = pose.PoseEstimator(ps.pose)
         self.crops.add_image_callback(self.pose_estimator.submit)
-        self.inference = Inference(ps.inference, max_players, self.crops, self.pose_estimator)
+        self.inference = Inference(ps.inference, max_players, self.crops, self.pose_estimator, self.person_detector)
 
         # The camera's thread only hands its frames and tracklets over: the frames to the frames' sync and the
-        # recorder, the tracklets as they come to the tracker, the board, the tracklets' sync and the recorder
+        # recorder, the tracklets as they come to the tracker, the board, the tracklets' sync and the recorder. The
+        # tracklets are the camera's, or with host detection on the SORT trackers': the tracker gets one source
         for camera in self.cameras:
             camera.add_frame_callback(self.frame_sync.submit)          # the live path first, the recorder after it
             camera.add_frame_callback(self.video_recorder.submit_frame)
-            camera.add_tracklet_callback(self.tracker.submit_cam_tracklets)
-            camera.add_tracklet_callback(self.board.set_camera_tracklets)
-            camera.add_tracklet_callback(self.tracklet_sync.submit)
-            camera.add_tracklet_callback(self.video_recorder.submit_tracklets)
+            camera.add_tracklet_callback(self._on_camera_tracklets)
+        for sort_tracker in self.sort_trackers:
+            sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
         # What each camera's captures wait for from the first: live and through the clip camera, the device sends
         # tracklets (a replay's come or not with the recording); the crop step says per set whether it asked poses
         # (`_on_asked`)
@@ -136,10 +140,8 @@ class HDTrioMain:
         self.frame_sync.add_set_callback(self.uploader.submit_set)
         self.tracklet_sync.add_set_callback(self._on_tracklet_set)
 
-        # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the detector (-sim replay) and the
-        # board, then the set's snapshot to inference
-        if self.person_detector is not None:
-            self.uploader.add_gpu_image_callback(self.person_detector.submit)
+        # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the board, then the set's snapshot
+        # to inference
         self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
         self.uploader.add_snapshot_callback(self.inference.submit)
 
@@ -212,6 +214,26 @@ class HDTrioMain:
         self.video_recorder.start()
 
         self.is_running = True
+
+    def _host_detecting(self) -> bool:
+        return self.person_detector is not None and self.person_detector.enabled
+
+    def _on_camera_tracklets(self, cam_tracklets: CameraTracklets) -> None:
+        """The camera's tracklets (a replay's recorded ones in -sim), on its thread, unless host detection is on."""
+        if not self._host_detecting():
+            self._hand_over_tracklets(cam_tracklets)
+
+    def _on_detected_tracklets(self, cam_tracklets: CameraTracklets) -> None:
+        """The SORT trackers' tracklets, on the detector's thread, while host detection is on."""
+        if self._host_detecting():
+            self._hand_over_tracklets(cam_tracklets)
+
+    def _hand_over_tracklets(self, cam_tracklets: CameraTracklets) -> None:
+        """The tracklets to the tracker, the board, the tracklets' sync and the recorder."""
+        self.tracker.submit_cam_tracklets(cam_tracklets)
+        self.board.set_camera_tracklets(cam_tracklets)
+        self.tracklet_sync.submit(cam_tracklets)
+        self.video_recorder.submit_tracklets(cam_tracklets)
 
     def _on_tracklet_set(self, items: dict[int, CameraTracklets]) -> None:
         """A set of the cameras' tracklet messages, on the tracklets' sync's thread: the tracker's update, at the newest

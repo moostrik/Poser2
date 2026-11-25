@@ -8,7 +8,9 @@ detection is within `detection_timeout` of that camera's capture time, with its 
 `box_prediction`, each player's box is predicted to it by a Kalman filter on the tracker's boxes, each at its own
 capture time (`utils.BoxKalmanFilter`, in the image's pixels); without, the tracker's latest box stands. It hands the
 frames and the set to the crop step, which cuts them and hands each size's crops to its models; a dropped set's
-frames go to the crop step's `missing`, so the models hand them on without results in order.
+frames go to the crop step's `missing`, so the models hand them on without results in order. A host person detector,
+when one is given, is the last model: it gets each image of the set after the crops (a dropped set's as missing), and
+its boxes serve the images after it (through the SORT tracker and the host tracker).
 
 The pose model's poses come out of here (`add_frames_callback`, the pose pipeline's frame source)."""
 
@@ -25,7 +27,7 @@ from modules.settings import BaseSettings, Field
 from modules.tracker import TrackerAnnotation, Tracklet
 from modules.utils import Broadcast, BoxKalmanFilter, Rect, Stage
 
-from .preprocessing import ImageSnapshot
+from .preprocessing import GpuImage, ImageSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -59,19 +61,29 @@ class CropStep(Protocol):
     def missing(self, frames: FrameDict, timestamps: dict[int, float]) -> None: ...
 
 
+class Detector(Protocol):
+    """A model on the whole images, run last (`person.PersonDetector`)."""
+    @property
+    def enabled(self) -> bool: ...
+    def submit(self, image: GpuImage) -> None: ...
+    def missing(self, image: GpuImage) -> None: ...
+
+
 class Inference:
     """The data pipeline's inference stage; see the module docstring."""
 
     def __init__(self, settings: InferenceSettings, max_players: int, crops: CropStep, poses: PoseOutput,
-                 frame_aspect: float = 1.0) -> None:
-        """`frame_aspect` is the delivered frame's width over its height, the one thing the keypoint
-        window needs to know about the image; it is 1.0 for the square frames of the rigs."""
+                 detector: Detector | None = None, frame_aspect: float = 1.0) -> None:
+        """`detector` is the host person detector, None where the cameras detect; `frame_aspect` is the delivered
+        frame's width over its height, the one thing the keypoint window needs to know about the image; it is 1.0 for
+        the square frames of the rigs."""
         if max_players <= 0:
             raise ValueError(f"Inference needs at least one player slot, got {max_players}")
         self.settings: InferenceSettings = settings
         self.frame_aspect: float = frame_aspect
         self._max_players: int = max_players
         self._crops: CropStep = crops
+        self._detector: Detector | None = detector
         self._lock: Lock = Lock()
         self._tracklets: dict[int, Tracklet[TrackerAnnotation | None]] = {}
         # per player, on the thread: the filter and the birth of the tracklet it follows
@@ -127,14 +139,20 @@ class Inference:
         self.settings.dropped = total
 
     def _run(self, snapshot: ImageSnapshot) -> None:
-        images, timestamps, _ = snapshot
+        images, timestamps, ready = snapshot
         sizes: dict[int, tuple[int, int]] = {cam_id: (int(image.shape[2]), int(image.shape[1])) for cam_id, image in images.items()}
         self._crops.process(self.frames(timestamps, sizes), snapshot)
+        if self._detector is not None and self._detector.enabled:
+            for cam_id, image in images.items():
+                self._detector.submit(GpuImage(cam_id, timestamps[cam_id], image, ready))
 
     def _missing(self, snapshot: ImageSnapshot) -> None:
-        images, timestamps, _ = snapshot
+        images, timestamps, ready = snapshot
         sizes: dict[int, tuple[int, int]] = {cam_id: (int(image.shape[2]), int(image.shape[1])) for cam_id, image in images.items()}
         self._crops.missing(self.frames(timestamps, sizes), timestamps)
+        if self._detector is not None and self._detector.enabled:
+            for cam_id, image in images.items():
+                self._detector.missing(GpuImage(cam_id, timestamps[cam_id], image, ready))
 
     def frames(self, timestamps: dict[int, float], sizes: dict[int, tuple[int, int]]) -> FrameDict:
         """A Frame per player whose camera is in the set (`timestamps`, each camera's capture time; `sizes`, each

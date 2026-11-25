@@ -26,7 +26,7 @@ models share; each model has its package; the inference frame and its sync, whic
 | `PoseEstimator`                      | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
 | `RecordedPoses`                      | `pose/recorded_poses.py`                            | its own        | the recorded poses, in place of the pose model in -sim             |
 | `Segmenter`                          | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
-| `PersonDetector`                     | `person/`                                           | its own        | YOLOv8n, the players' boxes on the host (replay)                   |
+| `PersonDetector`                     | `person/`                                           | its own        | YOLOv8n, the players' boxes on the host (host detection, inference's last model) |
 | `FaceDetector`                       | `face/`                                             | its own        | SCRFD and the 106 landmarks, the faces (smile)                     |
 | `ModelWorker`                        | `engine/model_worker.py`                            | its stage's    | the four workers' base, a `utils.Stage`                            |
 | `Engine` (`OnnxEngine`, `TrtEngine`) | `engine/`                                           | the worker's   | a model file run on GPU tensors, ONNX Runtime or TensorRT          |
@@ -59,6 +59,13 @@ models hand on their results as missing in capture order.
   keypoints belong to it.
 - A tracker annotation (`TrackerAnnotation`) adds `BBoxAzimuth` from its `world_angle`, and `Distance` from its
   `zone_distance` when that is a reading.
+- With host detection (a `PersonDetector` given, and its `enabled` on), the detector is the last model: after the
+  crops, each image of the set goes to it (a dropped set's as missing), on the same upload and in submission order
+  behind the crop models. Its boxes serve the images after this one, through the SORT tracker
+  ([TRACKER.md](../tracker/TRACKER.md#the-sort-tracker)) and the host tracker, so no image waits for detection; they
+  come late as a camera's do, and the box prediction above takes them at their image's capture time. Whether ONNX
+  Runtime and TensorRT honour a CUDA stream priority, which could put the crop models before it on the GPU as well,
+  is not checked.
 
 ## From the frame to the model
 

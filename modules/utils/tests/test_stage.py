@@ -136,6 +136,29 @@ class StageTest(unittest.TestCase):
         with self.assertNoLogs('modules.utils.stage', 'WARNING'):
             stage._warn()
 
+    def test_an_item_that_comes_missing_goes_to_missing_in_its_place_uncounted(self) -> None:
+        gate, done = _Gate(), threading.Event()
+        heard: list[str] = []
+
+        def job(item: int) -> None:
+            gate.hold()
+            heard.append(f'job {item}')
+            if item == 2:
+                done.set()
+
+        stage: Stage[int] = Stage('test', job=job, missing=lambda item: heard.append(f'missing {item}'), size=1)
+        stage.start()
+        try:
+            stage.submit(0)
+            self.assertTrue(gate.started.wait(2.0))
+            stage.submit(1, missing=True)
+            stage.submit(2)                                 # room for it: the missing one takes none
+            gate.opened.set()
+            self.assertTrue(done.wait(2.0))
+        finally:
+            stage.stop()
+        self.assertEqual((heard, stage.dropped), (['job 0', 'missing 1', 'job 2'], 0))
+
     def test_the_setup_runs_on_the_thread_first_and_the_items_wait_for_it(self) -> None:
         opened, done = threading.Event(), threading.Event()
         heard: list[str] = []

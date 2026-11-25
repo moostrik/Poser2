@@ -7,17 +7,14 @@ alignment, and with `tilt` the homography of the recorded tilt plus the live off
 carries the recorded readings and lens, so a recording played can be recorded again as it was.
 The device's warp is not applied here: a replay plays what was recorded.
 
-The tracklets come one of two ways. A recording that keeps the camera's tracklets plays them: each
-frame's after its recorded latency, stamped with the frame's capture, as the camera gave them. They go out
-from this camera's own thread. With a person detector enabled (`PersonDetector.enabled`), the
-detector's boxes play instead: the app feeds it the uploaded images, straightened and mirrored, its
-boxes go through a host tracker (`Tracker`) on this camera's thread and out as tracklets marked `straightened`.
+A recording that keeps the camera's tracklets plays them: each frame's after its recorded latency, stamped with the
+frame's capture, as the camera gave them, from this camera's own thread. It makes no data of its own: whether an app
+uses them or its host detection's is the app's choice.
 """
 
 import heapq
 import logging
 import time
-from collections import deque
 from threading import Lock, Thread
 from typing import Callable, Protocol
 
@@ -25,36 +22,11 @@ import numpy as np
 
 from modules.camera import CameraFrame, CameraTracklet, ClipFrame, ClipFrameCallback, CameraTracklets, CameraFrameCallback, DepthAlignment, FrameReadings, FrameType, \
     RigCameraReadings, TiltCorrection, TiltCorrectionSettings, TrackletCallback
-from modules.utils import FPS, Broadcast, Rect, Waker
+from modules.utils import FPS, Broadcast, Waker
 
 from ..chunk import ChunkInfo, FrameMetadata
-from .tracker import Track
 
 logger = logging.getLogger(__name__)
-
-
-class Detection(Protocol):
-    """What the detector reports for one frame: `modules.inference.person.Detection`."""
-    @property
-    def cam_id(self) -> int: ...
-    @property
-    def timestamp(self) -> float: ...
-    @property
-    def boxes(self) -> list[Rect]: ...
-
-
-class PersonDetector(Protocol):
-    """A person detector the camera hears back from, on the detector's thread:
-    `modules.inference.person.PersonDetector`. The app feeds it the uploaded images, straightened and
-    mirrored, so its boxes are too."""
-    @property
-    def enabled(self) -> bool: ...
-    def add_detection_callback(self, callback: Callable[[Detection], None]) -> None: ...
-
-
-class BoxTracker(Protocol):
-    """A tracker that turns the boxes of one frame into tracks with ids and statuses."""
-    def update(self, boxes: list[Rect], timestamp: float) -> list[Track]: ...
 
 
 class PlayerFeed(Protocol):
@@ -67,13 +39,11 @@ class PlayerFeed(Protocol):
 
 
 class Camera:
-    def __init__(self, player: PlayerFeed, readings: RigCameraReadings, detector: PersonDetector | None, tracker: BoxTracker | None, cam_id: int = 0,
+    def __init__(self, player: PlayerFeed, readings: RigCameraReadings, cam_id: int = 0,
                  tilt: TiltCorrectionSettings | None = None) -> None:
         self.cam_id: int = cam_id
         self.readings: RigCameraReadings = readings     # its only settings: the mount and the lens come with the recording
         self.player: PlayerFeed = player
-        self.detector: PersonDetector | None = detector
-        self.tracker: BoxTracker | None = tracker if detector is not None else None
         self.running: bool = False
         self.tilt_correction: TiltCorrection | None = TiltCorrection(tilt) if tilt is not None else None
         self._video_timestamp: float | None = None     # the stamp of the recorded frame being handed over
@@ -81,7 +51,6 @@ class Camera:
         # The recorded tracklets waiting for their moment: (due, order, message), on this camera's thread
         self._waiting: list[tuple[float, int, CameraTracklets]] = []
         self._order: int = 0
-        self._detections: deque[Detection] = deque()    # the detector's, every one for the tracker on this camera's thread
         self._lock: Lock = Lock()
         self._waker: Waker = Waker()
         self._thread: Thread | None = None
@@ -98,12 +67,10 @@ class Camera:
         return self.running
 
     def start(self) -> None:
-        """Hooks into the player (before it runs) and the detector, and starts the thread the tracklets go out
-        on, the recorded and the detector's; the frames come on the player's threads."""
+        """Hooks into the player (before it runs), and starts the thread the recorded tracklets go out on; the frames
+        come on the player's threads."""
         self.player.add_frame_callback(self._clip_callback)
         self.player.add_jump_callback(self._on_jump)
-        if self.detector is not None:
-            self.detector.add_detection_callback(self._on_detection)
         self.running = True
         self._thread = Thread(target=self._send_recorded, daemon=True, name=f'ReplayTracklets{self.cam_id}')
         self._thread.start()
@@ -112,7 +79,6 @@ class Camera:
         with self._lock:
             self.running = False
             self._waiting.clear()
-            self._detections.clear()
         self._waker.set()
 
     def join(self, timeout: float | None = None) -> None:
@@ -188,11 +154,10 @@ class Camera:
             self._waiting.clear()
 
     def _queue_recorded(self, metadata: FrameMetadata, timestamp: float) -> None:
-        """The frame's recorded tracklets, due their recorded latency after its stamp; none while the detector
-        plays, or for a frame no tracklets came for."""
-        playing_detector: bool = self.detector is not None and self.detector.enabled
+        """The frame's recorded tracklets, due their recorded latency after its stamp; none for a frame no tracklets
+        came for."""
         with self._lock:
-            if metadata.tracklets is None or playing_detector:
+            if metadata.tracklets is None:
                 return
             tracklets: list[CameraTracklet] = [CameraTracklet(cam_id=self.cam_id, id=t.id, status=t.status, roi=t.roi, age=t.age,
                                                               timestamp=timestamp, keypoints=t.keypoints) for t in metadata.tracklets]
@@ -203,46 +168,22 @@ class Camera:
         self._waker.set()
 
     def _send_recorded(self) -> None:
-        """This camera's thread: each waiting message out at its moment, stamped with its arrival, and each
-        detection through the tracker."""
+        """This camera's thread: each waiting message out at its moment, stamped with its arrival."""
         while True:
             with self._lock:
                 if not self.running:
                     return
-                detection: Detection | None = self._detections.popleft() if self._detections else None
                 due: float | None = self._waiting[0][0] if self._waiting else None
                 message: CameraTracklets | None = None
                 if due is not None and due <= time.perf_counter():
                     _, _, message = heapq.heappop(self._waiting)
+            if message is None:
+                self._waker.wait(due)
+                continue
             try:
-                if detection is not None:
-                    self._track(detection)
-                if message is not None:
-                    self._emit_tracklets(CameraTracklets(message.cam_id, message.timestamp, message.tracklets, arrival=time.perf_counter()))
+                self._emit_tracklets(CameraTracklets(message.cam_id, message.timestamp, message.tracklets, arrival=time.perf_counter()))
             except Exception:
                 logger.exception("Replay camera %d: tracklets not sent", self.cam_id)
-            if detection is None and message is None:
-                self._waker.wait(due)
-
-    # ── The detector's tracklets ───────────────────────────────────────
-
-    def _on_detection(self, detection: Detection) -> None:
-        """The detector's boxes for one frame, on its thread, queued for this camera's thread, none dropped."""
-        if not self.running or detection.cam_id != self.cam_id or self.tracker is None:
-            return
-        with self._lock:
-            self._detections.append(detection)
-        self._waker.set()
-
-    def _track(self, detection: Detection) -> None:
-        """A detection through the tracker, out as the contract's tracklets with that frame's time, an empty list
-        included. The boxes were found in the straightened frame, so they are straightened already."""
-        assert self.tracker is not None
-        timestamp: float = detection.timestamp
-        tracklets: list[CameraTracklet] = [
-            CameraTracklet(cam_id=self.cam_id, id=t.id, status=t.status, roi=t.roi, age=t.age, timestamp=timestamp)
-            for t in self.tracker.update(detection.boxes, timestamp)]
-        self._emit_tracklets(CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets, arrival=time.perf_counter(), straightened=True))
 
     def _emit_tracklets(self, message: CameraTracklets) -> None:
         self.tracklet_fps.processed()

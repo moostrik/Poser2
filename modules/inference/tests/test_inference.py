@@ -49,6 +49,21 @@ class FakeCrops:
         self.heard.append(('missing', timestamps[0], threading.current_thread().name, frames))
 
 
+class FakeDetector:
+    """The host detector: notes each image it is handed, run or missing, after which crop step call."""
+
+    def __init__(self, crops: FakeCrops) -> None:
+        self.enabled: bool = True
+        self.crops: FakeCrops = crops
+        self.heard: list[tuple[str, int, float, int]] = []
+
+    def submit(self, image) -> None:
+        self.heard.append(('run', image.cam_id, image.timestamp, len(self.crops.heard)))
+
+    def missing(self, image) -> None:
+        self.heard.append(('missing', image.cam_id, image.timestamp, len(self.crops.heard)))
+
+
 class FakePoses:
     def add_frames_callback(self, callback) -> None:
         pass
@@ -217,6 +232,25 @@ class TestThread(InferenceCase):
                          [('cut', 10.0), ('missing', 10.1), ('cut', 10.2), ('cut', 10.3)])
         self.assertEqual(set(self.crops.heard[1][3]), {0})  # the missing set's frames, for the models' missing results
         self.assertEqual(self.settings.dropped, 1)
+
+    def test_the_detector_gets_each_image_after_the_crops_a_dropped_one_as_missing(self) -> None:
+        self.inference.stop()
+        detector = FakeDetector(self.crops)
+        self.inference = Inference(self.settings, 4, self.crops, FakePoses(), detector)
+        self.inference.set_tracklets({0: tracklet(0, 10.0)})
+        self.crops.hold = threading.Event()
+        self.inference.start()
+        self.inference.submit(image_set(10.0))
+        self.assertTrue(self.crops.held.wait(1.0))
+        for t in (10.1, 10.2, 10.3):
+            self.inference.submit(image_set(t))
+        self.crops.hold.set()
+        self.wait_for(4)
+        end: float = time.perf_counter() + 1.0
+        while len(detector.heard) < 4 and time.perf_counter() < end:
+            time.sleep(0.001)
+        self.assertEqual([(kind, round(t, 3), after) for kind, _, t, after in detector.heard],
+                         [('run', 10.0, 1), ('missing', 10.1, 2), ('run', 10.2, 3), ('run', 10.3, 4)])
 
 
 if __name__ == '__main__':

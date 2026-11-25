@@ -11,7 +11,7 @@ the design and its reasons; how each part works is in its module's docstring:
 | writing                      | `recorder.py`, `modules/video/stream/stream_writer.py`               |
 | the chunks' length           | `chunk_timer.py`                                                     |
 | playing                      | `player/player.py` and [its parts](#the-players-parts)               |
-| the camera of a recording    | `replay/camera.py`, `replay/tracker.py`                              |
+| the camera of a recording    | `replay/camera.py`                                                   |
 | the poses of a recording     | `modules/inference/pose/recorded_poses.py`                           |
 
 The threads a frame goes through after it are deep_flow's ([INPUT_THREADS.md](../flow/INPUT_THREADS.md)). What is
@@ -196,21 +196,15 @@ live offset on the recorded lens. That matches live's to within `TILT_STEP` (0.2
 newest tilt, the recording keeps the tilt read with the frame **(deduction)**. It takes only its readings
 (`RigCameraReadings`), which it fills as a live camera does: its mount and lens come with the recording.
 
-Its tracklets come one of two ways, by `PersonDetector.enabled` (off in deep_flow's settings file):
-
-| Detector | Tracklets                                                                     | Against live                                |
-|----------|-------------------------------------------------------------------------------|---------------------------------------------|
-| off      | the recorded ones, at their frame's stamp plus their `tracklet_latency`       | the same messages at the same timing        |
-| on       | YOLOv8n on the uploaded image through `replay.Tracker`, marked `straightened` | another model, timing and GPU load          |
-
-Both go out from the camera's own thread, so nothing but the hand-over runs on the player's, and nothing but the
-hand-over on the detector's: its detections wait for the tracker there, every one, so a replay tracks the same
-from run to run; a detection is a few boxes, so the queue costs little **(deduction)**. The detector is a `Protocol` in `replay` (`PersonDetector`,
-`Detection`), so the camera contract does not import the inference package.
+Its tracklets are the recorded ones, at their frame's stamp plus their `tracklet_latency`: the same messages at the
+same timing as live. They go out from the camera's own thread, so nothing but the hand-over runs on the player's. It
+makes no data of its own and does not know what is used: an app with host detection on (`PersonDetector.enabled`)
+hands its tracker the SORT trackers' tracklets in their place ([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage),
+[TRACKER.md](../tracker/TRACKER.md#the-sort-tracker)), another model, timing and GPU load than live.
 
 ## The recorded poses
 
-`RecordedPoses` (`modules/inference`) is the RAW stage's async output in -sim, between the crop step and the pose model. Its
+`RecordedPoses` (`modules/inference`) is the inference stage's pose output in -sim, between the crop step and the pose model. Its
 `recorded_poses.enabled` is off by default, so -sim runs the pose model as live does. With it on the pose model
 does not run: the crops are cut for what reads them (hd_trio's masks, the previews), and each pose gets its recorded box and points by
 `track_id`, handed on after the recorded `pose_latency`. The `track_id`s come from the host tracker on the recorded
@@ -232,7 +226,7 @@ a `ClipFrame` whose metadata the recording's `FrameMetadata` is.
 |-------------|-----------------------------------------------|--------------------------------------------------------------------------------|
 | the root    | the file's format, a capture's parts, writing | `chunk`, `recording_sync`, `recorder`                                          |
 | `player`    | playing                                       | `player`, `play_clock`, `chunk_readers`, `frame_hand_over`, `recording_folder` |
-| `replay`    | the recording's camera                        | `camera`, `tracker`                                                            |
+| `replay`    | the recording's camera                        | `camera`                                                                       |
 
 `player` and `replay` have their tests beside them; `tests` holds the root's tests, the tests through the real
 encoders (`test_round_trip`, `test_rig`, `test_mp4`) and what the recording tests share (`recordings.py`).

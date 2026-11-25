@@ -1,26 +1,42 @@
-"""The replay backend's tracker: the device's object tracker in software, in SORT's shape.
+"""SortTracker: a host person detector's boxes of one camera into the camera's tracklets, as the device's object
+tracker makes them, in SORT's shape (TRACKER.md, *The SORT tracker*).
 
-The device (`ZERO_TERM_IMAGELESS`) matches each frame's detections to its tracks by box position
-and shape with a Hungarian assignment and smooths them with a Kalman filter; so does this. A
-track is NEW the frame it is first seen, TRACKED while a detection matches it, LOST while none
-does (its last box stands, nothing is extrapolated: zero-term), and REMOVED, reported once, after
-`lost_frames` without a match. Ids are the smallest free ones, as the pipeline builder sets on
-the device (`SMALLEST_ID`); `age` counts the frames since the track was born. Boxes are fractions
-of the frame throughout.
-"""
+The device (`ZERO_TERM_IMAGELESS`) matches each frame's detections to its tracks by box position and shape with a
+Hungarian assignment, with a Kalman filter per track; so does this, the filter stepped by each detection's capture time
+(`utils.BoxKalmanFilter`) and used only to associate: a track hands on its detected box. A track is NEW the run it is
+first seen, TRACKED while a detection matches it, LOST while none does (its last box stands, nothing is extrapolated:
+zero-term), and REMOVED, reported once, `lost_time` seconds after its last match. A run without detections, whether the
+detector found no one or its run was dropped, is the same to it: nothing matches at that moment. Ids are the smallest
+free ones, as the pipeline builder sets on the device (`SMALLEST_ID`); `age` counts the detector's runs since the track
+was born, the device's unit. Boxes are fractions of the frame throughout.
 
-from dataclasses import dataclass
+It runs on the thread that hands it the detections (the detector's), with no thread of its own, and hands each run's
+tracklets on, stamped with the image's capture time and marked straightened, as the detector's images are."""
+
+import time
+from dataclasses import dataclass, field
+from typing import Protocol
 
 import numpy as np
 
-from modules.camera import TrackingStatus
-from modules.utils import BoxKalmanFilter, Rect
+from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus, TrackletCallback
+from modules.utils import BoxKalmanFilter, Broadcast, Rect
 
-LOST_FRAMES: int = 60       # two seconds at 30 fps; the device's count is in its firmware (v3 documents 120)
+LOST_TIME: float = 2.0      # s; the device's count is in its firmware, in frames (v3 documents 120)
 MIN_OVERLAP: float = 0.3    # a detection and a track overlapping less (IoU) are never matched, SORT's value
 PROCESS_NOISE: float = 30.0         # per second: SORT's per-frame figures at 30 fps
 MEASUREMENT_NOISE: float = 1.0
 _SCALE: float = 1000.0      # the filter runs in a 1000 x 1000 frame, where SORT's noise figures hold
+
+
+class Detection(Protocol):
+    """What a person detector reports for one image (`modules.inference.person.Detection`)."""
+    @property
+    def cam_id(self) -> int: ...
+    @property
+    def timestamp(self) -> float: ...
+    @property
+    def boxes(self) -> list[Rect]: ...
 
 
 @dataclass(frozen=True)
@@ -101,25 +117,48 @@ def assign(cost: np.ndarray) -> list[tuple[int, int]]:
     return sorted(pairs)
 
 
+@dataclass
 class _Tracked:
-    def __init__(self, id: int, box: np.ndarray, timestamp: float) -> None:
-        self.id: int = id
-        self.filter: BoxKalmanFilter = BoxKalmanFilter(box, timestamp, PROCESS_NOISE, MEASUREMENT_NOISE)
-        self.box: np.ndarray = box          # the last measured box
-        self.age: int = 1                   # the birth frame counts
-        self.lost: int = 0                  # frames since the last match
-        self.status: TrackingStatus = TrackingStatus.NEW
+    id: int
+    box: np.ndarray                     # the last detected box
+    timestamp: float                    # the capture time of its last match
+    filter: BoxKalmanFilter = field(init=False)
+    age: int = 1                        # the birth run counts
+    status: TrackingStatus = TrackingStatus.NEW
+
+    def __post_init__(self) -> None:
+        self.filter = BoxKalmanFilter(self.box, self.timestamp, PROCESS_NOISE, MEASUREMENT_NOISE)
 
 
-class Tracker:
-    def __init__(self, lost_frames: int = LOST_FRAMES, min_overlap: float = MIN_OVERLAP) -> None:
-        self.lost_frames: int = lost_frames
+class SortTracker:
+    """One camera's tracks from a host detector's boxes; see the module docstring."""
+
+    def __init__(self, cam_id: int, lost_time: float = LOST_TIME, min_overlap: float = MIN_OVERLAP) -> None:
+        self.cam_id: int = cam_id
+        self.lost_time: float = lost_time
         self.min_overlap: float = min_overlap
         self._tracks: list[_Tracked] = []
+        self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='SORT tracklets')
+
+    def add_tracklet_callback(self, callback: TrackletCallback) -> None:
+        """Each run's tracklets of this camera, from the thread that submitted the detection."""
+        self._tracklet_callbacks.add_callback(callback)
+
+    def submit_detection(self, detection: Detection) -> None:
+        """A detection of this camera (the detector's callback): its tracks, handed on as the camera's tracklets with the
+        image's capture time; another camera's is not this one's."""
+        if detection.cam_id != self.cam_id:
+            return
+        timestamp: float = detection.timestamp
+        tracklets: list[CameraTracklet] = [
+            CameraTracklet(cam_id=self.cam_id, id=t.id, status=t.status, roi=t.roi, age=t.age, timestamp=timestamp)
+            for t in self.update(detection.boxes, timestamp)]
+        self._tracklet_callbacks(CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets,
+                                                 arrival=time.perf_counter(), straightened=True))
 
     def update(self, boxes: list[Rect], timestamp: float) -> list[Track]:
-        """The frame's detections in, found on the image captured at `timestamp` (s), the tracks out, in id order; a
-        removed track is in the list once more, as REMOVED, and gone the frame after."""
+        """A run's detections in, found on the image captured at `timestamp` (s), the tracks out, in id order; a
+        removed track is in the list once more, as REMOVED, and gone the run after."""
         detections: np.ndarray = np.array([[r.x, r.y, r.x + r.width, r.y + r.height] for r in boxes], dtype=np.float64).reshape(-1, 4) * _SCALE
         self._tracks = [t for t in self._tracks if t.status != TrackingStatus.REMOVED]
         predicted: np.ndarray = np.array([t.filter.predict(timestamp) for t in self._tracks]).reshape(-1, 4)
@@ -134,14 +173,13 @@ class Tracker:
                     track = self._tracks[row]
                     track.filter.update(detections[column], timestamp)
                     track.box = detections[column]
-                    track.lost = 0
+                    track.timestamp = timestamp
                     track.status = TrackingStatus.TRACKED
         for row, track in enumerate(self._tracks):
             track.age += 1
             if row in matched_tracks:
                 continue
-            track.lost += 1
-            track.status = TrackingStatus.REMOVED if track.lost > self.lost_frames else TrackingStatus.LOST
+            track.status = TrackingStatus.REMOVED if timestamp - track.timestamp > self.lost_time else TrackingStatus.LOST
         for column in range(len(detections)):
             if column not in matched_detections:
                 self._tracks.append(_Tracked(self._free_id(), detections[column], timestamp))

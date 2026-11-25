@@ -22,7 +22,7 @@ Per thread, the callbacks in the order they are registered (`apps/deep_flow/main
 | the tracker's                                     | associates the tracklets, to inference and the board           | nothing                                    |
 | inference's (`Inference`)                         | a pose per player, its predicted box, the crops                | nothing                                    |
 | the pose model's (`pose.PoseEstimator`)           | RTMPose on the crops, then RAW, CLEAN, SMOOTH, their users     | its own model                              |
-| the detector's (-sim)                             | YOLOv8n on the uploaded image, boxes to the replay camera      | its own model                              |
+| the detector's (-sim, host detection)             | YOLOv8n on inference's image after its crops, then SORT        | its own model                              |
 | the inference frame sync's (`InferenceFrameSync`) | matches the image, depth and poses, hands the frame on         | the next part, or `pose_wait` (0 here)     |
 | the render                                        | every capture since the last tick, then the fluid              | the GPU, in a copy while its queue is full |
 
@@ -38,10 +38,9 @@ straightening, the depth's alignment by the camera's calibration) is the uploade
 only; what only the flow needs (the view's crop and size, the depth's read into it at its
 `tolerance`, the mask) is the flow's view stage ([VIEW.md](VIEW.md)).
 
-When an image is on the GPU, the uploader hands it to four others, each of which only takes note and returns:
+When an image is on the GPU, the uploader hands it to three others, each of which only takes note and returns:
 
 - the inference frame sync, which queues the image for its own thread;
-- the detector (-sim), which keeps the newest image for its own thread;
 - the camera-interval time sample;
 - through the snapshot callback, inference, which queues exactly that image, two waiting at most (the oldest
   dropped, `dropped` on the panel, and handed on as missing). On its own thread `Inference` makes a pose per player
@@ -50,7 +49,8 @@ When an image is on the GPU, the uploader hands it to four others, each of which
   newer one, at the pose model's input size, queued on the GPU and not waited for; it records a "crops ready" event and hands crops, poses and event to
   the pose model, whose thread has RTMPose wait for that event on its own stream; with the pose model off
   (`pose.enabled`), the poses carrying the camera's own keypoints (an OAK4 pose chain) go on as they are. Then the
-  recorder hears whether poses come for the image. The uploader knows nothing of poses.
+  recorder hears whether poses come for the image, and with host detection on (-sim) the detector gets the image.
+  The uploader knows nothing of poses.
 
 
 ### No camera sync

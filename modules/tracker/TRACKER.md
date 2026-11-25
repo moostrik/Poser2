@@ -28,9 +28,11 @@ are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
 2. On the host, a tracker (`modules/tracker/`) works on those device tracks. It adds what one camera cannot
    know, and the same-camera identity the device fails to settle.
 
-The host adds no motion model and no per-frame assignment of its own.
+With host detection on (-sim's replay), the first tier runs on the host instead: inference's person detector and the
+SORT tracker ([below](#the-sort-tracker)) stand in for the camera's YOLO and `ObjectTracker`, and their tracklets
+take the camera's place.
 
-Both trackers run one thread. A camera's message is queued (`submit_cam_tracklets`); the tracklet bang (`update`) wakes it for a tick at the time of the message that triggered
+Both host trackers run one thread. A camera's message is queued (`submit_cam_tracklets`); the tracklet bang (`update`) wakes it for a tick at the time of the message that triggered
 it. A tick takes the queued messages through the intake, expires, and emits a `TrackletDict` keyed by player slot.
 `Tracklet.track_id` is that slot. A `Tracklet` is generic over its annotation: `Tracklet[None]` as the camera
 reports it and in the one-per-camera tracker, `Tracklet[PanoramicAnnotation]` in the panoramic store and on its
@@ -52,6 +54,24 @@ The add filters are `age_filter`, `add_center_threshold`, `add_height_threshold`
 tracked player is held by the looser `update_center_threshold` and `update_height_threshold`, so a player moving
 off center or crouching stays. A player not detected for `lost_timeout` is removed. A second player in the
 camera's view is ignored while the camera has a player.
+
+## The SORT tracker
+
+`SortTracker` (`sort_tracker.py`) is the camera's `ObjectTracker` in software, for host detection: one per camera,
+fed the person detector's detections, the last model of inference
+([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage)). Like the device (`ZERO_TERM_IMAGELESS`) it
+matches each run's boxes to its tracks with a Hungarian assignment on their overlap (at least `MIN_OVERLAP`, SORT's
+0.3), with a Kalman filter per track (`utils.BoxKalmanFilter`) stepped by each detection's capture time and used only
+to associate: a track hands on its detected box, and a LOST one its last. Ids are the smallest free ones, as the
+device's `SMALLEST_ID`.
+
+- A track ends by time: REMOVED `LOST_TIME` (2 s) after its last match. A run without boxes, whether the detector
+  found no one or its run was dropped (`Detection.missing`), is the same to it.
+- `age` counts the detector's runs since the track's birth, missing runs included, as the device counts frames, so
+  the host tracker's `age_filter` reads it alike.
+- It runs on the detector's thread with no thread of its own, as it does not block, and hands each run's tracklets
+  on stamped with the image's capture time and marked `straightened`. The app hands its host tracker these or the
+  camera's tracklets, never both.
 
 ---
 

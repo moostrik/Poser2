@@ -53,9 +53,10 @@ class ModelWorker(ABC, Generic[Item, Settings]):
         self._stage.stop()
         self._ready.clear()
 
-    def _put(self, key: int, item: Item) -> None:
-        """An item to run; a newer one under `key` drops it."""
-        self._stage.submit((key, item))
+    def _put(self, key: int, item: Item, missing: bool = False) -> None:
+        """An item to run; a newer one under `key` drops it. One that comes `missing` (dropped before this worker)
+        goes to `_missing` in its place."""
+        self._stage.submit((key, item), missing)
 
     def _count_dropped(self, total: int) -> None:
         cast(_Dropped, self.settings).dropped = total       # a Field reads as its value

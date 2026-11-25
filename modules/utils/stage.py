@@ -97,8 +97,10 @@ class Stage(Generic[T]):
 
     # ── Input ──────────────────────────────────────────────────────────
 
-    def submit(self, item: T) -> None:
-        """The item queued for the thread; a full key drops its oldest. Before `start` an error, after `stop` let go."""
+    def submit(self, item: T, missing: bool = False) -> None:
+        """The item queued for the thread; a full key drops its oldest. An item that comes `missing` (dropped before
+        this stage) goes to `missing` in its place, neither counted nor taking room. Before `start` an error, after
+        `stop` let go."""
         key: Hashable = self._key(item) if self._key is not None else None
         total: int | None = None
         with self._wake:
@@ -106,6 +108,10 @@ class Stage(Generic[T]):
                 if self._stopped:
                     return
                 raise RuntimeError(f"{self.name}: an item before start")
+            if missing:
+                self._inbox.append(_Entry(item, key, dropped=True))
+                self._wake.notify()
+                return
             if self._size is not None and self._waiting.get(key, 0) >= self._size:
                 for entry in self._inbox:
                     if entry.key == key and not entry.dropped:
