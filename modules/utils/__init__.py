@@ -1,7 +1,7 @@
 from .broadcast import Broadcast
 from .stage import Stage
 from .time import FPS, PerformanceTimer, SampleRing, TimerSampleCallback, Waker, bin_samples, hold_gaps, timing
-from .smoothing import AngleFilter, EmaFilter, OneEuroFilter, SpringFilter
+from .smoothing import AngleFilter, BoxKalmanFilter, EmaFilter, OneEuroFilter, SpringFilter
 from .geometry import Point2f, Quad, Rect, fill, fit
 from .logging import LogEntry, LogRingBuffer, crash_summary, get_log_buffer, install_excepthooks, setup_logging
 from .lfo import lfo

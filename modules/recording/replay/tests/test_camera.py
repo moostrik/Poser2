@@ -61,7 +61,7 @@ class FakeDetection:
 
 class FakeTracker:
     """Every box is its own track, numbered in order."""
-    def update(self, boxes: list[Rect]) -> list[Track]:
+    def update(self, boxes: list[Rect], timestamp: float) -> list[Track]:
         return [Track(id=i, status=TrackingStatus.TRACKED, roi=box, age=1) for i, box in enumerate(boxes)]
 
 
@@ -72,11 +72,11 @@ class BlockingTracker(FakeTracker):
         self.go = threading.Event()
         self.thread: threading.Thread | None = None
 
-    def update(self, boxes: list[Rect]) -> list[Track]:
+    def update(self, boxes: list[Rect], timestamp: float) -> list[Track]:
         self.thread = threading.current_thread()
         self.entered.set()
         self.go.wait(1.0)
-        return super().update(boxes)
+        return super().update(boxes, timestamp)
 
 
 class ReplayCameraTest(unittest.TestCase):

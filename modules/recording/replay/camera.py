@@ -54,7 +54,7 @@ class PersonDetector(Protocol):
 
 class BoxTracker(Protocol):
     """A tracker that turns the boxes of one frame into tracks with ids and statuses."""
-    def update(self, boxes: list[Rect]) -> list[Track]: ...
+    def update(self, boxes: list[Rect], timestamp: float) -> list[Track]: ...
 
 
 class PlayerFeed(Protocol):
@@ -241,7 +241,7 @@ class Camera:
         timestamp: float = detection.timestamp
         tracklets: list[CameraTracklet] = [
             CameraTracklet(cam_id=self.cam_id, id=t.id, status=t.status, roi=t.roi, age=t.age, timestamp=timestamp)
-            for t in self.tracker.update(detection.boxes)]
+            for t in self.tracker.update(detection.boxes, timestamp)]
         self._emit_tracklets(CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets, arrival=time.perf_counter(), straightened=True))
 
     def _emit_tracklets(self, message: CameraTracklets) -> None:

@@ -30,6 +30,17 @@ class that does a stage's job holds one and hands it the job (composition), as a
   that submits, at most once a second with the count since the last warning.
 - A failing item is logged, and the next one taken (CLAUDE.md, Error handling).
 
+## Box prediction
+
+A `BoxKalmanFilter` (`smoothing/`) is SORT's Kalman filter for one box: center, area and aspect ratio with the
+speeds of the first three, a constant-speed model. It is stepped by real time, not by frame, so a box measured at its
+capture time is predicted to any later moment, and a missed or slower frame moves it as far as the time passed.
+
+- `update(box, t)` steps to the box's capture time and corrects; `predict(t)` gives the box at `t` and changes
+  nothing, so any number of readers can ask for their own moment.
+- The aspect ratio has no speed: a box changes its size, not its shape, between measurements.
+- The noises scale with the time step; SORT's figures at 30 fps are `process_noise=30`, `measurement_noise=1`.
+
 ## Waiting for a moment
 
 On Windows a wait's timeout ends on the system's 15.6 ms tick (CLAUDE.md, Time). A `utils.Waker` waits on a

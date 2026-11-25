@@ -14,10 +14,12 @@ from dataclasses import dataclass
 import numpy as np
 
 from modules.camera import TrackingStatus
-from modules.utils import Rect
+from modules.utils import BoxKalmanFilter, Rect
 
 LOST_FRAMES: int = 60       # two seconds at 30 fps; the device's count is in its firmware (v3 documents 120)
 MIN_OVERLAP: float = 0.3    # a detection and a track overlapping less (IoU) are never matched, SORT's value
+PROCESS_NOISE: float = 30.0         # per second: SORT's per-frame figures at 30 fps
+MEASUREMENT_NOISE: float = 1.0
 _SCALE: float = 1000.0      # the filter runs in a 1000 x 1000 frame, where SORT's noise figures hold
 
 
@@ -99,55 +101,10 @@ def assign(cost: np.ndarray) -> list[tuple[int, int]]:
     return sorted(pairs)
 
 
-class _Kalman:
-    """SORT's constant-velocity filter on a box as center, area and aspect ratio."""
-
-    def __init__(self, box: np.ndarray) -> None:
-        self.F = np.eye(7)
-        self.F[0, 4] = self.F[1, 5] = self.F[2, 6] = 1.0
-        self.H = np.eye(4, 7)
-        self.R = np.diag([1.0, 1.0, 10.0, 10.0])
-        self.P = np.eye(7) * 10.0
-        self.P[4:, 4:] *= 1000.0            # the velocities start unknown
-        self.Q = np.eye(7)
-        self.Q[-1, -1] *= 0.01
-        self.Q[4:, 4:] *= 0.01
-        self.x = np.zeros(7)
-        self.x[:4] = _to_state(box)
-
-    def predict(self) -> np.ndarray:
-        if self.x[6] + self.x[2] <= 0:      # the area would go negative: hold it
-            self.x[6] = 0.0
-        self.x = self.F @ self.x
-        self.P = self.F @ self.P @ self.F.T + self.Q
-        return _to_box(self.x[:4])
-
-    def update(self, box: np.ndarray) -> None:
-        z = _to_state(box)
-        y = z - self.H @ self.x
-        S = self.H @ self.P @ self.H.T + self.R
-        K = self.P @ self.H.T @ np.linalg.inv(S)
-        self.x = self.x + K @ y
-        self.P = (np.eye(7) - K @ self.H) @ self.P
-
-
-def _to_state(box: np.ndarray) -> np.ndarray:
-    """x0, y0, x1, y1 to center x, center y, area, aspect ratio."""
-    w = box[2] - box[0]
-    h = box[3] - box[1]
-    return np.array([box[0] + w / 2, box[1] + h / 2, w * h, w / h if h > 0 else 0.0])
-
-
-def _to_box(state: np.ndarray) -> np.ndarray:
-    w = np.sqrt(max(state[2] * state[3], 0.0))
-    h = state[2] / w if w > 0 else 0.0
-    return np.array([state[0] - w / 2, state[1] - h / 2, state[0] + w / 2, state[1] + h / 2])
-
-
 class _Tracked:
-    def __init__(self, id: int, box: np.ndarray) -> None:
+    def __init__(self, id: int, box: np.ndarray, timestamp: float) -> None:
         self.id: int = id
-        self.filter: _Kalman = _Kalman(box)
+        self.filter: BoxKalmanFilter = BoxKalmanFilter(box, timestamp, PROCESS_NOISE, MEASUREMENT_NOISE)
         self.box: np.ndarray = box          # the last measured box
         self.age: int = 1                   # the birth frame counts
         self.lost: int = 0                  # frames since the last match
@@ -160,12 +117,12 @@ class Tracker:
         self.min_overlap: float = min_overlap
         self._tracks: list[_Tracked] = []
 
-    def update(self, boxes: list[Rect]) -> list[Track]:
-        """The frame's detections in, the tracks out, in id order; a removed track is in the list
-        once more, as REMOVED, and gone the frame after."""
+    def update(self, boxes: list[Rect], timestamp: float) -> list[Track]:
+        """The frame's detections in, found on the image captured at `timestamp` (s), the tracks out, in id order; a
+        removed track is in the list once more, as REMOVED, and gone the frame after."""
         detections: np.ndarray = np.array([[r.x, r.y, r.x + r.width, r.y + r.height] for r in boxes], dtype=np.float64).reshape(-1, 4) * _SCALE
         self._tracks = [t for t in self._tracks if t.status != TrackingStatus.REMOVED]
-        predicted: np.ndarray = np.array([t.filter.predict() for t in self._tracks]).reshape(-1, 4)
+        predicted: np.ndarray = np.array([t.filter.predict(timestamp) for t in self._tracks]).reshape(-1, 4)
         matched_tracks: set[int] = set()
         matched_detections: set[int] = set()
         if len(self._tracks) and len(detections):
@@ -175,7 +132,7 @@ class Tracker:
                     matched_tracks.add(row)
                     matched_detections.add(column)
                     track = self._tracks[row]
-                    track.filter.update(detections[column])
+                    track.filter.update(detections[column], timestamp)
                     track.box = detections[column]
                     track.lost = 0
                     track.status = TrackingStatus.TRACKED
@@ -187,7 +144,7 @@ class Tracker:
             track.status = TrackingStatus.REMOVED if track.lost > self.lost_frames else TrackingStatus.LOST
         for column in range(len(detections)):
             if column not in matched_detections:
-                self._tracks.append(_Tracked(self._free_id(), detections[column]))
+                self._tracks.append(_Tracked(self._free_id(), detections[column], timestamp))
         self._tracks.sort(key=lambda t: t.id)
         return [Track(id=t.id, status=t.status, roi=_to_rect(t.box), age=t.age) for t in self._tracks]
 
