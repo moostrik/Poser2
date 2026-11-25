@@ -42,7 +42,7 @@ class ViewMask:
     def place(self, mask: segmentation.Image | None, window: Rect) -> None:
         """`mask` at its box, in the view whose window on the camera image is `window` (uv, rows down)."""
         self._mask.clear()
-        if mask is None or mask.box is None:
+        if mask is None or mask.box is None or mask.mask is None:
             return
         # Handed on written; its memory is kept from being reused until this stream's copy is done
         stream: torch.cuda.Stream = torch.cuda.current_stream()

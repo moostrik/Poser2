@@ -1,6 +1,6 @@
 """The crop step with the pose model behind it: the crops cut from exactly the images it is handed, never a newer
-upload, at every size from the same images and boxes, each size at its interval, the poses asked told per camera, a
-missing set cut from nothing, the finished crops written; with the host model off the camera's keypoints come out.
+upload, at every size from the same images and boxes, each size at its interval, the poses asked told per camera, an
+image that is None cut from nothing, the finished crops written; with the host model off the camera's keypoints come out.
 Runs on a CUDA install; the pose model is built, not loaded."""
 
 import unittest
@@ -91,16 +91,17 @@ class CropStepTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             CropExtractor(crop_settings()).add_image_callback(lambda frames, images: None, crop_settings())
 
-    def test_a_missing_set_hands_on_its_poses_without_crops_and_tells_the_poses_asked_none(self) -> None:
+    def test_an_image_that_is_none_hands_on_its_poses_with_their_crops_none(self) -> None:
         crops = CropExtractor(crop_settings())
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append((frames, images)))
         asked: list[tuple[int, float, set]] = []
         crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append((cam_id, timestamp, set(poses))))
-        crops.missing({0: self.pose}, {0: 0.5})
+        crops.process({0: self.pose}, ({0: None}, {0: 0.5}, None))      # an upload dropped before
         self.assertEqual(len(cut), 1)
-        self.assertEqual((set(cut[0][0]), cut[0][0][0].timestamp, cut[0][1]), ({0}, 0.5, {}))   # stamped with its image's time
-        self.assertEqual(asked, [(0, 0.5, set())])
+        frames, images = cut[0]
+        self.assertEqual((set(frames), frames[0].timestamp, images[0].crop), ({0}, 0.5, None))   # stamped with its image's time
+        self.assertEqual(asked, [(0, 0.5, {0})])        # its results come, NaN and None
 
     def test_the_finished_crops_are_written_when_handed_on(self) -> None:
         crops = CropExtractor(crop_settings())

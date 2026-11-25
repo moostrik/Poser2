@@ -39,7 +39,7 @@ def crop_image() -> crop.Image:
 
 
 class PoseEstimatorTest(unittest.TestCase):
-    def test_a_batch_replaced_while_the_model_runs_is_counted_and_goes_on_as_missing(self) -> None:
+    def test_a_batch_replaced_while_the_model_runs_is_counted_and_goes_on_with_nan_points(self) -> None:
         settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX)
         settings.initialize()
         estimator = pose.PoseEstimator(settings)
@@ -57,7 +57,6 @@ class PoseEstimatorTest(unittest.TestCase):
                 done.set()
 
         estimator.add_frames_callback(on_frames)
-        estimator.add_missing_callback(on_frames)
         estimator.start()
         try:
             for _ in range(200):
@@ -75,10 +74,10 @@ class PoseEstimatorTest(unittest.TestCase):
             estimator.stop()
 
         self.assertEqual(settings.dropped, 1)
-        self.assertEqual([ids for ids, _ in told], [[0], [1], [2]])     # the replaced one in its place, as missing
+        self.assertEqual([ids for ids, _ in told], [[0], [1], [2]])     # the replaced one in its place
         self.assertTrue(all(name == 'PoseEstimator' for _, name in told))
         self.assertTrue(np.allclose(points[0], [0.25, 0.5]))   # 72 of 288, 192 of 384
-        self.assertTrue(np.all(np.isnan(points[1])))           # the missing pose's points
+        self.assertTrue(np.all(np.isnan(points[1])))           # the dropped pose's points
 
 
 class DecodeTest(unittest.TestCase):

@@ -5,14 +5,14 @@ The sync is made with the result types its app joins (`Depth`, `Poses`, `Masks`,
 its own moment. They arrive on their own threads at their own times, each stamped with its image's capture time, and
 are matched by it within `CAPTURE_TOLERANCE`. A moment waits, with no timer, for each item it needs: its depth where the
 app has depth, and each model's result where the models were asked for the image (`expect`, the crop step's asked
-callback). An item is in when it comes, found or missing (`InferenceResult.missing`, a result dropped before), and
+callback). An item is in when it comes, whatever it holds (a result dropped before carries its data None or NaN), and
 taken as never coming once a later item of its stream came; a moment whose ask has not come waits for it. A stage that
 stopped holds a moment until `KEPT` newer ones wait behind it, the one bound on a wait. A result not asked or not come
-is left out of the frame; one that came missing goes in, marked. The frames go out in capture order, each camera's.
+is left out of the frame. The frames go out in capture order, each camera's.
 
 The submits queue what they take for the sync's own thread (`utils.Stage`): at most `KEPT` of a stream per camera, the
-oldest dropped beyond that and counted in `dropped`; a dropped result is matched as missing in its place, a dropped
-image leaves its moment out. A part before `start` is an error; one after `stop` is let go. Each frame's latency per
+oldest dropped beyond that and counted in `dropped`; a dropped result is matched in its place with its data None or
+NaN (`InferenceResult.dropped`), a dropped image leaves its moment out. A part before `start` is an error; one after `stop` is let go. Each frame's latency per
 item, from its capture to the item's arrival at the sync, shows on the panel (`depth_latency`, `pose_latency`,
 `mask_latency`, `crop_latency`). An image or a depth no frame took is counted and warned of (`MissedParts`), the depths
 without an image as `misses`, the images without a depth, from each camera's first frame, as `missed_depth`.
@@ -91,7 +91,7 @@ class InferenceFrameSync:
         self._last: dict[int, float] = {}               # the capture time of each camera's last frame
         self._missed: MissedParts = MissedParts('Inference frame sync')
         self._callbacks: Broadcast[[InferenceFrame]] = Broadcast(name="inference frame")
-        self._stage: Stage[_Item] = Stage('InferenceFrameSync', job=self._take, missing=self._dropped,
+        self._stage: Stage[_Item] = Stage('InferenceFrameSync', job=self._take, drop=self._dropped,
                                           key=lambda item: item.stream, size=KEPT, on_dropped=self._count_dropped)
 
     def add_frame_callback(self, callback: InferenceFrameCallback) -> None:
@@ -134,11 +134,11 @@ class InferenceFrameSync:
         self.settings.dropped = total
 
     def _dropped(self, item: _Item) -> None:
-        """A part dropped in the inbox: a result goes on as missing in its place; a dropped image leaves its moment
+        """A part dropped in the inbox: a result goes on in its place with its data None or NaN; a dropped image leaves its moment
         out, and an ask is taken as asked."""
         if item.part == _Part.RESULT:
             result: InferenceResult = item.value
-            self._take(_Item(_Part.RESULT, item.cam_id, type(result).missed(result.cam_id, result.timestamp), item.arrival))
+            self._take(_Item(_Part.RESULT, item.cam_id, result.dropped(), item.arrival))
         elif item.part == _Part.ASKED:
             self._take(_Item(_Part.ASKED, item.cam_id, (item.value[0], True), item.arrival))
 
@@ -158,7 +158,7 @@ class InferenceFrameSync:
         return [(t, image) for t, image in self._images[cam_id] if t > last + CAPTURE_TOLERANCE]
 
     def _settled(self, kind: type[InferenceResult], cam_id: int, timestamp: float) -> bool:
-        """Whether the moment's item of `kind` is in, found or missing, or never comes: a later one of its stream came."""
+        """Whether the moment's item of `kind` is in, whatever it holds, or never comes: a later one of its stream came."""
         stream: CaptureStream[tuple[InferenceResult, float]] = self._results[kind][cam_id]
         if stream.at(timestamp) is not None:
             return True
@@ -187,7 +187,7 @@ class InferenceFrameSync:
         return frames
 
     def _frame(self, image: GpuImage, timestamp: float) -> InferenceFrame:
-        """The frame of that moment, with the items of its own capture time that came, found or missing."""
+        """The frame of that moment, with the items of its own capture time that came."""
         cam_id: int = image.cam_id
         results: list[InferenceResult] = []
         for kind, streams in self._results.items():

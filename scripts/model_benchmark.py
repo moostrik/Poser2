@@ -54,8 +54,9 @@ def _segmentation_output(images: segmentation.ImageDict) -> dict[str, np.ndarray
     for image in ordered:       # written on the segmentation's stream
         if image.ready is not None:
             torch.cuda.current_stream().wait_event(image.ready)
-    return {'mask': torch.stack([i.mask for i in ordered]).float().cpu().numpy(),
-            'fgr': torch.stack([i.foreground for i in ordered]).float().cpu().numpy()}
+    masks: list[torch.Tensor] = [i.mask for i in ordered if i.mask is not None]          # the benchmark drops none
+    foregrounds: list[torch.Tensor] = [i.foreground for i in ordered if i.foreground is not None]
+    return {'mask': torch.stack(masks).float().cpu().numpy(), 'fgr': torch.stack(foregrounds).float().cpu().numpy()}
 
 
 def _person_output(detection: Any) -> dict[str, np.ndarray]:

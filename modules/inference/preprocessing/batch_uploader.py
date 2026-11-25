@@ -3,8 +3,8 @@ synced first.
 
 `submit_set` takes the set the frames' `CameraSync` formed, each camera's color frame of one moment by `cam_id`, and
 returns: sets wait whole for this one's own thread (`utils.Stage`), at most `WAITING`; beyond that the oldest set is
-dropped whole and counted (`dropped`), so a frame never leaves its set, and goes on as missing in its place (the
-missing callbacks: its capture times, no images). The thread uploads a set with `ImageUpload`, as one stack when its frames
+dropped whole and counted (`dropped`), so a frame never leaves its set, and its snapshot goes on in its place with each
+image None. The thread uploads a set with `ImageUpload`, as one stack when its frames
 share a size (one copy, one round of kernels), and hands on each image to the image callbacks (`GpuImage`) and the
 set to the snapshot callbacks (`ImageSnapshot`: the set's images, their capture times, the event recorded after
 them), at once, for the readers in the package, which wait on the event on their own streams; then the set's
@@ -16,11 +16,11 @@ import time
 
 import torch
 
-from modules.camera import CameraFrame, FrameType
+from modules.camera import CameraFrame
 from modules.utils import Broadcast, PerformanceTimer, Stage
 
 from .image_upload import ImageUpload
-from .source import GpuImage, GpuImageCallback, ImageDict, ImageSnapshot, ImageSnapshotCallback, MissingUpload, MissingUploadCallback
+from .source import GpuImage, GpuImageCallback, ImageDict, ImageSnapshot, ImageSnapshotCallback
 
 logger = logging.getLogger(__name__)
 
@@ -35,8 +35,7 @@ class BatchUploader:
     def __init__(self) -> None:
         self._image_upload: ImageUpload = ImageUpload()
         self._stream: torch.cuda.Stream = torch.cuda.Stream()
-        self._stage: Stage[_Set] = Stage('BatchUploader', job=self._run, missing=self._missing, size=WAITING)
-        self._missing_callbacks: Broadcast[[MissingUpload]] = Broadcast(name="BatchUploader missing")
+        self._stage: Stage[_Set] = Stage('BatchUploader', job=self._run, drop=self._dropped, size=WAITING)
         self._set_wait: PerformanceTimer = PerformanceTimer(name="Wait upload set")
         self._timer: PerformanceTimer = PerformanceTimer(name="GPU Set Upload", sample_count=200, report_interval=100,
                                                          color="green", omit_init=25)
@@ -49,10 +48,6 @@ class BatchUploader:
     def dropped(self) -> int:
         """Sets dropped whole because this thread had not taken the ones before them yet."""
         return self._stage.dropped
-
-    def add_missing_callback(self, callback: MissingUploadCallback) -> None:
-        """Every dropped set's capture times, in its place among the uploaded ones, on this thread."""
-        self._missing_callbacks.add_callback(callback)
 
     def add_gpu_image_callback(self, callback: GpuImageCallback) -> None:
         """Every uploaded image, with its capture time and the event that says it is written, on this thread."""
@@ -81,9 +76,10 @@ class BatchUploader:
         self._set_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
         self._upload(frames)
 
-    def _missing(self, item: _Set) -> None:
+    def _dropped(self, item: _Set) -> None:
+        """A dropped set: its snapshot with each image None, in its place."""
         frames, _ = item
-        self._missing_callbacks(MissingUpload(FrameType.VIDEO, {cam_id: frame.timestamp for cam_id, frame in frames.items()}))
+        self._snapshot_callbacks(({cam_id: None for cam_id in frames}, {cam_id: frame.timestamp for cam_id, frame in frames.items()}, None))
 
     # ── Input: queues and returns ─────────────────────────────────────
 
@@ -110,7 +106,7 @@ class BatchUploader:
         self._timer.add_time((time.perf_counter() - start) * 1000.0, report=False)
 
         timestamps: dict[int, float] = {cam_id: frame.timestamp for cam_id, frame in frames.items()}
-        snapshot: ImageSnapshot = (images, timestamps, ready)
+        snapshot: ImageSnapshot = ({cam_id: image for cam_id, image in images.items()}, timestamps, ready)
         gpu_images: list[GpuImage] = [GpuImage(cam_id, timestamps[cam_id], image, ready, frames[cam_id])
                                       for cam_id, image in images.items()]
         for gpu_image in gpu_images:

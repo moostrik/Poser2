@@ -2,15 +2,16 @@
 step to the models (INFERENCE.md).
 
 `submit` takes an uploader's image set (`ImageSnapshot`, its snapshot callback) for this stage's own thread
-(`utils.Stage`): at most `WAITING` wait, beyond that the oldest is dropped, counted in `dropped`, and goes on as
-missing in its place. The thread makes a Frame per player (`frames`): a player whose camera is in the set and whose last
-detection is within `detection_timeout` of that camera's capture time, with its box at that capture time. With
-`box_prediction`, each player's box is predicted to it by a Kalman filter on the tracker's boxes, each at its own
-capture time (`utils.BoxKalmanFilter`, in the image's pixels); without, the tracker's latest box stands. It hands the
-frames and the set to the crop step, which cuts them and hands each size's crops to its models; a dropped set's
-frames go to the crop step's `missing`, so the models hand them on without results in order. A host person detector,
-when one is given, is the last model: it gets each image of the set after the crops (a dropped set's as missing), and
-its boxes serve the images after it (through the SORT tracker and the host tracker).
+(`utils.Stage`): at most `WAITING` wait, beyond that the oldest is dropped, counted in `dropped`, and goes on in its
+place with its images None, as an uploader hands on an upload it dropped. The thread makes a Frame per player
+(`frames`): a player whose camera is in the set and whose last detection is within `detection_timeout` of that
+camera's capture time, with its box at that capture time. With `box_prediction`, each player's box is predicted to it
+by a Kalman filter on the tracker's boxes, each at its own capture time (`utils.BoxKalmanFilter`, in the image's
+pixels, the last known size for an image that is None); without, the tracker's latest box stands. It hands the frames
+and the set to the crop step, which cuts them, a None image's players with crops None, and hands each size's crops to
+its models, which hand those players on without results in order. A host person detector, when one is given, is the
+last model: it gets each image of the set after the crops, and its boxes serve the images after it (through the SORT
+tracker and the host tracker).
 
 The pose model's poses come out of here (`add_frames_callback`, the pose pipeline's frame source)."""
 
@@ -18,18 +19,16 @@ import logging
 import math
 from collections.abc import Mapping
 from threading import Lock
-from typing import Protocol, cast
+from typing import Protocol
 
 import numpy as np
-import torch
 
-from modules.camera import FrameType
 from modules.pose import BBox, BBoxAzimuth, Distance, Frame, FrameDict, FrameDictCallback, Points2D
 from modules.settings import BaseSettings, Field
 from modules.tracker import TrackerAnnotation, Tracklet
 from modules.utils import Broadcast, BoxKalmanFilter, Rect, Stage
 
-from .preprocessing import GpuImage, ImageSnapshot, MissingUpload
+from .preprocessing import GpuImage, ImageSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -53,16 +52,13 @@ class InferenceSettings(BaseSettings):
 
 
 class PoseOutput(Protocol):
-    """Where the poses come out of the models (the pose model, or the recording's poses in -sim): found ones, and
-    missing ones (a batch that did not run)."""
+    """Where the poses come out of the models (the pose model, or the recording's poses in -sim)."""
     def add_frames_callback(self, callback: FrameDictCallback) -> None: ...
-    def add_missing_callback(self, callback: FrameDictCallback) -> None: ...
 
 
 class CropStep(Protocol):
     """The crop step that hands the frames to the models (`CropExtractor`)."""
     def process(self, frames: FrameDict, snapshot: ImageSnapshot) -> None: ...
-    def missing(self, frames: FrameDict, timestamps: dict[int, float]) -> None: ...
 
 
 class Detector(Protocol):
@@ -70,7 +66,6 @@ class Detector(Protocol):
     @property
     def enabled(self) -> bool: ...
     def submit(self, image: GpuImage) -> None: ...
-    def missing(self, image: GpuImage) -> None: ...
 
 
 class Inference:
@@ -95,9 +90,7 @@ class Inference:
         self._sizes: dict[int, tuple[int, int]] = {}         # each camera's image width and height, on the thread
         self._frames_callbacks: Broadcast[[FrameDict]] = Broadcast(name='Inference poses')
         poses.add_frames_callback(self._frames_callbacks)
-        self._missing_callbacks: Broadcast[[FrameDict]] = Broadcast(name='Inference missing poses')
-        poses.add_missing_callback(self._missing_callbacks)
-        self._stage: Stage[ImageSnapshot] = Stage('Inference', job=self._run, missing=self._missing, size=WAITING,
+        self._stage: Stage[ImageSnapshot] = Stage('Inference', job=self._run, drop=self._dropped, size=WAITING,
                                                   on_dropped=self._count_dropped)
 
     # ── The pose pipeline's frame source ──────────────────────────────
@@ -108,13 +101,8 @@ class Inference:
         return list(range(self._max_players))
 
     def add_frames_callback(self, callback: FrameDictCallback) -> None:
-        """The pose model's poses, from the model's thread."""
+        """The pose model's poses, a dropped moment's with NaN points, from the model's thread."""
         self._frames_callbacks.add_callback(callback)
-
-    def add_missing_callback(self, callback: FrameDictCallback) -> None:
-        """The poses of a moment dropped here or by the pose model, without points, in its place, from the model's
-        thread."""
-        self._missing_callbacks.add_callback(callback)
 
     # ── Lifecycle ─────────────────────────────────────────────────────
 
@@ -130,12 +118,6 @@ class Inference:
     def submit(self, snapshot: ImageSnapshot) -> None:
         """An uploaded image set (an uploader's snapshot callback), queued for the thread."""
         self._stage.submit(snapshot)
-
-    def submit_missing(self, upload: MissingUpload) -> None:
-        """An upload dropped before it reached the GPU (an uploader's missing callback): its color images' moment goes
-        on as missing in its place; a missing depth is not this stage's."""
-        if upload.kind == FrameType.VIDEO:
-            self._stage.submit(({}, dict(upload.timestamps), cast(torch.cuda.Event, None)), missing=True)
 
     def set_tracklets(self, tracklet_dict: Mapping[int, Tracklet[TrackerAnnotation | None]]) -> None:
         """The tracker's players, by track_id (its tracklet callback)."""
@@ -159,20 +141,18 @@ class Inference:
     def _run(self, snapshot: ImageSnapshot) -> None:
         images, timestamps, ready = snapshot
         for cam_id, image in images.items():
-            self._sizes[cam_id] = (int(image.shape[2]), int(image.shape[1]))
+            if image is not None:
+                self._sizes[cam_id] = (int(image.shape[2]), int(image.shape[1]))
         self._crops.process(self.frames(timestamps, self._sizes), snapshot)
-        if self._detector is not None and self._detector.enabled:
+        if self._detector is not None and self._detector.enabled and ready is not None:
             for cam_id, image in images.items():
-                self._detector.submit(GpuImage(cam_id, timestamps[cam_id], image, ready))
+                if image is not None:
+                    self._detector.submit(GpuImage(cam_id, timestamps[cam_id], image, ready))
 
-    def _missing(self, snapshot: ImageSnapshot) -> None:
-        """A set dropped here or before (its images None, as an uploader hands on a dropped upload): its frames at the
-        last known image sizes to the crop step's missing, and its images, where it has them, to the detector's."""
-        images, timestamps, ready = snapshot
-        self._crops.missing(self.frames(timestamps, self._sizes), timestamps)
-        if self._detector is not None and self._detector.enabled:
-            for cam_id, image in images.items():
-                self._detector.missing(GpuImage(cam_id, timestamps[cam_id], image, ready))
+    def _dropped(self, snapshot: ImageSnapshot) -> None:
+        """A set dropped here: on in its place with its images None."""
+        images, timestamps, _ = snapshot
+        self._run(({cam_id: None for cam_id in images}, timestamps, None))
 
     def frames(self, timestamps: dict[int, float], sizes: dict[int, tuple[int, int]]) -> FrameDict:
         """A Frame per player whose camera is in the set (`timestamps`, each camera's capture time; `sizes`, each

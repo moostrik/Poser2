@@ -16,7 +16,7 @@ from modules.inout import OscReceiver, OscSound
 from modules.tracker import PanoramicTracker, SortTracker
 from modules.pose import FrameDict, features, has_points
 from modules.pose.pipeline import Domain, PosePipeline
-from modules.inference import pose, person, BatchUploader, CameraSync, CropExtractor, Inference
+from modules.inference import pose, person, crop, BatchUploader, CameraSync, CropExtractor, Inference
 
 from .board import RenderBoard
 from .pose import Dummy, dummy_id
@@ -144,8 +144,6 @@ class WhiteSpaceMain:
         # to inference
         self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
         self.uploader.add_snapshot_callback(self.inference.submit)
-        self.uploader.add_missing_callback(self.inference.submit_missing)    # a dropped set's moment, as missing
-
         # DIAGNOSIS — a subscribe-only journal of the tracker's inputs, observations and emitted
         # primaries (JSONL under data/diagnosis), for dissecting identity incidents offline.
         # Always wired; `session.journal.enabled` (panel, settings file or `launcher.py -journal`) toggles
@@ -156,7 +154,7 @@ class WhiteSpaceMain:
         self.tracker.add_observation_callback(self.tracker_journal.submit_observations)
         self.tracker.add_tracklet_callback(self.tracker_journal.submit_tracklets)
 
-        self.crops.add_finished_image_callback(lambda _f, gpu: self.board.set_crop_images(gpu))
+        self.crops.add_finished_image_callback(self._on_crops)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Inference's poses drive the frame domain;
         # the light tick drives the output domain (LERP, where the dummy joins).
@@ -283,6 +281,13 @@ class WhiteSpaceMain:
         does not wait."""
         posing: bool = self.settings.setup.pose.pose.enabled or any(has_points(frame) for frame in asked.values())
         self.video_recorder.expect_poses(cam_id, timestamp, bool(asked) and posing)
+
+    def _on_crops(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
+        """The pose crops, written, on inference's thread, to the board, which keeps the latest: a player whose crop is
+        None (its image dropped) keeps its last one."""
+        last = self.board.get_crop_image
+        self.board.set_crop_images({track_id: image if image.crop is not None else last(track_id) or image
+                                    for track_id, image in crops.items()})
 
     def _record_poses(self, frames: FrameDict) -> None:
         """The RAW stage's poses, on the pose pipeline's thread, to the recorder as they are: their hand-over, stamped

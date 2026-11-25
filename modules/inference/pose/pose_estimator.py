@@ -6,8 +6,8 @@ from typing import TypeAlias
 import numpy as np
 import torch
 
-from modules.pose import Frame, Points2D, FrameDictCallback, FrameDictCallbackMixin, replace, FrameDict, has_points
-from modules.utils import Broadcast, PerformanceTimer
+from modules.pose import Frame, Points2D, FrameDictCallbackMixin, replace, FrameDict, has_points
+from modules.utils import PerformanceTimer
 
 from ..engine import Engine, ModelType, ModelWorker, make_engine
 from ..preprocessing import crop
@@ -24,7 +24,7 @@ Batch: TypeAlias = tuple[FrameDict, list[int], list[torch.Tensor], torch.cuda.Ev
 
 
 def _without_points(poses: FrameDict) -> FrameDict:
-    """The poses as missing: their points NaN with score 0.0."""
+    """The poses with their points NaN and score 0.0."""
     return {track_id: replace(frame, {Points2D: Points2D.create_dummy()}) for track_id, frame in poses.items()}
 
 
@@ -32,8 +32,8 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
     """2D pose points (RTMPose) for the crops of a batch of poses, on its own thread.
 
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted in `settings.dropped`,
-    and its poses go to the missing callbacks without points, from this thread in their place, as do the poses of a
-    batch without crops (a set dropped before the model). With the model off (`enabled`), the poses
+    and its poses go to the callbacks without points (NaN, score 0.0), from this thread in their place, as do the poses
+    of a batch without crops (a set dropped before the model). With the model off (`enabled`), the poses
     that already carry the camera's own keypoints (an OAK4 pose chain, put on by the frame source) are handed on as
     they are, from the submitting thread, and the others are not posed.
     """
@@ -50,11 +50,6 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
         self._std: torch.Tensor
 
         self._process_timer = PerformanceTimer(name="Pose Estimation", sample_count=1000, report_interval=100, color='yellow', omit_init=25)
-        self._missing_callbacks: Broadcast[[FrameDict]] = Broadcast(name='missing poses')
-
-    def add_missing_callback(self, callback: FrameDictCallback) -> None:
-        """The poses of a batch that did not run (dropped here or before), without points, in its place."""
-        self._missing_callbacks.add_callback(callback)
 
     def submit(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
         """The poses and their crops on the GPU, keyed by track id, to run; the results go to the callbacks."""
@@ -68,9 +63,10 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
         images: list[torch.Tensor] = []
         ready: torch.cuda.Event | None = None      # the crops' event, one for the batch
         for track_id in poses.keys():
-            if track_id in crops:
+            image: torch.Tensor | None = crops[track_id].crop if track_id in crops else None
+            if image is not None:                   # None: its image was dropped
                 track_ids.append(track_id)
-                images.append(crops[track_id].crop)
+                images.append(image)
                 ready = crops[track_id].ready
 
         max_batch: int = self.max_batch
@@ -82,10 +78,7 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
     def _process(self, items: dict[int, Batch]) -> None:
         poses, track_ids, images, ready = items[0]
         if not images:      # no players, or a set dropped before the model
-            if poses:
-                self._missing_callbacks(_without_points(poses))
-            else:
-                self._notify_frames_callbacks({})
+            self._notify_frames_callbacks(_without_points(poses))
             return
 
         start: float = time.perf_counter()
@@ -95,15 +88,15 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
         keypoints[:, :, 1] /= self._model_size[1]
         self._process_timer.add_time((time.perf_counter() - start) * 1000.0, report=self.settings.verbose)
 
-        results: FrameDict = {}
+        results: FrameDict = _without_points(poses)        # a player without a crop (its image dropped) stays NaN
         for i, track_id in enumerate(track_ids):
             if i < len(keypoints) and track_id in poses:
                 results[track_id] = replace(poses[track_id], {Points2D: Points2D(values=keypoints[i], scores=scores[i])})
         self._notify_frames_callbacks(results)
 
-    def _missing(self, key: int, item: Batch) -> None:
-        """A dropped batch: its poses without points, missing."""
-        self._missing_callbacks(_without_points(item[0]))
+    def _drop(self, key: int, item: Batch) -> None:
+        """A dropped batch: its poses without points."""
+        self._notify_frames_callbacks(_without_points(item[0]))
 
     def _setup(self) -> None:
         assert self._stream is not None

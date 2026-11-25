@@ -49,7 +49,7 @@ class InferenceFrameDepthLayer(LayerBase):
         # Written on the uploader's stream: wait for it there, and keep its memory until this stream's copy is done
         stream: torch.cuda.Stream = torch.cuda.current_stream()
         depth: GpuDepth | None = frame[Depth].depth
-        if depth is None:
+        if depth is None or depth.depth is None:      # none, or dropped: the last depth stands
             return
         depth.depth.record_stream(stream)       # handed on written; its memory kept until this stream's copy is done
         self._depth.set_tensor(depth.depth)

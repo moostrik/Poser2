@@ -147,8 +147,6 @@ class HDTrioMain:
         self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
         self.uploader.add_finished_gpu_image_callback(self.inference_frame_sync.submit_image)
         self.uploader.add_snapshot_callback(self.inference.submit)
-        self.uploader.add_missing_callback(self.inference.submit_missing)    # a dropped set's moment, as missing
-
         # The segmentation, the board and the inference frame sync read the segmentation's crops, cut from the same
         # images and boxes as the pose model's
         self.crops.add_image_callback(self.segmenter.submit, ps.segmentation_crop)
@@ -168,8 +166,6 @@ class HDTrioMain:
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_frames_callback(Stage.RAW, self._record_poses)
-        # The join takes a missing moment's mark, heard before its NaN poses: the first result of a moment stands
-        self.pipeline.add_missing_callback(Stage.RAW, lambda poses: self.inference_frame_sync.submit(*Poses.by_camera(poses, missing=True)))
         self.pipeline.add_frames_callback(Stage.RAW, lambda poses: self.inference_frame_sync.submit(*Poses.by_camera(poses)))
 
         # The threaded analytics read the SMOOTH window and hand their result to the hold.
@@ -257,16 +253,20 @@ class HDTrioMain:
         self.inference_frame_sync.expect(cam_id, timestamp, bool(asked) and posing and self.settings.setup.pose.segmentation.enabled)
 
     def _on_crops(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
-        """The segmentation's crops, written, on inference's thread, to the board and the inference frame sync."""
-        self.board.set_crop_images(crops)
+        """The segmentation's crops, written, on inference's thread, to the inference frame sync, and to the board, which
+        keeps the latest: a player whose crop is None (its image dropped) keeps its last one."""
         self.inference_frame_sync.submit(*Crops.by_camera(poses, crops))
+        last = self.board.get_crop_image
+        self.board.set_crop_images({track_id: image if image.crop is not None else last(track_id) or image
+                                    for track_id, image in crops.items()})
 
     def _on_masks(self, poses: FrameDict, masks: segmentation.ImageDict) -> None:
         """The segmentation's masks, on its thread, to the inference frame sync, and to the board, which keeps the
-        latest: a missing batch (players, no masks) leaves the last ones; no players clears them."""
+        latest: a player whose mask is None (its batch dropped) keeps its last one; no players clears them."""
         self.inference_frame_sync.submit(*Masks.by_camera(poses, masks))
-        if masks or not poses:
-            self.board.set_segmentation_images(masks)
+        last = self.board.get_segmentation_image
+        self.board.set_segmentation_images({track_id: image if image.mask is not None else last(track_id) or image
+                                            for track_id, image in masks.items()})
 
     def _record_poses(self, frames: FrameDict) -> None:
         """The RAW stage's poses, on the pose pipeline's thread, to the recorder as they are: their hand-over, stamped

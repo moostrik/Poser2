@@ -20,9 +20,9 @@ import numpy as np
 
 from modules.camera import CaptureStream, ClipFrame, FrameType, MissedParts
 from modules.recording import FrameMetadata, PoseArrays
-from modules.pose import BBox, Frame, FrameDict, FrameDictCallback, FrameDictCallbackMixin, Points2D, replace
+from modules.pose import BBox, Frame, FrameDict, FrameDictCallbackMixin, Points2D, replace
 from modules.settings import BaseSettings, Field
-from modules.utils import Broadcast, Rect, Waker
+from modules.utils import Rect, Waker
 
 from ..preprocessing import crop
 from .pose_estimator import PoseEstimator
@@ -50,8 +50,6 @@ class RecordedPoses(FrameDictCallbackMixin):
         self.settings: RecordedPosesSettings = settings
         self._pose: PoseEstimator = pose_estimator
         self._pose.add_frames_callback(self._on_model)
-        self._missing_callbacks: Broadcast[[FrameDict]] = Broadcast(name='missing recorded poses')
-        self._pose.add_missing_callback(self._on_model_missing)
         self._lock: Lock = Lock()
         self._recorded: dict[int, CaptureStream[FrameMetadata]] = defaultdict(lambda: CaptureStream(KEPT))
         self.missed: MissedParts = MissedParts('Recorded poses')       # poses whose track_id the recording has not
@@ -153,14 +151,6 @@ class RecordedPoses(FrameDictCallbackMixin):
                 continue
             self._notify_frames_callbacks(frames)
             self.missed.warn()
-
-    def add_missing_callback(self, callback: FrameDictCallback) -> None:
-        """The pose model's missing poses, while the recorded ones do not play."""
-        self._missing_callbacks.add_callback(callback)
-
-    def _on_model_missing(self, frames: FrameDict) -> None:
-        if not self.settings.enabled:
-            self._missing_callbacks(frames)
 
     def _on_model(self, frames: FrameDict) -> None:
         """The pose model's poses: on to the stage while the recorded ones do not play."""

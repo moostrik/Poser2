@@ -1,16 +1,17 @@
 """InferenceFrameSync, a join: the image, the depth, the poses and the masks of one moment of capture, matched by time,
-each moment out once every item it needs is in, found or missing, with no timer; without a GPU or a camera."""
+each moment out once every item it needs is in, whatever it holds, with no timer; without a GPU or a camera."""
 
 import threading
 import unittest
 from typing import cast
 
+import numpy as np
 import torch
 
 from modules.inference import (Depth, GpuDepth, GpuImage, InferenceFrame, InferenceFrameSync, InferenceFrameSyncSettings,
                                Masks, Poses, segmentation)
 from modules.inference.inference_frame_sync import KEPT
-from modules.pose import BBox, Frame, FrameDict
+from modules.pose import BBox, Frame, FrameDict, Points2D
 from modules.utils import Rect
 
 FRAME: float = 1.0 / 60.0
@@ -28,8 +29,8 @@ def players(t: float, cam_id: int = 0) -> FrameDict:
     return {0: Frame(track_id=0, cam_id=cam_id, timestamp=t, features={BBox: BBox.from_rect(Rect(0.2, 0.2, 0.5, 0.5))})}
 
 
-def poses(t: float, cam_id: int = 0, missing: bool = False) -> Poses:
-    return Poses.by_camera(players(t, cam_id), missing)[0]
+def poses(t: float, cam_id: int = 0) -> Poses:
+    return Poses.by_camera(players(t, cam_id))[0]
 
 
 def masks(t: float, cam_id: int = 0) -> Masks:
@@ -86,14 +87,14 @@ class InferenceFrameSyncTest(unittest.TestCase):
         self.assertEqual(self.handed(), [])                     # its masks are on their way
         self.sync.submit(masks(1.0))
         frame = self.handed()[0]
-        self.assertEqual((frame[Poses].poses[0].timestamp, frame[Masks].missing), (1.0, False))
+        self.assertEqual((frame[Poses].poses[0].timestamp, float(frame[Masks].masks[0].mask[0])), (1.0, 1.0))
 
-    def test_a_missing_result_completes_its_moment_and_goes_in_marked(self) -> None:
+    def test_a_dropped_result_completes_its_moment_with_nan_and_none(self) -> None:
         self.moment(1.0, True)
-        self.sync.submit(poses(1.0, missing=True), masks(1.0))
+        self.sync.submit(poses(1.0).dropped(), masks(1.0).dropped())
         frame = self.handed()[0]
-        self.assertTrue(frame[Poses].missing)
-        self.assertEqual(frame[Poses].poses, {})
+        self.assertTrue(np.all(np.isnan(frame[Poses].poses[0][Points2D].values)))
+        self.assertIsNone(frame[Masks].masks[0].mask)
 
     def test_a_later_result_of_a_stream_tells_the_moment_its_own_never_comes(self) -> None:
         self.moment(1.0, True)
@@ -195,9 +196,6 @@ class InferenceFrameTypesTest(unittest.TestCase):
         sync = self.make(Depth)
         with self.assertRaises(ValueError):
             sync.submit(poses(1.0))
-
-    def test_a_camera_whose_poses_have_no_masks_is_missing(self) -> None:
-        self.assertTrue(Masks.by_camera(players(1.0), {})[0].missing)
 
 
 if __name__ == '__main__':

@@ -16,7 +16,7 @@ from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameTy
 from modules.utils import Rect
 from modules.inference.tests.wait import wait_for
 
-from .. import GpuDepth, GpuImage, ImageSnapshot, ImageUpload, MissingUpload, SerialUploader, SerialUploaderSettings
+from .. import GpuDepth, GpuImage, ImageSnapshot, ImageUpload, SerialUploader, SerialUploaderSettings
 from ..image_upload import nv12_to_rgb, warp_grid
 from ..serial_uploader import QUEUED
 
@@ -107,7 +107,7 @@ class HandOffTest(unittest.TestCase):
             self.uploader.submit_frame(_color(1.0))
         self.assertEqual(self.handed, [])
 
-    def test_a_full_queue_drops_the_oldest_of_its_kind_counts_it_and_hands_it_on_as_missing(self) -> None:
+    def test_a_full_queue_drops_the_oldest_of_its_kind_counts_it_and_hands_it_on_with_its_image_none(self) -> None:
         held, go = threading.Event(), threading.Event()
 
         def hold(image: GpuImage) -> None:          # the first image holds the thread: what comes now waits
@@ -115,8 +115,8 @@ class HandOffTest(unittest.TestCase):
                 held.set()
                 go.wait(5.0)
         self.uploader.add_gpu_image_callback(hold)
-        missing: list[MissingUpload] = []
-        self.uploader.add_missing_callback(missing.append)
+        snapshots: list[ImageSnapshot] = []
+        self.uploader.add_snapshot_callback(snapshots.append)
         self.uploader.start()
         self.uploader.submit_frame(_color(-1.0))
         self.assertTrue(held.wait(5.0))
@@ -129,7 +129,8 @@ class HandOffTest(unittest.TestCase):
         self.assertEqual(images, [-1.0] + [float(t) for t in range(2, QUEUED + 2)])     # the newest QUEUED
         self.assertIn(('depth', 0.5), [(kind, t) for kind, t, _ in self.handed])
         self.assertEqual(self.uploader.dropped, 2)
-        self.assertEqual([(m.kind, m.timestamps) for m in missing], [(FrameType.VIDEO, {0: 0.0}), (FrameType.VIDEO, {0: 1.0})])
+        self.assertEqual([(timestamps[0], images[0] is None) for images, timestamps, _ in snapshots],      # in their place
+                         [(-1.0, False), (0.0, True), (1.0, True)] + [(float(t), False) for t in range(2, QUEUED + 2)])
 
     def test_the_image_handed_on_is_on_the_gpu_with_its_event(self) -> None:
         images: list[GpuImage] = []

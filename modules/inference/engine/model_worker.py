@@ -28,7 +28,8 @@ class ModelWorker(ABC, Generic[Item, Settings]):
 
     `_put` queues an item under a key: one key keeps a single slot (a batch of players), one per camera keeps each
     camera's newest image. A newer item drops the one still waiting under its key, counted in `settings.dropped`,
-    and the dropped one goes to `_missing` in its place, so what the worker hands on stays in capture order. The
+    and the dropped one goes to `_drop` in its place, which hands on its result with its data None or NaN, so what the
+    worker hands on stays in capture order. The
     thread sets the model up first (`_setup`, on its stream), then takes every waiting item and runs them
     (`_process`). Each worker keeps its model's steps and its callbacks.
     """
@@ -38,7 +39,7 @@ class ModelWorker(ABC, Generic[Item, Settings]):
         self.name: str = name
         self._stream: torch.cuda.Stream | None = None      # made on the thread that runs the model, in `_prepare`
         self._ready: Event = Event()
-        self._stage: Stage[tuple[int, Item]] = Stage(name, batch=self._run, missing=self._dropped, key=lambda entry: entry[0],
+        self._stage: Stage[tuple[int, Item]] = Stage(name, batch=self._run, drop=self._dropped, key=lambda entry: entry[0],
                                                      size=1, on_dropped=self._count_dropped, setup=self._prepare)
 
     @property
@@ -53,10 +54,9 @@ class ModelWorker(ABC, Generic[Item, Settings]):
         self._stage.stop()
         self._ready.clear()
 
-    def _put(self, key: int, item: Item, missing: bool = False) -> None:
-        """An item to run; a newer one under `key` drops it. One that comes `missing` (dropped before this worker)
-        goes to `_missing` in its place."""
-        self._stage.submit((key, item), missing)
+    def _put(self, key: int, item: Item) -> None:
+        """An item to run; a newer one under `key` drops it."""
+        self._stage.submit((key, item))
 
     def _count_dropped(self, total: int) -> None:
         cast(_Dropped, self.settings).dropped = total       # a Field reads as its value
@@ -71,7 +71,7 @@ class ModelWorker(ABC, Generic[Item, Settings]):
         self._process(dict(entries))
 
     def _dropped(self, entry: tuple[int, Item]) -> None:
-        self._missing(*entry)
+        self._drop(*entry)
 
     @abstractmethod
     def _setup(self) -> None:
@@ -81,6 +81,6 @@ class ModelWorker(ABC, Generic[Item, Settings]):
     def _process(self, items: dict[int, Item]) -> None:
         """Run the model on the waiting items, by key, and hand the results on."""
 
-    def _missing(self, key: int, item: Item) -> None:
-        """A dropped item's result handed on as missing, on the worker's thread; a worker without a result to hand on
-        for it does nothing."""
+    def _drop(self, key: int, item: Item) -> None:
+        """A dropped item's result handed on with its data None or NaN, on the worker's thread; a worker without a
+        result to hand on for it does nothing."""

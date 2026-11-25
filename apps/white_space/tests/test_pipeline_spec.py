@@ -22,9 +22,6 @@ class _Source:
     def add_frames_callback(self, callback) -> None:
         pass
 
-    def add_missing_callback(self, callback) -> None:
-        pass
-
 
 class PipelineSpecTest(unittest.TestCase):
 

@@ -160,6 +160,7 @@ def main() -> int:
         torch.cuda.synchronize()
         image_texture.set_tensor(image.image)
         image_texture.update()
+        assert depth.depth is not None                  # a probe's uploads are never dropped
         depth_texture.set_tensor(depth.depth)
         depth_texture.update()
         view.set_input(ViewInput(image_texture, depth_texture, t))

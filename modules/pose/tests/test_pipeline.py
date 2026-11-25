@@ -8,13 +8,13 @@ from functools import partial
 
 import numpy as np
 
-from modules.pose.features import Age, BaseFeature, MotionTime, Points2D
+from modules.pose.features import Age, BaseFeature, MotionTime, PointLandmark, Points2D
 from modules.pose.frame import Frame, FrameDict, GroupRecord, replace, replace_group
 from modules.pose.nodes import FilterNode, GroupNode, InterpolatorNode
 from modules.pose.pipeline import Domain, GroupStep, Merge, PipelineSpec, PosePipeline, PoseStep, StageSpec
 from modules.pose.window import WindowNodeSettings
 
-from ._builders import frame
+from ._builders import frame, points
 
 
 class S(IntEnum):
@@ -25,23 +25,19 @@ class S(IntEnum):
 
 
 class _Source:
-    """A frame source: pushes what it is given to the stage that reads it, found or missing, and waits until the
-    pipeline it feeds (`started`) has run it."""
+    """A frame source: pushes what it is given to the stage that reads it, and waits until the pipeline it feeds
+    (`started`) has run it."""
 
     def __init__(self, track_ids: list[int]) -> None:
         self.track_ids = track_ids
         self._callbacks: list = []
-        self._missing_callbacks: list = []
         self.pipeline: PosePipeline | None = None
 
     def add_frames_callback(self, callback) -> None:
         self._callbacks.append(callback)
 
-    def add_missing_callback(self, callback) -> None:
-        self._missing_callbacks.append(callback)
-
-    def emit(self, frames: FrameDict, missing: bool = False) -> None:
-        for callback in self._missing_callbacks if missing else self._callbacks:
+    def emit(self, frames: FrameDict) -> None:
+        for callback in self._callbacks:
             callback(frames)
         if self.pipeline is not None:
             assert self.pipeline.settle()
@@ -138,6 +134,11 @@ class _Hold(InterpolatorNode):
 
 def _frames(*ids: int, t: float = 0.0) -> FrameDict:
     return {tid: frame(track_id=tid, t=t) for tid in ids}
+
+
+def _posed(t: float) -> FrameDict:
+    """Player 0 at `t` with a found nose."""
+    return {0: frame(track_id=0, t=t, features={Points2D: points({PointLandmark.nose: (0.5, 0.5)})})}
 
 
 class _Collect:
@@ -361,8 +362,7 @@ class GroupRecordTest(unittest.TestCase):
 
 class FrameDomainThreadTest(unittest.TestCase):
     """The frame domain is one stage with its own thread: a slot of one push, a newer one drops the waiting one, which
-    goes on as missing, its poses with NaN points through the steps and out, marked first; a push that comes missing
-    goes the same way."""
+    goes on in its place, its poses with NaN points through the steps and out through the same callbacks."""
 
     def setUp(self) -> None:
         self.log: list = []
@@ -376,7 +376,6 @@ class FrameDomainThreadTest(unittest.TestCase):
         self.out: list[tuple[str, float, bool]] = []
         for stage, name in ((S.RAW, 'raw'), (S.CLEAN, 'clean')):
             self.pipeline.add_frames_callback(stage, partial(self._heard, name))
-            self.pipeline.add_missing_callback(stage, partial(self._heard, f'{name} missing'))
         self.pipeline.start()
         self.addCleanup(self.pipeline.stop)
 
@@ -384,41 +383,21 @@ class FrameDomainThreadTest(unittest.TestCase):
         if not self.held.is_set():                  # the first push holds the thread
             self.held.set()
             self.gate.wait(2.0)
-        if name == 'raw missing':
-            self.missing_points = np.stack([pose[Points2D].values for pose in frames.values()])
         for pose in frames.values():
             self.out.append((name, pose.timestamp, bool(np.isnan(pose[Points2D].values).all())))
 
-    def test_two_capture_times_waiting_give_one_run_and_one_missing_in_order(self) -> None:
-        self.source.emit(_frames(0, t=1.0))
+    def test_a_dropped_push_goes_on_in_its_place_with_nan_points(self) -> None:
+        self.source.emit(_posed(1.0))
         self.assertTrue(self.held.wait(2.0))
-        self.source.emit(_frames(0, t=2.0))
-        self.source.emit(_frames(0, t=3.0))              # drops the push of 2.0
+        self.source.emit(_posed(2.0))
+        self.source.emit(_posed(3.0))                    # drops the push of 2.0
         self.gate.set()
         self.assertTrue(self.pipeline.settle())
-        self.assertEqual([(name, t) for name, t, _ in self.out],
-                         [('raw', 1.0), ('clean', 1.0),
-                          ('raw missing', 2.0), ('clean missing', 2.0), ('raw', 2.0), ('clean', 2.0),   # the mark, then the push
-                          ('raw', 3.0), ('clean', 3.0)])
+        self.assertEqual(self.out, [('raw', 1.0, False), ('clean', 1.0, False),
+                                    ('raw', 2.0, True), ('clean', 2.0, True),        # in its place, as NaN points
+                                    ('raw', 3.0, False), ('clean', 3.0, False)])
         self.assertEqual([tag for tag, _, _ in self.log], ['raw', 'clean'] * 3)     # the steps ran on 2.0 too
-        self.assertTrue(np.isnan(self.missing_points).all())                        # as NaN points
         self.assertEqual(self.pipeline.dropped, 1)
-
-    def test_a_push_that_comes_missing_goes_the_same_way_as_one_dropped_here(self) -> None:
-        self.source.emit(_frames(0, t=1.0))
-        self.assertTrue(self.held.wait(2.0))
-        self.source.emit(_frames(0, t=2.0), missing=True)   # dropped before the pipeline
-        self.source.emit(_frames(0, t=3.0))
-        self.source.emit(_frames(0, t=4.0))              # drops the push of 3.0 here
-        self.gate.set()
-        self.assertTrue(self.pipeline.settle())
-        self.assertEqual([(name, t) for name, t, _ in self.out],
-                         [('raw', 1.0), ('clean', 1.0),
-                          ('raw missing', 2.0), ('clean missing', 2.0), ('raw', 2.0), ('clean', 2.0),
-                          ('raw missing', 3.0), ('clean missing', 3.0), ('raw', 3.0), ('clean', 3.0),
-                          ('raw', 4.0), ('clean', 4.0)])
-        self.assertEqual([tag for tag, _, _ in self.log], ['raw', 'clean'] * 4)     # 2.0 and 3.0 alike, through the steps
-        self.assertEqual(self.pipeline.dropped, 1)                                 # only this one's
 
 
 class RefusalTest(unittest.TestCase):

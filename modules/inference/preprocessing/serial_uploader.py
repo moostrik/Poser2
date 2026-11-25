@@ -16,8 +16,7 @@ from modules.settings import BaseSettings, Field
 from modules.utils import Broadcast, PerformanceTimer, Stage
 from .depth_align import DepthAligner
 from .image_upload import ImageUpload
-from .source import GpuDepth, GpuDepthCallback, GpuImage, GpuImageCallback, ImageSnapshot, ImageSnapshotCallback, MissingUpload, \
-    MissingUploadCallback
+from .source import GpuDepth, GpuDepthCallback, GpuImage, GpuImageCallback, ImageSnapshot, ImageSnapshotCallback
 
 logger = logging.getLogger(__name__)
 
@@ -54,8 +53,8 @@ class SerialUploader:
     for the readers outside the package. Neither the camera's thread nor this one waits for the GPU otherwise. A frame
     waits for this thread (`utils.Stage`) in a queue of `QUEUED` per camera and kind; a frame that finds it full drops
     the oldest of its kind (`dropped`), so a thread that cannot keep up loses frames instead of falling behind, and the
-    dropped frame goes on as missing in its place (the missing callbacks: its kind and capture time, no image or
-    depth). Frames and tracklet messages are taken in the order they came.
+    dropped frame goes on in its place through the same callbacks, its image or depth None (a color one as a snapshot,
+    a depth as a `GpuDepth`). Frames and tracklet messages are taken in the order they came.
 
     The camera's tracklets come here too (`submit_tracklets`), as its model found them in the frame as delivered: this
     thread straightens, turns and flips them as the frame they were found in, whose homography, turn and flips
@@ -84,7 +83,6 @@ class SerialUploader:
         self._finished_depth_callbacks: Broadcast[[GpuDepth]] = Broadcast(name="SerialUploader finished depth")
         self._finish_timer: PerformanceTimer = PerformanceTimer(name="Wait upload finished")
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name="SerialUploader tracklet")
-        self._missing_callbacks: Broadcast[[MissingUpload]] = Broadcast(name="SerialUploader missing")
         # How long a frame and a tracklet message wait in their queue for this thread (ms), as timer samples
         self._frame_wait: PerformanceTimer = PerformanceTimer(name="Wait upload")
         self._tracklet_wait: PerformanceTimer = PerformanceTimer(name="Wait upload tracklets")
@@ -92,7 +90,7 @@ class SerialUploader:
         self._lock: Lock = Lock()                   # the straightenings, noted on the camera's thread
         self._refused_depth: bool = False           # a depth frame still to be turned or flipped top to bottom was refused
         # Frames by camera and kind, `QUEUED` each; tracklet messages never dropped: a tracker needs every one
-        self._stage: Stage[_Item] = Stage('SerialUploader', job=self._run, missing=self._missing, key=_key,
+        self._stage: Stage[_Item] = Stage('SerialUploader', job=self._run, drop=self._dropped, key=_key,
                                           size=QUEUED)
 
     @property
@@ -122,10 +120,6 @@ class SerialUploader:
         """The camera's tracklets, straightened and mirrored as the images are, on this thread."""
         self._tracklet_callbacks.add_callback(callback)
 
-    def add_missing_callback(self, callback: MissingUploadCallback) -> None:
-        """Every dropped frame's kind and capture time, in its place among the uploaded ones, on this thread."""
-        self._missing_callbacks.add_callback(callback)
-
     def _run(self, item: _Item) -> None:
         value, queued = item
         if isinstance(value, CameraTracklets):
@@ -140,11 +134,18 @@ class SerialUploader:
         elif value.kind == FrameType.DEPTH:
             self._upload_depth(value)
 
-    def _missing(self, item: _Item) -> None:
-        """A dropped frame (tracklets are never dropped): its kind and capture time, missing."""
+    def _dropped(self, item: _Item) -> None:
+        """A dropped frame (tracklets are never dropped), in its place: a color one as a snapshot whose image is None, a
+        depth as a `GpuDepth` whose depth is None, to the depth callbacks and the finished ones."""
         frame = item[0]
-        if isinstance(frame, CameraFrame):
-            self._missing_callbacks(MissingUpload(frame.kind, {frame.cam_id: frame.timestamp}))
+        if not isinstance(frame, CameraFrame):
+            return
+        if frame.kind == FrameType.VIDEO:
+            self._snapshot_callbacks(({frame.cam_id: None}, {frame.cam_id: frame.timestamp}, None))
+        elif frame.kind == FrameType.DEPTH:
+            dropped: GpuDepth = GpuDepth(frame.cam_id, frame.timestamp, None, None)
+            self._gpu_depth_callbacks(dropped)
+            self._finished_depth_callbacks(dropped)
 
     def _straightening_at(self, cam_tracklets: CameraTracklets) -> Straightening:
         """The straightening of the frame the tracklets were found in, the newest frame's when it is no longer noted;

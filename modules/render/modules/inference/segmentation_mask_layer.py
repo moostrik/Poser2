@@ -9,5 +9,5 @@ def segmentation_mask_layer(track_id: int, board: HasSegmentationImages) -> Boar
     """The player's segmentation mask on the board, as a layer, with the capture time of the frame it was made from."""
     def read():
         image = board.get_segmentation_image(track_id)
-        return (image.mask, image.timestamp) if image else None
+        return (image.mask, image.timestamp) if image is not None and image.mask is not None else None
     return BoardImageLayer(read, GL_CLAMP_TO_BORDER)

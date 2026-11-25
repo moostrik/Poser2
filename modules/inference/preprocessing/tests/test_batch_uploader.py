@@ -10,7 +10,7 @@ import torch
 from modules.camera import CameraFrame, FrameType
 from modules.inference.tests.wait import wait_for
 
-from .. import BatchUploader, GpuImage, ImageSnapshot, MissingUpload
+from .. import BatchUploader, GpuImage, ImageSnapshot
 from ..batch_uploader import WAITING
 
 
@@ -50,7 +50,7 @@ class BatchUploaderTest(unittest.TestCase):
         self.assertTrue(all(image.frame is not None and image.frame.cam_id == image.cam_id and image.frame.timestamp == image.timestamp
                             for image in self.images))
 
-    def test_beyond_the_bound_the_oldest_whole_set_is_dropped_counted_and_handed_on_as_missing(self) -> None:
+    def test_beyond_the_bound_the_oldest_whole_set_is_dropped_counted_and_handed_on_with_its_images_none(self) -> None:
         held, go = threading.Event(), threading.Event()
 
         def hold(snapshot: ImageSnapshot) -> None:      # the first set holds the thread: what comes now waits
@@ -58,21 +58,19 @@ class BatchUploaderTest(unittest.TestCase):
                 held.set()
                 go.wait(5.0)
         self.uploader.add_snapshot_callback(hold)
-        missing: list[MissingUpload] = []
-        self.uploader.add_missing_callback(missing.append)
         self.uploader.start()
         self.uploader.submit_set(_set(-1.0))
         self.assertTrue(held.wait(5.0))
         for t in range(WAITING + 2):
             self.uploader.submit_set(_set(float(t)))
         go.set()
-        self.wait_for(WAITING + 1)
+        self.wait_for(WAITING + 3)
         times = [snapshot[1][0] for snapshot, _ in self.snapshots]
-        self.assertEqual(times, [-1.0] + [float(t) for t in range(2, WAITING + 2)])
+        self.assertEqual(times, [-1.0] + [float(t) for t in range(WAITING + 2)])                    # in their place
+        self.assertEqual([all(image is None for image in snapshot[0].values()) for snapshot, _ in self.snapshots],
+                         [False, True, True] + [False] * WAITING)                                    # the dropped two
         self.assertEqual(self.uploader.dropped, 2)
         self.assertTrue(all(len(snapshot[0]) == 4 for snapshot, _ in self.snapshots))      # never a set cut short
-        self.assertEqual([(m.kind, sorted(m.timestamps)) for m in missing], [(FrameType.VIDEO, [0, 1, 2, 3])] * 2)
-        self.assertEqual([m.timestamps[0] for m in missing], [0.0, 1.0])
 
 
 if __name__ == '__main__':

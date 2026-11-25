@@ -27,15 +27,16 @@ class Stage(Generic[T]):
 
     `submit` queues an item and returns. The inbox holds at most `size` items per key (`key(item)`, one key when
     `key` is None), or any number when `size` is None; a full key drops its oldest item. A dropped item keeps its
-    place: the thread hands it to `missing` where it would have run, so what the stage hands on stays in the order
-    the items came. The thread hands its job the items one by one (`job`), or all that wait as one batch (`batch`),
-    the dropped ones of that batch to `missing` first, as each is older than the waiting ones of its key. The thread
+    place: the thread hands it to `drop` where it would have run, which hands on the stage's result of it with its data
+    None or NaN, so what the stage hands on stays in the order the items came. The thread hands its job the items one
+    by one (`job`), or all that wait as one batch (`batch`), the dropped ones of that batch to `drop` first, as each is
+    older than the waiting ones of its key. The thread
     runs `setup` first (a model loaded on it); the items that come meanwhile wait, and a failing setup ends it. A failing
     item is logged and the next taken. The drops are counted (`dropped`, `on_dropped` with each new total) and warned
     of from the thread, at most once in `WARN_INTERVAL`, with the count since the last warning."""
 
     def __init__(self, name: str, *, job: Callable[[T], None] | None = None,
-                 batch: Callable[[list[T]], None] | None = None, missing: Callable[[T], None] | None = None,
+                 batch: Callable[[list[T]], None] | None = None, drop: Callable[[T], None] | None = None,
                  key: Callable[[T], Hashable] | None = None, size: int | None = 1,
                  on_dropped: Callable[[int], None] | None = None, setup: Callable[[], None] | None = None,
                  clock: Callable[[], float] = time.perf_counter) -> None:
@@ -46,7 +47,7 @@ class Stage(Generic[T]):
         self.name: str = name
         self._job: Callable[[T], None] | None = job
         self._batch: Callable[[list[T]], None] | None = batch
-        self._missing: Callable[[T], None] | None = missing
+        self._drop: Callable[[T], None] | None = drop
         self._key: Callable[[T], Hashable] | None = key
         self._size: int | None = size
         self._on_dropped: Callable[[int], None] | None = on_dropped
@@ -103,16 +104,14 @@ class Stage(Generic[T]):
 
     @property
     def waiting(self) -> int:
-        """The items in the inbox, the dropped ones that wait for `missing` included."""
+        """The items in the inbox, the dropped ones that wait for `drop` included."""
         with self._wake:
             return len(self._inbox)
 
     # ── Input ──────────────────────────────────────────────────────────
 
-    def submit(self, item: T, missing: bool = False) -> None:
-        """The item queued for the thread; a full key drops its oldest. An item that comes `missing` (dropped before
-        this stage) goes to `missing` in its place, neither counted nor taking room. Before `start` an error, after
-        `stop` let go."""
+    def submit(self, item: T) -> None:
+        """The item queued for the thread; a full key drops its oldest. Before `start` an error, after `stop` let go."""
         key: Hashable = self._key(item) if self._key is not None else None
         total: int | None = None
         with self._wake:
@@ -120,10 +119,6 @@ class Stage(Generic[T]):
                 if self._stopped:
                     return
                 raise RuntimeError(f"{self.name}: an item before start")
-            if missing:
-                self._inbox.append(_Entry(item, key, dropped=True))
-                self._wake.notify()
-                return
             if self._size is not None and self._waiting.get(key, 0) >= self._size:
                 for entry in self._inbox:
                     if entry.key == key and not entry.dropped:
@@ -172,7 +167,7 @@ class Stage(Generic[T]):
     def _hand_on(self, entries: list[_Entry[T]]) -> None:
         for entry in entries:
             if entry.dropped:
-                self._call(self._missing, entry.item)
+                self._call(self._drop, entry.item)
         kept: list[T] = [entry.item for entry in entries if not entry.dropped]
         if not kept:
             return

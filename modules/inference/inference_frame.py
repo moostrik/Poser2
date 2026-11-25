@@ -6,10 +6,11 @@ carry is the app's: `InferenceFrameSync` is made with them."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Callable, Iterable, Self, TypeAlias, TypeVar, cast
 
-from modules.pose import FrameDict
+from modules.pose import FrameDict, Points2D
+from modules.pose import replace as replace_frame
 
 from .preprocessing import GpuDepth, GpuImage, crop
 
@@ -19,21 +20,19 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class InferenceResult:
-    """What one model, or the depth's upload, gives for one camera's image captured at `timestamp`; `missing` when it
-    did not run on it (dropped before), which carries nothing."""
+    """What one model, or the depth's upload, gives for one camera's image captured at `timestamp`. A result dropped
+    before carries its players with their data None or NaN (a depth None, a mask None, a pose's points NaN)."""
     cam_id: int
     timestamp: float
-    missing: bool = False
 
     @classmethod
     def empty(cls, cam_id: int, timestamp: float) -> Self:
         """The result of a moment that has none: no players."""
         return cls(cam_id, timestamp)
 
-    @classmethod
-    def missed(cls, cam_id: int, timestamp: float) -> Self:
-        """The result of a moment it did not run on."""
-        return cls(cam_id, timestamp, True)
+    def dropped(self) -> Self:
+        """This result with its data None or NaN, as it goes on when dropped."""
+        return self
 
 
 def _by_camera(poses: FrameDict) -> dict[int, tuple[float, FrameDict]]:
@@ -51,7 +50,11 @@ class Depth(InferenceResult):
 
     @classmethod
     def of(cls, depth: GpuDepth) -> Depth:
-        return cls(depth.cam_id, depth.timestamp, False, depth)
+        """The uploader's depth; a dropped one carries its depth None."""
+        return cls(depth.cam_id, depth.timestamp, depth if depth.depth is not None else None)
+
+    def dropped(self) -> Depth:
+        return replace(self, depth=None)
 
 
 @dataclass(frozen=True)
@@ -60,43 +63,45 @@ class Poses(InferenceResult):
     poses: FrameDict = field(default_factory=dict)
 
     @classmethod
-    def by_camera(cls, poses: FrameDict, missing: bool = False) -> list[Poses]:
-        """A pipeline stage's poses as one result per camera, each stamped with its image's capture time; `missing`
-        for the stage's missing poses (a moment dropped before), which carry none."""
-        return [cls(cam_id, t, True) if missing else cls(cam_id, t, False, cam_poses)
-                for cam_id, (t, cam_poses) in _by_camera(poses).items()]
+    def by_camera(cls, poses: FrameDict) -> list[Poses]:
+        """A pipeline stage's poses as one result per camera, each stamped with its image's capture time."""
+        return [cls(cam_id, t, cam_poses) for cam_id, (t, cam_poses) in _by_camera(poses).items()]
+
+    def dropped(self) -> Poses:
+        return replace(self, poses={track_id: replace_frame(pose, {Points2D: Points2D.create_dummy()})
+                                    for track_id, pose in self.poses.items()})
 
 
 @dataclass(frozen=True)
 class Masks(InferenceResult):
-    """The segmentation's masks of the image's players, by track id."""
+    """The segmentation's masks of the image's players, by track id; a player's mask None where its batch was dropped."""
     masks: ImageDict = field(default_factory=dict)
 
     @classmethod
     def by_camera(cls, poses: FrameDict, masks: ImageDict) -> list[Masks]:
-        """The segmentation's masks as one result per camera, each found by the pose it was cut for; a camera whose
-        poses have no masks (a batch that did not run) as missing."""
-        results: list[Masks] = []
-        for cam_id, (t, cam_poses) in _by_camera(poses).items():
-            cam_masks: ImageDict = {track_id: masks[track_id] for track_id in cam_poses if track_id in masks}
-            results.append(cls(cam_id, t, False, cam_masks) if cam_masks else cls(cam_id, t, True))
-        return results
+        """The segmentation's masks as one result per camera, each found by the pose it was cut for."""
+        return [cls(cam_id, t, {track_id: masks[track_id] for track_id in cam_poses if track_id in masks})
+                for cam_id, (t, cam_poses) in _by_camera(poses).items()]
+
+    def dropped(self) -> Masks:
+        return replace(self, masks={track_id: replace(image, mask=None, foreground=None, ready=None)
+                                    for track_id, image in self.masks.items()})
 
 
 @dataclass(frozen=True)
 class Crops(InferenceResult):
-    """The crop step's crops of the image's players, by track id, written."""
+    """The crop step's crops of the image's players, by track id, written; a player's crop None where its image was
+    dropped."""
     crops: crop.CropImageDict = field(default_factory=dict)
 
     @classmethod
     def by_camera(cls, poses: FrameDict, crops: crop.CropImageDict) -> list[Crops]:
-        """The crop step's finished crops as one result per camera, each found by its pose; a camera whose poses have
-        no crops (a set dropped before) as missing."""
-        results: list[Crops] = []
-        for cam_id, (t, cam_poses) in _by_camera(poses).items():
-            cam_crops: crop.CropImageDict = {track_id: crops[track_id] for track_id in cam_poses if track_id in crops}
-            results.append(cls(cam_id, t, False, cam_crops) if cam_crops else cls(cam_id, t, True))
-        return results
+        """The crop step's finished crops as one result per camera, each found by its pose."""
+        return [cls(cam_id, t, {track_id: crops[track_id] for track_id in cam_poses if track_id in crops})
+                for cam_id, (t, cam_poses) in _by_camera(poses).items()]
+
+    def dropped(self) -> Crops:
+        return replace(self, crops={track_id: replace(image, crop=None, ready=None) for track_id, image in self.crops.items()})
 
 
 R = TypeVar('R', bound=InferenceResult)

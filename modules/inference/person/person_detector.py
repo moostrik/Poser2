@@ -5,8 +5,7 @@ stamped with its image's capture time.
 It takes the uploaded images (`GpuImage`), so a frame goes to the GPU once and nothing of it is worked
 on the CPU: each image is stretched whole into the model's input on the GPU, as the device manip does, and
 only the person rows come back. The image is straightened and mirrored, so are its boxes. A newer image of a camera
-drops one still waiting, as in the other workers; a dropped image, and one the inference stage dropped (`missing`),
-goes on as a missing detection (`Detection.missing`, no boxes) in its place.
+drops one still waiting, as in the other workers, and its detection goes on empty in its place.
 """
 
 import logging
@@ -53,16 +52,9 @@ class PersonDetector(ModelWorker[GpuImage, PersonDetectorSettings]):
             return
         self._put(image.cam_id, image)
 
-    def missing(self, image: GpuImage) -> None:
-        """An image dropped before the detector (the inference stage's drop): its detection goes on missing, in
-        its place among the others."""
-        if not self.settings.enabled:
-            return
-        self._put(image.cam_id, image, missing=True)
-
-    def _missing(self, key: int, item: GpuImage) -> None:
-        """A dropped image: its detection, missing."""
-        self._callbacks(Detection(cam_id=item.cam_id, timestamp=item.timestamp, missing=True))
+    def _drop(self, key: int, item: GpuImage) -> None:
+        """A dropped image: its detection, empty."""
+        self._callbacks(Detection(cam_id=item.cam_id, timestamp=item.timestamp))
 
     def _setup(self) -> None:
         assert self._stream is not None

@@ -23,12 +23,17 @@ STATE_OUTPUTS: tuple[str, ...] = ('r1o', 'r2o', 'r3o', 'r4o')
 Batch: TypeAlias = tuple[FrameDict, list[int], list[torch.Tensor], list[Rect | None], torch.cuda.Event | None]     # poses, ids, crops, their boxes, their event
 
 
+def _without_masks(poses: FrameDict) -> ImageDict:
+    """Each player's mask None, as a dropped batch hands them on."""
+    return {track_id: Image(mask=None, foreground=None, timestamp=pose.timestamp) for track_id, pose in poses.items()}
+
+
 class Segmenter(ModelWorker[Batch, SegmenterSettings]):
     """Person masks (Robust Video Matting) for the crops of a batch of poses, on its own thread, kept on the GPU.
 
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted in `settings.dropped`.
-    A dropped batch's poses, and the poses of a batch without crops, go to the callbacks without masks in its place;
-    everything from this thread.
+    A dropped batch's poses go to the callbacks in its place with each player's mask None, as does a player whose crop
+    is None (its image dropped); everything from this thread.
     """
 
     def __init__(self, settings: SegmenterSettings) -> None:
@@ -57,9 +62,10 @@ class Segmenter(ModelWorker[Batch, SegmenterSettings]):
         boxes: list[Rect | None] = []
         ready: torch.cuda.Event | None = None      # the crops' event, one for the batch
         for track_id in poses.keys():
-            if track_id in crops:
+            image: torch.Tensor | None = crops[track_id].crop if track_id in crops else None
+            if image is not None:                   # None: its image was dropped
                 track_ids.append(track_id)
-                images.append(crops[track_id].crop)
+                images.append(image)
                 boxes.append(crops[track_id].box)
                 ready = crops[track_id].ready
 
@@ -80,8 +86,8 @@ class Segmenter(ModelWorker[Batch, SegmenterSettings]):
 
     def _process(self, items: dict[int, Batch]) -> None:
         poses, track_ids, images, boxes, ready = items[0]
-        if not images:      # no crops: the poses go on without masks
-            self._notify_callbacks(poses, {})
+        if not images:      # no players, or their images dropped: each player's mask None
+            self._notify_callbacks(poses, _without_masks(poses))
             return
 
         # Every player's memory cleared each `reset_interval` batches
@@ -93,16 +99,16 @@ class Segmenter(ModelWorker[Batch, SegmenterSettings]):
         masks, foregrounds, written = self._infer(images, track_ids, ready)
         self._process_timer.add_time((time.perf_counter() - start) * 1000.0, report=self.settings.verbose)
 
-        results: ImageDict = {}
+        results: ImageDict = _without_masks(poses)      # a player without a crop (its image dropped) stays None
         for i, track_id in enumerate(track_ids):
             if track_id in poses:
                 results[track_id] = Image(mask=masks[i], foreground=foregrounds[i], timestamp=poses[track_id].timestamp,
                                            ready=written, box=boxes[i])
         self._notify_callbacks(poses, results)
 
-    def _missing(self, key: int, item: Batch) -> None:
-        """A dropped batch: its poses without masks."""
-        self._notify_callbacks(item[0], {})
+    def _drop(self, key: int, item: Batch) -> None:
+        """A dropped batch: each of its players' mask None."""
+        self._notify_callbacks(item[0], _without_masks(item[0]))
 
     def _setup(self) -> None:
         assert self._stream is not None

@@ -7,7 +7,7 @@ import torch.nn.functional as F
 from modules.pose import BBox, FrameDict, replace
 from modules.settings import BaseSettings, Field
 from .crop import AskedCallback, Image, CropImageDict, ImageCallback
-from .source import ImageDict, ImageSnapshot
+from .source import ImageSnapshot
 from modules.utils import Broadcast, PerformanceTimer, Rect, Point2f
 
 logger = logging.getLogger(__name__)
@@ -37,8 +37,9 @@ class CropExtractor:
 
     A size is cut every `interval`-th process and handed on only then. After the crops, each size's asked callbacks
     hear, per camera in the capture times, its capture time and the poses cut for its image: none on a process the
-    interval passes, so a consumer that waits for the results knows none come. A set the inference stage dropped
-    (`missing`) is cut from nothing: its poses go on without crops, and the asked callbacks hear none come.
+    interval passes, so a consumer that waits for the results knows none come. An image that is None (an upload or a
+    set dropped before) is cut from nothing: its poses go on with their crops None, and the models hand them on
+    without results.
 
     All tensors are float16 RGB CHW [0, 1].
     """
@@ -91,9 +92,11 @@ class CropExtractor:
         cut: dict[int, tuple[FrameDict, CropImageDict]] = {}
         if due:
             with torch.cuda.stream(self._stream):
-                self._stream.wait_event(ready)
+                if ready is not None:
+                    self._stream.wait_event(ready)
                 for image in current.values():
-                    image.record_stream(self._stream)       # read here: not reused before this stream has run
+                    if image is not None:
+                        image.record_stream(self._stream)       # read here: not reused before this stream has run
                 for size in due:
                     cut[id(size)] = self._cut(size, frames, current, timestamps, crops_ready)
                 crops_ready.record(self._stream)
@@ -112,16 +115,6 @@ class CropExtractor:
             cropped, crops = cut[key]
             self._finished_callbacks[key](cropped, crops)
 
-    def missing(self, frames: FrameDict, timestamps: dict[int, float]) -> None:
-        """A set dropped before it was cut: each size whose turn it is hands on the poses without crops, stamped with
-        their image's capture time, so its models hand on their results as missing in order; the asked callbacks hear
-        that no results come for the images."""
-        stamped: FrameDict = {track_id: replace(pose, {}, timestamps[pose.cam_id])
-                              for track_id, pose in frames.items() if pose.cam_id in timestamps}
-        for size in self._due():
-            self._callbacks[id(size)](stamped, {})
-        self._tell_asked(timestamps, {})
-
     def _due(self) -> list[CropExtractorSettings]:
         """The sizes whose turn it is, by each one's `interval`, counting this set."""
         due: list[CropExtractorSettings] = [size for size in self._sizes if self._processed % size.interval == 0]
@@ -136,9 +129,10 @@ class CropExtractor:
                 cam_asked: FrameDict = {track_id: pose for track_id, pose in cropped.items() if pose.cam_id == cam_id}
                 self._asked_callbacks[id(size)](timestamp, cam_id, cam_asked)
 
-    def _cut(self, size: CropExtractorSettings, frames: FrameDict, current: ImageDict,
+    def _cut(self, size: CropExtractorSettings, frames: FrameDict, current: dict[int, torch.Tensor | None],
              timestamps: dict[int, float], crops_ready: torch.cuda.Event) -> tuple[FrameDict, CropImageDict]:
-        """One size's crops of every pose, queued on the crop stream."""
+        """One size's crops of every pose, queued on the crop stream; a pose whose image is None (dropped before) goes
+        on with its crop None, stamped with its image's capture time."""
         cropped: FrameDict = {}
         crops: CropImageDict = {}
         zoom: float = 1.0 + size.padding     # read once, so every pose of this set is cut with the same padding
@@ -151,6 +145,10 @@ class CropExtractor:
                 continue
             try:
                 image = current[cam_id]
+                if image is None:
+                    cropped[track_id] = replace(pose, {}, timestamps.get(cam_id, pose.timestamp))
+                    crops[track_id] = Image(crop=None)
+                    continue
                 height, width = image.shape[1:3]
                 roi = self._roi(size, pose[BBox].to_rect().zoom(zoom), width, height)
                 crop = self._crop(size, image, roi)

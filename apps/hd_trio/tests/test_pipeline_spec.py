@@ -11,7 +11,7 @@ from apps.hd_trio.settings import Settings, Stage
 
 
 class _Source:
-    """Inference, as the pipeline sees it: it pushes poses, found or missing."""
+    """Inference, as the pipeline sees it: it pushes poses."""
 
     def __init__(self, track_ids: list[int]) -> None:
         self.track_ids = track_ids
@@ -19,9 +19,6 @@ class _Source:
 
     def add_frames_callback(self, callback) -> None:
         self._callbacks.append(callback)
-
-    def add_missing_callback(self, callback) -> None:
-        pass
 
     def emit(self, frames: FrameDict) -> None:
         for callback in self._callbacks:

@@ -39,8 +39,8 @@ pose model's poses come out of it. The tracker's callback latches each slot's ne
 uploaded image set (`submit`, the uploader's snapshot callback) is queued for its own thread (`utils.Stage`), which
 makes a `Frame` per slot whose camera is in the set and whose last detection is within `detection_timeout` of that
 camera's capture time, and hands the frames and the set to the crop step. At most `WAITING` sets wait; beyond that
-the oldest is dropped, counted in `dropped`, and its frames go to the crop step's `missing` in its place, so the
-models hand on their results as missing in capture order.
+the oldest is dropped, counted in `dropped`, and goes on in its place with every image None, so the models hand on
+their results (NaN points, masks and crops None) in capture order.
 
 - Its slots are `max_players`, keyed by the tracker's `track_id`; a key at or above it produces no pose and is
   logged. The one-per-camera apps hold `max_players` = `num_cams`.
@@ -60,7 +60,7 @@ models hand on their results as missing in capture order.
 - A tracker annotation (`TrackerAnnotation`) adds `BBoxAzimuth` from its `world_angle`, and `Distance` from its
   `zone_distance` when that is a reading.
 - With host detection (a `PersonDetector` given, and its `enabled` on), the detector is the last model: after the
-  crops, each image of the set goes to it (a dropped set's as missing), on the same upload and in submission order
+  crops, each image of the set goes to it (a None image of a dropped set to none), on the same upload and in submission order
   behind the crop models. Its boxes serve the images after this one, through the SORT tracker
   ([TRACKER.md](../tracker/TRACKER.md#the-sort-tracker)) and the host tracker, so no image waits for detection; they
   come late as a camera's do, and the box prediction above takes them at their image's capture time. Whether ONNX
@@ -95,8 +95,9 @@ in any order unless they are synchronized so
   box, so it runs on that stage's thread, not in the upload. A size is cut
   every `interval`-th set (the pose's every other frame, the segmentation's every frame); after the crops it tells
   each size's asked callbacks per camera which poses were cut, none on a passed set, so the inference frame sync
-  and the recorder do not wait for poses that do not come. A set the inference stage dropped (`missing`) is cut from
-  nothing: each size whose turn it is hands its frames on without crops, and the asked callbacks hear none come. Each crop carries the box it was cut at
+  and the recorder do not wait for poses that do not come. An image that is None (its set dropped before) is cut
+  from nothing: each size whose turn it is hands its poses on with their crops None, stamped with the image's capture
+  time, and the asked callbacks hear them asked, so their results come. Each crop carries the box it was cut at
   (`crop.Image.box`), and the segmentation's mask takes it (`segmentation.Image.box`), where the mask lies in the
   camera image.
 - Each model worker waits for the crops' event on its stream and runs there. The pose estimator synchronizes once,
@@ -109,15 +110,16 @@ in any order unless they are synchronized so
 
 `ModelWorker` is a model on its own thread and stream, a stage of the data pipeline (`utils.Stage`). A worker queues
 an item under a key and returns: the newest item per key waits, and one it replaces is counted in the worker's
-`settings.dropped` and handed to its `_missing` in its place, so what it hands on stays in capture order. The pose
+`settings.dropped` and handed to its `_drop` in its place, so what it hands on stays in capture order. The pose
 estimator and the segmenter keep one key, the batch of players; the detectors one per camera, each
 camera's newest image. The thread loads its model on its stream, runs it once at its largest batch so no kernel is
 made while running, and then runs every waiting item; items that come meanwhile wait. Each worker keeps its model's
 own steps (the pose's ImageNet normalization and SimCC decode, the segmentation's recurrent states) and its callbacks.
 
-A missing batch, dropped or without crops, goes on as missing: the pose estimator's poses without points (NaN, score
-0), the segmenter's poses without masks. A reader that keeps the latest masks (hd_trio's board) keeps them over a
-missing batch, so the masks do not blank for a frame. The segmenter's players' recurrent states are cleared each
+A batch dropped or without crops goes on through the usual callbacks: the pose estimator's poses without points
+(NaN, score 0), the segmenter's players with their masks None, the person detector's image as an empty detection. A
+reader that keeps the latest masks or crops keeps a player's last one over a None, and clears them only when there are
+no players, so they do not blank for a frame. The segmenter's players' recurrent states are cleared each
 `reset_interval` batches, a failsafe against a state gone wrong. The person detector stretches each image whole into its input, as the device
 manip does: nothing is cropped, nobody is lost at the edges, and its boxes map 1:1 onto the frame. It holds the
 images until its stream has synchronized, so the upload's memory is not reused while that stream reads it.
@@ -213,16 +215,16 @@ holds both to the GL `DepthAlign` shader on recorded frames.
 `InferenceFrame` (`inference_frame.py`): its identity (`cam_id`, `timestamp`, the image) and its results keyed by
 their type (`Depth`, `Poses`, `Masks`, `Crops`), read as `frame[Poses]`, which never raises; a type the frame does
 not carry reads as its empty one (no players), as the pose `Frame` reads its features. Each result carries its
-camera, its image's capture time and `missing`, for a result of a moment its model did not run on (dropped before).
+camera and its image's capture time; a dropped one holds NaN points, or None for its depth, masks or crops.
 A frame holds only items of its own moment: deep_flow joins `Depth`, low_flow `Masks`, hd_trio `Crops`, `Masks` and
 `Poses`; a reader that wants the newest poses, as deep_flow's render does, reads them from the board at its tick.
 
 A moment waits, with no timer, for each item it needs: its depth where the app has depth, and each model's result
-where the crop step asked the models for the image (`expect`). An item is in when it comes, found or missing, and
+where the crop step asked the models for the image (`expect`). An item is in when it comes, whatever it holds, and
 taken as never coming once a later item of its stream came; a moment whose ask has not come waits for it. A stage
 that stopped holds a moment until `KEPT` (8) newer ones wait behind it, the one bound on a wait. The frames go out
 in the order of capture. Its submits queue the parts for its own thread (`utils.Stage`), at most 8 of a stream per
-camera (the oldest dropped, `dropped` on the panel, and a dropped result matched as missing). The panel shows each
+camera (the oldest dropped, `dropped` on the panel, and a dropped result matched with NaN or None). The panel shows each
 item's latency, from its moment's capture to its arrival (`depth_latency`, `pose_latency`, `mask_latency`,
 `crop_latency`).
 

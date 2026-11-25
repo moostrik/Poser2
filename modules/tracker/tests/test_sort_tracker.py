@@ -1,6 +1,6 @@
 """Tests for the SORT tracker: the assignment, the life of a track (NEW, TRACKED, LOST, REMOVED by seconds), ids that
-stay with the person and are reused smallest first, the age, a missing run the same as an empty one, and the
-tracklets handed on with their image's capture time."""
+stay with the person and are reused smallest first, the age, and the tracklets handed on with their image's capture
+time."""
 
 import itertools
 import unittest
@@ -50,7 +50,6 @@ class Detection:
     cam_id: int
     timestamp: float
     boxes: list[Rect] = field(default_factory=list)
-    missing: bool = False
 
 
 class TrackerTest(unittest.TestCase):
@@ -138,17 +137,6 @@ class HandOnTest(unittest.TestCase):
         message = self.messages[0]
         self.assertEqual((message.cam_id, message.timestamp, message.straightened), (1, 12.5, True))
         self.assertEqual([(t.cam_id, t.id, t.timestamp) for t in message.tracklets], [(1, 0, 12.5)])
-
-    def test_a_missing_run_and_an_empty_run_leave_the_tracks_the_same(self) -> None:
-        other = SortTracker(1, lost_time=1.0)
-        heard: list[CameraTracklets] = []
-        other.add_tracklet_callback(heard.append)
-        for tracker, second in ((self.tracker, Detection(1, 2.0, missing=True)), (other, Detection(1, 2.0))):
-            tracker.submit_detection(Detection(1, 1.0, [person(0.1)]))
-            tracker.submit_detection(second)
-            tracker.submit_detection(Detection(1, 3.0, [person(0.1)]))
-        self.assertEqual([[(t.id, t.status, t.age) for t in m.tracklets] for m in self.messages],
-                         [[(t.id, t.status, t.age) for t in m.tracklets] for m in heard])
 
 
 if __name__ == '__main__':

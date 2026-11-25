@@ -6,7 +6,7 @@ phases of the live cameras (those with a message within `LIVE_FRAMES` frames). A
 camera's second message, comes; a camera that did not come is then left out. Every message is in one set.
 
 `submit` only queues a message, on the thread it comes on, for the sync's own thread (`utils.Stage`), at most
-`WAITING` per camera; beyond that the oldest is dropped, counted in `dropped`, and goes on as missing in its place: it
+`WAITING` per camera; beyond that the oldest is dropped, counted in `dropped`, and still
 takes its part in its round, which closes as it would have, without that camera. The thread decides the sets in the
 order the messages came and hands each, by `cam_id`, to the set callbacks. A submit before `start` is an error; one
 after `stop` is let go."""
@@ -53,12 +53,12 @@ class CameraSync(Generic[M]):
 
         self._callbacks: Broadcast[[dict[int, M]]] = Broadcast(name=self.name)
         self._wait: PerformanceTimer = PerformanceTimer(name=f"Wait camera sync {stream_name}".strip())
-        self._stage: Stage[tuple[M, float]] = Stage(self.name, job=self._run, missing=self._missing,
+        self._stage: Stage[tuple[M, float]] = Stage(self.name, job=self._run, drop=self._dropped,
                                                     key=lambda item: item[0].cam_id, size=WAITING)
 
     @property
     def dropped(self) -> int:
-        """Messages dropped while the sync fell behind, handed on as missing."""
+        """Messages dropped while the sync fell behind, their cameras left out of their sets."""
         return self._stage.dropped
 
     # ── Lifecycle ─────────────────────────────────────────────────────
@@ -75,8 +75,8 @@ class CameraSync(Generic[M]):
         self._wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
         self._decide(message)
 
-    def _missing(self, item: tuple[M, float]) -> None:
-        self._decide(item[0], missing=True)
+    def _dropped(self, item: tuple[M, float]) -> None:
+        self._decide(item[0], dropped=True)
 
     # ── Inputs: each queues and returns ───────────────────────────────
 
@@ -87,9 +87,9 @@ class CameraSync(Generic[M]):
             return
         self._stage.submit((message, time.perf_counter()))
 
-    def _decide(self, message: M, missing: bool = False) -> None:
+    def _decide(self, message: M, dropped: bool = False) -> None:
         """The message into its round's set; the set goes out once complete, or once a later round has begun. A
-        missing message takes its part in the rounds and is left out of its set."""
+        dropped message takes its part in the rounds and is left out of its set."""
         cam_id: int = message.cam_id
         timestamp: float = message.timestamp
         period: float = self._period
@@ -108,7 +108,7 @@ class CameraSync(Generic[M]):
             self._close()
         if self._open_round is None:
             self._open_round = round_index
-        if missing:
+        if dropped:
             self._missed.add(cam_id)
         else:
             self._open[cam_id] = message

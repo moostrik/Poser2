@@ -44,7 +44,7 @@ When an image is on the GPU, the uploader hands it to three others, each of whic
 - the inference frame sync, which queues the image for its own thread;
 - the camera-interval time sample;
 - through the snapshot callback, inference, which queues exactly that image, two waiting at most (the oldest
-  dropped, `dropped` on the panel, and handed on as missing). On its own thread `Inference` makes a pose per player
+  dropped, `dropped` on the panel, and handed on with its image None). On its own thread `Inference` makes a pose per player
   from the tracker's newest boxes, each box predicted to the image's capture time, and hands them with the image to
   the crop step, `CropExtractor.process(frames, snapshot)`, which cuts the crops from exactly this image and not a
   newer one, at the pose model's input size, queued on the GPU and not waited for; it records a "crops ready" event and hands crops, poses and event to
@@ -61,7 +61,7 @@ the apps with several cameras.
 
 Every thread in the table that queues, the uploader, the tracker, inference, the pose model, the pipeline, the
 inference frame sync and the recording sync, is a `utils.Stage`: its inbox bounded per key or not, a dropped item
-counted, warned of and handed on as missing in its place
+counted, warned of and handed on in its place through the usual callbacks (NaN, None, empty)
 ([UTILS.md](../utils/UTILS.md#stage)).
 
 ### The inference frame sync

@@ -66,8 +66,8 @@ to associate: a track hands on its detected box, and a LOST one its last. Ids ar
 device's `SMALLEST_ID`.
 
 - A track ends by time: REMOVED `LOST_TIME` (2 s) after its last match. A run without boxes, whether the detector
-  found no one or its run was dropped (`Detection.missing`), is the same to it.
-- `age` counts the detector's runs since the track's birth, missing runs included, as the device counts frames, so
+  found no one or its run was dropped (an empty `Detection`), is the same to it.
+- `age` counts the detector's runs since the track's birth, dropped runs included, as the device counts frames, so
   the host tracker's `age_filter` reads it alike.
 - It runs on the detector's thread with no thread of its own, as it does not block, and hands each run's tracklets
   on stamped with the image's capture time and marked `straightened`. The app hands its host tracker these or the

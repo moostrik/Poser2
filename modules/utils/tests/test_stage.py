@@ -1,4 +1,4 @@
-"""Stage: a full inbox drops and counts, a dropped item goes on as missing in its place, one by one or as a batch, a
+"""Stage: a full inbox drops and counts, a dropped item goes to `drop` in its place, one by one or as a batch, a
 failing item does not stop the next, and the drops are warned of at most once a second."""
 
 import threading
@@ -46,11 +46,11 @@ class StageTest(unittest.TestCase):
             if item == 3:
                 done.set()
 
-        stage: Stage[int] = Stage('test', job=job, missing=lambda item: heard.append(f'missing {item}'), size=1,
+        stage: Stage[int] = Stage('test', job=job, drop=lambda item: heard.append(f'dropped {item}'), size=1,
                                   on_dropped=totals.append)
         with self.assertLogs('modules.utils.stage', 'WARNING'):
             self._run(stage, [0, 1, 2, 3], gate, done)
-        self.assertEqual(heard, ['job 0', 'missing 1', 'missing 2', 'job 3'])
+        self.assertEqual(heard, ['job 0', 'dropped 1', 'dropped 2', 'job 3'])
         self.assertEqual((stage.dropped, totals), (2, [1, 2]))
 
     def test_each_key_has_its_own_room(self) -> None:
@@ -67,7 +67,7 @@ class StageTest(unittest.TestCase):
         self._run(stage, [('a', 0), ('a', 1), ('b', 1)], gate, done)
         self.assertEqual((heard, stage.dropped), ([('a', 0), ('a', 1), ('b', 1)], 0))
 
-    def test_a_batch_gets_what_waits_its_dropped_ones_missing_first(self) -> None:
+    def test_a_batch_gets_what_waits_its_dropped_ones_to_drop_first(self) -> None:
         gate, done = _Gate(), threading.Event()
         heard: list[str] = []
 
@@ -77,10 +77,10 @@ class StageTest(unittest.TestCase):
             if 4 in items:
                 done.set()
 
-        stage: Stage[int] = Stage('test', batch=batch, missing=lambda item: heard.append(f'missing {item}'), size=2)
+        stage: Stage[int] = Stage('test', batch=batch, drop=lambda item: heard.append(f'dropped {item}'), size=2)
         with self.assertLogs('modules.utils.stage', 'WARNING'):
             self._run(stage, [0, 1, 2, 3, 4], gate, done)
-        self.assertEqual(heard, ['batch [0]', 'missing 1', 'missing 2', 'batch [3, 4]'])
+        self.assertEqual(heard, ['batch [0]', 'dropped 1', 'dropped 2', 'batch [3, 4]'])
 
     def test_an_unbounded_inbox_drops_nothing(self) -> None:
         gate, done = _Gate(), threading.Event()
@@ -135,29 +135,6 @@ class StageTest(unittest.TestCase):
         now[0] += 2.0
         with self.assertNoLogs('modules.utils.stage', 'WARNING'):
             stage._warn()
-
-    def test_an_item_that_comes_missing_goes_to_missing_in_its_place_uncounted(self) -> None:
-        gate, done = _Gate(), threading.Event()
-        heard: list[str] = []
-
-        def job(item: int) -> None:
-            gate.hold()
-            heard.append(f'job {item}')
-            if item == 2:
-                done.set()
-
-        stage: Stage[int] = Stage('test', job=job, missing=lambda item: heard.append(f'missing {item}'), size=1)
-        stage.start()
-        try:
-            stage.submit(0)
-            self.assertTrue(gate.started.wait(2.0))
-            stage.submit(1, missing=True)
-            stage.submit(2)                                 # room for it: the missing one takes none
-            gate.opened.set()
-            self.assertTrue(done.wait(2.0))
-        finally:
-            stage.stop()
-        self.assertEqual((heard, stage.dropped), (['job 0', 'missing 1', 'job 2'], 0))
 
     def test_the_setup_runs_on_the_thread_first_and_the_items_wait_for_it(self) -> None:
         opened, done = threading.Event(), threading.Event()

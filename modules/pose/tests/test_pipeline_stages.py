@@ -68,9 +68,6 @@ class _Source:
     def add_frames_callback(self, callback) -> None:
         self._callbacks.append(callback)
 
-    def add_missing_callback(self, callback) -> None:
-        pass
-
     def emit(self, frames: FrameDict) -> None:
         for callback in self._callbacks:
             callback(frames)

@@ -1,5 +1,6 @@
 """Tests for Inference: which of the tracker's players become frames, what they carry, the box predicted to the
-image's capture time, and the thread that hands each image set to the crop step in order, a dropped one as missing."""
+image's capture time, and the thread that hands each image set to the crop step in order, a dropped one with its
+images None."""
 
 import math
 import threading
@@ -9,8 +10,7 @@ import unittest
 import numpy as np
 
 from modules.pose import Azimuth, BBox, BBoxAzimuth, Distance, FrameDict, Points2D
-from modules.camera import FrameType
-from modules.inference import Inference, InferenceSettings, MissingUpload
+from modules.inference import Inference, InferenceSettings
 from modules.tracker import PanoramicAnnotation, Tracklet
 from modules.utils import Rect
 
@@ -33,7 +33,7 @@ def tracklet(track_id: int, t: float = 0.0, world_angle: float | None = None, zo
 
 
 class FakeCrops:
-    """The crop step: notes each set it is handed, cut or missing, and on which thread."""
+    """The crop step: notes each set it is handed, its image there or None (dropped), and on which thread."""
 
     def __init__(self) -> None:
         self.heard: list[tuple[str, float, str, FrameDict]] = []
@@ -44,14 +44,12 @@ class FakeCrops:
         if self.hold is not None and not self.held.is_set():
             self.held.set()
             self.hold.wait(2.0)
-        self.heard.append(('cut', snapshot[1][0], threading.current_thread().name, frames))
-
-    def missing(self, frames: FrameDict, timestamps: dict[int, float]) -> None:
-        self.heard.append(('missing', timestamps[0], threading.current_thread().name, frames))
+        kind: str = 'cut' if snapshot[0][0] is not None else 'none'
+        self.heard.append((kind, snapshot[1][0], threading.current_thread().name, frames))
 
 
 class FakeDetector:
-    """The host detector: notes each image it is handed, run or missing, after which crop step call."""
+    """The host detector: notes each image it is handed, after which crop step call."""
 
     def __init__(self, crops: FakeCrops) -> None:
         self.enabled: bool = True
@@ -61,15 +59,9 @@ class FakeDetector:
     def submit(self, image) -> None:
         self.heard.append(('run', image.cam_id, image.timestamp, len(self.crops.heard)))
 
-    def missing(self, image) -> None:
-        self.heard.append(('missing', image.cam_id, image.timestamp, len(self.crops.heard)))
-
 
 class FakePoses:
     def add_frames_callback(self, callback) -> None:
-        pass
-
-    def add_missing_callback(self, callback) -> None:
         pass
 
 
@@ -80,7 +72,12 @@ class _Image:
 
 def image_set(t: float) -> tuple:
     """Camera 0's image captured at `t`, as the uploader hands it on."""
-    return ({0: _Image()}, {0: t}, None)
+    return ({0: _Image()}, {0: t}, object())
+
+
+def dropped_upload(t: float) -> tuple:
+    """Camera 0's upload captured at `t` that the uploader dropped: its image None."""
+    return ({0: None}, {0: t}, None)
 
 
 class InferenceCase(unittest.TestCase):
@@ -202,7 +199,8 @@ class TestBoxPrediction(InferenceCase):
 
 
 class TestThread(InferenceCase):
-    """`submit` queues an image set for the thread, which hands it to the crop step; a dropped one goes on as missing."""
+    """`submit` queues an image set for the thread, which hands it to the crop step; a dropped one goes on in its place
+    with its images None."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -223,7 +221,7 @@ class TestThread(InferenceCase):
         kind, t, thread, frames = self.crops.heard[0]
         self.assertEqual((kind, t, thread, set(frames)), ('cut', 10.0, 'Inference', {0}))
 
-    def test_beyond_two_waiting_the_oldest_goes_on_as_missing_and_is_counted(self) -> None:
+    def test_beyond_two_waiting_the_oldest_goes_on_with_its_images_none_and_is_counted(self) -> None:
         self.crops.hold = threading.Event()
         self.inference.start()
         self.inference.submit(image_set(10.0))
@@ -233,22 +231,20 @@ class TestThread(InferenceCase):
         self.crops.hold.set()
         self.wait_for(4)
         self.assertEqual([(kind, round(t, 3)) for kind, t, _, _ in self.crops.heard],
-                         [('cut', 10.0), ('missing', 10.1), ('cut', 10.2), ('cut', 10.3)])
-        self.assertEqual(set(self.crops.heard[1][3]), {0})  # the missing set's frames, for the models' missing results
+                         [('cut', 10.0), ('none', 10.1), ('cut', 10.2), ('cut', 10.3)])
+        self.assertEqual(set(self.crops.heard[1][3]), {0})  # the dropped set's frames, for the models' NaN results
         self.assertEqual(self.settings.dropped, 1)
 
-    def test_a_dropped_upload_goes_on_as_a_missing_set_at_its_capture_time(self) -> None:
+    def test_a_dropped_upload_goes_through_as_a_set_whose_image_is_none(self) -> None:
         self.inference.start()
-        self.inference.submit(image_set(10.0))
-        self.inference.submit_missing(MissingUpload(FrameType.VIDEO, {0: 10.1}))
-        self.inference.submit_missing(MissingUpload(FrameType.DEPTH, {0: 10.1}))     # a depth is not inference's
-        self.inference.submit(image_set(10.2))
-        self.wait_for(3)
+        for count, item in enumerate((image_set(10.0), dropped_upload(10.1), image_set(10.2)), 1):
+            self.inference.submit(item)
+            self.wait_for(count)                        # one at a time: none is dropped here
         self.assertEqual([(kind, round(t, 3), set(frames)) for kind, t, _, frames in self.crops.heard],
-                         [('cut', 10.0, {0}), ('missing', 10.1, {0}), ('cut', 10.2, {0})])
+                         [('cut', 10.0, {0}), ('none', 10.1, {0}), ('cut', 10.2, {0})])
         self.assertEqual(self.settings.dropped, 0)
 
-    def test_the_detector_gets_each_image_after_the_crops_a_dropped_one_as_missing(self) -> None:
+    def test_the_detector_gets_each_image_after_the_crops_and_none_for_a_dropped_one(self) -> None:
         self.inference.stop()
         detector = FakeDetector(self.crops)
         self.inference = Inference(self.settings, 4, self.crops, FakePoses(), detector)
@@ -262,10 +258,11 @@ class TestThread(InferenceCase):
         self.crops.hold.set()
         self.wait_for(4)
         end: float = time.perf_counter() + 1.0
-        while len(detector.heard) < 4 and time.perf_counter() < end:
+        while len(detector.heard) < 3 and time.perf_counter() < end:
             time.sleep(0.001)
-        self.assertEqual([(kind, round(t, 3), after) for kind, _, t, after in detector.heard],
-                         [('run', 10.0, 1), ('missing', 10.1, 2), ('run', 10.2, 3), ('run', 10.3, 4)])
+        time.sleep(0.02)
+        self.assertEqual([(kind, round(t, 3), after) for kind, _, t, after in detector.heard],     # none for 10.1's None
+                         [('run', 10.0, 1), ('run', 10.2, 3), ('run', 10.3, 4)])
 
 
 if __name__ == '__main__':

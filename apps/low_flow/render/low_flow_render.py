@@ -259,9 +259,10 @@ class LowFlowRender(Render):
 
         image.set_inference_frame(frame)
         image.update()
-        found: Masks = frame[Masks]
-        if not found.missing:               # a missing mask (a batch the segmenter dropped) keeps the last one
-            self._masks[i] = found.masks[min(found.masks)] if found.masks else None
+        masks: segmentation.ImageDict = frame[Masks].masks
+        found: segmentation.Image | None = masks[min(masks)] if masks else None
+        if found is None or found.mask is not None:     # a mask None (a batch the segmenter dropped) keeps the last one
+            self._masks[i] = found
         mask: segmentation.Image | None = self._masks.get(i)
         poses: FrameDict = {track_id: pose for track_id, pose in self.board.get_frames(self.settings.pose.stage).items()
                             if pose.cam_id == i}

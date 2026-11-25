@@ -28,8 +28,8 @@ class Domain(IntEnum):
 
 @runtime_checkable
 class FrameSource(Protocol):
-    """A source that pushes poses in the frame domain (``modules.inference.Inference``): found ones, and missing ones (a
-    moment dropped before it, its poses without points)."""
+    """A source that pushes poses in the frame domain (``modules.inference.Inference``), a moment dropped before it as
+    its poses with NaN points."""
 
     @property
     def track_ids(self) -> list[int]:
@@ -37,8 +37,6 @@ class FrameSource(Protocol):
         ...
 
     def add_frames_callback(self, callback: FrameDictCallback) -> None: ...
-
-    def add_missing_callback(self, callback: FrameDictCallback) -> None: ...
 
 
 @runtime_checkable
