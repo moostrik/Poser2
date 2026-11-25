@@ -88,6 +88,7 @@ class LowFlowRender(Render):
         # Each camera's frames the motion measures, for the panel's cadence (read on any thread)
         self.motion_rates: dict[int, FPS] = {}
         self._inference_frame_timestamps: dict[int, float] = {}     # each camera's frame run last
+        self._masks: dict[int, segmentation.Image | None] = {}       # each camera's last mask, kept over a missing one
 
         # The fluid's and the monitors' input, built right before they run, from what ran before them this tick
         self._wirings: dict[ChainLayers, Callable[[], None]] = {
@@ -258,8 +259,10 @@ class LowFlowRender(Render):
 
         image.set_inference_frame(frame)
         image.update()
-        masks: segmentation.ImageDict = frame[Masks].masks
-        mask: segmentation.Image | None = masks[min(masks)] if masks else None
+        found: Masks = frame[Masks]
+        if not found.missing:               # a missing mask (a batch the segmenter dropped) keeps the last one
+            self._masks[i] = found.masks[min(found.masks)] if found.masks else None
+        mask: segmentation.Image | None = self._masks.get(i)
         poses: FrameDict = {track_id: pose for track_id, pose in self.board.get_frames(self.settings.pose.stage).items()
                             if pose.cam_id == i}
         pose: Frame | None = poses[min(poses)] if poses else None
