@@ -52,15 +52,6 @@ None of them hands anything on for a drop **(seen)**.
 
 The remaining steps:
 
-- D11. The OAK4's depth: `dropped_depth` counts only depth that came before the lens was known **(seen)**. The OAK4
-  camera also matches its video frames back against its depth by capture time, which both callbacks stamp
-  (`capture_time`) **(seen)**; it holds no frame back and only counts: a video frame counts once a later depth has
-  come, or once 2 newer video frames have, as depth trails its image by about one frame **(seen:
-  `inference_frame_join.py`, about 13 ms)**. The two callbacks reach it under a lock. Tracklets are read as the
-  latest value, and the frames the device's detector skips show as `video_fps` against `tracker_fps` **(seen)**:
-  `dropped_detections` and its `SequenceGaps` go. Apps: deep_flow, low_flow, smile (OAK4); white_space and hd_trio
-  lose `dropped_detections`. Test in `test_drop_readings`: a video frame with no depth at its time, then a later
-  depth, counts 1; a depth for every frame counts 0. CAMERA.md's tracklet bullet and OAK4.md's depth follow.
 - D12. `KeypointJoin`, built for the on-device detector and pose chain that no app runs today **(seen: deep_flow and
   low_flow run `DETECTOR`)**, hands on a frame once both halves are in, so frame N+1 can go before N **(seen:
   `_complete`)**, and counts a frame aged out with either half in **(seen)**. It hands on in capture order: a

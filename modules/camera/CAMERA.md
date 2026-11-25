@@ -31,9 +31,8 @@ One job: hand an app a camera. That is three things.
   `homography` array stands for one correction, so a consumer keeps what it derives from it until the array
   changes. A frame's `readings` and `intrinsics` are what a recording needs to redo the correction.
 - The tracklet callback gets every message, an empty one too: no player is a tick as well; a camera without a
-  detector never calls it. An OAK's detector skips the frames it has no time for, and its tracklets carry the
-  number of the frame they were found in, so the numbers missing between two messages are the frames skipped,
-  counted from each open in `dropped_detections` (`oak_device.SequenceGaps`).
+  detector never calls it. A consumer reads the tracklets as the latest value. An OAK's detector skips the
+  frames it has no time for; they show as `video_fps` against `tracker_fps`.
 - `connected` says whether the device is open now: a backend that keeps looking for its device (Vimba) is started
   without one and connects when it is there.
 - A backend's settings extend `CameraSettings` or `RigCameraSettings` with its device's fields, so the settings file keys

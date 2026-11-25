@@ -15,7 +15,7 @@ from .. import CameraResolution, CameraFrame, DepthAlignment, FrameReadings, Rig
     TrackletCallback, TiltCorrection
 from ..geometry import MountConfig, MountReadout, delivered_height, rectilinear_field, frame_summary, lens_report
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, TRACKING_STATUS, SequenceGaps
+    log_connected_sensors, TRACKING_STATUS
 from modules.utils import Broadcast, FPS, Rect
 
 from .control import DepthControl, SensorControl
@@ -26,6 +26,7 @@ from .models import ModelChain, model_archives, tracklet_keypoints, keypoints_in
 from .sensor import SENSOR_SOCKET, requested_size, DepthModel
 from .pipeline import add_camera, build_pipeline, delivered_size, PipelineOutputs, DEPTH_STREAM, CONFIDENCE_STREAM
 from .keypoint_join import KeypointJoin, Box
+from .depth_match import DepthMatch
 from .settings import Oak4CameraSettings
 
 logger = logging.getLogger(__name__)
@@ -87,7 +88,8 @@ class Camera(Thread):
         self.queues: list[dai.MessageQueue] = []
         self.control: SensorControl | None = None
         self.depth_control: DepthControl | None = None
-        self.detection_gaps: SequenceGaps | None = None     # the open pipeline's tracklet numbers, with a model
+        self.depth_match: DepthMatch = DepthMatch()         # the video frames whose depth never came
+        self._with_depth: bool = False                      # the open pipeline sends depth
         self.flip_h_on_host: bool = False
         self.flip_v_on_host: bool = False
         self._frame_transformation: dai.ImgTransformation | None = None     # the delivered frame's, for the crops' keypoints
@@ -227,7 +229,8 @@ class Camera(Thread):
         if self.depth_control is not None:
             self.depth_control.close()
             self.depth_control = None
-        self.detection_gaps = None
+        self._with_depth = False
+        self.depth_match.clear()
         if self.pipeline is not None:
             try:
                 self.pipeline.stop()
@@ -261,8 +264,6 @@ class Camera(Thread):
         video.addCallback(self._video_callback)
         self.queues.append(video)
         if outputs.tracklets is not None:
-            self.detection_gaps = SequenceGaps(f'{self.device_id} tracklets')
-            self.settings.readings.dropped_detections = 0
             tracklets: dai.MessageQueue = outputs.tracklets.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             tracklets.addCallback(self._tracker_callback)
             self.queues.append(tracklets)
@@ -274,6 +275,7 @@ class Camera(Thread):
             depth: dai.MessageQueue = outputs.depth.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             depth.addCallback(self._depth_callback)
             self.queues.append(depth)
+            self._with_depth = True
         imu: dai.MessageQueue = outputs.imu.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
         imu.addCallback(self._imu_callback)
         self.queues.append(imu)
@@ -331,6 +333,8 @@ class Camera(Thread):
             self._emit_frame(FrameType.VIDEO, packed_nv12(msg), timestamp, arrival, nv12=True, readings=self._frame_readings())
         else:
             self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival, readings=self._frame_readings())
+        if self._with_depth:
+            readings.dropped_depth = self.depth_match.video(timestamp)
 
     def _frame_readings(self) -> FrameReadings:
         readings: RigCameraReadings = self.settings.readings
@@ -351,10 +355,10 @@ class Camera(Thread):
         readings.depth_fps = self.depth_fps.get_rate_average()
         alignment: DepthAlignment | None = self._depth_alignment(msg)
         if alignment is None:
-            readings.dropped_depth += 1
-            return
+            return                  # its video frame counts as one without depth
         self._emit_frame(FrameType.DEPTH, msg.getFrame().copy(), timestamp, arrival, alignment=alignment,
                          confidence=confidence.getFrame().copy())
+        readings.dropped_depth = self.depth_match.depth(timestamp)
 
     def _depth_alignment(self, msg: dai.ImgFrame) -> DepthAlignment | None:
         """Where this camera's depth lands in its video frames, made once from the calibration the
@@ -383,9 +387,6 @@ class Camera(Thread):
         self.settings.readings.tracker_latency = smoothed_latency(self.settings.readings.tracker_latency, msg)
         self.tracklet_fps.processed()
         self.settings.readings.tracker_fps = self.tracklet_fps.get_rate_average()
-        detection_gaps: SequenceGaps | None = self.detection_gaps
-        if detection_gaps is not None:
-            self.settings.readings.dropped_detections += detection_gaps.count(msg.getSequenceNum())
         one_model: bool = self.keypoint_join is None
         tracklets: list[CameraTracklet] = [
             self._tracklet(t, tracklet_keypoints(t.srcImgDetection) if one_model else None, timestamp)

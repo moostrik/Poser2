@@ -38,8 +38,11 @@ The pinned readouts measure capture to arrival on the PC.
 | Dropped tracklets | 0            | The pose crops do not keep up with the tracker |
 | Dropped depth     | Few per open | Rises with every frame: grey with depth        |
 
-The two drop counts run since the start and stay over a reopen. A depth frame waits for the first color frame's lens,
-so the first few at each open are dropped; a grey camera has no such lens, so with depth it drops every depth frame.
+The two drop counts run since the start and stay over a reopen. Dropped depth counts the video frames sent without
+their depth: the camera matches each video frame back against the depth that went out, by capture time, and holds no
+frame back (`depth_match.py`). A depth frame waits for the first color frame's lens, so the first few frames at each
+open go without depth; a grey camera has no such lens, so with depth every frame does. The frames the device's
+detector skips show as the video rate against the tracker's, not as a count.
 
 The camera's `readings` show its own `cpu`, `memory` and `temperature` on the line under `video_latency`, once a second (see [camera load](#camera-load)).
 

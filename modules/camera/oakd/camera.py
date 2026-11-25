@@ -12,7 +12,7 @@ from .. import CameraResolution, CameraFrame, RigCameraReadings, CameraTracklet,
     TrackletCallback, ClipFrame, ClipSource
 from ..geometry import MountConfig, MountReadout, mode_size, frame_size, delivered_height, frame_summary, lens_report
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, TRACKING_STATUS, ColorSensorControl, SequenceGaps
+    log_connected_sensors, TRACKING_STATUS, ColorSensorControl
 from modules.utils import Broadcast, FPS, Rect
 
 from .clip_input import ClipInput
@@ -74,7 +74,6 @@ class Camera(Thread):
         self.queues: list[dai.DataOutputQueue | dai.DataInputQueue] = []
         self.control: ColorSensorControl | MonoSensorControl | None = None     # the camera's sensor's
         self.clip_input: ClipInput | None = None       # the open device's clip queue, with clips
-        self.detection_gaps: SequenceGaps | None = None  # the open device's tracklet numbers, with the detector
 
         # FPS
         self.video_fps: FPS = FPS()
@@ -143,7 +142,6 @@ class Camera(Thread):
 
     def _close(self) -> None:
         self.clip_input = None
-        self.detection_gaps = None
         if self.control is not None:
             self.control.close()
             self.control = None
@@ -189,8 +187,6 @@ class Camera(Thread):
         video.addCallback(self._video_callback)
         self.queues.append(video)
         if self.yolo:
-            self.detection_gaps = SequenceGaps(f'{self.device_id} tracklets')
-            self.settings.readings.dropped_detections = 0
             tracklets: dai.DataOutputQueue = self.device.getOutputQueue(name=TRACKLETS_STREAM, maxSize=1, blocking=False)  # pyright: ignore[reportCallIssue]
             tracklets.addCallback(self._tracker_callback)
             self.queues.append(tracklets)
@@ -267,9 +263,6 @@ class Camera(Thread):
         self.tracklet_fps.processed()
         self.settings.readings.tracker_fps = self.tracklet_fps.get_rate_average()
         self.settings.readings.tracker_latency = smoothed_latency(self.settings.readings.tracker_latency, msg)
-        detection_gaps: SequenceGaps | None = self.detection_gaps
-        if detection_gaps is not None:
-            self.settings.readings.dropped_detections += detection_gaps.count(msg.getSequenceNum())
         tracklets: list[CameraTracklet] = [
             CameraTracklet(cam_id=self.cam_id, id=t.id, status=TRACKING_STATUS[t.status],
                            roi=Rect(t.roi.x, t.roi.y, t.roi.width, t.roi.height), age=t.age, timestamp=timestamp)
