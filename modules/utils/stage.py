@@ -90,6 +90,12 @@ class Stage(Generic[T]):
             thread.join(timeout=2.0)
         self._thread = None
 
+    @property
+    def running(self) -> bool:
+        """Started and not stopped: what is submitted now is handed on."""
+        with self._wake:
+            return self._running
+
     def settle(self, timeout: float = 2.0) -> bool:
         """Waits until every item queued so far is handed on (or the stage stops); False when `timeout` (s) ran out."""
         with self._wake:

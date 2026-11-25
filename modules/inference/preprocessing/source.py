@@ -3,7 +3,7 @@ from typing import Callable, TypeAlias
 
 import torch
 
-from modules.camera import CameraFrame
+from modules.camera import CameraFrame, FrameType
 
 
 ImageDict: TypeAlias = dict[int, torch.Tensor]
@@ -13,6 +13,17 @@ TimestampDict: TypeAlias = dict[int, float]     # each camera's image's capture 
 # recorded after them on the upload's stream, which a reader on another stream waits on first
 ImageSnapshot: TypeAlias = tuple[ImageDict, TimestampDict, torch.cuda.Event]
 ImageSnapshotCallback: TypeAlias = Callable[[ImageSnapshot], None]
+
+
+@dataclass(frozen=True)
+class MissingUpload:
+    """Frames an uploader dropped before it put them on the GPU, handed on as missing in their place: their kind and
+    each camera's capture time; their image or depth is None."""
+    kind: FrameType
+    timestamps: TimestampDict
+
+
+MissingUploadCallback: TypeAlias = Callable[[MissingUpload], None]
 
 
 @dataclass(frozen=True)

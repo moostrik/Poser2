@@ -56,9 +56,13 @@ When an image is on the GPU, the uploader hands it to three others, each of whic
 
 ### No camera sync
 
-With one camera the frames' and the tracklets' `CameraSync` only throttle: they skip a sync within 0.75 of a frame
-of the last, an uncounted drop. deep_flow runs inference on every uploaded image and `tracker.update` on every
-tracklet message; `CameraSync` is for the apps with several cameras.
+deep_flow runs inference on every uploaded image and `tracker.update` on every tracklet message; `CameraSync` is for
+the apps with several cameras.
+
+Every thread in the table that queues, the uploader, the tracker, inference, the pose model, the pipeline, the
+inference frame sync and the recording sync, is a `utils.Stage`: its inbox bounded per key or not, a dropped item
+counted, warned of and handed on as missing in its place
+([UTILS.md](../utils/UTILS.md#stage)).
 
 ### The inference frame sync
 

@@ -18,16 +18,18 @@ import logging
 import math
 from collections.abc import Mapping
 from threading import Lock
-from typing import Protocol
+from typing import Protocol, cast
 
 import numpy as np
+import torch
 
+from modules.camera import FrameType
 from modules.pose import BBox, BBoxAzimuth, Distance, Frame, FrameDict, FrameDictCallback, Points2D
 from modules.settings import BaseSettings, Field
 from modules.tracker import TrackerAnnotation, Tracklet
 from modules.utils import Broadcast, BoxKalmanFilter, Rect, Stage
 
-from .preprocessing import GpuImage, ImageSnapshot
+from .preprocessing import GpuImage, ImageSnapshot, MissingUpload
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +92,7 @@ class Inference:
         self._tracklets: dict[int, Tracklet[TrackerAnnotation | None]] = {}
         # per player, on the thread: the filter and the birth of the tracklet it follows
         self._filters: dict[int, tuple[float, BoxKalmanFilter]] = {}
+        self._sizes: dict[int, tuple[int, int]] = {}         # each camera's image width and height, on the thread
         self._frames_callbacks: Broadcast[[FrameDict]] = Broadcast(name='Inference poses')
         poses.add_frames_callback(self._frames_callbacks)
         self._missing_callbacks: Broadcast[[FrameDict]] = Broadcast(name='Inference missing poses')
@@ -128,6 +131,12 @@ class Inference:
         """An uploaded image set (an uploader's snapshot callback), queued for the thread."""
         self._stage.submit(snapshot)
 
+    def submit_missing(self, upload: MissingUpload) -> None:
+        """An upload dropped before it reached the GPU (an uploader's missing callback): its color images' moment goes
+        on as missing in its place; a missing depth is not this stage's."""
+        if upload.kind == FrameType.VIDEO:
+            self._stage.submit(({}, dict(upload.timestamps), cast(torch.cuda.Event, None)), missing=True)
+
     def set_tracklets(self, tracklet_dict: Mapping[int, Tracklet[TrackerAnnotation | None]]) -> None:
         """The tracker's players, by track_id (its tracklet callback)."""
         beyond: list[int] = [k for k in tracklet_dict if k >= self._max_players]
@@ -149,16 +158,18 @@ class Inference:
 
     def _run(self, snapshot: ImageSnapshot) -> None:
         images, timestamps, ready = snapshot
-        sizes: dict[int, tuple[int, int]] = {cam_id: (int(image.shape[2]), int(image.shape[1])) for cam_id, image in images.items()}
-        self._crops.process(self.frames(timestamps, sizes), snapshot)
+        for cam_id, image in images.items():
+            self._sizes[cam_id] = (int(image.shape[2]), int(image.shape[1]))
+        self._crops.process(self.frames(timestamps, self._sizes), snapshot)
         if self._detector is not None and self._detector.enabled:
             for cam_id, image in images.items():
                 self._detector.submit(GpuImage(cam_id, timestamps[cam_id], image, ready))
 
     def _missing(self, snapshot: ImageSnapshot) -> None:
+        """A set dropped here or before (its images None, as an uploader hands on a dropped upload): its frames at the
+        last known image sizes to the crop step's missing, and its images, where it has them, to the detector's."""
         images, timestamps, ready = snapshot
-        sizes: dict[int, tuple[int, int]] = {cam_id: (int(image.shape[2]), int(image.shape[1])) for cam_id, image in images.items()}
-        self._crops.missing(self.frames(timestamps, sizes), timestamps)
+        self._crops.missing(self.frames(timestamps, self._sizes), timestamps)
         if self._detector is not None and self._detector.enabled:
             for cam_id, image in images.items():
                 self._detector.missing(GpuImage(cam_id, timestamps[cam_id], image, ready))

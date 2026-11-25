@@ -3,6 +3,7 @@ cross-camera linking, same-camera re-acquisition, device id reuse, emission of l
 player slot assignment and reuse, and the rig's parallax correction."""
 
 import math
+import threading
 import time
 import unittest
 from dataclasses import replace
@@ -1494,13 +1495,21 @@ class TestLifecycle(unittest.TestCase):
         start: float = time.perf_counter()
         tracker.stop()
         self.assertLess(time.perf_counter() - start, 0.05)
-        self.assertFalse(tracker.is_alive())
+        self.assertIsNone(tracker._stage._thread)
 
-    def test_a_camera_message_is_queued_as_it_came(self) -> None:
+    def test_a_camera_message_is_taken_on_the_tracker_s_thread_at_the_bang(self) -> None:
         tracker = PanoramicTracker(PanoramicTrackerSettings(fov=FOV), max_players=1, num_cams=4, flip_v=[False] * 4)
-        message = CameraTracklets(0, 1.0, [CameraTracklet(0, 7, TrackingStatus.TRACKED, Rect(0.4, 0.2, 0.1, 0.5), 3, 1.0)])
-        tracker.submit_cam_tracklets(message)
-        self.assertIs(tracker._input_queue.get_nowait(), message)      # converted on the tracker's thread, not the camera's
+        threads: list[str] = []
+        tracker.add_observation_callback(lambda _observations: threads.append(threading.current_thread().name))
+        tracker.start()
+        try:
+            message = CameraTracklets(0, 1.0, [CameraTracklet(0, 7, TrackingStatus.TRACKED, Rect(0.4, 0.2, 0.1, 0.5), 3, 1.0)])
+            tracker.submit_cam_tracklets(message)
+            tracker.update(1.0)
+            self.assertTrue(tracker._stage.settle())
+        finally:
+            tracker.stop()
+        self.assertEqual(threads, ['PanoramicTracker'])        # converted on the tracker's thread, not the camera's
 
 
 class TestFlipV(unittest.TestCase):

@@ -144,6 +144,7 @@ class WhiteSpaceMain:
         # to inference
         self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
         self.uploader.add_snapshot_callback(self.inference.submit)
+        self.uploader.add_missing_callback(self.inference.submit_missing)    # a dropped set's moment, as missing
 
         # DIAGNOSIS — a subscribe-only journal of the tracker's inputs, observations and emitted
         # primaries (JSONL under data/diagnosis), for dissecting identity incidents offline.
@@ -224,13 +225,12 @@ class WhiteSpaceMain:
         self.pose_estimator.start()
         self.pipeline.start()
         self.inference.start()
+        self.tracker.start()
         self.uploader.start()
         self.frame_sync.start()
         self.tracklet_sync.start()
         for camera in self.cameras:
             camera.start()
-
-        self.tracker.start()
         self.conductor.start()
         self.osc_light_sender.start()
         self.osc_sound_receiver.start()

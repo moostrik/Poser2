@@ -12,21 +12,22 @@ for them. No wait is timed: a part of a later frame says that this frame's part 
 still waiting holds the newer ones behind it, at most `KEPT` of them, beyond which the oldest goes out without what it
 waits for.
 
-The submits only queue what they take, on the threads they come on, in one inbox that is not bounded. The sync's own thread matches the parts in the order they came and hands the captures on. A part
-before `start` is an error; one after `stop` is dropped."""
+The submits only queue what they take, on the threads they come on, in one inbox that is not bounded. The sync's own
+thread (`utils.Stage`) matches the parts in the order they came and hands the captures on. A part before `start` is an
+error; one after `stop` is let go."""
 
 import logging
 from collections import deque
 from dataclasses import dataclass, field
 from enum import IntEnum, auto
-from threading import Condition, Event, Lock, Thread
+from threading import Event, Lock
 from typing import Any, Callable, TypeAlias
 
 import numpy as np
 
 from modules.camera import CAPTURE_TOLERANCE, CameraFrame, CameraTracklets, CaptureStream, FrameType, MissedParts
 from modules.pose import BBox, FrameDict, Points2D, has_points
-from modules.utils import Broadcast, Rect
+from modules.utils import Broadcast, Rect, Stage
 
 from .chunk import PoseArrays
 
@@ -131,19 +132,18 @@ def _later(stream: CaptureStream, timestamp: float) -> bool:
     return newest is not None and newest > timestamp + CAPTURE_TOLERANCE
 
 
-class RecordingSync(Thread):
+class RecordingSync:
+    """See the module docstring. Its own thread is a `utils.Stage` with an unbounded inbox: a recording loses no part
+    it got."""
+
     def __init__(self, with_depth: bool) -> None:
-        super().__init__(daemon=True, name='RecordingSync')
         self.with_depth: bool = with_depth
         self._cameras_lock: Lock = Lock()
         self._cameras: dict[int, _Camera] = {}
         self._expected: dict[int, tuple[bool, bool]] = {}      # each camera's parts said ahead: (tracklets, poses)
         self.missed: MissedParts = MissedParts('Recorder')
         self._callbacks: Broadcast[[RecordedCapture]] = Broadcast(name='RecordingSync capture')
-        self._inbox: deque[tuple[_Part, Any]] = deque()
-        self._wake: Condition = Condition()
-        self._running: bool = False
-        self._stopped: bool = False
+        self._stage: Stage[tuple[_Part, Any]] = Stage('RecordingSync', job=self._run, size=None)
 
     def add_capture_callback(self, callback: RecordedCaptureCallback) -> None:
         self._callbacks.add_callback(callback)
@@ -151,58 +151,31 @@ class RecordingSync(Thread):
     # ── Lifecycle ─────────────────────────────────────────────────────
 
     def start(self) -> None:
-        with self._wake:
-            self._running = True
-        super().start()
+        self._stage.start()
 
     def stop(self) -> None:
-        """The thread ends; what still waits in the inbox is dropped and logged."""
-        with self._wake:
-            self._running = False
-            self._stopped = True
-            dropped: list[tuple[_Part, Any]] = list(self._inbox)
-            self._inbox.clear()
-            self._wake.notify()
-        for part, value in dropped:
-            if part in (_Part.FLUSH, _Part.RESET, _Part.SETTLE):
-                value.set()         # nobody waits forever on a sync that stopped
-        if dropped:
-            logger.info("RecordingSync: %d parts dropped at stop", len(dropped))
-        if self.is_alive():
-            self.join(timeout=2.0)
+        """The thread ends; what still waits in the inbox is let go and logged, and a wait on it returns."""
+        self._stage.stop()
 
-    def run(self) -> None:
-        while True:
-            with self._wake:
-                while self._running and not self._inbox:
-                    self._wake.wait()
-                if not self._running:
-                    return
-                part, value = self._inbox.popleft()
-            try:
-                self._take(part, value)
-            except Exception:
-                logger.exception("RecordingSync: matching a %s failed", part.name.lower())
-                if part in (_Part.FLUSH, _Part.RESET, _Part.SETTLE):
-                    value.set()
+    def _run(self, item: tuple[_Part, Any]) -> None:
+        part, value = item
+        try:
+            self._take(part, value)
+        finally:
+            if part in (_Part.FLUSH, _Part.RESET, _Part.SETTLE):
+                value.set()             # nobody waits forever on a part that failed
 
     def _queue(self, part: _Part, value: Any) -> None:
-        """Into the inbox. Before `start` an error; after `stop` dropped (a wait on it returns at once)."""
-        with self._wake:
-            if not self._running:
-                if self._stopped:
-                    if part in (_Part.FLUSH, _Part.RESET, _Part.SETTLE):
-                        value.set()
-                    return
-                raise RuntimeError("RecordingSync: a part before start")
-            self._inbox.append((part, value))
-            self._wake.notify()
+        """Into the inbox. Before `start` an error; after `stop` let go."""
+        self._stage.submit((part, value))
 
     def _done(self, part: _Part) -> None:
-        """Queue `part` and return once it is taken."""
+        """Queue `part` and return once it is taken, or once the sync stopped."""
         done: Event = Event()
         self._queue(part, done)
-        done.wait()
+        while not done.wait(0.05):
+            if not self._stage.running:
+                return
 
     def reset(self) -> None:
         """A new recording: nothing kept, nothing waiting, the counts from zero."""
@@ -229,15 +202,13 @@ class RecordingSync(Thread):
     @property
     def queued(self) -> int:
         """The parts in the inbox, not taken by the sync's thread yet."""
-        with self._wake:
-            return len(self._inbox)
+        return self._stage.waiting
 
     @property
     def waiting(self) -> int:
         """The parts queued and not matched yet, and the captures complete and waiting for their tracklets or
         poses, over every camera."""
-        with self._wake:
-            total: int = len(self._inbox)
+        total: int = self._stage.waiting
         with self._cameras_lock:
             cameras: list[_Camera] = list(self._cameras.values())
         for camera in cameras:

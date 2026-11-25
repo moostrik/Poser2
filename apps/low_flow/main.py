@@ -153,6 +153,7 @@ class LowFlowMain:
         self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
         self.uploader.add_finished_gpu_image_callback(self._on_image)
         self.uploader.add_snapshot_callback(self.inference.submit)
+        self.uploader.add_missing_callback(self.inference.submit_missing)    # a dropped upload's moment, as missing
 
         # INFERENCE FRAME SYNC — each uploaded image and its masks, as one frame on the board
         self.segmenter.add_segmentation_callback(self._on_masks)
@@ -192,11 +193,10 @@ class LowFlowMain:
         self.pipeline.start()
         self.inference.start()
         self.inference_frame_sync.start()
+        self.tracker.start()
         self.uploader.start()
         for camera in self.cameras:
             camera.start()
-
-        self.tracker.start()
 
         self.osc_sound.start()
 

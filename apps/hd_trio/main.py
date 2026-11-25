@@ -147,6 +147,7 @@ class HDTrioMain:
         self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
         self.uploader.add_finished_gpu_image_callback(self.inference_frame_sync.submit_image)
         self.uploader.add_snapshot_callback(self.inference.submit)
+        self.uploader.add_missing_callback(self.inference.submit_missing)    # a dropped set's moment, as missing
 
         # The segmentation, the board and the inference frame sync read the segmentation's crops, cut from the same
         # images and boxes as the pose model's
@@ -203,13 +204,12 @@ class HDTrioMain:
         self.pipeline.start()
         self.inference_frame_sync.start()
         self.inference.start()
+        self.tracker.start()
         self.uploader.start()
         self.frame_sync.start()
         self.tracklet_sync.start()
         for camera in self.cameras:
             camera.start()
-
-        self.tracker.start()
         self.window_similarity.start()
         self.window_correlator.start()
 

@@ -52,10 +52,6 @@ None of them hands anything on for a drop **(seen)**.
 
 Main line:
 
-- D7. The other classes move onto the stage class, each keeping its inbox size and key: `SerialUploader`,
-  `BatchUploader`, `CameraSync`, the two trackers and `RecordingSync` (`ModelWorker` moved with D3, as its drops go on as missing). Apps: all.
-  INPUT_THREADS.md's thread table and its "No camera sync" lines follow: `CameraSync` has no one-camera skip any
-  more **(seen: `CameraSync._decide`)**. Test: each class's tests as they are, and each app's main imports.
 - D8. One chain for every app; an app chooses only its joins (built in D6), its box prediction and what it reads as the
   latest. The box steps left the RAW specs with D3 (`box_prediction` on in deep_flow, low_flow and hd_trio); hd_trio's
   crop is no longer smoothed, its steady view is its render's, in `apps/hd_trio/HD_TRIO_PLAN.md` topic B. hd_trio's pose and segmentation

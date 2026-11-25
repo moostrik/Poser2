@@ -2,12 +2,11 @@
 import logging
 import time
 from dataclasses import replace
-from queue import Empty, Queue
-from threading import Thread, Event
+from threading import Event
 
 # Local application imports
 from modules.camera import CameraTracklets, TrackingStatus
-from modules.utils import Broadcast, PerformanceTimer
+from modules.utils import Broadcast, PerformanceTimer, Stage
 from ..tracklet import Tracklet, TrackletDict, TrackletDictCallback, TrackletListCallback
 from .panoramic_annotation import PanoramicAnnotation, Rejection
 from .observations import ObservationStore
@@ -19,24 +18,22 @@ from .settings import RigSettings, PanoramicTrackerSettings
 logger = logging.getLogger(__name__)
 
 
-class PanoramicTracker(Thread):
+class PanoramicTracker:
     """The host tracker of a rig of cameras sharing a 360° field of view: it joins the cameras' device
-    tracks into players across the seams, on its own thread (TRACKER.md, *The panoramic tracker*).
+    tracks into players across the seams, on its own thread (`utils.Stage`, unbounded: a tracker needs every
+    message; each wake takes every waiting message, and ticks at the newest bang's time) (TRACKER.md, *The panoramic
+    tracker*).
     `add_tracklet_callback` delivers one primary per player slot; `add_observation_callback` every
     observation and rejected detection, for the panorama."""
 
     def __init__(self, settings: PanoramicTrackerSettings, max_players: int, num_cams: int,
                  flip_v: list[bool]) -> None:
         """`flip_v`: per cam id, whether the warp delivers that camera's frame flipped top to bottom."""
-        super().__init__()
         if len(flip_v) != num_cams:
             raise ValueError(f"PanoramicTracker needs a flip_v per camera, got {len(flip_v)} for {num_cams}")
 
-        self._running: Event = Event()
-        self._update_event: Event = Event()
-        self._update_time: float = 0.0     # the time of the bang that asked for the tick
-
-        self._input_queue: Queue[CameraTracklets] = Queue()     # each camera's messages as they came, converted on this thread
+        # each camera's messages as they came, and the bangs (their time), converted on this thread
+        self._stage: Stage[CameraTracklets | float] = Stage('PanoramicTracker', batch=self._run, size=None)
         # One tick: the intake, the expiry and the emission (its callbacks only store)
         self._timer: PerformanceTimer = PerformanceTimer(name="PanoramicTracker", sample_count=200)
 
@@ -75,55 +72,37 @@ class PanoramicTracker(Thread):
 
     # LIFECYCLE
     def start(self) -> None:
-        if self._running.is_set():
-            return
-        self._running.set()
-        super().start()
+        self._stage.start()
 
     def stop(self) -> None:
-        self._running.clear()
-
         for owner, field in self._rig_fields:
             owner.unbind(field, self._on_rig_changed)
 
         self._tracklet_callbacks.clear()
         self._observation_callbacks.clear()
-
-        self._update_event.set()
-        if self.is_alive():
-            self.join(timeout=1.0)
+        self._stage.stop()
 
     def update(self, timestamp: float) -> None:
         """The tracklet bang: a tick at the time of the message that triggered it."""
-        if self._running.is_set():
-            self._update_time = timestamp
-            self._update_event.set()
+        self._stage.submit(timestamp)
 
-    def run(self) -> None:
-        while self._running.is_set():
-            self._update_event.wait()
-            self._update_event.clear()
-            if not self._running.is_set():
-                break
-
-            start: float = time.perf_counter()
-            try:
-                if self._rig_changed.is_set():
-                    self._rig_changed.clear()
-                    self._apply_settings()
-
-                while True:
-                    try:
-                        cam_tracklets: CameraTracklets = self._input_queue.get(block=False)
-                    except Empty:
-                        break
-                    for t in cam_tracklets.tracklets:
-                        self._add_tracklet(Tracklet.from_camera(t))
-
-                self._update_and_notify(self._update_time)
-            except Exception:
-                logger.exception("PanoramicTracker error")
-            self._timer.add_time((time.perf_counter() - start) * 1000.0, report=False)
+    def _run(self, items: list[CameraTracklets | float]) -> None:
+        """A live rig change applied first; the waiting messages into the intake, in the order they came; then a tick
+        at the newest bang's time."""
+        start: float = time.perf_counter()
+        if self._rig_changed.is_set():
+            self._rig_changed.clear()
+            self._apply_settings()
+        tick: float | None = None
+        for item in items:
+            if isinstance(item, CameraTracklets):
+                for t in item.tracklets:
+                    self._add_tracklet(Tracklet.from_camera(t))
+            else:
+                tick = item
+        if tick is not None:
+            self._update_and_notify(tick)
+        self._timer.add_time((time.perf_counter() - start) * 1000.0, report=False)
 
     def _on_rig_changed(self, _value: object) -> None:
         self._rig_changed.set()
@@ -303,4 +282,4 @@ class PanoramicTracker(Thread):
 
     def submit_cam_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """A camera's tracklet message, queued as it came; the tracker's thread converts it."""
-        self._input_queue.put(cam_tracklets)
+        self._stage.submit(cam_tracklets)

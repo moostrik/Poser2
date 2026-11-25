@@ -2,13 +2,11 @@
 import logging
 import time
 from dataclasses import replace
-from queue import Empty, Queue
-from threading import Thread, Event
 
 # Local application imports
 from modules.camera import CameraTracklets, TrackingStatus
 from modules.settings import BaseSettings, Field
-from modules.utils import Broadcast, PerformanceTimer
+from modules.utils import Broadcast, PerformanceTimer, Stage
 from .tracklet import Tracklet, TrackletDict, TrackletDictCallback
 
 logger = logging.getLogger(__name__)
@@ -31,14 +29,13 @@ class OnePerCamTrackerSettings(BaseSettings):
                                                    description="Largest gap from a new player's box bottom to the frame's bottom (fraction of frame)")
 
 
-class OnePerCamTracker(Thread):
-    def __init__(self, settings: OnePerCamTrackerSettings, num_cams: int) -> None:
-        super().__init__()
+class OnePerCamTracker:
+    """One player per camera, on its own thread (`utils.Stage`, unbounded: a tracker needs every message): each wake
+    takes every waiting message into the intake, and ticks at the newest bang's time when a bang came."""
 
-        self._running: Event = Event()
-        self._update_event: Event = Event()
-        self._update_time: float = 0.0     # the time of the bang that asked for the tick
-        self._input_queue: Queue[CameraTracklets] = Queue()     # each camera's messages as they came, converted on this thread
+    def __init__(self, settings: OnePerCamTrackerSettings, num_cams: int) -> None:
+        # each camera's messages as they came, and the bangs (their time), converted on this thread
+        self._stage: Stage[CameraTracklets | float] = Stage('OnePerCamTracker', batch=self._run, size=None)
         # One tick: the intake, the expiry and the emission (its callbacks only store)
         self._timer: PerformanceTimer = PerformanceTimer(name="OnePerCamTracker", sample_count=200)
         self._tracklet_callbacks: Broadcast[[TrackletDict[None]]] = Broadcast(name='OnePerCamTracker tracklets')
@@ -50,44 +47,28 @@ class OnePerCamTracker(Thread):
         self._tracklets: TrackletDict[None] = {}
 
     def start(self) -> None:
-        if self._running.is_set():
-            return
-        self._running.set()
-        super().start()
+        self._stage.start()
 
     def stop(self) -> None:
-        self._running.clear()
         self._tracklet_callbacks.clear()
-        self._update_event.set()
-        if self.is_alive():
-            self.join(timeout=1.0)
+        self._stage.stop()
 
     def update(self, timestamp: float) -> None:
         """The tracklet bang: a tick at the time of the message that triggered it."""
-        if self._running.is_set():
-            self._update_time = timestamp
-            self._update_event.set()
+        self._stage.submit(timestamp)
 
-    def run(self) -> None:
-        while self._running.is_set():
-            self._update_event.wait()
-            self._update_event.clear()
-            if not self._running.is_set():
-                break
-
-            start: float = time.perf_counter()
-            try:
-                while True:
-                    try:
-                        cam_tracklets: CameraTracklets = self._input_queue.get(block=False)
-                    except Empty:
-                        break
-                    self._add_tracklet([Tracklet.from_camera(t) for t in cam_tracklets.tracklets])
-
-                self._update_and_notify(self._update_time)
-            except Exception:
-                logger.exception("OnePerCamTracker error")
-            self._timer.add_time((time.perf_counter() - start) * 1000.0, report=False)
+    def _run(self, items: list[CameraTracklets | float]) -> None:
+        """The waiting messages into the intake, in the order they came; then a tick at the newest bang's time."""
+        start: float = time.perf_counter()
+        tick: float | None = None
+        for item in items:
+            if isinstance(item, CameraTracklets):
+                self._add_tracklet([Tracklet.from_camera(t) for t in item.tracklets])
+            else:
+                tick = item
+        if tick is not None:
+            self._update_and_notify(tick)
+        self._timer.add_time((time.perf_counter() - start) * 1000.0, report=False)
 
     def _add_tracklet(self, tracklets: list[Tracklet[None]]) -> None:
         # UPDATE EXISTING TRACKLET
@@ -185,4 +166,4 @@ class OnePerCamTracker(Thread):
 
     def submit_cam_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """A camera's tracklet message, queued as it came; the tracker's thread converts it."""
-        self._input_queue.put(cam_tracklets)
+        self._stage.submit(cam_tracklets)

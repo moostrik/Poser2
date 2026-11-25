@@ -2,6 +2,7 @@
 losing and retiring them, and expiry. hd_trio decides with this tracker, so these pin what it
 decides."""
 
+import threading
 import time
 import unittest
 
@@ -94,11 +95,19 @@ class TestLifecycle(unittest.TestCase):
     def test_stop_before_start(self) -> None:
         OnePerCamTracker(OnePerCamTrackerSettings(), 1).stop()
 
-    def test_a_camera_message_is_queued_as_it_came(self) -> None:
+    def test_a_camera_message_is_taken_on_the_tracker_s_thread_at_the_bang(self) -> None:
         tracker = OnePerCamTracker(OnePerCamTrackerSettings(), 1)
-        message = CameraTracklets(0, 1.0, [CameraTracklet(0, 7, TrackingStatus.TRACKED, Rect(0.4, 0.2, 0.2, 0.7), 10, 1.0)])
-        tracker.submit_cam_tracklets(message)
-        self.assertIs(tracker._input_queue.get_nowait(), message)      # converted on the tracker's thread, not the camera's
+        heard: list[tuple[set[int], str]] = []
+        tracker.add_tracklet_callback(lambda players: heard.append((set(players), threading.current_thread().name)))
+        tracker.start()
+        try:
+            message = CameraTracklets(0, 1.0, [CameraTracklet(0, 7, TrackingStatus.TRACKED, Rect(0.4, 0.2, 0.2, 0.7), 10, 1.0)])
+            tracker.submit_cam_tracklets(message)
+            tracker.update(1.0)
+            self.assertTrue(tracker._stage.settle())
+        finally:
+            tracker.stop()
+        self.assertEqual(heard, [({0}, 'OnePerCamTracker')])    # converted on the tracker's thread, not the camera's
 
     def test_stop_ends_the_thread_at_once(self) -> None:
         tracker = OnePerCamTracker(OnePerCamTrackerSettings(), 1)
@@ -106,7 +115,7 @@ class TestLifecycle(unittest.TestCase):
         start: float = time.perf_counter()
         tracker.stop()
         self.assertLess(time.perf_counter() - start, 0.05)
-        self.assertFalse(tracker.is_alive())
+        self.assertIsNone(tracker._stage._thread)
 
 
 class TestAddFilters(OnePerCamTrackerCase):

@@ -9,7 +9,8 @@ import unittest
 import numpy as np
 
 from modules.pose import Azimuth, BBox, BBoxAzimuth, Distance, FrameDict, Points2D
-from modules.inference import Inference, InferenceSettings
+from modules.camera import FrameType
+from modules.inference import Inference, InferenceSettings, MissingUpload
 from modules.tracker import PanoramicAnnotation, Tracklet
 from modules.utils import Rect
 
@@ -235,6 +236,17 @@ class TestThread(InferenceCase):
                          [('cut', 10.0), ('missing', 10.1), ('cut', 10.2), ('cut', 10.3)])
         self.assertEqual(set(self.crops.heard[1][3]), {0})  # the missing set's frames, for the models' missing results
         self.assertEqual(self.settings.dropped, 1)
+
+    def test_a_dropped_upload_goes_on_as_a_missing_set_at_its_capture_time(self) -> None:
+        self.inference.start()
+        self.inference.submit(image_set(10.0))
+        self.inference.submit_missing(MissingUpload(FrameType.VIDEO, {0: 10.1}))
+        self.inference.submit_missing(MissingUpload(FrameType.DEPTH, {0: 10.1}))     # a depth is not inference's
+        self.inference.submit(image_set(10.2))
+        self.wait_for(3)
+        self.assertEqual([(kind, round(t, 3), set(frames)) for kind, t, _, frames in self.crops.heard],
+                         [('cut', 10.0, {0}), ('missing', 10.1, {0}), ('cut', 10.2, {0})])
+        self.assertEqual(self.settings.dropped, 0)
 
     def test_the_detector_gets_each_image_after_the_crops_a_dropped_one_as_missing(self) -> None:
         self.inference.stop()

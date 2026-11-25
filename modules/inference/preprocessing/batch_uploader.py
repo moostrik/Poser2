@@ -2,8 +2,9 @@
 synced first.
 
 `submit_set` takes the set the frames' `CameraSync` formed, each camera's color frame of one moment by `cam_id`, and
-returns: sets wait whole, at most `WAITING`; beyond that the oldest set is dropped whole and counted (`dropped`), so
-a frame never leaves its set. This one's own thread uploads a set with `ImageUpload`, as one stack when its frames
+returns: sets wait whole for this one's own thread (`utils.Stage`), at most `WAITING`; beyond that the oldest set is
+dropped whole and counted (`dropped`), so a frame never leaves its set, and goes on as missing in its place (the
+missing callbacks: its capture times, no images). The thread uploads a set with `ImageUpload`, as one stack when its frames
 share a size (one copy, one round of kernels), and hands on each image to the image callbacks (`GpuImage`) and the
 set to the snapshot callbacks (`ImageSnapshot`: the set's images, their capture times, the event recorded after
 them), at once, for the readers in the package, which wait on the event on their own streams; then the set's
@@ -12,33 +13,30 @@ and hands each image on written, for the readers outside the package. No trackle
 
 import logging
 import time
-from collections import deque
-from threading import Condition, Thread
 
 import torch
 
-from modules.camera import CameraFrame
-from modules.utils import Broadcast, PerformanceTimer
+from modules.camera import CameraFrame, FrameType
+from modules.utils import Broadcast, PerformanceTimer, Stage
 
 from .image_upload import ImageUpload
-from .source import GpuImage, GpuImageCallback, ImageDict, ImageSnapshot, ImageSnapshotCallback
+from .source import GpuImage, GpuImageCallback, ImageDict, ImageSnapshot, ImageSnapshotCallback, MissingUpload, MissingUploadCallback
 
 logger = logging.getLogger(__name__)
 
 WAITING: int = 2        # sets waiting for this thread; beyond that the oldest is dropped whole and counted
+
+_Set = tuple[dict[int, CameraFrame], float]     # a set with the moment it was queued
 
 
 class BatchUploader:
     """See the module docstring."""
 
     def __init__(self) -> None:
-        self._thread: Thread = Thread(target=self._run, daemon=True, name='BatchUploader')
         self._image_upload: ImageUpload = ImageUpload()
         self._stream: torch.cuda.Stream = torch.cuda.Stream()
-        self._wake: Condition = Condition()
-        self._running: bool = False
-        self._sets: deque[tuple[dict[int, CameraFrame], float]] = deque()      # each with the moment it was queued
-        self._dropped: int = 0
+        self._stage: Stage[_Set] = Stage('BatchUploader', job=self._run, missing=self._missing, size=WAITING)
+        self._missing_callbacks: Broadcast[[MissingUpload]] = Broadcast(name="BatchUploader missing")
         self._set_wait: PerformanceTimer = PerformanceTimer(name="Wait upload set")
         self._timer: PerformanceTimer = PerformanceTimer(name="GPU Set Upload", sample_count=200, report_interval=100,
                                                          color="green", omit_init=25)
@@ -50,7 +48,11 @@ class BatchUploader:
     @property
     def dropped(self) -> int:
         """Sets dropped whole because this thread had not taken the ones before them yet."""
-        return self._dropped
+        return self._stage.dropped
+
+    def add_missing_callback(self, callback: MissingUploadCallback) -> None:
+        """Every dropped set's capture times, in its place among the uploaded ones, on this thread."""
+        self._missing_callbacks.add_callback(callback)
 
     def add_gpu_image_callback(self, callback: GpuImageCallback) -> None:
         """Every uploaded image, with its capture time and the event that says it is written, on this thread."""
@@ -68,47 +70,27 @@ class BatchUploader:
     # ── Lifecycle ─────────────────────────────────────────────────────
 
     def start(self) -> None:
-        with self._wake:
-            self._running = True
-        self._thread.start()
+        self._stage.start()
 
     def stop(self) -> None:
-        """The thread ends; the sets still waiting are dropped and logged."""
-        with self._wake:
-            self._running = False
-            waiting: int = len(self._sets)
-            self._sets.clear()
-            self._wake.notify()
-        if waiting:
-            logger.info("BatchUploader: %d sets dropped at stop", waiting)
-        if self._thread.is_alive():
-            self._thread.join(timeout=2.0)
+        """The thread ends; the sets still waiting are let go and logged."""
+        self._stage.stop()
 
-    def _run(self) -> None:
-        while True:
-            with self._wake:
-                while self._running and not self._sets:
-                    self._wake.wait()
-                if not self._running:
-                    return
-                frames, queued = self._sets.popleft()
-            self._set_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
-            try:
-                self._upload(frames)
-            except Exception:
-                logger.exception("BatchUploader: a set of cameras %s failed", sorted(frames))
+    def _run(self, item: _Set) -> None:
+        frames, queued = item
+        self._set_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
+        self._upload(frames)
+
+    def _missing(self, item: _Set) -> None:
+        frames, _ = item
+        self._missing_callbacks(MissingUpload(FrameType.VIDEO, {cam_id: frame.timestamp for cam_id, frame in frames.items()}))
 
     # ── Input: queues and returns ─────────────────────────────────────
 
     def submit_set(self, frames: dict[int, CameraFrame]) -> None:
         """A moment's color frames by `cam_id` (the frames' `CameraSync`'s set callback): queued whole, the oldest set
         dropped whole beyond `WAITING`."""
-        with self._wake:
-            if len(self._sets) >= WAITING:
-                self._sets.popleft()
-                self._dropped += 1
-            self._sets.append((dict(frames), time.perf_counter()))
-            self._wake.notify()
+        self._stage.submit((dict(frames), time.perf_counter()))
 
     # ── The upload, on this thread ────────────────────────────────────
 

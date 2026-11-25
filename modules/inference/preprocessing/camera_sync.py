@@ -5,21 +5,20 @@ The cameras run at one frame rate, so each keeps its phase, its place in the fra
 phases of the live cameras (those with a message within `LIVE_FRAMES` frames). A set closes as soon as every live camera is in it, or when a message of a later round, or a
 camera's second message, comes; a camera that did not come is then left out. Every message is in one set.
 
-`submit` only queues a message, on the thread it comes on, at most `WAITING` per camera; beyond that the oldest
-is dropped, counted in `dropped`. The sync's own thread decides the sets in the order the messages came and hands
-each, by `cam_id`, to the set callbacks outside its lock. A submit before `start` is an error; one after `stop` is
-dropped."""
+`submit` only queues a message, on the thread it comes on, for the sync's own thread (`utils.Stage`), at most
+`WAITING` per camera; beyond that the oldest is dropped, counted in `dropped`, and goes on as missing in its place: it
+takes its part in its round, which closes as it would have, without that camera. The thread decides the sets in the
+order the messages came and hands each, by `cam_id`, to the set callbacks. A submit before `start` is an error; one
+after `stop` is let go."""
 
 import logging
 import math
 import time
-from collections import deque
-from threading import Condition, Thread
 from typing import Callable, Generic, TypeVar
 
 from modules.camera import CameraFrame, CameraTracklets, FrameType
 from modules.settings import BaseSettings, Field
-from modules.utils import Broadcast, PerformanceTimer
+from modules.utils import Broadcast, PerformanceTimer, Stage
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +41,6 @@ class CameraSync(Generic[M]):
 
     def __init__(self, settings: CameraSyncSettings, stream_name: str = '') -> None:
         self.name: str = f'CameraSync {stream_name}'.strip()
-        self._thread: Thread = Thread(target=self._run, daemon=True, name=self.name)
         self.stream_name: str = stream_name
         self._period: float = 1.0 / settings.fps
 
@@ -50,52 +48,35 @@ class CameraSync(Generic[M]):
         self._phases: dict[int, tuple[float, float]] = {}  # each camera's phase, as an averaged unit vector
         self._newest: dict[int, float] = {}                 # each camera's newest capture time
         self._open: dict[int, M] = {}                       # the set being filled
+        self._missed: set[int] = set()                      # the cameras whose message of the open round was dropped
         self._open_round: int | None = None
 
         self._callbacks: Broadcast[[dict[int, M]]] = Broadcast(name=self.name)
-        self._wake: Condition = Condition()
-        self._running: bool = False
-        self._inbox: deque[tuple[M, float]] = deque()               # (message, the moment it was queued)
-        self._queued: dict[int, int] = {}                           # what the inbox holds per camera
-        self.dropped: int = 0
-        self._stopped: bool = False
         self._wait: PerformanceTimer = PerformanceTimer(name=f"Wait camera sync {stream_name}".strip())
+        self._stage: Stage[tuple[M, float]] = Stage(self.name, job=self._run, missing=self._missing,
+                                                    key=lambda item: item[0].cam_id, size=WAITING)
+
+    @property
+    def dropped(self) -> int:
+        """Messages dropped while the sync fell behind, handed on as missing."""
+        return self._stage.dropped
 
     # ── Lifecycle ─────────────────────────────────────────────────────
 
     def start(self) -> None:
-        with self._wake:
-            self._running = True
-        self._thread.start()
+        self._stage.start()
 
     def stop(self) -> None:
-        """The thread ends; the messages still waiting are dropped and logged."""
-        with self._wake:
-            self._running = False
-            self._stopped = True
-            dropped: int = len(self._inbox)
-            self._inbox.clear()
-            self._queued.clear()
-            self._wake.notify()
-        if dropped:
-            logger.info("%s: %d messages dropped at stop", self.name, dropped)
-        if self._thread.is_alive():
-            self._thread.join(timeout=2.0)
+        """The thread ends; the messages still waiting are let go and logged."""
+        self._stage.stop()
 
-    def _run(self) -> None:
-        while True:
-            with self._wake:
-                while self._running and not self._inbox:
-                    self._wake.wait()
-                if not self._running:
-                    return
-                message, queued = self._inbox.popleft()
-                self._queued[message.cam_id] -= 1
-            self._wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
-            try:
-                self._decide(message)
-            except Exception:
-                logger.exception("%s: a sync failed", self.name)
+    def _run(self, item: tuple[M, float]) -> None:
+        message, queued = item
+        self._wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
+        self._decide(message)
+
+    def _missing(self, item: tuple[M, float]) -> None:
+        self._decide(item[0], missing=True)
 
     # ── Inputs: each queues and returns ───────────────────────────────
 
@@ -104,25 +85,11 @@ class CameraSync(Generic[M]):
         `WAITING`. Of the frames only VIDEO counts: a sync is one frame per camera."""
         if isinstance(message, CameraFrame) and message.kind != FrameType.VIDEO:
             return
-        cam_id: int = message.cam_id
-        with self._wake:
-            if not self._running:
-                if self._stopped:
-                    return
-                raise RuntimeError(f"{self.name}: a message before start")
-            if self._queued.get(cam_id, 0) >= WAITING:
-                for index, (queued_message, _) in enumerate(self._inbox):
-                    if queued_message.cam_id == cam_id:
-                        del self._inbox[index]
-                        self.dropped += 1
-                        break
-            else:
-                self._queued[cam_id] = self._queued.get(cam_id, 0) + 1
-            self._inbox.append((message, time.perf_counter()))
-            self._wake.notify()
+        self._stage.submit((message, time.perf_counter()))
 
-    def _decide(self, message: M) -> None:
-        """The message into its round's set; the set goes out once complete, or once a later round has begun."""
+    def _decide(self, message: M, missing: bool = False) -> None:
+        """The message into its round's set; the set goes out once complete, or once a later round has begun. A
+        missing message takes its part in the rounds and is left out of its set."""
         cam_id: int = message.cam_id
         timestamp: float = message.timestamp
         period: float = self._period
@@ -137,12 +104,15 @@ class CameraSync(Generic[M]):
         phase: float = (math.atan2(y, x) % (2.0 * math.pi)) / (2.0 * math.pi) * period
         expected: float = phase + round((timestamp - phase) / period) * period
         round_index: int = math.floor((expected - self._cut(live)) / period)
-        if self._open_round is not None and (round_index > self._open_round or cam_id in self._open):
+        if self._open_round is not None and (round_index > self._open_round or cam_id in self._open or cam_id in self._missed):
             self._close()
         if self._open_round is None:
             self._open_round = round_index
-        self._open[cam_id] = message
-        if live <= self._open.keys():
+        if missing:
+            self._missed.add(cam_id)
+        else:
+            self._open[cam_id] = message
+        if live <= self._open.keys() | self._missed:
             self._close()
 
     def _cut(self, live: set[int]) -> float:
@@ -158,8 +128,10 @@ class CameraSync(Generic[M]):
     def _close(self) -> None:
         items: dict[int, M] = self._open
         self._open = {}
+        self._missed = set()
         self._open_round = None
-        self._notify_callbacks(items)
+        if items:
+            self._notify_callbacks(items)
 
     def add_set_callback(self, callback: SyncSetCallback[M]) -> None:
         """Every set, one message per camera by `cam_id`, on the deciding thread."""

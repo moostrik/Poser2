@@ -16,7 +16,7 @@ from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameTy
 from modules.utils import Rect
 from modules.inference.tests.wait import wait_for
 
-from .. import GpuDepth, GpuImage, ImageSnapshot, ImageUpload, SerialUploader, SerialUploaderSettings
+from .. import GpuDepth, GpuImage, ImageSnapshot, ImageUpload, MissingUpload, SerialUploader, SerialUploaderSettings
 from ..image_upload import nv12_to_rgb, warp_grid
 from ..serial_uploader import QUEUED
 
@@ -102,20 +102,34 @@ class HandOffTest(unittest.TestCase):
         self.assertEqual([(kind, t) for kind, t, _ in self.handed], [('image', 1.0), ('depth', 1.0), ('image', 2.0), ('depth', 2.0)])
         self.assertTrue(all(thread == 'SerialUploader' for _, _, thread in self.handed))
 
-    def test_submit_only_queues(self) -> None:
-        self.uploader.submit_frame(_color(1.0))         # not started: nothing is handed on, nothing waits
+    def test_a_frame_before_start_is_an_error(self) -> None:
+        with self.assertRaises(RuntimeError):
+            self.uploader.submit_frame(_color(1.0))
         self.assertEqual(self.handed, [])
 
-    def test_a_full_queue_drops_the_oldest_of_its_kind_and_counts_it(self) -> None:
+    def test_a_full_queue_drops_the_oldest_of_its_kind_counts_it_and_hands_it_on_as_missing(self) -> None:
+        held, go = threading.Event(), threading.Event()
+
+        def hold(image: GpuImage) -> None:          # the first image holds the thread: what comes now waits
+            if image.timestamp == -1.0:
+                held.set()
+                go.wait(5.0)
+        self.uploader.add_gpu_image_callback(hold)
+        missing: list[MissingUpload] = []
+        self.uploader.add_missing_callback(missing.append)
+        self.uploader.start()
+        self.uploader.submit_frame(_color(-1.0))
+        self.assertTrue(held.wait(5.0))
         for t in range(QUEUED + 2):
             self.uploader.submit_frame(_color(float(t)))
         self.uploader.submit_frame(_depth(0.5))
-        self.uploader.start()
-        self.wait_for(QUEUED + 1)
+        go.set()
+        self.wait_for(QUEUED + 2)
         images = [t for kind, t, _ in self.handed if kind == 'image']
-        self.assertEqual(images, [float(t) for t in range(2, QUEUED + 2)])     # the newest QUEUED
+        self.assertEqual(images, [-1.0] + [float(t) for t in range(2, QUEUED + 2)])     # the newest QUEUED
         self.assertIn(('depth', 0.5), [(kind, t) for kind, t, _ in self.handed])
         self.assertEqual(self.uploader.dropped, 2)
+        self.assertEqual([(m.kind, m.timestamps) for m in missing], [(FrameType.VIDEO, {0: 0.0}), (FrameType.VIDEO, {0: 1.0})])
 
     def test_the_image_handed_on_is_on_the_gpu_with_its_event(self) -> None:
         images: list[GpuImage] = []
@@ -149,13 +163,13 @@ class HandOffTest(unittest.TestCase):
     def test_tracklets_are_straightened_with_their_own_frame(self) -> None:
         handed: list[CameraTracklets] = []
         self.uploader.add_tracklet_callback(handed.append)
+        self.uploader.start()
         shift = np.array([[1.0, 0.0, 0.25], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
         self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, homography=shift))
         self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 2.0, flip_h=True))
         box = Rect(0.1, 0.2, 0.3, 0.4)
         self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [_tracklet(box, 1.0)]))   # the frame of 1.0, after the frame of 2.0
         self.uploader.submit_tracklets(CameraTracklets(0, 2.0, [_tracklet(box, 2.0)]))
-        self.uploader.start()
         end = time.perf_counter() + 5.0
         while len(handed) < 2 and time.perf_counter() < end:
             time.sleep(0.005)
@@ -166,9 +180,9 @@ class HandOffTest(unittest.TestCase):
     def test_tracklets_are_turned_and_flipped_with_their_frame(self) -> None:
         handed: list[CameraTracklets] = []
         self.uploader.add_tracklet_callback(handed.append)
+        self.uploader.start()
         self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, rotate90=True, flip_v=True))
         self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [_tracklet(Rect(0.1, 0.2, 0.3, 0.4), 1.0)]))
-        self.uploader.start()
         end = time.perf_counter() + 5.0
         while not handed and time.perf_counter() < end:
             time.sleep(0.005)
@@ -190,10 +204,10 @@ class HandOffTest(unittest.TestCase):
     def test_tracklets_straightened_already_pass_as_they_are(self) -> None:
         handed: list[CameraTracklets] = []
         self.uploader.add_tracklet_callback(handed.append)
+        self.uploader.start()
         self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, flip_h=True))
         message = CameraTracklets(0, 1.0, [_tracklet(Rect(0.1, 0.2, 0.3, 0.4), 1.0)], straightened=True)
         self.uploader.submit_tracklets(message)
-        self.uploader.start()
         end = time.perf_counter() + 5.0
         while not handed and time.perf_counter() < end:
             time.sleep(0.005)
@@ -218,7 +232,8 @@ class HandOffTest(unittest.TestCase):
         for t in range(10):
             self.uploader.submit_frame(_color(float(t)))
         self.uploader.stop()
-        self.assertFalse(self.uploader._thread.is_alive())
+        thread = self.uploader._stage._thread
+        self.assertTrue(thread is None or not thread.is_alive())
 
 
 @unittest.skipUnless(torch.cuda.is_available(), 'needs CUDA')

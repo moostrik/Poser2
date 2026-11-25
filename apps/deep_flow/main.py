@@ -7,7 +7,7 @@ recordings on the host with the replay backend, with no camera attached.
 import time
 from functools import partial
 
-from modules.camera import CameraSource, CameraHealth, CameraTracklets
+from modules.camera import CameraSource, CameraHealth, CameraTracklets, FrameType
 from modules.camera.oak4 import Camera, ModelChain
 from modules.recording import ChunkTimer, Player, Recorder, replay
 from modules.settings import SettingsStore
@@ -16,7 +16,7 @@ from modules.inout import OscSound
 from modules.tracker import OnePerCamTracker, SortTracker
 from modules.pose import FrameDict, configure_features, has_points
 from modules.pose.pipeline import Domain, PosePipeline
-from modules.inference import pose, person, CropExtractor, GpuDepth, GpuImage, Inference, RecordedPoses, Depth, InferenceFrame, InferenceFrameSync, SerialUploader
+from modules.inference import pose, person, CropExtractor, GpuDepth, GpuImage, Inference, RecordedPoses, Depth, InferenceFrame, InferenceFrameSync, MissingUpload, SerialUploader
 from modules.utils import FPS, PerformanceTimer
 
 from .board import RenderBoard
@@ -141,6 +141,7 @@ class DeepFlowMain:
         self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
         self.uploader.add_finished_gpu_image_callback(self._on_image)
         self.uploader.add_snapshot_callback(self.inference.submit)
+        self.uploader.add_missing_callback(self._on_missing_upload)
         self.uploader.add_finished_gpu_depth_callback(self._on_depth)
 
         # INFERENCE FRAME SYNC — each uploaded image and its depth, as one frame on the board
@@ -179,11 +180,10 @@ class DeepFlowMain:
         self.pipeline.start()
         self.inference.start()
         self.inference_frame_sync.start()
+        self.tracker.start()
         self.uploader.start()
         for camera in self.cameras:
             camera.start()
-
-        self.tracker.start()
 
         self.osc_sound.start()
 
@@ -238,6 +238,13 @@ class DeepFlowMain:
     def _on_depth(self, depth: GpuDepth) -> None:
         """An uploaded depth, on the uploader's thread, to the inference frame sync."""
         self.inference_frame_sync.submit(Depth.of(depth))
+
+    def _on_missing_upload(self, upload: MissingUpload) -> None:
+        """A frame the uploader dropped, on its thread: a color one's moment to inference as missing, a depth to the
+        inference frame sync as missing."""
+        self.inference.submit_missing(upload)
+        if upload.kind == FrameType.DEPTH:
+            self.inference_frame_sync.submit(*(Depth.missed(cam_id, t) for cam_id, t in upload.timestamps.items()))
 
     def _on_inference_frame(self, frame: InferenceFrame) -> None:
         self.inference_frame_rate.processed()
