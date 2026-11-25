@@ -29,14 +29,13 @@ paths:
 ## Trackers
 
 - Trackers maintain independent per-`track_id` state
-- Reset tracker state when a pose is lost or no longer present
+- Reset a track's state when its player ends
 - One track failing should not break processing for other tracks
 - Keep callback fan-out isolated from tracker state transitions
 
 ## Windowing
 
 - Be explicit about partial versus full window emission behavior
-- Reset temporal buffers when track continuity is broken
 
 ## Batch processing
 
