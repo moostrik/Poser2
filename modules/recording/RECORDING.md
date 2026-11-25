@@ -7,7 +7,7 @@ the design and its reasons; how each part works is in its module's docstring:
 | Part                         | Module                                                               |
 |------------------------------|----------------------------------------------------------------------|
 | what a chunk holds           | `chunk.py`                                                           |
-| a capture's parts together   | `recording_sync.py`, `modules/camera/capture_match.py`               |
+| a capture's items together   | `recording_join.py`, `modules/camera/capture_match.py`               |
 | writing                      | `recorder.py`, `modules/video/stream/stream_writer.py`               |
 | the chunks' length           | `chunk_timer.py`                                                     |
 | playing                      | `player/player.py` and [its parts](#the-players-parts)               |
@@ -108,15 +108,15 @@ The rules the recorder keeps, each with its reason:
 
 | Rule                                                                 | Why                                                                                   |
 |----------------------------------------------------------------------|---------------------------------------------------------------------------------------|
-| Completeness first: a capture waits for its parts                    | a recording is played many times; the live `InferenceFrameSync` puts latency first    |
-| No wait is timed: a part of a later frame says this one's is missing | every stream comes in the order of capture, so the order settles it without a clock   |
+| Completeness first: a capture waits for its items                    | a recording is played many times; the live `InferenceFrameJoin` puts latency first    |
+| No wait is timed: an item of a later frame says this one's never comes | every stream comes in the order of capture, so the order settles it without a clock |
 | At most `KEPT` captures wait per camera                              | the one case order cannot settle: a stream that stopped                               |
-| A part a camera never sent is not waited for                         | a camera without depth, tracklets or poses records beside one with them               |
-| A camera's first capture waits for the parts the app says it sends   | before its first tracklet nothing shows them coming (`Recorder.expect_parts`)         |
+| An item a camera never sent is not waited for                        | a camera without depth, tracklets or poses records beside one with them               |
+| A camera's first capture waits for the items the app says it sends   | before its first tracklet nothing shows them coming (`Recorder.expect_parts`)         |
 | A frame nobody asked poses for does not wait for them                | the app says per image whether the pose model was asked (`Recorder.expect_poses`)     |
-| Each camera is synced in its own order                               | the order between cameras is not kept live either                                     |
-| The parts are matched on the sync's own thread, from one inbox       | the threads they come on only queue them, a camera's among them                       |
-| The sync's inbox is not bounded; its length shows on the panel       | a recording needs every part; `HELD` bounds what waits after the match                |
+| Each camera is joined in its own order                               | the order between cameras is not kept live either                                     |
+| The items are matched on the join's own thread, from one inbox       | the threads they come on only queue them, a camera's among them                       |
+| The join's inbox is not bounded; its length shows on the panel       | a recording needs every item; `HELD` bounds what waits after the match                |
 | A capture is dropped whole, before any part of it is written         | a chunk's color, depth and metadata then count alike, so frame `n` is one capture     |
 | One bound for what waits for the encoders, in bytes, for all cameras | a bound per queue grows with the cameras                                              |
 | A split cuts every camera at one capture time, in one pass           | the cameras' chunks start and end at one recorded moment, so a play runs through it   |
@@ -125,10 +125,10 @@ The rules the recorder keeps, each with its reason:
 
 What a capture went without is counted on the panel (`missed_depth`, `missed_color`, `missed_tracklets`,
 `missed_poses`, `dropped`) and warned of by the recorder's thread, at most once a second; what came before a
-camera's first capture of a recording, a few frames at every start, is counted apart and not warned of. The sync's
-inbox shows as `sync_queued`, and is warned of once a recording past four parts (frame, tracklets, asked, poses) of
-`KEPT` frames per camera: the sync's thread is then a whole `KEPT` window behind, where captures leave without their
-parts anyway **(deduction)**. An encoder
+camera's first capture of a recording, a few frames at every start, is counted apart and not warned of. The join's
+inbox shows as `join_queued`, and is warned of once a recording past four items (frame, tracklets, asked, poses) of
+`KEPT` frames per camera: the join's thread is then a whole `KEPT` window behind, where captures leave without their
+items anyway **(deduction)**. An encoder
 that dies ends its writer and the recording; a recording that cannot start says why once and is given up. What a
 crash left unmerged is merged beside the next recording.
 
@@ -224,7 +224,7 @@ a `ClipFrame` whose metadata the recording's `FrameMetadata` is.
 
 | Folder      | Role                                          | Holds                                                                          |
 |-------------|-----------------------------------------------|--------------------------------------------------------------------------------|
-| the root    | the file's format, a capture's parts, writing | `chunk`, `recording_sync`, `recorder`                                          |
+| the root    | the file's format, a capture's items, writing | `chunk`, `recording_join`, `recorder`                                          |
 | `player`    | playing                                       | `player`, `play_clock`, `chunk_readers`, `frame_hand_over`, `recording_folder` |
 | `replay`    | the recording's camera                        | `camera`                                                                       |
 

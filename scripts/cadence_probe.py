@@ -10,7 +10,7 @@ recording's metadata, `scripts/recording_motion.py`):
 - the latencies: from a frame's stamp to the frame on the board, and to the poses out of RAW and of SMOOTH;
 - every hand-over's wait: how long an item waits in a queue for its receiver (the timers named `Wait …`);
 - the uploader's time per color and per depth frame;
-- the drops: the uploader's queue, the board's inference frames, the sync's depth frames without an image and its
+- the drops: the uploader's queue, the board's inference frames, the join's depth frames without an image and its
   inbox's.
 Writes the report as JSON in `--out` and prints it. The app is stopped in a `finally`, and the run is given up at
 twice the time it should take.
@@ -126,7 +126,7 @@ def main() -> int:
             now = time.perf_counter()
             frames.append(now)
             latency['capture'].append((now - frame.timestamp) * 1000.0)
-    app.inference_frame_sync.add_frame_callback(on_frame)
+    app.inference_frame_join.add_frame_callback(on_frame)
 
     def on_poses(name: str, poses: FrameDict) -> None:
         if on.is_set() and poses:
@@ -180,7 +180,7 @@ def main() -> int:
                           camera_thread_ms=spread(camera_thread), latency_ms={k: spread(v) for k, v in latency.items()},
                           waits_ms={k: spread(v) for k, v in sorted(waits.items())}, uploads_ms={k: spread(v) for k, v in uploads.items()},
                           drops=dict(uploader=app.uploader.dropped, board=app.board.get_dropped_inference_frames(),
-                                     depth_without_image=app.inference_frame_sync.settings.misses, inference_frame_sync=app.inference_frame_sync.settings.dropped,
+                                     depth_without_image=app.inference_frame_join.settings.misses, inference_frame_join=app.inference_frame_join.settings.dropped,
                                      inference=app.settings.setup.pose.inference.dropped,
                                      pose_model=app.settings.setup.pose.pose.dropped))
             if args.record:

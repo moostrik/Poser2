@@ -14,7 +14,6 @@ class Series(IntEnum):
     GPU_FLUID =             auto()  # ms of GPU in the fluid's step
     WAIT_UPLOAD =           auto()  # ms a camera frame waits in the uploader's queue
     WAIT_UPLOAD_TRACKLETS = auto()  # ms a camera's tracklet message waits in the uploader's queue
-    WAIT_INFERENCE_FRAME_SYNC = auto()  # ms an image, poses or masks wait in the inference frame sync's inbox
 
 
 # PerformanceTimer names, as each timer is called, to the series their samples feed
@@ -25,5 +24,4 @@ TIMER_SERIES: dict[str, Series] = {
     'GPU fluid':                Series.GPU_FLUID,
     'Wait upload':              Series.WAIT_UPLOAD,
     'Wait upload tracklets':    Series.WAIT_UPLOAD_TRACKLETS,
-    'Wait inference frame sync': Series.WAIT_INFERENCE_FRAME_SYNC,
 }

@@ -17,14 +17,14 @@ Per thread, the callbacks in the order they are registered (`apps/deep_flow/main
 |---------------------------------------------------|----------------------------------------------------------------|--------------------------------------------|
 | the camera's (depthai; -sim: the player's reader) | queues each frame for the recorder (live) and the uploader     | nothing                                    |
 | the uploader's (`SerialUploader`)                 | uploads each frame and hands it on ([below](#the-uploader))    | the GPU, in a copy while its queue is full |
-| the recording sync's (`RecordingSync`)            | matches a capture's parts, hands the capture to the recorder   | nothing                                    |
+| the recording join's (`RecordingJoin`)            | matches a capture's items, hands the capture to the recorder   | nothing                                    |
 | the tracklets' (depthai)                          | queues them for the tracker, the board; `tracker.update`       | nothing                                    |
 | the tracker's                                     | associates the tracklets, to inference and the board           | nothing                                    |
 | inference's (`Inference`)                         | a pose per player, its predicted box, the crops                | nothing                                    |
 | the pose model's (`pose.PoseEstimator`)           | RTMPose on the crops, queues the poses for the pipeline        | its own model                              |
 | the pipeline's (`PosePipeline raw`)               | RAW, CLEAN, SMOOTH and their users, one capture time waiting   | nothing                                    |
 | the detector's (-sim, host detection)             | YOLOv8n on inference's image after its crops, then SORT        | its own model                              |
-| the inference frame sync's (`InferenceFrameSync`) | joins the image and its depth, hands the frame on              | the next part                              |
+| the inference frame join's (`InferenceFrameJoin`) | joins the image and its depth, hands the frame on              | the next item                              |
 | the render                                        | every capture since the last tick, then the fluid              | the GPU, in a copy while its queue is full |
 
 ### The uploader
@@ -41,7 +41,7 @@ only; what only the flow needs (the view's crop and size, the depth's read into 
 
 When an image is on the GPU, the uploader hands it to three others, each of which only takes note and returns:
 
-- the inference frame sync, which queues the image for its own thread;
+- the inference frame join, which queues the image for its own thread;
 - the camera-interval time sample;
 - through the snapshot callback, inference, which queues exactly that image, two waiting at most (the oldest
   dropped, `dropped` on the panel, and handed on with its image None). On its own thread `Inference` makes a pose per player
@@ -60,13 +60,13 @@ deep_flow runs inference on every uploaded image and `tracker.update` on every t
 the apps with several cameras.
 
 Every thread in the table that queues, the uploader, the tracker, inference, the pose model, the pipeline, the
-inference frame sync and the recording sync, is a `utils.Stage`: its inbox bounded per key or not, a dropped item
+inference frame join and the recording join, is a `utils.Stage`: its inbox bounded per key or not, a dropped item
 counted, warned of and handed on in its place through the usual callbacks (NaN, None, empty)
 ([UTILS.md](../utils/UTILS.md#stage)).
 
-### The inference frame sync
+### The inference frame join
 
-`InferenceFrameSync` ([INFERENCE.md](../inference/INFERENCE.md#the-inference-frame-sync)) joins an image and its depth
+`InferenceFrameJoin` ([INFERENCE.md](../inference/INFERENCE.md#the-inference-frame-join)) joins an image and its depth
 of one moment; the render reads the newest poses from the board at its tick.
 
 ### The hand-overs' waits
@@ -79,7 +79,7 @@ How long an item waits in a queue for its receiver, the `Wait …` timers in the
 | the uploader's frames            | 4.2 ms   | 17.8 ms  | 23.7 ms  |
 | the uploader's tracklets         | 3.2 ms   | 15.6 ms  | 23.3 ms  |
 | the pose step's bangs            | 0.16 ms  | 0.47 ms  | 1.4 ms   |
-| the inference frame sync's parts | 0.30 ms  | 0.80 ms  | 2.6 ms   |
+| the inference frame join's items | 0.30 ms  | 0.80 ms  | 2.6 ms   |
 | the pipeline's poses             | 0.09 ms  | 0.17 ms  | 1.0 ms   |
 
 The uploader's wait is its own work on the frame before it, not the hand-over **(deduction)**: a color frame takes
@@ -154,7 +154,7 @@ only the newest capture per tick:
 | without the poses' crops and model | 1989 of 1989 (100%)          | 114/s        | 0.17 ms    |
 | all on, `pose_wait` 0              | 1769 of 1987 (89%)           | 82/s         | 13 ms      |
 
-Checked without the app: the uploader's queue and its depth (`test_uploader`), the inference frame sync (`test_inference_frame_sync`),
+Checked without the app: the uploader's queue and its depth (`test_uploader`), the inference frame join (`test_inference_frame_join`),
 the crops cut without `synchronize` (`test_crop_extractor`), the alignment's two paths on known geometry
 (`test_depth_align`), the view's geometry and the depth's read (`test_view_window`), the board's captures
 (`test_inference_frames`); in GL, by the scripts above.

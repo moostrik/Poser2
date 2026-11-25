@@ -7,5 +7,5 @@ from .pose import PoseEstimatorSettings, RecordedPoses, RecordedPosesSettings
 from .person import PersonDetectorSettings
 from .segmentation import SegmenterSettings
 from .inference_frame import Crops, Depth, InferenceFrame, InferenceFrameCallback, InferenceResult, Masks, Poses
-from .inference_frame_sync import InferenceFrameSync, InferenceFrameSyncSettings
+from .inference_frame_join import InferenceFrameJoin, InferenceFrameJoinSettings
 from .inference import Inference, InferenceSettings

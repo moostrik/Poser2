@@ -2,7 +2,7 @@
 
 As the pose `Frame` carries its features, an inference frame carries its results keyed by their type: `frame[Poses]`
 never raises, and a type the frame does not carry reads as its empty one (no players). Which types an app's frames
-carry is the app's: `InferenceFrameSync` is made with them."""
+carry is the app's: `InferenceFrameJoin` is made with them."""
 
 from __future__ import annotations
 

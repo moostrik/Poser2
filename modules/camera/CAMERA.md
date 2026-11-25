@@ -344,7 +344,7 @@ The package's `__init__.py` exports what other packages use; a backend takes the
 OAK backend what both OAKs share from `oak_device`'s, which only the OAK backends import, so the contract never loads
 depthai.
 Recording and playback, the replay camera among them, are `modules/recording`, which uses a camera; the cameras'
-sync (`CameraSync`) is `modules/inference`'s, beside `InferenceFrameSync`.
+sync (`CameraSync`) is `modules/inference`'s, beside `InferenceFrameJoin`.
 
 ## What no settings file runs
 

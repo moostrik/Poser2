@@ -141,7 +141,7 @@
         "output_height": 384,
         "interval": 2
       },
-      "inference_frame_sync": {},
+      "inference_frame_join": {},
       "angle_extractor": {
         "aspect_ratio": 0.75
       },

@@ -82,7 +82,7 @@ def recorder(types: list[FrameType], temp: str = 'temp', output: str = 'out', da
     settings.fps = 60.0
     settings.keyframe_interval = keyframe_interval
     rec = Recorder(settings, data_path)
-    rec.sync._queue = rec.sync._take        # the tests match the parts on their own thread, the sync's work as it is
+    rec.recording_join._queue = rec.recording_join._take       # the tests match the items on their own thread, the join's work as it is
     return rec
 
 

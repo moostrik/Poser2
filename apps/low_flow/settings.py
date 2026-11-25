@@ -15,7 +15,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import OnePerCamTrackerSettings
 from modules.pose import nodes, window
-from modules.inference import CropExtractorSettings, InferenceFrameSyncSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
+from modules.inference import CropExtractorSettings, InferenceFrameJoinSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
     PoseEstimatorSettings, RecordedPosesSettings, SegmenterSettings, SerialUploaderSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
@@ -169,7 +169,7 @@ class PoseGroup(BaseSettings):
     inference      : Group[InferenceSettings]                = Group(InferenceSettings)
     pose_crop      : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=[max_players])
     segmentation_crop: Group[CropExtractorSettings]          = Group(CropExtractorSettings, share=[max_players])
-    inference_frame_sync   : Group[InferenceFrameSyncSettings]    = Group(InferenceFrameSyncSettings)
+    inference_frame_join   : Group[InferenceFrameJoinSettings]    = Group(InferenceFrameJoinSettings)
     angle_extractor: Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     bbox           : Group[BboxFeature]                      = Group(BboxFeature, share=_feature_share)
     point          : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)
@@ -259,7 +259,7 @@ class RenderSettings(BaseSettings):
 
 class CadenceSettings(BaseSettings):
     """Pinned beside the camera's video rates: the frames that get past the camera, so a frame lost on its
-    way to the flow shows where (the sync's frames, then the motion's measures), with the drops counted where they happen."""
+    way to the flow shows where (the join's frames, then the motion's measures), with the drops counted where they happen."""
     inference_frame_fps:     Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Inference frames", unit="fps",
                                           description="Inference frames the sync hands on, average")
     inference_frame_min_fps: Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Inference frames min", unit="fps",

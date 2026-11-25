@@ -1,19 +1,19 @@
-"""RecordingSync: the color frame, its depth, the camera's tracklets and the host's poses of one capture, brought
-together for the recorder. Every capture waits for its parts in the order of capture, and a newer capture never ends
-the wait.
+"""RecordingJoin: a join, the color frame, its depth, the camera's tracklets and the host's poses of one capture,
+brought together for the recorder. Every capture waits for its items in the order of capture, and a newer capture never
+ends the wait.
 
-Each camera is matched apart: one camera's parts never wait for another's. A capture is complete with its
+Each camera is matched apart: one camera's items never wait for another's. A capture is complete with its
 color frame and, when depth is recorded and the camera sends it, its depth, matched by capture time
 (`CaptureStream`); a camera that sent no depth while `KEPT` color frames came is a color-only camera, recorded without
 depth. Then a capture waits for its tracklets, once the camera has sent any, and for its poses, once the app says per
 frame whether the pose model was asked poses for it (`expect_poses`); a frame nobody asked poses for does not wait
-for them. No wait is timed: a part of a later frame says that this frame's part will not come. Then the capture goes out without it, counted and warned of (`MissedParts`: `tracklets`,
-`poses`; and a color frame or a depth no capture took: `depth`, `color`). A camera's captures go out in order: one
-still waiting holds the newer ones behind it, at most `KEPT` of them, beyond which the oldest goes out without what it
-waits for.
+for them. No wait is timed: an item of a later frame says that this frame's item will not come. Then the capture goes
+out without it, counted and warned of (`MissedParts`: `tracklets`, `poses`; and a color frame or a depth no capture
+took: `depth`, `color`). A camera's captures go out in order: one still waiting holds the newer ones behind it, at most
+`KEPT` of them, beyond which the oldest goes out without what it waits for.
 
-The submits only queue what they take, on the threads they come on, in one inbox that is not bounded. The sync's own
-thread (`utils.Stage`) matches the parts in the order they came and hands the captures on. A part before `start` is an
+The submits only queue what they take, on the threads they come on, in one inbox that is not bounded. The join's own
+thread (`utils.Stage`) matches the items in the order they came and hands the captures on. An item before `start` is an
 error; one after `stop` is let go."""
 
 import logging
@@ -33,7 +33,7 @@ from .chunk import PoseArrays
 
 logger = logging.getLogger(__name__)
 
-KEPT: int = 16      # frames of each part kept, and captures waiting, per camera
+KEPT: int = 16      # frames of each item kept, and captures waiting, per camera
 
 
 @dataclass(frozen=True)
@@ -88,20 +88,20 @@ class RecordedCapture:
 RecordedCaptureCallback: TypeAlias = Callable[[RecordedCapture], None]
 
 
-class _Part(IntEnum):
-    """What waits in the sync's inbox."""
+class _ItemKind(IntEnum):
+    """What an item in the join's inbox is."""
     FRAME = 0
     TRACKLETS = auto()
     ASKED = auto()      # (cam_id, timestamp, asked): whether poses were asked for a frame
-    POSES = auto()      # (the app's poses, arrival), packed on the sync's thread
+    POSES = auto()      # (the app's poses, arrival), packed on the join's thread
     FLUSH = auto()      # an Event, set once every capture waiting has gone out
     RESET = auto()      # an Event, set once nothing is kept
-    SETTLE = auto()     # an Event, set once every part queued before it is matched
+    SETTLE = auto()     # an Event, set once every item queued before it is matched
 
 
 @dataclass
 class _Waiting:
-    """A complete capture and the parts it got as they came, kept with it so newer parts cannot push them out."""
+    """A complete capture and the items it got as they came, kept with it so newer items cannot push them out."""
     video: CameraFrame
     depth: CameraFrame | None
     tracklets: CameraTracklets | None = None
@@ -111,7 +111,7 @@ class _Waiting:
 
 @dataclass
 class _Camera:
-    """One camera's parts, waiting captures and what it has shown it sends; its lock guards what `waiting` reads."""
+    """One camera's items, waiting captures and what it has shown it sends; its lock guards what `waiting` reads."""
     lock: Lock = field(default_factory=Lock)
     videos: CaptureStream[CameraFrame] = field(default_factory=lambda: CaptureStream(KEPT))
     depths: CaptureStream[CameraFrame] = field(default_factory=lambda: CaptureStream(KEPT))
@@ -127,23 +127,23 @@ class _Camera:
 
 
 def _later(stream: CaptureStream, timestamp: float) -> bool:
-    """A part of a frame captured after `timestamp` has come: the stream is past it."""
+    """An item of a frame captured after `timestamp` has come: the stream is past it."""
     newest: float | None = stream.newest()
     return newest is not None and newest > timestamp + CAPTURE_TOLERANCE
 
 
-class RecordingSync:
-    """See the module docstring. Its own thread is a `utils.Stage` with an unbounded inbox: a recording loses no part
+class RecordingJoin:
+    """See the module docstring. Its own thread is a `utils.Stage` with an unbounded inbox: a recording loses no item
     it got."""
 
     def __init__(self, with_depth: bool) -> None:
         self.with_depth: bool = with_depth
         self._cameras_lock: Lock = Lock()
         self._cameras: dict[int, _Camera] = {}
-        self._expected: dict[int, tuple[bool, bool]] = {}      # each camera's parts said ahead: (tracklets, poses)
+        self._expected: dict[int, tuple[bool, bool]] = {}      # each camera's items said ahead: (tracklets, poses)
         self.missed: MissedParts = MissedParts('Recorder')
-        self._callbacks: Broadcast[[RecordedCapture]] = Broadcast(name='RecordingSync capture')
-        self._stage: Stage[tuple[_Part, Any]] = Stage('RecordingSync', job=self._run, size=None)
+        self._callbacks: Broadcast[[RecordedCapture]] = Broadcast(name='RecordingJoin capture')
+        self._stage: Stage[tuple[_ItemKind, Any]] = Stage('RecordingJoin', job=self._run, size=None)
 
     def add_capture_callback(self, callback: RecordedCaptureCallback) -> None:
         self._callbacks.add_callback(callback)
@@ -157,33 +157,33 @@ class RecordingSync:
         """The thread ends; what still waits in the inbox is let go and logged, and a wait on it returns."""
         self._stage.stop()
 
-    def _run(self, item: tuple[_Part, Any]) -> None:
-        part, value = item
+    def _run(self, item: tuple[_ItemKind, Any]) -> None:
+        kind, value = item
         try:
-            self._take(part, value)
+            self._take(kind, value)
         finally:
-            if part in (_Part.FLUSH, _Part.RESET, _Part.SETTLE):
-                value.set()             # nobody waits forever on a part that failed
+            if kind in (_ItemKind.FLUSH, _ItemKind.RESET, _ItemKind.SETTLE):
+                value.set()             # nobody waits forever on an item that failed
 
-    def _queue(self, part: _Part, value: Any) -> None:
+    def _queue(self, kind: _ItemKind, value: Any) -> None:
         """Into the inbox. Before `start` an error; after `stop` let go."""
-        self._stage.submit((part, value))
+        self._stage.submit((kind, value))
 
-    def _done(self, part: _Part) -> None:
-        """Queue `part` and return once it is taken, or once the sync stopped."""
+    def _done(self, kind: _ItemKind) -> None:
+        """Queue an item of `kind` and return once it is taken, or once the join stopped."""
         done: Event = Event()
-        self._queue(part, done)
+        self._queue(kind, done)
         while not done.wait(0.05):
             if not self._stage.running:
                 return
 
     def reset(self) -> None:
         """A new recording: nothing kept, nothing waiting, the counts from zero."""
-        self._done(_Part.RESET)
+        self._done(_ItemKind.RESET)
 
     def settle(self) -> None:
-        """Return once every part submitted before is matched."""
-        self._done(_Part.SETTLE)
+        """Return once every item submitted before is matched."""
+        self._done(_ItemKind.SETTLE)
 
     def expect_parts(self, cam_id: int, tracklets: bool, poses: bool) -> None:
         """Whether a camera sends tracklets and the app says per image whether it asked poses, kept across
@@ -201,12 +201,12 @@ class RecordingSync:
 
     @property
     def queued(self) -> int:
-        """The parts in the inbox, not taken by the sync's thread yet."""
+        """The items in the inbox, not taken by the join's thread yet."""
         return self._stage.waiting
 
     @property
     def waiting(self) -> int:
-        """The parts queued and not matched yet, and the captures complete and waiting for their tracklets or
+        """The items queued and not matched yet, and the captures complete and waiting for their tracklets or
         poses, over every camera."""
         total: int = self._stage.waiting
         with self._cameras_lock:
@@ -221,38 +221,38 @@ class RecordingSync:
     def submit_frame(self, frame: CameraFrame) -> None:
         if frame.kind == FrameType.DEPTH and not self.with_depth:
             return
-        self._queue(_Part.FRAME, frame)
+        self._queue(_ItemKind.FRAME, frame)
 
     def submit_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        self._queue(_Part.TRACKLETS, cam_tracklets)
+        self._queue(_ItemKind.TRACKLETS, cam_tracklets)
 
     def expect_poses(self, cam_id: int, timestamp: float, asked: bool) -> None:
         """Whether the pose model was asked poses for the camera's frame captured at `timestamp`."""
-        self._queue(_Part.ASKED, (cam_id, timestamp, asked))
+        self._queue(_ItemKind.ASKED, (cam_id, timestamp, asked))
 
     def submit_poses(self, poses: FrameDict, arrival: float) -> None:
-        """The RAW stage's poses as they came out, handed over at `arrival`; packed into `FramePoses` on the sync's
+        """The RAW stage's poses as they came out, handed over at `arrival`; packed into `FramePoses` on the join's
         thread (`frame_poses`)."""
-        self._queue(_Part.POSES, (poses, arrival))
+        self._queue(_ItemKind.POSES, (poses, arrival))
 
     def flush(self) -> None:
-        """Send out every capture waiting, without the parts that have not come: the recording ends. Returns once
+        """Send out every capture waiting, without the items that have not come: the recording ends. Returns once
         they have gone out."""
-        self._done(_Part.FLUSH)
+        self._done(_ItemKind.FLUSH)
 
-    # ── Matching, on the sync's thread ────────────────────────────────
+    # ── Matching, on the join's thread ────────────────────────────────
 
-    def _take(self, part: _Part, value: Any) -> None:
-        if part == _Part.RESET:
+    def _take(self, kind: _ItemKind, value: Any) -> None:
+        if kind == _ItemKind.RESET:
             with self._cameras_lock:
                 self._cameras = {}
             self.missed.reset()
             value.set()
             return
-        if part == _Part.SETTLE:
+        if kind == _ItemKind.SETTLE:
             value.set()
             return
-        if part == _Part.FLUSH:
+        if kind == _ItemKind.FLUSH:
             with self._cameras_lock:
                 cameras: dict[int, _Camera] = dict(self._cameras)
             for flushed_id, flushed in cameras.items():
@@ -261,18 +261,18 @@ class RecordingSync:
                 self._emit(released)
             value.set()
             return
-        if part == _Part.POSES:
+        if kind == _ItemKind.POSES:
             for packed in frame_poses(*value):
-                self._take_part(_Part.POSES, packed)
+                self._take_item(_ItemKind.POSES, packed)
             return
-        self._take_part(part, value)
+        self._take_item(kind, value)
 
-    def _take_part(self, part: _Part, value: Any) -> None:
-        """One camera's part: a frame, its tracklets, whether poses were asked, or its packed poses."""
-        cam_id: int = value[0] if part == _Part.ASKED else value.cam_id
+    def _take_item(self, kind: _ItemKind, value: Any) -> None:
+        """One camera's item: a frame, its tracklets, whether poses were asked, or its packed poses."""
+        cam_id: int = value[0] if kind == _ItemKind.ASKED else value.cam_id
         camera: _Camera = self._camera(cam_id)
         with camera.lock:
-            if part == _Part.FRAME:
+            if kind == _ItemKind.FRAME:
                 frame: CameraFrame = value
                 if frame.kind == FrameType.VIDEO:
                     if camera.videos.add(frame.timestamp, frame):
@@ -282,10 +282,10 @@ class RecordingSync:
                     if camera.depths.add(frame.timestamp, frame):
                         self.missed.count(cam_id, 'color')          # a depth pushed out unmatched
                 self._complete(cam_id, camera)
-            elif part == _Part.TRACKLETS:
+            elif kind == _ItemKind.TRACKLETS:
                 camera.tracklets.add(value.timestamp, value)
                 camera.sends_tracklets = True
-            elif part == _Part.ASKED:
+            elif kind == _ItemKind.ASKED:
                 _, timestamp, asked = value
                 camera.asks.add(timestamp, asked)
                 camera.asks_poses = True
@@ -316,7 +316,7 @@ class RecordingSync:
             self.missed.started(cam_id)
 
     def _attach(self, camera: _Camera) -> None:
-        """The parts come in the waiting captures' streams kept with them, before newer ones can push them out."""
+        """The items come in the waiting captures' streams kept with them, before newer ones can push them out."""
         for waiting in camera.waiting:
             timestamp: float = waiting.video.timestamp
             if waiting.tracklets is None:
@@ -327,7 +327,7 @@ class RecordingSync:
                 waiting.poses = camera.poses.at(timestamp)
 
     def _release(self, cam_id: int, camera: _Camera, force: bool) -> list[RecordedCapture]:
-        """The captures at the head of the camera's line whose parts are in, or whose streams are past them."""
+        """The captures at the head of the camera's line whose items are in, or whose streams are past them."""
         self._attach(camera)
         captures: list[RecordedCapture] = []
         waiting: deque[_Waiting] = camera.waiting

@@ -1,4 +1,4 @@
-"""The recorder's pose packing: the RAW stage's poses go in as they are and are packed into `FramePoses` on the sync's
+"""The recorder's pose packing: the RAW stage's poses go in as they are and are packed into `FramePoses` on the join's
 thread, one per camera, the poses without points left out."""
 
 import unittest
@@ -8,7 +8,7 @@ import numpy as np
 from modules.pose import BBox, Frame, FrameDict, Points2D
 from modules.utils import Rect
 
-from ..recording_sync import RecordingSync, frame_poses
+from ..recording_join import RecordingJoin, frame_poses
 from .recordings import BOX, POINTS, cam_frame, poses
 
 
@@ -28,21 +28,21 @@ class FramePosesTest(unittest.TestCase):
 
 class PosePackingTest(unittest.TestCase):
     def test_the_packed_poses_reach_the_capture(self) -> None:
-        sync = RecordingSync(with_depth=False)
-        sync.expect_parts(0, tracklets=False, poses=True)
+        join = RecordingJoin(with_depth=False)
+        join.expect_parts(0, tracklets=False, poses=True)
         captures = []
-        sync.add_capture_callback(captures.append)
-        sync.start()
+        join.add_capture_callback(captures.append)
+        join.start()
         try:
-            sync.submit_frame(cam_frame(0, 0, 1.0))
-            sync.expect_poses(0, 1.0, True)
-            sync.submit_poses(poses(1.0), 1.05)
-            sync.settle()
+            join.submit_frame(cam_frame(0, 0, 1.0))
+            join.expect_poses(0, 1.0, True)
+            join.submit_poses(poses(1.0), 1.05)
+            join.settle()
             self.assertEqual(len(captures), 1)
             self.assertIsNotNone(captures[0].poses)
             self.assertEqual(captures[0].poses.arrival, 1.05)
         finally:
-            sync.stop()
+            join.stop()
 
 
 if __name__ == '__main__':

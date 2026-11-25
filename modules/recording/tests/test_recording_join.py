@@ -1,4 +1,4 @@
-"""`RecordingSync`: on its own thread, the submits return at once and its thread matches in the order the parts came;
+"""`RecordingJoin`: on its own thread, the submits return at once and its thread matches in the order the items came;
 through the recorder, a capture's color and depth paired, and the wait for its tracklets and the poses asked for,
 settled by the streams' order."""
 
@@ -9,49 +9,49 @@ import unittest
 from modules.camera import CameraFrame, FrameType
 from modules.recording import RecorderSettings
 from modules.recording.recorder import RecState
-from modules.recording.recording_sync import KEPT, RecordedCapture, RecordingSync
+from modules.recording.recording_join import KEPT, RecordedCapture, RecordingJoin
 from modules.recording.tests.recordings import LENS, cam_frame, cam_tracklets, video_frame, poses, tracklets, depth_frame, recorder
 
 FRAMES: int = 12           # under `KEPT`: one sender may run that far ahead of the other
 INTERVAL: float = 0.02      # s between captures, 50 fps
 
 
-class RecordingSyncThreadTest(unittest.TestCase):
+class RecordingJoinThreadTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.sync = RecordingSync(with_depth=False)
+        self.join = RecordingJoin(with_depth=False)
         self.captures: list[RecordedCapture] = []
         self.threads: list[str] = []
 
         def on_capture(capture: RecordedCapture) -> None:
             self.captures.append(capture)
             self.threads.append(threading.current_thread().name)
-        self.sync.add_capture_callback(on_capture)
-        self.sync.expect_parts(0, tracklets=True, poses=False)
-        self.sync.start()
+        self.join.add_capture_callback(on_capture)
+        self.join.expect_parts(0, tracklets=True, poses=False)
+        self.join.start()
 
     def tearDown(self) -> None:
-        self.sync.stop()
+        self.join.stop()
 
-    def test_parts_from_two_threads_match_on_the_sync_thread_in_order(self) -> None:
+    def test_items_from_two_threads_match_on_the_join_thread_in_order(self) -> None:
         def frames() -> None:
             for i in range(FRAMES):
-                self.sync.submit_frame(cam_frame(0, i, i * INTERVAL))
+                self.join.submit_frame(cam_frame(0, i, i * INTERVAL))
 
         def tracklets() -> None:
             for i in range(FRAMES):
-                self.sync.submit_tracklets(cam_tracklets(0, i * INTERVAL))
+                self.join.submit_tracklets(cam_tracklets(0, i * INTERVAL))
         senders = [threading.Thread(target=frames), threading.Thread(target=tracklets)]
         for sender in senders:
             sender.start()
         for sender in senders:
             sender.join()
-        self.sync.settle()
-        self.sync.flush()
+        self.join.settle()
+        self.join.flush()
 
         self.assertEqual([c.video.timestamp for c in self.captures], [i * INTERVAL for i in range(FRAMES)])
         self.assertTrue(all(c.tracklets is not None for c in self.captures))
-        self.assertEqual(set(self.threads), {'RecordingSync'})
-        self.assertEqual(self.sync.missed.total('tracklets'), 0)
+        self.assertEqual(set(self.threads), {'RecordingJoin'})
+        self.assertEqual(self.join.missed.total('tracklets'), 0)
 
     def test_a_submit_returns_before_its_capture_is_handed_on(self) -> None:
         handed: threading.Event = threading.Event()
@@ -60,43 +60,43 @@ class RecordingSyncThreadTest(unittest.TestCase):
         def slow(capture: RecordedCapture) -> None:
             handed.set()
             release.wait(2.0)
-        self.sync.add_capture_callback(slow)
-        self.sync.submit_frame(cam_frame(0, 0, 0.0))
-        self.sync.submit_tracklets(cam_tracklets(0, 0.0))
+        self.join.add_capture_callback(slow)
+        self.join.submit_frame(cam_frame(0, 0, 0.0))
+        self.join.submit_tracklets(cam_tracklets(0, 0.0))
         self.assertTrue(handed.wait(2.0))
         start: float = time.perf_counter()
-        self.sync.submit_frame(cam_frame(0, 1, INTERVAL))         # the sync's thread is held in the callback
+        self.join.submit_frame(cam_frame(0, 1, INTERVAL))         # the join's thread is held in the callback
         self.assertLess(time.perf_counter() - start, 0.05)
-        self.assertGreater(self.sync.waiting, 0)
+        self.assertGreater(self.join.waiting, 0)
         release.set()
-        self.sync.settle()
+        self.join.settle()
 
     def test_flush_hands_on_what_waits_and_returns_after(self) -> None:
-        self.sync.submit_frame(cam_frame(0, 0, 0.0))                # its tracklets never come
-        self.sync.flush()
+        self.join.submit_frame(cam_frame(0, 0, 0.0))                # its tracklets never come
+        self.join.flush()
         self.assertEqual(len(self.captures), 1)
         self.assertIsNone(self.captures[0].tracklets)
-        self.assertEqual(self.sync.waiting, 0)
+        self.assertEqual(self.join.waiting, 0)
 
     def test_depth_is_left_out_when_not_recorded(self) -> None:
         frame = cam_frame(0, 0, 0.0)
         depth = type(frame)(0, FrameType.DEPTH, frame.image[..., 0].astype('uint16'), 0.0)
-        self.sync.submit_frame(depth)
-        self.sync.settle()
-        self.assertEqual(self.sync.waiting, 0)
+        self.join.submit_frame(depth)
+        self.join.settle()
+        self.assertEqual(self.join.waiting, 0)
 
 
-class RecordingSyncLifecycleTest(unittest.TestCase):
-    def test_a_part_before_start_is_an_error_and_one_after_stop_is_dropped(self) -> None:
-        sync = RecordingSync(with_depth=False)
+class RecordingJoinLifecycleTest(unittest.TestCase):
+    def test_an_item_before_start_is_an_error_and_one_after_stop_is_dropped(self) -> None:
+        join = RecordingJoin(with_depth=False)
         captures: list[RecordedCapture] = []
-        sync.add_capture_callback(captures.append)
+        join.add_capture_callback(captures.append)
         with self.assertRaises(RuntimeError):
-            sync.submit_frame(cam_frame(0, 0, 0.0))
-        sync.start()
-        sync.stop()
-        sync.submit_frame(cam_frame(0, 0, 0.0))
-        sync.flush()                                    # returns at once
+            join.submit_frame(cam_frame(0, 0, 0.0))
+        join.start()
+        join.stop()
+        join.submit_frame(cam_frame(0, 0, 0.0))
+        join.flush()                                  # returns at once
         self.assertEqual(captures, [])
 
 
@@ -125,7 +125,7 @@ class PairingTest(unittest.TestCase):
         self.recorder.submit_frame(depth_frame(1000, 2.0))      # frame 1's depth was dropped
         timestamps = [self.recorder.frames[0].get_nowait().video.timestamp for _ in range(2)]
         self.assertEqual(timestamps, [0.0, 2.0])
-        self.assertEqual(self.recorder.sync.missed.total('depth'), 1)
+        self.assertEqual(self.recorder.recording_join.missed.total('depth'), 1)
 
     def test_a_color_frame_captured_after_the_depth_waits_for_its_own(self) -> None:
         self.recorder.submit_frame(video_frame(5))
@@ -188,14 +188,14 @@ class TrackletTest(unittest.TestCase):
         self.recorder.submit_tracklets(tracklets(2.0))          # frame 1's never came
         captures = [self.recorder.frames[0].get_nowait() for _ in range(2)]
         self.assertIsNone(captures[1].tracklets)
-        self.assertEqual(self.recorder.sync.missed.total('tracklets'), 1)
+        self.assertEqual(self.recorder.recording_join.missed.total('tracklets'), 1)
 
     def test_a_stream_that_stopped_holds_no_more_than_kept(self) -> None:
         self.recorder.submit_tracklets(tracklets(0.0))
         for i in range(KEPT + 3):
             self.recorder.submit_frame(video_frame(i))
             self.recorder.submit_frame(depth_frame(1000, float(i)))
-        self.assertEqual(self.recorder.sync.waiting, KEPT)
+        self.assertEqual(self.recorder.recording_join.waiting, KEPT)
 
     def test_a_camera_said_to_send_tracklets_has_its_first_frame_wait_for_them(self) -> None:
         self.recorder.expect_parts(0, tracklets=True, poses=False)
@@ -209,7 +209,7 @@ class TrackletTest(unittest.TestCase):
 
     def test_what_a_camera_is_said_to_send_holds_across_recordings(self) -> None:
         self.recorder.expect_parts(0, tracklets=True, poses=False)
-        self.recorder.sync.reset()
+        self.recorder.recording_join.reset()
         self.recorder.submit_frame(video_frame(0))
         self.recorder.submit_frame(depth_frame(1000, 0.0))
         self.assertTrue(self.recorder.frames[0].empty())
@@ -218,7 +218,7 @@ class TrackletTest(unittest.TestCase):
         self.recorder.submit_frame(video_frame(0))
         self.recorder.submit_frame(depth_frame(1000, 0.0))
         self.assertIsNone(self.recorder.frames[0].get_nowait().tracklets)
-        self.assertEqual(self.recorder.sync.missed.total('tracklets'), 0)
+        self.assertEqual(self.recorder.recording_join.missed.total('tracklets'), 0)
 
     def test_a_capture_waits_for_the_poses_asked_for(self) -> None:
         self.recorder.expect_poses(0, 0.0, True)
@@ -235,7 +235,7 @@ class TrackletTest(unittest.TestCase):
         self.recorder.submit_frame(video_frame(0))
         self.recorder.submit_frame(depth_frame(1000, 0.0))
         self.assertIsNone(self.recorder.frames[0].get_nowait().poses)
-        self.assertEqual(self.recorder.sync.missed.total('poses'), 0)
+        self.assertEqual(self.recorder.recording_join.missed.total('poses'), 0)
 
     def test_a_frame_not_yet_said_waits_to_know(self) -> None:
         self.recorder.expect_poses(0, 0.0, False)               # this app says per frame
@@ -254,7 +254,7 @@ class TrackletTest(unittest.TestCase):
         self.assertTrue(self.recorder.frames[0].empty())
         self.recorder.submit_poses(poses(1.0), 1.05)                  # the batch of frame 0 was dropped
         self.assertIsNone(self.recorder.frames[0].get_nowait().poses)
-        self.assertEqual(self.recorder.sync.missed.total('poses'), 1)
+        self.assertEqual(self.recorder.recording_join.missed.total('poses'), 1)
 
     def test_a_later_frame_s_word_settles_a_frame_none_was_said_of(self) -> None:
         self.recorder.expect_poses(0, 0.0, False)
@@ -282,7 +282,7 @@ class TrackletTest(unittest.TestCase):
         self.recorder.submit_frame(depth_frame(1000, 0.0))
         self.recorder.submit_frame(video_frame(1))
         self.recorder.submit_frame(depth_frame(1000, 1.0))
-        self.recorder.sync.flush()
+        self.recorder.recording_join.flush()
         self.assertEqual(self.recorder.frames[0].qsize(), 2)
 
 

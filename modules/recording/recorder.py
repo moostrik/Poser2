@@ -5,7 +5,7 @@ and, when a chunk ends, merged into one `<cam>_<chunk>.mkv` per camera with the 
 (`chunk.merge_chunk`), or with `Container.MP4` kept as `<cam>_C_<chunk>.mp4` beside `<cam>_M_<chunk>.jsonl`:
 the chunk's info line and one line per frame.
 
-The parts of one capture are brought together by a `RecordingSync`, on its own thread, which this
+The items of one capture are brought together by a `RecordingJoin`, on its own thread, which this
 recorder's thread starts and stops: the color frame, its depth when
 DEPTH is in `video_frame_types` and the camera sends it, the camera's tracklets and the host's poses,
 each part settled by the order its stream comes in. A camera that sends no depth is recorded color
@@ -39,7 +39,7 @@ from modules.video import ClipCodec, DEPTH_CODEC, DEPTH_HARDWARE, Hardware, Stre
 
 from .chunk import DEPTH_SUFFIX, ChunkInfo, ChunkStream, Container, FrameMetadata, chunk_streams, finish_unmerged, frame_line, \
     info_line, keep_chunk, make_chunk_name, make_file_name, make_folder_name, make_metadata_name, merge_chunk
-from .recording_sync import KEPT, FramePoses, RecordedCapture, RecordingSync
+from .recording_join import KEPT, FramePoses, RecordedCapture, RecordingJoin
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +72,7 @@ class RecorderSettings(BaseSettings):
     missed_tracklets:   Field[int]              = Field(0, access=Field.READ, description="Frames recorded without their tracklets")
     missed_poses:       Field[int]              = Field(0, access=Field.READ, description="Frames recorded without the poses asked for")
     dropped:            Field[int]              = Field(0, access=Field.READ, description="Frames dropped because the writing fell behind")
-    sync_queued:        Field[int]              = Field(0, access=Field.READ, description="Parts waiting in the sync's inbox")
+    join_queued:        Field[int]              = Field(0, access=Field.READ, description="Items waiting in the join's inbox")
 
 
 STOP_WAIT: float = 1.0          # s a stopping recording waits for the parts its last captures wait for
@@ -80,7 +80,7 @@ PASS: float = 0.01              # s the recorder's thread waits at most between 
 SPLIT_WAIT: float = 1.0         # s the cameras wait for each other at a split, before every camera is cut anyway
 HELD: int = 1 << 30             # bytes waiting for the encoders, queued here and in the writers: 1 GB
 SURE: int = 255                 # the confidence of a depth that came without one, in a chunk that records it
-QUEUED_PER_FRAME: int = 4       # the parts of one frame in the sync's inbox: the frame, its tracklets, whether poses were asked, the poses
+QUEUED_PER_FRAME: int = 4       # the items of one frame in the join's inbox: the frame, its tracklets, whether poses were asked, the poses
 
 
 def _latency(arrival: float | None, timestamp: float) -> float | None:
@@ -113,10 +113,10 @@ class Recorder(Thread):
         self._held_lock: Lock = Lock()
         self._queued_bytes: int = 0                     # what the queues here hold
         self._dropped: int = 0                          # captures dropped whole for the bound, this recording
-        self._queue_warned: bool = False                # the sync's inbox was warned of, this recording
+        self._queue_warned: bool = False                # the join's inbox was warned of, this recording
         self._unmerged: Thread | None = None            # what a crash left, merged beside the recording
-        self.sync: RecordingSync = RecordingSync(self.with_depth)
-        self.sync.add_capture_callback(self._on_capture)
+        self.recording_join: RecordingJoin = RecordingJoin(self.with_depth)
+        self.recording_join.add_capture_callback(self._on_capture)
         self.metadata: dict[int, TextIO] = {}
         self.metadata_frames: dict[int, int] = {}       # the frames of each camera's chunk so far
         self.chunks: dict[int, int] = {}                # each camera's chunk
@@ -169,7 +169,7 @@ class Recorder(Thread):
 
     def run(self) -> None:
         self._set_state(RecState.IDLE)
-        self.sync.start()
+        self.recording_join.start()
 
         while not self.stop_event.is_set():
             try:
@@ -188,7 +188,7 @@ class Recorder(Thread):
         if self._get_state() in (RecState.REC, RecState.STOP):
             self._set_state(RecState.STOP)
             self._stop_recording()
-        self.sync.stop()
+        self.recording_join.stop()
         self._set_state(RecState.IDLE)
 
     def _begin(self) -> None:
@@ -239,7 +239,7 @@ class Recorder(Thread):
         self.output_folder_path = output_path / self.folder_name
         self.output_folder_path.mkdir(parents=True, exist_ok=True)
 
-        self.sync.reset()
+        self.recording_join.reset()
         for queue in self.frames.values():          # a capture that came after the last recording's last write
             while True:
                 try:
@@ -272,10 +272,10 @@ class Recorder(Thread):
             self._write_capture(c, capture)
         self._held.clear()
         deadline: float = time.perf_counter() + STOP_WAIT
-        while self.sync.waiting and time.perf_counter() < deadline:
+        while self.recording_join.waiting and time.perf_counter() < deadline:
             self._write_queued()
             self._waker.wait(min(deadline, time.perf_counter() + PASS))
-        self.sync.flush()
+        self.recording_join.flush()
         self._write_queued()
         for c in range(self.settings.num_cams):
             for t in self.streams:
@@ -291,7 +291,7 @@ class Recorder(Thread):
             self._unmerged.join()
         self._remove_temp_folder()
         self._update_missed()
-        self.sync.missed.warn()
+        self.recording_join.missed.warn()
         logger.info("Recorder stopped")
 
     def _split_camera(self, cam_id: int) -> None:
@@ -350,16 +350,16 @@ class Recorder(Thread):
             self._cut()                 # a camera with no capture after the split time is cut too
             self._write_queued()
         self._update_missed()
-        self.sync.missed.warn()
+        self.recording_join.missed.warn()
         failed: list[str] = [w.output_file for writers in self.recorders.values() for w in writers.values() if w.failed]
         if failed:
             logger.error("Recording ended: the encoder of %s died", ', '.join(failed))
             self._on_stop()
 
     def _update_missed(self) -> None:
-        """The counts of what a recording went without and the sync's inbox, to the panel when they change; a warning,
-        once a recording, when the inbox holds more than a `KEPT` window of every camera's parts."""
-        depth, color, tracklets, poses = (self.sync.missed.total(part) for part in ('depth', 'color', 'tracklets', 'poses'))
+        """The counts of what a recording went without and the join's inbox, to the panel when they change; a warning,
+        once a recording, when the inbox holds more than a `KEPT` window of every camera's items."""
+        depth, color, tracklets, poses = (self.recording_join.missed.total(part) for part in ('depth', 'color', 'tracklets', 'poses'))
         if self.settings.missed_depth != depth:
             self.settings.missed_depth = depth
         if self.settings.missed_color != color:
@@ -372,13 +372,13 @@ class Recorder(Thread):
             dropped: int = self._dropped
         if self.settings.dropped != dropped:
             self.settings.dropped = dropped
-        queued: int = self.sync.queued
-        if self.settings.sync_queued != queued:
-            self.settings.sync_queued = queued
+        queued: int = self.recording_join.queued
+        if self.settings.join_queued != queued:
+            self.settings.join_queued = queued
         limit: int = QUEUED_PER_FRAME * KEPT * self.settings.num_cams
         if queued > limit and not self._queue_warned:
             self._queue_warned = True
-            logger.warning("Recorder: %d parts wait in the sync's inbox, past %d: the sync falls behind", queued, limit)
+            logger.warning("Recorder: %d items wait in the join's inbox, past %d: the join falls behind", queued, limit)
 
     def _write_queued(self) -> None:
         """Everything queued, on every pass: with depth three streams arrive per camera at the full frame rate, more
@@ -463,35 +463,35 @@ class Recorder(Thread):
 
     # EXTERNAL METHODS
     def submit_frame(self, frame: CameraFrame) -> None:
-        """A camera's frame callback: while recording, a frame of a kind the recorder writes to its sync,
+        """A camera's frame callback: while recording, a frame of a kind the recorder writes to its join,
         which puts each capture on the queue once it is complete."""
         if frame.kind in self.types and self._get_state() == RecState.REC:
             if frame.kind == FrameType.VIDEO:
                 with self._held_lock:
                     self._newest[frame.cam_id] = max(frame.timestamp, self._newest.get(frame.cam_id, float('-inf')))
-            self.sync.submit_frame(frame)
+            self.recording_join.submit_frame(frame)
 
     def submit_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """A camera's tracklet callback, the tracklets as the camera gave them: while recording, to the sync.
+        """A camera's tracklet callback, the tracklets as the camera gave them: while recording, to the join.
         Tracklets found on the straightened image (the host detector's in -sim) are not a camera's, and stay out."""
         if self._taking_parts() and not cam_tracklets.straightened:
-            self.sync.submit_tracklets(cam_tracklets)
+            self.recording_join.submit_tracklets(cam_tracklets)
 
     def expect_parts(self, cam_id: int, tracklets: bool, poses: bool) -> None:
         """Whether the camera sends tracklets and the app says per image whether it asked poses (`expect_poses`):
         said before a recording starts, so its first frame waits for them as every later one does."""
-        self.sync.expect_parts(cam_id, tracklets, poses)
+        self.recording_join.expect_parts(cam_id, tracklets, poses)
 
     def expect_poses(self, cam_id: int, timestamp: float, asked: bool) -> None:
         """Whether the pose model was asked poses for the camera's frame captured at `timestamp`: while
-        recording, to the sync, so a frame nobody asked poses for does not wait for them."""
+        recording, to the join, so a frame nobody asked poses for does not wait for them."""
         if self._taking_parts():
-            self.sync.expect_poses(cam_id, timestamp, asked)
+            self.recording_join.expect_poses(cam_id, timestamp, asked)
 
     def submit_poses(self, poses: FrameDict, arrival: float) -> None:
-        """The RAW stage's poses as they came out, handed over at `arrival`: while recording, to the sync, which packs them."""
+        """The RAW stage's poses as they came out, handed over at `arrival`: while recording, to the join, which packs them."""
         if self._taking_parts():
-            self.sync.submit_poses(poses, arrival)
+            self.recording_join.submit_poses(poses, arrival)
 
     def _taking_parts(self) -> bool:
         """The tracklets and poses are taken while recording and while it stops: the captures waiting for them
@@ -499,7 +499,7 @@ class Recorder(Thread):
         return self._get_state() in (RecState.REC, RecState.STOP)
 
     def _on_capture(self, capture: RecordedCapture) -> None:
-        """A capture the sync sent out, to the queue for the recorder's thread; dropped whole, and counted, while
+        """A capture the join sent out, to the queue for the recorder's thread; dropped whole, and counted, while
         what waits for the encoders, here and in the writers, holds more than `HELD`."""
         writers: int = sum(w.queued_bytes for ws in self.recorders.values() for w in ws.values())
         with self._held_lock:

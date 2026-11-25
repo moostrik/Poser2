@@ -1,7 +1,7 @@
-"""InferenceFrameSync: a join, one camera moment's image and the results of it that its app runs, brought together as an
-`InferenceFrame` (INFERENCE.md, *The inference frame sync*).
+"""InferenceFrameJoin: a join, one camera moment's image and the results of it that its app runs, brought together as an
+`InferenceFrame` (INFERENCE.md, *The inference frame join*).
 
-The sync is made with the result types its app joins (`Depth`, `Poses`, `Masks`, `Crops`); a frame holds only items of
+The join is made with the result types its app joins (`Depth`, `Poses`, `Masks`, `Crops`); a frame holds only items of
 its own moment. They arrive on their own threads at their own times, each stamped with its image's capture time, and
 are matched by it within `CAPTURE_TOLERANCE`. A moment waits, with no timer, for each item it needs: its depth where the
 app has depth, and each model's result where the models were asked for the image (`expect`, the crop step's asked
@@ -10,12 +10,13 @@ taken as never coming once a later item of its stream came; a moment whose ask h
 stopped holds a moment until `KEPT` newer ones wait behind it, the one bound on a wait. A result not asked or not come
 is left out of the frame. The frames go out in capture order, each camera's.
 
-The submits queue what they take for the sync's own thread (`utils.Stage`): at most `KEPT` of a stream per camera, the
+The submits queue what they take for the join's own thread (`utils.Stage`): at most `KEPT` of a stream per camera, the
 oldest dropped beyond that and counted in `dropped`; a dropped result is matched in its place with its data None or
-NaN (`InferenceResult.dropped`), a dropped image leaves its moment out. A part before `start` is an error; one after `stop` is let go. Each frame's latency per
-item, from its capture to the item's arrival at the sync, shows on the panel (`depth_latency`, `pose_latency`,
-`mask_latency`, `crop_latency`). An image or a depth no frame took is counted and warned of (`MissedParts`), the depths
-without an image as `misses`, the images without a depth, from each camera's first frame, as `missed_depth`.
+NaN (`InferenceResult.dropped`), a dropped image leaves its moment out. An item before `start` is an error; one after
+`stop` is let go. Each frame's latency per item, from its capture to the item's arrival at the join, shows on the panel
+(`depth_latency`, `pose_latency`, `mask_latency`, `crop_latency`). An image or a depth no frame took is counted and
+warned of (`MissedParts`), the depths without an image as `misses`, the images without a depth, from each camera's
+first frame, as `missed_depth`.
 """
 
 from __future__ import annotations
@@ -39,59 +40,59 @@ logger = logging.getLogger(__name__)
 KEPT: int = 8       # moments of each stream kept and queued per camera: depth trails its image by about one
 
 
-class InferenceFrameSyncSettings(BaseSettings):
-    """Configuration for InferenceFrameSync: its monitors."""
-    depth_latency: Field[float] = Field(0.0, access=Field.READ, description="The last frame's depth, from its capture to the sync (ms)")
-    pose_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's poses, from its capture to the sync (ms)")
-    mask_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's masks, from its capture to the sync (ms)")
-    crop_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's crops, from its capture to the sync (ms)")
+class InferenceFrameJoinSettings(BaseSettings):
+    """Configuration for InferenceFrameJoin: its monitors."""
+    depth_latency: Field[float] = Field(0.0, access=Field.READ, description="The last frame's depth, from its capture to the join (ms)")
+    pose_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's poses, from its capture to the join (ms)")
+    mask_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's masks, from its capture to the join (ms)")
+    crop_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's crops, from its capture to the join (ms)")
     misses:        Field[int]   = Field(0, access=Field.READ, description="Depth frames that found no image")
     missed_depth:  Field[int]   = Field(0, access=Field.READ, description="Color frames left out, their depth missing")
-    dropped:       Field[int]   = Field(0, access=Field.READ, description="Parts dropped while the sync fell behind")
+    dropped:       Field[int]   = Field(0, access=Field.READ, description="Items dropped while the join fell behind")
 
 
 LATENCIES: dict[type[InferenceResult], str] = {Depth: 'depth_latency', Poses: 'pose_latency', Masks: 'mask_latency',
                                                Crops: 'crop_latency'}
 
 
-class _Part(IntEnum):
-    """What waits in the sync's inbox."""
+class _ItemKind(IntEnum):
+    """What an item in the join's inbox is."""
     IMAGE = 0
-    RESULT = auto()     # an InferenceResult of one of the sync's types
+    RESULT = auto()     # an InferenceResult of one of the join's types
     ASKED = auto()      # (timestamp, whether the models were asked for the camera's image)
 
 
 @dataclass(frozen=True)
 class _Item:
-    part: _Part
+    kind: _ItemKind
     cam_id: int
     value: Any
     arrival: float      # perf_counter, when it was submitted
 
     @property
-    def stream(self) -> tuple[_Part, int, type | None]:
-        return self.part, self.cam_id, type(self.value) if self.part == _Part.RESULT else None
+    def stream(self) -> tuple[_ItemKind, int, type | None]:
+        return self.kind, self.cam_id, type(self.value) if self.kind == _ItemKind.RESULT else None
 
 
-class InferenceFrameSync:
+class InferenceFrameJoin:
     """See the module docstring. Feed it with `submit_image` (the uploader's finished image callback), `submit` (each
     result: `Depth.of` the uploader's depth, `Poses.by_camera` a pipeline stage's poses, `Masks.by_camera` the
     segmentation's masks, `Crops.by_camera` the crop step's finished crops) and `expect` (the crop step's asked
     callback)."""
 
-    def __init__(self, settings: InferenceFrameSyncSettings, results: tuple[type[InferenceResult], ...]) -> None:
-        self.settings: InferenceFrameSyncSettings = settings
+    def __init__(self, settings: InferenceFrameJoinSettings, results: tuple[type[InferenceResult], ...]) -> None:
+        self.settings: InferenceFrameJoinSettings = settings
         self._has_depth: bool = Depth in results
         self._asked: tuple[type[InferenceResult], ...] = tuple(kind for kind in results if kind is not Depth)
-        # The sync's own, on its thread: each stream's items by capture time, with their arrival
+        # The join's own, on its thread: each stream's items by capture time, with their arrival
         self._images: dict[int, CaptureStream[GpuImage]] = defaultdict(lambda: CaptureStream(KEPT))
         self._results: dict[type[InferenceResult], dict[int, CaptureStream[tuple[InferenceResult, float]]]] = {
             kind: defaultdict(lambda: CaptureStream(KEPT)) for kind in results}
         self._asks: dict[int, CaptureStream[bool]] = defaultdict(lambda: CaptureStream(KEPT))
         self._last: dict[int, float] = {}               # the capture time of each camera's last frame
-        self._missed: MissedParts = MissedParts('Inference frame sync')
+        self._missed: MissedParts = MissedParts('Inference frame join')
         self._callbacks: Broadcast[[InferenceFrame]] = Broadcast(name="inference frame")
-        self._stage: Stage[_Item] = Stage('InferenceFrameSync', job=self._take, drop=self._dropped,
+        self._stage: Stage[_Item] = Stage('InferenceFrameJoin', job=self._take, drop=self._dropped,
                                           key=lambda item: item.stream, size=KEPT, on_dropped=self._count_dropped)
 
     def add_frame_callback(self, callback: InferenceFrameCallback) -> None:
@@ -106,47 +107,47 @@ class InferenceFrameSync:
         self._stage.stop()
 
     def settle(self) -> None:
-        """Return once every part submitted before is matched and its frame, if complete, handed on."""
+        """Return once every item submitted before is matched and its frame, if complete, handed on."""
         self._stage.settle()
 
     # ── Inputs: each queues and returns ────────────────────────────────
 
     def submit_image(self, image: GpuImage) -> None:
         """An uploaded color image (the uploader's callback, the uploader's thread)."""
-        self._stage.submit(_Item(_Part.IMAGE, image.cam_id, image, time.perf_counter()))
+        self._stage.submit(_Item(_ItemKind.IMAGE, image.cam_id, image, time.perf_counter()))
 
     def submit(self, *results: InferenceResult) -> None:
-        """Results of the sync's types, each stamped with its image's capture time; a type it was not made with is an
+        """Results of the join's types, each stamped with its image's capture time; a type it was not made with is an
         error."""
         for result in results:
             if type(result) not in self._results:
-                raise ValueError(f"InferenceFrameSync: not made with {type(result).__name__}")
-            self._stage.submit(_Item(_Part.RESULT, result.cam_id, result, time.perf_counter()))
+                raise ValueError(f"InferenceFrameJoin: not made with {type(result).__name__}")
+            self._stage.submit(_Item(_ItemKind.RESULT, result.cam_id, result, time.perf_counter()))
 
     def expect(self, cam_id: int, timestamp: float, asked: bool) -> None:
         """Whether the models were asked for the camera's image captured at `timestamp` (the crop step's asked
         callback): a moment whose models were not asked waits for no model's result."""
-        self._stage.submit(_Item(_Part.ASKED, cam_id, (timestamp, asked), time.perf_counter()))
+        self._stage.submit(_Item(_ItemKind.ASKED, cam_id, (timestamp, asked), time.perf_counter()))
 
-    # ── Matching, on the sync's thread ─────────────────────────────────
+    # ── Matching, on the join's thread ─────────────────────────────────
 
     def _count_dropped(self, total: int) -> None:
         self.settings.dropped = total
 
     def _dropped(self, item: _Item) -> None:
-        """A part dropped in the inbox: a result goes on in its place with its data None or NaN; a dropped image leaves its moment
-        out, and an ask is taken as asked."""
-        if item.part == _Part.RESULT:
+        """An item dropped in the inbox: a result goes on in its place with its data None or NaN; a dropped image leaves
+        its moment out, and an ask is taken as asked."""
+        if item.kind == _ItemKind.RESULT:
             result: InferenceResult = item.value
-            self._take(_Item(_Part.RESULT, item.cam_id, result.dropped(), item.arrival))
-        elif item.part == _Part.ASKED:
-            self._take(_Item(_Part.ASKED, item.cam_id, (item.value[0], True), item.arrival))
+            self._take(_Item(_ItemKind.RESULT, item.cam_id, result.dropped(), item.arrival))
+        elif item.kind == _ItemKind.ASKED:
+            self._take(_Item(_ItemKind.ASKED, item.cam_id, (item.value[0], True), item.arrival))
 
     def _take(self, item: _Item) -> None:
         cam_id: int = item.cam_id
-        if item.part == _Part.IMAGE:
+        if item.kind == _ItemKind.IMAGE:
             self._images[cam_id].add(item.value.timestamp, item.value)
-        elif item.part == _Part.RESULT:
+        elif item.kind == _ItemKind.RESULT:
             self._results[type(item.value)][cam_id].add(item.value.timestamp, (item.value, item.arrival))
         else:
             self._asks[cam_id].add(*item.value)

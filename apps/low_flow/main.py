@@ -16,7 +16,7 @@ from modules.inout import OscSound
 from modules.tracker import OnePerCamTracker, SortTracker
 from modules.pose import FrameDict, configure_features, has_points
 from modules.pose.pipeline import Domain, PosePipeline
-from modules.inference import pose, person, segmentation, CropExtractor, GpuImage, Inference, RecordedPoses, InferenceFrame, InferenceFrameSync, Masks, SerialUploader
+from modules.inference import pose, person, segmentation, CropExtractor, GpuImage, Inference, RecordedPoses, InferenceFrame, InferenceFrameJoin, Masks, SerialUploader
 from modules.utils import FPS, PerformanceTimer
 
 from .board import RenderBoard
@@ -107,7 +107,7 @@ class LowFlowMain:
         self.inference = Inference(p.inference, max_players, self.crops, poses, self.person_detector)
         # the image and the mask of one moment, for the render; the poses are not in it: the render takes the
         # interpolated poses at its tick
-        self.inference_frame_sync = InferenceFrameSync(p.inference_frame_sync, (Masks,))
+        self.inference_frame_join = InferenceFrameJoin(p.inference_frame_join, (Masks,))
         self.inference_frame_rate: FPS = FPS()                                # the frames it hands on, for the panel's cadence
 
         # The camera's thread only hands its frames and tracklets over: to the recorder as they came, to the uploader
@@ -129,7 +129,7 @@ class LowFlowMain:
         self.uploader.add_tracklet_callback(self._on_tracklets)
 
         # The tracker's players to inference; the crop step, on inference's thread, tells the poses asked (to the
-        # recorder) and the masks asked (to the inference frame sync)
+        # recorder) and the masks asked (to the inference frame join)
         self.tracker.add_tracklet_callback(self.inference.set_tracklets)
         self.crops.add_asked_callback(self._on_asked)
         self.crops.add_asked_callback(self._on_masks_asked, p.segmentation_crop)
@@ -145,15 +145,15 @@ class LowFlowMain:
         self.pipeline.add_frames_callback(Stage.RAW, partial(self._on_pose_frames, Series.POSE_LATENCY_RAW))
         self.pipeline.add_frames_callback(Stage.RAW, self._record_poses)     # the RAW stage's poses, with the video        self.pipeline.add_frames_callback(Stage.SMOOTH, partial(self._on_pose_frames, Series.POSE_LATENCY_SMOOTH))
 
-        # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the inference frame sync, the board
+        # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the inference frame join, the board
         # and the camera's interval, then its snapshot to inference
-        self.uploader.add_finished_gpu_image_callback(self.inference_frame_sync.submit_image)
+        self.uploader.add_finished_gpu_image_callback(self.inference_frame_join.submit_image)
         self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
         self.uploader.add_finished_gpu_image_callback(self._on_image)
         self.uploader.add_snapshot_callback(self.inference.submit)
-        # INFERENCE FRAME SYNC — each uploaded image and its masks, as one frame on the board
+        # INFERENCE FRAME JOIN — each uploaded image and its masks, as one frame on the board
         self.segmenter.add_segmentation_callback(self._on_masks)
-        self.inference_frame_sync.add_frame_callback(self._on_inference_frame)
+        self.inference_frame_join.add_frame_callback(self._on_inference_frame)
 
         # CAMERA HEALTH — the camera's IMU reading and frame rate against the settings file, as pinned indicators
         self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
@@ -188,7 +188,7 @@ class LowFlowMain:
         self.segmenter.start()
         self.pipeline.start()
         self.inference.start()
-        self.inference_frame_sync.start()
+        self.inference_frame_join.start()
         self.tracker.start()
         self.uploader.start()
         for camera in self.cameras:
@@ -218,13 +218,13 @@ class LowFlowMain:
         self.recorder.expect_poses(cam_id, timestamp, bool(asked) and posing)
 
     def _on_masks_asked(self, timestamp: float, cam_id: int, asked: FrameDict) -> None:
-        """An image's segmentation crops, on inference's thread: the inference frame sync hears whether masks
+        """An image's segmentation crops, on inference's thread: the inference frame join hears whether masks
         come for the image, so a frame without a player does not wait."""
-        self.inference_frame_sync.expect(cam_id, timestamp, bool(asked) and self.settings.setup.pose.segmentation.enabled)
+        self.inference_frame_join.expect(cam_id, timestamp, bool(asked) and self.settings.setup.pose.segmentation.enabled)
 
     def _on_masks(self, poses: FrameDict, masks: segmentation.ImageDict) -> None:
-        """The segmentation's masks, on its thread, to the inference frame sync, one result a camera."""
-        self.inference_frame_sync.submit(*Masks.by_camera(poses, masks))
+        """The segmentation's masks, on its thread, to the inference frame join, one result a camera."""
+        self.inference_frame_join.submit(*Masks.by_camera(poses, masks))
 
     def _record_poses(self, frames: FrameDict) -> None:
         """The RAW stage's poses, on the pose pipeline's thread, to the recorder as they are: their hand-over, stamped
@@ -316,7 +316,7 @@ class LowFlowMain:
         else:
             self.pose_estimator.stop()
         self.segmenter.stop()
-        self.inference_frame_sync.stop()
+        self.inference_frame_join.stop()
         if self.person_detector is not None:
             self.person_detector.stop()
 

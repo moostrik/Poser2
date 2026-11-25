@@ -16,7 +16,7 @@ from modules.inout import OscSound
 from modules.tracker import OnePerCamTracker, SortTracker
 from modules.pose import FrameDict, configure_features, has_points
 from modules.pose.pipeline import Domain, PosePipeline
-from modules.inference import pose, person, CropExtractor, GpuDepth, GpuImage, Inference, RecordedPoses, Depth, InferenceFrame, InferenceFrameSync, SerialUploader
+from modules.inference import pose, person, CropExtractor, GpuDepth, GpuImage, Inference, RecordedPoses, Depth, InferenceFrame, InferenceFrameJoin, SerialUploader
 from modules.utils import FPS, PerformanceTimer
 
 from .board import RenderBoard
@@ -97,7 +97,7 @@ class DeepFlowMain:
             poses = self.recorded_poses
         self.crops.add_image_callback(poses.submit)
         self.inference = Inference(p.inference, max_players, self.crops, poses, self.person_detector)
-        self.inference_frame_sync = InferenceFrameSync(p.inference_frame_sync, (Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
+        self.inference_frame_join = InferenceFrameJoin(p.inference_frame_join, (Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
         self.inference_frame_rate: FPS = FPS()                                # the frames it hands on, for the panel's cadence
 
         # The camera's thread only hands its frames and tracklets over: to the recorder as they came, to the uploader
@@ -133,16 +133,16 @@ class DeepFlowMain:
         self.pipeline.add_frames_callback(Stage.RAW, partial(self._on_pose_frames, Series.POSE_LATENCY_RAW))
         self.pipeline.add_frames_callback(Stage.RAW, self._record_poses)     # the RAW stage's poses, with the video        self.pipeline.add_frames_callback(Stage.SMOOTH, partial(self._on_pose_frames, Series.POSE_LATENCY_SMOOTH))
 
-        # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the inference frame sync, the board
-        # and the camera's interval, then its snapshot to inference; each uploaded depth to the inference frame sync
-        self.uploader.add_finished_gpu_image_callback(self.inference_frame_sync.submit_image)
+        # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the inference frame join, the board
+        # and the camera's interval, then its snapshot to inference; each uploaded depth to the inference frame join
+        self.uploader.add_finished_gpu_image_callback(self.inference_frame_join.submit_image)
         self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
         self.uploader.add_finished_gpu_image_callback(self._on_image)
         self.uploader.add_snapshot_callback(self.inference.submit)
         self.uploader.add_finished_gpu_depth_callback(self._on_depth)
 
-        # INFERENCE FRAME SYNC — each uploaded image and its depth, as one frame on the board
-        self.inference_frame_sync.add_frame_callback(self._on_inference_frame)
+        # INFERENCE FRAME JOIN — each uploaded image and its depth, as one frame on the board
+        self.inference_frame_join.add_frame_callback(self._on_inference_frame)
 
         # CAMERA HEALTH — the camera's IMU reading and frame rate against the settings file, as pinned indicators
         self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
@@ -176,7 +176,7 @@ class DeepFlowMain:
             self.pose_estimator.start()
         self.pipeline.start()
         self.inference.start()
-        self.inference_frame_sync.start()
+        self.inference_frame_join.start()
         self.tracker.start()
         self.uploader.start()
         for camera in self.cameras:
@@ -233,8 +233,8 @@ class DeepFlowMain:
         self.tracker.update(cam_tracklets.timestamp)
 
     def _on_depth(self, depth: GpuDepth) -> None:
-        """An uploaded depth, on the uploader's thread, to the inference frame sync."""
-        self.inference_frame_sync.submit(Depth.of(depth))
+        """An uploaded depth, on the uploader's thread, to the inference frame join."""
+        self.inference_frame_join.submit(Depth.of(depth))
 
     def _on_inference_frame(self, frame: InferenceFrame) -> None:
         self.inference_frame_rate.processed()
@@ -298,7 +298,7 @@ class DeepFlowMain:
             self.recorded_poses.stop()          # stops the pose model with it
         else:
             self.pose_estimator.stop()
-        self.inference_frame_sync.stop()
+        self.inference_frame_join.stop()
         if self.person_detector is not None:
             self.person_detector.stop()
 

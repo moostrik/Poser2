@@ -13,7 +13,7 @@ from modules.inout import OscSound, OscReceiver
 from modules.tracker import OnePerCamTracker, SortTracker
 from modules.pose import nodes, features, analytics, FrameDict, has_points, Recorder as PoseRecorder, RecorderSettings as PoseRecorderSettings
 from modules.pose.pipeline import Domain, PosePipeline
-from modules.inference import pose, segmentation, person, crop, BatchUploader, CameraSync, CropExtractor, Crops, Inference, InferenceFrameSync, Masks, Poses
+from modules.inference import pose, segmentation, person, crop, BatchUploader, CameraSync, CropExtractor, Crops, Inference, InferenceFrameJoin, Masks, Poses
 from modules.sequencer import SequencerState
 from modules.window import WindowManagerSettings
 
@@ -111,7 +111,7 @@ class HDTrioMain:
         self.crops.add_image_callback(self.pose_estimator.submit)
         self.inference = Inference(ps.inference, max_players, self.crops, self.pose_estimator, self.person_detector)
         # the image, the crops, their masks and their poses of one moment (its render reads it: HD_TRIO_PLAN topic B)
-        self.inference_frame_sync = InferenceFrameSync(ps.inference_frame_sync, (Crops, Masks, Poses))
+        self.inference_frame_join = InferenceFrameJoin(ps.inference_frame_join, (Crops, Masks, Poses))
 
         # The camera's thread only hands its frames and tracklets over: the frames to the frames' sync and the
         # recorder, the tracklets as they come to the tracker, the board, the tracklets' sync and the recorder. The
@@ -145,9 +145,9 @@ class HDTrioMain:
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the board and the inference frame
         # sync, then the set's snapshot to inference
         self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
-        self.uploader.add_finished_gpu_image_callback(self.inference_frame_sync.submit_image)
+        self.uploader.add_finished_gpu_image_callback(self.inference_frame_join.submit_image)
         self.uploader.add_snapshot_callback(self.inference.submit)
-        # The segmentation, the board and the inference frame sync read the segmentation's crops, cut from the same
+        # The segmentation, the board and the inference frame join read the segmentation's crops, cut from the same
         # images and boxes as the pose model's
         self.crops.add_image_callback(self.segmenter.submit, ps.segmentation_crop)
         self.crops.add_finished_image_callback(self._on_crops, ps.segmentation_crop)
@@ -166,7 +166,7 @@ class HDTrioMain:
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_frames_callback(Stage.RAW, self._record_poses)
-        self.pipeline.add_frames_callback(Stage.RAW, lambda poses: self.inference_frame_sync.submit(*Poses.by_camera(poses)))
+        self.pipeline.add_frames_callback(Stage.RAW, lambda poses: self.inference_frame_join.submit(*Poses.by_camera(poses)))
 
         # The threaded analytics read the SMOOTH window and hand their result to the hold.
         self.window_similarity  = analytics.WindowSimilarity(ps.similarity.window_similarity)
@@ -198,7 +198,7 @@ class HDTrioMain:
         self.pose_estimator.start()
         self.segmenter.start()
         self.pipeline.start()
-        self.inference_frame_sync.start()
+        self.inference_frame_join.start()
         self.inference.start()
         self.tracker.start()
         self.uploader.start()
@@ -246,24 +246,24 @@ class HDTrioMain:
         self.tracker.update(max(message.timestamp for message in items.values()))
 
     def _on_asked(self, timestamp: float, cam_id: int, asked: FrameDict) -> None:
-        """A set's poses for one camera, on inference's thread: the recorder and the inference frame sync hear whether
+        """A set's poses for one camera, on inference's thread: the recorder and the inference frame join hear whether
         poses (and crops and masks) come for the camera's image, so a frame without a player does not wait."""
         posing: bool = self.settings.setup.pose.pose.enabled or any(has_points(frame) for frame in asked.values())
         self.video_recorder.expect_poses(cam_id, timestamp, bool(asked) and posing)
-        self.inference_frame_sync.expect(cam_id, timestamp, bool(asked) and posing and self.settings.setup.pose.segmentation.enabled)
+        self.inference_frame_join.expect(cam_id, timestamp, bool(asked) and posing and self.settings.setup.pose.segmentation.enabled)
 
     def _on_crops(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
-        """The segmentation's crops, written, on inference's thread, to the inference frame sync, and to the board, which
+        """The segmentation's crops, written, on inference's thread, to the inference frame join, and to the board, which
         keeps the latest: a player whose crop is None (its image dropped) keeps its last one."""
-        self.inference_frame_sync.submit(*Crops.by_camera(poses, crops))
+        self.inference_frame_join.submit(*Crops.by_camera(poses, crops))
         last = self.board.get_crop_image
         self.board.set_crop_images({track_id: image if image.crop is not None else last(track_id) or image
                                     for track_id, image in crops.items()})
 
     def _on_masks(self, poses: FrameDict, masks: segmentation.ImageDict) -> None:
-        """The segmentation's masks, on its thread, to the inference frame sync, and to the board, which keeps the
+        """The segmentation's masks, on its thread, to the inference frame join, and to the board, which keeps the
         latest: a player whose mask is None (its batch dropped) keeps its last one; no players clears them."""
-        self.inference_frame_sync.submit(*Masks.by_camera(poses, masks))
+        self.inference_frame_join.submit(*Masks.by_camera(poses, masks))
         last = self.board.get_segmentation_image
         self.board.set_segmentation_images({track_id: image if image.mask is not None else last(track_id) or image
                                             for track_id, image in masks.items()})
@@ -306,7 +306,7 @@ class HDTrioMain:
         self.uploader.stop()
         self.inference.stop()
         self.pipeline.stop()
-        self.inference_frame_sync.stop()
+        self.inference_frame_join.stop()
         self.chunk_timer.stop()
         self.video_recorder.stop()
         # a pose recorder writes its chunk on its stop button only

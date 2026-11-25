@@ -13,7 +13,7 @@ No code in the package is one app's: the face model is smile's alone, the segmen
 ## The parts
 
 `preprocessing/` makes the input ready for the models, the upload and the crop step; `engine/` holds what the
-models share; each model has its package; the inference frame and its sync, which come after the models, sit at the root.
+models share; each model has its package; the inference frame and its join, which come after the models, sit at the root.
 
 | Part                                 | File                                                | Its thread     | Does                                                               |
 |--------------------------------------|-----------------------------------------------------|----------------|--------------------------------------------------------------------|
@@ -30,7 +30,7 @@ models share; each model has its package; the inference frame and its sync, whic
 | `FaceDetector`                       | `face/`                                             | its own        | SCRFD and the 106 landmarks, the faces (smile)                     |
 | `ModelWorker`                        | `engine/model_worker.py`                            | its stage's    | the four workers' base, a `utils.Stage`                            |
 | `Engine` (`OnnxEngine`, `TrtEngine`) | `engine/`                                           | the worker's   | a model file run on GPU tensors, ONNX Runtime or TensorRT          |
-| `InferenceFrameSync`                 | `inference_frame_sync.py`, `inference_frame.py`     | its own        | an image and the results of one moment, as an `InferenceFrame`     |
+| `InferenceFrameJoin`                 | `inference_frame_join.py`, `inference_frame.py`     | its own        | an image and the results of one moment, as an `InferenceFrame`     |
 
 ## The inference stage
 
@@ -94,7 +94,7 @@ in any order unless they are synchronized so
   for readers outside the package, called after the crop stream has run. It cuts the inference stage's predicted
   box, so it runs on that stage's thread, not in the upload. A size is cut
   every `interval`-th set (the pose's every other frame, the segmentation's every frame); after the crops it tells
-  each size's asked callbacks per camera which poses were cut, none on a passed set, so the inference frame sync
+  each size's asked callbacks per camera which poses were cut, none on a passed set, so the inference frame join
   and the recorder do not wait for poses that do not come. An image that is None (its set dropped before) is cut
   from nothing: each size whose turn it is hands its poses on with their crops None, stamped with the image's capture
   time, and the asked callbacks hear them asked, so their results come. Each crop carries the box it was cut at
@@ -209,9 +209,9 @@ holds both to the GL `DepthAlign` shader on recorded frames.
 | GL `DepthAlign`                 | 0.13 ms             | the reference                         |
 | torch ops                       | 0.6 to 1.3 ms       | under 2 a frame, at borders           |
 
-## The inference frame sync
+## The inference frame join
 
-`InferenceFrameSync` is a join: it matches an image and its results of one moment by capture time, as an
+`InferenceFrameJoin` is a join: it matches an image and its results of one moment by capture time, as an
 `InferenceFrame` (`inference_frame.py`): its identity (`cam_id`, `timestamp`, the image) and its results keyed by
 their type (`Depth`, `Poses`, `Masks`, `Crops`), read as `frame[Poses]`, which never raises; a type the frame does
 not carry reads as its empty one (no players), as the pose `Frame` reads its features. Each result carries its
@@ -231,7 +231,7 @@ item's latency, from its moment's capture to its arrival (`depth_latency`, `pose
 ## Checks
 
 - The package's tests (`tests/` and each model's `tests/`): the queues of the workers with a fake model, the crop
-  step, the uploaders, the syncs, the depth alignment, the detectors on stub and real models.
+  step, the uploaders, the camera sync and the join, the depth alignment, the detectors on stub and real models.
 - `scripts/model_benchmark.py`: an app's models without cameras, the crop models on seeded crops and the detectors on
   one uploaded photo, their times and their outputs against an earlier run, on ONNX or TensorRT.
 - `scripts/gpu_input_timing.py` and `scripts/depth_align_check.py`: the upload's kernels against torch ops and GL.

@@ -1,5 +1,5 @@
 """Matching the parts of one capture by capture time: a part's values of one camera kept by time (`CaptureStream`),
-and the count of parts a capture was made without (`MissedParts`); when a capture goes out is each sync's own."""
+and the count of parts a capture was made without (`MissedParts`); when a capture goes out is each join's own."""
 
 import logging
 import time
@@ -116,7 +116,7 @@ class MissedParts:
 
     def warn(self) -> None:
         """Log what was counted since the last warning, at most once in `WARN_INTERVAL`: called by the owner's own
-        thread, never where the count is made, which can be a camera's thread under a sync's lock."""
+        thread, never where the count is made, which can be a camera's thread under a join's lock."""
         with self._lock:
             now: float = time.perf_counter()
             if not self._unwarned or now - self._warned < WARN_INTERVAL:
