@@ -15,8 +15,8 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import OnePerCamTrackerSettings
 from modules.pose import nodes, trackers, window
-from modules import inference
-from modules.inference import InferenceSettings
+from modules.inference import CropExtractorSettings, InferenceFrameSyncSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
+    PoseEstimatorSettings, RecordedPosesSettings, SerialUploaderSettings
 from modules.gl import Colormap
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
@@ -84,9 +84,9 @@ class Oak4Group(BaseSettings):
     cam_0          : Group[Oak4CameraSettings]             = Group(Oak4CameraSettings, share=_cam_share)
     camera_health  : Group[_CameraHealthSettings]          = Group(_CameraHealthSettings)
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[num_cams, fps])
-    uploader       : Group[inference.SerialUploaderSettings] = Group(inference.SerialUploaderSettings)
-    person_detector: Group[inference.person.PersonDetectorSettings]   = Group(inference.person.PersonDetectorSettings)   # the replay backend's person detector
-    recorded_poses : Group[inference.RecordedPosesSettings] = Group(inference.RecordedPosesSettings)   # the replay's poses in place of the pose model
+    uploader       : Group[SerialUploaderSettings] = Group(SerialUploaderSettings)
+    person_detector: Group[PersonDetectorSettings] = Group(PersonDetectorSettings)   # the replay backend's person detector
+    recorded_poses : Group[RecordedPosesSettings]  = Group(RecordedPosesSettings)   # the replay's poses in place of the pose model
     control        : Group[ChunkTimerSettings]             = Group(ChunkTimerSettings, share=[start, stop, split, split_seconds])
     recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[num_cams, fps, keyframe_interval, start, stop, split])
     tracker        : Group[OnePerCamTrackerSettings]       = Group(OnePerCamTrackerSettings)
@@ -155,7 +155,7 @@ class MotionFeature(BaseSettings):
 
 class PoseGroup(BaseSettings):
     max_players:          Field[int]                  = Field(1, min=1, max=16, access=Field.INIT)
-    model_type:         Field[inference.ModelType]  = Field(inference.ModelType.TRT, access=Field.INIT)
+    model_type:         Field[ModelType]  = Field(ModelType.TRT, access=Field.INIT)
     onnx_path:          Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
     engine_path:        Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
     verbose:            Field[bool]                 = Field(False, access=Field.INIT)
@@ -165,10 +165,10 @@ class PoseGroup(BaseSettings):
     _batch_share  : list = [max_players, model_type, onnx_path, engine_path, verbose]
     _feature_share: list = [frequency, output_frequency]
 
-    pose           : Group[inference.pose.PoseEstimatorSettings]          = Group(inference.pose.PoseEstimatorSettings, share=_batch_share)
-    pose_crop      : Group[inference.CropExtractorSettings]          = Group(inference.CropExtractorSettings, share=[max_players])
-    inference_frame_sync   : Group[inference.InferenceFrameSyncSettings]    = Group(inference.InferenceFrameSyncSettings)
-    inference              : Group[InferenceSettings]                = Group(InferenceSettings)    # last: its name hides the package below
+    pose           : Group[PoseEstimatorSettings]            = Group(PoseEstimatorSettings, share=_batch_share)
+    inference      : Group[InferenceSettings]                = Group(InferenceSettings)
+    pose_crop      : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=[max_players])
+    inference_frame_sync   : Group[InferenceFrameSyncSettings]    = Group(InferenceFrameSyncSettings)
     angle_extractor: Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     bbox           : Group[BboxFeature]                      = Group(BboxFeature, share=_feature_share)
     point          : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)

@@ -14,8 +14,8 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
 from modules.pose import nodes, trackers, window, analytics
-from modules import inference
-from modules.inference import InferenceSettings
+from modules.inference import CameraSyncSettings, CropExtractorSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
+    PoseEstimatorSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from .light import LightSettings, PoseInstrumentSettings
 from .inout import OscLightSenderSettings, UdpLightReceiverSettings
@@ -113,9 +113,9 @@ class OakGroup(BaseSettings):
     cam_3     : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]   = Group(CameraHealthSettings)
     simulator : Group[PlayerSettings]         = Group(PlayerSettings, share=[num_cams, fps])
-    person_detector  : Group[inference.person.PersonDetectorSettings] = Group(inference.person.PersonDetectorSettings)     # the replay backend's person detector
-    frame_sync: Group[inference.CameraSyncSettings]         = Group(inference.CameraSyncSettings, share=[fps])
-    tracklet_sync: Group[inference.CameraSyncSettings]      = Group(inference.CameraSyncSettings, share=[fps])
+    person_detector  : Group[PersonDetectorSettings] = Group(PersonDetectorSettings)     # the replay backend's person detector
+    frame_sync: Group[CameraSyncSettings]         = Group(CameraSyncSettings, share=[fps])
+    tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
 
     @property
     def cameras(self) -> list[OakCameraSettings]:
@@ -234,7 +234,7 @@ class SimilarityFeature(BaseSettings):
 
 class PoseGroup(BaseSettings):
     max_players      : Field[int]       = Field(3, min=1, max=16, access=Field.INIT, description="Players tracked at most (shared from root max_players)")
-    model_type       : Field[inference.ModelType] = Field(inference.ModelType.TRT, access=Field.INIT)
+    model_type       : Field[ModelType] = Field(ModelType.TRT, access=Field.INIT)
     onnx_path        : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     engine_path      : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     verbose          : Field[bool]      = Field(False, access=Field.INIT)
@@ -243,9 +243,9 @@ class PoseGroup(BaseSettings):
 
     _feature_share: list = [frequency, output_frequency]
 
-    pose            : Group[inference.pose.PoseEstimatorSettings]         = Group(inference.pose.PoseEstimatorSettings, share=[max_players, model_type, onnx_path, engine_path, verbose])
-    pose_crop       : Group[inference.CropExtractorSettings]         = Group(inference.CropExtractorSettings, share=[max_players])
-    inference       : Group[InferenceSettings]                = Group(InferenceSettings)    # last: its name hides the package below
+    pose            : Group[PoseEstimatorSettings]           = Group(PoseEstimatorSettings, share=[max_players, model_type, onnx_path, engine_path, verbose])
+    inference       : Group[InferenceSettings]               = Group(InferenceSettings)
+    pose_crop       : Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=[max_players])
     angle_extractor : Group[nodes.AngleExtractorSettings]    = Group(nodes.AngleExtractorSettings)
     angle_calibrator: Group[nodes.AngleCalibratorSettings]   = Group(nodes.AngleCalibratorSettings)
     leg_deviation_extractor: Group[nodes.LegDeviationExtractorSettings] = Group(nodes.LegDeviationExtractorSettings)
