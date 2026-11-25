@@ -36,7 +36,8 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 
 ## Naming
 
-- Name a concept after what it is in the domain, and use that one term everywhere it appears: file, class, method, setting, panel label, document
+- Name a concept by its textbook word, and use that one word everywhere the concept appears: file, class, method, setting, panel label, document
+- One word may name different things; qualify it where they meet
 - Similar things share the noun and differ by a qualifier (`Frame`, `CameraFrame`)
 - Use the terms in `.claude/rules/glossary.md`
 - Use no synonyms for one concept across modules; when a term changes, rename it everywhere in the same change
