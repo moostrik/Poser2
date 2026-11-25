@@ -33,6 +33,9 @@ class FakePose(FrameDictCallbackMixin):
         super().__init__()
         self.model_runs: int = 0
 
+    def add_missing_callback(self, callback) -> None:
+        pass
+
     def submit(self, frames: FrameDict, crops: dict) -> None:
         self.model_runs += 1
 

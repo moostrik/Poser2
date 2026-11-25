@@ -51,8 +51,10 @@ class InferenceSettings(BaseSettings):
 
 
 class PoseOutput(Protocol):
-    """Where the poses come out of the models (the pose model, or the recording's poses in -sim)."""
+    """Where the poses come out of the models (the pose model, or the recording's poses in -sim): found ones, and
+    missing ones (a batch that did not run)."""
     def add_frames_callback(self, callback: FrameDictCallback) -> None: ...
+    def add_missing_callback(self, callback: FrameDictCallback) -> None: ...
 
 
 class CropStep(Protocol):
@@ -90,6 +92,8 @@ class Inference:
         self._filters: dict[int, tuple[float, BoxKalmanFilter]] = {}
         self._frames_callbacks: Broadcast[[FrameDict]] = Broadcast(name='Inference poses')
         poses.add_frames_callback(self._frames_callbacks)
+        self._missing_callbacks: Broadcast[[FrameDict]] = Broadcast(name='Inference missing poses')
+        poses.add_missing_callback(self._missing_callbacks)
         self._stage: Stage[ImageSnapshot] = Stage('Inference', job=self._run, missing=self._missing, size=WAITING,
                                                   on_dropped=self._count_dropped)
 
@@ -101,8 +105,13 @@ class Inference:
         return list(range(self._max_players))
 
     def add_frames_callback(self, callback: FrameDictCallback) -> None:
-        """The pose model's poses, missing ones included, from the model's thread."""
+        """The pose model's poses, from the model's thread."""
         self._frames_callbacks.add_callback(callback)
+
+    def add_missing_callback(self, callback: FrameDictCallback) -> None:
+        """The poses of a moment dropped here or by the pose model, without points, in its place, from the model's
+        thread."""
+        self._missing_callbacks.add_callback(callback)
 
     # ── Lifecycle ─────────────────────────────────────────────────────
 

@@ -52,14 +52,6 @@ None of them hands anything on for a drop **(seen)**.
 
 Main line:
 
-- D5. The pose pipeline is one stage on that class, from the models' output on: RAW, CLEAN and SMOOTH run on the
-  pose model's thread since `_AsyncSplit` went with the async step (D3), and get their own again. What it can't
-  take is several poses of the same player at once: its steps hold one state per player and take one pose per player
-  per step **(deduction; to confirm in pose's filters at the step)**. So its slot holds one capture time, all players'
-  poses of one moment, and a newer capture time replaces it; the replaced one is handed on as missing and counted
-  (Matthias, 2026-11-25). Apps: deep_flow, low_flow, white_space, hd_trio (their
-  `pose/pipeline.py` and `main.py`). INPUT_THREADS.md's thread table follows. Test in the pose pipeline tests: two
-  capture times before the thread runs give one run and one missing, in order.
 - D6. A join holds only items of one capture time, and every app's joins are built here. `InferenceFrameSync` puts
   an older result marked `synced=False` in its frames after a wait of `pose_wait` or `mask_wait` **(seen:
   `_frame`)**. Its frames hold only the items that must be one moment: image and depth in deep_flow, image and masks
@@ -209,5 +201,5 @@ Then the remaining steps:
 - Inside a package, code that does the same is written once
 - Fix a problem where it is made, not where it shows
 - Prefer composition over inheritance for runtime assembly
-- `.claude/rules/pose-processing.md`, "across the crossing and an async step the latest record is held": stale once
-  D5 removes the async step; for the rules thread
+- `.claude/rules/pose-processing.md`, "across the crossing and an async step the latest record is held": stale, the
+  async step went in D3; for the rules thread

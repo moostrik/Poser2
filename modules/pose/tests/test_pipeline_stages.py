@@ -68,6 +68,9 @@ class _Source:
     def add_frames_callback(self, callback) -> None:
         self._callbacks.append(callback)
 
+    def add_missing_callback(self, callback) -> None:
+        pass
+
     def emit(self, frames: FrameDict) -> None:
         for callback in self._callbacks:
             callback(frames)
@@ -190,6 +193,7 @@ class _Stages:
         self.out = {name: [] for name in STAGES}
         self._feed_similarity(raw)
         self.source.emit(raw)
+        assert self.pipeline.settle()           # the frame domain runs on its own thread
         for _ in range(2):
             self.pipeline.update(Domain.OUTPUT, now)
         return self.out
@@ -243,7 +247,11 @@ class PipelineStagesTest(unittest.TestCase):
         logger.addHandler(handler)
         try:
             stages = _Stages()
-            cls.history = [stages.tick(_raw(i), i / FPS) for i in range(TICKS)]
+            stages.pipeline.start()
+            try:
+                cls.history = [stages.tick(_raw(i), i / FPS) for i in range(TICKS)]
+            finally:
+                stages.pipeline.stop()
         finally:
             logger.removeHandler(handler)
         cls.errors = records

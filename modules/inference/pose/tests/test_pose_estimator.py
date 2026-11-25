@@ -57,6 +57,7 @@ class PoseEstimatorTest(unittest.TestCase):
                 done.set()
 
         estimator.add_frames_callback(on_frames)
+        estimator.add_missing_callback(on_frames)
         estimator.start()
         try:
             for _ in range(200):

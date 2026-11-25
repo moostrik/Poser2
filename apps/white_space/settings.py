@@ -386,7 +386,7 @@ class CadenceSettings(BaseSettings):
     upload_drops:        Field[int] = Field(0, access=Field.READ, pinned=True, label="Upload drops",
                                             description="Camera sets the uploader dropped whole, its queue full")
     pose_drops:          Field[int] = Field(0, access=Field.READ, pinned=True, label="Pose drops",
-                                            description="Image sets and pose batches inference dropped, handed on as missing")
+                                            description="Image sets, pose batches and pose pipeline pushes dropped, handed on as missing")
 
 
 # ---------------------------------------------------------------------------

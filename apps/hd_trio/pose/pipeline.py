@@ -1,7 +1,7 @@
 """HD Trio's pose pipeline: the stages, their steps and their clock domains.
 
 The frame domain (the inference stage's poses, one push per image set) runs the RAW, CLEAN, SMOOTH and PREDICT
-stages on the pose model's thread; the render tick drives LERP. The threaded analytics (window similarity and
+stages on the pose pipeline's thread; the render tick drives LERP. The threaded analytics (window similarity and
 correlation) read the SMOOTH window and return through the similarity hold, a group step of SMOOTH.
 """
 

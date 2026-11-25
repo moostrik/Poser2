@@ -188,6 +188,7 @@ class LowFlowMain:
         else:
             self.pose_estimator.start()
         self.segmenter.start()
+        self.pipeline.start()
         self.inference.start()
         self.inference_frame_sync.start()
         self.uploader.start()
@@ -229,7 +230,7 @@ class LowFlowMain:
         self.inference_frame_sync.submit(*Masks.by_camera(poses, masks))
 
     def _record_poses(self, frames: FrameDict) -> None:
-        """The RAW stage's poses, on the pose model's thread, to the recorder as they are: their hand-over, stamped
+        """The RAW stage's poses, on the pose pipeline's thread, to the recorder as they are: their hand-over, stamped
         here; the recorder packs them on its own thread."""
         self.recorder.submit_poses(frames, time.perf_counter())
 
@@ -287,7 +288,7 @@ class LowFlowMain:
         cadence.motion_min_fps = round(min((rate.get_rate_minimum() for rate in rates), default=0.0), 1)
         cadence.upload_drops = self.uploader.dropped
         cadence.inference_frame_drops = self.board.get_dropped_inference_frames()
-        cadence.pose_drops = self.settings.setup.pose.inference.dropped + self.settings.setup.pose.pose.dropped
+        cadence.pose_drops = self.settings.setup.pose.inference.dropped + self.settings.setup.pose.pose.dropped + self.pipeline.dropped
 
     def _update_poses(self, now: float) -> None:
         """The render tick drives the pipeline's output domain (LERP) at the frame's time."""

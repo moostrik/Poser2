@@ -273,7 +273,7 @@ class CadenceSettings(BaseSettings):
     inference_frame_drops:   Field[int]   = Field(0, access=Field.READ, pinned=True, label="Inference frame drops",
                                           description="Inference frames dropped before the render took them")
     pose_drops:      Field[int]   = Field(0, access=Field.READ, pinned=True, label="Pose drops",
-                                          description="Image sets and pose batches inference dropped, handed on as missing")
+                                          description="Image sets, pose batches and pose pipeline pushes dropped, handed on as missing")
 
 
 class WindowsSettings(WindowManagerSettings):

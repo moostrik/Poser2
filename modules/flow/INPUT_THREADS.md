@@ -21,7 +21,8 @@ Per thread, the callbacks in the order they are registered (`apps/deep_flow/main
 | the tracklets' (depthai)                          | queues them for the tracker, the board; `tracker.update`       | nothing                                    |
 | the tracker's                                     | associates the tracklets, to inference and the board           | nothing                                    |
 | inference's (`Inference`)                         | a pose per player, its predicted box, the crops                | nothing                                    |
-| the pose model's (`pose.PoseEstimator`)           | RTMPose on the crops, then RAW, CLEAN, SMOOTH, their users     | its own model                              |
+| the pose model's (`pose.PoseEstimator`)           | RTMPose on the crops, queues the poses for the pipeline        | its own model                              |
+| the pipeline's (`PosePipeline raw`)               | RAW, CLEAN, SMOOTH and their users, one capture time waiting   | nothing                                    |
 | the detector's (-sim, host detection)             | YOLOv8n on inference's image after its crops, then SORT        | its own model                              |
 | the inference frame sync's (`InferenceFrameSync`) | matches the image, depth and poses, hands the frame on         | the next part, or `pose_wait` (0 here)     |
 | the render                                        | every capture since the last tick, then the fluid              | the GPU, in a copy while its queue is full |

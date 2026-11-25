@@ -57,6 +57,7 @@ class Stage(Generic[T]):
         self._waiting: dict[Hashable, int] = {}     # per key: the items waiting that are not dropped
         self._running: bool = False
         self._stopped: bool = False
+        self._busy: bool = False                    # the thread is handing items on
         self._thread: Thread | None = None
         self.dropped: int = 0
         self._warned_at: float = float('-inf')
@@ -88,6 +89,11 @@ class Stage(Generic[T]):
         if thread is not None and thread.is_alive():
             thread.join(timeout=2.0)
         self._thread = None
+
+    def settle(self, timeout: float = 2.0) -> bool:
+        """Waits until every item queued so far is handed on (or the stage stops); False when `timeout` (s) ran out."""
+        with self._wake:
+            return self._wake.wait_for(lambda: not self._running or (not self._inbox and not self._busy), timeout)
 
     @property
     def waiting(self) -> int:
@@ -150,7 +156,11 @@ class Stage(Generic[T]):
                     entries = [self._inbox.popleft()]
                     if not entries[0].dropped:
                         self._waiting[entries[0].key] -= 1
+                self._busy = True
             self._hand_on(entries)
+            with self._wake:
+                self._busy = False
+                self._wake.notify_all()
             self._warn()
 
     def _hand_on(self, entries: list[_Entry[T]]) -> None:

@@ -1,4 +1,4 @@
-"""HD Trio's pipeline declaration builds: the stages, their ids, the box steps before the pose model."""
+"""HD Trio's pipeline declaration builds: the stages, their ids, and RAW takes inference's poses as they come."""
 
 import unittest
 
@@ -11,6 +11,8 @@ from apps.hd_trio.settings import Settings, Stage
 
 
 class _Source:
+    """Inference, as the pipeline sees it: it pushes poses, found or missing."""
+
     def __init__(self, track_ids: list[int]) -> None:
         self.track_ids = track_ids
         self._callbacks: list = []
@@ -18,20 +20,12 @@ class _Source:
     def add_frames_callback(self, callback) -> None:
         self._callbacks.append(callback)
 
-    def emit(self, frames: FrameDict, images: object = None) -> None:
-        for callback in self._callbacks:
-            callback(frames, images)
-
-
-class _Async:
-    def __init__(self) -> None:
-        self.processed: list[FrameDict] = []
-
-    def process(self, frames: FrameDict, images: object) -> None:
-        self.processed.append(frames)
-
-    def add_frames_callback(self, callback) -> None:
+    def add_missing_callback(self, callback) -> None:
         pass
+
+    def emit(self, frames: FrameDict) -> None:
+        for callback in self._callbacks:
+            callback(frames)
 
 
 class PipelineSpecTest(unittest.TestCase):
@@ -41,9 +35,9 @@ class PipelineSpecTest(unittest.TestCase):
         self.players = self.settings.setup.max_players
         configure_features(self.players)                     # the track features' width, as main.py sets it
         self.source = _Source(list(range(self.players)))
-        self.pose_step = _Async()
-        self.pipeline = PosePipeline(pipeline_spec(self.settings.setup.pose, self.source, self.pose_step, self.pose_step,
-                                                   nodes.SimilarityResultHold()))
+        self.pipeline = PosePipeline(pipeline_spec(self.settings.setup.pose, self.source, nodes.SimilarityResultHold()))
+        self.pipeline.start()
+        self.addCleanup(self.pipeline.stop)
 
     def test_the_stages_are_the_apps_in_order(self) -> None:
         self.assertEqual(self.pipeline.stages, list(Stage))
@@ -51,10 +45,15 @@ class PipelineSpecTest(unittest.TestCase):
             self.pipeline.window(stage)
             self.assertEqual(self.pipeline.track_ids(stage), list(range(self.players)))
 
-    def test_the_boxes_are_filtered_before_the_pose_model(self) -> None:
-        self.source.emit({0: Frame(0, 0, 0.0, features={BBox: BBox.from_rect(Rect(0.1, 0.1, 0.3, 0.8))})})
-        self.assertEqual(len(self.pose_step.processed), 1)
-        self.assertIn(BBox, self.pose_step.processed[0][0])
+    def test_raw_takes_the_poses_as_inference_hands_them_on(self) -> None:
+        raw: list[FrameDict] = []
+        self.pipeline.add_frames_callback(Stage.RAW, raw.append)
+        box = Rect(0.1, 0.1, 0.3, 0.8)
+        self.source.emit({0: Frame(0, 0, 0.0, features={BBox: BBox.from_rect(box)})})
+        self.assertTrue(self.pipeline.settle())
+        got = raw[0][0][BBox].to_rect()                         # no box step before or in RAW
+        for a, b in zip((got.x, got.y, got.width, got.height), (box.x, box.y, box.width, box.height)):
+            self.assertAlmostEqual(a, b, places=6)
 
 
 if __name__ == "__main__":

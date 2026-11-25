@@ -181,6 +181,23 @@ class StageTest(unittest.TestCase):
             stage.stop()
         self.assertEqual(heard, ['setup on test', 'job 0'])
 
+    def test_settle_waits_until_every_item_so_far_is_handed_on(self) -> None:
+        heard: list[int] = []
+
+        def job(item: int) -> None:
+            threading.Event().wait(0.01)
+            heard.append(item)
+
+        stage: Stage[int] = Stage('test', job=job, size=None)
+        stage.start()
+        try:
+            for item in range(3):
+                stage.submit(item)
+            self.assertTrue(stage.settle())
+            self.assertEqual(heard, [0, 1, 2])
+        finally:
+            stage.stop()
+
     def test_an_item_before_start_is_an_error_and_after_stop_let_go(self) -> None:
         stage: Stage[int] = Stage('test', job=lambda item: None)
         with self.assertRaises(RuntimeError):

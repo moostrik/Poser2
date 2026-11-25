@@ -30,6 +30,8 @@ class that does a stage's job holds one and hands it the job (composition), as a
 - The drops are counted (`dropped`, `on_dropped`) and warned of from the stage's own thread, never from the callback
   that submits, at most once a second with the count since the last warning.
 - A failing item is logged, and the next one taken (CLAUDE.md, Error handling).
+- `settle` waits until every item queued so far is handed on, for a stop that lets the last items through, and
+  for tests that drive a stage step by step.
 - A `setup` runs on the thread before the first item (a model loaded on its own thread); items that come meanwhile
   wait, and a failing setup ends the thread.
 

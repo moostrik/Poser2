@@ -14,21 +14,15 @@ from apps.white_space.settings import Settings, Stage
 
 
 class _Source:
+    """Inference, as the pipeline sees it."""
+
     def __init__(self, track_ids: list[int]) -> None:
         self.track_ids = track_ids
 
     def add_frames_callback(self, callback) -> None:
         pass
 
-
-class _Async:
-    def __init__(self) -> None:
-        self.processed: list[FrameDict] = []
-
-    def process(self, frames: FrameDict, images: object) -> None:
-        self.processed.append(frames)
-
-    def add_frames_callback(self, callback) -> None:
+    def add_missing_callback(self, callback) -> None:
         pass
 
 
@@ -42,8 +36,7 @@ class PipelineSpecTest(unittest.TestCase):
         configure_features(self.players)                     # the track features' width, as main.py sets it
         self.dummy = Dummy(self.settings.setup.pose_instrument.dummy, ps.angle_extractor, ps.angle_calibrator,
                            dummy_id(self.players), Path(self.tmp.name) / 'poses.json')
-        self.pipeline = PosePipeline(pipeline_spec(ps, self.settings.setup.light, _Source(list(range(self.players))), *[_Async()] * 2,
-                                                   self.dummy, lambda _cam, x: x, lambda: 0.25, lambda: 0.0))
+        self.pipeline = PosePipeline(pipeline_spec(ps, self.settings.setup.light, _Source(list(range(self.players))), self.dummy, lambda _cam, x: x, lambda: 0.25, lambda: 0.0))
 
     def tearDown(self) -> None:
         self.tmp.cleanup()

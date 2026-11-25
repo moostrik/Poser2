@@ -1,7 +1,7 @@
 """Deep Flow's pose pipeline: the stages, their steps and their clock domains.
 
 The frame domain (the inference stage's poses, one push per image) runs the RAW, CLEAN and SMOOTH stages on the
-pose model's thread; the render tick drives LERP, where the predict interpolators show each feature where its fit
+pose pipeline's thread; the render tick drives LERP, where the predict interpolators show each feature where its fit
 puts it at the tick's time.
 """
 

@@ -68,6 +68,9 @@ class FakePoses:
     def add_frames_callback(self, callback) -> None:
         pass
 
+    def add_missing_callback(self, callback) -> None:
+        pass
+
 
 class _Image:
     """An image tensor's shape, all the stage reads of it: (3, height, width)."""

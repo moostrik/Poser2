@@ -3,8 +3,16 @@
 The builder resolves the spec at startup into direct callback chains, the same as hand wiring; nothing
 walks the graph per frame. A stage runs its steps in order: the per-pose steps that follow each other in
 one ``FilterTracker`` sized from the ids that reach the stage, a group step on the whole frame between
-them (stamping the poses, writing the group record), on the thread that pushed the poses. The stage's steps
-are timed as ``Pose <stage>``; the crossing's ``InterpolatorTracker`` as ``Pose interpolate``.
+them (stamping the poses, writing the group record). The stage's steps are timed as ``Pose <stage>``; the
+crossing's ``InterpolatorTracker`` as ``Pose interpolate``.
+
+The frame domain is one stage of the data pipeline (``utils.Stage``): a frame source's push (the poses of one capture
+time) is queued for its own thread, which runs the source's stage and the frame-domain stages that read it. Its slot
+holds one push: a newer one drops the waiting one, counted in ``dropped``, and the dropped push goes on as missing in
+its place, its poses without points to each of those stages' app callbacks, without their steps, windows or the
+crossing, so a pipeline that falls behind catches up and no filter's state is touched. A push that comes missing (the
+source's missing callback: a set or batch dropped before it) goes the same way, in its place. A push before ``start`` is an error, one after
+``stop`` is let go.
 
 The group record travels with the poses: a source's stage starts a fresh one on every push, a stage that reads
 another gets that stage's record, and the latest record is held across the crossing, where the tick re-stamps it. Frames leave a stage in one order: the app's callbacks (board, recorders, OSC),
@@ -17,12 +25,14 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from functools import partial
 from time import perf_counter
 from typing import Callable
 
-from modules.utils import Broadcast, PerformanceTimer
+from modules.utils import Broadcast, PerformanceTimer, Stage
 
-from ..frame import FrameDict, FrameDictCallback, GroupRecord, GroupCallback, replace_group
+from ..features import Points2D
+from ..frame import FrameDict, FrameDictCallback, GroupRecord, GroupCallback, replace, replace_group
 from ..nodes import GroupNode
 from ..trackers import FilterPipeline, FilterTracker, InterpolatorPipeline, InterpolatorTracker
 from ..window import WindowTracker
@@ -51,6 +61,7 @@ class _Stage:
     outputs:       Broadcast[[FrameDict]]                             # the app's frames callbacks
     group_outputs: Broadcast[[GroupRecord]]                           # the app's group callbacks
     readers:       list[StageCallback] = field(default_factory=list)  # the stages that read this one
+    followers:     list['_Stage'] = field(default_factory=list)       # the stages of its domain that read it
     window:        WindowTracker | None = None
     entry:         StageCallback | None = None                        # the stage's steps, then its emit
     interpolators: InterpolatorTracker | None = None                  # the crossing, when the tick enters here
@@ -69,15 +80,32 @@ class PosePipeline:
         self._stages: dict[int, _Stage] = {}
         self._ticked: dict[Domain, list[_Stage]] = {}
         self._trackers: dict[int, list[FilterTracker]] = {}      # the per-pose steps of each stage, for reset()
+        self._threads: list[Stage[FrameDict]] = []               # each frame source's stage thread
         for stage_spec in spec.stages:
             self._build(stage_spec)
 
     # -- The app's side -------------------------------------------------------------
 
+    def start(self) -> None:
+        """The frame domain's thread, before its source pushes."""
+        for thread in self._threads:
+            thread.start()
+
     def stop(self) -> None:
+        for thread in self._threads:
+            thread.stop()
         for stage in self._stages.values():
             if stage.window is not None:
                 stage.window.close()
+
+    def settle(self, timeout: float = 2.0) -> bool:
+        """Waits until every push so far has run through the frame domain; False when `timeout` (s) ran out."""
+        return all(thread.settle(timeout) for thread in self._threads)
+
+    @property
+    def dropped(self) -> int:
+        """The pushes dropped while the frame domain fell behind, handed on as missing."""
+        return sum(thread.dropped for thread in self._threads)
 
     @property
     def stages(self) -> list[int]:
@@ -188,12 +216,21 @@ class PosePipeline:
         stage.entry = self._chain(stage, track_ids)
 
         if frame_source is not None:
-            def push(frames: FrameDict, stage: _Stage = stage) -> None:
+            def missing(frames: FrameDict, stage: _Stage = stage) -> None:
+                _hand_on_missing(stage, {track_id: replace(frame, {Points2D: Points2D.create_dummy()})
+                                         for track_id, frame in frames.items()})
+
+            def run(frames: FrameDict, stage: _Stage = stage) -> None:
                 assert stage.entry is not None
                 stage.entry(frames, GroupRecord(timestamp=_stamp(frames, 0.0)))
-            frame_source.add_frames_callback(push)
+            thread: Stage[FrameDict] = Stage(f'PosePipeline {name}', job=run, missing=missing, size=1)
+            self._threads.append(thread)
+            frame_source.add_frames_callback(thread.submit)
+            # missing upstream (a set or a batch dropped before): the same way as one dropped here
+            frame_source.add_missing_callback(partial(thread.submit, missing=True))
         elif input_stage is not None and not crossing:
             input_stage.readers.append(stage.entry)
+            input_stage.followers.append(stage)
         if crossing or sources:
             self._ticked.setdefault(spec.domain, []).append(stage)
         self._stages[spec.stage] = stage
@@ -285,6 +322,14 @@ class PosePipeline:
             timer.add_time((perf_counter() - start) * 1000.0, report=False)
             emit(frames, group)
         return run_stage
+
+
+def _hand_on_missing(stage: _Stage, frames: FrameDict) -> None:
+    """Missing poses to the app's callbacks of `stage` and of the stages of its domain that read it, without their
+    steps, windows or readers."""
+    stage.outputs(frames)
+    for follower in stage.followers:
+        _hand_on_missing(follower, frames)
 
 
 def _per_pose(tracker: FilterTracker) -> StageFunction:

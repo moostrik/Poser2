@@ -6,7 +6,9 @@ import unittest
 from enum import IntEnum
 from functools import partial
 
-from modules.pose.features import Age, BaseFeature, MotionTime
+import numpy as np
+
+from modules.pose.features import Age, BaseFeature, MotionTime, Points2D
 from modules.pose.frame import Frame, FrameDict, GroupRecord, replace, replace_group
 from modules.pose.nodes import FilterNode, GroupNode, InterpolatorNode
 from modules.pose.pipeline import Domain, GroupStep, Merge, PipelineSpec, PosePipeline, PoseStep, StageSpec
@@ -23,18 +25,35 @@ class S(IntEnum):
 
 
 class _Source:
-    """A frame source: pushes what it is given to the stage that reads it."""
+    """A frame source: pushes what it is given to the stage that reads it, found or missing, and waits until the
+    pipeline it feeds (`started`) has run it."""
 
     def __init__(self, track_ids: list[int]) -> None:
         self.track_ids = track_ids
         self._callbacks: list = []
+        self._missing_callbacks: list = []
+        self.pipeline: PosePipeline | None = None
 
     def add_frames_callback(self, callback) -> None:
         self._callbacks.append(callback)
 
-    def emit(self, frames: FrameDict) -> None:
-        for callback in self._callbacks:
+    def add_missing_callback(self, callback) -> None:
+        self._missing_callbacks.append(callback)
+
+    def emit(self, frames: FrameDict, missing: bool = False) -> None:
+        for callback in self._missing_callbacks if missing else self._callbacks:
             callback(frames)
+        if self.pipeline is not None:
+            assert self.pipeline.settle()
+
+
+def started(test: unittest.TestCase, pipeline: PosePipeline, *sources: _Source) -> PosePipeline:
+    """The pipeline started for the test, stopped after it, its sources waiting for it."""
+    pipeline.start()
+    test.addCleanup(pipeline.stop)
+    for source in sources:
+        source.pipeline = pipeline
+    return pipeline
 
 
 class _TickSource:
@@ -139,6 +158,7 @@ class BuildTest(unittest.TestCase):
         pipeline = PosePipeline(PipelineSpec([
             StageSpec(S.RAW, source, [PoseStep(_Tag, 'a', log), GroupStep(_Group(log)), PoseStep(_Tag, 'b', log)]),
         ]))
+        started(self, pipeline, source)
         out = _Collect()
         pipeline.add_frames_callback(S.RAW, partial(out, 'raw'))
         source.emit(_frames(0, 1))
@@ -148,7 +168,7 @@ class BuildTest(unittest.TestCase):
     def test_a_pose_step_is_one_instance_per_id(self) -> None:
         log: list = []
         source = _Source([0, 1, 2])
-        PosePipeline(PipelineSpec([StageSpec(S.RAW, source, [PoseStep(_Tag, 'a', log)])]))
+        started(self, PosePipeline(PipelineSpec([StageSpec(S.RAW, source, [PoseStep(_Tag, 'a', log)])])), source)
         source.emit(_frames(0, 1, 2))
         source.emit(_frames(0, 1, 2))
         instances = {tid: {inst for _, t, inst in log if t == tid} for tid in (0, 1, 2)}
@@ -162,6 +182,7 @@ class BuildTest(unittest.TestCase):
             StageSpec(S.RAW, source, [PoseStep(_Tag, 'raw', log)]),
             StageSpec(S.CLEAN, S.RAW, [PoseStep(_Tag, 'clean', log)]),
         ]))
+        started(self, pipeline, source)
         out = _Collect()
         pipeline.add_frames_callback(S.RAW, partial(out, 'raw'))
         pipeline.add_frames_callback(S.CLEAN, partial(out, 'clean'))
@@ -178,6 +199,7 @@ class BuildTest(unittest.TestCase):
             StageSpec(S.RAW, source, [], window=WindowNodeSettings()),
             StageSpec(S.CLEAN, S.RAW, []),
         ]))
+        started(self, pipeline, source)
         pipeline.add_frames_callback(S.CLEAN, lambda _f: order.append('reader'))
         pipeline.window(S.RAW).add_windows_callback(lambda _w: order.append('window'))
         pipeline.add_frames_callback(S.RAW, lambda _f: order.append('app'))
@@ -192,6 +214,7 @@ class BuildTest(unittest.TestCase):
             StageSpec(S.LERP, Merge(S.RAW, dummy), [], domain=Domain.OUTPUT, interpolators=[PoseStep(_Hold)]),
             StageSpec(S.AFTER, S.LERP, [], domain=Domain.OUTPUT),
         ]))
+        started(self, pipeline, source)
         out = _Collect()
         pipeline.add_frames_callback(S.LERP, partial(out, 'lerp'))
         pipeline.add_frames_callback(S.AFTER, partial(out, 'after'))
@@ -213,6 +236,7 @@ class BuildTest(unittest.TestCase):
             StageSpec(S.RAW, source, []),
             StageSpec(S.LERP, Merge(S.RAW, dummy), [], domain=Domain.OUTPUT, interpolators=[PoseStep(_Hold)]),
         ]))
+        started(self, pipeline, source)
         out = _Collect()
         pipeline.add_frames_callback(S.LERP, partial(out, 'lerp'))
         source.emit(_frames(0))
@@ -229,6 +253,7 @@ class BuildTest(unittest.TestCase):
             StageSpec(S.RAW, source, [PoseStep(_Tag, 'a', log), GroupStep(group)]),
             StageSpec(S.LERP, S.RAW, [], domain=Domain.OUTPUT, interpolators=[PoseStep(_Hold)]),
         ]))
+        started(self, pipeline, source)
         out = _Collect()
         pipeline.add_frames_callback(S.LERP, partial(out, 'lerp'))
         source.emit(_frames(0, 1))
@@ -247,6 +272,7 @@ class GroupRecordTest(unittest.TestCase):
         pipeline = PosePipeline(PipelineSpec([
             StageSpec(S.RAW, source, [PoseStep(_Tag, 'a', log), GroupStep(_Count(log)), GroupStep(_Group(log))]),
         ]))
+        started(self, pipeline, source)
         frames_out: list[FrameDict] = []
         groups: list[GroupRecord] = []
         pipeline.add_frames_callback(S.RAW, frames_out.append)
@@ -265,6 +291,7 @@ class GroupRecordTest(unittest.TestCase):
             StageSpec(S.RAW, source, [GroupStep(_Count([]))]),
             StageSpec(S.CLEAN, S.RAW, []),
         ]))
+        started(self, pipeline, source)
         groups: list[GroupRecord] = []
         pipeline.add_frames_callback(S.RAW, lambda _f: order.append('frames'))
         pipeline.add_group_callback(S.RAW, lambda _g: order.append('record'))
@@ -275,7 +302,7 @@ class GroupRecordTest(unittest.TestCase):
 
     def test_a_source_stage_starts_a_fresh_record_on_every_push(self) -> None:
         source = _Source([0])
-        pipeline = PosePipeline(PipelineSpec([StageSpec(S.RAW, source, [])]))
+        pipeline = started(self, PosePipeline(PipelineSpec([StageSpec(S.RAW, source, [])])), source)
         groups: list[GroupRecord] = []
         pipeline.add_group_callback(S.RAW, groups.append)
         source.emit(_frames(0))
@@ -288,6 +315,7 @@ class GroupRecordTest(unittest.TestCase):
             StageSpec(S.RAW, source, [GroupStep(_Count([]))]),
             StageSpec(S.LERP, S.RAW, [], domain=Domain.OUTPUT, interpolators=[PoseStep(_Hold)]),
         ]))
+        started(self, pipeline, source)
         groups: list[GroupRecord] = []
         pipeline.add_group_callback(S.LERP, groups.append)
         pipeline.update(Domain.OUTPUT, 1.0)
@@ -306,6 +334,7 @@ class GroupRecordTest(unittest.TestCase):
             StageSpec(S.RAW, source, [GroupStep(_Count([]))]),
             StageSpec(S.LERP, S.RAW, [GroupStep(_Count([]))], domain=Domain.OUTPUT, interpolators=[PoseStep(_Hold)]),
         ]))
+        started(self, pipeline, source)
         groups: list[GroupRecord] = []
         pipeline.add_group_callback(S.LERP, groups.append)
         source.emit(_frames(0))
@@ -320,6 +349,7 @@ class GroupRecordTest(unittest.TestCase):
             StageSpec(S.RAW, source, [GroupStep(count)]),
             StageSpec(S.LERP, S.RAW, [], domain=Domain.OUTPUT, interpolators=[PoseStep(_Hold)]),
         ]))
+        started(self, pipeline, source)
         groups: list[GroupRecord] = []
         pipeline.add_group_callback(S.LERP, groups.append)
         source.emit(_frames(0))
@@ -327,6 +357,60 @@ class GroupRecordTest(unittest.TestCase):
         pipeline.update(Domain.OUTPUT, 1.0)
         self.assertEqual(count.resets, 1)
         self.assertNotIn(Age, groups[-1])
+
+
+class FrameDomainThreadTest(unittest.TestCase):
+    """The frame domain is one stage with its own thread: a slot of one push, a newer one drops the waiting one, which
+    goes on as missing, the same way as a push that comes missing."""
+
+    def setUp(self) -> None:
+        self.log: list = []
+        self.source = _Source([0])
+        self.gate = threading.Event()
+        self.held = threading.Event()
+        self.pipeline = PosePipeline(PipelineSpec([
+            StageSpec(S.RAW, self.source, [PoseStep(_Tag, 'raw', self.log)]),
+            StageSpec(S.CLEAN, S.RAW, [PoseStep(_Tag, 'clean', self.log)]),
+        ]))
+        self.out: list[tuple[str, float, bool]] = []
+        for stage, name in ((S.RAW, 'raw'), (S.CLEAN, 'clean')):
+            self.pipeline.add_frames_callback(stage, partial(self._heard, name))
+        self.pipeline.start()
+        self.addCleanup(self.pipeline.stop)
+
+    def _heard(self, name: str, frames: FrameDict) -> None:
+        if not self.held.is_set():                  # the first push holds the thread
+            self.held.set()
+            self.gate.wait(2.0)
+        for pose in frames.values():
+            self.out.append((name, pose.timestamp, bool(np.isnan(pose[Points2D].values).all())))
+
+    def test_two_capture_times_waiting_give_one_run_and_one_missing_in_order(self) -> None:
+        self.source.emit(_frames(0, t=1.0))
+        self.assertTrue(self.held.wait(2.0))
+        self.source.emit(_frames(0, t=2.0))
+        self.source.emit(_frames(0, t=3.0))              # drops the push of 2.0
+        self.gate.set()
+        self.assertTrue(self.pipeline.settle())
+        self.assertEqual(self.out, [('raw', 1.0, True), ('clean', 1.0, True),
+                                    ('raw', 2.0, True), ('clean', 2.0, True),       # missing: the callbacks only
+                                    ('raw', 3.0, True), ('clean', 3.0, True)])
+        self.assertEqual([tag for tag, _, _ in self.log], ['raw', 'clean', 'raw', 'clean'])     # no step ran on 2.0
+        self.assertEqual(self.pipeline.dropped, 1)
+
+    def test_a_push_that_comes_missing_goes_the_same_way_as_one_dropped_here(self) -> None:
+        self.source.emit(_frames(0, t=1.0))
+        self.assertTrue(self.held.wait(2.0))
+        self.source.emit(_frames(0, t=2.0), missing=True)   # dropped before the pipeline
+        self.source.emit(_frames(0, t=3.0))
+        self.source.emit(_frames(0, t=4.0))              # drops the push of 3.0 here
+        self.gate.set()
+        self.assertTrue(self.pipeline.settle())
+        self.assertEqual([(name, t) for name, t, _ in self.out],
+                         [('raw', 1.0), ('clean', 1.0), ('raw', 2.0), ('clean', 2.0), ('raw', 3.0), ('clean', 3.0),
+                          ('raw', 4.0), ('clean', 4.0)])
+        self.assertEqual([tag for tag, _, _ in self.log], ['raw', 'clean', 'raw', 'clean'])     # 2.0 and 3.0 alike
+        self.assertEqual(self.pipeline.dropped, 1)                                             # only this one's
 
 
 class RefusalTest(unittest.TestCase):

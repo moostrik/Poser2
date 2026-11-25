@@ -221,6 +221,7 @@ class WhiteSpaceMain:
         if self.person_detector is not None:
             self.person_detector.start()
         self.pose_estimator.start()
+        self.pipeline.start()
         self.inference.start()
         self.uploader.start()
         self.frame_sync.start()
@@ -285,7 +286,7 @@ class WhiteSpaceMain:
         self.video_recorder.expect_poses(cam_id, timestamp, bool(asked) and posing)
 
     def _record_poses(self, frames: FrameDict) -> None:
-        """The RAW stage's poses, on the pose model's thread, to the recorder as they are: their hand-over, stamped
+        """The RAW stage's poses, on the pose pipeline's thread, to the recorder as they are: their hand-over, stamped
         here; the recorder packs them on its own thread."""
         self.video_recorder.submit_poses(frames, time.perf_counter())
 
@@ -295,7 +296,7 @@ class WhiteSpaceMain:
         cadence.frame_sync_drops = self.frame_sync.dropped
         cadence.tracklet_sync_drops = self.tracklet_sync.dropped
         cadence.upload_drops = self.uploader.dropped
-        cadence.pose_drops = self.settings.setup.pose.inference.dropped + self.settings.setup.pose.pose.dropped
+        cadence.pose_drops = self.settings.setup.pose.inference.dropped + self.settings.setup.pose.pose.dropped + self.pipeline.dropped
 
     def _column_to_azimuth(self, cam_id: int, x: float) -> float:
         """A camera column's world azimuth in radians, through the tracker's own geometry."""
