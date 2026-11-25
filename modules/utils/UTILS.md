@@ -14,6 +14,22 @@ types in a list, the only form that also holds a callback without arguments (`Br
   works wherever a single callback is expected.
 - `bool()` says whether any callback is registered, so a producer can skip building an item nobody hears.
 
+## Stage
+
+A `Stage` is the thread and inbox of a data pipeline's stage (CLAUDE.md, Data pipeline), the textbook SEDA stage: a
+class that does a stage's job holds one and hands it the job (composition), as a producer holds its `Broadcast`s.
+
+- One thread per stage, so the stage hands on its items in the order they came; a thread pool would not.
+- The inbox is per key (a camera, a kind) and holds `size` items, or any number with `size=None`; a full key drops
+  its oldest. Short inboxes keep the latency low: a stage that falls behind drops rather than queues.
+- A dropped item keeps its place. The thread hands it to `missing` where it would have run, so the stage hands on its
+  result as missing in capture order; what missing is, the stage says.
+- The job takes the items one by one, or all that wait as a batch (`batch`), for a stage whose work is cheaper per
+  set (a tracker's tick).
+- The drops are counted (`dropped`, `on_dropped`) and warned of from the stage's own thread, never from the callback
+  that submits, at most once a second with the count since the last warning.
+- A failing item is logged, and the next one taken (CLAUDE.md, Error handling).
+
 ## Waiting for a moment
 
 On Windows a wait's timeout ends on the system's 15.6 ms tick (CLAUDE.md, Time). A `utils.Waker` waits on a
