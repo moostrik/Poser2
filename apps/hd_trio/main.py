@@ -168,9 +168,9 @@ class HDTrioMain:
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_frames_callback(Stage.RAW, self._record_poses)
-        self.pipeline.add_missing_callback(Stage.RAW, self._record_poses)    # and its missing ones, in their place
-        self.pipeline.add_frames_callback(Stage.RAW, lambda poses: self.inference_frame_sync.submit(*Poses.by_camera(poses)))
+        # The join takes a missing moment's mark, heard before its NaN poses: the first result of a moment stands
         self.pipeline.add_missing_callback(Stage.RAW, lambda poses: self.inference_frame_sync.submit(*Poses.by_camera(poses, missing=True)))
+        self.pipeline.add_frames_callback(Stage.RAW, lambda poses: self.inference_frame_sync.submit(*Poses.by_camera(poses)))
 
         # The threaded analytics read the SMOOTH window and hand their result to the hold.
         self.window_similarity  = analytics.WindowSimilarity(ps.similarity.window_similarity)

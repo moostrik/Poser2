@@ -361,7 +361,8 @@ class GroupRecordTest(unittest.TestCase):
 
 class FrameDomainThreadTest(unittest.TestCase):
     """The frame domain is one stage with its own thread: a slot of one push, a newer one drops the waiting one, which
-    goes on as missing, the same way as a push that comes missing."""
+    goes on as missing, its poses with NaN points through the steps and out, marked first; a push that comes missing
+    goes the same way."""
 
     def setUp(self) -> None:
         self.log: list = []
@@ -383,6 +384,8 @@ class FrameDomainThreadTest(unittest.TestCase):
         if not self.held.is_set():                  # the first push holds the thread
             self.held.set()
             self.gate.wait(2.0)
+        if name == 'raw missing':
+            self.missing_points = np.stack([pose[Points2D].values for pose in frames.values()])
         for pose in frames.values():
             self.out.append((name, pose.timestamp, bool(np.isnan(pose[Points2D].values).all())))
 
@@ -393,10 +396,12 @@ class FrameDomainThreadTest(unittest.TestCase):
         self.source.emit(_frames(0, t=3.0))              # drops the push of 2.0
         self.gate.set()
         self.assertTrue(self.pipeline.settle())
-        self.assertEqual(self.out, [('raw', 1.0, True), ('clean', 1.0, True),
-                                    ('raw missing', 2.0, True), ('clean missing', 2.0, True),     # the callbacks only
-                                    ('raw', 3.0, True), ('clean', 3.0, True)])
-        self.assertEqual([tag for tag, _, _ in self.log], ['raw', 'clean', 'raw', 'clean'])     # no step ran on 2.0
+        self.assertEqual([(name, t) for name, t, _ in self.out],
+                         [('raw', 1.0), ('clean', 1.0),
+                          ('raw missing', 2.0), ('clean missing', 2.0), ('raw', 2.0), ('clean', 2.0),   # the mark, then the push
+                          ('raw', 3.0), ('clean', 3.0)])
+        self.assertEqual([tag for tag, _, _ in self.log], ['raw', 'clean'] * 3)     # the steps ran on 2.0 too
+        self.assertTrue(np.isnan(self.missing_points).all())                        # as NaN points
         self.assertEqual(self.pipeline.dropped, 1)
 
     def test_a_push_that_comes_missing_goes_the_same_way_as_one_dropped_here(self) -> None:
@@ -408,10 +413,12 @@ class FrameDomainThreadTest(unittest.TestCase):
         self.gate.set()
         self.assertTrue(self.pipeline.settle())
         self.assertEqual([(name, t) for name, t, _ in self.out],
-                         [('raw', 1.0), ('clean', 1.0), ('raw missing', 2.0), ('clean missing', 2.0),
-                          ('raw missing', 3.0), ('clean missing', 3.0), ('raw', 4.0), ('clean', 4.0)])
-        self.assertEqual([tag for tag, _, _ in self.log], ['raw', 'clean', 'raw', 'clean'])     # 2.0 and 3.0 alike
-        self.assertEqual(self.pipeline.dropped, 1)                                             # only this one's
+                         [('raw', 1.0), ('clean', 1.0),
+                          ('raw missing', 2.0), ('clean missing', 2.0), ('raw', 2.0), ('clean', 2.0),
+                          ('raw missing', 3.0), ('clean missing', 3.0), ('raw', 3.0), ('clean', 3.0),
+                          ('raw', 4.0), ('clean', 4.0)])
+        self.assertEqual([tag for tag, _, _ in self.log], ['raw', 'clean'] * 4)     # 2.0 and 3.0 alike, through the steps
+        self.assertEqual(self.pipeline.dropped, 1)                                 # only this one's
 
 
 class RefusalTest(unittest.TestCase):

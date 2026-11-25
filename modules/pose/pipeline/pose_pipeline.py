@@ -9,12 +9,11 @@ crossing's ``InterpolatorTracker`` as ``Pose interpolate``.
 The frame domain is one stage of the data pipeline (``utils.Stage``): a frame source's push (the poses of one capture
 time) is queued for its own thread, which runs the source's stage and the frame-domain stages that read it. Its slot
 holds one push: a newer one drops the waiting one, counted in ``dropped``, and the dropped push goes on as missing in
-its place, its poses without points to each of those stages' missing callbacks (``add_missing_callback``), without
-their steps, windows or the crossing, so a pipeline that falls behind catches up and no filter's state is touched. A
-reader that keeps the latest poses (a board) hears only the found ones; one that keeps every moment (a recorder, a
-join) hears both. A push that comes missing (the
-source's missing callback: a set or batch dropped before it) goes the same way, in its place. A push before ``start`` is an error, one after
-``stop`` is let go.
+its place: its players' poses with NaN points and score 0.0 run through the steps like any push and out through the
+same callbacks, in order. Each frame-domain stage's missing callbacks (``add_missing_callback``) hear them first, the
+mark for a sink that tells a missing moment from a found one (a join). A push that comes missing (the source's missing
+callback: a set or batch dropped before it) goes the same way, in its place. A push before ``start`` is an error, one
+after ``stop`` is let go.
 
 The group record travels with the poses: a source's stage starts a fresh one on every push, a stage that reads
 another gets that stage's record, and the latest record is held across the crossing, where the tick re-stamps it. Frames leave a stage in one order: the app's callbacks (board, recorders, OSC),
@@ -123,7 +122,8 @@ class PosePipeline:
         self._stage(stage).outputs.add_callback(callback)
 
     def add_missing_callback(self, stage: int, callback: FrameDictCallback) -> None:
-        """Subscribe to a frame-domain stage's missing poses: a moment dropped, its poses without points, in its place."""
+        """Subscribe to a frame-domain stage's missing mark: a moment dropped, its poses without points, heard just before
+        the push runs through the stage and reaches its frames callbacks."""
         self._stage(stage).missing_outputs.add_callback(callback)
 
     def add_group_callback(self, stage: int, callback: GroupCallback) -> None:
@@ -224,13 +224,14 @@ class PosePipeline:
         stage.entry = self._chain(stage, track_ids)
 
         if frame_source is not None:
-            def missing(frames: FrameDict, stage: _Stage = stage) -> None:
-                _hand_on_missing(stage, {track_id: replace(frame, {Points2D: Points2D.create_dummy()})
-                                         for track_id, frame in frames.items()})
-
             def run(frames: FrameDict, stage: _Stage = stage) -> None:
                 assert stage.entry is not None
                 stage.entry(frames, GroupRecord(timestamp=_stamp(frames, 0.0)))
+
+            def missing(frames: FrameDict) -> None:
+                nan: FrameDict = {track_id: replace(frame, {Points2D: Points2D.create_dummy()}) for track_id, frame in frames.items()}
+                _mark_missing(stage, nan)
+                run(nan)
             thread: Stage[FrameDict] = Stage(f'PosePipeline {name}', job=run, missing=missing, size=1)
             self._threads.append(thread)
             frame_source.add_frames_callback(thread.submit)
@@ -332,12 +333,12 @@ class PosePipeline:
         return run_stage
 
 
-def _hand_on_missing(stage: _Stage, frames: FrameDict) -> None:
-    """Missing poses to the missing callbacks of `stage` and of the stages of its domain that read it, without their
-    steps, windows or readers."""
+def _mark_missing(stage: _Stage, frames: FrameDict) -> None:
+    """The missing mark: the missing poses to the missing callbacks of `stage` and of the stages of its domain that
+    read it, before the push runs through them."""
     stage.missing_outputs(frames)
     for follower in stage.followers:
-        _hand_on_missing(follower, frames)
+        _mark_missing(follower, frames)
 
 
 def _per_pose(tracker: FilterTracker) -> StageFunction:
