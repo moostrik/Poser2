@@ -356,7 +356,7 @@
         "video_frame_types": [
           "VIDEO"
         ],
-        "folder": "20261023-163234_ICK"
+        "folder": "20261024-164009_ICK"
       },
       "person_detector": {
         "model_type": "TRT",
