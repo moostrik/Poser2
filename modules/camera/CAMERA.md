@@ -25,7 +25,9 @@ One job: hand an app a camera. That is three things.
   rides on it, on the depth's own view, never as a frame of its own; a backend without one gives None.
 - A camera hands its frames and its model's boxes and keypoints as delivered: the uploader straightens them on the
   GPU with the frame's `homography`, then rotates them by `rotate90` (a transpose) and flips them by `flip_v` and
-  `flip_h`, in that order; off the GPU `oriented_image` applies `rotate90` and the flips in the frame's own layout
+  `flip_h`, in that order, into the straight image the models see, where tracklets and poses live from then on and
+  are recorded ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's frames and boxes are straight
+  as delivered (its warp, no `homography`, no flags). Off the GPU `oriented_image` applies `rotate90` and the flips in the frame's own layout
   (NV12's luma as a plain array, its chroma as one pixel a pair), `bgr_frame` converts an NV12 frame (the OAK4's
   color) to BGR, and `oriented_corners` gives a drawing the same `rotate90` and flips. One
   `homography` array stands for one correction, so a consumer keeps what it derives from it until the array

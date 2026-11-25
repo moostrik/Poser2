@@ -3,18 +3,21 @@ delivered them, and the players in them as the camera's tracklets.
 
 A frame is stamped with its capture on the play's clock (`PlayClock`), arriving as late after it as it
 came live, and goes on as the camera delivered it: the turn and the flips as recorded, depth frames with the recorded
-alignment, and with `tilt` the homography of the recorded tilt plus the live offset on the recorded lens. It
-carries the recorded readings and lens, so a recording played can be recorded again as it was.
-The device's warp is not applied here: a replay plays what was recorded.
+alignment, and with `tilt` the homography of the recorded tilt plus the live offset on the recorded lens, for a chunk
+whose video was not straightened when delivered (`ChunkInfo.straightened`). It carries the recorded readings and
+lens, so a recording played can be recorded again as it was. The device's warp is not applied here: a replay plays
+what was recorded.
 
-A recording that keeps the camera's tracklets plays them: each frame's after its recorded latency, stamped with the
-frame's capture, as the camera gave them, from this camera's own thread. It makes no data of its own: whether an app
-uses them or its host detection's is the app's choice.
+A recording that keeps the tracklets plays them: each frame's after its recorded latency, stamped with the frame's
+capture, from this camera's own thread; `straightened` where the chunk says its tracklets are in the straight image,
+so nothing straightens them again, as the camera gave them in a chunk without `straightened`. It makes no data of its
+own: whether an app uses them or its host detection's is the app's choice.
 """
 
 import heapq
 import logging
 import time
+from dataclasses import replace
 from threading import Lock, Thread
 from typing import Callable, Protocol
 
@@ -122,7 +125,8 @@ class Camera:
             self._update_tilt(metadata.readings if metadata is not None else None, info)
         # The player hands a frame's tracks with one stamp; without metadata the depth takes its video's
         timestamp: float = captured if captured is not None else self._video_timestamp if self._video_timestamp is not None else arrival
-        homography: np.ndarray | None = self.tilt_correction.homography if self.tilt_correction is not None else None
+        straight: bool = info is not None and info.straightened is True        # straightened when delivered
+        homography: np.ndarray | None = self.tilt_correction.homography if self.tilt_correction is not None and not straight else None
         alignment: DepthAlignment | None = info.depth_alignment if frame_type == FrameType.DEPTH and info is not None else None
         flip_h: bool = info.flip_h if info is not None else False
         readings: FrameReadings | None = metadata.readings if frame_type == FrameType.VIDEO and metadata is not None else None
@@ -134,7 +138,7 @@ class Camera:
                             flip_v=info.flip_v if info is not None else False)
         self._frame_callbacks(frame)
         if frame_type == FrameType.VIDEO and metadata is not None:
-            self._queue_recorded(metadata, timestamp)
+            self._queue_recorded(metadata, timestamp, info is not None and info.straightened is not None)
 
     def _update_tilt(self, readings: FrameReadings | None, info: ChunkInfo | None) -> None:
         """The recorded tilt on the recorded lens."""
@@ -153,15 +157,15 @@ class Camera:
         with self._lock:
             self._waiting.clear()
 
-    def _queue_recorded(self, metadata: FrameMetadata, timestamp: float) -> None:
-        """The frame's recorded tracklets, due their recorded latency after its stamp; none for a frame no tracklets
-        came for."""
+    def _queue_recorded(self, metadata: FrameMetadata, timestamp: float, straightened: bool) -> None:
+        """The frame's recorded tracklets, due their recorded latency after its stamp, `straightened` where they are
+        in the straight image; none for a frame no tracklets came for."""
         with self._lock:
             if metadata.tracklets is None:
                 return
             tracklets: list[CameraTracklet] = [CameraTracklet(cam_id=self.cam_id, id=t.id, status=t.status, roi=t.roi, age=t.age,
                                                               timestamp=timestamp, keypoints=t.keypoints) for t in metadata.tracklets]
-            message = CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets)
+            message = CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets, straightened=straightened)
             due: float = timestamp + (metadata.tracklet_latency or 0.0)
             heapq.heappush(self._waiting, (due, self._order, message))
             self._order += 1
@@ -181,7 +185,7 @@ class Camera:
                 self._waker.wait(due)
                 continue
             try:
-                self._emit_tracklets(CameraTracklets(message.cam_id, message.timestamp, message.tracklets, arrival=time.perf_counter()))
+                self._emit_tracklets(replace(message, arrival=time.perf_counter()))
             except Exception:
                 logger.exception("Replay camera %d: tracklets not sent", self.cam_id)
 

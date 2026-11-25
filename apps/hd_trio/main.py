@@ -66,7 +66,7 @@ class HDTrioMain:
         self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, extras=SoundExtras(self.sequencer))
         self.sequencer.add_state_callback(self.board.set_sequencer_state)
         self.sequencer.add_state_callback(self.osc_sound.set_sequencer_state)
-        self.video_recorder = VideoRecorder(self.settings.setup.session.video, data_path=DATA_PATH)
+        self.video_recorder = VideoRecorder(self.settings.setup.session.video, straightened=True, data_path=DATA_PATH)  # the OAK-D's warp straightens
         self.pose_recorder = PoseRecorder(self.settings.setup.session.pose, data_path=DATA_PATH)
 
         # The intro figure's recorder, outside the session's shared start and stop (HD_TRIO.md, The intro figure)
@@ -122,12 +122,13 @@ class HDTrioMain:
             camera.add_tracklet_callback(self._on_camera_tracklets)
         for sort_tracker in self.sort_trackers:
             sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
-        # What each camera's captures wait for from the first: live and through the clip camera, the device sends
-        # tracklets (a replay's come or not with the recording); the crop step says per set whether it asked poses
-        # (`_on_asked`)
-        device_tracklets: bool = not (self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay)
+        # What each camera's captures wait for from the first: tracklets with the PC detector on, or with the
+        # device's YOLO on, live and through the clip camera (a replay's come or not with the recording); the crop
+        # step says per set whether it asked poses (`_on_asked`). The OAK-D's tracklets are in the straight image as
+        # delivered: its warp straightens and flips
+        camera_detecting: bool = self.settings.setup.camera.yolo and not (self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay)
         for i in range(num_cams):
-            self.video_recorder.expect_tracks(i, tracklets=device_tracklets, poses=True)
+            self.video_recorder.expect_tracks(i, tracklets=camera_detecting or self._host_detecting(), poses=True)
 
         # DETECTION
         features.configure_features(max_players)

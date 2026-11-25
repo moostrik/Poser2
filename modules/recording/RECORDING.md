@@ -21,15 +21,22 @@ next is in [RECORDING_PLAN.md](RECORDING_PLAN.md).
 
 ## What is recorded
 
-A recording holds what the camera delivered, nothing straightened, turned or mirrored, and only what its playback
-plays. The camera cannot straighten its color frame itself (the oak4's `Warp` takes gray frames only, and the depth
-is aligned on the GPU, where it is straightened with the color), so straightening and mirroring are the uploader's,
-live and in -sim alike, and a recording made before them plays through the same path as the camera. The tracklets
-are stored as the camera gave them for the same reason: the uploader straightens them with the homography of the
-frame they were found in (`SerialUploader.submit_tracklets`). The correction can so still be tuned on a recording.
-A frame's `rotate90`, `flip_v` and `flip_h` are
-stored with it, and replay applies them. The OAK-D bakes its flips into its warp and sets no flags, so hd_trio's
-clips play mirrored in any player, as shown.
+A recording holds the images as the camera delivered them, and only what its playback plays. The OAK4 cannot
+straighten its color frame itself (the oak4's `Warp` takes gray frames only, and the depth is aligned on the GPU,
+where it is straightened with the color), so its straightening and mirroring are the uploader's, live and in -sim
+alike, and its video's correction can still be tuned on a recording. The OAK-D straightens on the device
+(`warp_mesh.py`) and bakes its flips into the warp, setting no flags, so hd_trio's clips play mirrored in any player,
+as shown. `ChunkInfo.straightened` says which: true for a chunk whose video was straightened when delivered (the
+OAK-D's, the app's `Recorder(straightened=...)`), false for one still to be straightened (the OAK4's); a frame's
+`rotate90`, `flip_v` and `flip_h` are stored with it, and replay applies them.
+
+The tracklets and the poses are always in the straight image, the one the models see, as labels live in a dataset's
+rectified frame: the recorder takes the tracklets after the uploader has straightened them with the frame they were
+found in (`SerialUploader.submit_tracklets`), the camera's own and the PC detector's alike; the OAK-D's are straight
+as delivered. Playback hands them on marked `straightened`, so nothing straightens them again. An OAK4 recording
+whose tilt is tuned anew so plays its tracklets and poses on the old straightening; the PC detector and the pose model
+switched on make fresh ones ([the recorded poses](#the-recorded-poses)). A chunk recorded without `straightened`
+holds its tracklets as the camera gave them and plays as it did: they are straightened again in playback.
 
 Every part carries its capture time (`timestamp`) and the moment the backend handed it over (`arrival`), on
 `perf_counter`. Their difference, the latency, is stored with the part, so a playback hands each part as late after
@@ -76,6 +83,7 @@ The metadata, attached or beside, is the same lines:
 | info line  | `depth`, `confidence`: the chunk holds a depth track, and its confidence                 |
 | info line  | `tracklets`, `poses`: the chunk holds those tracks (`Recorder.expect_tracks`)            |
 | info line  | `rotate90`, `flip_v`, `flip_h`: still to be turned and flipped, as in `CameraFrame`      |
+| info line  | `straightened`: the video was straightened when delivered; null in a chunk before it     |
 | per frame  | its number, `timestamp` (the capture)                                                    |
 | per frame  | tilt and roll (°), exposure (µs), ISO (`FrameReadings`), null without                    |
 | per frame  | `video_latency` (s): the frame's arrival minus its capture                               |
@@ -107,8 +115,9 @@ The metadata, attached or beside, is the same lines:
 
 deep_flow records live and in -sim alike: a recording played is recorded again as the replay camera hands it on,
 with the poses the app finds in it, so a recording without poses gets them by being played once with the pose
-model on. The PC detector's tracklets are not a camera's and stay out. The recorder sits behind the live path:
-the app hands a camera's frames and tracklets to the uploader first.
+model on. The recorder sits behind the live path: the app hands a camera's frames to the uploader first, and the
+recorder takes the tracklets from the uploader, straightened, the camera's or the PC detector's, whichever the app
+uses. A camera's frames wait for tracklets when the camera's detector or the PC detector is on.
 
 The rules the recorder keeps, each with its reason:
 
@@ -209,13 +218,13 @@ chunk of a minute is 3000 lines, some 40 ms of parsing at once **(deduction, fro
 ## The replay camera
 
 `replay.Camera` is a `CameraSource` without a device. Its frames come as the camera delivered them: `rotate90` and the
-flips as recorded, depth frames with the recorded alignment and confidence, and with `tilt` the homography of the recorded tilt plus the
-live offset on the recorded lens. That matches live's to within `TILT_STEP` (0.25°): live makes it from the IMU's
+flips as recorded, depth frames with the recorded alignment and confidence, and with `tilt`, for a chunk not
+straightened when delivered, the homography of the recorded tilt plus the live offset on the recorded lens. That matches live's to within `TILT_STEP` (0.25°): live makes it from the IMU's
 newest tilt, the recording keeps the tilt read with the frame **(deduction)**. It takes only its readings
 (`RigCameraReadings`), which it fills as a live camera does: its mount and lens come with the recording.
 
 Its tracklets are the recorded ones, at their frame's stamp plus their `tracklet_latency`: the same messages at the
-same timing as live. They go out from the camera's own thread, so nothing but the hand-over runs on the player's. It
+same timing as live, marked `straightened` where the chunk says so ([What is recorded](#what-is-recorded)). They go out from the camera's own thread, so nothing but the hand-over runs on the player's. It
 makes no data of its own and does not know what is used: an app with the PC detector on (`person_detector.enabled`)
 hands its tracker the SORT trackers' tracklets in their place ([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage),
 [TRACKER.md](../tracker/TRACKER.md#the-sort-tracker)), another model, timing and GPU load than live.

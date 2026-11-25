@@ -14,9 +14,10 @@ it a capture is dropped whole, before any part of it is written, so every track 
 chunk hold the same frames. A split cuts every camera's chunk at one capture time, all in one pass: a camera
 holds its first capture after it until every camera holds one, or for at most `SPLIT_WAIT`, and goes on in the new
 chunk with it; a stop drops a split still waiting, so every camera ends at the same chunk. On stop no frame is taken any more, and the captures
-still waiting are settled by the parts that still come, for at most `STOP_WAIT`. Recordings hold what
-the camera delivered, not straightened, turned or mirrored;
-`rotate90`, `flip_v` and `flip_h` say the frames are still to be turned and flipped, and replay applies them. What a
+still waiting are settled by the parts that still come, for at most `STOP_WAIT`. Recordings hold the frames as the camera delivered them,
+`straightened` by the camera itself or not (`ChunkInfo.straightened`, the app's camera's), and the tracklets and
+poses in the straight image the models see; `rotate90`, `flip_v` and `flip_h` say the frames are still to be turned
+and flipped, and replay applies them. What a
 capture went without was lost upstream and is not counted here. Every image track shares `keyframe_interval`. The depth's
 confidence rides on its depth frame and goes into a track of its own when the chunk's first depth has one
 (`ChunkInfo.confidence`); a later depth without one gets 255, sure."""
@@ -90,10 +91,12 @@ class RecState(Enum):
     STOP =  auto()
 
 class Recorder(Thread):
-    def __init__(self, settings: RecorderSettings, data_path: str = "") -> None:
+    def __init__(self, settings: RecorderSettings, straightened: bool, data_path: str = "") -> None:
+        """`straightened`: the cameras' video is straightened when delivered (an OAK-D's)."""
         super().__init__()
         self.temp_path: Path = Path(settings.temp_path)
         self.data_path: str = data_path
+        self.straightened: bool = straightened
 
         self.settings: RecorderSettings = settings
 
@@ -424,7 +427,7 @@ class Recorder(Thread):
             with_tracklets, with_poses = self.expected.get(cam_id, (False, False))
             file.write(info_line(ChunkInfo(frame.image.shape[1], height, frame.intrinsics, frame.flip_h, self.settings.fps,
                                            alignment, capture.depth is not None, self.with_confidence.get(cam_id, False),
-                                           frame.rotate90, frame.flip_v, with_tracklets, with_poses)))
+                                           frame.rotate90, frame.flip_v, with_tracklets, with_poses, self.straightened)))
         tracklets: CameraTracklets | None = capture.tracklets
         poses: FramePoses | None = capture.poses
         file.write(frame_line(count, FrameMetadata(
@@ -459,9 +462,8 @@ class Recorder(Thread):
             self.recording_join.submit_frame(frame)
 
     def submit_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """A camera's tracklet callback, the tracklets as the camera gave them: while recording, to the join.
-        Tracklets found on the straightened image (the host detector's in -sim) are not a camera's, and stay out."""
-        if self._taking_parts() and not cam_tracklets.straightened:
+        """The tracklets in the straight image, the camera's or the PC detector's: while recording, to the join."""
+        if self._taking_parts():
             self.recording_join.submit_tracklets(cam_tracklets)
 
     def expect_tracks(self, cam_id: int, tracklets: bool, poses: bool) -> None:

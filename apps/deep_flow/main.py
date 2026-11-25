@@ -64,7 +64,7 @@ class DeepFlowMain:
         self.cameras: list[CameraSource] = []
         self.player: Player | None = None
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
-        self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, data_path=DATA_PATH)
+        self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, straightened=False, data_path=DATA_PATH)  # the OAK4 delivers raw frames
         self.chunk_timer = ChunkTimer(self.settings.setup.camera.control)       # splits the recording into chunks
         self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of inference
         self.sort_trackers: list[SortTracker] = []                     # its boxes into each camera's tracklets
@@ -100,8 +100,9 @@ class DeepFlowMain:
         self.inference_frame_join = InferenceFrameJoin(p.inference_frame_join, (Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
         self.inference_frame_rate: FPS = FPS()                                # the frames it hands on, for the panel's cadence
 
-        # The camera's thread only hands its frames and tracklets over: to the recorder as they came, to the uploader
-        # for the rest, which straightens the tracklets with their frame and hands them to the tracker and the board.
+        # The camera's thread only hands its frames and tracklets over: the frames to the uploader and to the recorder
+        # as they came, the tracklets to the uploader, which straightens them with their frame and hands them to the
+        # tracker, the board and the recorder.
         # The tracklets are the camera's, or with the PC detector on the SORT trackers': the tracker gets one source
         for camera in self.cameras:
             camera.add_frame_callback(self.uploader.submit_frame)           # the live path first, the recorder after it
@@ -109,14 +110,17 @@ class DeepFlowMain:
             camera.add_tracklet_callback(self._on_camera_tracklets)
         for sort_tracker in self.sort_trackers:
             sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
-        # What each camera's frames wait for from the first: live, a camera with a model sends tracklets (a replay's
-        # come or not with the recording); the crop step says per image whether it asked poses (`_on_asked`)
-        live_tracklets: bool = not self.settings.setup.camera.sim_enabled and self.settings.setup.camera.cam_0.model_chain != ModelChain.OFF
+        # What each camera's frames wait for from the first: tracklets with the PC detector on, or live with the
+        # camera's model on (a replay's come or not with the recording); the crop step says per image whether it asked
+        # poses (`_on_asked`)
+        camera_detecting: bool = not self.settings.setup.camera.sim_enabled and self.settings.setup.camera.cam_0.model_chain != ModelChain.OFF
         for i in range(num_cams):
-            self.recorder.expect_tracks(i, tracklets=live_tracklets, poses=True)
+            self.recorder.expect_tracks(i, tracklets=camera_detecting or self._host_detecting(), poses=True)
+        # The tracklets in the straight image: to the tracker, the board, the tracker's update and the recorder
         self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
         self.uploader.add_tracklet_callback(self.board.set_camera_tracklets)
         self.uploader.add_tracklet_callback(self._on_tracklets)
+        self.uploader.add_tracklet_callback(self.recorder.submit_tracklets)
 
         # The tracker's players to inference; the crop step, on inference's thread, tells the poses asked
         self.tracker.add_tracklet_callback(self.inference.set_tracklets)
@@ -224,9 +228,8 @@ class DeepFlowMain:
             self._hand_over_tracklets(cam_tracklets)
 
     def _hand_over_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The tracklets to the uploader for the tracker and the board, and to the recorder."""
+        """The tracklets to the uploader, which straightens them for the tracker, the board and the recorder."""
         self.uploader.submit_tracklets(cam_tracklets)
-        self.recorder.submit_tracklets(cam_tracklets)
 
     def _on_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """The camera's tracklets have reached the tracker's queue: its update, at their capture time."""

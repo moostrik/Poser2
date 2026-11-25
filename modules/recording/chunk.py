@@ -5,9 +5,10 @@ The tracks are recorded apart, in the temp folder, and for a `.mkv` merged by st
 The fixed info of the chunk goes into the file's tags; the per-frame lines go in as an attachment. The image tracks
 are `Track`'s, each its stream in the `.mkv`: 0 color, 1 depth, 2 the depth's confidence.
 
-Nothing in a chunk is straightened, turned or mirrored: the frames and the tracklets are as the camera
-delivered them, and `rotate90`, `flip_v` and `flip_h` say the frames are still to be turned and flipped, as
-`CameraFrame`'s do.
+The frames are as the camera delivered them: `straightened` says whether the camera straightened them itself, and
+`rotate90`, `flip_v` and `flip_h` say they are still to be turned and flipped, as `CameraFrame`'s do. The tracklets
+and the poses are in the straight image, the one the models see: straightened, turned and flipped. A chunk without
+`straightened` holds the tracklets as the camera delivered them.
 One line per frame, in the frames' order, so a line's place is its frame's number.
 """
 
@@ -111,7 +112,9 @@ class ChunkInfo:
     `depth_alignment` is the depth's, as the camera gave it; None for depth recorded on the video's
     view already. `depth` says the chunk holds a depth track, `confidence` that it holds the depth's
     confidence too; `tracklets` and `poses` that it holds those tracks, set at its start from what the
-    recorder takes, however many came (`chunk_tracks`)."""
+    recorder takes, however many came (`chunk_tracks`). `straightened` says whether the video was straightened when
+    delivered (an OAK-D's, by its warp), with the tracklets and poses in the straight image; None for a chunk recorded
+    without it, whose tracklets are as the camera delivered them."""
     width: int
     height: int
     intrinsics: list[list[float]] | None
@@ -124,6 +127,7 @@ class ChunkInfo:
     flip_v: bool = False
     tracklets: bool = False
     poses: bool = False
+    straightened: bool | None = None
 
 
 def chunk_tracks(info: ChunkInfo | None) -> set[Track]:

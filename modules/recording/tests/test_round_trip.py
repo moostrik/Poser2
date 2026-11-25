@@ -1,6 +1,6 @@
 """One camera recorded and played back through the real encoders, the merge and the player, where the
-iGPU is there: a split, the recorded time, color only, two recordings, a chunk's tracks, captures dropped for the
-bound."""
+iGPU is there: a split, the recorded time, color only, two recordings, a chunk's tracks, the straight image's
+tracklets and flag, captures dropped for the bound."""
 
 import tempfile
 import time
@@ -11,8 +11,8 @@ from unittest.mock import patch
 import numpy as np
 
 from modules import video
-from modules.camera import CameraFrame, FrameReadings, FrameType
-from modules.recording import Container, Track, Player, PlayerSettings, Recorder, RecorderSettings, read_metadata
+from modules.camera import CameraFrame, CameraTracklets, FrameReadings, FrameType, RigCameraReadings, TiltCorrectionSettings
+from modules.recording import Container, Track, Player, PlayerSettings, Recorder, RecorderSettings, read_metadata, replay
 from modules.recording.chunk import ChunkInfo, make_chunk_name, make_file_name
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.recorder import RecState
@@ -93,7 +93,7 @@ class RoundTripTest(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in chunks[0].parent.iterdir()), [make_chunk_name(0, 0)])
             self.assertEqual(video.probe(str(chunks[0])).frames, count)
             metadata = read_metadata(chunks[0])
-            self.assertEqual(metadata.info, ChunkInfo(896, 720, LENS, False, 60.0))
+            self.assertEqual(metadata.info, ChunkInfo(896, 720, LENS, False, 60.0, straightened=False))
             self.assertEqual(metadata.frames[3].readings, FrameReadings(-27.0, 1.0, 1000, 100))
             self.assertAlmostEqual(metadata.frames[3].video_latency or 0.0, 0.01)
 
@@ -154,7 +154,7 @@ class RoundTripTest(unittest.TestCase):
             self.assertEqual(len(chunks), 1)
             self.assertEqual(stream_frames(chunks[0], 0), count)
             metadata = read_metadata(chunks[0])
-            self.assertEqual(metadata.info, ChunkInfo(896, 720, LENS, False, 60.0, None, False))
+            self.assertEqual(metadata.info, ChunkInfo(896, 720, LENS, False, 60.0, None, False, straightened=False))
             self.assertEqual(len(metadata.frames), count)
 
 
@@ -332,6 +332,63 @@ class TrackTest(unittest.TestCase):
         self.assertEqual(probed[none.name].tracks, {Track.VIDEO})
         self.assertEqual(probed[beside.name].tracks, {Track.VIDEO, Track.TRACKLETS})
         self.assertEqual(probed[held.name].chunk_frames, [20])
+
+
+@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+class StraightImageTest(unittest.TestCase):
+    def test_straightened_tracklets_play_back_as_recorded_and_a_straightened_chunk_is_not_straightened_again(self) -> None:
+        """Tracklets in the straight image are recorded as they come and played back marked so; the video of a chunk
+        straightened when delivered gets no homography in replay, one not straightened gets the tilt's."""
+        def straight(rec: Recorder) -> None:
+            for i in range(20):
+                t: float = 100.0 + i / FPS
+                rec.submit_frame(cam_frame(0, 40, t))
+                rec.submit_tracklets(cam_tracklets(0, t, straightened=True))
+                time.sleep(0.003)
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            root = Path(folder)
+            results: dict[bool, tuple[ChunkInfo | None, list[CameraTracklets], list[CameraFrame]]] = {}
+            for straightened in (True, False):
+                recording = record(root, [Track.VIDEO], 1, straight, f'straight_{straightened}', expect=(True, False),
+                                   straightened=straightened)
+                info = read_metadata(recording / make_chunk_name(0, 0)).info
+                play = player(root, 1)
+                play.settings.folder = recording.name
+                readings = RigCameraReadings()
+                readings.initialize()
+                tilt = TiltCorrectionSettings()
+                tilt.initialize()
+                tilt.enabled = True
+                camera = replay.Camera(play, readings, 0, tilt)
+                messages: list[CameraTracklets] = []
+                frames: list[CameraFrame] = []
+                camera.add_tracklet_callback(messages.append)
+                camera.add_frame_callback(frames.append)
+                camera.start()
+                play.start()
+                try:
+                    deadline = time.perf_counter() + 10.0
+                    while len(messages) < 10 and time.perf_counter() < deadline:
+                        time.sleep(0.01)
+                finally:
+                    play.settings.stop = True
+                    play.stop()
+                    camera.stop()
+                    camera.join(1.0)
+                results[straightened] = (info, messages, frames)
+
+        for straightened, (info, messages, frames) in results.items():
+            assert info is not None
+            self.assertEqual((info.straightened, info.tracklets), (straightened, True))
+            self.assertGreaterEqual(len(messages), 10)
+            self.assertTrue(all(m.straightened for m in messages))
+            self.assertTrue(all(m.tracklets[0].roi == cam_tracklets(0, 0.0).tracklets[0].roi for m in messages))
+            homographies = [f.homography for f in frames if f.kind == FrameType.VIDEO]
+            if straightened:
+                self.assertTrue(all(h is None for h in homographies))
+            else:
+                self.assertTrue(any(h is not None for h in homographies))
 
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
