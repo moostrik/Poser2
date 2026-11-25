@@ -81,15 +81,22 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 - Use threads with explicit synchronization, not async/await
 - Use `Lock` and `Event` for shared mutable state and lifecycle signals
 - A producer calls its callbacks itself, from the thread that made the item. It has no thread for dispatching
-- A callback only hands the item over and returns
 - An item handed to a callback is not changed afterwards
 - An item that leaves its package is finished, its GPU work included
-- The stage that works on the item has its own thread and does all its work there, its inner steps included
 - A stage that drops an item shows the count to the user
 - A stage that only needs the latest value, like the render, reads it at its own tick
 - A callback list is a `utils.Broadcast`
 - A failing callback does not stop the others
 - Work that numpy or the GPU does faster is not done in a Python loop; the loop holds the GIL and delays every other thread
+
+## Data pipeline
+
+- A stage of the data pipeline has its own thread
+- A stage inside it has its own thread only when it blocks or would hold up the others
+- A stage hands on its items in capture order
+- A stage that drops an item hands on its result as missing
+- A stage treats a missing value the same whatever its cause
+- Only the tracker ends a player
 
 ## Time
 

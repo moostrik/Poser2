@@ -39,3 +39,4 @@ Names for things that more than one package uses. Each bullet gives the name and
 - A stage that takes items and hands none on: a "sink"
 - The pipeline from the cameras to its sinks: the "data pipeline"
 - The pipeline inside the render, from the board to the screen: the "render pipeline"
+- A stage that puts together items with the same capture time: a "join"
