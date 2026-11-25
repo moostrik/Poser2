@@ -52,13 +52,6 @@ None of them hands anything on for a drop **(seen)**.
 
 Main line:
 
-- D8. One chain for every app; an app chooses only its joins (built in D6), its box prediction and what it reads as the
-  latest. The box steps left the RAW specs with D3 (`box_prediction` on in deep_flow, low_flow and hd_trio); hd_trio's
-  crop is no longer smoothed, its steady view is its render's, in `apps/hd_trio/HD_TRIO_PLAN.md` topic B. hd_trio's pose and segmentation
-  run at the same interval, so every mask has its pose (Matthias, 2026-11-25): `pose_crop.interval` and
-  `segmentation_crop.interval` (`CropExtractorSettings`, hd_trio's `settings.py`) are one value, 1 in both today as
-  no settings file sets them **(seen)**. Apps: all four with poses. Test: each app's main imports and its -sim runs;
-  in -sim, the crops still hold the player in deep_flow, low_flow and hd_trio.
 - D9. Only the tracker ends a player. `Inference.frames` leaves out a player whose latched box is older than
   `detection_timeout` **(seen)**, ending it outside the tracker. In inference such a player goes on as missing until the tracker ends it. Apps: all four with poses. Test: a
   player whose box is past the timeout goes on with missing points, and is left out once the tracker drops it.

@@ -248,15 +248,17 @@ class PoseGroup(BaseSettings):
     verbose         : Field[bool]      = Field(False, access=Field.INIT)
     frequency       : Field[float]     = Field(30.0, access=Field.INIT)
     output_frequency: Field[float]     = Field(60.0)
+    crop_interval   : Field[int]       = Field(1, min=1, max=8, description="Frames from one cut to the next, the pose's and the mask's alike")
 
     _batch_share  : list = [max_players, model_type, onnx_path, engine_path, verbose]
     _feature_share: list = [frequency, output_frequency]
+    _crop_share   : list = [max_players, crop_interval.as_('interval')]      # every mask has its pose
 
     pose            : Group[PoseEstimatorSettings]            = Group(PoseEstimatorSettings, share=_batch_share)
     segmentation    : Group[SegmenterSettings]                = Group(SegmenterSettings, share=_batch_share)
     inference       : Group[InferenceSettings]                = Group(InferenceSettings)
-    pose_crop       : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=[max_players])
-    segmentation_crop: Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=[max_players])
+    pose_crop       : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=_crop_share)
+    segmentation_crop: Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=_crop_share)
     inference_frame_sync: Group[InferenceFrameSyncSettings]   = Group(InferenceFrameSyncSettings)
     angle_extractor : Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     bbox            : Group[BboxFeature]                      = Group(BboxFeature, share=_feature_share)
