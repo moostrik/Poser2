@@ -30,3 +30,12 @@ Names for things that more than one package uses. Each bullet gives the name and
 - An app's renderer: `<App>Render`
 - The camera count at an app's root: `num_cams`, separate from `max_players`
 - The gate on the group's similarity: "group sync" (`group_sync`, `GroupSync`, `GroupSyncGate`); not "full sync". The OSC address stays `/global/sync`
+
+## Pipelines
+
+- A chain of stages that hand items on, from a source to a sink: a "pipeline"
+- A unit of a pipeline that takes items and hands on its results: a "stage"
+- A stage that makes items and takes none: a "source"
+- A stage that takes items and hands none on: a "sink"
+- The pipeline from the cameras to its sinks: the "data pipeline"
+- The pipeline inside the render, from the board to the screen: the "render pipeline"
