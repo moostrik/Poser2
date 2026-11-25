@@ -130,8 +130,8 @@ Each detection is handled by the first row that applies (`PanoramicTracker._add_
   its reason, and it needs its angles for that. The annotation is pure geometry, so the order decides nothing.
 - The filters come before every identity branch, so nobody is born, re-acquired or linked on a box a filter
   rejects. A tracked player a filter stops counting is a missed detection: their pose carries on from the last
-  box for `detection_timeout`, so a jump or a moment of hidden feet changes nothing visible; their box keeps
-  following them with its rejection, but `last_active` does not advance, so both timeouts run.
+  box for `detection_timeout`, then without points until `lost_timeout` ends them, so a jump or a moment of hidden
+  feet changes nothing visible; their box keeps following them with its rejection, but `last_active` does not advance, so both timeouts run.
 - Re-acquisition is matched on position alone, nearest wins. The device tracker has no appearance model, so a
   player it drops returns under a new id, and whatever made it drop them usually changed their box. An anchor
   this camera has already re-found elsewhere (beyond `same_cam_angle`) is someone else.
@@ -391,7 +391,7 @@ a side edge, makes the ratio read plausible and wrong, which no bound can catch.
   normalised ROI row stops mapping linearly onto a delivered row, the one assumption `estimate_distance` makes
   about the ROI.
 - A stalled camera **(deduction)**. A camera that stops sending leaves its views TRACKED with a frozen
-  `last_active` until `lost_timeout`. If one is a primary, the pose ends at `detection_timeout` while another
-  camera still sees the player, for up to `lost_timeout − detection_timeout`.
+  `last_active` until `lost_timeout`. If one is a primary, the pose goes on without points from `detection_timeout`
+  while another camera still sees the player, for up to `lost_timeout − detection_timeout`.
 - A dropped REMOVED message **(deduction)**. The camera's tracklet queue is `maxSize=1, blocking=False`. If a
   REMOVED message were lost, the next holder of that device id would inherit the world.

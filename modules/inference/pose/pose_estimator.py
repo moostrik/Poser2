@@ -6,7 +6,7 @@ from typing import TypeAlias
 import numpy as np
 import torch
 
-from modules.pose import Frame, Points2D, FrameDictCallbackMixin, replace, FrameDict, has_points
+from modules.pose import Frame, Points2D, FrameDictCallbackMixin, replace, FrameDict
 from modules.utils import PerformanceTimer
 
 from ..engine import Engine, ModelType, ModelWorker, make_engine
@@ -33,9 +33,9 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
 
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted in `settings.dropped`,
     and its poses go to the callbacks without points (NaN, score 0.0), from this thread in their place, as do the poses
-    of a batch without crops (a set dropped before the model). With the model off (`enabled`), the poses
-    that already carry the camera's own keypoints (an OAK4 pose chain, put on by the frame source) are handed on as
-    they are, from the submitting thread, and the others are not posed.
+    of a batch without crops (a set dropped before the model). With the model off (`enabled`), every pose is
+    handed on as it is, from the submitting thread: with the camera's own keypoints where it carries them (an OAK4
+    pose chain, put on by the frame source), else without points.
     """
 
     def __init__(self, settings: PoseEstimatorSettings) -> None:
@@ -53,10 +53,8 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
 
     def submit(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
         """The poses and their crops on the GPU, keyed by track id, to run; the results go to the callbacks."""
-        if not self.settings.enabled:
-            posed: FrameDict = {track_id: frame for track_id, frame in poses.items() if has_points(frame)}
-            if posed:
-                self._notify_frames_callbacks(posed)
+        if not self.settings.enabled:           # the camera's keypoints, NaN for a player without them
+            self._notify_frames_callbacks(poses)
             return
 
         track_ids: list[int] = []

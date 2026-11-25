@@ -131,8 +131,9 @@ class CropExtractor:
 
     def _cut(self, size: CropExtractorSettings, frames: FrameDict, current: dict[int, torch.Tensor | None],
              timestamps: dict[int, float], crops_ready: torch.cuda.Event) -> tuple[FrameDict, CropImageDict]:
-        """One size's crops of every pose, queued on the crop stream; a pose whose image is None (dropped before) goes
-        on with its crop None, stamped with its image's capture time."""
+        """One size's crops of every pose, queued on the crop stream; a pose whose image is None (dropped before) or
+        whose box is NaN (its last detection past `detection_timeout`) goes on with its crop None, stamped with its
+        image's capture time."""
         cropped: FrameDict = {}
         crops: CropImageDict = {}
         zoom: float = 1.0 + size.padding     # read once, so every pose of this set is cut with the same padding
@@ -145,7 +146,7 @@ class CropExtractor:
                 continue
             try:
                 image = current[cam_id]
-                if image is None:
+                if image is None or pose[BBox].valid_count < len(BBox.enum()):
                     cropped[track_id] = replace(pose, {}, timestamps.get(cam_id, pose.timestamp))
                     crops[track_id] = Image(crop=None)
                     continue

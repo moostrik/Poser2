@@ -50,13 +50,7 @@ Before topic D nine classes held their own thread and inbox, each written anew (
 
 None of them hands anything on for a drop **(seen)**.
 
-Main line:
-
-- D9. Only the tracker ends a player. `Inference.frames` leaves out a player whose latched box is older than
-  `detection_timeout` **(seen)**, ending it outside the tracker. In inference such a player goes on as missing until the tracker ends it. Apps: all four with poses. Test: a
-  player whose box is past the timeout goes on with missing points, and is left out once the tracker drops it.
-
-Then the remaining steps:
+The remaining steps:
 
 - D11. The OAK4's depth: `dropped_depth` counts only depth that came before the lens was known **(seen)**. The OAK4
   camera also matches its video frames back against its depth by capture time, which both callbacks stamp

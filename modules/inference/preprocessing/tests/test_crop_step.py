@@ -1,6 +1,7 @@
 """The crop step with the pose model behind it: the crops cut from exactly the images it is handed, never a newer
 upload, at every size from the same images and boxes, each size at its interval, the poses asked told per camera, an
-image that is None cut from nothing, the finished crops written; with the host model off the camera's keypoints come out.
+image that is None or a box that is NaN cut from nothing, the finished crops written; with the host model off every
+player comes out, with the camera's keypoints where it has them.
 Runs on a CUDA install; the pose model is built, not loaded."""
 
 import unittest
@@ -103,6 +104,15 @@ class CropStepTest(unittest.TestCase):
         self.assertEqual((set(frames), frames[0].timestamp, images[0].crop), ({0}, 0.5, None))   # stamped with its image's time
         self.assertEqual(asked, [(0, 0.5, {0})])        # its results come, NaN and None
 
+    def test_a_pose_whose_box_is_nan_goes_on_with_its_crop_none(self) -> None:
+        crops = CropExtractor(crop_settings())
+        cut: list = []
+        crops.add_image_callback(lambda frames, images: cut.append((frames, images)))
+        stale = Frame(track_id=1, cam_id=0, timestamp=1.0)             # its last detection past the timeout
+        crops.process({0: self.pose, 1: stale}, self.upload_two())
+        frames, images = cut[0]
+        self.assertEqual((set(frames), images[0].crop is None, images[1].crop), ({0, 1}, False, None))
+
     def test_the_finished_crops_are_written_when_handed_on(self) -> None:
         crops = CropExtractor(crop_settings())
         finished: list[bool] = []
@@ -132,8 +142,9 @@ class CropStepTest(unittest.TestCase):
         without = Frame(track_id=1, cam_id=0, timestamp=1.0, features={BBox: BBox.from_rect(Rect(0.1, 0.1, 0.2, 0.2))})
         crops.process({0: with_points, 1: without}, self.snapshots[-1])
         self.assertEqual(len(out), 1)
-        self.assertEqual(set(out[0]), {0})                      # the camera's pose, not the one without points
+        self.assertEqual(set(out[0]), {0, 1})                   # every player goes on
         self.assertTrue(np.allclose(out[0][0][Points2D].values, keypoints.values))
+        self.assertTrue(np.all(np.isnan(out[0][1][Points2D].values)))      # the one without the camera's keypoints
 
 
 if __name__ == '__main__':

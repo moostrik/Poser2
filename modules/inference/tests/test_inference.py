@@ -91,26 +91,36 @@ class InferenceCase(unittest.TestCase):
         return (inference or self.inference).frames(timestamps, SIZES)
 
 
+def boxed(frames: FrameDict) -> set[int]:
+    """The players whose box is known: the ones the crop step cuts."""
+    return {track_id for track_id, frame in frames.items() if frame[BBox].valid_count == len(BBox.enum())}
+
+
 class TestDetectionTimeout(InferenceCase):
-    """A player last detected longer ago than `detection_timeout` is not cropped."""
+    """A player last detected longer ago than `detection_timeout` goes on with its box NaN, so it is not cropped,
+    until the tracker ends it."""
 
     def test_a_fresh_box_is_posed(self) -> None:
         self.inference.set_tracklets({0: tracklet(0, 10.0)})
-        self.assertEqual(set(self.frames({0: 10.0})), {0})
+        self.assertEqual(boxed(self.frames({0: 10.0})), {0})
 
-    def test_a_stale_box_is_not(self) -> None:
+    def test_a_stale_box_goes_on_nan_until_the_tracker_ends_the_player(self) -> None:
         self.inference.set_tracklets({0: tracklet(0, 8.5), 1: tracklet(1, 10.0)})
-        self.assertEqual(set(self.frames({0: 10.0})), {1})
+        frames = self.frames({0: 10.0})
+        self.assertEqual((set(frames), boxed(frames)), ({0, 1}, {1}))
+        self.assertTrue(np.all(np.isnan(frames[0][Points2D].values)))
+        self.inference.set_tracklets({1: tracklet(1, 10.0)})                # the tracker ended player 0
+        self.assertEqual(set(self.frames({0: 10.1})), {1})
 
     def test_a_latched_box_goes_stale_between_tracker_updates(self) -> None:
         self.inference.set_tracklets({0: tracklet(0, 9.5)})
-        self.assertEqual(set(self.frames({0: 10.0})), {0})
-        self.assertEqual(self.frames({0: 10.6}), {})
+        self.assertEqual(boxed(self.frames({0: 10.0})), {0})
+        self.assertEqual(boxed(self.frames({0: 10.6})), set())
 
     def test_a_player_is_judged_on_its_own_cameras_time(self) -> None:
         self.inference.set_tracklets({0: tracklet(0, 9.5, cam_id=0), 1: tracklet(1, 9.5, cam_id=1)})
         # camera 1's image of the set was captured 0.6 s later than camera 0's: its player is 1.1 s old there
-        self.assertEqual(set(self.frames({0: 10.0, 1: 10.6})), {0})
+        self.assertEqual(boxed(self.frames({0: 10.0, 1: 10.6})), {0})
 
     def test_a_player_whose_camera_is_not_in_the_set_is_not_posed(self) -> None:
         self.inference.set_tracklets({0: tracklet(0, 10.0, cam_id=0), 1: tracklet(1, 10.0, cam_id=1)})

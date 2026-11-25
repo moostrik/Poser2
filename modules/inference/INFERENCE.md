@@ -37,17 +37,17 @@ models share; each model has its package; the inference frame and its join, whic
 `Inference` (`inference.py`) is the data pipeline's inference stage, and the pose pipeline's frame source: the
 pose model's poses come out of it. The tracker's callback latches each slot's newest tracklet (`set_tracklets`); an
 uploaded image set (`submit`, the uploader's snapshot callback) is queued for its own thread (`utils.Stage`), which
-makes a `Frame` per slot whose camera is in the set and whose last detection is within `detection_timeout` of that
-camera's capture time, and hands the frames and the set to the crop step. At most `WAITING` sets wait; beyond that
+makes a `Frame` per slot whose camera is in the set, and hands the frames and the set to the crop step. At most `WAITING` sets wait; beyond that
 the oldest is dropped, counted in `dropped`, and goes on in its place with every image None, so the models hand on
 their results (NaN points, masks and crops None) in capture order.
 
 - Its slots are `max_players`, keyed by the tracker's `track_id`; a key at or above it produces no pose and is
   logged. The one-per-camera apps hold `max_players` = `num_cams`.
-- Freshness is judged here, not in the tracker, which emits everyone it still remembers. Inside
-  `detection_timeout` a player the detector dropped keeps their pose, so a missed detection neither interrupts
-  it nor resets the filters downstream. It is not set below a few frames: a fresh detection is already some
-  milliseconds old when its image is cropped, so at 0 nobody would be posed.
+- Only the tracker ends a player: a slot goes on as long as the tracker hands it on. Freshness is judged here: inside
+  `detection_timeout` a player the detector dropped keeps being cropped at their last box, so a missed detection
+  neither interrupts their pose nor resets the filters downstream; past it their box is NaN, so they are cut from
+  nothing and go on with NaN points until the tracker ends them. It is not set below a few frames: a fresh
+  detection is already some milliseconds old when its image is cropped, so at 0 nobody would be posed.
 - The tracker's boxes come late: a box is measured on an earlier image than the one it is cut from. With
   `box_prediction`, each player's box is predicted to the image's capture time by a Kalman filter on the tracker's
   boxes, each at its own capture time (`utils.BoxKalmanFilter`, in the image's pixels, as SORT's noises are). A

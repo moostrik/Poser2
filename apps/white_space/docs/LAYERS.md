@@ -28,10 +28,10 @@ Show layers and the state machine read pose frames from the board, never the tra
 state machine also reads the board's hit streak (`HitSync`, `STATES.md` *Vocabulary*: in sync) and, as the pose
 instrument does, the group sync on the board's LERP group record (`GroupSync`, the pipeline's gate; `STATES.md`
 *Vocabulary*: group sync); the live `Similarity` feature stays the pipeline's and the sound's.
-A player is present while their pose exists: the pose pipeline stops posing a player
-`pose.inference.detection_timeout` (1.0 s) after their last detection, and every filter downstream
-resets a track the moment its pose is missing. A layer adds no presence test of its own. A player's
-azimuth is the pose's `Azimuth`, at their eyes: raw from CLEAN, smoothed at SMOOTH, predicted at
+A player is present while their pose exists: the tracker ends a player `lost_timeout` (2.0 s)
+after their last detection, and every filter downstream resets a track the moment its pose is gone;
+from `pose.inference.detection_timeout` (1.0 s) until then their pose has no points (NaN). A layer
+adds no presence test of its own. A player's azimuth is the pose's `Azimuth`, at their eyes: raw from CLEAN, smoothed at SMOOTH, predicted at
 PREDICT and interpolated at LERP. The LERP stage runs inside the light tick at `light_rate`, one live root
 field that the conductor's clock, the layers' playhead step (`Tick.interval`) and the LERP interpolators all
 read, at the time the tick was paced for (`Tick.deadline`), so a LERP frame's stamp is regular whatever the tick's lateness. The rate the ticks really come at is the conductor's `fps`: their gaps over the last 2 s (`modules/utils`' `FPS`), 64 ticks at 32 fps. Show layers and the state machine read LERP poses, the stable eye azimuth and its `PlayheadOffset`. Their angles are the calibrator's (`POSE_INSTRUMENT.md`, *The

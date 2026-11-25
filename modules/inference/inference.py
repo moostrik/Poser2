@@ -4,8 +4,8 @@ step to the models (INFERENCE.md).
 `submit` takes an uploader's image set (`ImageSnapshot`, its snapshot callback) for this stage's own thread
 (`utils.Stage`): at most `WAITING` wait, beyond that the oldest is dropped, counted in `dropped`, and goes on in its
 place with its images None, as an uploader hands on an upload it dropped. The thread makes a Frame per player
-(`frames`): a player whose camera is in the set and whose last detection is within `detection_timeout` of that
-camera's capture time, with its box at that capture time. With `box_prediction`, each player's box is predicted to it
+(`frames`): a player whose camera is in the set, with its box at that camera's capture time, or NaN once its last
+detection is past `detection_timeout`, so it goes on with NaN points until the tracker ends it. With `box_prediction`, each player's box is predicted to it
 by a Kalman filter on the tracker's boxes, each at its own capture time (`utils.BoxKalmanFilter`, in the image's
 pixels, the last known size for an image that is None); without, the tracker's latest box stands. It hands the frames
 and the set to the crop step, which cuts them, a None image's players with crops None, and hands each size's crops to
@@ -38,7 +38,7 @@ WAITING: int = 2        # image sets waiting for the thread; a newer image makes
 class InferenceSettings(BaseSettings):
     # Why freshness is judged here, and the keypoint window: INFERENCE.md, *The inference stage*.
     detection_timeout: Field[float] = Field(2.0, min=0.1, max=5.0, step=0.05,
-                                            description="Seconds after the last detection a player still gets a pose")
+                                            description="Seconds after the last detection a player's box is still cropped")
     box_prediction:    Field[bool]  = Field(False, description="Predict each player's box to its image's capture time")
     process_noise:     Field[float] = Field(30.0, min=0.0, max=1000.0, step=1.0,
                                             description="How freely the predicted box moves (per second); taken by a new player")
@@ -156,8 +156,8 @@ class Inference:
 
     def frames(self, timestamps: dict[int, float], sizes: dict[int, tuple[int, int]]) -> FrameDict:
         """A Frame per player whose camera is in the set (`timestamps`, each camera's capture time; `sizes`, each
-        camera's image width and height in pixels) and whose last detection is within `detection_timeout` of that
-        capture time, with its box at that time."""
+        camera's image width and height in pixels), with its box at that time; a player whose last detection is past
+        `detection_timeout` with its box NaN."""
         with self._lock:
             tracklets: dict[int, Tracklet[TrackerAnnotation | None]] = dict(self._tracklets)
         for track_id in [k for k in self._filters if k not in tracklets]:
@@ -170,17 +170,21 @@ class Inference:
             if tracklet.cam_id not in timestamps or tracklet.cam_id not in sizes:
                 continue                    # its camera has no image in this set to crop it from
             timestamp: float = timestamps[tracklet.cam_id]
-            if tracklet.is_expired(timestamp, detection_timeout):
-                continue
             try:
-                frames[track_id] = self._frame(track_id, tracklet, timestamp, sizes[tracklet.cam_id])
+                frames[track_id] = self._frame(track_id, tracklet, timestamp, sizes[tracklet.cam_id],
+                                               tracklet.is_expired(timestamp, detection_timeout))
             except Exception:
                 logger.exception("Inference: player %d's frame failed", track_id)
         return frames
 
-    def _frame(self, track_id: int, tracklet: Tracklet[TrackerAnnotation | None], timestamp: float, size: tuple[int, int]) -> Frame:
+    def _frame(self, track_id: int, tracklet: Tracklet[TrackerAnnotation | None], timestamp: float, size: tuple[int, int],
+               expired: bool) -> Frame:
+        """The player's Frame at `timestamp`; `expired`, its last detection past `detection_timeout`: its box and points
+        NaN, so it is cut from nothing and goes on with NaN points until the tracker ends it."""
         features: dict = {}
-        if tracklet.keypoints is not None:      # the camera's keypoints belong to its own box
+        if expired:
+            pass
+        elif tracklet.keypoints is not None:      # the camera's keypoints belong to its own box
             self._filters.pop(track_id, None)
             window, points = self.keypoint_window(tracklet.roi, tracklet.keypoints)
             features[BBox] = BBox.from_rect(window)

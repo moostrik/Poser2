@@ -27,8 +27,8 @@ Two clocks follow a player the cameras lose:
 
 | after                                 | studio | what ends                                          |
 |---------------------------------------|--------|----------------------------------------------------|
-| `pose.inference.detection_timeout`    | 1.0 s  | the pose, so the player leaves the show            |
-| `lost_timeout`                        | 2.0 s  | the identity: no more seam links or re-acquisition |
+| `pose.inference.detection_timeout`    | 1.0 s  | the pose's points: it goes on without them         |
+| `lost_timeout`                        | 2.0 s  | the identity and its pose, so the player leaves the show; no more seam links or re-acquisition |
 
 ## Seam settings
 
@@ -86,7 +86,8 @@ The far edge's precision, on a camera's axis:
 
 The far edge is the weak side and angle errors dominate; roll doubles at the seams, so the cameras are levelled
 (`CALIBRATION.md`, *The horizon check*, *The mount readout*) before this is trusted. A player near the far edge
-whose feet stay hidden for longer than `detection_timeout` drops out of the show while still in view, and at a seam
+whose feet stay hidden for longer than `lost_timeout` drops out of the show while still in view (their pose without
+points from `detection_timeout`), and at a seam
 a second camera's view of someone jumping is not linked until they land; the first camera still carries them.
 
 `foot_offset` is **0.03** on the studio frame, ≈29 px of 960 rows, walked out on the rig **(site fact)**. The
