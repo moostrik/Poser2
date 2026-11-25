@@ -33,7 +33,8 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
 
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted in `settings.dropped`,
     and its poses go to the callbacks without points (NaN, score 0.0), from this thread in their place, as do the poses
-    of a batch without crops (a set dropped before the model). With the model off (`enabled`), every pose is
+    of a batch without crops (a set dropped before the model). A batch runs at most `max_batch` players; those past
+    it go on without points too, counted in `settings.dropped_players`. With the model off (`enabled`), every pose is
     handed on as it is, from the submitting thread: with the camera's own keypoints where it carries them (an OAK4
     pose chain, put on by the frame source), else without points.
     """
@@ -43,6 +44,8 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
         FrameDictCallbackMixin.__init__(self)
 
         self.max_batch: int = min(settings.max_players, 8)
+        self._cut_warned: float = float('-inf')     # the submitting thread's: when players past the batch were warned of
+        self._unwarned_cut: int = 0
         self._model_size: tuple[int, int] = (settings.width, settings.height)
         self._engine: Engine = make_engine(settings.model_type, settings.model_file(settings.model),
                                            self.max_batch if settings.model_type is ModelType.ONNX else None)
@@ -68,10 +71,19 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
                 ready = crops[track_id].ready
 
         max_batch: int = self.max_batch
-        if len(images) > max_batch:
-            logger.warning(f"Pose: batch size {len(images)} exceeds max {max_batch}, only the first {max_batch} run")
+        if len(images) > max_batch:             # the players past it go on without points, counted
+            self._count_cut(len(images) - max_batch)
             track_ids, images = track_ids[:max_batch], images[:max_batch]
         self._put(0, (poses, track_ids, images, ready))
+
+    def _count_cut(self, cut: int) -> None:
+        """Players past the largest batch: counted, and warned of at most once a second with the count since."""
+        self.settings.dropped_players += cut
+        self._unwarned_cut += cut
+        now: float = time.perf_counter()
+        if now - self._cut_warned >= 1.0:
+            logger.warning("Pose: %d players past the largest batch (%d) went on without points", self._unwarned_cut, self.max_batch)
+            self._cut_warned, self._unwarned_cut = now, 0
 
     def _process(self, items: dict[int, Batch]) -> None:
         poses, track_ids, images, ready = items[0]

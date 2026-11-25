@@ -113,6 +113,19 @@ class CropStepTest(unittest.TestCase):
         frames, images = cut[0]
         self.assertEqual((set(frames), images[0].crop is None, images[1].crop), ({0, 1}, False, None))
 
+    def test_a_player_past_max_players_is_counted_and_goes_on_with_its_crop_none(self) -> None:
+        settings = CropExtractorSettings(max_players=1)
+        settings.output_width, settings.output_height = 192, 256
+        settings.initialize()
+        crops = CropExtractor(settings)
+        cut: list = []
+        crops.add_image_callback(lambda frames, images: cut.append((frames, images)))
+        other = Frame(track_id=1, cam_id=0, timestamp=1.0, features={BBox: BBox.from_rect(Rect(0.1, 0.1, 0.2, 0.2))})
+        crops.process({0: self.pose, 1: other}, self.upload_two())
+        frames, images = cut[0]
+        self.assertEqual((set(frames), frames[1].timestamp, images[0].crop is None, images[1].crop), ({0, 1}, 1.0, False, None))
+        self.assertEqual(settings.dropped_players, 1)
+
     def test_the_finished_crops_are_written_when_handed_on(self) -> None:
         crops = CropExtractor(crop_settings())
         finished: list[bool] = []

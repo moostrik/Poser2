@@ -21,6 +21,7 @@ class CropExtractorSettings(BaseSettings):
     output_height:    Field[int]   = Field(512, access=Field.INIT)
     max_players:        Field[int]   = Field(4, min=1, max=16, access=Field.INIT)
     interval:         Field[int]   = Field(1, min=1, max=8, description="Frames from one cut to the next: 1 every frame, 2 every other")
+    dropped_players:  Field[int]   = Field(0, access=Field.READ, description="Players past max_players, handed on without a crop")
 
 
 class CropExtractor:
@@ -48,6 +49,8 @@ class CropExtractor:
         self.settings: CropExtractorSettings = settings
         self._sizes: tuple[CropExtractorSettings, ...] = (settings, *more)
         self._processed: int = 0                        # the processes taken, for each size's `interval`
+        self._cut_warned: float = float('-inf')         # when players past `max_players` were last warned of
+        self._unwarned_cut: int = 0
         # each size's callbacks, by the size's id
         self._callbacks: dict[int, Broadcast[[FrameDict, CropImageDict]]] = {
             id(size): Broadcast(name="crop") for size in self._sizes}
@@ -131,9 +134,9 @@ class CropExtractor:
 
     def _cut(self, size: CropExtractorSettings, frames: FrameDict, current: dict[int, torch.Tensor | None],
              timestamps: dict[int, float], crops_ready: torch.cuda.Event) -> tuple[FrameDict, CropImageDict]:
-        """One size's crops of every pose, queued on the crop stream; a pose whose image is None (dropped before) or
-        whose box is NaN (its last detection past `detection_timeout`) goes on with its crop None, stamped with its
-        image's capture time."""
+        """One size's crops of every pose, queued on the crop stream; a pose whose image is None (dropped before), whose
+        box is NaN (its last detection past `detection_timeout`) or that comes past the size's `max_players` (counted)
+        goes on with its crop None, stamped with its image's capture time."""
         cropped: FrameDict = {}
         crops: CropImageDict = {}
         zoom: float = 1.0 + size.padding     # read once, so every pose of this set is cut with the same padding
@@ -141,12 +144,12 @@ class CropExtractor:
             cam_id = pose.cam_id
             if cam_id not in current:
                 continue
-            if len(crops) >= size.max_players:
-                logger.warning(f"Exceeded max poses ({size.max_players}), skipping {track_id}")
-                continue
             try:
                 image = current[cam_id]
-                if image is None or pose[BBox].valid_count < len(BBox.enum()):
+                past: bool = sum(1 for c in crops.values() if c.crop is not None) >= size.max_players
+                if past:
+                    self._count_cut(size)
+                if image is None or past or pose[BBox].valid_count < len(BBox.enum()):
                     cropped[track_id] = replace(pose, {}, timestamps.get(cam_id, pose.timestamp))
                     crops[track_id] = Image(crop=None)
                     continue
@@ -159,6 +162,15 @@ class CropExtractor:
             except Exception:
                 logger.exception(f"Error processing pose {track_id}")
         return cropped, crops
+
+    def _count_cut(self, size: CropExtractorSettings) -> None:
+        """A player past the size's `max_players`: counted, and warned of at most once a second with the count since."""
+        size.dropped_players += 1
+        self._unwarned_cut += 1
+        now: float = time.perf_counter()
+        if now - self._cut_warned >= 1.0:
+            logger.warning("Crop: %d players past max_players (%d) went on without a crop", self._unwarned_cut, size.max_players)
+            self._cut_warned, self._unwarned_cut = now, 0
 
     @staticmethod
     def _roi(size: CropExtractorSettings, box: Rect, width: int, height: int) -> Rect:

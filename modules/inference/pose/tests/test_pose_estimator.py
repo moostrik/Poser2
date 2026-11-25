@@ -79,6 +79,40 @@ class PoseEstimatorTest(unittest.TestCase):
         self.assertTrue(np.allclose(points[0], [0.25, 0.5]))   # 72 of 288, 192 of 384
         self.assertTrue(np.all(np.isnan(points[1])))           # the dropped pose's points
 
+    def test_a_player_past_the_largest_batch_is_counted_and_goes_on_without_points(self) -> None:
+        settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX, max_players=2)
+        settings.initialize()
+        estimator = pose.PoseEstimator(settings)
+        runner = FakeModel()
+        runner.release.set()
+        estimator._setup = lambda: None
+        estimator._infer = runner.infer
+        told: list = []
+        done = threading.Event()
+
+        def on_frames(frames) -> None:
+            told.append(frames)
+            done.set()
+
+        estimator.add_frames_callback(on_frames)
+        estimator.start()
+        try:
+            for _ in range(200):
+                if estimator.is_ready:
+                    break
+                threading.Event().wait(0.01)
+            box = {BBox: BBox.from_rect(Rect(0.0, 0.0, 1.0, 1.0))}
+            players = {i: Frame(track_id=i, cam_id=0, timestamp=1.5, features=box) for i in range(3)}
+            estimator.submit(players, {i: crop_image() for i in range(3)})
+            self.assertTrue(done.wait(2.0))
+        finally:
+            estimator.stop()
+
+        self.assertEqual(settings.dropped_players, 1)
+        self.assertEqual(sorted(told[0]), [0, 1, 2])
+        self.assertEqual(told[0][2].timestamp, 1.5)                              # at its capture time
+        self.assertEqual([bool(np.all(np.isnan(told[0][i][Points2D].values))) for i in range(3)], [False, False, True])
+
 
 class DecodeTest(unittest.TestCase):
     def test_keypoints_at_the_maxima_scored_by_the_lower(self) -> None:

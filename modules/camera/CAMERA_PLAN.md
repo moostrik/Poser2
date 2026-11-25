@@ -52,9 +52,6 @@ None of them hands anything on for a drop **(seen)**.
 
 The remaining steps:
 
-- D14. Drops outside the stage class: `PoseEstimator.submit` cuts players past `max_batch` without a count **(seen)**; they get counted and handed on as missing. The detector's drops are
-  counted and handed on as missing already. `CropExtractor` drops nothing **(seen)**. Apps: all with poses (`PoseEstimator`). Test per
-  case: a drop counts 1 and hands on one missing result at its capture time.
 - D15. The cameras' drop counts warn as the stage class does: `CameraHealth.update` logs the rise of every
   camera drop Field on its tick, at most once a second with the count since the last warning. smile gets a
   `CameraHealth`, so its OAK4's counts warn. The player's `dropped_frames` (`FrameHandOver`: a frame without its other
