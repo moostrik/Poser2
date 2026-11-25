@@ -9,8 +9,10 @@ crossing's ``InterpolatorTracker`` as ``Pose interpolate``.
 The frame domain is one stage of the data pipeline (``utils.Stage``): a frame source's push (the poses of one capture
 time) is queued for its own thread, which runs the source's stage and the frame-domain stages that read it. Its slot
 holds one push: a newer one drops the waiting one, counted in ``dropped``, and the dropped push goes on as missing in
-its place, its poses without points to each of those stages' app callbacks, without their steps, windows or the
-crossing, so a pipeline that falls behind catches up and no filter's state is touched. A push that comes missing (the
+its place, its poses without points to each of those stages' missing callbacks (``add_missing_callback``), without
+their steps, windows or the crossing, so a pipeline that falls behind catches up and no filter's state is touched. A
+reader that keeps the latest poses (a board) hears only the found ones; one that keeps every moment (a recorder, a
+join) hears both. A push that comes missing (the
 source's missing callback: a set or batch dropped before it) goes the same way, in its place. A push before ``start`` is an error, one after
 ``stop`` is let go.
 
@@ -60,6 +62,7 @@ class _Stage:
     track_ids:     list[int]
     outputs:       Broadcast[[FrameDict]]                             # the app's frames callbacks
     group_outputs: Broadcast[[GroupRecord]]                           # the app's group callbacks
+    missing_outputs: Broadcast[[FrameDict]]                           # the app's missing callbacks
     readers:       list[StageCallback] = field(default_factory=list)  # the stages that read this one
     followers:     list['_Stage'] = field(default_factory=list)       # the stages of its domain that read it
     window:        WindowTracker | None = None
@@ -118,6 +121,10 @@ class PosePipeline:
     def add_frames_callback(self, stage: int, callback: FrameDictCallback) -> None:
         """Subscribe to a stage's poses; the callbacks run before the stage's window tracker and readers."""
         self._stage(stage).outputs.add_callback(callback)
+
+    def add_missing_callback(self, stage: int, callback: FrameDictCallback) -> None:
+        """Subscribe to a frame-domain stage's missing poses: a moment dropped, its poses without points, in its place."""
+        self._stage(stage).missing_outputs.add_callback(callback)
 
     def add_group_callback(self, stage: int, callback: GroupCallback) -> None:
         """Subscribe to a stage's group record; the callbacks run right after the frames callbacks."""
@@ -196,7 +203,8 @@ class PosePipeline:
             raise ValueError(f"pose stage {name} has no ids reaching it")
 
         stage = _Stage(spec, track_ids, Broadcast(name=f'pose stage {name} frames'),
-                       Broadcast(name=f'pose stage {name} group'), sources=sources)
+                       Broadcast(name=f'pose stage {name} group'), Broadcast(name=f'pose stage {name} missing'),
+                       sources=sources)
         if spec.window is not None:
             stage.window = WindowTracker(track_ids, spec.window, features=spec.window_features)
 
@@ -325,9 +333,9 @@ class PosePipeline:
 
 
 def _hand_on_missing(stage: _Stage, frames: FrameDict) -> None:
-    """Missing poses to the app's callbacks of `stage` and of the stages of its domain that read it, without their
+    """Missing poses to the missing callbacks of `stage` and of the stages of its domain that read it, without their
     steps, windows or readers."""
-    stage.outputs(frames)
+    stage.missing_outputs(frames)
     for follower in stage.followers:
         _hand_on_missing(follower, frames)
 

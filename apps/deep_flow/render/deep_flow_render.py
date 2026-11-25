@@ -9,13 +9,13 @@ from modules.gl import GpuTimer, Shader, BlendState, clear_color, Texture, shade
 from modules.window import MouseButton, Render
 from modules.video import ScreenRecorderSettings
 from modules.flow import Port, hold_tick
-from modules.inference import InferenceFrame, Poses
+from modules.inference import InferenceFrame
 from modules.pose import Frame, FrameDict
 from modules import render
 from modules.utils import FPS, Color, Rect, Point2f, fit
 
 from ..board import RenderBoard
-from ..settings import FlowSettings, PoseFrame, RenderSettings, WindowsSettings
+from ..settings import FlowSettings, PoseFrame, RenderSettings, Stage, WindowsSettings
 from .layers import InferenceFrameMonitorLayer, ViewInput, ViewOutput, ViewLayer, PoseMonitorCompositor
 from .chain import ChainLayers, Size, TICK_LAYERS, INFERENCE_FRAME_LAYERS, MONITORS, POSE_SHAPES, shown, size_of, layers_of, shape_of
 
@@ -298,7 +298,8 @@ class DeepFlowRender(Render):
                 self._run_inference_frame(i, frame, same_tick=index > 0)
 
     def _run_inference_frame(self, i: int, frame: InferenceFrame, same_tick: bool) -> None:
-        """One frame: its image and depth into GL, the view of it with its player's pose, the density's color from
+        """One frame: its image and depth into GL, the view of it with its player's newest pose (SMOOTH, read from the
+        board at this tick), the density's color from
         the view, the motion on the view's image, and the bridge stepping over the time since the frame before, the
         density's color the color stage's. `same_tick`: another frame in this tick, whose bridge outputs the fluid
         takes with the last's."""
@@ -312,7 +313,7 @@ class DeepFlowRender(Render):
         image.update()
         depth.set_inference_frame(frame)
         depth.update()
-        poses: FrameDict = frame[Poses].poses
+        poses: FrameDict = {tid: p for tid, p in self.board.get_frames(Stage.SMOOTH).items() if p.cam_id == i}    # the newest, at this tick
         pose: Frame | None = poses[min(poses)] if poses else None
         view.set_input(ViewInput(image.texture, depth.texture, frame.timestamp, pose))
         self._view_timer.begin()

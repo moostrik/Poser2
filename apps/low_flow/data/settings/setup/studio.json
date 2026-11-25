@@ -149,10 +149,7 @@
         "output_height": 1024,
         "interval": 1
       },
-      "inference_frame_sync": {
-        "pose_wait": 0.0,
-        "mask_wait": 14.0
-      },
+      "inference_frame_sync": {},
       "angle_extractor": {
         "aspect_ratio": 0.75
       },

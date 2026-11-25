@@ -24,7 +24,7 @@ Per thread, the callbacks in the order they are registered (`apps/deep_flow/main
 | the pose model's (`pose.PoseEstimator`)           | RTMPose on the crops, queues the poses for the pipeline        | its own model                              |
 | the pipeline's (`PosePipeline raw`)               | RAW, CLEAN, SMOOTH and their users, one capture time waiting   | nothing                                    |
 | the detector's (-sim, host detection)             | YOLOv8n on inference's image after its crops, then SORT        | its own model                              |
-| the inference frame sync's (`InferenceFrameSync`) | matches the image, depth and poses, hands the frame on         | the next part, or `pose_wait` (0 here)     |
+| the inference frame sync's (`InferenceFrameSync`) | joins the image and its depth, hands the frame on              | the next part                              |
 | the render                                        | every capture since the last tick, then the fluid              | the GPU, in a copy while its queue is full |
 
 ### The uploader
@@ -62,9 +62,8 @@ tracklet message; `CameraSync` is for the apps with several cameras.
 
 ### The inference frame sync
 
-`InferenceFrameSync` ([INFERENCE.md](../inference/INFERENCE.md#the-inference-frame-sync)) matches an image, its depth and the
-poses of one moment. With `pose_wait` 0 a frame carries the poses of the frame before, which with the view's crop
-fixed only puts the pose's points drawn over the view a frame behind.
+`InferenceFrameSync` ([INFERENCE.md](../inference/INFERENCE.md#the-inference-frame-sync)) joins an image and its depth
+of one moment; the render reads the newest poses from the board at its tick.
 
 ### The hand-overs' waits
 

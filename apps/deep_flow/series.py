@@ -8,7 +8,6 @@ class Series(IntEnum):
     POSE_LATENCY_RAW =      auto()  # ms from a pose's capture to its keypoints out of the model (RAW stage)
     POSE_LATENCY_SMOOTH =   auto()  # ms from a pose's capture to the SMOOTH stage
     CAPTURE_LATENCY =       auto()  # ms from a capture (color, depth, poses of one moment) to the board
-    POSES_UNSYNCED =        auto()  # 1 where a capture with a player carried older poses than its own
     RENDER_INTERVAL =       auto()  # ms between render ticks
     GPU_BRIDGE =            auto()  # ms of GPU in a flow layer's bridges, A and B alike
     GPU_FLUID =             auto()  # ms of GPU in a fluid's step

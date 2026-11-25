@@ -16,7 +16,7 @@ from modules.inout import OscSound
 from modules.tracker import OnePerCamTracker, SortTracker
 from modules.pose import FrameDict, configure_features, has_points
 from modules.pose.pipeline import Domain, PosePipeline
-from modules.inference import pose, person, CropExtractor, GpuDepth, GpuImage, Inference, RecordedPoses, Depth, InferenceFrame, InferenceFrameSync, Poses, SerialUploader
+from modules.inference import pose, person, CropExtractor, GpuDepth, GpuImage, Inference, RecordedPoses, Depth, InferenceFrame, InferenceFrameSync, SerialUploader
 from modules.utils import FPS, PerformanceTimer
 
 from .board import RenderBoard
@@ -97,7 +97,7 @@ class DeepFlowMain:
             poses = self.recorded_poses
         self.crops.add_image_callback(poses.submit)
         self.inference = Inference(p.inference, max_players, self.crops, poses, self.person_detector)
-        self.inference_frame_sync = InferenceFrameSync(p.inference_frame_sync, (Depth, Poses))    # the color, depth and poses of one moment, for the render
+        self.inference_frame_sync = InferenceFrameSync(p.inference_frame_sync, (Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
         self.inference_frame_rate: FPS = FPS()                                # the frames it hands on, for the panel's cadence
 
         # The camera's thread only hands its frames and tracklets over: to the recorder as they came, to the uploader
@@ -132,6 +132,7 @@ class DeepFlowMain:
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_frames_callback(Stage.RAW, partial(self._on_pose_frames, Series.POSE_LATENCY_RAW))
         self.pipeline.add_frames_callback(Stage.RAW, self._record_poses)     # the RAW stage's poses, with the video
+        self.pipeline.add_missing_callback(Stage.RAW, self._record_poses)    # and its missing ones, in their place
         self.pipeline.add_frames_callback(Stage.SMOOTH, partial(self._on_pose_frames, Series.POSE_LATENCY_SMOOTH))
 
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the inference frame sync, the board
@@ -142,8 +143,7 @@ class DeepFlowMain:
         self.uploader.add_snapshot_callback(self.inference.submit)
         self.uploader.add_finished_gpu_depth_callback(self._on_depth)
 
-        # INFERENCE FRAME SYNC — each uploaded image, its depth and its SMOOTH poses, as one frame on the board
-        self.pipeline.add_frames_callback(Stage.SMOOTH, self._on_smooth_poses)
+        # INFERENCE FRAME SYNC — each uploaded image and its depth, as one frame on the board
         self.inference_frame_sync.add_frame_callback(self._on_inference_frame)
 
         # CAMERA HEALTH — the camera's IMU reading and frame rate against the settings file, as pinned indicators
@@ -201,13 +201,12 @@ class DeepFlowMain:
             self.board.set_time_sample(Series.CAMERA_INTERVAL, (image.timestamp - last) * 1000.0, image.timestamp)
 
     def _on_asked(self, timestamp: float, cam_id: int, asked: FrameDict) -> None:
-        """An image's poses, on inference's thread: the recorder and the inference frame sync hear whether poses
-        come for the image (the pose model asked, the recording's played, or the camera's own keypoints handed on),
-        so a frame without a player, or passed by the pose crop's `interval`, does not wait."""
+        """An image's poses, on inference's thread: the recorder hears whether poses come for the image (the pose
+        model asked, the recording's played, or the camera's own keypoints handed on), so a frame without a player,
+        or passed by the pose crop's `interval`, does not wait."""
         modelled: bool = (self.recorded_poses is not None and self.settings.setup.camera.recorded_poses.enabled) or self.settings.setup.pose.pose.enabled
         posing: bool = modelled or any(has_points(frame) for frame in asked.values())
         self.recorder.expect_poses(cam_id, timestamp, bool(asked) and posing)
-        self.inference_frame_sync.expect(cam_id, timestamp, bool(asked) and posing)
 
     def _record_poses(self, frames: FrameDict) -> None:
         """The RAW stage's poses, on the pose pipeline's thread, to the recorder as they are: their hand-over, stamped
@@ -240,18 +239,11 @@ class DeepFlowMain:
         """An uploaded depth, on the uploader's thread, to the inference frame sync."""
         self.inference_frame_sync.submit(Depth.of(depth))
 
-    def _on_smooth_poses(self, poses: FrameDict) -> None:
-        """The SMOOTH stage's poses, on the pipeline's thread, to the inference frame sync, one result a camera."""
-        self.inference_frame_sync.submit(*Poses.by_camera(poses))
-
     def _on_inference_frame(self, frame: InferenceFrame) -> None:
         self.inference_frame_rate.processed()
         self.board.set_inference_frame(frame)
         now: float = time.perf_counter()        # when the frame reaches the board: the end of the latency
         self.board.set_time_sample(Series.CAPTURE_LATENCY, (now - frame.timestamp) * 1000.0, now)
-        poses: Poses = frame[Poses]
-        if poses.poses:
-            self.board.set_time_sample(Series.POSES_UNSYNCED, 0.0 if poses.synced else 1.0, now)
 
     def _on_pose_frames(self, series: Series, poses: FrameDict) -> None:
         """A stage's poses as they come out: how long after their capture."""

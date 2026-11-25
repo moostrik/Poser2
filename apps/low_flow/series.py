@@ -9,7 +9,6 @@ class Series(IntEnum):
     POSE_LATENCY_SMOOTH =   auto()  # ms from a pose's capture to the SMOOTH stage
     SEGMENTATION =          auto()  # ms the segmentation model takes on a frame's crops
     CAPTURE_LATENCY =       auto()  # ms from a capture (color and mask of one moment) to the board
-    MASKS_UNSYNCED =        auto()  # 1 where a capture with a player carried an older mask than its own
     RENDER_INTERVAL =       auto()  # ms between render ticks
     GPU_BRIDGE =            auto()  # ms of GPU in the bridge
     GPU_FLUID =             auto()  # ms of GPU in the fluid's step

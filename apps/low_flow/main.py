@@ -144,6 +144,7 @@ class LowFlowMain:
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_frames_callback(Stage.RAW, partial(self._on_pose_frames, Series.POSE_LATENCY_RAW))
         self.pipeline.add_frames_callback(Stage.RAW, self._record_poses)     # the RAW stage's poses, with the video
+        self.pipeline.add_missing_callback(Stage.RAW, self._record_poses)    # and its missing ones, in their place
         self.pipeline.add_frames_callback(Stage.SMOOTH, partial(self._on_pose_frames, Series.POSE_LATENCY_SMOOTH))
 
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the inference frame sync, the board
@@ -261,9 +262,6 @@ class LowFlowMain:
         self.board.set_inference_frame(frame)
         now: float = time.perf_counter()        # when the frame reaches the board: the end of the latency
         self.board.set_time_sample(Series.CAPTURE_LATENCY, (now - frame.timestamp) * 1000.0, now)
-        masks: Masks = frame[Masks]
-        if masks.masks:
-            self.board.set_time_sample(Series.MASKS_UNSYNCED, 0.0 if masks.synced else 1.0, now)
 
     def _on_pose_frames(self, series: Series, poses: FrameDict) -> None:
         """A stage's poses as they come out: how long after their capture."""

@@ -52,26 +52,11 @@ None of them hands anything on for a drop **(seen)**.
 
 Main line:
 
-- D6. A join holds only items of one capture time, and every app's joins are built here. `InferenceFrameSync` puts
-  an older result marked `synced=False` in its frames after a wait of `pose_wait` or `mask_wait` **(seen:
-  `_frame`)**. Its frames hold only the items that must be one moment: image and depth in deep_flow, image and masks
-  in low_flow, crop images, their masks and their poses in hd_trio (its render reads it in `apps/hd_trio/HD_TRIO_PLAN.md`
-  topic B); white_space has none. It waits for each item
-  it was asked for, until it comes, as missing or not, or a later item of that stream comes; a stage that stopped (a
-  model's thread that died) holds a frame until `KEPT` pushes it out, the one bound on a wait. `synced`, the older
-  stand-in, `pose_wait`, `mask_wait`, the deadline and its `Waker` wait go, with the `POSES_UNSYNCED` and
-  `MASKS_UNSYNCED` series; `InferenceResult` gets a `missing` flag. deep_flow's join is built with `(Depth,)`, and
-  `DeepFlowRender._run_inference_frame` takes the newest pose from the board at its tick in place of `frame[Poses]`.
-  The panel shows `depth_latency`, `mask_latency` and `pose_latency` in ms, from the frame's capture to the item's
-  arrival. `InferenceFrameSync` moves onto the stage class in this step. Apps: deep_flow, low_flow, hd_trio.
-  Tests in `test_inference_frame_sync`: a frame waits for an asked item with no timer and goes out on it, missing or
-  not, or once a later one came. INFERENCE.md, INPUT_THREADS.md's wait table, the settings files and hd_trio's main
-  follow.
 - D7. The other classes move onto the stage class, each keeping its inbox size and key: `SerialUploader`,
   `BatchUploader`, `CameraSync`, the two trackers and `RecordingSync` (`ModelWorker` moved with D3, as its drops go on as missing). Apps: all.
   INPUT_THREADS.md's thread table and its "No camera sync" lines follow: `CameraSync` has no one-camera skip any
   more **(seen: `CameraSync._decide`)**. Test: each class's tests as they are, and each app's main imports.
-- D8. One chain for every app; an app chooses only its joins (D6), its box prediction and what it reads as the
+- D8. One chain for every app; an app chooses only its joins (built in D6), its box prediction and what it reads as the
   latest. The box steps left the RAW specs with D3 (`box_prediction` on in deep_flow, low_flow and hd_trio); hd_trio's
   crop is no longer smoothed, its steady view is its render's, in `apps/hd_trio/HD_TRIO_PLAN.md` topic B. hd_trio's pose and segmentation
   run at the same interval, so every mask has its pose (Matthias, 2026-11-25): `pose_crop.interval` and

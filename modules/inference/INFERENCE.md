@@ -209,17 +209,22 @@ holds both to the GL `DepthAlign` shader on recorded frames.
 
 ## The inference frame sync
 
-`InferenceFrameSync` matches an image and its results of one moment by capture time, as an `InferenceFrame`
-(`inference_frame.py`): its identity (`cam_id`, `timestamp`, the image) and its results keyed by their type
-(`Depth`, `Poses`, `Masks`), read as `frame[Poses]`, which never raises; a type the frame does not carry reads as
-its empty one (no players), as the pose `Frame` reads its features. Each result carries its camera, its image's
-capture time and `synced`: this moment's own, or the newest from before. The sync is made with the types its app
-runs (deep_flow: `Depth`, `Poses`), so each app's frames carry what it needs; a frame is complete with its image
-and, where the app has depth, its depth, and it waits for each model's result by that type's setting (`pose_wait`,
-`mask_wait`). Its submits queue the parts, at most 8 of a stream per camera (the oldest dropped, `dropped` on the
-panel), and its own thread matches them, waits for a waiting frame's deadline on a `modules.utils.Waker` (to the
-millisecond, and at once for a new part), and hands every complete frame, in the order of capture, on. With
-`pose_wait` 0 a frame never waits for its poses: it carries the poses of the frame before.
+`InferenceFrameSync` is a join: it matches an image and its results of one moment by capture time, as an
+`InferenceFrame` (`inference_frame.py`): its identity (`cam_id`, `timestamp`, the image) and its results keyed by
+their type (`Depth`, `Poses`, `Masks`, `Crops`), read as `frame[Poses]`, which never raises; a type the frame does
+not carry reads as its empty one (no players), as the pose `Frame` reads its features. Each result carries its
+camera, its image's capture time and `missing`, for a result of a moment its model did not run on (dropped before).
+A frame holds only items of its own moment: deep_flow joins `Depth`, low_flow `Masks`, hd_trio `Crops`, `Masks` and
+`Poses`; a reader that wants the newest poses, as deep_flow's render does, reads them from the board at its tick.
+
+A moment waits, with no timer, for each item it needs: its depth where the app has depth, and each model's result
+where the crop step asked the models for the image (`expect`). An item is in when it comes, found or missing, and
+taken as never coming once a later item of its stream came; a moment whose ask has not come waits for it. A stage
+that stopped holds a moment until `KEPT` (8) newer ones wait behind it, the one bound on a wait. The frames go out
+in the order of capture. Its submits queue the parts for its own thread (`utils.Stage`), at most 8 of a stream per
+camera (the oldest dropped, `dropped` on the panel, and a dropped result matched as missing). The panel shows each
+item's latency, from its moment's capture to its arrival (`depth_latency`, `pose_latency`, `mask_latency`,
+`crop_latency`).
 
 ## Checks
 

@@ -375,6 +375,7 @@ class FrameDomainThreadTest(unittest.TestCase):
         self.out: list[tuple[str, float, bool]] = []
         for stage, name in ((S.RAW, 'raw'), (S.CLEAN, 'clean')):
             self.pipeline.add_frames_callback(stage, partial(self._heard, name))
+            self.pipeline.add_missing_callback(stage, partial(self._heard, f'{name} missing'))
         self.pipeline.start()
         self.addCleanup(self.pipeline.stop)
 
@@ -393,7 +394,7 @@ class FrameDomainThreadTest(unittest.TestCase):
         self.gate.set()
         self.assertTrue(self.pipeline.settle())
         self.assertEqual(self.out, [('raw', 1.0, True), ('clean', 1.0, True),
-                                    ('raw', 2.0, True), ('clean', 2.0, True),       # missing: the callbacks only
+                                    ('raw missing', 2.0, True), ('clean missing', 2.0, True),     # the callbacks only
                                     ('raw', 3.0, True), ('clean', 3.0, True)])
         self.assertEqual([tag for tag, _, _ in self.log], ['raw', 'clean', 'raw', 'clean'])     # no step ran on 2.0
         self.assertEqual(self.pipeline.dropped, 1)
@@ -407,8 +408,8 @@ class FrameDomainThreadTest(unittest.TestCase):
         self.gate.set()
         self.assertTrue(self.pipeline.settle())
         self.assertEqual([(name, t) for name, t, _ in self.out],
-                         [('raw', 1.0), ('clean', 1.0), ('raw', 2.0), ('clean', 2.0), ('raw', 3.0), ('clean', 3.0),
-                          ('raw', 4.0), ('clean', 4.0)])
+                         [('raw', 1.0), ('clean', 1.0), ('raw missing', 2.0), ('clean missing', 2.0),
+                          ('raw missing', 3.0), ('clean missing', 3.0), ('raw', 4.0), ('clean', 4.0)])
         self.assertEqual([tag for tag, _, _ in self.log], ['raw', 'clean', 'raw', 'clean'])     # 2.0 and 3.0 alike
         self.assertEqual(self.pipeline.dropped, 1)                                             # only this one's
 
