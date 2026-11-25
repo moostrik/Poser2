@@ -4,11 +4,12 @@
 `RecordedPoses` is the inference stage's pose output in -sim, between the crop step and the pose model: it takes the
 crop step's poses with their crops (`submit`, an `ImageCallback`) and emits the poses. It hears the player's frames
 (`set_clip_frame`, a `ClipFrameCallback`) and keeps each frame's recorded poses by its capture on the play's clock, the
-stamp the crops give the stage's poses. While a camera's frames play the poses track (`PoseTrackFeed.plays`), it sets
-each cropped pose's box and points from the recording by track_id, without the pose model. It is a player: its own
+stamp the crops give the stage's poses. With the pose model off (`pose.enabled`) and while a camera's frames play the
+poses track (`PoseTrackFeed.plays`), it sets each cropped pose's box and points from the recording by track_id: a
+model that is on wins over the recording. It is a player: its own
 thread makes each frame's poses at the moment the recorded latency gives it, and calls the callbacks itself; a frame
-the recording has no poses for sends none, and a pose it has no track_id for goes on without points, counted. While
-they do not, the crops go to the pose model, as live.
+the recording has no poses for sends none, and a pose it has no track_id for goes on without points, counted.
+Otherwise the crops go to the pose model, as live.
 """
 
 import heapq
@@ -106,7 +107,7 @@ class RecordedPoses(FrameDictCallbackMixin):
     # ── The crop step's poses ─────────────────────────────────────────
 
     def submit(self, cropped: FrameDict, crops: crop.CropImageDict) -> None:
-        """The crop step's poses with their crops: a camera whose frames play the poses track, its recorded poses in
+        """The crop step's poses with their crops: a camera whose recorded poses play (`plays`), its recorded poses in
         place of the pose model's; the others' crops to the pose model, as live."""
         by_cam: dict[int, FrameDict] = defaultdict(dict)
         for track_id, frame in cropped.items():
@@ -121,8 +122,8 @@ class RecordedPoses(FrameDictCallbackMixin):
             self._pose.submit(modelled, {track_id: crops[track_id] for track_id in modelled if track_id in crops})
 
     def plays(self, cam_id: int) -> bool:
-        """Whether a camera's poses are the recording's: its frames play the poses track."""
-        return self._feed.plays(cam_id, Track.POSES)
+        """Whether a camera's poses are the recording's: the pose model is off, and its frames play the poses track."""
+        return not self._pose.settings.enabled and self._feed.plays(cam_id, Track.POSES)
 
     def _play(self, cam_id: int, frames: FrameDict) -> None:
         stamp: float = max(frame.timestamp for frame in frames.values())     # the image's capture, the crops' stamp

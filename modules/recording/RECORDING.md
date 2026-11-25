@@ -223,11 +223,15 @@ hands its tracker the SORT trackers' tracklets in their place ([INFERENCE.md](..
 ## The recorded poses
 
 `RecordedPoses` (`modules/inference`) is the inference stage's pose output in -sim, between the crop step and the pose
-model. While a camera's frames play the poses track (`Player.plays`), the pose model does not run for it: the crops are
+model. One rule for every track: when the model that makes a track's data is on, its data is used; the PC
+detector's boxes over the camera's or the recorded tracklets, the pose model's poses over the recorded ones. With the
+pose model off (`pose.enabled`) and while a camera's frames play the poses track (`Player.plays`), the pose model
+does not run for it: the crops are
 cut for what reads them (the previews), and each pose gets its recorded box and points by `track_id`, handed on after
 the recorded `pose_latency`. The `track_id`s come from the host tracker on the recorded tracklets, the same tracker on
-the same messages as live, so they match the recording's **(deduction)**. While it does not (the track not picked, or
-a chunk without it), the pose model runs as live, with live's GPU load, its poses differing a little every play.
+the same messages as live, so they match the recording's **(deduction)**. Otherwise (the pose model on, the track
+not picked, or a chunk without it) the pose model runs as live, with live's GPU load, its poses differing a little
+every play.
 
 A frame of a poses track that holds none plays no poses, a drop, as a recording without tracklets plays no players
 with the detector off. The pose recorder of `modules/pose` (`Recorder`, HDF5 per stage) is another thing: it records a

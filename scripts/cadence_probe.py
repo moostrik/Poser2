@@ -39,7 +39,6 @@ import numpy as np  # noqa: E402
 
 from modules.camera import CameraFrame, FrameType  # noqa: E402
 from modules.pose import FrameDict  # noqa: E402
-from modules.recording import Track  # noqa: E402
 from modules.settings import BaseSettings, SettingsStore  # noqa: E402
 from modules.render import Motion3DLayer, MotionInput  # noqa: E402
 from modules.utils import Broadcast, PerformanceTimer, install_excepthooks, setup_logging  # noqa: E402
@@ -96,8 +95,7 @@ def main() -> int:
         app = DeepFlowMain(simulation=True, interface=False)
     settings = app.settings.setup
     settings.camera.simulator.folder = args.folder
-    settings.camera.simulator.tracks = [t for t in settings.camera.simulator.tracks if t != Track.POSES]     # the pose model in the app
-    settings.pose.pose.enabled = True
+    settings.pose.pose.enabled = True                       # the pose model in the app, over the recorded poses
 
     on = threading.Event()
     handover: list[float] = []

@@ -35,9 +35,6 @@ The design, each module agnostic and the app combining them:
   no boxes and no players, a valid choice, no warning.
 - The cost is GPU time per image per camera (not measured live).
 
-- A5. One rule per track: when the model that makes a track's data is on, its data is used. The PC detector's boxes
-  over the camera's own or the recorded tracklets, kept as `_host_detecting` is today, now also live; the pose
-  model's poses over the recorded ones (`RecordedPoses`).
 - A6. `camera.yolo` means only the camera's own detector, and its description says so: `OakCameraSettings.yolo`,
   and white_space's and hd_trio's `camera.yolo` shared to every camera through `_cam_share`;
   `person_detector.enabled`'s description and its settings class's docstring lose "the replay backend's stand-in"

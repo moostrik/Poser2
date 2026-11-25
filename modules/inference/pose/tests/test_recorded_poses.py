@@ -27,10 +27,15 @@ def pose(track_id: int, timestamp: float, with_points: bool = False) -> Frame:
 CROPS: dict = {}        # the crops the crop step hands on with its poses; the fake model does not read them
 
 
+class FakePoseSettings:
+    enabled: bool = False
+
+
 class FakePose(FrameDictCallbackMixin):
-    """The pose model without a GPU: its runs are counted."""
+    """The pose model without a GPU, off: its runs are counted."""
     def __init__(self) -> None:
         super().__init__()
+        self.settings: FakePoseSettings = FakePoseSettings()
         self.model_runs: int = 0
 
     def submit(self, frames: FrameDict, crops: dict) -> None:
@@ -113,6 +118,14 @@ class RecordedPosesTest(unittest.TestCase):
         self.assertTrue(wait_for(lambda: self.played))
         time.sleep(0.25)
         self.assertEqual([frames[3].timestamp for _, frames in self.played], [captured + 0.01])
+
+    def test_with_the_pose_model_on_it_runs_over_the_recorded_poses(self) -> None:
+        self.inference.settings.enabled = True
+        captured = time.perf_counter()
+        self.clip(captured, 10.0, {3: (BOX, POINTS)}, 0.0)
+        self.node.submit({3: pose(3, captured)}, CROPS)
+        self.assertEqual(self.inference.model_runs, 1)
+        self.assertFalse(self.node.plays(0))
 
     def test_without_the_poses_track_the_pose_model_runs_and_its_poses_go_on(self) -> None:
         self.feed.playing = False
