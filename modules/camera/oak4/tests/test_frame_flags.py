@@ -28,7 +28,7 @@ class FrameFlagsTest(unittest.TestCase):
 
     def test_a_color_camera_turned_sends_its_mount_s_turn(self) -> None:
         camera = Camera(Oak4CameraSettings(mount=180))
-        camera.tilt_correction.update(float('nan'), None, (4, 4))
+        camera.tilt_correction.update(float('nan'), float('nan'), None, (4, 4))
         reprojection = emitted(camera).reprojection
         assert reprojection is not None
         self.assertEqual(reprojection.mount, -180)      # the frame's rows run against the lens's
@@ -37,7 +37,7 @@ class FrameFlagsTest(unittest.TestCase):
         settings = Oak4CameraSettings(mount=90)
         settings.tilt.enabled = True
         camera = Camera(settings)
-        camera.tilt_correction.update(-20.0, [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]], (640, 480))
+        camera.tilt_correction.update(-20.0, 0.0, [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]], (640, 480))
         reprojection = emitted(camera).reprojection
         assert reprojection is not None
         self.assertEqual((reprojection.size, reprojection.tilt), ((480, 640), 20.0))

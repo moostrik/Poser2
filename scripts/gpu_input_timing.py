@@ -83,7 +83,8 @@ def main() -> int:
     settings.enabled = True
     correction = TiltCorrection(settings)
     readings = metadata.frames[0].readings if metadata.frames else None
-    correction.update(readings.tilt if readings is not None else 0.0, info.intrinsics, (width, height))
+    correction.update(readings.tilt if readings is not None else 0.0, readings.roll if readings is not None else 0.0,
+                      info.intrinsics, (width, height))
     reprojection = correction.reprojection
     print(f'{args.recording}: color {width} x {height}, reprojection {"yes" if reprojection is not None else "none"}, {args.runs} runs each')
 
@@ -133,7 +134,8 @@ def main() -> int:
     for mount, mirrored in ((0, True), (90, False), (270, True), (180, False)):
         label: str = f'mount {mount}' + (' + mirror' if mirrored else '')
         turned = TiltCorrection(settings, mount)
-        turned.update(readings.tilt if readings is not None else 0.0, info.intrinsics, (width, height))
+        turned.update(readings.tilt if readings is not None else 0.0, readings.roll if readings is not None else 0.0,
+                      info.intrinsics, (width, height))
         for name, image, nv12_layout in (('BGR', bgr, False), ('NV12', nv12, True)):
             frame = CameraFrame(cam_id=0, kind=FrameType.VIDEO, image=image, timestamp=0.0, nv12=nv12_layout,
                                 reprojection=turned.reprojection, mirror=mirrored)

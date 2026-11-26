@@ -91,7 +91,7 @@ Auto exposure is on by default, and these settings in `sensor` shape it, live. M
 
 ### Tilt
 
-`tilt.enabled` straightens color and depth for the camera's own tilt, read from its IMU. `tilt.offset` adds to that tilt, from -60° to 60°. It trims the correction, and on a level camera it tests the correction: dragging it warps color and depth as if the camera were tilted. A change takes effect within 0.2 s.
+`tilt.enabled` straightens color and depth for the camera's own tilt and roll, read from its IMU. `tilt.offset` adds to that tilt, from -60° to 60°. It trims the correction, and on a level camera it tests the correction: dragging it warps color and depth as if the camera were tilted. A change takes effect within 0.2 s.
 
 ### Recording
 
@@ -389,7 +389,7 @@ The filter's latency is the latency of a message: a moving body's depth lags by 
 
 For a camera above a big screen, looking down. A tilt is a pure rotation about the camera, so where a pixel lands does not depend on its distance. One reprojection therefore serves color, depth and boxes, with no point cloud and no holes.
 
-A pixel goes `K' R K⁻¹`: a `PerspectiveReprojection` from the delivered flat lens `K`, level by `R`, the tilt, refitted to the frame as `K'` (`PerspectiveReprojection.fitted`, held by `TiltCorrection` in [tilt_correction.py](../geometry/tilt_correction.py)). The frame's rows run opposite to the lens's and the IMU's **(site fact)**, so `TiltCorrection` makes it on the lens with its center row flipped and the opposite tilt. `K'` refits the picture to the frame, because plain `K` at 30° moves the frame's center by 0.58 focal lengths, about 310 of 720 rows.
+A pixel goes `K' R K⁻¹`: a `PerspectiveReprojection` from the delivered flat lens `K`, level by `R`, the tilt and the roll past the mount, refitted to the frame as `K'` (`PerspectiveReprojection.fitted`, held by `TiltCorrection` in [tilt_correction.py](../geometry/tilt_correction.py)). The frame's rows run opposite to the lens's and the IMU's **(site fact)**, so `TiltCorrection` makes it on the lens with its center row flipped, the opposite tilt and the opposite roll; that the columns do not also run opposite, which would keep the roll's sign, is not checked on the camera **(deduction)**. `K'` refits the picture to the frame, because plain `K` at 30° moves the frame's center by 0.58 focal lengths, about 310 of 720 rows.
 
 Depth pixels move by the reprojection, and their values change too. Depth is measured along the tilted axis, so a standing player of 1.8 m at 30° reads as leaning by 0.9 m. The corrected depth is `z' = z × s`, with `s` the reprojection's depth scale, the distance along the level axis.
 
@@ -400,7 +400,7 @@ Depth pixels move by the reprojection, and their values change too. Depth is mea
 | Depth | `DepthAlign` compute shader               |
 | Boxes | `corrected_roi` and `corrected_keypoints` |
 
-`H` is rebuilt only when the angle moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. The correction runs on the PC for two reasons: the chip warps grey frames only (Luxonis docs), and `ImageManip`'s four-point transform needs the BGR path (see [color path](#color-path)).
+`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. The correction runs on the PC for two reasons: the chip warps grey frames only (Luxonis docs), and `ImageManip`'s four-point transform needs the BGR path (see [color path](#color-path)).
 
 The picture's height fills the frame's, so every row has picture: the wide end is cropped at the sides and the narrow end leaves wedges without picture beside it. On the 992x800 frame at 30° the narrow end is 518 px wide, so the flow's centered 448x800 window has no black; from about 34° the wedges reach it, and past about 56° a frame corner passes the horizon (`MIN_CORNER_SCALE`) **(deduction, from the lens)**. The angle is not capped, so a mount that is too steep shows as wedges. The feet end is enlarged most and the far end squeezed most, so the far end loses the most detail **(deduction)**. The camera's height above the screen is not corrected in the image, since that would need reprojection and leave holes.
 

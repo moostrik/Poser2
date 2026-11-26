@@ -196,13 +196,13 @@ class WhiteSpaceMain:
         )
         self.state_machine.add_state_callback(self.osc_sound_sender.set_sequencer_state)
 
-        # CAMERA HEALTH — compares each camera's own IMU reading and frame rate against the settings file,
-        # and summarises them as pinned indicators. A setup aid; nothing downstream reads it.
+        # CAMERA HEALTH — compares each camera's own IMU reading with its correction and its frame rate with the
+        # settings file, and summarises them as pinned indicators. A setup aid; nothing downstream reads it.
         self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
 
         # RENDER
         self.render = WhiteSpaceRender(self.board, self.settings.setup.render, self.settings.setup.windows, self.settings.setup.tracker,
-                                       self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health, ps.angle_extractor)
+                                       self.settings.setup.camera.cameras, ps.angle_extractor)
         self.render.add_update_callback(self.camera_health.update)
         self.render.add_update_callback(self._update_drops)
         # In order: LERP first, which stamps this tick's hit on the poses and writes the streak and the group

@@ -6,7 +6,6 @@ import math
 import unittest
 
 from modules.camera import CameraHealth, CameraHealthSettings, RigCameraSettings, mount_deviation, fps_deviation
-from modules.settings import Field
 
 
 def published_link(*links: str) -> str:
@@ -32,29 +31,21 @@ class PublishedLinkTest(unittest.TestCase):
         self.assertEqual(published_link(''), '')
 
 
-class _TiltedCamera(RigCameraSettings):
-    """A backend with a configured mount tilt, as the OAK-D's settings have."""
-    tilt: Field[float] = Field(0.0)
-
-    @property
-    def expected_tilt(self) -> float:
-        return self.tilt
-
-
-def _cameras(readings: list[tuple[float, float]], configured_tilt: float = 12.0) -> list[RigCameraSettings]:
+def _cameras(readings: list[tuple[float, float]], corrected: tuple[float, float] = (12.0, 0.5),
+             mount: int = 0) -> list[RigCameraSettings]:
+    """Cameras whose straight image is corrected for `corrected` (tilt, roll past the mount), reading `readings`."""
     cameras: list[RigCameraSettings] = []
     for tilt_measured, roll_measured in readings:
-        camera = _TiltedCamera()
-        camera.tilt = configured_tilt
+        camera = RigCameraSettings(mount=mount)
+        camera.readings.tilt_corrected, camera.readings.roll_corrected = corrected
         camera.readings.tilt_measured = tilt_measured
         camera.readings.roll_measured = roll_measured
         cameras.append(camera)
     return cameras
 
 
-def _mount(readings: list[tuple[float, float]], tolerance: float = 2.0) -> bool:
+def _mount(readings: list[tuple[float, float]]) -> bool:
     settings = CameraHealthSettings()
-    settings.mount_tolerance = tolerance
     CameraHealth(_cameras(readings), settings).update(0.0)
     return settings.mount
 
@@ -74,30 +65,40 @@ def _camera_fps(rates: list[float], configured_fps: float = 30.0) -> bool:
 class TestMountCheck(unittest.TestCase):
     NAN: float = float('nan')
 
-    def test_deviation_is_signed(self) -> None:
-        tilt, roll = mount_deviation(_cameras([(10.5, -1.5)], configured_tilt=12.0)[0])
+    def test_deviation_is_the_reading_less_the_correction_signed(self) -> None:
+        tilt, roll = mount_deviation(_cameras([(10.5, -1.5)])[0])
         self.assertAlmostEqual(tilt, -1.5)
-        self.assertAlmostEqual(roll, -1.5)
+        self.assertAlmostEqual(roll, -2.0)
+
+    def test_the_roll_deviation_is_past_the_mount(self) -> None:
+        tilt, roll = mount_deviation(_cameras([(12.0, -179.0)], mount=180)[0])     # the IMU's roll holds the mount
+        self.assertAlmostEqual(tilt, 0.0)
+        self.assertAlmostEqual(roll, 0.5)
 
     def test_deviation_is_nan_without_a_reading(self) -> None:
         tilt, roll = mount_deviation(_cameras([(self.NAN, self.NAN)])[0])
         self.assertTrue(math.isnan(tilt))
         self.assertTrue(math.isnan(roll))
 
+    def test_deviation_is_nan_without_a_correction(self) -> None:
+        tilt, roll = mount_deviation(_cameras([(12.0, 0.5)], corrected=(self.NAN, self.NAN))[0])
+        self.assertTrue(math.isnan(tilt))
+        self.assertTrue(math.isnan(roll))
+
     def test_no_imu_anywhere_is_not_a_warning(self) -> None:
         self.assertTrue(_mount([(self.NAN, self.NAN)] * 4))
 
-    def test_all_within_tolerance_is_ok(self) -> None:
-        self.assertTrue(_mount([(12.5, 0.4), (11.0, -1.9), (12.0, 0.0), (13.9, 1.0)]))
+    def test_all_within_the_tilt_step_is_ok(self) -> None:
+        self.assertTrue(_mount([(12.2, 0.4), (11.8, 0.7), (12.0, 0.5), (12.1, 0.3)]))
 
-    def test_one_tilt_past_tolerance_is_a_warning(self) -> None:
-        self.assertFalse(_mount([(12.0, 0.0), (15.0, 0.0), (12.0, 0.0), (12.0, 0.0)]))
+    def test_a_tilt_moved_past_the_tilt_step_is_a_warning(self) -> None:
+        self.assertFalse(_mount([(12.0, 0.5), (12.3, 0.5), (12.0, 0.5), (12.0, 0.5)]))
 
-    def test_one_negative_roll_past_tolerance_is_a_warning(self) -> None:
-        self.assertFalse(_mount([(12.0, 0.0), (12.0, -2.5), (12.0, 0.0), (12.0, 0.0)]))
+    def test_a_roll_moved_past_the_tilt_step_is_a_warning(self) -> None:
+        self.assertFalse(_mount([(12.0, 0.5), (12.0, 0.2), (12.0, 0.5), (12.0, 0.5)]))
 
     def test_a_camera_without_imu_does_not_spoil_ok(self) -> None:
-        self.assertTrue(_mount([(12.0, 0.0), (self.NAN, self.NAN), (12.3, 0.5), (12.0, -0.2)]))
+        self.assertTrue(_mount([(12.0, 0.5), (self.NAN, self.NAN), (12.1, 0.6), (12.0, 0.4)]))
 
 
 class TestCameraFpsCheck(unittest.TestCase):

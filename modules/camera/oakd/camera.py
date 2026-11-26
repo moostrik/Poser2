@@ -2,7 +2,9 @@
 recorded clips through its own pipeline."""
 
 import logging
+import math
 import time
+from dataclasses import replace
 from threading import Thread, Event
 
 import depthai as dai
@@ -10,7 +12,8 @@ from numpy import ndarray
 
 from .. import CameraResolution, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     TrackletCallback, ClipFrame, ClipSource
-from ..geometry import MountConfig, MountReadout, mode_size, frame_size, delivered_height, frame_summary, lens_report
+from ..geometry import TILT_STEP, MountConfig, MountReadout, mode_size, frame_size, delivered_height, frame_summary, \
+    lens_report, correction_roll, wrapped_angle
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
     log_connected_sensors, TRACKING_STATUS, ColorSensorControl
 from modules.utils import Broadcast, FPS, Rect
@@ -22,6 +25,7 @@ from .imu import IMU_BOARD_ROLL
 from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, CONTROL_STREAM, CLIPS_STREAM
 from .warp_mesh import check_keystone
 from .settings import OakCameraSettings
+from .stored_orientation import ORIENTATION_FOLDER, StoredOrientation, load_orientation, save_orientation
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +37,8 @@ class Camera(Thread):
     with `clips`, the recording's frames go through the device in place of the sensor's, without its IMU and sensor
     controls."""
 
-    def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None) -> None:
+    def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None,
+                 orientation_folder: str = ORIENTATION_FOLDER) -> None:
         super().__init__()
         self.stop_event = Event()
         self.running: bool = False
@@ -53,10 +58,12 @@ class Camera(Thread):
         self.clip_warp: bool =          settings.clip_warp
         self.clips: ClipSource | None = clips
 
+        # The tilt and roll the warp undoes are set at each open (`_set_orientation`).
         self.mount: MountConfig = MountConfig(
             mount=settings.mount,
             mirror=settings.mirror,
-            tilt=settings.tilt,
+            view_tilt=settings.view_tilt,
+            tilt=settings.view_tilt,
             keystone=settings.keystone,
             fov_h=settings.fov,
             lens_fov=settings.lens_fov,
@@ -64,8 +71,10 @@ class Camera(Thread):
             lens_center_y=settings.lens_center_y,
         )
         check_keystone(self.mount)
-        self.frame_height: int = delivered_height(self.color, self.resolution, self.mount.fov_h, self.mount.tilt,
+        self.frame_height: int = delivered_height(self.color, self.resolution, self.mount.fov_h, self.mount.view_tilt,
                                                   self.mount.lens_fov, self.mount.lens_center, self.mount.mount)
+        self.orientation_folder: str = orientation_folder
+        self._stored: StoredOrientation | None = None      # the IMU reading kept for the next open
 
         # DEVICE — its pipeline is built in `_open`, its queues in `_setup_queues`; all are closed with it.
         self.pipeline: dai.Pipeline | None = None
@@ -120,6 +129,7 @@ class Camera(Thread):
             logger.warning(f'{self.device_id} NOT AVAILABLE in {device_list}')
             return False
 
+        self._set_orientation()
         self.pipeline = dai.Pipeline()
         self._setup_pipeline(self.pipeline)
         self._log_frame_geometry()
@@ -210,10 +220,44 @@ class Camera(Thread):
         except Exception as exc:
             logger.debug(f'{self.device_id} no IMU stream: {exc}')
 
+    def _set_orientation(self) -> None:
+        """The tilt and roll the warp undoes, for this open: the IMU's reading of the last run, stored per device,
+        the roll less `roll_offset` and the mount (`correction_roll`); without one, or with clips (a bench, no IMU),
+        `view_tilt` and roll 0. Into the readings as what the straight image is corrected for."""
+        self._stored = None if self.clips is not None else load_orientation(self.device_id, self.orientation_folder)
+        view_tilt: float = self.mount.view_tilt
+        if self.mount.keystone != 0.0 and view_tilt == 0.0:        # the keystone's mesh undoes no tilt or roll
+            self.settings.readings.tilt_corrected = math.nan
+            self.settings.readings.roll_corrected = math.nan
+            return
+        if self._stored is None:
+            tilt, roll = view_tilt, 0.0
+            if self.clips is None:
+                logger.info(f'{self.device_id} no IMU reading stored: warp at view tilt {view_tilt:+.2f}, roll 0')
+        else:
+            tilt = self._stored.tilt
+            roll = correction_roll(self._stored.roll - self.settings.readings.roll_offset, self.mount.mount)
+            logger.info(f"{self.device_id} warp from the last run's IMU reading: tilt {tilt:+.2f}, roll {roll:+.2f}")
+        self.mount = replace(self.mount, tilt=tilt, roll=roll)
+        self.settings.readings.tilt_corrected = tilt
+        self.settings.readings.roll_corrected = roll
+
+    def _store_orientation(self) -> None:
+        """The IMU's reading kept for the next open, when it moved `TILT_STEP` from the one stored."""
+        tilt, roll = self.mount_readout.tilt, self.mount_readout.roll
+        if math.isnan(tilt) or math.isnan(roll):
+            return
+        stored: StoredOrientation | None = self._stored
+        if (stored is not None and abs(tilt - stored.tilt) < TILT_STEP
+                and abs(wrapped_angle(roll - stored.roll)) < TILT_STEP):
+            return
+        self._stored = StoredOrientation(tilt, roll)
+        save_orientation(self.device_id, self._stored, self.orientation_folder)
+
     def _log_frame_geometry(self) -> None:
         """Log at each open the window this camera's warp delivers and the rows the sensor covers; nothing on the
         keystone path, which keeps the raw frame."""
-        if self.mount.keystone != 0.0 and self.mount.tilt == 0.0:
+        if self.mount.keystone != 0.0 and self.mount.view_tilt == 0.0:
             return
         src: tuple[int, int] = mode_size(self.color, self.resolution)
         out: tuple[int, int] = frame_size(self.color, self.resolution, self.square, self.frame_height)
@@ -271,6 +315,7 @@ class Camera(Thread):
 
     def _imu_callback(self, msg) -> None:
         self.mount_readout.update([(p.acceleroMeter.x, p.acceleroMeter.y, p.acceleroMeter.z) for p in msg.packets])
+        self._store_orientation()
 
     def _emit_frame(self, kind: FrameType, image: ndarray, timestamp: float, arrival: float) -> None:
         """The hand-over: the frame, with its capture time (`capture_time`) and its arrival, goes to every callback;

@@ -8,6 +8,7 @@ import numpy as np
 from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Rect
 
+from .orientation import correction_roll, wrapped_angle
 from .reprojection import FlatLens, PerspectiveReprojection, Reprojection, mount_reprojection, mounted_size
 
 TILT_STEP: float = 0.25             # ° the tilt moves before the frames are straightened anew
@@ -54,31 +55,42 @@ def corrected_keypoints(keypoints: np.ndarray | None, reprojection: Reprojection
 
 class TiltCorrection:
     """The current reprojection of a camera's frames, perspective from its flat lens through its `mount` (°); a new
-    one only for a real change, so a consumer rebuilds what it derives only then."""
+    one only for a real change, so a consumer rebuilds what it derives only then. `tilt` and `roll` are the reading
+    it was made for, the tilt before its `offset` and the roll less the mount (`correction_roll`); NaN for the mount
+    alone."""
 
     def __init__(self, settings: TiltCorrectionSettings, mount: float = 0.0) -> None:
         self.settings: TiltCorrectionSettings = settings
         self.mount: float = mount
         self.reprojection: Reprojection | None = None
-        self._tilt: float = math.nan        # the angle `reprojection` was made for; NaN for the mount alone
+        self.tilt: float = math.nan
+        self.roll: float = math.nan
+        self._angle: float = math.nan       # the tilt with its offset `reprojection` turns by
         self._size: tuple[int, int] | None = None
 
-    def update(self, tilt: float, intrinsics: list[list[float]] | None, size: tuple[int, int]) -> None:
-        """`tilt` is the IMU's, NaN without a reading; with no reading, no lens yet or the correction off, the
-        frames are turned by the mount alone (`mount_reprojection`), and pass as they are at mount 0."""
+    def update(self, tilt: float, roll: float, intrinsics: list[list[float]] | None, size: tuple[int, int]) -> None:
+        """`tilt` and `roll` are the IMU's, the roll holding the mount, NaN without a reading; with no tilt, no lens
+        yet or the correction off, the frames are turned by the mount alone (`mount_reprojection`), and pass as they
+        are at mount 0. A new reprojection when the tilt or the roll moves `TILT_STEP`."""
         # The frame's rows run opposite to the lens's and the IMU's: in the frame's rows a tilt is the opposite tilt
         # on the lens with its center row flipped, and a turn the opposite turn.
         if not self.settings.enabled or intrinsics is None or math.isnan(tilt):
-            if not math.isnan(self._tilt) or self._size != size:
+            if not math.isnan(self.tilt) or self._size != size:
                 self.reprojection = mount_reprojection(size, -self.mount)
-                self._tilt = math.nan
+                self.tilt = math.nan
+                self.roll = math.nan
                 self._size = size
             return
         angle: float = tilt + self.settings.offset
-        if math.isnan(self._tilt) or abs(angle - self._tilt) >= TILT_STEP or self._size != size:
-            self._tilt = angle
+        turn: float = correction_roll(roll, self.mount)
+        if (math.isnan(self.tilt) or abs(angle - self._angle) >= TILT_STEP
+                or abs(wrapped_angle(turn - self.roll)) >= TILT_STEP or self._size != size):
+            self.tilt = tilt
+            self.roll = turn
+            self._angle = angle
             self._size = size
             lens: np.ndarray = np.array(intrinsics, dtype=np.float64)
             lens /= lens[2, 2]
             lens[1, 2] = size[1] - lens[1, 2]
-            self.reprojection = PerspectiveReprojection.fitted(FlatLens(lens), size, mount=-self.mount, tilt=-angle)
+            self.reprojection = PerspectiveReprojection.fitted(FlatLens(lens), size, mount=-self.mount, tilt=-angle,
+                                                               roll=-turn)

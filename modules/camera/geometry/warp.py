@@ -19,20 +19,24 @@ def warp_reprojection(
     out_size: tuple[int, int],
     mode_width: int,
     fov_h: float,
-    tilt: float,
+    view_tilt: float,
     lens_fov: float = 0.0,
     lens_center: tuple[float, float] = (0.0, 0.0),
     mount: float = 0.0,
+    tilt: float | None = None,
+    roll: float = 0.0,
 ) -> Reprojection:
     """The warp's reprojection: the equidistant sensor, turned by its `mount` (°), shown cylindrical, a column one
-    bearing and a row one tangent of elevation, the up-tilt (°) undone; the window is the sensor's as the level world
-    sees it through the mount (`mounted_sensor`). Without a field, the frame handed through, cut from the center."""
+    bearing and a row one tangent of elevation, the camera's `tilt` and `roll` (°) undone, `tilt` `view_tilt` when
+    not given; the window looks at `view_tilt`, sized by the sensor as the level world sees it through the mount
+    (`mounted_sensor`). Without a field, the frame handed through, cut from the center."""
     lens: EquidistantLens = EquidistantLens(*source_lens(src_size, mode_width, fov_h, lens_fov, lens_center))
     sensor, center = mounted_sensor(src_size, lens_center, mount)
-    window = frame_window(sensor, out_size, mode_width, fov_h, tilt, lens_fov, center)
+    window = frame_window(sensor, out_size, mode_width, fov_h, view_tilt, lens_fov, center)
     if window.focal <= 0.0 or lens.focal <= 0.0:
         return PerspectiveReprojection(FlatLens(_centered(src_size)), out_size, _centered(out_size))
-    return CylindricalReprojection(lens, out_size, window, mount=mount, tilt=tilt)
+    return CylindricalReprojection(lens, out_size, window, mount=mount, tilt=view_tilt if tilt is None else tilt,
+                                   roll=roll)
 
 
 def _centered(size: tuple[int, int]) -> np.ndarray:

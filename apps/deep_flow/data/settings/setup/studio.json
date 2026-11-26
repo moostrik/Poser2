@@ -65,9 +65,7 @@
           "far": 12.0
         }
       },
-      "camera_health": {
-        "mount_tolerance": 2.0
-      },
+      "camera_health": {},
       "simulator": {
         "video_path": "recordings",
         "video_decoder": "iGPU",

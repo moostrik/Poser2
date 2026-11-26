@@ -23,8 +23,8 @@ def find_warp(
     mesh_h: int = WARP_MESH,
 ) -> list[dai.Point2f]:
     """The warp's mesh (`warp_mesh`) as the Warp node's depthai points."""
-    reprojection = warp_reprojection(src_size, out_size, mode_width, mount.fov_h, mount.tilt, mount.lens_fov,
-                                     mount.lens_center, mount.mount)
+    reprojection = warp_reprojection(src_size, out_size, mode_width, mount.fov_h, mount.view_tilt, mount.lens_fov,
+                                     mount.lens_center, mount.mount, mount.tilt, mount.roll)
     return _points(warp_mesh(reprojection, mount.mirror, mesh_w, mesh_h))
 
 
@@ -35,8 +35,8 @@ def clip_warp_mesh(
     mount: MountConfig,
 ) -> tuple[list[dai.Point2f], int, int]:
     """The warp mesh for a raw clip (`clip_warp`), with its mesh size: a raw clip is the sensor through the mount and
-    the mirror it was shot with, so its mesh is the live one read through those. A quarter-turn mount refuses: a raw
-    clip is the sensor's size."""
+    the mirror it was shot with, so its mesh is the live one read through those, at the mount's tilt and roll. A
+    quarter-turn mount refuses: a raw clip is the sensor's size."""
     if round(mount.mount / 90.0) % 2:
         raise ValueError(f"a raw clip at mount {mount.mount} is not built: a quarter turn changes the clip's size")
     src_w, src_h = src_size
@@ -59,11 +59,11 @@ def build_warp_mesh(
     mount: MountConfig,
 ) -> tuple[list[dai.Point2f], int, int]:
     """The mesh of the one correction a camera uses, (mesh, mesh_w, mesh_h) for `setWarpMesh`: the keystone
-    only for a non-zero `keystone` alone, else the warp; both set warns and takes the tilt."""
-    if mount.tilt != 0.0 and mount.keystone != 0.0:
-        logger.warning("tilt (%.1f) and keystone (%.2f) are both set; they are exclusive — using tilt",
-                       mount.tilt, mount.keystone)
-    if mount.tilt != 0.0 or mount.keystone == 0.0:
+    only for a non-zero `keystone` alone, else the warp; both set warns and takes the view tilt."""
+    if mount.view_tilt != 0.0 and mount.keystone != 0.0:
+        logger.warning("view tilt (%.1f) and keystone (%.2f) are both set; they are exclusive — using the view tilt",
+                       mount.view_tilt, mount.keystone)
+    if mount.view_tilt != 0.0 or mount.keystone == 0.0:
         _log_lens_reach(src_size, mode_width, mount)
         return find_warp(src_size, out_size, mode_width, mount), WARP_MESH, WARP_MESH
 
@@ -85,7 +85,7 @@ def build_warp_mesh(
 
 def check_keystone(mount: MountConfig) -> None:
     """A keystone at a quarter-turn mount refuses: the keystone takes mount 0 or 180."""
-    if mount.keystone != 0.0 and mount.tilt == 0.0 and round(mount.mount / 90.0) % 2:
+    if mount.keystone != 0.0 and mount.view_tilt == 0.0 and round(mount.mount / 90.0) % 2:
         raise ValueError(f'the keystone takes mount 0 or 180, not {mount.mount}')
 
 

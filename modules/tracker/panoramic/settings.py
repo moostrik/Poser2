@@ -38,8 +38,8 @@ class RigSettings(BaseSettings):
                                description="Azimuth span (°) of the delivered frame, left edge to right")
     vfov: Field[float] = Field(79.5, access=Field.READ,
                               description="Angle span (°) of the delivered frame, bottom row to top row")
-    tilt: Field[float] = Field(0.0, access=Field.READ,
-                               description="Camera up-tilt (°), as the frame was built with")
+    view_tilt: Field[float] = Field(0.0, access=Field.READ,
+                                    description="Where the straight image looks (°), as the frame was built with")
     angle_bottom: Field[float] = Field(-39.7, access=Field.READ,
                                        description="Angle (°) from eye level of the frame's bottom row; negative is below")
     angle_top: Field[float] = Field(39.7, access=Field.READ,
@@ -58,7 +58,7 @@ class PanoramicTrackerSettings(BaseSettings):
     # The frame geometry, shared from the camera group: what the warp was built with.
     resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT,
                                                 description="Sensor mode, shared — the frame's shape")
-    tilt: Field[float] = Field(0.0, access=Field.INIT, description="Camera up-tilt (°), shared")
+    view_tilt: Field[float] = Field(0.0, access=Field.INIT, description="Where the straight image looks (°), shared")
     lens_fov: Field[float] = Field(0.0, access=Field.INIT, description="Lens field (°) across the sensor width, shared; 0 = fov")
     lens_center_x: Field[float] = Field(0.0, access=Field.INIT, description="Optical center offset (px), shared")
     lens_center_y: Field[float] = Field(0.0, access=Field.INIT, description="Optical center offset (px), shared")

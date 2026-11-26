@@ -177,12 +177,13 @@ class HDTrioMain:
         self.pipeline.window(Stage.SMOOTH).add_windows_callback(self.window_correlator.submit)
         self.window_correlator.add_similarity_callback(self.similarity_hold.set)
 
-        # CAMERA HEALTH — each camera's IMU reading and frame rate against the settings file, as pinned indicators
+        # CAMERA HEALTH — each camera's IMU reading against its correction and its frame rate against the settings file,
+        # as pinned indicators
         self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
 
         # RENDER
         self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.windows, self.settings.setup.camera.cameras,
-                                   self.settings.setup.camera.camera_health, data_path=DATA_PATH)
+                                   data_path=DATA_PATH)
         self.settings.setup.windows.bind(WindowManagerSettings.avg_fps, self._on_render_fps)
         self.render.add_update_callback(self.camera_health.update)
         self.render.add_update_callback(self._update_drops)

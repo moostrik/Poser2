@@ -61,7 +61,6 @@ class LayerSettings(BaseSettings):
 class _CameraHealthSettings(CameraHealthSettings):
     """No mount verdict here: tilt and roll are read in the camera's own `readings`."""
     mount:           Field[bool]  = Field(True, access=Field.READ, visible=False)
-    mount_tolerance: Field[float] = Field(2.0, visible=False)
 
 
 class Oak4Group(BaseSettings):

@@ -41,7 +41,7 @@
           "iso": 100,
           "dot_projector": 0.0
         },
-        "tilt": 0.0,
+        "view_tilt": 0.0,
         "mono_auto_exposure": true,
         "flood_light": 0.0
       },
@@ -73,7 +73,7 @@
           "iso": 100,
           "dot_projector": 0.0
         },
-        "tilt": 0.0,
+        "view_tilt": 0.0,
         "mono_auto_exposure": true,
         "flood_light": 0.0
       },
@@ -105,13 +105,11 @@
           "iso": 100,
           "dot_projector": 0.0
         },
-        "tilt": 0.0,
+        "view_tilt": 0.0,
         "mono_auto_exposure": true,
         "flood_light": 0.0
       },
-      "camera_health": {
-        "mount_tolerance": 2.0
-      },
+      "camera_health": {},
       "simulator": {
         "video_path": "test_video",
         "video_decoder": "iGPU",

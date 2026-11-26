@@ -1520,12 +1520,12 @@ class TestUpsideDown(unittest.TestCase):
         settings = PanoramicTrackerSettings(fov=FOV)
         tracker = PanoramicTracker(settings, max_players=1, num_cams=4)
         src = mode_size(False, settings.resolution)
-        rows: int = delivered_height(False, settings.resolution, FOV, settings.tilt, settings.lens_fov,
+        rows: int = delivered_height(False, settings.resolution, FOV, settings.view_tilt, settings.lens_fov,
                                      (settings.lens_center_x, settings.lens_center_y))
 
         def column(mount: float) -> list[tuple[float, float]]:
             """The sensor pixel each delivered row of the center column reads."""
-            mesh = warp_mesh(warp_reprojection(src, (src[0], rows), src[0], FOV, settings.tilt, mount=mount),
+            mesh = warp_mesh(warp_reprojection(src, (src[0], rows), src[0], FOV, settings.view_tilt, mount=mount),
                              mesh_w=3, mesh_h=rows)
             return [mesh[row * 3 + 1] for row in range(rows)]
 
@@ -1878,7 +1878,7 @@ class TestReachReadouts(unittest.TestCase):
     def make_settings(self, resolution: CameraResolution = CameraResolution.P720,
                       lens_center: tuple[float, float] = (0.0, 0.0)) -> PanoramicTrackerSettings:
         settings = PanoramicTrackerSettings(fov=PARALLAX_FOV, resolution=resolution,
-                                            tilt=self.TILT, lens_fov=self.LENS_FOV,
+                                            view_tilt=self.TILT, lens_fov=self.LENS_FOV,
                                             lens_center_x=lens_center[0], lens_center_y=lens_center[1])
         settings.rig.camera_radius = CAMERA_RADIUS
         settings.rig.camera_height = CAMERA_HEIGHT
@@ -1993,15 +1993,15 @@ class TestInitialRigSync(unittest.TestCase):
         # The row model is derived from the shared camera fields with the warp's own functions —
         # the sensor's full reach at this tilt — and published as the frame's shape and two edge
         # angles, from which the row form is rebuilt exactly.
-        rows = delivered_height(False, settings.resolution, PARALLAX_FOV, settings.tilt,
+        rows = delivered_height(False, settings.resolution, PARALLAX_FOV, settings.view_tilt,
                                 settings.lens_fov, (settings.lens_center_x, settings.lens_center_y))
-        window = frame_window((1280, 800), (1280, rows), 1280, PARALLAX_FOV, settings.tilt,
+        window = frame_window((1280, 800), (1280, rows), 1280, PARALLAX_FOV, settings.view_tilt,
                               settings.lens_fov, (settings.lens_center_x, settings.lens_center_y))
         self.assertAlmostEqual(tracker.rig._horizon_px, window.horizon_px, places=9)
         self.assertAlmostEqual(tracker.rig._focal, window.focal, places=9)
         self.assertEqual(tracker.rig._rows, rows)
         self.assertEqual(settings.rig.hfov, PARALLAX_FOV)
-        self.assertEqual(settings.rig.tilt, settings.tilt)
+        self.assertEqual(settings.rig.view_tilt, settings.view_tilt)
         self.assertAlmostEqual(settings.rig.vfov, window.elevation_top - window.elevation_bottom, places=9)
         self.assertAlmostEqual(settings.rig.angle_bottom, window.elevation_bottom, places=9)
         self.assertAlmostEqual(settings.rig.angle_top, window.elevation_top, places=9)

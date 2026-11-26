@@ -43,12 +43,12 @@ class OakCameraSettings(RigCameraSettings):
     yolo:           Field[bool]  = Field(True, access=Field.INIT, description="Run the camera's own YOLO detector and tracker, on the device")
     resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode. P1080 and P2160 are color only; mono falls back to P800")
     model_path:     Field[str]   = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
-    tilt:           Field[float] = Field(0.0, access=Field.INIT,
-                                         description="Camera up-tilt (°), positive = aimed up. Exclusive with keystone")
+    view_tilt:      Field[float] = Field(0.0, access=Field.INIT,
+                                         description="Where the straight image looks (°), positive = up; sizes the frame. Exclusive with keystone")
     keystone:       Field[float] = Field(0.0, access=Field.INIT,
                                          description="Keystone (fraction of frame)")
     clip_warp:      Field[bool]  = Field(False, access=Field.INIT,
-                                         description="Run recorded clips through the warp; only for raw (unwarped, tilt 0) clips")
+                                         description="Run recorded clips through the warp, at view_tilt; only for raw (unwarped) clips")
 
     # Two values arrive shared from the camera group and are relayed one level further into
     # `mono_sensor`, so the panel shows them where the rest of the mono controls are rather than
@@ -58,7 +58,3 @@ class OakCameraSettings(RigCameraSettings):
 
     color_sensor: Group[ColorSensorSettings] = Group(ColorSensorSettings)
     mono_sensor:  Group[MonoSensorSettings]  = Group(MonoSensorSettings, share=[mono_auto_exposure.as_('auto_exposure'), flood_light])
-
-    @property
-    def expected_tilt(self) -> float:
-        return self.tilt

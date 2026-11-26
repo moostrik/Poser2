@@ -20,7 +20,7 @@ class BuildWarpMeshSelectsTest(unittest.TestCase):
     """`build_warp_mesh` hands each camera the one correction it uses."""
 
     def _mount(self, tilt: float, keystone: float, mirror: bool = True, mount: int = 0) -> MountConfig:
-        return MountConfig(mount=mount, mirror=mirror, tilt=tilt, keystone=keystone, fov_h=127.0)
+        return MountConfig(mount=mount, mirror=mirror, view_tilt=tilt, tilt=tilt, keystone=keystone, fov_h=127.0)
 
     def test_keystone_alone_uses_the_old_builder_square(self) -> None:
         # deep_flow: 1280x720 mode, square 720 output, keystone -0.22, mirror.
@@ -54,7 +54,7 @@ class BuildWarpMeshSelectsTest(unittest.TestCase):
         top_left = pts[0, 0]
         self.assertGreater(float(np.hypot(top_left[0] - 0.0, top_left[1] - 0.0)), 1.0)
 
-    def test_both_set_warns_and_takes_tilt(self) -> None:
+    def test_both_set_warns_and_takes_the_view_tilt(self) -> None:
         with self.assertLogs("modules.camera.oakd.warp_mesh", level="WARNING") as log:
             mesh, mw, mh = build_warp_mesh((1280, 800), (1280, 800), 1280, self._mount(10.0, -0.22))
         self.assertEqual((mw, mh), (WARP_MESH, WARP_MESH))
@@ -80,7 +80,7 @@ class MountTest(unittest.TestCase):
     def test_a_live_and_a_clip_warp_at_mount_180_with_a_tilt_land_on_the_same_pixels(self) -> None:
         """A point in front of a camera hung upside down and tilted: the live warp reads the sensor pixel the lens put
         it on, and the clip's warp the same pixel of the clip, the sensor turned and mirrored, at the same output."""
-        mount = MountConfig(mount=180, mirror=True, fov_h=127.0, tilt=12.0, lens_fov=128.9,
+        mount = MountConfig(mount=180, mirror=True, fov_h=127.0, view_tilt=12.0, tilt=12.0, lens_fov=128.9,
                             lens_center_x=-10.5, lens_center_y=10.5)
         live = as_tuples(build_warp_mesh(self.SRC, self.SRC, self.SRC[0], mount)[0])
         clip = as_tuples(clip_warp_mesh(self.SRC, self.SRC, self.SRC[0], mount)[0])

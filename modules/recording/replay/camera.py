@@ -4,7 +4,7 @@ delivered them, and the players in them as the camera's tracklets.
 A frame is stamped with its capture on the play's clock (`PlayClock`), arriving as late after it as it
 came live, and goes on as the camera delivered it: the mirror as recorded, depth frames with the recorded
 alignment, and the reprojection through the app's `mount` (the recording keeps none), with `tilt` of the recorded tilt
-plus the live offset on the recorded lens, for a chunk
+plus the live offset and the recorded roll on the recorded lens, for a chunk
 whose video was not straightened when delivered (`ChunkInfo.straightened`). It carries the recorded readings and
 lens, so a recording played can be recorded again as it was. The device's warp is not applied here: a replay plays
 what was recorded.
@@ -144,15 +144,19 @@ class Camera:
             self._queue_recorded(metadata, timestamp, info is not None and info.straightened is not None)
 
     def _update_tilt(self, readings: FrameReadings | None, info: ChunkInfo | None) -> None:
-        """The recorded tilt on the recorded lens, through the app's mount; the mount alone without a reading."""
+        """The recorded tilt and roll on the recorded lens, through the app's mount; the mount alone without a
+        reading."""
         if info is None:
             return
         if readings is not None:
             self.readings.tilt_measured = readings.tilt
             self.readings.roll_measured = readings.roll
         if self.tilt_correction is not None:
-            self.tilt_correction.update(readings.tilt if readings is not None else math.nan, info.intrinsics,
+            self.tilt_correction.update(readings.tilt if readings is not None else math.nan,
+                                        readings.roll if readings is not None else math.nan, info.intrinsics,
                                         (info.width, info.height))
+            self.readings.tilt_corrected = self.tilt_correction.tilt
+            self.readings.roll_corrected = self.tilt_correction.roll
 
     # ── The recorded tracklets ─────────────────────────────────────────
 

@@ -26,8 +26,11 @@ class RigCameraReadings(CameraReadings):
     dropped_depth:  Field[int]   = Field(0, access=Field.READ, description="Video frames sent without their depth, since the start")
     dropped_clips:  Field[int]   = Field(0, access=Field.READ, description="Clip frames dropped before the device took them, since the start")
     # The mount as the board reports it: NaN until measured, and on a board without an IMU.
-    tilt_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) from the camera's own IMU — compare with `tilt`")
-    roll_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, `roll_offset` subtracted. Should be 0")
+    tilt_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) from the camera's own IMU")
+    roll_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, `roll_offset` subtracted; holds the mount")
+    # The reading the straight image is corrected for: NaN while nothing corrects it.
+    tilt_corrected: Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) the straight image is corrected for")
+    roll_corrected: Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) past the mount the straight image is corrected for")
     # No min/max, so the panel shows a number box: it is typed in or zeroed, never dragged.
     roll_offset:    Field[float] = Field(0.0, description="What this camera reads when level (°). Corrects the reading, not the image")
     fov_factory:    Field[float] = Field(float('nan'), access=Field.READ, description="Horizontal field (°) this unit's own calibration spans across the frame")
@@ -59,9 +62,3 @@ class RigCameraSettings(CameraSettings):
                                          description="Optical center offset from the frame center (px), positive = down")
 
     readings:     Group[RigCameraReadings]  = Group(RigCameraReadings)
-
-    @property
-    def expected_tilt(self) -> float:
-        """The up-tilt (°) the cameras' health compares the IMU with: level, unless a backend's mount says
-        otherwise."""
-        return 0.0

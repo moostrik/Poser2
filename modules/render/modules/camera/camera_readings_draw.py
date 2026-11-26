@@ -3,7 +3,7 @@
 import math
 
 from modules.gl import Text
-from modules.camera import RigCameraSettings, CameraHealthSettings, FPS_TOLERANCE, fps_deviation, mount_deviation
+from modules.camera import RigCameraSettings, FPS_TOLERANCE, TILT_STEP, fps_deviation, mount_deviation
 from modules.utils import Color
 
 from ...layer_base import LayerBase
@@ -19,17 +19,16 @@ _BACKGROUND:       Color = Color(0.0, 0.0, 0.0, 0.6)
 
 class CameraReadingsDraw(LayerBase):
     """Boxed labels in the view's top-left corner: the video frame rate, red when it is more than
-    `FPS_TOLERANCE` off the configured `fps`; then the signed tilt error (measured − `tilt`) and
-    the roll, each red when past `mount_tolerance`. A camera without an IMU reading shows `no IMU`
+    `FPS_TOLERANCE` off the configured `fps`; then the signed tilt and roll error (measured − corrected,
+    `mount_deviation`), each red when past `TILT_STEP`. A camera without an IMU reading shows `no IMU`
     in place of tilt and roll.
 
     Owns no FBO: it draws into whatever viewport is current when `draw()` is called, which must be
     this camera's view, sized by the last `allocate`.
     """
 
-    def __init__(self, camera: RigCameraSettings, health: CameraHealthSettings) -> None:
+    def __init__(self, camera: RigCameraSettings) -> None:
         self._camera: RigCameraSettings = camera
-        self._health: CameraHealthSettings = health
         self._text: Text = Text()
         self._width: int = 1
         self._height: int = 1
@@ -49,10 +48,10 @@ class CameraReadingsDraw(LayerBase):
         fps_color = _OFF_COLOR if abs(fps_deviation(self._camera)) > FPS_TOLERANCE else _OK_COLOR
         x: float = self._label(_MARGIN_PX, f'{self._camera.readings.video_fps:.1f} fps', fps_color) + _GAP_PX
 
-        tilt, roll = mount_deviation(self._camera)
-        if math.isnan(tilt) and math.isnan(roll):
+        if math.isnan(self._camera.readings.tilt_measured):
             self._label(x, 'no IMU', _UNMEASURED_COLOR)
             return
+        tilt, roll = mount_deviation(self._camera)
 
         x = self._label(x, self._reading('T', tilt), self._mount_color(tilt)) + _GAP_PX
         self._label(x, self._reading('R', roll), self._mount_color(roll))
@@ -64,7 +63,7 @@ class CameraReadingsDraw(LayerBase):
     def _mount_color(self, value: float) -> Color:
         if math.isnan(value):
             return _UNMEASURED_COLOR
-        return _OFF_COLOR if abs(value) > self._health.mount_tolerance else _OK_COLOR
+        return _OFF_COLOR if abs(value) > TILT_STEP else _OK_COLOR
 
     def _label(self, x: float, text: str, color: Color) -> float:
         """Draw one boxed label with its left edge at ``x``; return its right edge."""

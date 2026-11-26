@@ -218,7 +218,13 @@ class Camera(Thread):
         self._intrinsics = None
         self._video_transformation = None
         self._alignment = None
-        self.tilt_correction.update(math.nan, None, self.frame_size)
+        self._update_correction(math.nan, math.nan)
+
+    def _update_correction(self, tilt: float, roll: float) -> None:
+        """The tilt correction for a reading, and into the readings what it corrects for."""
+        self.tilt_correction.update(tilt, roll, self._intrinsics, self.frame_size)
+        self.settings.readings.tilt_corrected = self.tilt_correction.tilt
+        self.settings.readings.roll_corrected = self.tilt_correction.roll
 
     def _close(self) -> None:
         self.running = False
@@ -429,7 +435,7 @@ class Camera(Thread):
         tilt: float | None = self.mount_readout.update(
             [(p.acceleroMeter.x, p.acceleroMeter.y, p.acceleroMeter.z) for p in msg.packets])
         if tilt is not None:
-            self.tilt_correction.update(tilt, self._intrinsics, self.frame_size)
+            self._update_correction(tilt, self.settings.readings.roll_measured)
 
     def _emit_frame(self, kind: FrameType, image: ndarray, timestamp: float, arrival: float, nv12: bool = False,
                     readings: FrameReadings | None = None, alignment: DepthAlignment | None = None,

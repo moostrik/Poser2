@@ -23,16 +23,18 @@ Calibrate in this order. Cameras first: everything else is tuned against the fra
    it; all numbered counter-clockwise. Placement is the room-side calibration — there is no camera
    offset to turn instead. See *Layout*.
 1. **Cameras.**
-   - Set `fov`, `resolution`, `tilt` and the three lens numbers (`lens_fov`, `lens_center_x`,
-     `lens_center_y`) in the settings file — `tilt` from the table under *Tilt — derived from the build*,
-     the lens from *The lens* — and relaunch. All of them are baked in when the devices open, and
-     the frame height is derived from them.
+   - Set `fov`, `resolution`, `view_tilt` and the three lens numbers (`lens_fov`, `lens_center_x`,
+     `lens_center_y`) in the settings file — `view_tilt` from the table under *Tilt — derived from the
+     build*, the lens from *The lens* — aim the tripods at that tilt, and relaunch. All of them are
+     baked in when the devices open, and the frame height is derived from them.
+   - Launch twice after moving a tripod: each camera's warp undoes the tilt and roll its IMU measured
+     in the run before (*The mount readout*).
    - Read the open log: per camera one `lens:` line (its field, center offset and `lens_error`,
      which must match the table under *The lens*) and one `frame:` line (the delivered size, the
      elevation window, the horizon row, the rows covered).
    - Read the pinned indicator (`camera.camera_health.mount`). It must be a green `Mount OK`. On a red
-     `Mount WARNING` the camera row names the camera and the axis: each view shows its tilt and roll
-     error, red past the tolerance.
+     `Mount WARNING` the camera row names the camera and the axis: each view shows how far its tilt
+     and roll moved since the open, red past 0.25°; relaunch.
    - Level each camera against a spirit level, read its roll, type it into
      `camera.cam_N.readings.roll_offset`.
    - Look at the panorama row (always on; `render.panorama.parts` says which pieces draw). With
@@ -258,17 +260,18 @@ changed by editing the settings file and relaunching:
   horizontal field and the whole column-to-azimuth mapping are identical; only the bottom of the
   window moves (4° higher, so the feet run out of frame sooner).
 - **The frame height** is derived, not set: the camera, the tracker and the render each compute the
-  sensor's full reach for the mode, tilt and lens (`delivered_height` in `modules/camera`), a multiple
-  of 16 — 848 at P720 and tilt 0, 960 at P720 and tilt 15, 1152 at P800 and tilt 16. The rows are
-  tangents, so the full reach needs more of them than the sensor has. Any other height costs, per
+  sensor's full reach for the mode, `view_tilt` and lens (`delivered_height` in `modules/camera`), a
+  multiple of 16 — 848 at P720 and `view_tilt` 0, 960 at P720 and 15, 1152 at P800 and 16. The rows
+  are tangents, so the full reach needs more of them than the sensor has. Any other height costs, per
   direction: too many rows give a flat black bar of dead pixels across the top (113 rows at tilt 0
   with 960); too few cut the center of the top, the raised-arm zone on each camera's axis (4.5°,
   45 sensor rows, at tilt 15 with 848), while the sides, which never reach that high, lose nothing.
-- **`tilt`** — up-tilt in degrees, positive = aimed up, shared by all four. The warp re-aims the camera
-  by it.
+- **`view_tilt`** — where the straight image looks, in degrees, positive = up, shared by all four: the
+  window and the frame height follow it. The warp undoes each camera's own tilt and roll, its IMU's
+  (*The mount readout*), so a tripod a degree off still gives the window `view_tilt` names.
 
 **The window is pinned at the bottom.** The last row is the sensor's lowest reach on the center column
-— `tilt − 35.1°` at P720, `tilt − 39.2°` at P800, with the lens center 10.5 px low — and the rows run
+— `view_tilt − 35.1°` at P720, `view_tilt − 39.2°` at P800, with the lens center 10.5 px low — and the rows run
 upward from there for the frame's height. It is pinned there because the feet are what
 the tilt rule pins — the floor-plane distance reads off the feet — and because the tangent spends its
 rows at the top. At the full-reach height the top row is the sensor's top on the center column:
@@ -288,7 +291,7 @@ and the open log summarises it (center, seams, edges). Downstream asks it rather
 frame's top row: a raised arm near a seam is judged against what the camera could see there.
 
 `keystone` is the other installations' full-frame correction; it stays 0 here, and is exclusive with
-`tilt`.
+`view_tilt`.
 
 ### The lens
 
@@ -325,12 +328,12 @@ the warp, and distance comes off the floor plane.
 
 ### Tilt — derived from the build
 
-`tilt` is derived, not set by eye, from the lens height, the camera radius and the R 1.35 m inner circle
-(site decision).
+`view_tilt`, and the tripods' aim with it, is derived, not set by eye, from the lens height, the camera
+radius and the R 1.35 m inner circle (site decision).
 
 The reference person is 1.8 m, with an overhead hand reach of 2.2 m — raised arms are content the pose
 reads. On the R 1.35 m circle, on a camera's axis, they stand 0.99 m from the lens, which puts their
-hands at +59.8°, head at +52.7° and feet at −26.8°. A camera aimed up by `tilt` sees from
+hands at +59.8°, head at +52.7° and feet at −26.8°. A camera aimed up by `view_tilt` sees from
 `tilt − 39.2°` to `tilt + 41.3°` on its center column (P800 with the shared lens; 35.1° and 37.3° at
 P720 — the sensor's own vertical field, which the frame delivers in full at the derived
 height); fitting hands and feet at R 1.35 would need 120° of it, against 80°. So the tilt is a
@@ -372,7 +375,7 @@ rows at P800 and tilt 16); at the sensor's own 800 rows the tangent rows would c
 everywhere — hands from R 2.1, head from R 1.7 — which is why the frame is taller than the sensor.
 
 The panel shows this live, for the configuration actually running. The tables above are the design
-reference; `tracker.rig` is the check. After `hfov`, `vfov`, `tilt` and the frame's two edge angles it
+reference; `tracker.rig` is the check. After `hfov`, `vfov`, `view_tilt` and the frame's two edge angles it
 publishes, as radii from the fixture:
 
 | read-out     | what it is                                                              |
@@ -389,7 +392,7 @@ the seam. The seam line is
 searched, not read off the 45° column: a person on it near the fixture is seen by the camera ≈9°
 wider than the seam's own bearing, because the camera sits 0.36 m out.
 
-Three facts about what `tilt` moves. `angle_bottom` follows it 1:1: the frame is pinned at the
+Three facts about what `view_tilt` moves. `angle_bottom` follows it 1:1: the frame is pinned at the
 sensor's lowest reach, a lens constant below the tilt. `angle_top` follows it too, since the derived
 height ends the frame at the sensor's top on the center column. The row scale is `fov` and the
 frame's shape; tilt reaches it through the derived height.
@@ -459,7 +462,7 @@ The strip asks four questions, and reading them in order says which number to re
 
 | what you read                                                   | what it tests                                                |
 |-----------------------------------------------------------------|--------------------------------------------------------------|
-| the two pictures coincide in an overlap                         | the lens and the mount: `lens_fov`, `fov`, `tilt`, roll      |
+| the two pictures coincide in an overlap                         | the lens and the mount: `lens_fov`, `fov`, the IMU's reading |
 | on taped R 1.5 and R 3.5, the foot tick lands on that zone edge | the distance chain: `camera_height`, the zone, `foot_offset` |
 | the gap between two lines of one color at a seam                | how far that person is from R 2.1                            |
 | whether two fields of one color overlap                         | the linking rules (*Reading the fields*)                     |
@@ -467,7 +470,7 @@ The strip asks four questions, and reading them in order says which number to re
 The foot tick is the only metres on the strip, and exact (*Calibrating the metres*). The gap is a
 depth indicator, not an error: zero on the R 2.1 cylinder, up to 6.7° at the zone's edges
 (`modules/tracker/TRACKER.md`, *Why the azimuth does not use the measured distance*). A gap larger than that is the
-azimuth chain: `fov`, `tilt`, `camera_radius`.
+azimuth chain: `fov`, the IMU's tilt, `camera_radius`.
 
 A line, not a box: the box's width says nothing its azimuth does not. Its bottom end carries the foot
 tick, which is the picture of the `R` beside it and the one thing on the strip that can be checked
@@ -510,12 +513,12 @@ So a person walking out keeps their own mark, fading, and when it has gone grey 
 | what you see                                              | what is wrong                                                |
 |-----------------------------------------------------------|--------------------------------------------------------------|
 | the overlap coincides                                     | nothing                                                      |
-| aligns at head height but not at knee height              | the mount — `tilt` or roll; the camera row says which        |
+| aligns at head height but not at knee height              | the mount — the IMU's tilt or roll; see *The mount readout*  |
 | a constant sideways offset across the whole overlap       | `lens_fov` (the lens, not `fov`, which is the frame's span)  |
 | a residual on one camera's seams only                     | that unit's `lens_error`; F124 shows ≈ 1.4°                  |
 | a residual growing toward the frame edges on every camera | the lens is not equidistant — re-read the calibrations       |
 | two lines of one color on a seam, opening and closing     | nothing — the depth indicator, 0 at R 2.1, 6.7° at the edges |
-| two lines of one color further apart than 6.7°, anywhere  | the azimuth chain — `fov`, `tilt` or `camera_radius`         |
+| two lines of one color further apart than 6.7°, anywhere  | the azimuth chain — `fov`, the IMU's tilt, `camera_radius`   |
 | every line sits beside its own pixels                     | `focus_radius` differs from `tracker.rig.parallax_radius`    |
 | the strong line flips between two cameras at a seam       | `tracker.seam.hysteresis`, `tracker.seam.hold`               |
 
@@ -659,9 +662,9 @@ Tape at 50 cm on the wall in front of each camera and read it against the line:
 | the tape                                        | what is wrong                                       |
 |-------------------------------------------------|-----------------------------------------------------|
 | on the line, all the way round                  | nothing                                             |
-| below the line in every camera                  | the cameras aim higher than `tilt` — raise it       |
-| above the line in every camera                  | the cameras aim lower than `tilt` — lower it        |
-| slants across one camera's image                | that camera is rolled                               |
+| below the line in every camera                  | the warp undoes less tilt than the cameras have     |
+| above the line in every camera                  | the warp undoes more tilt than the cameras have     |
+| slants across one camera's image                | that camera's roll reading is off: `roll_offset`    |
 | on the line in one camera, off in its neighbour | those two disagree; that seam ghosts vertically     |
 
 Without tape: a standing person's knees are at about lens height. Standing still at a few distances
@@ -671,24 +674,27 @@ still — a stride moves the knee.
 
 ### The mount readout
 
-The warp models `tilt` only — it assumes the camera is not rolled about its optical axis. A rolled
-camera tilts the horizon, which looks exactly like a wrong `tilt` in the panorama; the image cannot
-tell them apart. The cameras can:
+Each camera's warp undoes its tilt and roll as its own IMU measured them during the run before
+(`modules/camera/CAMERA.md`, *The OAK-D*): the mesh is fixed when the device opens, and the IMU is read
+before it would cost seconds an open. So after a tripod moves, the next launch is the straight one. A
+camera's first launch, with nothing stored, warps at `view_tilt` and roll 0.
 
-- **`camera.cam_N.readings.tilt_measured` / `roll_measured`** — from each board's IMU.
+- **`camera.cam_N.readings.tilt_measured` / `roll_measured`** — from each board's IMU, live.
+- **`camera.cam_N.readings.tilt_corrected` / `roll_corrected`** — what its warp undoes, the roll past the
+  mount.
 - **`camera.camera_health.mount`** — pinned, always on screen: a green `Mount OK` when every
-  measured tilt and roll deviation is within `camera.camera_health.mount_tolerance` (2°), a red
-  `Mount WARNING` otherwise. A board without an IMU is left out and never warns; check its roll by
-  eye against a vertical edge.
-- **The camera row** — each camera's view carries its video frame rate, its tilt error (measured −
-  `tilt`, signed) and its roll, each red past its tolerance, with `no IMU` in place of tilt and roll
-  for a board without one. It is what names the camera and the axis on a `WARNING`. The frame rate
-  has its own pinned indicator, `camera.camera_health.camera_fps`, red when any camera is more than
-  5 % off `fps`.
+  camera's live tilt and roll are within 0.25° (`TILT_STEP`) of what its warp undoes, a red
+  `Mount WARNING` otherwise: a tripod moved, and a relaunch fixes it. A board without an IMU is left out
+  and never warns; check its roll by eye against a vertical edge.
+- **The camera row** — each camera's view carries its video frame rate and its tilt and roll moved since
+  the open (live − corrected, signed), each red past 0.25°, with `no IMU` in place of tilt and roll for a
+  board without one. It is what names the camera and the axis on a `WARNING`. The frame rate has its own
+  pinned indicator, `camera.camera_health.camera_fps`, red when any camera is more than 5 % off `fps`.
 - **`camera.cam_N.readings.roll_offset`** — what that camera reads when level. Subtracted from the raw
-  reading, so the roll shown is how far the camera has moved since it was levelled. Per camera and
-  never shared: it absorbs each unit's own sensor error, and those differ (cam_2 reads −2.25° sitting
-  level; see *Site facts*). Tilt has no offset — there is no reference to calibrate it against on site.
+  reading, so the roll the warp undoes is the camera's true roll. Per camera and never shared: it
+  absorbs each unit's own sensor error, and those differ (cam_2 reads −2.25° sitting level; see *Site
+  facts*). A wrong offset slants that camera's picture. Tilt has no offset — there is no reference to
+  calibrate it against on site.
 - **`camera.cam_N.readings.fov_factory`** — the field this unit's own calibration spans across the
   frame (127.5–129.8° on this rig). A check that the sensor variant is the wide one (not ~97°), never
   alarmed on.
@@ -698,8 +704,8 @@ tell them apart. The cameras can:
 
 Roll matters more than it looks: it doubles at the seams. Neighbouring cameras see a seam on opposite
 sides of their own centers, so the same roll moves the shared content in opposite vertical directions
-— ≈2.2° of vertical mismatch per 1.2° of roll. A roll common to all four does not cancel. The offset
-corrects the reading, not the image.
+— ≈2.2° of vertical mismatch per 1.2° of roll. A roll common to all four does not cancel. So a wrong
+`roll_offset` shows at the seams first.
 
 ### Calibrating the metres
 
@@ -871,8 +877,9 @@ sound and both screen views are self-consistent.
   playback settings file and the whole chain derives correctly — the frame height, the window and the horizon
   row, the distance estimate and the panorama's geometry. Left at P800 the warp expects an 800-row clip
   and every frame-relative number is off (the simulator warns once).
-- `camera.cam_N.clip_warp` applies `tilt` to a raw clip. It assumes the clip was shot at exactly
-  that tilt; capture-time tilt is not stored with clips, so old footage can carry a horizon error.
+- `camera.cam_N.clip_warp` warps a raw clip at `view_tilt` and roll 0. It assumes the clip was shot at
+  exactly that tilt, level; capture-time tilt is not stored with clips, so old footage can carry a
+  horizon error.
 
 ---
 
@@ -881,7 +888,7 @@ sound and both screen views are self-consistent.
 - **The zone's two radii are declared, not measured.** `rig.zone_min_radius` / `zone_max_radius`
   (R 1.5 – R 3.5) decide the overlap band, the parallax depth and the far edge, so they are
   load-bearing. Tape both circles on the floor and check them against the yellow zone band's edges;
-  the near one is below what the strip can show at P720 / tilt 15, so the band runs off the bottom
+  the near one is below what the strip can show at P720 / `view_tilt` 15, so the band runs off the bottom
   there and R 1.5 has to be judged in the camera frames instead. If the room's usable area is
   different, change these rather than anything derived from them.
 - **The panorama counts the black arch as covered.** The stitch culls by the frame's window (the center
@@ -889,10 +896,6 @@ sound and both screen views are self-consistent.
   (`AVERAGE`, `DIFFERENCE`, `SPLIT`, `STRIPE`) mix black into the count. `MAX`, the mode the procedure
   uses, is unaffected: black loses to the neighbour. Exact culling would take a per-column coverage
   texture per camera from `frame_coverage`, published by each `Camera`.
-- **Roll is not modelled by the warp.** the warp (`warp_reprojection`) takes `tilt` only, so a camera that is rolled
-  ghosts at its seams (≈2.2° vertical per 1.2° of roll). The mount readout says whether that is
-  happening; the fix, if it is, is the tripod or a second rotation in the mesh. Tape at lens height on
-  the far wall sits a few degrees off the horizon line (site fact), which is levelling to resolve.
 - **A virtual camera per person for the pose** (maybe): the cylindrical crop is a level pinhole panned
   to the person; re-projecting the crop as a pinhole pitched at the person would be the most typical
   photograph the pose model could get. A per-crop warp in the crop extractor, no change to the shared
@@ -940,7 +943,7 @@ to check against the parts.
                       50 cm tripod; IR filter, does not see the light             (spec / site fact)
     lens, shared:     lens_fov 128.9 (568.6 px/rad), center (-10.5, +10.5) px    (mean of the four calibrations)
     lens, per unit:   see the table under The lens; F124 is the outlier (1.4°)   (read 2026-09-12)
-    frame height:     derived: 960 at P720 / tilt 15, 1152 at P800 / tilt 16 (the open log names it)
+    frame height:     derived: 960 at P720 / view_tilt 15, 1152 at P800 / 16 (the open log names it)
     drawing:          "White Space Layout Sheet.pdf", two A3 pages, to scale
     blue[0]:          wired to the strip labelled "blue left" / "blue right"     (confirm)
     LED strips:       the two arms' LEDs are mounted out of phase and interlace   (site fact)
@@ -950,8 +953,8 @@ to check against the parts.
     front beam light at pulse: θ = 252°                          (derived from the two)
     loop delay, beam:   ≈ 50 ms (42–58) at 36 rpm                (derived — the 10.8° residual)
     interlace:          white_1 +5, blue_0 −10, blue_1 +9 px     (tuned)
-    resolution / tilt:  target P800, tilt 16°                    (the table under Camera; next recording)
-                        the settings file's P720 / tilt 15 is for playing back the old 720-row footage,
+    resolution / tilt:  target P800, view_tilt 16°               (the table under Camera; next recording)
+                        a settings file's P720 / view_tilt 15 is for playing back the old 720-row footage,
                         whose capture tilt is unknown; the frame height follows either
     tilt, measured:     reads as configured on all four          (IMU)
     roll offsets:       cam_0 −1.00, cam_1 −0.91,

@@ -24,6 +24,8 @@ class MountReadout:
         self.board_roll: float = board_roll
         self.imu_rotation: list[list[float]] | None = None
         self.gravity: tuple[float, float, float] | None = None
+        self.tilt: float = math.nan     # the IMU's tilt and roll (°), before `roll_offset`; NaN before the first sample
+        self.roll: float = math.nan
 
     def update(self, samples: list[tuple[float, float, float]]) -> float | None:
         """The samples in, the readings set; the tilt (°), None before the first sample."""
@@ -40,11 +42,25 @@ class MountReadout:
         if self.gravity is None:
             return None
         tilt, roll = orientation_from_gravity(*self.gravity)
+        self.tilt, self.roll = tilt, roll
         # Tilt gets no offset: there is no way to measure true tilt on site, so there would be nothing to calibrate
         # it against.
         self.readings.tilt_measured = tilt
         self.readings.roll_measured = roll - self.readings.roll_offset
         return tilt
+
+
+def correction_roll(roll: float, mount: float) -> float:
+    """The roll (°) a correction undoes: a roll reading, which holds the mount, less the mount, wrapped to ±180;
+    0 for NaN."""
+    if math.isnan(roll):
+        return 0.0
+    return wrapped_angle(roll - mount)
+
+
+def wrapped_angle(angle: float) -> float:
+    """An angle (°) wrapped to [-180, 180)."""
+    return (angle + 180.0) % 360.0 - 180.0
 
 
 def orientation_from_gravity(gx: float, gy: float, gz: float) -> tuple[float, float]:

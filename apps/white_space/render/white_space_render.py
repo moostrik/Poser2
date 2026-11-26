@@ -8,7 +8,7 @@ from OpenGL.GL import GL_RGBA16F, GL_RGBA, glViewport
 
 from modules.gl import clear_color, BlendState
 from modules.window import Render
-from modules.camera import RigCameraSettings, CameraHealthSettings, mono_frame_size, delivered_height
+from modules.camera import RigCameraSettings, mono_frame_size, delivered_height
 from modules.tracker import PanoramicTrackerSettings
 from modules.pose import BaseScalarFeature, nodes
 from modules.utils import Color, Rect, Point2f
@@ -45,7 +45,7 @@ _SWITCHED_ROWS: dict[str, tuple[Layers, ...]] = {
 class WhiteSpaceRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, windows: WindowsSettings,
                  tracker: PanoramicTrackerSettings,
-                 cameras: Sequence[RigCameraSettings], camera_health: CameraHealthSettings,
+                 cameras: Sequence[RigCameraSettings],
                  angle_extractor: nodes.AngleExtractorSettings) -> None:
         super().__init__(windows)
         self.max_players: int = settings.max_players
@@ -69,7 +69,7 @@ class WhiteSpaceRender(Render):
                 settings.preview.tracker,
                 settings.colors,
             )
-            self.L[Layers.cam_readings][i] = render.CameraReadingsDraw(cameras[i], camera_health)
+            self.L[Layers.cam_readings][i] = render.CameraReadingsDraw(cameras[i])
 
         # Row 5 — per-player: the player's crop, pose compositor + data overlays
         # cam_image[0] texture used as fallback for non-GPU crop path (GPU crop is default)
@@ -164,10 +164,10 @@ class WhiteSpaceRender(Render):
         """Row 1: one view per camera, always — the raw frames the strip below is derived from.
 
         Mono and landscape; the frame's shape is derived from the tracker's camera fields as the
-        camera derives it, so a change of sensor mode or tilt reshapes the row with it.
+        camera derives it, so a change of sensor mode or view tilt reshapes the row with it.
         """
         T = self.tracker_settings
-        rows = delivered_height(False, T.resolution, T.fov, T.tilt, T.lens_fov, (T.lens_center_x, T.lens_center_y))
+        rows = delivered_height(False, T.resolution, T.fov, T.view_tilt, T.lens_fov, (T.lens_center_x, T.lens_center_y))
         frame_w, frame_h = mono_frame_size(T.resolution, height=rows)
         return render.SubdivisionRow(name='track', columns=self.num_cams, rows=1,
                               src_aspect_ratio=frame_w / frame_h, padding=Point2f(1.0, 1.0))
@@ -176,7 +176,7 @@ class WhiteSpaceRender(Render):
         """Row 2: the whole rig as one 360° strip, under the raw frames.
 
         The aspect is the compositor's own — 360 degrees of azimuth over the elevations it can
-        actually fill, both measured at the rig center. It is not a preference: `tilt`, `fov` and
+        actually fill, both measured at the rig center. It is not a preference: `view_tilt`, `fov` and
         `focus_radius` all move it, and the compositor is the only thing that knows how.
         """
         panorama: render.PanoramaCompositor = cast(render.PanoramaCompositor,self.L[Layers.cam_panorama][0])

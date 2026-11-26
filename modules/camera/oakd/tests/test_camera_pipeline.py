@@ -1,12 +1,15 @@
 """Each OAK-D builds its own pipeline from its own settings at open, a camera fed clips too. Runs without a device: the
 device and its list are stubbed, the pipeline and its warp mesh are depthai's own. On a depthai 2 install (`.venv-oakd`)."""
 
+import os
+import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
 from modules.camera.oakd import Camera, OakCameraSettings
 from modules.camera.oakd import camera as oak_camera
 from modules.camera.oakd import warp_mesh as oak_warp_mesh
+from modules.camera.oakd.stored_orientation import StoredOrientation, load_orientation, save_orientation
 
 DEVICE_IDS: list[str] = ['A', 'B']
 
@@ -64,6 +67,78 @@ class CameraPipelineTest(unittest.TestCase):
         self.assertTrue(camera._open())
         camera._close()
         self.assertIsNone(camera.pipeline)
+
+
+class OrientationAtOpenTest(unittest.TestCase):
+    """The warp at open undoes the tilt and roll the IMU measured in the last run, kept per device; without one it
+    looks at `view_tilt`, level."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder: str = folder.name
+        for patcher in (patch.object(oak_camera, 'get_device_list', return_value=DEVICE_IDS),
+                        patch.object(oak_camera.dai, 'Device', MagicMock())):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def camera(self, mount: int = 0, clips: MagicMock | None = None) -> Camera:
+        camera_settings = settings('A', False)
+        camera_settings.mount = mount
+        camera_settings.view_tilt = 16.0
+        camera_settings.readings.roll_offset = 0.5
+        camera = Camera(camera_settings, clips=clips, orientation_folder=self.folder)
+        self.assertTrue(camera._open())
+        self.addCleanup(camera._close)
+        return camera
+
+    def test_the_last_run_s_reading_is_undone(self) -> None:
+        save_orientation('A', StoredOrientation(14.0, 182.0), self.folder)
+        camera = self.camera(mount=180)
+        self.assertEqual((camera.mount.view_tilt, camera.mount.tilt), (16.0, 14.0))
+        self.assertAlmostEqual(camera.mount.roll, 1.5)          # less roll_offset and the mount
+        self.assertEqual(camera.readings.tilt_corrected, 14.0)
+        self.assertAlmostEqual(camera.readings.roll_corrected, 1.5)
+
+    def test_a_first_open_looks_at_the_view_tilt_level(self) -> None:
+        camera = self.camera()
+        self.assertEqual((camera.mount.tilt, camera.mount.roll), (16.0, 0.0))
+        self.assertEqual(camera.readings.tilt_corrected, 16.0)
+
+    def test_a_clip_camera_takes_no_stored_reading(self) -> None:
+        save_orientation('A', StoredOrientation(14.0, 2.0), self.folder)
+        camera = self.camera(clips=MagicMock())
+        self.assertEqual((camera.mount.tilt, camera.mount.roll), (16.0, 0.0))
+
+    def test_the_reading_is_stored_when_it_moves_the_tilt_step(self) -> None:
+        camera = self.camera()
+        camera.mount_readout.tilt, camera.mount_readout.roll = 15.0, 1.0
+        camera._store_orientation()
+        self.assertEqual(load_orientation('A', self.folder), StoredOrientation(15.0, 1.0))
+        camera.mount_readout.tilt = 15.2
+        camera._store_orientation()
+        self.assertEqual(load_orientation('A', self.folder), StoredOrientation(15.0, 1.0))
+        camera.mount_readout.roll = 1.3
+        camera._store_orientation()
+        self.assertEqual(load_orientation('A', self.folder), StoredOrientation(15.2, 1.3))
+
+
+class StoredOrientationTest(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder: str = folder.name
+
+    def test_a_reading_comes_back(self) -> None:
+        save_orientation('A', StoredOrientation(16.2, -0.8), self.folder)
+        self.assertEqual(load_orientation('A', self.folder), StoredOrientation(16.2, -0.8))
+        self.assertIsNone(load_orientation('B', self.folder))
+
+    def test_a_file_that_cannot_be_read_is_none(self) -> None:
+        with open(os.path.join(self.folder, 'A.json'), 'w', encoding='utf-8') as file:
+            file.write('{"tilt": 16.2')
+        with self.assertLogs('modules.camera.oakd.stored_orientation', 'WARNING'):
+            self.assertIsNone(load_orientation('A', self.folder))
 
 
 if __name__ == '__main__':

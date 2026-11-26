@@ -75,7 +75,7 @@ them. A mono camera asked for `P1080` or `P2160` runs `P800` and says so once.
 
 The delivered frame's height is derived, not set: its rows are tangents of elevation ([the rows](#the-rows)),
 which spend rows at the top, so a tilted camera's full reach needs more rows than the sensor has: 1152 at `P800`
-and tilt 16, 960 at `P720` and tilt 15 (`delivered_height`, printed by the open log).
+and `view_tilt` 16, 960 at `P720` and `view_tilt` 15 (`delivered_height`, printed by the open log).
 
 Not derived from the mode, and re-tuned on the rig with it, because they are set by eye against the frame (P800 to
 P720 scales them by 800/720 = 1.111): `track.height_filter` (a fraction of the frame's height) and
@@ -129,9 +129,11 @@ locally a level pinhole camera panned to each column's bearing. That keeps a bod
 for the pose model, which was trained on pinhole photographs; rows linear in elevation shrink a meter at 40°
 elevation by 41 % and at 55° by 67 % against eye level.
 
-The window is pinned at the bottom: the last row is the sensor's lowest reach on the center column, and the rows
-run up from there, because the feet are what the tilt rule pins (the distance reads off the feet) and the tangent
-spends rows at the top: 800 rows at tilt 16 reach 43°, 1152 rows the sensor's own 57°. The horizon may lie outside
+The window is the virtual camera's: `view_tilt` (°, INIT) is where it looks, and the measured orientation moves
+only the map, never the window or the frame's size. It is pinned at the bottom: the last row is the sensor's lowest
+reach on the center column of a camera aimed at `view_tilt`, and the rows run up from there, because the feet are
+what the tilt rule pins (the distance reads off the feet) and the tangent spends rows at the top: 800 rows at
+`view_tilt` 16 reach 43°, 1152 rows the sensor's own 57°. The horizon may lie outside
 the frame. Rows are tangents, so `(row - horizon_row) * k` is never an angle: a consumer turns a row into an
 elevation through `FrameWindow`. The rows are upright on any mount: the mount turns the sensor in the warp.
 
@@ -141,13 +143,15 @@ The lenses are equidistant: a pixel's distance from the optical center is propor
 In that projection a column is one azimuth only on the horizontal center line; off it a vertical pole bows toward
 the center, so a standing player's box center reads short of the bearing: 5° at 45° bearing 1.35 m out, 8° at the
 seam. No correction on x alone fixes that. So the warp reads each output pixel as a bearing (the column) and a
-tangent of elevation (the row), undoes the tilt, and reprojects into the equidistant source: every column is one
-azimuth at every height, every row one elevation at every column.
+tangent of elevation (the row), undoes the camera's tilt and roll, and reprojects into the equidistant source: every
+column is one azimuth at every height, every row one elevation at every column, and a player stands upright.
 
 The warp is a reprojection (`geometry/reprojection.py`): a camera's frame shown as a level virtual camera sees it,
 from three parts. The lens is the source's projection, equidistant (`EquidistantLens`, `source_lens`'s three
 numbers) or flat (`FlatLens`, 3x3 intrinsics). The orientation is the camera's turn from level, its mount, tilt and
-roll as one rotation (`camera_rotation`). The projection is the virtual camera's: `CylindricalReprojection`, a
+roll as one rotation (`camera_rotation`), the tilt and roll its IMU's ([the mount readout](#the-mount-readout)). The
+IMU's roll holds the mount, so the roll the map undoes is the reading less the mount, wrapped to ±180°
+(`correction_roll`); a tilt then holds on any mount. The projection is the virtual camera's: `CylindricalReprojection`, a
 column a bearing and a row a tangent of elevation (`FrameWindow`), its depth the radius, the horizontal distance
 from the camera; or `PerspectiveReprojection`, one level view with straight lines straight, its depth the z-depth
 along the level forward axis. A `Reprojection` gives the map, the source pixel each straight pixel reads, at any
@@ -167,17 +171,20 @@ bearing and elevation. With the window pinned at the bottom, the center column i
 top goes black toward the sides in an arch, because a sideways ray turned about the horizontal axis rises by less
 than the tilt. `frame_coverage` gives the covered rows per column, what the tracker and the panorama judge a raised
 arm near a seam against; a column at the very edge of the field can lose a pixel near the horizon where the lens's
-reach falls short of `fov`, which `lens_reach_report` gives the open log. The fixed point is the lens's center: the
-center column at the row of elevation `tilt` reads `(cx, cy)`, so at tilt 0 the warp is not the identity but the
-equidistant to cylindrical reprojection.
+reach falls short of `fov`, which `lens_reach_report` gives the open log. A roll turns the sensor's rectangle, so a
+rolled camera's corners can fall outside the sensor: small wedges without picture **(deduction, not measured)**,
+which the open log's covered rows show. The fixed point is the lens's center: the center column at the row of
+elevation `tilt` reads `(cx, cy)`, so at tilt 0 the warp is not the identity but the equidistant to cylindrical
+reprojection.
 
 ## The mount readout
 
 Every camera constant is measured with a tape (the camera's radius, the lens's height) or read off a datasheet
-(`fov`), except two: `tilt`, a hand adjustment on a tripod head, and roll, which nothing models: the warp takes a
-tilt and assumes the camera level about its optical axis. A rolled camera tilts the horizon, which in the panorama
-looks exactly like a wrong `tilt`; the IMU tells them apart. It is a setup aid, a few hertz, every value allowed to be
-missing, and nothing in the show reads it.
+(`fov`), except the camera's tilt and roll, a hand adjustment on a tripod head. The IMU measures both, and the
+reprojection undoes them, so the straight image is level whatever the tripod: a rolled camera would tilt the
+horizon, which in the panorama looks exactly like a wrong tilt. A few hertz is enough, every value may be missing
+(the camera's mount alone then), and a wrong reading tilts the image, which `roll_offset` and the cameras' health
+catch.
 
 `orientation_from_gravity` is separable: pure tilt gives roll 0 and pure roll tilt 0 at any size, so a mount error is
 put on one axis. The IMU's vector reaches the camera's frame through the rotation of the device's IMU-to-camera
@@ -190,15 +197,17 @@ board's extrinsics.
 
 ## The tilt correction
 
-A tilt is a rotation about the camera, so where a pixel lands does not depend on its distance: one reprojection
-straightens a frame, the depth aligned to it and its boxes and keypoints. `TiltCorrection` holds it: a
-`PerspectiveReprojection` from the frame's flat lens (`PerspectiveReprojection.fitted`), so an undistorted frame. The
+A tilt and a roll are rotations about the camera, so where a pixel lands does not depend on its distance: one
+reprojection straightens a frame, the depth aligned to it and its boxes and keypoints. `TiltCorrection` holds it: a
+`PerspectiveReprojection` from the frame's flat lens (`PerspectiveReprojection.fitted`), so an undistorted frame,
+for the IMU's tilt plus its `offset` and its roll less the mount; its `tilt` and `roll` are the reading it was made
+for, which the backend puts in the readings (`tilt_corrected`, `roll_corrected`). The
 picture is scaled so its height fills the frame's and centered across it, tilt 0 is the identity, and its depth scale
 turns a distance along the tilted axis into the distance along the level one. Boxes and keypoints move by the map's
 points, a box to the box round its moved edge points (`corrected_roi`, `corrected_keypoints`). The uploader reads the
 map at a mesh of nodes 8 px apart, in homogeneous uv, so a perspective of a flat frame comes out exact between the
-nodes, as a homography does (`inference/preprocessing/map_mesh.py`). The tilt must move `TILT_STEP` (0.25°) before the frames are straightened anew: the reading is
-noisy, and a picture that followed it would shimmer. How the OAK4 uses it is in [OAK4.md](oak4/OAK4.md#tilt-correction).
+nodes, as a homography does (`inference/preprocessing/map_mesh.py`). The tilt or the roll must move `TILT_STEP`
+(0.25°) before the frames are straightened anew: the reading is noisy, and a picture that followed it would shimmer. How the OAK4 uses it is in [OAK4.md](oak4/OAK4.md#tilt-correction).
 
 ## The depth's alignment
 
@@ -219,7 +228,7 @@ tracker keeps its input frame's stamp, and depthai 2's clock reads the same coun
 without one is stamped at its send. Each fed frame is numbered from 0 at each open; a gap in the numbers of the video
 frames that come back is a clip frame the full host queue (`CLIP_QUEUE_SIZE`) let go, counted in `dropped_clips`.
 Without `clip_warp` the device keeps the number: every OAK-D's first frame back is number 0 (white_space -sim,
-2026-11-24); with `clip_warp` a Warp sits between, which may renumber **(not checked)**. Only video frames are fed; depth would be another input beside it. A clip that is warped (`clip_warp`, for raw clips only, unwarped at tilt 0) feeds the warp's
+2026-11-24); with `clip_warp` a Warp sits between, which may renumber **(not checked)**. Only video frames are fed; depth would be another input beside it. A clip that is warped (`clip_warp`, for raw clips only) feeds the warp's
 input and must be the sensor's size; one that passes through must be the delivered size, its derived height
 included. A clip of another size still runs (the XLinkIn's size is a ceiling, the frame carries its own size, the
 detector resizes what comes), but every frame-relative setting is off by the ratio: the tracker's vfov and height
@@ -254,13 +263,15 @@ drawn on that camera's own view (`CameraReadingsDraw`).
 
 | Verdict      | Holds when                                                                      |
 |--------------|---------------------------------------------------------------------------------|
-| `mount`      | every tilt and roll deviation (`mount_deviation`) is within `mount_tolerance`   |
+| `mount`      | every tilt and roll deviation (`mount_deviation`) is within `TILT_STEP` (0.25°) |
 | `camera_fps` | every camera's frame rate is within `FPS_TOLERANCE` (5 %) of its `fps`          |
 | `video_rate` | every camera's momentary rate (1 / its worst frame gap) is above half its `fps` |
 
 - A camera without an IMU is left out of `mount`: that is the board, nothing to fix on site; its view says `no IMU`.
-- The tilt deviation is against the tilt the warp was built with, so a camera off it is straightened by the wrong
-  amount; there is no configured roll, as the warp has no roll term, so any roll is a deviation.
+- The deviation is the live reading less the one the straight image is corrected for (`tilt_corrected`,
+  `roll_corrected`), the roll past the mount, so a camera off it is straightened by the wrong amount. A camera that
+  follows its IMU stays within the step; the OAK-D, whose warp is fixed at open, warns when its tripod moved, and a
+  reopen fixes it ([The OAK-D](#the-oak-d)). A camera without a correction is left out.
 - A camera that delivers no frames reads 0 and fails `camera_fps`.
 - `video_rate` catches what the average hides: single late frames, which a viewer sees as stutter.
 - The slowest camera's latencies and each link are published without a verdict.
@@ -289,23 +300,34 @@ sensor variants apart (129° against about 97°).
 
 **The IMU.** The pipeline reads `ACCELEROMETER_RAW` and not `GRAVITY`: gravity is a fused output that needs the
 IMU's own DSP, which the BNO086 boards have and the BMI270 ones do not; a camera on a tripod is still, so the
-averaged raw accelerometer is the gravity vector, on every board. A few hertz is enough, as nothing in the show
-reads it. The node is always created; a board without an IMU never sends, and the camera subscribes only when
-`getConnectedIMU` names a sensor.
+averaged raw accelerometer is the gravity vector, on every board. A few hertz is enough for a tripod. The node is
+always created; a board without an IMU never sends, and the camera subscribes only when `getConnectedIMU` names a
+sensor.
+
+**The last run's reading.** depthai 2's Warp node takes its mesh only when the pipeline is built, and a tilt change
+on a cylinder is no homography, so ImageManip's live homography cannot follow it **(deduction)**; reading the IMU in
+a pipeline of its own before the camera's costs about 9 s an open (measured on one OAK-D, 2026-11-26). So the warp at open
+undoes the tilt and roll the IMU measured during the previous run (`_set_orientation`). The camera keeps its IMU's
+reading, before `roll_offset`, per `device_id` in `data/cameras/<device_id>.json` (`stored_orientation.py`), written
+when it moves `TILT_STEP` from the one stored; the settings file is not the place, as it is saved only by hand and
+settings stay pure data. A camera's first open, with nothing stored, warps at `view_tilt` and roll 0. The IMU keeps
+being read while running, and the health's `mount` warns when the tripod moved since the open; a reopen takes the
+new reading.
 
 **Tilt or keystone.** A camera uses one correction. The warp ([the warp](#the-warp)) makes a column one azimuth,
 also at tilt 0, where it is the equidistant to cylindrical reprojection. The keystone (`keystone`, a fraction of the
 frame, `keystone_mesh_points` in `geometry/warp.py`) is a homography that pins the output's four corners to the frame's: a rotation composed with a stretch to
 fit, the wrong model for re-aiming a wide lens but what hd_trio relies on, a player seen from a down-tilted camera
 in normal proportions with the whole frame kept. Its mesh is 2 x 64: two columns, since the map is affine in x per
-row, and 64 rows for the vertical curve; it does not change without the installations that use it. The two are
-exclusive, since a keystone spreads columns by height, which the tilt removes, and the tilt shifts the frame, which
-the keystone avoids; both set warns and takes the tilt.
+row, and 64 rows for the vertical curve; it does not change without the installations that use it, and it undoes no
+IMU reading. The two are exclusive, since a keystone spreads columns by height, which the tilt removes, and the tilt
+shifts the frame, which the keystone avoids; a `view_tilt` with a keystone warns and takes the warp.
 
 **Raw clips.** A clip comes off the video output, after the warp, so it carries the mount, the mirror and the
-square crop it was shot with. A raw clip (`clip_warp`: equidistant, shot at tilt 0, before the warp reprojected) is
-the sensor through the mount and the mirror it was shot with, so its mesh is the live one read through those
-(`clip_warp_mesh`): one rule for the live and the clip warp. A raw clip at a quarter-turn mount is not built, as the
+square crop it was shot with. A raw clip (`clip_warp`: equidistant, before the warp reprojected) is the sensor
+through the mount and the mirror it was shot with, so its mesh is the live one read through those
+(`clip_warp_mesh`): one rule for the live and the clip warp. It is warped at `view_tilt` and roll 0, as a first
+open: the mesh is built before the player hands a frame, and the OAK-D's frames carry no readings to record. A raw clip at a quarter-turn mount is not built, as the
 clip has the sensor's size. A clip recorded since the warp is reprojected already and would be reprojected twice;
 the geometry a clip was shot with is not stored with it.
 
@@ -358,7 +380,7 @@ frames queue on it, so the latency grows over the first seconds to the queues' d
 |                      | `sequence_gaps` (the numbers a stream skipped), `color_sensor_control` (the color sensor's   |
 |                      | controls, which the OAK4's extend)                                                           |
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `control`, `pipeline`, `warp_mesh`, `settings`, `sensor`, |
-|                      | `device`, `imu`, `models`                                                                    |
+|                      | `device`, `imu`, `stored_orientation`, `models`                                              |
 | `oak4/`              | the OAK4: `camera`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,            |
 |                      | `messages`, `models`, `keypoint_join`                                                        |
 | `vimba/`, `webcam/`  | the Mako over GigE, the PC's own camera                                                      |

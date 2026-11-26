@@ -167,7 +167,7 @@ class GridDraw(LayerBase):
         # Radii throughout, so the zone here, a mark's `R` and a tape from the fixture are one
         # number — `zone 1.5..3.5` and a person labeled `R3.5` are saying the same thing.
         footer: str = (f'R{self._settings.focus_radius:.2f}m  fov {self._tracker.fov:.0f}  '
-                       f'tilt {self._settings.tilt:.0f}  elev {bottom:.0f}..{top:.0f}  '
+                       f'view tilt {self._settings.view_tilt:.0f}  elev {bottom:.0f}..{top:.0f}  '
                        f'zone {rig.zone_min_radius:.2f}..{rig.zone_max_radius:.2f}m  '
                        f'overlap {rig.overlap:.1f}°  dead {seam.dead_zone:.1f}°  '
                        f'link {seam.link_angle:.1f}°/{seam.link_height:.2f}  '

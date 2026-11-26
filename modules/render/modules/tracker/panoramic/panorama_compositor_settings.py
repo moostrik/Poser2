@@ -41,8 +41,8 @@ class PanoramaCompositorSettings(BaseSettings):
                                        description="Play-zone radius (m) the image is stitched for — exact there, ghosts elsewhere")
     grid_degrees: Field[float] = Field(10.0, min=1.0, max=90.0, step=1.0,
                                        description="Grid spacing (°), the same on both axes")
-    tilt: Field[float] = Field(0.0, access=Field.INIT,
-                               description="Camera up-tilt (°), shared — shown in the footer; the rows come from the tracker")
+    view_tilt: Field[float] = Field(0.0, access=Field.INIT,
+                                    description="Where the straight images look (°), shared — shown in the footer; the rows come from the tracker")
     show_all_observations: Field[bool] = Field(True, widget=Widget.switch,
                                               description="Draw every camera's own view, not just the primary")
 

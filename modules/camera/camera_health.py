@@ -6,15 +6,14 @@ from collections.abc import Sequence
 from modules.settings import BaseSettings, Field, Widget
 from modules.utils import DropWarning
 
+from .geometry import TILT_STEP, correction_roll, wrapped_angle
 from .settings import RigCameraSettings
 
 
 class CameraHealthSettings(BaseSettings):
     """The pinned verdicts on the cameras' mount and rate, and the worst of their readings."""
-    mount_tolerance: Field[float] = Field(2.0, min=0.5, max=10.0, step=0.5,
-                                          description="Tilt or roll deviation (°) a camera may have before the mount warns")
     mount:           Field[bool]  = Field(True, access=Field.READ, pinned=True, widget=Widget.status,
-                                          description="Camera tilt and roll within tolerance; each camera view shows its error")
+                                          description="Each camera's tilt and roll within 0.25° of its correction; a reopen fixes one off")
     camera_fps:      Field[bool]  = Field(False, access=Field.READ, pinned=True, widget=Widget.status,
                                           description="Camera frame rates within 5 % of fps; each camera view shows its rate")
     video_rate:      Field[bool]  = Field(False, access=Field.READ, pinned=True, widget=Widget.status, label="Video",
@@ -42,9 +41,12 @@ DROP_READINGS: tuple[str, ...] = ('dropped_tracklets', 'dropped_depth', 'dropped
 
 
 def mount_deviation(camera: RigCameraSettings) -> tuple[float, float]:
-    """The camera's signed (tilt, roll) deviation (°): the measured tilt less the expected, and the measured roll;
-    NaN without a reading."""
-    return (camera.readings.tilt_measured - camera.expected_tilt, camera.readings.roll_measured)
+    """The camera's signed (tilt, roll) deviation (°): the measured tilt and roll less what the straight image is
+    corrected for, the roll past the mount; NaN without a reading or a correction."""
+    readings = camera.readings
+    roll: float = (math.nan if math.isnan(readings.roll_measured) or math.isnan(readings.roll_corrected)
+                   else wrapped_angle(correction_roll(readings.roll_measured, camera.mount) - readings.roll_corrected))
+    return (readings.tilt_measured - readings.tilt_corrected, roll)
 
 
 def fps_deviation(camera: RigCameraSettings) -> float:
@@ -69,7 +71,7 @@ class CameraHealth:
         self._warn_drops(now)
         mount_deviations: list[float] = [abs(value) for camera in self._cameras
                                          for value in mount_deviation(camera) if not math.isnan(value)]
-        self.settings.mount = all(value <= self.settings.mount_tolerance for value in mount_deviations)
+        self.settings.mount = all(value <= TILT_STEP for value in mount_deviations)
         self.settings.camera_fps = all(abs(fps_deviation(camera)) <= FPS_TOLERANCE for camera in self._cameras)
         minimums: list[float] = [camera.readings.video_min_fps for camera in self._cameras]
         self.settings.video_fps_avg = min((camera.readings.video_fps for camera in self._cameras), default=0.0)

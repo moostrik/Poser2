@@ -109,8 +109,9 @@ def main() -> int:
                 if extra is not None:
                     readings = metadata.frames[i].readings if i < len(metadata.frames) else None
                     tilt = readings.tilt if readings is not None else 0.0
+                    roll = readings.roll if readings is not None else 0.0
                     correction = TiltCorrection(tilt_settings)
-                    correction.update(tilt + extra, intrinsics, (info.width, info.height))
+                    correction.update(tilt + extra, roll, intrinsics, (info.width, info.height))
                     reprojection = correction.reprojection
                 meters = frame.astype(np.float32) / 1000.0
                 want = gl_align(shader, source, mesh, nearest, aligned, meters, to_ray, to_uv, reprojection)

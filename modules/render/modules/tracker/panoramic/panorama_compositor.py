@@ -108,7 +108,7 @@ class PanoramaCompositor(LayerBase):
 
         360 degrees of azimuth at the same focal as the tangent rows: a degree at the horizon is
         the same size either way, and the window's tangent span is the height. Nothing here is a
-        preference — `tilt`, `fov` and `focus_radius` all move it.
+        preference — `view_tilt`, `fov` and `focus_radius` all move it.
         """
         return strip_aspect_ratio(self.elevation_window)
 
@@ -195,7 +195,7 @@ class PanoramaCompositor(LayerBase):
         seam = t.seam
         s = self._settings
         return (Part.seams in parts, Part.grid in parts, window,
-                s.grid_degrees, s.focus_radius, s.tilt,
+                s.grid_degrees, s.focus_radius, s.view_tilt,
                 t.fov, t.reacquire_angle,
                 rig.overlap, rig.camera_height, rig.camera_radius,
                 rig.zone_min_radius, rig.zone_max_radius,

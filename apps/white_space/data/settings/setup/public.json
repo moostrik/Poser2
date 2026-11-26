@@ -7,7 +7,7 @@
     "light_resolution": 3600,
     "fov": 127.0,
     "resolution": "P800",
-    "tilt": 16.0,
+    "view_tilt": 16.0,
     "lens_fov": 128.9,
     "lens_center_x": -10.5,
     "lens_center_y": 10.5,
@@ -343,9 +343,7 @@
           "dot_projector": 0.0
         }
       },
-      "camera_health": {
-        "mount_tolerance": 2.0
-      },
+      "camera_health": {},
       "simulator": {
         "video_path": "recordings",
         "video_decoder": "iGPU",

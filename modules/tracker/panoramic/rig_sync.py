@@ -19,12 +19,12 @@ HANDS_HEIGHT: float = 2.2
 
 
 @lru_cache(maxsize=8)
-def _coverage(src: tuple[int, int], rows: int, fov: float, tilt: float, lens_fov: float,
+def _coverage(src: tuple[int, int], rows: int, fov: float, view_tilt: float, lens_fov: float,
               lens_center: tuple[float, float]) -> np.ndarray:
     """`frame_coverage` for one frame configuration, computed once per process; read-only, shared by
     every caller."""
     coverage: np.ndarray = frame_coverage(
-        warp_reprojection(src, (src[0], rows), src[0], fov, tilt, lens_fov, lens_center), src)
+        warp_reprojection(src, (src[0], rows), src[0], fov, view_tilt, lens_fov, lens_center), src)
     coverage.flags.writeable = False
     return coverage
 
@@ -95,16 +95,16 @@ class RigSync:
         self._rig.set_fov(fov)
         lens_center: tuple[float, float] = (c.lens_center_x, c.lens_center_y)
         src: tuple[int, int] = mode_size(False, c.resolution)
-        rows: int = delivered_height(False, c.resolution, fov, c.tilt, c.lens_fov, lens_center)
-        window = frame_window(src, (src[0], rows), src[0], fov, c.tilt, c.lens_fov, lens_center)
+        rows: int = delivered_height(False, c.resolution, fov, c.view_tilt, c.lens_fov, lens_center)
+        window = frame_window(src, (src[0], rows), src[0], fov, c.view_tilt, c.lens_fov, lens_center)
         self._rig.set_window(window, rows)
         p: RigSettings = c.rig
         p.hfov = fov
         p.vfov = window.elevation_top - window.elevation_bottom
-        p.tilt = c.tilt
+        p.view_tilt = c.view_tilt
         p.angle_bottom = window.elevation_bottom
         p.angle_top = window.elevation_top
-        self._set_picture_edges(_coverage(src, rows, fov, c.tilt, c.lens_fov, lens_center),
+        self._set_picture_edges(_coverage(src, rows, fov, c.view_tilt, c.lens_fov, lens_center),
                                 window, src[0], fov)
 
     def _set_picture_edges(self, coverage: np.ndarray, window: FrameWindow, width: int,
