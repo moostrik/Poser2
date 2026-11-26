@@ -14,7 +14,7 @@ from threading import Event, Lock, Thread
 
 import numpy as np
 
-from modules.camera import bgr_frame, oriented_image
+from modules.camera import bgr_frame, straight_image
 from modules.inference.face import Face, FaceDetectorSettings, FaceFrame
 from modules.utils import Broadcast, Rect
 
@@ -198,14 +198,14 @@ class FaceFinder(Thread):
 
     def best(self) -> np.ndarray | None:
         """The portrait crop of the last frame in which the subject qualified, else of the last frame
-        with a face, cut from that frame's own CPU frame, turned and flipped as the faces were found; None when no
+        with a face, cut from that frame's own CPU frame, straightened and mirrored as the faces were found; None when no
         face was seen since the reset."""
         with self._saved_lock:
             saved: _Saved | None = self._qualified if self._qualified is not None else self._last
         if saved is None or saved.frame.image.frame is None:
             return None
         s: FaceFinderSettings = self.settings
-        return portrait_crop(oriented_image(bgr_frame(saved.frame.image.frame)), saved.face, s.zoom, s.offset, self._composition_width,
+        return portrait_crop(straight_image(bgr_frame(saved.frame.image.frame)), saved.face, s.zoom, s.offset, self._composition_width,
                              self._composition_height)
 
     def reset(self) -> None:

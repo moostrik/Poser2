@@ -8,7 +8,8 @@ import numpy as np
 
 from .frame_window import frame_window
 from .lens import source_lens
-from .reprojection import CylindricalReprojection, EquidistantLens, FlatLens, PerspectiveReprojection, Reprojection
+from .reprojection import CylindricalReprojection, EquidistantLens, FlatLens, PerspectiveReprojection, Reprojection, \
+    mounted_sensor
 
 WARP_MESH: int = 32             # mesh points per side: 16 is already sub-pixel, 32 holds 0.23 px on a 4056 px frame
 
@@ -21,14 +22,17 @@ def warp_reprojection(
     tilt: float,
     lens_fov: float = 0.0,
     lens_center: tuple[float, float] = (0.0, 0.0),
+    mount: float = 0.0,
 ) -> Reprojection:
-    """The warp's reprojection: the equidistant sensor shown cylindrical, a column one bearing and a row one tangent
-    of elevation, the up-tilt (°) undone; without a field, the frame handed through, cut from the center."""
+    """The warp's reprojection: the equidistant sensor, turned by its `mount` (°), shown cylindrical, a column one
+    bearing and a row one tangent of elevation, the up-tilt (°) undone; the window is the sensor's as the level world
+    sees it through the mount (`mounted_sensor`). Without a field, the frame handed through, cut from the center."""
     lens: EquidistantLens = EquidistantLens(*source_lens(src_size, mode_width, fov_h, lens_fov, lens_center))
-    window = frame_window(src_size, out_size, mode_width, fov_h, tilt, lens_fov, lens_center)
+    sensor, center = mounted_sensor(src_size, lens_center, mount)
+    window = frame_window(sensor, out_size, mode_width, fov_h, tilt, lens_fov, center)
     if window.focal <= 0.0 or lens.focal <= 0.0:
         return PerspectiveReprojection(FlatLens(_centered(src_size)), out_size, _centered(out_size))
-    return CylindricalReprojection(lens, out_size, window, tilt=tilt)
+    return CylindricalReprojection(lens, out_size, window, mount=mount, tilt=tilt)
 
 
 def _centered(size: tuple[int, int]) -> np.ndarray:
@@ -36,34 +40,31 @@ def _centered(size: tuple[int, int]) -> np.ndarray:
     return np.array([[1.0, 0.0, (size[0] - 1) / 2.0], [0.0, 1.0, (size[1] - 1) / 2.0], [0.0, 0.0, 1.0]])
 
 
-def _grid(reprojection: Reprojection, xs: np.ndarray, ys: np.ndarray, flip_h: bool, flip_v: bool) -> np.ndarray:
-    """The map at the grid `ys` x `xs` of the delivered frame, flipped as asked."""
-    out_w, out_h = reprojection.size
-    return reprojection.map((out_w - 1.0) - xs if flip_h else xs, (out_h - 1.0) - ys if flip_v else ys)
+def _grid(reprojection: Reprojection, xs: np.ndarray, ys: np.ndarray, mirror: bool) -> np.ndarray:
+    """The map at the grid `ys` x `xs` of the delivered frame, mirrored as asked."""
+    return reprojection.map((reprojection.size[0] - 1.0) - xs if mirror else xs, ys)
 
 
 def warp_mesh(
     reprojection: Reprojection,
-    flip_h: bool = False,
-    flip_v: bool = False,
+    mirror: bool = False,
     mesh_w: int = WARP_MESH,
     mesh_h: int = WARP_MESH,
 ) -> list[tuple[float, float]]:
-    """The warp's mesh, row-major: the source pixel each output grid point reads."""
+    """The warp's mesh, row-major: the source pixel each output grid point reads, the output mirrored last."""
     out_w, out_h = reprojection.size
     grid: np.ndarray = _grid(reprojection, np.linspace(0.0, out_w - 1.0, mesh_w), np.linspace(0.0, out_h - 1.0, mesh_h),
-                             flip_h, flip_v)
+                             mirror)
     return [(float(x), float(y)) for x, y in grid.reshape(-1, 2)]
 
 
-def frame_coverage(reprojection: Reprojection, src_size: tuple[int, int], flip_h: bool = False,
-                   flip_v: bool = False) -> np.ndarray:
+def frame_coverage(reprojection: Reprojection, src_size: tuple[int, int], mirror: bool = False) -> np.ndarray:
     """Per output column the first and last row the sensor of `src_size` covers, in delivered order: (out_w, 2) int,
     (-1, -1) for a column without picture. Tens of ms: for open time."""
     src_w, src_h = src_size
     out_w, out_h = reprojection.size
     pts: np.ndarray = _grid(reprojection, np.arange(out_w, dtype=np.float64), np.arange(out_h, dtype=np.float64),
-                            flip_h, flip_v)
+                            mirror)
     # A pixel's footprint is half a pixel either side of its index; the edge rows and columns
     # count as covered up to that, which also keeps float noise on an exact edge from losing them.
     inside: np.ndarray = np.asarray((pts[..., 0] >= -0.5) & (pts[..., 0] <= src_w - 0.5)
@@ -75,7 +76,7 @@ def frame_coverage(reprojection: Reprojection, src_size: tuple[int, int], flip_h
     return np.stack([np.where(covered, first, -1), np.where(covered, last, -1)], axis=1).astype(int)
 
 
-def coverage_summary(coverage: np.ndarray, reprojection: Reprojection, flip_h: bool = False) -> str:
+def coverage_summary(coverage: np.ndarray, reprojection: Reprojection, mirror: bool = False) -> str:
     """One line for the open log: the rows covered at the center column, the seams (45° off axis, the worse
     side) and the edge columns."""
     out_w, out_h = reprojection.size
@@ -84,7 +85,7 @@ def coverage_summary(coverage: np.ndarray, reprojection: Reprojection, flip_h: b
         b: float = math.radians(bearing)
         point: np.ndarray = reprojection.straight_homogeneous(np.array([math.sin(b), 0.0, math.cos(b)]))
         x: float = float(point[0] / point[2])
-        x = (out_w - 1) - x if flip_h else x
+        x = (out_w - 1) - x if mirror else x
         return int(round(min(max(x, 0.0), out_w - 1.0)))
 
     def span(columns: list[int]) -> str:

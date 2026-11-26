@@ -124,17 +124,19 @@ def main() -> int:
     live += timed('NV12 to RGB half', convert_nv12, args.runs)
     print(f'  {"live (NV12), with straighten and mirror":44} {live + total - timed("(BGR copy and convert, again)", lambda: (pinned_bgr.cuda(non_blocking=True), convert_bgr()), args.runs):6.3f} ms')
 
-    # The upload as one kernel against its torch ops: the same frames, straightened, then mirrored, or turned and
-    # flipped both ways, the image's largest difference (1/255 is one step of the camera's 8 bits) and each one's
-    # GPU time from the staging copy on
+    # The upload as one kernel against its torch ops: the same frames, straightened through each mount, then mirrored
+    # or not, the image's largest difference (1/255 is one step of the camera's 8 bits) and each one's GPU time from
+    # the staging copy on
     upload = ImageUpload()
     stream = torch.cuda.current_stream()
-    print('the upload, one kernel against torch ops (straightened, then turned and flipped)')
-    for rotate90, flip_v, flip_h in ((False, False, True), (True, False, False), (True, True, True), (False, True, False)):
-        label: str = '+'.join(name for name, on in (('rotate90', rotate90), ('flip_v', flip_v), ('flip_h', flip_h)) if on)
+    print('the upload, one kernel against torch ops (straightened through the mount, then mirrored)')
+    for mount, mirrored in ((0, True), (90, False), (270, True), (180, False)):
+        label: str = f'mount {mount}' + (' + mirror' if mirrored else '')
+        turned = TiltCorrection(settings, mount)
+        turned.update(readings.tilt if readings is not None else 0.0, info.intrinsics, (width, height))
         for name, image, nv12_layout in (('BGR', bgr, False), ('NV12', nv12, True)):
             frame = CameraFrame(cam_id=0, kind=FrameType.VIDEO, image=image, timestamp=0.0, nv12=nv12_layout,
-                                reprojection=reprojection, rotate90=rotate90, flip_v=flip_v, flip_h=flip_h)
+                                reprojection=turned.reprojection, mirror=mirrored)
             kernel_image = upload.upload([frame], stream, kernel=True)[0][0].float()
             torch_image = upload.upload([frame], stream, kernel=False)[0][0].float()
             assert kernel_image.shape == torch_image.shape, (kernel_image.shape, torch_image.shape)

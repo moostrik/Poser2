@@ -6,9 +6,9 @@ from .warp import           WARP_MESH, warp_reprojection, warp_mesh, keystone_me
                             coverage_summary
 from .orientation import    IMU_RATE_HZ, MountReadout, orientation_from_gravity, imu_to_camera, unroll_imu_frame
 from .tilt_correction import TiltCorrection, TiltCorrectionSettings, corrected_roi, corrected_keypoints
-from .flips import          flip_h_roi, flip_h_keypoints, flip_v_roi, \
-                            flip_v_keypoints, rotate90_roi, rotate90_keypoints
+from .flips import          mirror_roi, mirror_keypoints, flip_v_roi
 from .reprojection import   Lens, EquidistantLens, FlatLens, camera_rotation, Reprojection, \
-                            CylindricalReprojection, PerspectiveReprojection
+                            CylindricalReprojection, PerspectiveReprojection, mounted_size, mounted_sensor, \
+                            mount_reprojection
 from .depth_projection import depth_projection, aligned_depth_size
 from .mount import          MountConfig, frame_summary, lens_report, lens_reach_report

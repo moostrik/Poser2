@@ -24,12 +24,13 @@ One job: hand an app a camera. That is three things.
   within `CAPTURE_TOLERANCE` (2 ms; on the OAK4 0.12 ms apart), so time pairs them. A depth frame's `confidence`
   rides on it, on the depth's own view, never as a frame of its own; a backend without one gives None.
 - A camera hands its frames and its model's boxes and keypoints as delivered: the uploader straightens them on the
-  GPU by the frame's `reprojection`, then rotates them by `rotate90` (a transpose) and flips them by `flip_v` and
-  `flip_h`, in that order, into the straight image the models see, where tracklets and poses live from then on and
-  are recorded ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's frames and boxes are straight
-  as delivered (its warp, no `reprojection`, no flags). Off the GPU `oriented_image` applies `rotate90` and the flips in the frame's own layout
-  (NV12's luma as a plain array, its chroma as one pixel a pair), `bgr_frame` converts an NV12 frame (the OAK4's
-  color) to BGR, and `oriented_corners` gives a drawing the same `rotate90` and flips. One
+  GPU by the frame's `reprojection`, its mount among it, then mirrors them by `mirror`, in that order, into the
+  straight image the models see, where tracklets and poses live from then on and are recorded
+  ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's frames and boxes are straight as delivered
+  (its warp, no `reprojection`, no mirror). Off the GPU `straight_image` applies the reprojection and the mirror in
+  the frame's own layout (NV12's luma as a plain array, its chroma as one pixel a pair), a mount alone as an exact
+  turn of the pixels, `bgr_frame` converts an NV12 frame (the OAK4's color) to BGR, and `straight_corners` gives a
+  drawing the same reprojection and mirror. One
   `reprojection` object stands for one correction, so a consumer keeps what it derives from it until the object
   changes. A frame's `readings` and `intrinsics` are what a recording needs to redo the correction.
 - The tracklet callback gets every message, an empty one too: no player is a tick as well; a camera without a
@@ -40,9 +41,13 @@ One job: hand an app a camera. That is three things.
 - A backend's settings extend `CameraSettings` or `RigCameraSettings` with its device's fields, so the settings file keys
   stay flat: `cam_0.fov` and `cam_0.readings.roll_offset` are the same keys for every rig backend. A backend whose
   device takes a field live redeclares it without `Field.INIT`; the panel shows the backend's fields first.
-- `CameraSettings` holds the mount every camera has: `flip_h`, `flip_v` and `rotate90`, a camera on its side, which go
-  on its frames as flags. The OAK-D bakes its flips into its warp, whose columns are the panoramic tracker's
-  bearings, and does not rotate: it logs once that `rotate90` is not applied.
+- `CameraSettings` holds what every camera has: `mount`, the camera's turn about its lens axis (0, 90, 180 or 270°,
+  in the roll's direction), and `mirror`, the straight image mirrored left to right, last; a view choice. The mount
+  is a part of the reprojection's orientation, never a transpose after it: a quarter turn swaps the straight image's
+  sides (`mounted_size`), and a mount alone turns the pixels exactly (`mount_reprojection`). Mount 180 with the mirror
+  is a flip top to bottom, mount 90 with the mirror a transpose. The OAK-D bakes both into its warp; the OAK4's grey
+  frame into its device warp; the OAK4's color, the webcam and the Vimba carry the mount in the frame's reprojection
+  and the mirror as its flag.
 - Nothing in the show reads a rig camera's readings: they are for setting the rig up. A backend fills what its
   device measures and leaves the rest at its default, NaN for the angles. `roll_offset` sits with the readings,
   beside the roll it corrects.
@@ -227,14 +232,14 @@ The Vimba backend runs one Allied Vision Mako G-125C over GigE through the Vimba
 `vimba/vimbapython/`, which needs the Vimba 6 SDK (`VIMBA_HOME`, VimbaC). Its thread keeps the camera: `start()`
 makes the first try, the thread searches again every `RETRY_INTERVAL` while there is none, and opens it again (user
 set, packet size, the panel's values) when no complete frame came for `FRAME_TIMEOUT`; `connected` follows it. The
-frames come on Vimba's own thread, which copies them, marks them with the settings' `rotate90` and flips as
-flags, stamps them with their arrival and hands them over; the camera's thread sends the panel's values to the camera and watches that frames arrive.
+frames come on Vimba's own thread, which copies them, gives them their mount's turn as their reprojection and the
+settings' mirror, stamps them with their arrival and hands them over; the camera's thread sends the panel's values to the camera and watches that frames arrive.
 Without the SDK the binding cannot load: `start()` logs an error and the camera stays unconnected, so an app with
 another image source still runs.
 
 The panel is the source of truth: every feature is sent once after the camera opens, over what its user set
-loaded. The rate and the flips are live: the camera takes a new frame rate at any time (`AcquisitionFrameRateAbs`)
-and the flips are flags on the frame, applied where it is shown. A feature the camera model does not have is a warning, once; a write the
+loaded. The rate and the mirror are live: the camera takes a new frame rate at any time (`AcquisitionFrameRateAbs`)
+and the mirror is a flag on the frame, applied where it is shown. A feature the camera model does not have is a warning, once; a write the
 camera refuses (a value it does not take, a control channel that timed out) or a failed read is a warning once per
 reason, and is tried again, not switched off. Exposure and gain each have auto, a manual value sent while auto is
 off, a limit for auto and a readout of what the camera uses; both autos aim for `target_brightness`, exposure
@@ -297,12 +302,12 @@ row, and 64 rows for the vertical curve; it does not change without the installa
 exclusive, since a keystone spreads columns by height, which the tilt removes, and the tilt shifts the frame, which
 the keystone avoids; both set warns and takes the tilt.
 
-**Raw clips.** A clip comes off the video output, after the warp, so it carries the flips and the square crop it
-was shot with. A raw clip (`clip_warp`: equidistant, shot at tilt 0, before the warp reprojected) gets only the
-difference: no flips, the clip as the source at its own size and the delivered size out, the tilt's sign reversed
-under `flip_v` (a vertical flip reverses a rotation about the horizontal axis, a horizontal one commutes with
-it), and the lens center flipped with the pixels. A clip recorded since the warp is reprojected already and would
-be reprojected twice; the geometry a clip was shot with is not stored with it.
+**Raw clips.** A clip comes off the video output, after the warp, so it carries the mount, the mirror and the
+square crop it was shot with. A raw clip (`clip_warp`: equidistant, shot at tilt 0, before the warp reprojected) is
+the sensor through the mount and the mirror it was shot with, so its mesh is the live one read through those
+(`clip_warp_mesh`): one rule for the live and the clip warp. A raw clip at a quarter-turn mount is not built, as the
+clip has the sensor's size. A clip recorded since the warp is reprojected already and would be reprojected twice;
+the geometry a clip was shot with is not stored with it.
 
 **The lens's reach.** `fov` is the frame's span, and the lens must reach half of it on each side of its own center,
 which is not the frame's; where it falls short, the edge columns near the horizon read past the sensor and go black.

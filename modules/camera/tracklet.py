@@ -7,8 +7,7 @@ import numpy as np
 
 from modules.utils import Rect
 
-from .geometry import Reprojection, corrected_keypoints, corrected_roi, flip_v_keypoints, flip_v_roi, flip_h_keypoints, \
-    flip_h_roi, rotate90_keypoints, rotate90_roi
+from .geometry import Reprojection, corrected_keypoints, corrected_roi, mirror_keypoints, mirror_roi
 
 
 class TrackingStatus(Enum):
@@ -38,23 +37,19 @@ class CameraTracklets:
     timestamp: float                        # its frame's capture, as each tracklet's
     tracklets: list[CameraTracklet]         # may be empty: no player is a message too
     arrival: float | None = None            # its hand-over; None where `timestamp` is it
-    straightened: bool = False              # in the frame as the uploader makes it, straightened, rotated and flipped
+    straightened: bool = False              # in the frame as the uploader makes it, straightened and mirrored
 
 
-def straightened_tracklets(cam_tracklets: CameraTracklets, reprojection: Reprojection | None, rotate90: bool,
-                           flip_v: bool, flip_h: bool) -> CameraTracklets:
+def straightened_tracklets(cam_tracklets: CameraTracklets, reprojection: Reprojection | None,
+                           mirror: bool) -> CameraTracklets:
     """The tracklets in the frame as the uploader makes it, as the image is: straightened by their frame's
-    reprojection, its points moved by the map, then rotated and flipped as the frame is, in `CameraFrame`'s order."""
+    reprojection, its points moved by the map, then mirrored as the frame is, in `CameraFrame`'s order."""
     tracklets: list[CameraTracklet] = []
     for tracklet in cam_tracklets.tracklets:
         roi, keypoints = tracklet.roi, tracklet.keypoints
         if reprojection is not None:
             roi, keypoints = corrected_roi(roi, reprojection), corrected_keypoints(keypoints, reprojection)
-        if rotate90:
-            roi, keypoints = rotate90_roi(roi), rotate90_keypoints(keypoints)
-        if flip_v:
-            roi, keypoints = flip_v_roi(roi), flip_v_keypoints(keypoints)
-        if flip_h:
-            roi, keypoints = flip_h_roi(roi), flip_h_keypoints(keypoints)
+        if mirror:
+            roi, keypoints = mirror_roi(roi), mirror_keypoints(keypoints)
         tracklets.append(replace(tracklet, roi=roi, keypoints=keypoints))
     return replace(cam_tracklets, tracklets=tracklets, straightened=True)

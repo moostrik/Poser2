@@ -22,10 +22,10 @@ class DepthAlign(ComputeShader):
         glClearTexImage(nearest.tex_id, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, EMPTY)
 
     def use(self, depth: Texture, nearest: Texture, aligned: Texture, to_ray: np.ndarray, to_uv: np.ndarray,
-            straight_mesh: Texture | None, flip_h: bool) -> None:
+            straight_mesh: Texture | None, mirror: bool) -> None:
         """`depth` (meters, R32F) onto `aligned` (R32F) through `nearest` (R32UI, empty), by
         `modules.camera.depth_projection`'s `to_ray` and `to_uv`, then the reprojection's `straight_mesh` (RGBA32F,
-        `map_mesh.straight_mesh`; None for a level frame) and `flip_h`."""
+        `map_mesh.straight_mesh`; None for a level frame) and `mirror`."""
         if not self.allocated or not self.shader_program or not depth.allocated:
             return
 
@@ -38,7 +38,7 @@ class DepthAlign(ComputeShader):
         glUniformMatrix3fv(self.get_uniform_loc("toRay"), 1, GL_TRUE, np.ascontiguousarray(to_ray, dtype=np.float32))
         glUniformMatrix4x3fv(self.get_uniform_loc("toUv"), 1, GL_TRUE, np.ascontiguousarray(to_uv, dtype=np.float32))
         glUniform1i(self.get_uniform_loc("hasMesh"), int(straight_mesh is not None))
-        glUniform1i(self.get_uniform_loc("flipH"), int(flip_h))
+        glUniform1i(self.get_uniform_loc("mirror"), int(mirror))
         glUniform2i(self.get_uniform_loc("depthSize"), depth.width, depth.height)
         glUniform2i(self.get_uniform_loc("alignedSize"), aligned.width, aligned.height)
 

@@ -162,7 +162,7 @@ class PairingTest(unittest.TestCase):
 
     def test_the_frames_are_kept_as_delivered(self) -> None:
         frame = video_frame(0)
-        mirrored = CameraFrame(0, FrameType.VIDEO, frame.image, 0.0, flip_h=True, intrinsics=LENS)
+        mirrored = CameraFrame(0, FrameType.VIDEO, frame.image, 0.0, mirror=True, intrinsics=LENS)
         self.recorder.submit_frame(mirrored)
         self.recorder.submit_frame(depth_frame(1000, 0.0))
         self.assertIs(self.recorder.frames[0].get_nowait().video.image, frame.image)

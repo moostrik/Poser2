@@ -21,7 +21,7 @@ import logging
 import numpy as np
 import torch
 
-from modules.camera import Reprojection
+from modules.camera import Reprojection, mounted_size
 
 from .cuda_kernels import CudaKernelError, CudaKernels
 from .map_mesh import MESH_AT, MeshCache, mesh_at, straight_mesh
@@ -45,7 +45,7 @@ struct Geometry {
     float to_uv[12];        // row-major 3x4: a point to the color frame's homogeneous uv
     const float* mesh;      // the straight mesh (mesh_h, mesh_w, 4): uv to homogeneous straight uv and depth scale; 0: level as it is
     int mesh_w, mesh_h;
-    int depth_width, depth_height, out_width, out_height, flip_h;
+    int depth_width, depth_height, out_width, out_height, mirror;
 };
 
 #define EMPTY 0xFFFFFFFFu
@@ -76,7 +76,7 @@ extern "C" __global__ void splat(const unsigned short* depth, const unsigned cha
         v = straight[1] / straight[2];
         scale = straight[3];
     }
-    if (g.flip_h) u = 1.0f - u;
+    if (g.mirror) u = 1.0f - u;
     unsigned int key = (__float_as_uint(vz * scale) & ~CONFIDENCE_BITS) | (CONFIDENCE_BITS - confidence[i]);
     int cx = (int)floorf(u * g.out_width - 0.5f);
     int cy = (int)floorf(v * g.out_height - 0.5f);
@@ -107,16 +107,16 @@ class _Geometry(ctypes.Structure):
     """`SOURCE`'s `Geometry`, passed to the kernels by value."""
     _fields_ = [('to_ray', ctypes.c_float * 9), ('to_uv', ctypes.c_float * 12), ('mesh', ctypes.c_void_p),
                 ('mesh_w', ctypes.c_int), ('mesh_h', ctypes.c_int), ('depth_width', ctypes.c_int), ('depth_height', ctypes.c_int), ('out_width', ctypes.c_int),
-                ('out_height', ctypes.c_int), ('flip_h', ctypes.c_int)]
+                ('out_height', ctypes.c_int), ('mirror', ctypes.c_int)]
 
 
-def _geometry(to_ray: np.ndarray, to_uv: np.ndarray, mesh: torch.Tensor | None, flip_h: bool,
+def _geometry(to_ray: np.ndarray, to_uv: np.ndarray, mesh: torch.Tensor | None, mirror: bool,
               depth_size: tuple[int, int], size: tuple[int, int]) -> _Geometry:
     def floats(matrix: np.ndarray, count: int):
         return (ctypes.c_float * count)(*np.asarray(matrix, dtype=np.float32).ravel().tolist())
     mesh_h, mesh_w = (0, 0) if mesh is None else (mesh.shape[0], mesh.shape[1])
     return _Geometry(floats(to_ray, 9), floats(to_uv, 12), None if mesh is None else mesh.data_ptr(), mesh_w, mesh_h,
-                     depth_size[0], depth_size[1], size[0], size[1], int(flip_h))
+                     depth_size[0], depth_size[1], size[0], size[1], int(mirror))
 
 
 def _grid(width: int, height: int) -> tuple[int, int]:
@@ -166,13 +166,13 @@ class DepthAligner:
         return self._rays[3]
 
     def _mesh(self, reprojection: Reprojection | None, device: torch.device) -> torch.Tensor | None:
-        """The reprojection's straight mesh on `device`, from a color frame of its own size; None for none."""
+        """The reprojection's straight mesh on `device`, from the color frame it straightens; None for none."""
         if reprojection is None:
             return None
-        return self._meshes.get(0, reprojection, reprojection.size, device)
+        return self._meshes.get(0, reprojection, mounted_size(reprojection.size, reprojection.mount), device)
 
     def align(self, depth: torch.Tensor, confidence: torch.Tensor | None, to_ray: np.ndarray, to_uv: np.ndarray,
-              reprojection: Reprojection | None, flip_h: bool, size: tuple[int, int]) -> torch.Tensor:
+              reprojection: Reprojection | None, mirror: bool, size: tuple[int, int]) -> torch.Tensor:
         """`depth` (H, W) meters, 0 for none, and its `confidence` (H, W) 0 to 255 (None: 255), on the depth camera's
         view, as (height, width, 2) = (*`size[::-1]`, 2), meters and the confidence 0 to 1, on the color frame's view,
         queued on the current stream."""
@@ -197,7 +197,7 @@ class DepthAligner:
             w: torch.Tensor = torch.where(valid, straight[:, 2], 1.0)
             u, v = straight[:, 0] / w, straight[:, 1] / w
             level = vz * straight[:, 3]
-        if flip_h:
+        if mirror:
             u = 1.0 - u
         level = torch.where(valid, level, 1.0)     # a point that lands nowhere: a key that is a number
         u = torch.where(valid, u, 0.0)     # and a cell index that is one
@@ -221,7 +221,7 @@ class DepthAligner:
         return torch.where(empty[:, None], 0.0, aligned).reshape(out_h, out_w, 2)
 
     def align_staged(self, staged: torch.Tensor, confidence: torch.Tensor | None, to_ray: np.ndarray, to_uv: np.ndarray,
-                     reprojection: Reprojection | None, flip_h: bool, size: tuple[int, int],
+                     reprojection: Reprojection | None, mirror: bool, size: tuple[int, int],
                      kernels: bool = True) -> torch.Tensor:
         """`staged`, the depth frame's uint16 millimeters (H, W), and its `confidence`, uint8 (H, W) or None, each in a
         pinned buffer, aligned as `align` does, queued on the current stream; the result is a tensor of its own. With
@@ -230,11 +230,11 @@ class DepthAligner:
         launched as one."""
         if kernels and not self._kernels_failed:
             try:
-                return self._align_kernels(staged, confidence, to_ray, to_uv, reprojection, flip_h, size)
+                return self._align_kernels(staged, confidence, to_ray, to_uv, reprojection, mirror, size)
             except (CudaKernelError, OSError):
                 logger.exception("DepthAligner: the CUDA kernels failed; the depth is aligned by torch ops from now on")
                 self._kernels_failed = True
-        return self._align_graph(staged, confidence, to_ray, to_uv, reprojection, flip_h, size)
+        return self._align_graph(staged, confidence, to_ray, to_uv, reprojection, mirror, size)
 
     def _staged_confidence(self, target: torch.Tensor, confidence: torch.Tensor | None) -> None:
         """The frame's confidence copied into `target` on the GPU, or 255 where the frame has none."""
@@ -244,7 +244,7 @@ class DepthAligner:
             target.copy_(confidence, non_blocking=True)
 
     def _align_kernels(self, staged: torch.Tensor, confidence: torch.Tensor | None, to_ray: np.ndarray, to_uv: np.ndarray,
-                       reprojection: Reprojection | None, flip_h: bool, size: tuple[int, int]) -> torch.Tensor:
+                       reprojection: Reprojection | None, mirror: bool, size: tuple[int, int]) -> torch.Tensor:
         """SPLAT: each depth pixel lands on its 2x2 cells with an atomic minimum on its key; RESOLVE: the cells become
         meters and the confidence and are emptied for the next frame."""
         stream: torch.cuda.Stream = torch.cuda.current_stream()
@@ -259,7 +259,7 @@ class DepthAligner:
         self._source.copy_(staged.view(torch.int16), non_blocking=True)
         self._staged_confidence(self._confidence, confidence)
         aligned: torch.Tensor = torch.empty((out_h, out_w, 2), dtype=torch.float32, device='cuda')
-        geometry: _Geometry = _geometry(to_ray, to_uv, self._mesh(reprojection, aligned.device), flip_h, (width, height),
+        geometry: _Geometry = _geometry(to_ray, to_uv, self._mesh(reprojection, aligned.device), mirror, (width, height),
                                         size)
         self._kernels.launch('splat', _grid(width, height), BLOCK, [ctypes.c_void_p(self._source.data_ptr()),
                              ctypes.c_void_p(self._confidence.data_ptr()), ctypes.c_void_p(self._nearest.data_ptr()), geometry],
@@ -269,12 +269,12 @@ class DepthAligner:
         return aligned
 
     def _align_graph(self, staged: torch.Tensor, confidence: torch.Tensor | None, to_ray: np.ndarray, to_uv: np.ndarray,
-                     reprojection: Reprojection | None, flip_h: bool, size: tuple[int, int]) -> torch.Tensor:
+                     reprojection: Reprojection | None, mirror: bool, size: tuple[int, int]) -> torch.Tensor:
         """`align` as one CUDA graph, captured once per lens, reprojection and size, with the depth and the confidence
         its inputs, which waits for the GPU once; its output is copied out, as the next frame writes it again."""
-        key: tuple = (id(to_ray), id(to_uv), id(reprojection), flip_h, size, tuple(staged.shape), staged.dtype)
+        key: tuple = (id(to_ray), id(to_uv), id(reprojection), mirror, size, tuple(staged.shape), staged.dtype)
         if self._captured is None or self._captured[0] != key:
-            self._capture(key, staged, to_ray, to_uv, reprojection, flip_h, size)
+            self._capture(key, staged, to_ray, to_uv, reprojection, mirror, size)
         assert self._captured is not None
         _, graph, source, source_confidence, aligned = self._captured
         source.copy_(staged, non_blocking=True)
@@ -283,7 +283,7 @@ class DepthAligner:
         return aligned.clone()
 
     def _capture(self, key: tuple, staged: torch.Tensor, to_ray: np.ndarray, to_uv: np.ndarray,
-                 reprojection: Reprojection | None, flip_h: bool, size: tuple[int, int]) -> None:
+                 reprojection: Reprojection | None, mirror: bool, size: tuple[int, int]) -> None:
         self._captured = None
         source: torch.Tensor = torch.zeros(staged.shape, dtype=staged.dtype, device='cuda')
         source_confidence: torch.Tensor = torch.full(staged.shape, SURE, dtype=torch.uint8, device='cuda')
@@ -292,9 +292,9 @@ class DepthAligner:
         warm_up.wait_stream(stream)
         with torch.cuda.stream(warm_up):            # the rays, the matrices and the kernels made before the capture
             for _ in range(2):
-                self.align(depth_meters(source), source_confidence, to_ray, to_uv, reprojection, flip_h, size)
+                self.align(depth_meters(source), source_confidence, to_ray, to_uv, reprojection, mirror, size)
         stream.wait_stream(warm_up)
         graph: torch.cuda.CUDAGraph = torch.cuda.CUDAGraph()
         with torch.cuda.graph(graph, capture_error_mode='thread_local'):      # the other threads' GPU work goes on
-            aligned: torch.Tensor = self.align(depth_meters(source), source_confidence, to_ray, to_uv, reprojection, flip_h, size)
+            aligned: torch.Tensor = self.align(depth_meters(source), source_confidence, to_ray, to_uv, reprojection, mirror, size)
         self._captured = (key, graph, source, source_confidence, aligned)

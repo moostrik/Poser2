@@ -101,11 +101,11 @@ class _Writer(video.StreamWriter):
         self.images.append(image)
 
 
-def _half_lit(flip_h: bool) -> RecordedCapture:
+def _half_lit(mirror: bool) -> RecordedCapture:
     """A capture with its flag: its left half lit, one tracklet on the left."""
     image: np.ndarray = np.zeros((4, 8, 3), np.uint8)
     image[:, :4] = 255
-    frame = CameraFrame(0, FrameType.VIDEO, image, 1.0, flip_h=flip_h, intrinsics=LENS)
+    frame = CameraFrame(0, FrameType.VIDEO, image, 1.0, mirror=mirror, intrinsics=LENS)
     tracklet = CameraTracklet(cam_id=0, id=1, status=TrackingStatus.TRACKED, roi=Rect(0.1, 0.2, 0.3, 0.4), age=1, timestamp=1.0)
     return RecordedCapture(frame, None, CameraTracklets(0, 1.0, [tracklet]))
 

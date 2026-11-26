@@ -19,7 +19,7 @@ import torch
 from modules.camera import CameraFrame
 from modules.utils import Broadcast, PerformanceTimer, Stage
 
-from .image_upload import ImageUpload
+from .image_upload import ImageUpload, straight_size
 from .source import GpuImage, GpuImageCallback, ImageDict, ImageSnapshot, ImageSnapshotCallback
 
 logger = logging.getLogger(__name__)
@@ -92,10 +92,10 @@ class BatchUploader:
 
     def _upload(self, frames: dict[int, CameraFrame]) -> None:
         start: float = time.perf_counter()
-        # One stack per size, layout and turn: the four cameras of a rig make one
+        # One stack per size, layout and straight size: the four cameras of a rig make one
         stacks: dict[tuple, list[CameraFrame]] = {}
         for frame in frames.values():
-            stacks.setdefault((frame.image.shape, frame.image.dtype, frame.nv12, frame.rotate90), []).append(frame)
+            stacks.setdefault((frame.image.shape, frame.image.dtype, frame.nv12, straight_size(frame)), []).append(frame)
         images: ImageDict = {}
         ready: torch.cuda.Event | None = None
         for stack in stacks.values():

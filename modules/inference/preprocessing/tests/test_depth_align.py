@@ -27,16 +27,16 @@ class DepthAlignerTest(unittest.TestCase):
         self.size = (8, 6)
         self.to_ray, self.to_uv = depth_projection(None, self.size)      # depth already on the color's view
 
-    def aligned(self, depth: np.ndarray, confidence: np.ndarray | None = None, flip_h: bool = False,
+    def aligned(self, depth: np.ndarray, confidence: np.ndarray | None = None, mirror: bool = False,
                 reprojection: Reprojection | None = None) -> np.ndarray:
         """The aligned (H, W, 2) to a tenth of a millimeter: the paths round the float's last bits each their own way."""
         source: torch.Tensor | None = None if confidence is None else torch.from_numpy(confidence.astype(np.uint8))
         return np.round(self.aligner.align(torch.from_numpy(depth.astype(np.float32)), source, self.to_ray, self.to_uv,
-                                           reprojection, flip_h, self.size).numpy(), 4)
+                                           reprojection, mirror, self.size).numpy(), 4)
 
-    def align(self, depth: np.ndarray, flip_h: bool = False, reprojection: Reprojection | None = None) -> np.ndarray:
+    def align(self, depth: np.ndarray, mirror: bool = False, reprojection: Reprojection | None = None) -> np.ndarray:
         """The aligned meters alone."""
-        return self.aligned(depth, None, flip_h, reprojection)[..., 0]
+        return self.aligned(depth, None, mirror, reprojection)[..., 0]
 
     def test_millimeters_become_meters_and_none_stays_none(self) -> None:
         meters = depth_meters(torch.tensor([[0, 1500]], dtype=torch.int32))
@@ -68,7 +68,7 @@ class DepthAlignerTest(unittest.TestCase):
     def test_the_mirror_turns_the_view(self) -> None:
         depth = np.zeros((6, 8))
         depth[2, 1] = 1.0
-        out = self.align(depth, flip_h=True)
+        out = self.align(depth, mirror=True)
         self.assertEqual(out[2, 6], 1.0)
         self.assertEqual(out[2, 1], 0.0)
 
@@ -115,11 +115,11 @@ class AlignStagedTest(DepthAlignerTest):
     """The same cases through the CUDA kernels, from uint16 millimeters and uint8 confidence in pinned buffers."""
     kernels: bool = True
 
-    def aligned(self, depth: np.ndarray, confidence: np.ndarray | None = None, flip_h: bool = False,
+    def aligned(self, depth: np.ndarray, confidence: np.ndarray | None = None, mirror: bool = False,
                 reprojection: Reprojection | None = None) -> np.ndarray:
         staged = torch.from_numpy(np.round(depth * 1000.0).astype(np.uint16)).pin_memory()
         staged_confidence = None if confidence is None else torch.from_numpy(confidence.astype(np.uint8)).pin_memory()
-        aligned = self.aligner.align_staged(staged, staged_confidence, self.to_ray, self.to_uv, reprojection, flip_h, self.size,
+        aligned = self.aligner.align_staged(staged, staged_confidence, self.to_ray, self.to_uv, reprojection, mirror, self.size,
                                             kernels=self.kernels)
         torch.cuda.synchronize()
         return np.round(aligned.cpu().numpy(), 4)

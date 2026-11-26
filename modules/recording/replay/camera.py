@@ -127,14 +127,13 @@ class Camera:
         reprojection: Reprojection | None = (self.tilt_correction.reprojection
                                              if self.tilt_correction is not None and not straight else None)
         alignment: DepthAlignment | None = info.depth_alignment if frame_type == FrameType.DEPTH and info is not None else None
-        flip_h: bool = info.flip_h if info is not None else False
+        mirror: bool = info.flip_h if info is not None else False
         readings: FrameReadings | None = metadata.readings if frame_type == FrameType.VIDEO and metadata is not None else None
         intrinsics: list[list[float]] | None = info.intrinsics if info is not None else None
         nv12: bool = frame_type == FrameType.VIDEO and self.player.nv12
-        frame = CameraFrame(cam_id=self.cam_id, kind=frame_type, image=clip.image, timestamp=timestamp, nv12=nv12, flip_h=flip_h,
+        frame = CameraFrame(cam_id=self.cam_id, kind=frame_type, image=clip.image, timestamp=timestamp, nv12=nv12, mirror=mirror,
                             reprojection=reprojection, readings=readings, intrinsics=intrinsics, alignment=alignment, arrival=arrival,
-                            confidence=clip.confidence, rotate90=info.rotate90 if info is not None else False,
-                            flip_v=info.flip_v if info is not None else False)
+                            confidence=clip.confidence)
         self._frame_callbacks(frame)
         if frame_type == FrameType.VIDEO and metadata is not None:
             self._queue_recorded(metadata, timestamp, info is not None and info.straightened is not None)

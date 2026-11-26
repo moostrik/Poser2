@@ -165,7 +165,7 @@ class LensImageTest(unittest.TestCase):
         cls.scene = scene
 
         reprojection = warp_reprojection((W, H), (W, H), MODE_W, FOV, TILT, LENS_FOV, LENS_CENTER)
-        mesh = np.array(warp_mesh(reprojection, False, False, WARP_MESH, WARP_MESH))
+        mesh = np.array(warp_mesh(reprojection, False, WARP_MESH, WARP_MESH))
         map_x, map_y = densify(mesh, W, H)
         cls.warped = {layer: cv2.remap(raw, map_x, map_y, cv2.INTER_LINEAR,
                                        borderMode=cv2.BORDER_CONSTANT, borderValue=0)

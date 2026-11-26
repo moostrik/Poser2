@@ -7,13 +7,14 @@ from ..settings import RigCameraReadings
 from .lens import lens_deviation, lens_field, source_lens
 from .warp import coverage_summary, frame_coverage, warp_reprojection
 from .frame_window import frame_window
+from .reprojection import mounted_sensor
 
 
 @dataclass
 class MountConfig:
     """How a camera is mounted and what its lens is, as the warp and the correction need it."""
-    flip_h: bool
-    flip_v: bool
+    mount: float                # ° the camera is turned about its lens axis: 0, 90, 180 or 270
+    mirror: bool                # the straight image mirrored left to right, last
     fov_h: float                # ° the delivered frame spans, quoted for the un-cropped sensor width
     tilt: float = 0.0           # °, positive aimed up; exclusive with `keystone` (the OAK-D's warp)
     keystone: float = 0.0       # fraction of the frame (the OAK-D's warp)
@@ -29,12 +30,13 @@ class MountConfig:
 def frame_summary(src_size: tuple[int, int], out_size: tuple[int, int], mount: MountConfig) -> str:
     """One line for the open log: the window the warp delivers at the mount's tilt and the rows the sensor covers."""
     reprojection = warp_reprojection(src_size, out_size, src_size[0], mount.fov_h, mount.tilt, mount.lens_fov,
-                                     mount.lens_center)
-    window = frame_window(src_size, out_size, src_size[0], mount.fov_h, mount.tilt, mount.lens_fov, mount.lens_center)
-    coverage = frame_coverage(reprojection, src_size, mount.flip_h, mount.flip_v)
+                                     mount.lens_center, mount.mount)
+    sensor, center = mounted_sensor(src_size, mount.lens_center, mount.mount)
+    window = frame_window(sensor, out_size, src_size[0], mount.fov_h, mount.tilt, mount.lens_fov, center)
+    coverage = frame_coverage(reprojection, src_size, mount.mirror)
     return (f'frame {out_size[0]}x{out_size[1]}: elevation {window.elevation_bottom:+.1f} to '
             f'{window.elevation_top:+.1f} deg, horizon at row {window.horizon_px:.1f}, {window.focal:.1f} px/rad; '
-            f'{coverage_summary(coverage, reprojection, mount.flip_h)}')
+            f'{coverage_summary(coverage, reprojection, mount.mirror)}')
 
 
 def lens_report(readings: RigCameraReadings, lens: tuple[float, float, float], src_size: tuple[int, int],

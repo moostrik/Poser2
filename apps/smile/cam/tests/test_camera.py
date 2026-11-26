@@ -11,7 +11,7 @@ import numpy as np
 
 from apps.smile.cam.camera import Camera, list_images
 from apps.smile.cam.settings import CameraSettings
-from modules.camera import CameraFrame, FrameType
+from modules.camera import CameraFrame, FrameType, mount_reprojection
 
 
 class FakeDevice:
@@ -40,9 +40,9 @@ class FakeDevice:
     def add_frame_callback(self, callback) -> None:
         self.callbacks.append(callback)
 
-    def push(self, image: np.ndarray, rotate90: bool = False, flip_h: bool = False) -> None:
+    def push(self, image: np.ndarray, mount: int = 0, mirror: bool = False) -> None:
         frame = CameraFrame(cam_id=0, kind=FrameType.VIDEO, image=image, timestamp=time.perf_counter(),
-                            rotate90=rotate90, flip_h=flip_h)
+                            reprojection=mount_reprojection((image.shape[1], image.shape[0]), mount), mirror=mirror)
         for c in self.callbacks:
             c(frame)
 
@@ -99,14 +99,14 @@ class TestCamera(unittest.TestCase):
         self.assertEqual(image.shape, (30, 20, 3))
         self.assertEqual(int(image[0, 0, 0]), 100)     # a.jpg, whole
 
-    def test_a_turned_frame_is_handed_on_whole_with_its_flags(self):
+    def test_a_turned_frame_is_handed_on_whole_with_its_turn_and_mirror(self):
         device = FakeDevice()
         self.make(device)
-        device.push(np.zeros((16, 12, 3), dtype=np.uint8), rotate90=True, flip_h=True)
+        device.push(np.zeros((16, 12, 3), dtype=np.uint8), mount=90, mirror=True)
         self.assertTrue(wait_for(lambda: len(self.frames) == 1))
         frame = self.frames[0]
         self.assertEqual(frame.image.shape, (16, 12, 3))
-        self.assertTrue(frame.rotate90 and frame.flip_h)
+        self.assertTrue(frame.reprojection is not None and frame.mirror)
 
     def test_every_device_frame_goes_to_the_recorder_as_it_came(self):
         device = FakeDevice()
@@ -114,11 +114,11 @@ class TestCamera(unittest.TestCase):
         self.make(device)
         self.camera.add_device_frame_callback(recorded.append)
         image = np.zeros((16, 12, 3), dtype=np.uint8)
-        device.push(image, rotate90=True)
+        device.push(image, mount=90)
         self.settings.use_image = True          # the live path shows the image: the device is still recorded
-        device.push(image, rotate90=True)
+        device.push(image, mount=90)
         self.assertEqual(len(recorded), 2)
-        self.assertTrue(all(frame.image is image and frame.rotate90 for frame in recorded))
+        self.assertTrue(all(frame.image is image and frame.reprojection is not None for frame in recorded))
 
     def test_a_frame_has_the_time_it_arrived(self):
         device = FakeDevice()

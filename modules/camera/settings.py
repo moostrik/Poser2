@@ -35,11 +35,12 @@ class RigCameraReadings(CameraReadings):
 
 
 class CameraSettings(BaseSettings):
-    """The camera as every app knows it: its rate, its flips and its readings; a backend's settings extend it."""
+    """The camera as every app knows it: its rate, its mount, its mirror and its readings; a backend's settings extend
+    it."""
     fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera FPS")
-    flip_h:         Field[bool]  = Field(False, access=Field.INIT, description="Flip horizontal")
-    flip_v:         Field[bool]  = Field(False, access=Field.INIT, description="Flip vertical")
-    rotate90:       Field[bool]  = Field(False, access=Field.INIT, description="The camera mounted on its side, rotated 90°")
+    mount:          Field[int]   = Field(0, min=0, max=270, step=90, access=Field.INIT,
+                                         description="Camera turned about its lens axis (°): 0, 90, 180 or 270")
+    mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
 
     readings:     Group[CameraReadings]     = Group(CameraReadings)
 

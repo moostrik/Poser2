@@ -9,7 +9,7 @@ from unittest import mock
 
 import numpy as np
 
-from modules.camera import CameraFrame
+from modules.camera import CameraFrame, straight_image
 from modules.camera.vimba import Camera, VimbaCameraSettings
 from modules.camera.vimba.camera import CameraSetup, NoCamera, VIMBA_ERROR
 
@@ -40,8 +40,8 @@ class FakeCamera:
 class TestMount(unittest.TestCase):
     """The hand-over's flags, without the SDK: the frame keeps its pixels and carries the settings' mount."""
 
-    def test_rotate90_from_the_settings_goes_on_the_frame_with_its_pixels_as_delivered(self):
-        settings = VimbaCameraSettings(rotate90=True)
+    def test_the_mount_s_turn_goes_on_the_frame_with_its_pixels_as_delivered(self):
+        settings = VimbaCameraSettings(mount=90)
         settings.initialize()
         cam = Camera(settings)
         frames: list[CameraFrame] = []
@@ -53,8 +53,25 @@ class TestMount(unittest.TestCase):
             cam.stop()
             cam.join()
         self.assertEqual(len(frames), 1)
-        self.assertTrue(frames[0].rotate90)
+        reprojection = frames[0].reprojection
+        assert reprojection is not None
+        self.assertEqual((reprojection.mount, reprojection.size), (90, (4, 6)))
         np.testing.assert_array_equal(frames[0].image, image)
+
+    def test_smile_s_mount_90_and_mirror_show_today_s_transpose(self):
+        """smile's Vimba was `rotate90`, a transpose: mount 90 with the mirror shows the same image."""
+        settings = VimbaCameraSettings(mount=90, mirror=True)
+        settings.initialize()
+        cam = Camera(settings)
+        frames: list[CameraFrame] = []
+        cam.add_frame_callback(frames.append)
+        image = np.arange(4 * 6 * 3, dtype=np.uint8).reshape(4, 6, 3)
+        try:
+            cam._emit(image, 1.0)
+        finally:
+            cam.stop()
+            cam.join()
+        np.testing.assert_array_equal(straight_image(frames[0]), image.transpose(1, 0, 2))
 
 
 @unittest.skipIf(VIMBA_ERROR is not None, 'Vimba is not installed')
@@ -83,18 +100,17 @@ class TestVimbaCam(unittest.TestCase):
         self.assertGreaterEqual(self.frames[0].timestamp, before)
         self.assertLessEqual(self.frames[0].timestamp, time.perf_counter())
 
-    def test_the_frame_carries_its_rotate90_and_flips(self):
-        self.cam.rotate90 = True
-        self.settings.flip_h = True
+    def test_the_frame_carries_its_mount_and_mirror(self):
+        self.cam.mount = 90
+        self.settings.mirror = True
         buffer = FakeFrame(0)
         buffer.buffer[0, 0] = 7                             # top left
         self.cam._frame_handler(self.camera, buffer)
         frame = self.frames[0]
         self.assertEqual(frame.image.shape, (4, 6, 3))      # as delivered
         self.assertEqual(int(frame.image[0, 0, 0]), 7)
-        self.assertTrue(frame.rotate90)
-        self.assertTrue(frame.flip_h)
-        self.assertFalse(frame.flip_v)
+        self.assertIsNotNone(frame.reprojection)
+        self.assertTrue(frame.mirror)
 
     def test_an_incomplete_frame_is_skipped_counted_and_given_back(self):
         frame = FakeFrame(10, complete=False)

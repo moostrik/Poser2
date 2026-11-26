@@ -11,8 +11,8 @@ from modules.camera.oakd import warp_mesh as oak_warp_mesh
 DEVICE_IDS: list[str] = ['A', 'B']
 
 
-def settings(device_id: str, flip_h: bool) -> OakCameraSettings:
-    return OakCameraSettings(device_id=device_id, flip_h=flip_h, color=False, square=False, yolo=False)
+def settings(device_id: str, mirror: bool) -> OakCameraSettings:
+    return OakCameraSettings(device_id=device_id, mirror=mirror, color=False, square=False, yolo=False)
 
 
 class CameraPipelineTest(unittest.TestCase):
@@ -51,8 +51,8 @@ class CameraPipelineTest(unittest.TestCase):
     def test_clip_cameras_build_their_own_pipelines(self) -> None:
         player = MagicMock()
         cameras: list[Camera] = []
-        for cam_id, flip_h in enumerate((False, True)):
-            clip_settings = settings(DEVICE_IDS[cam_id], flip_h)
+        for cam_id, mirror in enumerate((False, True)):
+            clip_settings = settings(DEVICE_IDS[cam_id], mirror)
             clip_settings.clip_warp = True
             cameras.append(Camera(clip_settings, cam_id, clips=player))
         self.open_all(cameras)

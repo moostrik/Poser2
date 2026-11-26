@@ -9,7 +9,8 @@ from threading import Thread
 import cv2
 import numpy as np
 
-from .. import CameraFrame, CameraReadings, CameraSettings, FrameType, CameraFrameCallback, TrackletCallback
+from .. import CameraFrame, CameraReadings, CameraSettings, FrameType, CameraFrameCallback, TrackletCallback, \
+    mount_reprojection
 from modules.utils import Broadcast, FPS, Waker
 
 logger = logging.getLogger(__name__)
@@ -18,14 +19,14 @@ READ_RETRY: float = 0.01        # s after a failed read before the next
 
 
 class Camera(Thread):
-    """A `CameraSource` on a webcam. Every frame carries the settings' `rotate90` and flips as flags. No detector: no
-    tracklets."""
+    """A `CameraSource` on a webcam. Every frame carries its mount's turn as its reprojection and the settings' mirror.
+    No detector: no tracklets."""
 
     def __init__(self, settings: CameraSettings, cam_id: int = 0, index: int = 0) -> None:
         super().__init__(name='WebCamera', daemon=True)
         self.settings: CameraSettings = settings
         self.cam_id: int = cam_id
-        self.rotate90: bool = settings.rotate90     # how the camera is mounted, fixed at start
+        self.mount: int = settings.mount            # how the camera is mounted, fixed at start
         self.index: int = index                 # the device's index for OpenCV
 
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='webcam frame')
@@ -88,11 +89,12 @@ class Camera(Thread):
             capture.release()
 
     def _emit(self, image: np.ndarray) -> None:
-        """The frame becomes the contract's: as delivered, its rotate90 and flips as flags, with its host time on the one
-        clock."""
+        """The frame becomes the contract's: as delivered, its mount's turn and its mirror to do, with its host time on
+        the one clock."""
         self.video_fps.processed()
         self.settings.readings.video_fps = self.video_fps.get_rate_average()
         self.settings.readings.video_min_fps = self.video_fps.get_rate_minimum()
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=FrameType.VIDEO, image=image,
-                                         timestamp=time.perf_counter(), rotate90=self.rotate90,
-                                         flip_v=self.settings.flip_v, flip_h=self.settings.flip_h))
+                                         timestamp=time.perf_counter(),
+                                         reprojection=mount_reprojection((image.shape[1], image.shape[0]), self.mount),
+                                         mirror=self.settings.mirror))

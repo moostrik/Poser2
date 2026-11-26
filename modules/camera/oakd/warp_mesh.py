@@ -24,8 +24,8 @@ def find_warp(
 ) -> list[dai.Point2f]:
     """The warp's mesh (`warp_mesh`) as the Warp node's depthai points."""
     reprojection = warp_reprojection(src_size, out_size, mode_width, mount.fov_h, mount.tilt, mount.lens_fov,
-                                     mount.lens_center)
-    return _points(warp_mesh(reprojection, mount.flip_h, mount.flip_v, mesh_w, mesh_h))
+                                     mount.lens_center, mount.mount)
+    return _points(warp_mesh(reprojection, mount.mirror, mesh_w, mesh_h))
 
 
 def clip_warp_mesh(
@@ -34,16 +34,21 @@ def clip_warp_mesh(
     mode_width: int,
     mount: MountConfig,
 ) -> tuple[list[dai.Point2f], int, int]:
-    """The warp mesh for a raw clip (`clip_warp`): the reprojection and the tilt without the flips and the crop the
-    clip already carries; with its mesh size."""
-    clip_mount = MountConfig(flip_h=False, flip_v=False,
-                             tilt=-mount.tilt if mount.flip_v else mount.tilt,
-                             keystone=0.0,           # a recording is already post-keystone
-                             fov_h=mount.fov_h,
-                             lens_fov=mount.lens_fov,
-                             lens_center_x=-mount.lens_center_x if mount.flip_h else mount.lens_center_x,
-                             lens_center_y=-mount.lens_center_y if mount.flip_v else mount.lens_center_y)
-    mesh: list[dai.Point2f] = find_warp(src_size, out_size, mode_width, clip_mount)
+    """The warp mesh for a raw clip (`clip_warp`), with its mesh size: a raw clip is the sensor through the mount and
+    the mirror it was shot with, so its mesh is the live one read through those. A quarter-turn mount refuses: a raw
+    clip is the sensor's size."""
+    if round(mount.mount / 90.0) % 2:
+        raise ValueError(f"a raw clip at mount {mount.mount} is not built: a quarter turn changes the clip's size")
+    src_w, src_h = src_size
+    upside_down: bool = round(mount.mount / 180.0) % 2 == 1
+    mesh: list[dai.Point2f] = []
+    for point in find_warp(src_size, out_size, mode_width, mount):
+        x, y = point.x, point.y
+        if upside_down:
+            x, y = (src_w - 1) - x, (src_h - 1) - y
+        if mount.mirror:
+            x = (src_w - 1) - x
+        mesh.append(dai.Point2f(x, y))
     return mesh, WARP_MESH, WARP_MESH
 
 
@@ -71,8 +76,17 @@ def build_warp_mesh(
         side: int = out_h - 1                                   # one row less: no yellow line at the bottom
         source_rect = ((src_w - side) / 2, (src_h - side) / 2, float(side), float(side))
         offset = src_h * 0.5 * mount.keystone
-    mesh = _points(keystone_mesh_points(source_rect, offset, mount.flip_h, mount.flip_v, KEYSTONE_MESH_W, KEYSTONE_MESH_H))
+    check_keystone(mount)
+    upside_down: bool = round(mount.mount / 180.0) % 2 == 1      # both flips, and the mirror on top
+    mesh = _points(keystone_mesh_points(source_rect, offset, mount.mirror != upside_down, upside_down,
+                                        KEYSTONE_MESH_W, KEYSTONE_MESH_H))
     return mesh, KEYSTONE_MESH_W, KEYSTONE_MESH_H
+
+
+def check_keystone(mount: MountConfig) -> None:
+    """A keystone at a quarter-turn mount refuses: the keystone takes mount 0 or 180."""
+    if mount.keystone != 0.0 and mount.tilt == 0.0 and round(mount.mount / 90.0) % 2:
+        raise ValueError(f'the keystone takes mount 0 or 180, not {mount.mount}')
 
 
 def _log_lens_reach(src_size: tuple[int, int], mode_width: int, mount: MountConfig) -> None:

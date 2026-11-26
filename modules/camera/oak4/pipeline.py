@@ -27,8 +27,8 @@ SYSTEM_RATE_HZ: float = 1.0             # how often the camera reports its CPU, 
 
 @dataclass
 class PipelineOutputs:
-    """The pipeline's outputs and inputs the host reads and writes; `flip_h_on_host` and `flip_v_on_host`: the flips
-    the camera leaves to the frame's flags, for its frames and boxes alike (a color frame's; the grey warp flips)."""
+    """The pipeline's outputs and inputs the host reads and writes; `mirror_on_host`: the mirror the camera leaves to
+    the frame's flag, for its frames and boxes alike (a color frame's; the grey warp mirrors)."""
     video: dai.Node.Output
     control: dai.Node.Input
     imu: dai.Node.Output
@@ -37,8 +37,7 @@ class PipelineOutputs:
     poses: dai.Node.Output | None = None
     depth: dai.Node.Output | None = None
     depth_config: dai.Node.Input | None = None
-    flip_h_on_host: bool = False
-    flip_v_on_host: bool = False
+    mirror_on_host: bool = False
 
 
 def delivered_size(color: bool, resolution: CameraResolution, frame_height: int = 0) -> tuple[int, int]:
@@ -97,15 +96,16 @@ def build_pipeline(
         depth, depth_config = add_depth(pipeline, fps, depth_model)
     return PipelineOutputs(video=frames, control=control, imu=imu, system=add_system_logger(pipeline),
                            tracklets=tracklets, poses=poses, depth=depth, depth_config=depth_config,
-                           flip_h_on_host=color and mount.flip_h, flip_v_on_host=color and mount.flip_v)
+                           mirror_on_host=color and mount.mirror)
 
 
 def add_warp(pipeline: dai.Pipeline, source: dai.Node.Output, src_size: tuple[int, int],
              out_size: tuple[int, int], mount: MountConfig) -> dai.Node.Output:
     """The warp from the sensor's frame to the delivered one, the mesh from the shared geometry."""
     mesh: list[tuple[float, float]] = warp_mesh(
-        warp_reprojection(src_size, out_size, src_size[0], mount.fov_h, 0.0, mount.lens_fov, mount.lens_center),
-        mount.flip_h, mount.flip_v)
+        warp_reprojection(src_size, out_size, src_size[0], mount.fov_h, 0.0, mount.lens_fov, mount.lens_center,
+                          mount.mount),
+        mount.mirror)
     warp: dai.node.Warp = pipeline.create(dai.node.Warp)
     warp.setMaxOutputFrameSize(out_size[0] * out_size[1])
     warp.setOutputSize(*out_size)

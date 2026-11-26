@@ -17,7 +17,7 @@ layout(binding = 1) uniform sampler2D straightMesh;  // the video frame's uv to 
 uniform mat3 toRay;             // depth pixel to its ray at unit depth
 uniform mat4x3 toUv;            // point to the video frame's homogeneous uv; z is the depth along the video axis
 uniform bool hasMesh;           // false: the video frame is level as it is
-uniform bool flipH;
+uniform bool mirror;
 uniform ivec2 depthSize;
 uniform ivec2 alignedSize;
 uniform int stage;
@@ -53,7 +53,7 @@ void splat(ivec2 pixel) {
         uv = straight.xy / straight.z;
         scale = straight.w;
     }
-    if (flipH) uv.x = 1.0 - uv.x;
+    if (mirror) uv.x = 1.0 - uv.x;
 
     uint level = floatBitsToUint(video.z * scale);
     ivec2 corner = ivec2(floor(uv * vec2(alignedSize) - 0.5));

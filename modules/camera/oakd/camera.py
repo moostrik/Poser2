@@ -20,6 +20,7 @@ from .control import MonoSensorControl
 from .device import get_device_list
 from .imu import IMU_BOARD_ROLL
 from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, CONTROL_STREAM, CLIPS_STREAM
+from .warp_mesh import check_keystone
 from .settings import OakCameraSettings
 
 logger = logging.getLogger(__name__)
@@ -53,8 +54,8 @@ class Camera(Thread):
         self.clips: ClipSource | None = clips
 
         self.mount: MountConfig = MountConfig(
-            flip_h=settings.flip_h,
-            flip_v=settings.flip_v,
+            mount=settings.mount,
+            mirror=settings.mirror,
             tilt=settings.tilt,
             keystone=settings.keystone,
             fov_h=settings.fov,
@@ -62,11 +63,9 @@ class Camera(Thread):
             lens_center_x=settings.lens_center_x,
             lens_center_y=settings.lens_center_y,
         )
-        if settings.rotate90:
-            # the flips are baked into the warp, whose columns are the panoramic tracker's bearings: no rotate90 on top
-            logger.warning(f'{self.device_id}: rotate90 is not applied on an OAK-D')
+        check_keystone(self.mount)
         self.frame_height: int = delivered_height(self.color, self.resolution, self.mount.fov_h, self.mount.tilt,
-                                                  self.mount.lens_fov, self.mount.lens_center)
+                                                  self.mount.lens_fov, self.mount.lens_center, self.mount.mount)
 
         # DEVICE — its pipeline is built in `_open`, its queues in `_setup_queues`; all are closed with it.
         self.pipeline: dai.Pipeline | None = None

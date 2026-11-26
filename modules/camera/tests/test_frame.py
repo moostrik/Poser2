@@ -1,17 +1,19 @@
-"""`bgr_frame` converts an NV12 frame to BGR; `oriented_image` and `oriented_corners` apply `rotate90` and the flips
-in the contract's order, NV12 in its own layout, its chroma pairs kept pairs."""
+"""`bgr_frame` converts an NV12 frame to BGR; `straight_image` and `straight_corners` apply the reprojection (a mount's
+exact turn, or a map) and the mirror in the contract's order, NV12 in its own layout, its chroma pairs kept pairs."""
 
 import unittest
 
 import cv2
 import numpy as np
 
-from modules.camera import CameraFrame, FrameType, bgr_frame, oriented_corners, oriented_image
+from modules.camera import CameraFrame, FlatLens, FrameType, PerspectiveReprojection, bgr_frame, mount_reprojection, \
+    straight_corners, straight_image
 
 
-def _frame(image: np.ndarray, nv12: bool = False, rotate90: bool = False, flip_v: bool = False,
-           flip_h: bool = False) -> CameraFrame:
-    return CameraFrame(0, FrameType.VIDEO, image, 0.0, nv12=nv12, rotate90=rotate90, flip_v=flip_v, flip_h=flip_h)
+def _frame(image: np.ndarray, nv12: bool = False, mount: int = 0, mirror: bool = False) -> CameraFrame:
+    rows: int = image.shape[0] * 2 // 3 if nv12 else image.shape[0]
+    return CameraFrame(0, FrameType.VIDEO, image, 0.0, nv12=nv12,
+                       reprojection=mount_reprojection((image.shape[1], rows), mount), mirror=mirror)
 
 
 # 2 high, 3 wide: each pixel its own value
@@ -24,20 +26,22 @@ class BgrFrameTest(unittest.TestCase):
         frame = _frame(IMAGE)
         self.assertIs(bgr_frame(frame), frame)
 
-    def test_an_nv12_frame_becomes_bgr_with_its_flags_kept(self) -> None:
+    def test_an_nv12_frame_becomes_bgr_with_its_reprojection_and_mirror_kept(self) -> None:
         bgr = np.zeros((4, 6, 3), np.uint8)
         bgr[:, :3] = (255, 0, 0)        # blue on the left, red on the right
         bgr[:, 3:] = (0, 0, 255)
         i420 = cv2.cvtColor(bgr, cv2.COLOR_BGR2YUV_I420)        # Y, then U and V each a quarter
         y, u, v = i420[:4], i420[4:5].reshape(2, 3), i420[5:6].reshape(2, 3)
         nv12 = np.concatenate((y, np.stack((u, v), axis=-1).reshape(2, 6)))
-        converted = bgr_frame(_frame(nv12, nv12=True, rotate90=True, flip_h=True))
+        frame = _frame(nv12, nv12=True, mount=90, mirror=True)
+        converted = bgr_frame(frame)
         self.assertFalse(converted.nv12)
-        self.assertEqual((converted.rotate90, converted.flip_h), (True, True))
+        self.assertIs(converted.reprojection, frame.reprojection)
+        self.assertTrue(converted.mirror)
         self.assertEqual(converted.image.shape, (4, 6, 3))
         self.assertGreater(int(converted.image[0, 0, 0]), 200)     # blue stays left
         self.assertGreater(int(converted.image[0, 5, 2]), 200)     # red stays right
-        self.assertEqual(oriented_image(converted).shape, (6, 4, 3))
+        self.assertEqual(straight_image(converted).shape, (6, 4, 3))
 
 
 def _nv12(bgr: np.ndarray) -> np.ndarray:
@@ -49,55 +53,66 @@ def _nv12(bgr: np.ndarray) -> np.ndarray:
     return np.concatenate((i420[:height], np.stack((u, v), axis=-1).reshape(height // 2, width)))
 
 
-class OrientedNv12Test(unittest.TestCase):
-    def test_nv12_oriented_is_bgr_oriented_for_every_flag_set(self) -> None:
+class StraightNv12Test(unittest.TestCase):
+    def test_nv12_straight_is_bgr_straight_for_every_mount_and_mirror(self) -> None:
         rng = np.random.default_rng(1)
         bgr = rng.integers(0, 256, (4, 8, 3), dtype=np.uint8).repeat(2, axis=0).repeat(2, axis=1)   # 8 x 16, flat blocks
         nv12 = _nv12(bgr)
-        for rotate90 in (False, True):
-            for flip_v in (False, True):
-                for flip_h in (False, True):
-                    frame = _frame(nv12, nv12=True, rotate90=rotate90, flip_v=flip_v, flip_h=flip_h)
-                    oriented = oriented_image(frame)
-                    expected = oriented_image(bgr_frame(frame))
-                    np.testing.assert_array_equal(cv2.cvtColor(oriented, cv2.COLOR_YUV2BGR_NV12), expected,
-                                                  str((rotate90, flip_v, flip_h)))
+        for mount in (0, 90, 180, 270):
+            for mirror in (False, True):
+                frame = _frame(nv12, nv12=True, mount=mount, mirror=mirror)
+                straight = straight_image(frame)
+                expected = straight_image(bgr_frame(frame))
+                np.testing.assert_array_equal(cv2.cvtColor(straight, cv2.COLOR_YUV2BGR_NV12), expected, str((mount, mirror)))
 
 
-class OrientedImageTest(unittest.TestCase):
-    def test_without_flags_the_image_is_the_frame_s(self) -> None:
+class StraightImageTest(unittest.TestCase):
+    def test_without_a_reprojection_or_mirror_the_image_is_the_frame_s(self) -> None:
         frame = _frame(IMAGE)
-        self.assertIs(oriented_image(frame), frame.image)
+        self.assertIs(straight_image(frame), frame.image)
 
-    def test_rotate90_is_a_transpose(self) -> None:
-        np.testing.assert_array_equal(oriented_image(_frame(IMAGE, rotate90=True)), [[1, 4], [2, 5], [3, 6]])
+    def test_a_mount_turns_the_pixels_exactly(self) -> None:
+        np.testing.assert_array_equal(straight_image(_frame(IMAGE, mount=180)), [[6, 5, 4], [3, 2, 1]])
+        np.testing.assert_array_equal(straight_image(_frame(IMAGE, mount=90)), np.rot90(IMAGE, 3))
+        np.testing.assert_array_equal(straight_image(_frame(IMAGE, mount=270)), np.rot90(IMAGE, 1))
 
-    def test_the_flips_come_after_rotate90(self) -> None:
-        np.testing.assert_array_equal(oriented_image(_frame(IMAGE, rotate90=True, flip_v=True)), [[3, 6], [2, 5], [1, 4]])
-        np.testing.assert_array_equal(oriented_image(_frame(IMAGE, rotate90=True, flip_h=True)), [[4, 1], [5, 2], [6, 3]])
+    def test_mount_90_and_the_mirror_are_a_transpose(self) -> None:
+        np.testing.assert_array_equal(straight_image(_frame(IMAGE, mount=90, mirror=True)), IMAGE.T)
+
+    def test_mount_180_and_the_mirror_are_a_flip_top_to_bottom(self) -> None:
+        np.testing.assert_array_equal(straight_image(_frame(IMAGE, mount=180, mirror=True)), IMAGE[::-1])
 
     def test_a_color_image_keeps_its_channels(self) -> None:
         bgr = np.stack([IMAGE, IMAGE * 10, IMAGE * 20], axis=-1)
-        oriented = oriented_image(_frame(bgr, rotate90=True, flip_h=True))
-        self.assertEqual(oriented.shape, (3, 2, 3))
-        np.testing.assert_array_equal(oriented[0, 0], [4, 40, 80])
-        self.assertTrue(oriented.flags['C_CONTIGUOUS'])
+        straight = straight_image(_frame(bgr, mount=90, mirror=True))
+        self.assertEqual(straight.shape, (3, 2, 3))
+        np.testing.assert_array_equal(straight[0, 1], [4, 40, 80])
+        self.assertTrue(straight.flags['C_CONTIGUOUS'])
+
+    def test_another_map_is_drawn_through_it(self) -> None:
+        image = np.zeros((48, 64), np.uint8)
+        image[:, 10] = 255
+        lens = np.array([[100.0, 0.0, 32.0], [0.0, 100.0, 24.0], [0.0, 0.0, 1.0]])
+        view = lens.copy()
+        view[0, 2] += 16.0
+        frame = CameraFrame(0, FrameType.VIDEO, image, 0.0, reprojection=PerspectiveReprojection(FlatLens(lens), (64, 48), view))
+        straight = straight_image(frame)
+        self.assertEqual(int(np.argmax(straight[24])), 26)       # a 16 px shift right
 
 
-class OrientedCornersTest(unittest.TestCase):
-    def test_each_corner_samples_the_pixel_oriented_image_shows_there(self) -> None:
-        """A corner's source, read from the frame's image, is the oriented image's pixel at that corner."""
-        for rotate90 in (False, True):
-            for flip_v in (False, True):
-                for flip_h in (False, True):
-                    frame = _frame(IMAGE, rotate90=rotate90, flip_v=flip_v, flip_h=flip_h)
-                    oriented = oriented_image(frame)
-                    quad = oriented_corners(frame)
-                    h, w = IMAGE.shape
-                    for corner, (row, column) in ((quad.top_left, (0, 0)), (quad.top_right, (0, -1)),
-                                                  (quad.bottom_right, (-1, -1)), (quad.bottom_left, (-1, 0))):
-                        source = IMAGE[min(int(corner.y * h), h - 1), min(int(corner.x * w), w - 1)]
-                        self.assertEqual(source, oriented[row, column], (rotate90, flip_v, flip_h))
+class StraightCornersTest(unittest.TestCase):
+    def test_each_corner_samples_the_pixel_straight_image_shows_there(self) -> None:
+        """A corner's source, read from the frame's image, is the straight image's pixel at that corner."""
+        for mount in (0, 90, 180, 270):
+            for mirror in (False, True):
+                frame = _frame(IMAGE, mount=mount, mirror=mirror)
+                straight = straight_image(frame)
+                quad = straight_corners(frame)
+                h, w = IMAGE.shape
+                for corner, (row, column) in ((quad.top_left, (0, 0)), (quad.top_right, (0, -1)),
+                                              (quad.bottom_right, (-1, -1)), (quad.bottom_left, (-1, 0))):
+                    source = IMAGE[min(int(corner.y * h), h - 1), min(int(corner.x * w), w - 1)]
+                    self.assertEqual(source, straight[row, column], (mount, mirror))
 
 
 if __name__ == '__main__':

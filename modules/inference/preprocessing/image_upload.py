@@ -1,12 +1,12 @@
 """ImageUpload: camera color frames onto the GPU, the work both uploaders share.
 
-One frame, or a stack of frames of one size, layout and turn, goes through a pinned staging buffer to the GPU, is
-converted there (NV12, BGR or mono) to float16 RGB CHW in [0, 1], straightened by its camera's reprojection, then
-turned and flipped as its frame says (`CameraFrame`'s order: the turn, `flip_v`, `flip_h`), and comes out with one
-event recorded after it on the caller's stream; a turned frame comes out with its width and height swapped. A stack
-is one copy and one CUDA kernel compiled at runtime (`SOURCE`, `cuda_kernels`), which does it all per output pixel.
-Where the kernel cannot be compiled (logged once), or with `kernel` off, the same runs as torch ops: the conversion
-and the straightening over the whole stack (the cameras' maps stacked), the turn and the flips per frame; they are
+One frame, or a stack of frames of one size, layout and straight size, goes through a pinned staging buffer to the
+GPU, is converted there (NV12, BGR or mono) to float16 RGB CHW in [0, 1], straightened by its camera's reprojection
+(its mount among it), then mirrored as its frame says (`CameraFrame`'s order), and comes out at its straight size
+(`straight_size`) with one event recorded after it on the caller's stream. A stack is one copy and one CUDA kernel
+compiled at runtime (`SOURCE`, `cuda_kernels`), which does it all per output pixel. Where the kernel cannot be
+compiled (logged once), or with `kernel` off, the same runs as torch ops: the conversion and the straightening over
+the whole stack (the cameras' maps stacked), the mirror per frame; they are
 the reference `scripts/gpu_input_timing.py` holds the kernel to. Neither the caller's thread nor this waits for the
 GPU while it has room: a frame goes through its cameras' ring of staging buffers (`staging_ring.py`). Not
 thread-safe: one uploader's thread uses it."""
@@ -30,20 +30,20 @@ MAX_STACK: int = 8          # the frames one kernel launch takes
 BLOCK: tuple[int, int] = (16, 16)
 NV12, BGR, MONO = 0, 1, 2   # the layouts the kernel reads
 
-# One thread per output pixel of one frame of the stack (rows of all frames one after the other): the flips and the
-# turn, undone in reverse, pick the straightened pixel, the straightening the place in the camera frame it came from
+# One thread per output pixel of one frame of the stack (rows of all frames one after the other): the mirror, undone,
+# picks the straightened pixel, the straightening the place in the camera frame it came from
 # (its map's mesh, `map_mesh`, sampled bilinearly with zeros outside, as `grid_sample` does), and each of the four
 # pixels around it
 # is converted from the layout to RGB and rounded to float16, as the torch path converts before it straightens.
-# Out: float16 RGB (N, 3, H, W), H and W swapped when the stack is turned.
+# Out: float16 RGB (N, 3, H, W) at the stack's straight size.
 SOURCE: str = MESH_AT + r"""
 #define MAX_STACK 8
 struct Stack {
     const float* mesh[MAX_STACK];   // the map's mesh (mesh_h, mesh_w, 3): straightened uv to the camera frame's homogeneous uv; 0: as delivered
-    int flip_h[MAX_STACK], flip_v[MAX_STACK];
+    int mirror[MAX_STACK];
     int count, width, height, layout;   // the frames' own size; layout: 0 NV12, 1 BGR, 2 mono
-    int rotate90;                       // every frame of the stack turned: out is height wide, width high
-    int mesh_w, mesh_h;                 // the meshes' nodes, one size for the stack's one frame size
+    int out_width, out_height;          // the straight size, one for the stack
+    int mesh_w, mesh_h;                 // the meshes' nodes, one size for the stack's one straight size
 };
 
 __device__ float rounded(float value) {     // to float16 and back
@@ -78,21 +78,19 @@ extern "C" __global__ void upload(const unsigned char* frames, unsigned short* o
     int x = blockIdx.x * blockDim.x + threadIdx.x;
     int row = blockIdx.y * blockDim.y + threadIdx.y;
     int w = s.width, h = s.height;
-    int ow = s.rotate90 ? h : w, oh = s.rotate90 ? w : h;      // the output's size
+    int ow = s.out_width, oh = s.out_height;
     if (x >= ow || row >= oh * s.count) return;
     int n = row / oh, y = row - n * oh;
     long frame_bytes = s.layout == 0 ? (long)w * h * 3 / 2 : s.layout == 1 ? (long)w * h * 3 : (long)w * h;
     const unsigned char* frame = frames + n * frame_bytes;
-    int xf = s.flip_h[n] ? ow - 1 - x : x;      // the mirror undone
-    int yf = s.flip_v[n] ? oh - 1 - y : y;      // the vertical flip undone
-    int xs = s.rotate90 ? yf : xf;              // the turn undone: the straightened pixel this one shows
-    int ys = s.rotate90 ? xf : yf;
+    int xs = s.mirror[n] ? ow - 1 - x : x;      // the mirror undone: the straightened pixel this one shows
+    int ys = y;
     float rgb[3] = {0.0f, 0.0f, 0.0f};
     if (s.mesh[n] == 0) {
         pixel(frame, xs, ys, s, rgb);
     } else {
         float source[3];        // homogeneous uv
-        mesh_at(s.mesh[n], s.mesh_w, s.mesh_h, 3, (xs + 0.5f) / w, (ys + 0.5f) / h, source);
+        mesh_at(s.mesh[n], s.mesh_w, s.mesh_h, 3, (xs + 0.5f) / ow, (ys + 0.5f) / oh, source);
         float ix = source[0] / source[2] * w - 0.5f;
         float iy = source[1] / source[2] * h - 0.5f;
         if (source[2] > 0.0f && ix > -1.0f && iy > -1.0f && ix < w && iy < h) {
@@ -120,10 +118,9 @@ extern "C" __global__ void upload(const unsigned char* frames, unsigned short* o
 
 class _Stack(ctypes.Structure):
     """`SOURCE`'s `Stack`, passed to the kernel by value."""
-    _fields_ = [('mesh', ctypes.c_void_p * MAX_STACK), ('flip_h', ctypes.c_int * MAX_STACK),
-                ('flip_v', ctypes.c_int * MAX_STACK), ('count', ctypes.c_int), ('width', ctypes.c_int),
-                ('height', ctypes.c_int), ('layout', ctypes.c_int), ('rotate90', ctypes.c_int), ('mesh_w', ctypes.c_int),
-                ('mesh_h', ctypes.c_int)]
+    _fields_ = [('mesh', ctypes.c_void_p * MAX_STACK), ('mirror', ctypes.c_int * MAX_STACK), ('count', ctypes.c_int),
+                ('width', ctypes.c_int), ('height', ctypes.c_int), ('layout', ctypes.c_int), ('out_width', ctypes.c_int),
+                ('out_height', ctypes.c_int), ('mesh_w', ctypes.c_int), ('mesh_h', ctypes.c_int)]
 
 
 def nv12_to_rgb(y: torch.Tensor, uv: torch.Tensor) -> torch.Tensor:
@@ -141,14 +138,20 @@ def nv12_to_rgb(y: torch.Tensor, uv: torch.Tensor) -> torch.Tensor:
     return rgb.clamp_(0.0, 255.0).div_(255.0)
 
 
-def upright(image: torch.Tensor, frame: CameraFrame) -> torch.Tensor:
-    """A straightened (C, H, W) image turned and flipped as its frame says, in `CameraFrame`'s order; contiguous."""
-    if frame.rotate90:
-        image = image.transpose(-1, -2)
-    dims: list[int] = ([-2] if frame.flip_v else []) + ([-1] if frame.flip_h else [])
-    if dims:
-        return image.flip(dims)
-    return image.contiguous()
+def frame_size(frame: CameraFrame) -> tuple[int, int]:
+    """A color frame's own size, NV12's luma rows."""
+    image: np.ndarray = frame.image
+    return (image.shape[1], image.shape[0] * 2 // 3 if frame.nv12 else image.shape[0])
+
+
+def straight_size(frame: CameraFrame) -> tuple[int, int]:
+    """The size the uploader makes of a color frame: its reprojection's, else its own."""
+    return frame.reprojection.size if frame.reprojection is not None else frame_size(frame)
+
+
+def mirrored(image: torch.Tensor, frame: CameraFrame) -> torch.Tensor:
+    """A straightened (C, H, W) image mirrored as its frame says; contiguous."""
+    return image.flip(-1) if frame.mirror else image.contiguous()
 
 
 class ImageUpload:
@@ -163,10 +166,10 @@ class ImageUpload:
 
     def upload(self, frames: list[CameraFrame], stream: torch.cuda.Stream,
                kernel: bool = True) -> tuple[list[torch.Tensor], torch.cuda.Event]:
-        """`frames`, color frames of one size, layout and turn, onto the GPU on `stream`: each one's image, float16 RGB
-        CHW in [0, 1], straightened, turned and flipped, in the frames' order, and the event recorded after them all.
-        With `kernel`, as one CUDA kernel; without, or where it cannot be compiled, as torch ops."""
-        assert len({frame.rotate90 for frame in frames}) == 1, 'a stack holds turned or unturned frames, not both'
+        """`frames`, color frames of one size, layout and straight size, onto the GPU on `stream`: each one's image,
+        float16 RGB CHW in [0, 1], straightened and mirrored, in the frames' order, and the event recorded after them
+        all. With `kernel`, as one CUDA kernel; without, or where it cannot be compiled, as torch ops."""
+        assert len({straight_size(frame) for frame in frames}) == 1, 'a stack holds frames of one straight size'
         first: np.ndarray = frames[0].image
         cam_ids: tuple[int, ...] = tuple(frame.cam_id for frame in frames)
         staging: torch.Tensor = self.staging.buffer(cam_ids, (len(frames), *first.shape), torch.from_numpy(first[:0]).dtype)
@@ -189,48 +192,45 @@ class ImageUpload:
         return images, ready
 
     def _upload_kernel(self, gpu: torch.Tensor, frames: list[CameraFrame], stream: torch.cuda.Stream) -> list[torch.Tensor]:
-        """The stack, all turned or none, converted, straightened, turned and flipped by `SOURCE`'s one kernel."""
+        """The stack converted, straightened and mirrored by `SOURCE`'s one kernel."""
         first: CameraFrame = frames[0]
         layout: int = NV12 if first.nv12 else MONO if gpu.ndim == 3 else BGR
         height: int = gpu.shape[1] * 2 // 3 if layout == NV12 else gpu.shape[1]
         width: int = gpu.shape[2]
         stack = _Stack()
         stack.count, stack.width, stack.height, stack.layout = len(frames), width, height, layout
-        stack.rotate90 = int(first.rotate90)
+        out_width, out_height = straight_size(first)
+        stack.out_width, stack.out_height = out_width, out_height
         for index, frame in enumerate(frames):
-            stack.flip_h[index] = int(frame.flip_h)
-            stack.flip_v[index] = int(frame.flip_v)
+            stack.mirror[index] = int(frame.mirror)
             if frame.reprojection is not None:
-                mesh: torch.Tensor = self._mesh(frame, (width, height), gpu.device)
+                mesh: torch.Tensor = self._mesh(frame, gpu.device)
                 stack.mesh[index] = mesh.data_ptr()
                 stack.mesh_h, stack.mesh_w = mesh.shape[0], mesh.shape[1]
-        out_height, out_width = (width, height) if first.rotate90 else (height, width)
         out: torch.Tensor = torch.empty((len(frames), 3, out_height, out_width), dtype=torch.float16, device='cuda')
         grid: tuple[int, int] = ((out_width + BLOCK[0] - 1) // BLOCK[0],
                                  (out_height * len(frames) + BLOCK[1] - 1) // BLOCK[1])
         self._kernels.launch('upload', grid, BLOCK, [ctypes.c_void_p(gpu.data_ptr()), ctypes.c_void_p(out.data_ptr()), stack], stream)
         return [out[index] for index in range(len(frames))]
 
-    def _mesh(self, frame: CameraFrame, size: tuple[int, int], device: torch.device) -> torch.Tensor:
+    def _mesh(self, frame: CameraFrame, device: torch.device) -> torch.Tensor:
         """The frame's camera's map at its mesh's nodes, on `device`, made once per reprojection."""
         assert frame.reprojection is not None
-        if frame.reprojection.size != size:
-            raise ValueError(f'camera {frame.cam_id}: its reprojection makes {frame.reprojection.size}, its frame is {size}')
-        return self._meshes.get(frame.cam_id, frame.reprojection, size, device)
+        return self._meshes.get(frame.cam_id, frame.reprojection, frame_size(frame), device)
 
     def _upload_torch(self, gpu: torch.Tensor, frames: list[CameraFrame]) -> list[torch.Tensor]:
-        """The stack converted, straightened, turned and flipped by torch ops."""
+        """The stack converted, straightened and mirrored by torch ops; a stack's frames share their straight size, so
+        one that is not straightened has the size of those that are."""
         rgb: torch.Tensor = self._converted(gpu, frames)
         straightened: list[int] = [index for index, frame in enumerate(frames) if frame.reprojection is not None]
         if len(straightened) == len(frames):        # every camera (the rig's case): the whole stack, no gather
-            rgb = F.grid_sample(rgb.float(), self._grid_stack(frames, rgb.shape[2], rgb.shape[3]),
-                                align_corners=False).to(dtype=torch.float16)
+            rgb = F.grid_sample(rgb.float(), self._grid_stack(frames), align_corners=False).to(dtype=torch.float16)
         elif straightened:
             selected: list[CameraFrame] = [frames[i] for i in straightened]
-            warped: torch.Tensor = F.grid_sample(rgb[straightened].float(), self._grid_stack(selected, rgb.shape[2], rgb.shape[3]),
+            warped: torch.Tensor = F.grid_sample(rgb[straightened].float(), self._grid_stack(selected),
                                                  align_corners=False).to(dtype=torch.float16)
             rgb[straightened] = warped
-        return [upright(rgb[index], frame) for index, frame in enumerate(frames)]
+        return [mirrored(rgb[index], frame) for index, frame in enumerate(frames)]
 
     def _converted(self, gpu: torch.Tensor, frames: list[CameraFrame]) -> torch.Tensor:
         """The stack (N, …) as uploaded, to float16 RGB (N, 3, H, W) in [0, 1]."""
@@ -241,15 +241,17 @@ class ImageUpload:
             return gpu.unsqueeze(1).to(dtype=torch.float16).mul_(1.0 / 255.0).expand(-1, 3, -1, -1).contiguous()
         return gpu.permute(0, 3, 1, 2).flip(1).to(dtype=torch.float16).mul_(1.0 / 255.0)       # BGR HWC to RGB CHW
 
-    def _grid_stack(self, frames: list[CameraFrame], height: int, width: int) -> torch.Tensor:
-        """The frames' straightening grids (N, H, W, 2); one frame's is its cached grid itself, not a copy."""
-        grids: list[torch.Tensor] = [self._grid(frame, height, width) for frame in frames]
+    def _grid_stack(self, frames: list[CameraFrame]) -> torch.Tensor:
+        """The frames' straightening grids (N, H, W, 2) at their straight size; one frame's is its cached grid itself,
+        not a copy."""
+        grids: list[torch.Tensor] = [self._grid(frame) for frame in frames]
         return grids[0] if len(grids) == 1 else torch.cat(grids)
 
-    def _grid(self, frame: CameraFrame, height: int, width: int) -> torch.Tensor:
-        """The frame's camera's `grid_sample` grid (1, H, W, 2): its map's mesh read at each pixel's center, made
-        once per mesh."""
-        mesh: torch.Tensor = self._mesh(frame, (width, height), torch.device('cuda'))
+    def _grid(self, frame: CameraFrame) -> torch.Tensor:
+        """The frame's camera's `grid_sample` grid (1, H, W, 2) at its straight size: its map's mesh read at each
+        straight pixel's center, made once per mesh."""
+        mesh: torch.Tensor = self._mesh(frame, torch.device('cuda'))
+        width, height = straight_size(frame)
         cached: tuple[torch.Tensor, torch.Tensor] | None = self._grids.get(frame.cam_id)
         if cached is None or cached[0] is not mesh:
             u: torch.Tensor = (torch.arange(width, device=mesh.device, dtype=torch.float32) + 0.5) / width

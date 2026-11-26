@@ -11,7 +11,7 @@ import numpy as np
 
 from modules.utils import Broadcast, Waker
 
-from .. import CameraFrame, CameraReadings, FrameType, CameraFrameCallback, TrackletCallback
+from .. import CameraFrame, CameraReadings, FrameType, CameraFrameCallback, TrackletCallback, mount_reprojection
 
 from .control import SensorControl
 from .settings import VimbaCameraSettings
@@ -110,14 +110,14 @@ def setup_camera(camera: Any, user_set: str | None) -> CameraSetup:
 
 
 class Camera(Thread):
-    """A `CameraSource` on a Vimba camera. Every frame carries the settings' `rotate90` and flips as flags. No
-    detector: no tracklets."""
+    """A `CameraSource` on a Vimba camera. Every frame carries its mount's turn as its reprojection and the settings'
+    mirror. No detector: no tracklets."""
 
     def __init__(self, settings: VimbaCameraSettings, cam_id: int = 0) -> None:
         super().__init__(name='VimbaCamera', daemon=True)
         self.settings: VimbaCameraSettings = settings
         self.cam_id: int = cam_id
-        self.rotate90: bool = settings.rotate90     # how the camera is mounted, fixed at start
+        self.mount: int = settings.mount            # how the camera is mounted, fixed at start
         self.serial: str | None = None          # the camera's serial; None: the first camera found
 
         self._last_frame: float = 0.0           # the arrival of the newest complete frame (perf_counter)
@@ -282,7 +282,8 @@ class Camera(Thread):
             logger.warning('Vimba camera: failed to grab a frame: %s', e)
 
     def _emit(self, image: np.ndarray, arrival: float) -> None:
-        """The frame becomes the contract's: as delivered, its rotate90 and flips as flags, stamped with its arrival."""
+        """The frame becomes the contract's: as delivered, its mount's turn and its mirror to do, stamped with its
+        arrival."""
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=FrameType.VIDEO, image=image, timestamp=arrival,
-                                         rotate90=self.rotate90, flip_v=self.settings.flip_v,
-                                         flip_h=self.settings.flip_h))
+                                         reprojection=mount_reprojection((image.shape[1], image.shape[0]), self.mount),
+                                         mirror=self.settings.mirror))

@@ -79,12 +79,12 @@ class Mp4Test(unittest.TestCase):
         captures = np.array([p[4] for p in first[5:]], dtype=np.float64)       # on the play's clock, 1/60 s apart
         np.testing.assert_allclose(np.diff(captures), 1.0 / FPS, atol=1e-6)
 
-    def test_the_turn_and_the_flips_come_back_as_flags(self) -> None:
-        """Turned and flipped frames, as smile's camera delivers them, are stored as delivered and play out of the
-        replay camera with the same flags."""
+    def test_the_mirror_comes_back(self) -> None:
+        """Mirrored frames, as smile's camera delivers them, are stored as delivered and play out of the replay camera
+        mirrored."""
         def turned(rec) -> None:
             for i in range(COUNT):
-                rec.submit_frame(replace(cam_frame(0, 100, 100.0 + i / FPS), rotate90=True, flip_v=True, flip_h=True))
+                rec.submit_frame(replace(cam_frame(0, 100, 100.0 + i / FPS), mirror=True))
                 time.sleep(0.003)
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -93,7 +93,7 @@ class Mp4Test(unittest.TestCase):
             metadata = read_metadata(recording / '0_C_000.mp4')
             assert metadata.info is not None
             self.assertEqual((metadata.info.width, metadata.info.height), (320, 240))     # as delivered
-            self.assertTrue(metadata.info.rotate90 and metadata.info.flip_v and metadata.info.flip_h)
+            self.assertTrue(metadata.info.flip_h)
 
             play = player(root, 1)
             play.settings.folder = recording.name
@@ -116,7 +116,7 @@ class Mp4Test(unittest.TestCase):
         self.assertGreaterEqual(len(frames), 5)
         for frame in frames:
             self.assertEqual(frame.image.shape[:2], (240, 320))
-            self.assertTrue(frame.rotate90 and frame.flip_v and frame.flip_h)
+            self.assertTrue(frame.mirror)
 
 
 if __name__ == '__main__':

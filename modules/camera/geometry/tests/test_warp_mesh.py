@@ -44,13 +44,13 @@ CAM_HEIGHT = 0.5            # lens above the floor, m
 PERSON = 1.9                # reference person, m
 
 
-def mesh(tilt: float, *, flip_h: bool = False, flip_v: bool = False,
+def mesh(tilt: float, *, mirror: bool = False, mount: float = 0.0,
          src: tuple[int, int] = (MONO_W, MONO_H), out: tuple[int, int] | None = None,
          mode_width: int = MONO_W, fov_h: float = MONO_FOV_H,
          mesh_w: int = WARP_MESH, mesh_h: int = WARP_MESH,
          lens_fov: float = 0.0, lens_center: tuple[float, float] = (0.0, 0.0)) -> np.ndarray:
-    reprojection = warp_reprojection(src, out or src, mode_width, fov_h, tilt, lens_fov, lens_center)
-    return np.array(warp_mesh(reprojection, flip_h, flip_v, mesh_w, mesh_h))
+    reprojection = warp_reprojection(src, out or src, mode_width, fov_h, tilt, lens_fov, lens_center, mount)
+    return np.array(warp_mesh(reprojection, mirror, mesh_w, mesh_h))
 
 
 def window(tilt: float, *, src: tuple[int, int] = (MONO_W, MONO_H), out: tuple[int, int] | None = None,
@@ -262,13 +262,19 @@ class WarpMeshProjectionTest(unittest.TestCase):
                         cols.append(ox)
                     self.assertLess(max(cols) - min(cols), 1e-9)     # by construction: one column
 
-    def test_flips_flip_the_reprojection(self) -> None:
+    def test_the_mirror_mirrors_the_reprojection(self) -> None:
         n = 9
         base = mesh(0.0, mesh_w=n, mesh_h=n).reshape(n, n, 2)
-        fh = mesh(0.0, flip_h=True, mesh_w=n, mesh_h=n).reshape(n, n, 2)
-        fv = mesh(0.0, flip_v=True, mesh_w=n, mesh_h=n).reshape(n, n, 2)
-        np.testing.assert_allclose(fh, base[:, ::-1, :], atol=1e-6)
-        np.testing.assert_allclose(fv, base[::-1, :, :], atol=1e-6)
+        mirrored = mesh(0.0, mirror=True, mesh_w=n, mesh_h=n).reshape(n, n, 2)
+        np.testing.assert_allclose(mirrored, base[:, ::-1, :], atol=1e-6)
+
+    def test_mount_180_reads_the_sensor_turned_about_its_center(self) -> None:
+        n = 9
+        for tilt in (0.0, 16.0):
+            with self.subTest(tilt=tilt):
+                base = mesh(tilt, mesh_w=n, mesh_h=n).reshape(n, n, 2)
+                upside_down = mesh(tilt, mount=180.0, mesh_w=n, mesh_h=n).reshape(n, n, 2)
+                np.testing.assert_allclose(upside_down, np.array([MONO_W - 1.0, MONO_H - 1.0]) - base, atol=1e-6)
 
     def test_mesh_length_matches_the_grid(self) -> None:
         self.assertEqual(len(mesh(0.0, mesh_w=8, mesh_h=5)), 40)
@@ -405,10 +411,10 @@ class WarpMeshCropTest(unittest.TestCase):
 class FrameCoverageTest(unittest.TestCase):
     """Where the sensor did not look, and where it did."""
 
-    def _coverage(self, tilt: float, flip_h: bool = False) -> np.ndarray:
+    def _coverage(self, tilt: float, mirror: bool = False) -> np.ndarray:
         reprojection = warp_reprojection((MONO_W, MONO_H), (MONO_W, MONO_H), MONO_W, MONO_FOV_H, tilt,
                                          LENS_FOV, LENS_CENTER)
-        return frame_coverage(reprojection, (MONO_W, MONO_H), flip_h)
+        return frame_coverage(reprojection, (MONO_W, MONO_H), mirror)
 
     def _edge_row(self, tilt: float, bearing: float, source_row: float) -> float:
         """Brute force, through the forward model only: the output row at `bearing` where the
@@ -453,9 +459,9 @@ class FrameCoverageTest(unittest.TestCase):
                 expected = self._edge_row(0.0, bearing, MONO_H - 1.0)
                 self.assertAlmostEqual(float(cov[column, 1]), expected, delta=1.5)
 
-    def test_flip_h_flips_the_columns(self) -> None:
+    def test_the_mirror_mirrors_the_columns(self) -> None:
         plain = self._coverage(0.0)
-        flipped = self._coverage(0.0, flip_h=True)
+        flipped = self._coverage(0.0, mirror=True)
         np.testing.assert_array_equal(flipped, plain[::-1])
 
     def test_no_picture_is_minus_one(self) -> None:

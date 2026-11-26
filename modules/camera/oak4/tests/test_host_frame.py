@@ -1,12 +1,13 @@
 """What the host does for a frame the camera leaves alone: NV12 unpadded, and boxes and keypoints
-flipped with the image. Runs on a depthai 3 install."""
+mirrored with the image. Runs on a depthai 3 install."""
 
 import unittest
 from types import SimpleNamespace
 
 import numpy as np
 
-from modules.camera.geometry import FlatLens, PerspectiveReprojection, corrected_keypoints, corrected_roi,     flip_h_keypoints, flip_h_roi
+from modules.camera.geometry import FlatLens, PerspectiveReprojection, corrected_keypoints, corrected_roi, \
+    mirror_keypoints, mirror_roi
 from modules.camera.oak4.messages import packed_nv12
 from modules.utils import Rect
 
@@ -32,17 +33,17 @@ class PackedNv12Test(unittest.TestCase):
         np.testing.assert_array_equal(packed_nv12(frame), [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])
 
 
-class FlipHTest(unittest.TestCase):
+class MirrorTest(unittest.TestCase):
     def test_a_box_keeps_its_size_and_row(self) -> None:
-        roi = flip_h_roi(Rect(0.1, 0.2, 0.3, 0.4))
+        roi = mirror_roi(Rect(0.1, 0.2, 0.3, 0.4))
         self.assertAlmostEqual(roi.x, 0.6)
         self.assertEqual((roi.y, roi.width, roi.height), (0.2, 0.3, 0.4))
 
-    def test_keypoints_flip_x_only_and_leave_the_original(self) -> None:
+    def test_keypoints_mirror_x_only_and_leave_the_original(self) -> None:
         points = np.array([[0.25, 0.5, 0.9]], dtype=np.float32)
-        np.testing.assert_array_almost_equal(flip_h_keypoints(points), [[0.75, 0.5, 0.9]])
+        np.testing.assert_array_almost_equal(mirror_keypoints(points), [[0.75, 0.5, 0.9]])
         self.assertEqual(points[0, 0], 0.25)
-        self.assertIsNone(flip_h_keypoints(None))
+        self.assertIsNone(mirror_keypoints(None))
 
 
 class CorrectionTest(unittest.TestCase):

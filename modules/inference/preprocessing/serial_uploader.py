@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 from modules.camera import CAPTURE_TOLERANCE, CameraFrame, CameraTracklets, DepthAlignment, FrameType, TrackletCallback, \
-    Reprojection, aligned_depth_size, depth_projection, straightened_tracklets
+    Reprojection, aligned_depth_size, depth_projection, mounted_size, straightened_tracklets
 from modules.settings import BaseSettings, Field
 from modules.utils import Broadcast, PerformanceTimer, Stage
 from .depth_align import DepthAligner
@@ -23,9 +23,9 @@ logger = logging.getLogger(__name__)
 QUEUED: int = 2             # frames of a kind waiting per camera; beyond that the oldest is dropped and counted
 NOTED: int = 16             # color frames per camera whose straightening is kept for their tracklets, which come about 2 frames later
 
-# A color frame's way into the image the uploader makes: its reprojection, turn (`rotate90`), `flip_v` and `flip_h`
-Straightening = tuple[Reprojection | None, bool, bool, bool]
-AS_DELIVERED: Straightening = (None, False, False, False)
+# A color frame's way into the image the uploader makes: its reprojection and its mirror
+Straightening = tuple[Reprojection | None, bool]
+AS_DELIVERED: Straightening = (None, False)
 
 _Item = tuple[CameraFrame | CameraTracklets, float]     # a frame or a tracklet message, with the moment it was queued
 
@@ -57,7 +57,7 @@ class SerialUploader:
     a depth as a `GpuDepth`). Frames and tracklet messages are taken in the order they came.
 
     The camera's tracklets come here too (`submit_tracklets`), as its model found them in the frame as delivered: this
-    thread straightens, turns and flips them as the frame they were found in, whose reprojection, turn and flips
+    thread straightens and mirrors them as the frame they were found in, whose reprojection and mirror
     `submit_frame` notes by capture time (`NOTED` frames, a dropped one included), and hands them on; none is dropped.
     Tracklets whose frame is no longer noted take the newest frame's; tracklets `straightened` already pass as they are.
 
@@ -88,7 +88,6 @@ class SerialUploader:
         self._tracklet_wait: PerformanceTimer = PerformanceTimer(name="Wait upload tracklets")
         self._straightening: dict[int, deque[tuple[float, Straightening]]] = {}  # per camera: (capture, its straightening)
         self._lock: Lock = Lock()                   # the straightenings, noted on the camera's thread
-        self._refused_depth: bool = False           # a depth frame still to be turned or flipped top to bottom was refused
         # Frames by camera and kind, `QUEUED` each; tracklet messages never dropped: a tracker needs every one
         self._stage: Stage[_Item] = Stage('SerialUploader', job=self._run, drop=self._dropped, key=_key,
                                           size=QUEUED)
@@ -109,7 +108,7 @@ class SerialUploader:
         if frame.kind == FrameType.VIDEO:
             with self._lock:
                 noted = self._straightening.setdefault(frame.cam_id, deque(maxlen=NOTED))
-                noted.append((frame.timestamp, (frame.reprojection, frame.rotate90, frame.flip_v, frame.flip_h)))
+                noted.append((frame.timestamp, (frame.reprojection, frame.mirror)))
         self._stage.submit((frame, time.perf_counter()))
 
     def submit_tracklets(self, cam_tracklets: CameraTracklets) -> None:
@@ -209,15 +208,8 @@ class SerialUploader:
             self._finished_image_callbacks(gpu_image)
 
     def _upload_depth(self, frame: CameraFrame) -> None:
-        """A depth frame to the GPU: meters and its confidence, moved onto the color's view at its own grid, and handed on.
-        The alignment straightens and mirrors only: a depth frame still to be turned or flipped top to bottom is
-        refused, with an error once."""
-        if frame.rotate90 or frame.flip_v:
-            if not self._refused_depth:
-                self._refused_depth = True
-                logger.error("SerialUploader: camera %d's depth frames carry rotate90 or flip_v, which the depth's "
-                             "alignment does not apply; they are not uploaded", frame.cam_id)
-            return
+        """A depth frame to the GPU: meters and its confidence, moved onto the color's straight view at its own grid,
+        its sides swapped with the color's for a quarter-turn mount, and handed on."""
         cam_id: int = frame.cam_id
         image: np.ndarray = frame.image
         size: tuple[int, int] = (image.shape[1], image.shape[0])
@@ -226,6 +218,8 @@ class SerialUploader:
             projection = (frame.alignment, size, *depth_projection(frame.alignment, size), aligned_depth_size(size, frame.alignment))
             self._projections[cam_id] = projection
         _, _, to_ray, to_uv, aligned_size = projection
+        if frame.reprojection is not None:
+            aligned_size = mounted_size(aligned_size, frame.reprojection.mount)
         aligner: DepthAligner = self._aligners.setdefault(cam_id, DepthAligner())
 
         key: tuple[int, str] = (cam_id, 'depth')       # beside the color stacks' keys in the upload's ring
@@ -237,7 +231,7 @@ class SerialUploader:
             confidence = self._image_upload.staging.buffer(confidence_key, frame.confidence.shape, torch.uint8)
             confidence.copy_(torch.from_numpy(frame.confidence))
         with torch.cuda.stream(self._stream):
-            depth: torch.Tensor = aligner.align_staged(staging, confidence, to_ray, to_uv, frame.reprojection, frame.flip_h,
+            depth: torch.Tensor = aligner.align_staged(staging, confidence, to_ray, to_uv, frame.reprojection, frame.mirror,
                                                        aligned_size, kernels=self.settings.depth_kernels)
             ready: torch.cuda.Event = torch.cuda.Event()
             ready.record(self._stream)

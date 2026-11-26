@@ -10,7 +10,8 @@ import unittest
 import numpy as np
 import torch
 
-from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus, oriented_image
+from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus, mount_reprojection, \
+    straight_image
 from modules.utils import Rect
 from modules.inference.tests.wait import wait_for
 
@@ -146,7 +147,7 @@ class HandOffTest(unittest.TestCase):
         self.uploader.start()
         shift = shifted((64, 48), 0.25)
         self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, reprojection=shift))
-        self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 2.0, flip_h=True))
+        self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 2.0, mirror=True))
         box = Rect(0.1, 0.2, 0.3, 0.4)
         self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [_tracklet(box, 1.0)]))   # the frame of 1.0, after the frame of 2.0
         self.uploader.submit_tracklets(CameraTracklets(0, 2.0, [_tracklet(box, 2.0)]))
@@ -157,35 +158,38 @@ class HandOffTest(unittest.TestCase):
         self.assertAlmostEqual(handed[1].tracklets[0].roi.x, 0.6)        # mirrored, not shifted
         self.assertTrue(all(message.straightened for message in handed))
 
-    def test_tracklets_are_turned_and_flipped_with_their_frame(self) -> None:
+    def test_tracklets_are_turned_and_mirrored_with_their_frame(self) -> None:
         handed: list[CameraTracklets] = []
         self.uploader.add_tracklet_callback(handed.append)
         self.uploader.start()
-        self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, rotate90=True, flip_v=True))
+        self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0,
+                                               reprojection=mount_reprojection((64, 48), 90), mirror=True))
         self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [_tracklet(Rect(0.1, 0.2, 0.3, 0.4), 1.0)]))
         end = time.perf_counter() + 5.0
         while not handed and time.perf_counter() < end:
             time.sleep(0.005)
         roi = handed[0].tracklets[0].roi
-        self.assertAlmostEqual(roi.x, 0.2)      # transposed: x is the delivered y
-        self.assertAlmostEqual(roi.y, 1.0 - 0.1 - 0.3)     # then flipped top to bottom
+        self.assertAlmostEqual(roi.x, 0.2, places=6)       # mount 90 and the mirror: a transpose, x the delivered y
+        self.assertAlmostEqual(roi.y, 0.1, places=6)
 
-    def test_a_depth_frame_still_to_be_turned_is_refused_with_one_error(self) -> None:
+    def test_a_turned_depth_frame_comes_out_at_the_turned_size(self) -> None:
         depths: list[GpuDepth] = []
         self.uploader.add_gpu_depth_callback(depths.append)
         self.uploader.start()
-        with self.assertLogs('modules.inference.preprocessing.serial_uploader', 'ERROR') as logs:
-            for t in (1.0, 2.0):
-                self.uploader.submit_frame(CameraFrame(0, FrameType.DEPTH, np.full((30, 40), 1500, np.uint16), t, rotate90=True))
-            time.sleep(0.2)
-        self.assertEqual(len(logs.records), 1)
-        self.assertEqual(depths, [])
+        self.uploader.submit_frame(CameraFrame(0, FrameType.DEPTH, np.full((30, 40), 1500, np.uint16), 1.0,
+                                               reprojection=mount_reprojection((40, 30), 90)))
+        end = time.perf_counter() + 5.0
+        while not depths and time.perf_counter() < end:
+            time.sleep(0.005)
+        assert depths[0].ready is not None and depths[0].depth is not None
+        depths[0].ready.synchronize()
+        self.assertEqual(tuple(depths[0].depth.shape), (40, 30, 2))
 
     def test_tracklets_straightened_already_pass_as_they_are(self) -> None:
         handed: list[CameraTracklets] = []
         self.uploader.add_tracklet_callback(handed.append)
         self.uploader.start()
-        self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, flip_h=True))
+        self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, mirror=True))
         message = CameraTracklets(0, 1.0, [_tracklet(Rect(0.1, 0.2, 0.3, 0.4), 1.0)], straightened=True)
         self.uploader.submit_tracklets(message)
         end = time.perf_counter() + 5.0
@@ -223,7 +227,7 @@ class ImageUploadTest(unittest.TestCase):
         shift = shifted((64, 48), 0.1)
         frames = [CameraFrame(0, FrameType.VIDEO, rng.integers(0, 255, (48, 64), np.uint8), 1.0),
                   CameraFrame(1, FrameType.VIDEO, rng.integers(0, 255, (48, 64), np.uint8), 1.0, reprojection=shift),
-                  CameraFrame(2, FrameType.VIDEO, rng.integers(0, 255, (48, 64), np.uint8), 1.0, flip_h=True)]
+                  CameraFrame(2, FrameType.VIDEO, rng.integers(0, 255, (48, 64), np.uint8), 1.0, mirror=True)]
         stream = torch.cuda.Stream()
         stacked, ready = ImageUpload().upload(frames, stream)
         ready.synchronize()
@@ -234,29 +238,29 @@ class ImageUploadTest(unittest.TestCase):
             self.assertEqual(tuple(image.shape), (3, 48, 64))
             self.assertTrue(torch.allclose(image.float(), alone[0].float(), atol=1e-3))
 
-    def test_the_torch_path_turns_and_flips_as_upright_image_does(self) -> None:
+    def test_both_paths_turn_and_mirror_as_straight_image_does(self) -> None:
         rng = np.random.default_rng(2)
         bgr = rng.integers(0, 255, (6, 10, 3), np.uint8)
         stream = torch.cuda.Stream()
         upload = ImageUpload()
-        for rotate90, flip_v, flip_h in ((True, False, False), (False, True, False), (True, True, True)):
-            frame = CameraFrame(0, FrameType.VIDEO, bgr, 1.0, rotate90=rotate90, flip_v=flip_v, flip_h=flip_h)
-            images, ready = upload.upload([frame], stream, kernel=False)
-            ready.synchronize()
-            expected = torch.from_numpy(oriented_image(frame)[..., ::-1].copy()).permute(2, 0, 1).float() / 255.0     # RGB CHW
-            self.assertEqual(tuple(images[0].shape), tuple(expected.shape))
-            self.assertTrue(torch.allclose(images[0].float().cpu(), expected, atol=1e-3), (rotate90, flip_v, flip_h))
+        for mount, mirror in ((90, False), (180, True), (270, True), (0, True)):
+            frame = CameraFrame(0, FrameType.VIDEO, bgr, 1.0, reprojection=mount_reprojection((10, 6), mount), mirror=mirror)
+            expected = torch.from_numpy(straight_image(frame)[..., ::-1].copy()).permute(2, 0, 1).float() / 255.0     # RGB CHW
+            for kernel in (False, True):
+                images, ready = upload.upload([frame], stream, kernel=kernel)
+                ready.synchronize()
+                self.assertEqual(tuple(images[0].shape), tuple(expected.shape))
+                self.assertTrue(torch.allclose(images[0].float().cpu(), expected, atol=1e-3), (mount, mirror, kernel))
 
-    def test_the_kernel_turns_and_flips_as_the_torch_path_does(self) -> None:
+    def test_the_kernel_straightens_and_mirrors_as_the_torch_path_does(self) -> None:
         rng = np.random.default_rng(3)
         shift = shifted((64, 48), 0.1)
         stream = torch.cuda.Stream()
         upload = ImageUpload()
         for image, nv12 in ((rng.integers(0, 255, (48, 64, 3), np.uint8), False), (rng.integers(0, 255, (72, 64), np.uint8), True)):
-            for rotate90, flip_v, flip_h in ((True, False, False), (False, True, False), (True, True, True)):
-                for reprojection in (None, shift):
-                    frame = CameraFrame(0, FrameType.VIDEO, image, 1.0, nv12=nv12, reprojection=reprojection,
-                                        rotate90=rotate90, flip_v=flip_v, flip_h=flip_h)
+            for mirror in (False, True):
+                for reprojection in (None, shift, mount_reprojection((64, 48), 90)):
+                    frame = CameraFrame(0, FrameType.VIDEO, image, 1.0, nv12=nv12, reprojection=reprojection, mirror=mirror)
                     by_kernel, ready = upload.upload([frame], stream, kernel=True)
                     by_torch, torch_ready = upload.upload([frame], stream, kernel=False)
                     torch_ready.synchronize()
@@ -267,7 +271,7 @@ class ImageUploadTest(unittest.TestCase):
         rng = np.random.default_rng(1)
         shift = shifted((64, 48), 0.1)
         frames = [CameraFrame(cam, FrameType.VIDEO, rng.integers(0, 255, (72, 64), np.uint8), 1.0, nv12=True,
-                              reprojection=shift, flip_h=cam == 1) for cam in range(3)]
+                              reprojection=shift, mirror=cam == 1) for cam in range(3)]
         stream = torch.cuda.Stream()
         stacked, ready = ImageUpload().upload(frames, stream)
         ready.synchronize()

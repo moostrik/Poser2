@@ -42,18 +42,15 @@ class DepthAlignment:
 
 @dataclass(frozen=True)
 class CameraFrame:
-    """One frame from one camera, as delivered: nothing straightened, rotated or flipped. Who shows it applies, in
-    this order: the reprojection, `rotate90` (a transpose: rows become columns), `flip_v` (top to bottom), `flip_h`
-    (left to right)."""
+    """One frame from one camera, as delivered: nothing straightened or mirrored. Who shows it applies, in this
+    order: the reprojection (the mount among it), then `mirror` (left to right)."""
     cam_id: int
     kind: FrameType
     image: np.ndarray                       # BGR uint8 (H, W, 3) or gray (H, W); NV12 (H * 3 / 2, W) with `nv12`; DEPTH: uint16 mm, 0 none
     timestamp: float                        # its capture, s on `perf_counter`; its arrival where the backend cannot know it
     nv12: bool = False                      # packed NV12: the Y rows, then the interleaved UV rows
-    reprojection: 'Reprojection | None' = None  # still to be straightened by, before `rotate90` and the flips
-    rotate90: bool = False                  # still to be transposed: shown W x H as H x W
-    flip_v: bool = False                    # still to be flipped top to bottom
-    flip_h: bool = False                    # still to be flipped left to right
+    reprojection: 'Reprojection | None' = None  # still to be straightened by, before the mirror
+    mirror: bool = False                    # still to be mirrored left to right
     readings: FrameReadings | None = None
     intrinsics: list[list[float]] | None = None     # its 3x3 lens, px
     alignment: DepthAlignment | None = None # a DEPTH frame on its own camera's view; None: on the video's already
@@ -63,44 +60,79 @@ class CameraFrame:
 
 def bgr_frame(frame: CameraFrame) -> CameraFrame:
     """The frame with its NV12 image converted to BGR, for a consumer that keeps the image on the host; any other
-    frame as it is. The flags stay: `rotate90` would split NV12's interleaved chroma pairs, so it comes after this."""
+    frame as it is. The straightening and the mirror stay to do."""
     if not frame.nv12:
         return frame
     return replace(frame, image=cv2.cvtColor(frame.image, cv2.COLOR_YUV2BGR_NV12), nv12=False)
 
 
-def oriented_image(frame: CameraFrame) -> np.ndarray:
-    """The frame's image rotated and flipped as its flags say, the reprojection left out, in the frame's own layout:
-    NV12 stays NV12, its chroma pairs kept pairs. A new array where a flag is set."""
-    if not (frame.rotate90 or frame.flip_v or frame.flip_h):
+def straight_image(frame: CameraFrame) -> np.ndarray:
+    """The frame's image straightened by its reprojection and mirrored, in the frame's own layout: NV12 stays NV12,
+    its chroma pairs kept pairs. A mount alone turns the pixels exactly; another reprojection is drawn through its
+    map, bilinear. A new array where there is something to do."""
+    if frame.reprojection is None and not frame.mirror:
         return frame.image
     if not frame.nv12:
-        return np.ascontiguousarray(_oriented(frame.image, frame))
+        return np.ascontiguousarray(_straight(frame.image, frame))
     rows: int = frame.image.shape[0] * 2 // 3
     width: int = frame.image.shape[1]
-    y: np.ndarray = _oriented(frame.image[:rows], frame)
-    uv: np.ndarray = _oriented(frame.image[rows:].reshape(rows // 2, width // 2, 2), frame)    # a pair is one pixel
+    y: np.ndarray = _straight(frame.image[:rows], frame)
+    uv: np.ndarray = _straight(frame.image[rows:].reshape(rows // 2, width // 2, 2), frame)    # a pair is one pixel
     return np.concatenate((y, uv.reshape(uv.shape[0], uv.shape[1] * 2)))
 
 
-def _oriented(image: np.ndarray, frame: CameraFrame) -> np.ndarray:
-    """`image` (rows, columns, ...) rotated and flipped as the frame's flags say: a view."""
-    if frame.rotate90:
-        image = image.swapaxes(0, 1)
-    if frame.flip_v:
-        image = image[::-1]
-    if frame.flip_h:
+def _straight(image: np.ndarray, frame: CameraFrame) -> np.ndarray:
+    """`image` (rows, columns, ...) straightened and mirrored as the frame says: a view for a mount alone."""
+    if frame.reprojection is not None:
+        turns: int | None = _quarter_turns(frame.reprojection)
+        if turns is not None:
+            image = np.rot90(image, turns)
+        else:
+            image = _remapped(image, frame.reprojection)
+    if frame.mirror:
         image = image[:, ::-1]
     return image
 
 
-def oriented_corners(frame: CameraFrame) -> Quad:
-    """Where in the frame's image (0..1, the origin top-left) each corner of the oriented image comes from: its top
-    left, top right, bottom right and bottom left, after `rotate90` and the flips."""
-    def source(x: float, y: float) -> Point2f:
-        if frame.flip_h:
-            x = 1.0 - x
-        if frame.flip_v:
-            y = 1.0 - y
-        return Point2f(y, x) if frame.rotate90 else Point2f(x, y)
-    return Quad(source(0.0, 0.0), source(1.0, 0.0), source(1.0, 1.0), source(0.0, 1.0))
+def _quarter_turns(reprojection: 'Reprojection') -> int | None:
+    """The quarter turns `np.rot90` makes of a source the reprojection only turns, None for any other map."""
+    from .geometry import mounted_size      # the geometry imports this module's DepthAlignment
+    size: np.ndarray = np.array(reprojection.size, dtype=np.float64)
+    source: np.ndarray = np.array(mounted_size(reprojection.size, reprojection.mount), dtype=np.float64)
+    points: np.ndarray = np.array([[0.5, 0.5], [size[0] - 0.5, 0.5], [0.5, size[1] - 0.5]])
+    read: np.ndarray = reprojection.source_points(points)
+    for turns in range(4):
+        x, y = points[:, 0], points[:, 1]
+        expected: np.ndarray = (np.column_stack([x, y]), np.column_stack([source[0] - y, x]),
+                                np.column_stack([source[0] - x, source[1] - y]), np.column_stack([y, source[1] - x]))[turns]
+        if np.allclose(read, expected, atol=1e-6):
+            return turns
+    return None
+
+
+def _remapped(image: np.ndarray, reprojection: 'Reprojection') -> np.ndarray:
+    """`image` (rows, columns, ...) drawn through the reprojection's map, at its own scale: an NV12 chroma plane at half
+    the frame's size reads the map halved."""
+    from .geometry import mounted_size
+    source: tuple[int, int] = mounted_size(reprojection.size, reprojection.mount)
+    scale: float = image.shape[1] / source[0]
+    width, height = round(reprojection.size[0] * scale), round(reprojection.size[1] * scale)
+    xs: np.ndarray = (np.arange(width) + 0.5) / scale
+    ys: np.ndarray = (np.arange(height) + 0.5) / scale
+    read: np.ndarray = (reprojection.map(xs, ys) * scale - 0.5).astype(np.float32)
+    return cv2.remap(image, read[..., 0], read[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+
+
+def straight_corners(frame: CameraFrame) -> Quad:
+    """Where in the frame's image (0..1, the origin top-left) each corner of the straight image comes from: its top
+    left, top right, bottom right and bottom left, through the reprojection and the mirror."""
+    corners: np.ndarray = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])
+    if frame.mirror:
+        corners[:, 0] = 1.0 - corners[:, 0]
+    if frame.reprojection is not None:
+        from .geometry import mounted_size
+        size: np.ndarray = np.array(frame.reprojection.size, dtype=np.float64)
+        source: np.ndarray = np.array(mounted_size(frame.reprojection.size, frame.reprojection.mount), dtype=np.float64)
+        corners = frame.reprojection.source_points(corners * size) / source
+    points: list[Point2f] = [Point2f(float(x), float(y)) for x, y in corners]
+    return Quad(points[0], points[1], points[2], points[3])

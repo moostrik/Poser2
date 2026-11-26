@@ -43,8 +43,6 @@ class Camera(Thread):
 
     def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0) -> None:
         super().__init__()
-        self.rotate90: bool = settings.rotate90     # carried on every frame as its flag: how the camera is mounted
-        self._tilt_warned: bool = False
         self.stop_event = Event()
         self.running: bool = False
         self._problem: str = ''             # why there are no frames, as logged; '' while they come
@@ -64,8 +62,8 @@ class Camera(Thread):
         self.depth_model: DepthModel =  settings.depth_model
 
         self.mount: MountConfig = MountConfig(
-            flip_h=settings.flip_h,
-            flip_v=settings.flip_v,
+            mount=settings.mount,
+            mirror=settings.mirror,
             fov_h=settings.fov,
             lens_fov=settings.lens_fov,
             lens_center_x=settings.lens_center_x,
@@ -90,8 +88,7 @@ class Camera(Thread):
         self.depth_control: DepthControl | None = None
         self.depth_match: DepthMatch = DepthMatch()         # the video frames whose depth never came
         self._with_depth: bool = False                      # the open pipeline sends depth
-        self.flip_h_on_host: bool = False
-        self.flip_v_on_host: bool = False
+        self.mirror_on_host: bool = False
         self._frame_transformation: dai.ImgTransformation | None = None     # the delivered frame's, for the crops' keypoints
 
         # FPS
@@ -107,7 +104,8 @@ class Camera(Thread):
 
         # TILT CORRECTION — the direct frame's lens, read off its first frame.
         self._intrinsics: list[list[float]] | None = None
-        self.tilt_correction: TiltCorrection = TiltCorrection(settings.tilt)
+        # the grey frame comes turned by the device's warp
+        self.tilt_correction: TiltCorrection = TiltCorrection(settings.tilt, settings.mount if self.color else 0)
 
         # DEPTH ALIGNMENT — made from the first depth frame and the first video frame's transformation.
         self._video_transformation: dai.ImgTransformation | None = None
@@ -208,7 +206,8 @@ class Camera(Thread):
 
     def _set_resolution(self, resolution: CameraResolution) -> None:
         self.resolution = resolution
-        self.frame_height = delivered_height(self.color, resolution, self.mount.fov_h, 0.0, self.mount.lens_fov, self.mount.lens_center)
+        self.frame_height = delivered_height(self.color, resolution, self.mount.fov_h, 0.0, self.mount.lens_fov,
+                                             self.mount.lens_center, self.mount.mount)
         self.frame_size = delivered_size(self.color, resolution, self.frame_height)
 
     def _take_link(self, info: dai.DeviceInfo) -> None:
@@ -258,8 +257,7 @@ class Camera(Thread):
     def _setup_queues(self, outputs: PipelineOutputs) -> None:
         """The host's ends of the pipeline: the frames every camera has, the tracklets with a model,
         the depth with a depth model, the IMU, the camera's load, the sensor controls."""
-        self.flip_h_on_host = outputs.flip_h_on_host
-        self.flip_v_on_host = outputs.flip_v_on_host
+        self.mirror_on_host = outputs.mirror_on_host
         video: dai.MessageQueue = outputs.video.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
         video.addCallback(self._video_callback)
         self.queues.append(video)
@@ -372,8 +370,8 @@ class Camera(Thread):
         return self._alignment
 
     def _tracklet(self, tracklet: dai.Tracklet, keypoints: ndarray | None, timestamp: float) -> CameraTracklet:
-        """One device tracklet as the contract's, in the frame as delivered: the uploader straightens, rotates and
-        flips it with its frame."""
+        """One device tracklet as the contract's, in the frame as delivered: the uploader straightens and mirrors it
+        with its frame."""
         roi = Rect(tracklet.roi.x, tracklet.roi.y, tracklet.roi.width, tracklet.roi.height)
         return CameraTracklet(cam_id=self.cam_id, id=tracklet.id, status=TRACKING_STATUS[tracklet.status], roi=roi,
                               age=tracklet.age, timestamp=timestamp, keypoints=keypoints)
@@ -441,20 +439,15 @@ class Camera(Thread):
         if not self.running:
             return
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=kind, image=image, timestamp=timestamp,
-                                         nv12=nv12, rotate90=self.rotate90, flip_v=self.flip_v_on_host,
-                                         flip_h=self.flip_h_on_host, reprojection=self._reprojection(), readings=readings,
+                                         nv12=nv12, mirror=self.mirror_on_host, reprojection=self._reprojection(),
+                                         readings=readings,
                                          intrinsics=self._intrinsics, alignment=alignment, arrival=arrival,
                                          confidence=confidence))
 
     def _reprojection(self) -> Reprojection | None:
-        """The tilt correction's reprojection, none with `rotate90`: on its side the IMU's tilt is a rotation about the
-        sensor's other axis, which the correction does not model. Tilt on with `rotate90` is warned once."""
-        if not self.rotate90:
-            return self.tilt_correction.reprojection
-        if self.settings.tilt.enabled and not self._tilt_warned:
-            self._tilt_warned = True
-            logger.warning(f'{self.device_id} has rotate90 on: its tilt correction is not applied')
-        return None
+        """The tilt correction's reprojection: through the mount for the color frame, as the device's warp turns the
+        grey one."""
+        return self.tilt_correction.reprojection
 
     def _emit_tracklets(self, tracklets: list[CameraTracklet], timestamp: float, arrival: float) -> None:
         if not self.running:

@@ -425,9 +425,9 @@ class Recorder(Thread):
             height: int = frame.image.shape[0] * 2 // 3 if frame.nv12 else frame.image.shape[0]
             alignment = capture.depth.alignment if capture.depth is not None else None
             with_tracklets, with_poses = self.expected.get(cam_id, (False, False))
-            file.write(info_line(ChunkInfo(frame.image.shape[1], height, frame.intrinsics, frame.flip_h, self.settings.fps,
+            file.write(info_line(ChunkInfo(frame.image.shape[1], height, frame.intrinsics, frame.mirror, self.settings.fps,
                                            alignment, capture.depth is not None, self.with_confidence.get(cam_id, False),
-                                           frame.rotate90, frame.flip_v, with_tracklets, with_poses, self.straightened)))
+                                           False, False, with_tracklets, with_poses, self.straightened)))
         tracklets: CameraTracklets | None = capture.tracklets
         poses: FramePoses | None = capture.poses
         file.write(frame_line(count, FrameMetadata(

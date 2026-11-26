@@ -1526,8 +1526,9 @@ class TestFlipV(unittest.TestCase):
 
         def column(flip_v: bool) -> list[tuple[float, float]]:
             """The source pixel each delivered row of the center column reads."""
-            mesh = warp_mesh(warp_reprojection(src, (src[0], rows), src[0], FOV, settings.tilt), flip_v=flip_v,
-                             mesh_w=3, mesh_h=rows)
+            mesh = warp_mesh(warp_reprojection(src, (src[0], rows), src[0], FOV, settings.tilt), mesh_w=3, mesh_h=rows)
+            if flip_v:      # the frame flipped top to bottom, as the warp delivered it before the mount
+                mesh = [point for row in range(rows - 1, -1, -1) for point in mesh[row * 3:row * 3 + 3]]
             return [mesh[row * 3 + 1] for row in range(rows)]
 
         # A feet row below the horizon, and the delivered row of the flipped frame that shows it.

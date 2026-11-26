@@ -234,7 +234,7 @@ Published by Luxonis for RVC4, for comparison:
 
 ### Work on the PC
 
-The camera thread does no color work: the `SerialUploader` converts and flips on the GPU. On an idle GPU:
+The camera thread does no color work: the `SerialUploader` converts, straightens and mirrors on the GPU. On an idle GPU:
 
 | Step        | On the GPU | On the CPU                        |
 |-------------|------------|-----------------------------------|
@@ -314,7 +314,7 @@ half that comes after its frame went out is turned away. The join is emptied at 
 its frames anew; a frame it held with its tracklets counts as dropped. With
 `depth_model` it delivers depth as DEPTH frames on the left camera's view, each with its confidence and the `DepthAlignment` that puts
 it on the frames' view on the GPU. An NV12 frame goes on packed, so the callback thread does no color work; the
-boxes and keypoints go on as the model found them, and the uploader straightens, rotates and flips them with their frame.
+boxes and keypoints go on as the model found them, and the uploader straightens and mirrors them with their frame.
 
 ## The frame
 
@@ -330,7 +330,7 @@ Lens of the delivered frame, as tagged on a recording, in pixels:
 
 That gives a view of about 79.6° by 67.6° **(deduction)**, and `readings.fov_factory` reports the horizontal figure from the first frame's lens (`rectilinear_field`). The color frame takes its lens from the camera; `fov` and the `lens_*` settings shape only the grey frame's warp. The color sensor spans 95° and the stereo pair 127° (Luxonis docs), so the whole frame has depth. Depth has about 291 rows of real detail inside the 720 rows, since the frame spans about 775 of the 800 mono rows **(deduction)**.
 
-`HORIZONTAL_MIRROR` has no effect on this camera: the flipped frame matches the plain one. So a color frame leaves its flips to the PC: `flip_h` and `flip_v` go on the frame as its flags, and the uploader flips the image, boxes and keypoints to match. The settings' `rotate90`, a camera mounted on its side, goes on every frame as its flag the same way; with `rotate90`, the tilt correction is not applied (a warning when `tilt.enabled` is on), as on a camera on its side the IMU's tilt is a rotation about the sensor's other axis.
+`HORIZONTAL_MIRROR` has no effect on this camera: the flipped frame matches the plain one. So a color frame leaves its mount and mirror to the PC: the mount goes into the frame's reprojection, with the tilt correction when it is on (`TiltCorrection`), the mirror on the frame as its flag, and the uploader straightens and mirrors the image, boxes and keypoints to match. The tilt holds on any mount: it is the optical axis's, whatever the turn about it. The grey frame's device warp takes the mount and the mirror itself.
 
 ## Depth
 
@@ -340,7 +340,7 @@ Neural Depth runs on the camera off 640x400 mono frames and arrives as 480x300 u
 |------------------|----------|---------------------|---------|---------|-----------|
 | With confidence  | 50.0 fps | 43.5 ms             | 49.3 ms | 51.0 ms | 20.0 ms   |
 
-which matches the depth alone in [Link](#link) and [Depth filters](#depth-filters). Each depth frame carries its `DepthAlignment`: both lenses and the move from the left camera to the color camera, 3.76 cm sideways, read once from the calibration the frames carry. The uploader puts depth on the color view on the GPU (`DepthAligner` in `modules/inference/preprocessing/depth_align.py`), together with the tilt correction and the flips: each depth pixel goes to its point in space and into the color frame, the nearest point wins where two land on one pixel, and a pixel nothing lands on stays 0. The output is 374x300, the depth's rows at the color frame's aspect (`aligned_depth_size`).
+which matches the depth alone in [Link](#link) and [Depth filters](#depth-filters). Each depth frame carries its `DepthAlignment`: both lenses and the move from the left camera to the color camera, 3.76 cm sideways, read once from the calibration the frames carry. The uploader puts depth on the color view on the GPU (`DepthAligner` in `modules/inference/preprocessing/depth_align.py`), together with the reprojection and the mirror: each depth pixel goes to its point in space and into the color frame, the nearest point wins where two land on one pixel, and a pixel nothing lands on stays 0. The output is 374x300, the depth's rows at the color frame's aspect (`aligned_depth_size`).
 
 Next to a near object the color camera sees background the left camera could not, so that band has no depth. It is about `538 px × 3.76 cm × (1/Z_near − 1/Z_far)` wide, 12 px for a player at 1 m before a wall at 2.5 m. The black shadow bands beside near objects are this band and the stereo occlusion.
 

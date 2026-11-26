@@ -8,6 +8,7 @@ linear in them, and a mesh of it read bilinearly is exact (`map_homogeneous`, `f
 import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Protocol
 
 import numpy as np
@@ -194,20 +195,21 @@ class PerspectiveReprojection(Reprojection):
     @classmethod
     def fitted(cls, lens: FlatLens, size: tuple[int, int], mount: float = 0.0, tilt: float = 0.0,
                roll: float = 0.0) -> 'PerspectiveReprojection':
-        """A flat frame of `size` shown level at its own focal, the level picture's height fitted to the frame's
-        and centered across it."""
+        """A flat frame of `size` shown level at its own focal, the level picture's height fitted to the straight
+        image's and centered across it; the straight image is `size`, its sides swapped for a quarter-turn mount."""
         width, height = size
+        out_w, out_h = mounted_size(size, mount)
         rotation: np.ndarray = camera_rotation(mount, tilt, roll)
         corners: np.ndarray = np.array([[0.0, 0.0, 1.0], [width, 0.0, 1.0], [width, height, 1.0], [0.0, height, 1.0]])
         rays: np.ndarray = corners @ np.linalg.inv(lens.intrinsics).T
         projected: np.ndarray = (rays @ rotation) @ lens.intrinsics.T
         x, y = (projected[:, :2] / np.maximum(projected[:, 2:3], MIN_CORNER_SCALE)).T
         span_x, span_y = float(x.max() - x.min()), float(y.max() - y.min())
-        scale: float = height / span_y
-        fit: np.ndarray = np.array([[scale, 0.0, (width - scale * span_x) / 2.0 - scale * float(x.min())],
+        scale: float = out_h / span_y
+        fit: np.ndarray = np.array([[scale, 0.0, (out_w - scale * span_x) / 2.0 - scale * float(x.min())],
                                     [0.0, scale, -scale * float(y.min())],
                                     [0.0, 0.0, 1.0]])
-        return cls(lens, size, fit @ lens.intrinsics, mount, tilt, roll)
+        return cls(lens, (out_w, out_h), fit @ lens.intrinsics, mount, tilt, roll)
 
     def level_rays(self, points: np.ndarray) -> np.ndarray:
         return self._view.rays(points)
@@ -217,3 +219,30 @@ class PerspectiveReprojection(Reprojection):
 
     def straight_depth(self, rays: np.ndarray) -> np.ndarray:
         return rays[..., 2]
+
+
+def mounted_size(size: tuple[int, int], mount: float) -> tuple[int, int]:
+    """A frame's size seen through its mount: the sides swapped for a quarter turn."""
+    return (size[1], size[0]) if round(mount / 90.0) % 2 else size
+
+
+def mounted_sensor(size: tuple[int, int], lens_center: tuple[float, float],
+                   mount: float) -> tuple[tuple[int, int], tuple[float, float]]:
+    """A sensor of `size` with its lens center offset `lens_center` (px), as the level world sees it through the
+    mount: its size and its center's offset turned by the mount."""
+    turn: float = math.radians(mount)
+    cos_m, sin_m = round(math.cos(turn)), round(math.sin(turn))
+    x, y = lens_center
+    return mounted_size(size, mount), (cos_m * x - sin_m * y, sin_m * x + cos_m * y)
+
+
+@lru_cache(maxsize=16)
+def mount_reprojection(size: tuple[int, int], mount: float) -> 'PerspectiveReprojection | None':
+    """A flat frame of `size` turned by its mount alone, about its center: an exact turn of its pixels; None for no
+    turn. One object per size and mount, so a consumer keeps what it derives from it."""
+    if round(mount / 90.0) % 4 == 0:
+        return None
+    width, height = size
+    focal: float = float(max(width, height))
+    lens: FlatLens = FlatLens(np.array([[focal, 0.0, width / 2.0], [0.0, focal, height / 2.0], [0.0, 0.0, 1.0]]))
+    return PerspectiveReprojection.fitted(lens, size, mount=mount)

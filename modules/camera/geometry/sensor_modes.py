@@ -5,6 +5,7 @@ import math
 from enum import IntEnum, auto
 
 from .lens import output_focal, source_lens
+from .reprojection import mounted_sensor
 
 logger = logging.getLogger(__name__)
 
@@ -86,10 +87,12 @@ def frame_size(color: bool, resolution: CameraResolution, square: bool = False,
 
 
 def delivered_height(color: bool, resolution: CameraResolution, fov_h: float, tilt: float,
-                     lens_fov: float = 0.0, lens_center: tuple[float, float] = (0.0, 0.0)) -> int:
-    """The delivered frame's rows: the sensor's full reach at this tilt (`full_frame_height`)."""
+                     lens_fov: float = 0.0, lens_center: tuple[float, float] = (0.0, 0.0), mount: float = 0.0) -> int:
+    """The delivered frame's rows: the sensor's full reach at this tilt (`full_frame_height`), the sensor as the
+    level world sees it through its `mount` (°)."""
     src: tuple[int, int] = mode_size(color, resolution)
-    return full_frame_height(src, src[0], fov_h, tilt, lens_fov, lens_center)
+    sensor, center = mounted_sensor(src, lens_center, mount)
+    return full_frame_height(sensor, src[0], fov_h, tilt, lens_fov, center)
 
 
 def full_frame_height(src_size: tuple[int, int], mode_width: int, fov_h: float, tilt: float,

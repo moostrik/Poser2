@@ -5,7 +5,7 @@ from .cam import Camera
 from .view import cover
 from modules import recording
 from modules.recording import replay
-from modules.camera import CameraFrame, CameraSource, bgr_frame, oriented_image, oak4, vimba, webcam
+from modules.camera import CameraFrame, CameraSource, bgr_frame, straight_image, oak4, vimba, webcam
 from modules.inference import GpuImage, SerialUploader
 from modules.inference.face import FaceDetector
 from .board import OnlineCell, RenderBoard
@@ -293,8 +293,8 @@ class SmileMain():
 
         if seq == SequenceType.CAPTURE:
             # the last frame of the recording in which the face qualified; without one the view of the newest camera
-            # frame, turned, flipped and fitted here, once
-            cap_image: np.ndarray = cover(oriented_image(bgr_frame(self.camera.frame())), self.width, self.height)
+            # frame, straightened, mirrored and fitted here, once
+            cap_image: np.ndarray = cover(straight_image(bgr_frame(self.camera.frame())), self.width, self.height)
             portrait: np.ndarray | None = self.face_finder.best()
             if portrait is not None:
                 cap_image = portrait

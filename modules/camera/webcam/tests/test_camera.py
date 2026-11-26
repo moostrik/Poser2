@@ -71,8 +71,8 @@ class TestWebCamera(unittest.TestCase):
         self.assertGreater(self.settings.readings.video_fps, 0.0)
         self.assertGreater(self.settings.readings.video_min_fps, 0.0)
 
-    def test_the_frame_carries_its_rotate90_and_flips(self):
-        settings = CameraSettings(flip_h=True, flip_v=True, rotate90=True)
+    def test_the_frame_carries_its_mount_and_mirror(self):
+        settings = CameraSettings(mount=270, mirror=True)
         settings.initialize()
         self.camera = Camera(settings)
         self.camera.add_frame_callback(self.frames.append)
@@ -81,9 +81,10 @@ class TestWebCamera(unittest.TestCase):
         frame = self.frames[0]
         self.assertEqual(frame.image.shape, (4, 6, 3))      # as delivered: the band still across the top
         self.assertEqual(int(frame.image[0, 0, 0]), 255)
-        self.assertTrue(frame.rotate90)
-        self.assertTrue(frame.flip_v)
-        self.assertTrue(frame.flip_h)
+        reprojection = frame.reprojection
+        assert reprojection is not None
+        self.assertEqual((reprojection.mount, reprojection.size), (270, (4, 6)))
+        self.assertTrue(frame.mirror)
 
     def test_stop_releases_the_device(self):
         self.camera = Camera(self.settings)
