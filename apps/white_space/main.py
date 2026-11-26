@@ -100,7 +100,7 @@ class WhiteSpaceMain:
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], i))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
         self.uploader = BatchUploader()          # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
-        self.tracker = PanoramicTracker(self.settings.setup.tracker, max_players, num_cams, [False] * num_cams)
+        self.tracker = PanoramicTracker(self.settings.setup.tracker, max_players, num_cams)
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # INFERENCE — each uploaded set and the tracker's players, through the crop step to the pose model
         self.crops = CropExtractor(ps.pose_crop)
@@ -120,7 +120,7 @@ class WhiteSpaceMain:
         # What each camera's captures wait for from the first: tracklets with the PC detector on, or with the
         # device's YOLO on, live and through the clip camera (a replay's come or not with the recording); the crop
         # step says per set whether it asked poses (`_on_asked`). The OAK-D's tracklets are in the straight image as
-        # delivered: its warp straightens and flips
+        # delivered: its warp straightens and mirrors
         camera_detecting: bool = self.settings.setup.camera.yolo and not (self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay)
         for i in range(num_cams):
             self.video_recorder.expect_tracks(i, tracklets=camera_detecting or self._host_detecting(), poses=True)

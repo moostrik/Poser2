@@ -17,8 +17,3 @@ def mirror_keypoints(keypoints: np.ndarray | None) -> np.ndarray | None:
     mirrored: np.ndarray = keypoints.copy()
     mirrored[:, 0] = 1.0 - mirrored[:, 0]
     return mirrored
-
-
-def flip_v_roi(roi: Rect) -> Rect:
-    """A normalized box in the frame flipped top to bottom: the panoramic tracker's row model's, until it goes."""
-    return Rect(roi.x, 1.0 - roi.y - roi.height, roi.width, roi.height)

@@ -26,11 +26,7 @@ class PanoramicTracker:
     `add_tracklet_callback` delivers one primary per player slot; `add_observation_callback` every
     observation and rejected detection, for the panorama."""
 
-    def __init__(self, settings: PanoramicTrackerSettings, max_players: int, num_cams: int,
-                 flip_v: list[bool]) -> None:
-        """`flip_v`: per cam id, whether the warp delivers that camera's frame flipped top to bottom."""
-        if len(flip_v) != num_cams:
-            raise ValueError(f"PanoramicTracker needs a flip_v per camera, got {len(flip_v)} for {num_cams}")
+    def __init__(self, settings: PanoramicTrackerSettings, max_players: int, num_cams: int) -> None:
 
         # each camera's messages as they came, and the bangs (their time), converted on this thread
         self._stage: Stage[CameraTracklets | float] = Stage('PanoramicTracker', batch=self._run, size=None)
@@ -41,7 +37,7 @@ class PanoramicTracker:
 
         self.settings: PanoramicTrackerSettings = settings
         # Each camera owns 360/num_cams degrees of the turn
-        self.rig: Rig = Rig(settings.fov, 360.0 / num_cams, tuple(flip_v))
+        self.rig: Rig = Rig(settings.fov, 360.0 / num_cams)
         self.rig_sync: RigSync = RigSync(settings, self.rig)
         self.seams: Seams = Seams(self.observations, self.rig, settings)
 

@@ -133,7 +133,7 @@ The window is pinned at the bottom: the last row is the sensor's lowest reach on
 run up from there, because the feet are what the tilt rule pins (the distance reads off the feet) and the tangent
 spends rows at the top: 800 rows at tilt 16 reach 43°, 1152 rows the sensor's own 57°. The horizon may lie outside
 the frame. Rows are tangents, so `(row - horizon_row) * k` is never an angle: a consumer turns a row into an
-elevation through `FrameWindow`. With `flip_v` the delivered row of `horizon_px` is `out_h - 1 - horizon_px`.
+elevation through `FrameWindow`. The rows are upright on any mount: the mount turns the sensor in the warp.
 
 ## The warp
 

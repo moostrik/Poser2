@@ -9,20 +9,20 @@ from .lens import degrees_per_pixel, output_focal, source_lens
 @dataclass(frozen=True)
 class FrameWindow:
     """A frame's rows as elevations: `horizon_px - row = focal * tan(elevation)`. Elevations in degrees,
-    `horizon_px` the un-flipped row of elevation 0, `focal` in px/rad."""
+    `horizon_px` the row of elevation 0, `focal` in px/rad."""
     elevation_bottom: float
     elevation_top: float
     horizon_px: float
     focal: float
 
     def elevation(self, row: float) -> float:
-        """Elevation (°) of an un-flipped output row."""
+        """Elevation (°) of an output row."""
         if self.focal <= 0.0:
             return 0.0
         return math.degrees(math.atan((self.horizon_px - row) / self.focal))
 
     def row(self, elevation: float) -> float:
-        """Un-flipped output row of an elevation (°)."""
+        """Output row of an elevation (°)."""
         return self.horizon_px - self.focal * math.tan(math.radians(elevation))
 
 

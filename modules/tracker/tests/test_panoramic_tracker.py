@@ -57,7 +57,7 @@ class PanoramicTrackerCase(unittest.TestCase):
         # them; the far-edge filter has its own tests (`TestFarEdge`). At camera radius 0, the zone moves
         # nothing else here: the overlap band is the bare field at any zone.
         self.settings.rig.zone_max_radius = 15.0
-        self.tracker = PanoramicTracker(self.settings, max_players=8, num_cams=4, flip_v=[False] * 4)
+        self.tracker = PanoramicTracker(self.settings, max_players=8, num_cams=4)
         self.emitted: list[TrackletDict[PanoramicAnnotation]] = []
         self.tracker.add_tracklet_callback(self.emitted.append)
 
@@ -685,7 +685,7 @@ class TestSplitWorlds(PanoramicTrackerCase):
         # The repair needs a fresh world for the detached view; world ids are unbounded, so a full
         # roster cannot block it: B keeps a slot through the split (their rejoined world inherits
         # it), and A's azimuth stops blending B's cam-1 view.
-        self.tracker = PanoramicTracker(self.settings, max_players=2, num_cams=4, flip_v=[False] * 4)
+        self.tracker = PanoramicTracker(self.settings, max_players=2, num_cams=4)
         self.tracker.add_tracklet_callback(self.emitted.append)
         self.submit(make_tracklet(0, 1, 96.0))              # A: world 0, slot 0
         self.submit(make_tracklet(1, 1, 9.0))               # B seen by cam 1 first: wrongly joins A
@@ -1115,7 +1115,7 @@ class TestSeamBirths(unittest.TestCase):
         self.settings.rig.camera_radius = CAMERA_RADIUS
         self.settings.rig.camera_height = CAMERA_HEIGHT
         self.settings.seam.dead_zone = 6.5
-        self.tracker = PanoramicTracker(self.settings, max_players=8, num_cams=4, flip_v=[False] * 4)
+        self.tracker = PanoramicTracker(self.settings, max_players=8, num_cams=4)
         # The fixture's own frame, as in `TestRigParallax`: P800 up 16 on the full reach.
         self.tracker.rig.set_window(WINDOW, ROWS)
         self.emitted: list[TrackletDict[PanoramicAnnotation]] = []
@@ -1155,7 +1155,7 @@ class RigTrackerCase(unittest.TestCase):
         self.settings.rig.camera_radius = CAMERA_RADIUS
         self.settings.rig.camera_height = CAMERA_HEIGHT
         self.settings.lost_timeout = 2.0
-        self.tracker = PanoramicTracker(self.settings, max_players=8, num_cams=4, flip_v=[False] * 4)
+        self.tracker = PanoramicTracker(self.settings, max_players=8, num_cams=4)
         self.tracker.rig.set_window(WINDOW, ROWS)
         self.emitted: list[TrackletDict[PanoramicAnnotation]] = []
         self.observed: list[list[Tracklet[PanoramicAnnotation]]] = []
@@ -1342,7 +1342,7 @@ class TestRejectedDetections(RigTrackerCase):
         self.assertEqual(self.rejected(), {})
 
     def test_full_player_slots_are_not_a_rejection(self) -> None:
-        self.tracker = PanoramicTracker(self.settings, max_players=1, num_cams=4, flip_v=[False] * 4)
+        self.tracker = PanoramicTracker(self.settings, max_players=1, num_cams=4)
         self.tracker.rig.set_window(WINDOW, ROWS)
         self.tracker.add_tracklet_callback(self.emitted.append)
         self.tracker.add_observation_callback(self.observed.append)
@@ -1360,7 +1360,7 @@ class TestPlayerSlotLifecycle(RigTrackerCase):
     slot goes to the oldest waiter, who first emits the tick after the leaver's world is removed."""
 
     def capped(self, max_players: int) -> None:
-        self.tracker = PanoramicTracker(self.settings, max_players=max_players, num_cams=4, flip_v=[False] * 4)
+        self.tracker = PanoramicTracker(self.settings, max_players=max_players, num_cams=4)
         self.tracker.rig.set_window(WINDOW, ROWS)
         self.tracker.add_tracklet_callback(self.emitted.append)
         self.tracker.add_observation_callback(self.observed.append)
@@ -1487,10 +1487,10 @@ class TestNoStepAtHandover(RigTrackerCase):
 class TestLifecycle(unittest.TestCase):
 
     def test_stop_before_start_does_not_raise(self) -> None:
-        PanoramicTracker(PanoramicTrackerSettings(fov=FOV), max_players=1, num_cams=4, flip_v=[False] * 4).stop()
+        PanoramicTracker(PanoramicTrackerSettings(fov=FOV), max_players=1, num_cams=4).stop()
 
     def test_stop_ends_the_thread_at_once(self) -> None:
-        tracker = PanoramicTracker(PanoramicTrackerSettings(fov=FOV), max_players=1, num_cams=4, flip_v=[False] * 4)
+        tracker = PanoramicTracker(PanoramicTrackerSettings(fov=FOV), max_players=1, num_cams=4)
         tracker.start()
         start: float = time.perf_counter()
         tracker.stop()
@@ -1498,7 +1498,7 @@ class TestLifecycle(unittest.TestCase):
         self.assertIsNone(tracker._stage._thread)
 
     def test_a_camera_message_is_taken_on_the_tracker_s_thread_at_the_bang(self) -> None:
-        tracker = PanoramicTracker(PanoramicTrackerSettings(fov=FOV), max_players=1, num_cams=4, flip_v=[False] * 4)
+        tracker = PanoramicTracker(PanoramicTrackerSettings(fov=FOV), max_players=1, num_cams=4)
         threads: list[str] = []
         tracker.add_observation_callback(lambda _observations: threads.append(threading.current_thread().name))
         tracker.start()
@@ -1512,48 +1512,37 @@ class TestLifecycle(unittest.TestCase):
         self.assertEqual(threads, ['PanoramicTracker'])        # converted on the tracker's thread, not the camera's
 
 
-class TestFlipV(unittest.TestCase):
-    """A camera whose warp flips its frame top to bottom delivers each row's picture at the mirrored
-    row; the row model is the unflipped frame's, so the rig turns that camera's boxes over first."""
+class TestUpsideDown(unittest.TestCase):
+    """A camera hung upside down delivers its straight image upright: its mount turns the sensor in the warp. So a
+    player's feet land on the same delivered row as an upright camera's, and the tracker reads its boxes as any."""
 
-    def test_a_flipped_camera_reads_the_same_elevation(self) -> None:
+    def test_an_upside_down_camera_s_players_are_where_an_upright_camera_s_are(self) -> None:
         settings = PanoramicTrackerSettings(fov=FOV)
-        plain = PanoramicTracker(settings, max_players=1, num_cams=4, flip_v=[False] * 4)
-        flipped = PanoramicTracker(settings, max_players=1, num_cams=4, flip_v=[True, False, False, False])
+        tracker = PanoramicTracker(settings, max_players=1, num_cams=4)
         src = mode_size(False, settings.resolution)
         rows: int = delivered_height(False, settings.resolution, FOV, settings.tilt, settings.lens_fov,
                                      (settings.lens_center_x, settings.lens_center_y))
 
-        def column(flip_v: bool) -> list[tuple[float, float]]:
-            """The source pixel each delivered row of the center column reads."""
-            mesh = warp_mesh(warp_reprojection(src, (src[0], rows), src[0], FOV, settings.tilt), mesh_w=3, mesh_h=rows)
-            if flip_v:      # the frame flipped top to bottom, as the warp delivered it before the mount
-                mesh = [point for row in range(rows - 1, -1, -1) for point in mesh[row * 3:row * 3 + 3]]
+        def column(mount: float) -> list[tuple[float, float]]:
+            """The sensor pixel each delivered row of the center column reads."""
+            mesh = warp_mesh(warp_reprojection(src, (src[0], rows), src[0], FOV, settings.tilt, mount=mount),
+                             mesh_w=3, mesh_h=rows)
             return [mesh[row * 3 + 1] for row in range(rows)]
 
-        # A feet row below the horizon, and the delivered row of the flipped frame that shows it.
+        # A feet row below the horizon: the upside-down camera's sensor holds that point turned about its center,
+        # and its warp reads it on the same delivered row.
         feet_row: int = round(0.85 * (rows - 1))
-        seen: tuple[float, float] = column(False)[feet_row]
-        flipped_column = column(True)
-        flipped_row: int = min(range(rows), key=lambda r: math.dist(flipped_column[r], seen))
-        self.assertEqual(flipped_row, rows - 1 - feet_row)
+        seen: tuple[float, float] = column(0.0)[feet_row]
+        turned: tuple[float, float] = (src[0] - 1 - seen[0], src[1] - 1 - seen[1])
+        upside_down = column(180.0)
+        upside_down_row: int = min(range(rows), key=lambda r: math.dist(upside_down[r], turned))
+        self.assertEqual(upside_down_row, feet_row)
 
         height: float = 0.3
-        bottom: float = feet_row / (rows - 1)
-        box = Rect(x=0.45, y=bottom - height, width=0.1, height=height)
-        # In the flipped frame the feet are the box's top edge, on `flipped_row`.
-        flipped_box = Rect(x=0.45, y=flipped_row / (rows - 1), width=0.1, height=height)
-        want = plain.rig.annotate(box, 0)
-        got = flipped.rig.annotate(flipped_box, 0)
-        self.assertTrue(math.isfinite(want.distance) and math.isfinite(want.height))
-        self.assertAlmostEqual(got.distance, want.distance, places=9)
-        self.assertAlmostEqual(got.height, want.height, places=9)
-        # A camera without the flip reads the box as delivered.
-        self.assertAlmostEqual(flipped.rig.annotate(box, 1).distance, want.distance, places=9)
-
-    def test_a_flip_v_per_camera(self) -> None:
-        with self.assertRaises(ValueError):
-            PanoramicTracker(PanoramicTrackerSettings(fov=FOV), max_players=1, num_cams=4, flip_v=[False] * 3)
+        box = Rect(x=0.45, y=feet_row / (rows - 1) - height, width=0.1, height=height)
+        upright, hung = tracker.rig.annotate(box, 0), tracker.rig.annotate(box, 1)
+        self.assertTrue(math.isfinite(upright.distance) and math.isfinite(upright.height))
+        self.assertEqual((hung.distance, hung.height), (upright.distance, upright.height))
 
 
 class TestRigHeight(unittest.TestCase):
@@ -1923,7 +1912,7 @@ class TestReachReadouts(unittest.TestCase):
 
     def test_published_reach_matches_a_brute_force_scan(self) -> None:
         settings = self.make_settings()
-        PanoramicTracker(settings, max_players=4, num_cams=4, flip_v=[False] * 4)
+        PanoramicTracker(settings, max_players=4, num_cams=4)
         r = settings.rig
         self.assertAlmostEqual(r.feet_from,
                                self.brute_force(0.0, 0.0, CAMERA_RADIUS, CAMERA_HEIGHT, 1), delta=0.0015)
@@ -1939,7 +1928,7 @@ class TestReachReadouts(unittest.TestCase):
         against a top that falls toward the seam: here R 1.73 on the axis but beyond R 1.9 on the
         seam. And the lower tilt-for-resolution leaves feet out of frame at R 1.5."""
         settings = self.make_settings(CameraResolution.P720)
-        PanoramicTracker(settings, max_players=4, num_cams=4, flip_v=[False] * 4)
+        PanoramicTracker(settings, max_players=4, num_cams=4)
         r = settings.rig
         self.assertAlmostEqual(r.feet_from, 1.65, delta=0.01)
         self.assertAlmostEqual(r.hands_from, 1.73, delta=0.01)
@@ -1949,7 +1938,7 @@ class TestReachReadouts(unittest.TestCase):
         # Both are live settings and both move the reach; neither needs the coverage redone.
         # A live change is applied on the tracker's own thread; `_apply_settings` stands in for its tick.
         settings = self.make_settings()
-        tracker = PanoramicTracker(settings, max_players=4, num_cams=4, flip_v=[False] * 4)
+        tracker = PanoramicTracker(settings, max_players=4, num_cams=4)
         feet, hands = settings.rig.feet_from, settings.rig.hands_from
         settings.rig.camera_radius = CAMERA_RADIUS + 0.1
         tracker._apply_settings()
@@ -1977,7 +1966,7 @@ class TestInitialRigSync(unittest.TestCase):
         for zone in ((1.5, 3.5), (1.0, 4.0), (2.0, 2.0)):
             with self.subTest(zone=zone):
                 settings.rig.zone_min_radius, settings.rig.zone_max_radius = zone
-                tracker = PanoramicTracker(settings, max_players=4, num_cams=4, flip_v=[False] * 4)
+                tracker = PanoramicTracker(settings, max_players=4, num_cams=4)
                 self.assertEqual(settings.rig.parallax_radius, tracker.rig.parallax_radius)
                 # ...and it really is the zone's harmonic mean, in the zone's own unit.
                 lo, hi = zone
@@ -1992,14 +1981,14 @@ class TestInitialRigSync(unittest.TestCase):
         settings = PanoramicTrackerSettings(fov=PARALLAX_FOV)
         settings.rig.camera_radius = CAMERA_RADIUS
         settings.rig.camera_height = CAMERA_HEIGHT
-        tracker = PanoramicTracker(settings, max_players=4, num_cams=4, flip_v=[False] * 4)
+        tracker = PanoramicTracker(settings, max_players=4, num_cams=4)
         self.assertEqual(tracker.rig.cam_fov, PARALLAX_FOV)
         self.assertEqual(tracker.rig._camera_radius, CAMERA_RADIUS)
         self.assertEqual(tracker.rig._camera_height, CAMERA_HEIGHT)
         # Each camera owns 360/num_cams of the turn, not a hardcoded 90
         self.assertAlmostEqual(tracker.rig.target_fov, 90.0, places=9)
         self.assertAlmostEqual(
-            PanoramicTracker(settings, max_players=4, num_cams=3, flip_v=[False] * 3).rig.target_fov,
+            PanoramicTracker(settings, max_players=4, num_cams=3).rig.target_fov,
             120.0, places=9)
         # The row model is derived from the shared camera fields with the warp's own functions —
         # the sensor's full reach at this tilt — and published as the frame's shape and two edge
