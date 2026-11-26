@@ -52,7 +52,10 @@ One job: hand an app a camera. That is three things.
   (white_space), or `PERSPECTIVE`, one view with straight lines straight (hd_trio, deep_flow, low_flow).
   `reprojection_placement` places the reprojection, a stage of the data pipeline: `DEVICE`, the camera's own mesh
   (the OAK-D's warp, the OAK4's grey frame), or `HOST`, the uploader's GPU grid (the OAK4's color, the webcam, the
-  Vimba). A backend runs the placement its device can and refuses another at open with an error that names it
+  Vimba). white_space and hd_trio place it on the device, as their detector runs on the OAK-D and hd_trio's
+  recordings come from its warp; deep_flow and low_flow on the PC (Matthias, 2026-11-26). Recording follows the
+  placement ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)). A backend runs the placement its device can
+  and refuses another at open with an error that names it
   (`require_placement`): the OAK4's Warp warps grey frames only (Luxonis's Warp node page), and the PC builds no map
   from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its mount alone, whatever
   its projection.
