@@ -5,8 +5,20 @@ import unittest
 import numpy as np
 import torch
 
-from modules.camera import depth_projection
+from modules.camera import FlatLens, PerspectiveReprojection, Reprojection, depth_projection
 from modules.inference import DepthAligner, depth_meters
+
+
+class FartherReprojection(PerspectiveReprojection):
+    """A level view that reads every point `factor` times as far: a depth scale of `factor` everywhere."""
+
+    def __init__(self, size: tuple[int, int], factor: float) -> None:
+        lens = np.array([[10.0, 0.0, size[0] / 2.0], [0.0, 10.0, size[1] / 2.0], [0.0, 0.0, 1.0]])
+        super().__init__(FlatLens(lens), size, lens)
+        self.factor: float = factor
+
+    def straight_depth(self, rays: np.ndarray) -> np.ndarray:
+        return self.factor * rays[..., 2]
 
 
 class DepthAlignerTest(unittest.TestCase):
@@ -16,15 +28,15 @@ class DepthAlignerTest(unittest.TestCase):
         self.to_ray, self.to_uv = depth_projection(None, self.size)      # depth already on the color's view
 
     def aligned(self, depth: np.ndarray, confidence: np.ndarray | None = None, flip_h: bool = False,
-                homography: np.ndarray | None = None) -> np.ndarray:
+                reprojection: Reprojection | None = None) -> np.ndarray:
         """The aligned (H, W, 2) to a tenth of a millimeter: the paths round the float's last bits each their own way."""
         source: torch.Tensor | None = None if confidence is None else torch.from_numpy(confidence.astype(np.uint8))
-        return np.round(self.aligner.align(torch.from_numpy(depth.astype(np.float32)), source, self.to_ray, self.to_uv, homography,
-                                           flip_h, self.size).numpy(), 4)
+        return np.round(self.aligner.align(torch.from_numpy(depth.astype(np.float32)), source, self.to_ray, self.to_uv,
+                                           reprojection, flip_h, self.size).numpy(), 4)
 
-    def align(self, depth: np.ndarray, flip_h: bool = False, homography: np.ndarray | None = None) -> np.ndarray:
+    def align(self, depth: np.ndarray, flip_h: bool = False, reprojection: Reprojection | None = None) -> np.ndarray:
         """The aligned meters alone."""
-        return self.aligned(depth, None, flip_h, homography)[..., 0]
+        return self.aligned(depth, None, flip_h, reprojection)[..., 0]
 
     def test_millimeters_become_meters_and_none_stays_none(self) -> None:
         meters = depth_meters(torch.tensor([[0, 1500]], dtype=torch.int32))
@@ -60,11 +72,11 @@ class DepthAlignerTest(unittest.TestCase):
         self.assertEqual(out[2, 6], 1.0)
         self.assertEqual(out[2, 1], 0.0)
 
-    def test_a_homography_s_scale_changes_the_depth_as_a_level_camera_would_read_it(self) -> None:
+    def test_the_depth_scale_changes_the_depth_as_a_level_camera_would_read_it(self) -> None:
         depth = np.full((6, 8), 2.0)
-        scale = np.diag([1.0, 1.0, 1.25])                            # third row: the depth scale of every pixel
-        out = self.align(depth, homography=scale)
-        self.assertAlmostEqual(float(out[0, 0]), 2.5, places=5)
+        out = self.align(depth, reprojection=FartherReprojection(self.size, 1.25))
+        self.assertAlmostEqual(float(out[0, 0]), 2.5, places=4)
+        self.assertAlmostEqual(float(out[3, 4]), 2.5, places=4)
 
     def test_the_nearest_brings_its_own_confidence(self) -> None:
         depth = np.zeros((6, 8))
@@ -104,10 +116,10 @@ class AlignStagedTest(DepthAlignerTest):
     kernels: bool = True
 
     def aligned(self, depth: np.ndarray, confidence: np.ndarray | None = None, flip_h: bool = False,
-                homography: np.ndarray | None = None) -> np.ndarray:
+                reprojection: Reprojection | None = None) -> np.ndarray:
         staged = torch.from_numpy(np.round(depth * 1000.0).astype(np.uint16)).pin_memory()
         staged_confidence = None if confidence is None else torch.from_numpy(confidence.astype(np.uint8)).pin_memory()
-        aligned = self.aligner.align_staged(staged, staged_confidence, self.to_ray, self.to_uv, homography, flip_h, self.size,
+        aligned = self.aligner.align_staged(staged, staged_confidence, self.to_ray, self.to_uv, reprojection, flip_h, self.size,
                                             kernels=self.kernels)
         torch.cuda.synchronize()
         return np.round(aligned.cpu().numpy(), 4)

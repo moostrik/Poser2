@@ -24,13 +24,13 @@ One job: hand an app a camera. That is three things.
   within `CAPTURE_TOLERANCE` (2 ms; on the OAK4 0.12 ms apart), so time pairs them. A depth frame's `confidence`
   rides on it, on the depth's own view, never as a frame of its own; a backend without one gives None.
 - A camera hands its frames and its model's boxes and keypoints as delivered: the uploader straightens them on the
-  GPU with the frame's `homography`, then rotates them by `rotate90` (a transpose) and flips them by `flip_v` and
+  GPU by the frame's `reprojection`, then rotates them by `rotate90` (a transpose) and flips them by `flip_v` and
   `flip_h`, in that order, into the straight image the models see, where tracklets and poses live from then on and
   are recorded ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's frames and boxes are straight
-  as delivered (its warp, no `homography`, no flags). Off the GPU `oriented_image` applies `rotate90` and the flips in the frame's own layout
+  as delivered (its warp, no `reprojection`, no flags). Off the GPU `oriented_image` applies `rotate90` and the flips in the frame's own layout
   (NV12's luma as a plain array, its chroma as one pixel a pair), `bgr_frame` converts an NV12 frame (the OAK4's
   color) to BGR, and `oriented_corners` gives a drawing the same `rotate90` and flips. One
-  `homography` array stands for one correction, so a consumer keeps what it derives from it until the array
+  `reprojection` object stands for one correction, so a consumer keeps what it derives from it until the object
   changes. A frame's `readings` and `intrinsics` are what a recording needs to redo the correction.
 - The tracklet callback gets every message, an empty one too: no player is a tick as well; a camera without a
   detector never calls it. A consumer reads the tracklets as the latest value. An OAK's detector skips the
@@ -185,11 +185,14 @@ board's extrinsics.
 
 ## The tilt correction
 
-A tilt is a rotation about the camera, so where a pixel lands does not depend on its distance: one homography
-straightens a frame and the depth aligned to it. It holds for a rectilinear frame only, so an undistorted one. The
-picture is scaled so its height fills the frame's and centered across it, tilt 0 is the identity, and the third
-coordinate the homography gives a pixel is its depth scale: a distance along the tilted axis times it is the distance
-along the level one. The tilt must move `TILT_STEP` (0.25°) before the frames are straightened anew: the reading is
+A tilt is a rotation about the camera, so where a pixel lands does not depend on its distance: one reprojection
+straightens a frame, the depth aligned to it and its boxes and keypoints. `TiltCorrection` holds it: a
+`PerspectiveReprojection` from the frame's flat lens (`PerspectiveReprojection.fitted`), so an undistorted frame. The
+picture is scaled so its height fills the frame's and centered across it, tilt 0 is the identity, and its depth scale
+turns a distance along the tilted axis into the distance along the level one. Boxes and keypoints move by the map's
+points, a box to the box round its moved edge points (`corrected_roi`, `corrected_keypoints`). The uploader reads the
+map at a mesh of nodes 8 px apart, in homogeneous uv, so a perspective of a flat frame comes out exact between the
+nodes, as a homography does (`inference/preprocessing/map_mesh.py`). The tilt must move `TILT_STEP` (0.25°) before the frames are straightened anew: the reading is
 noisy, and a picture that followed it would shimmer. How the OAK4 uses it is in [OAK4.md](oak4/OAK4.md#tilt-correction).
 
 ## The depth's alignment

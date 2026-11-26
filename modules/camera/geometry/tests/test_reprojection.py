@@ -1,5 +1,5 @@
-"""The reprojection: its map against today's warp and tilt homography, the mount, the roll, the bearing of a column,
-the depth scale and points both ways. The forward model of a camera (a point in space through a turned lens) is
+"""The reprojection: the fitted level picture, straight lines, the mount, the roll, the bearing of a column, the depth
+scale and points both ways. The forward model of a camera (a point in space through a turned lens) is
 written here in its plain form, so the module cannot pass by agreeing with itself."""
 
 import math
@@ -8,7 +8,6 @@ import unittest
 import numpy as np
 
 from modules.camera.geometry import frame_window, source_lens, CylindricalReprojection, EquidistantLens, FlatLens, PerspectiveReprojection
-from modules.camera.geometry.tilt_correction import FLIP_V, tilt_homography
 
 MONO: tuple[int, int] = (1280, 800)
 MONO_FOV_H: float = 127.0
@@ -45,31 +44,43 @@ def mono_cylindrical(tilt: float, mount: float = 0.0, roll: float = 0.0) -> Cyli
     return CylindricalReprojection(lens, MONO, window, mount, tilt, roll)
 
 
-class TiltHomographyTest(unittest.TestCase):
-    def test_perspective_from_a_flat_lens_is_the_tilt_homography(self) -> None:
-        for tilt in (-30.0, -5.0, 0.0, 20.0):
-            with self.subTest(tilt=tilt):
-                to_uv = np.diag([1.0 / COLOR[0], 1.0 / COLOR[1], 1.0])
-                to_level = np.linalg.inv(to_uv) @ tilt_homography(INTRINSICS.tolist(), COLOR, tilt) @ to_uv
-                reprojection = PerspectiveReprojection.fitted(FlatLens(INTRINSICS), COLOR, tilt=tilt)
-                points = np.array([[0.0, 0.0], [900.0, 0.0], [450.0, 360.0], [120.0, 700.0], [900.0, 720.0]])
-                level = (to_level @ np.column_stack([points, np.ones(len(points))]).T).T
-                np.testing.assert_allclose(reprojection.straight_points(points), level[:, :2] / level[:, 2:],
-                                           atol=1e-6)
+class FittedPerspectiveTest(unittest.TestCase):
+    """A flat frame shown level at its own focal, fitted to the frame: the picture of a level camera, and the
+    distance it would have measured."""
 
-    def test_perspective_through_flip_v_is_the_tilt_correction(self) -> None:
-        """The frame's rows run against the lens: the correction's homography is the opposite tilt on the
-        lens with its center row flipped."""
-        tilt: float = -30.0
-        flipped = INTRINSICS.copy()
-        flipped[1, 2] = COLOR[1] - flipped[1, 2]
-        to_uv = np.diag([1.0 / COLOR[0], 1.0 / COLOR[1], 1.0])
-        correction = FLIP_V @ tilt_homography(INTRINSICS.tolist(), COLOR, tilt) @ FLIP_V
-        reprojection = PerspectiveReprojection.fitted(FlatLens(flipped), COLOR, tilt=-tilt)
-        points = np.array([[0.1, 0.2], [0.9, 0.1], [0.5, 0.5], [0.3, 0.95]])
-        level = (correction @ np.column_stack([points, np.ones(len(points))]).T).T
-        straight = reprojection.straight_points(points * COLOR) / COLOR
-        np.testing.assert_allclose(straight, level[:, :2] / level[:, 2:], atol=1e-9)
+    CORNERS: np.ndarray = np.array([[0.0, 0.0], [900.0, 0.0], [900.0, 720.0], [0.0, 720.0]])
+
+    def test_level_is_the_identity(self) -> None:
+        reprojection = PerspectiveReprojection.fitted(FlatLens(INTRINSICS), COLOR)
+        np.testing.assert_allclose(reprojection.straight_points(self.CORNERS), self.CORNERS, atol=1e-9)
+
+    def test_the_picture_spans_every_row(self) -> None:
+        for tilt in (-45.0, -30.0, -5.0, 5.0, 30.0, 45.0):
+            corners = PerspectiveReprojection.fitted(FlatLens(INTRINSICS), COLOR, tilt=tilt).straight_points(self.CORNERS)
+            self.assertAlmostEqual(float(corners[:, 1].min()), 0.0, places=6, msg=f'tilt {tilt}')
+            self.assertAlmostEqual(float(corners[:, 1].max()), 720.0, places=6, msg=f'tilt {tilt}')
+
+    def test_the_narrow_end_lies_inside_the_frame(self) -> None:
+        for tilt in (-45.0, -30.0, -5.0, 5.0, 30.0, 45.0):
+            reprojection = PerspectiveReprojection.fitted(FlatLens(INTRINSICS), COLOR, tilt=tilt)
+            top = reprojection.straight_points(self.CORNERS[:2])
+            bottom = reprojection.straight_points(self.CORNERS[2:])
+            narrow = top if np.ptp(top[:, 0]) < np.ptp(bottom[:, 0]) else bottom
+            self.assertGreaterEqual(float(narrow[:, 0].min()), -1e-9, msg=f'tilt {tilt}')
+            self.assertLessEqual(float(narrow[:, 0].max()), 900.0 + 1e-9, msg=f'tilt {tilt}')
+
+    def test_a_vertical_line_comes_out_vertical(self) -> None:
+        reprojection = PerspectiveReprojection.fitted(FlatLens(INTRINSICS), COLOR, tilt=-30.0)
+        seen = np.array([flat_pixel(turned(np.array([0.7, -height, 3.0]), 0.0, -30.0, 0.0)) for height in (0.0, 0.8, 1.6)])
+        self.assertAlmostEqual(float(np.ptp(reprojection.straight_points(seen)[:, 0])), 0.0, places=9)
+
+    def test_a_vertical_wall_reads_as_one_distance(self) -> None:
+        reprojection = PerspectiveReprojection.fitted(FlatLens(INTRINSICS), COLOR, tilt=-30.0)
+        depths: list[float] = []
+        for height in (0.0, 0.8, 1.6):
+            camera = turned(np.array([0.0, -height, 3.0]), 0.0, -30.0, 0.0)
+            depths.append(float(reprojection.source_depth_scale(flat_pixel(camera)[None])[0] * camera[2]))
+        np.testing.assert_allclose(depths, [3.0, 3.0, 3.0], atol=1e-9)
 
 
 class StraightLinesTest(unittest.TestCase):

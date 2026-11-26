@@ -6,9 +6,17 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from modules.camera.geometry import corrected_keypoints, corrected_roi, flip_h_keypoints, flip_h_roi
+from modules.camera.geometry import FlatLens, PerspectiveReprojection, corrected_keypoints, corrected_roi,     flip_h_keypoints, flip_h_roi
 from modules.camera.oak4.messages import packed_nv12
 from modules.utils import Rect
+
+
+def shifted(dx: float, dy: float) -> PerspectiveReprojection:
+    """A reprojection that moves the picture by (`dx`, `dy`) of the frame."""
+    lens = np.array([[100.0, 0.0, 32.0], [0.0, 100.0, 24.0], [0.0, 0.0, 1.0]])
+    view = lens.copy()
+    view[:2, 2] += (dx * 64.0, dy * 48.0)
+    return PerspectiveReprojection(FlatLens(lens), (64, 48), view)
 
 
 class PackedNv12Test(unittest.TestCase):
@@ -38,7 +46,7 @@ class FlipHTest(unittest.TestCase):
 
 
 class CorrectionTest(unittest.TestCase):
-    SHIFT = np.array([[1.0, 0.0, 0.1], [0.0, 1.0, 0.2], [0.0, 0.0, 1.0]])
+    SHIFT = shifted(0.1, 0.2)
 
     def test_a_box_moves_with_the_frame(self) -> None:
         roi = corrected_roi(Rect(0.1, 0.1, 0.2, 0.3), self.SHIFT)

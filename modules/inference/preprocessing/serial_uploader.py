@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 from modules.camera import CAPTURE_TOLERANCE, CameraFrame, CameraTracklets, DepthAlignment, FrameType, TrackletCallback, \
-    aligned_depth_size, depth_projection, straightened_tracklets
+    Reprojection, aligned_depth_size, depth_projection, straightened_tracklets
 from modules.settings import BaseSettings, Field
 from modules.utils import Broadcast, PerformanceTimer, Stage
 from .depth_align import DepthAligner
@@ -23,8 +23,8 @@ logger = logging.getLogger(__name__)
 QUEUED: int = 2             # frames of a kind waiting per camera; beyond that the oldest is dropped and counted
 NOTED: int = 16             # color frames per camera whose straightening is kept for their tracklets, which come about 2 frames later
 
-# A color frame's way into the image the uploader makes: its homography, turn (`rotate90`), `flip_v` and `flip_h`
-Straightening = tuple[np.ndarray | None, bool, bool, bool]
+# A color frame's way into the image the uploader makes: its reprojection, turn (`rotate90`), `flip_v` and `flip_h`
+Straightening = tuple[Reprojection | None, bool, bool, bool]
 AS_DELIVERED: Straightening = (None, False, False, False)
 
 _Item = tuple[CameraFrame | CameraTracklets, float]     # a frame or a tracklet message, with the moment it was queued
@@ -57,7 +57,7 @@ class SerialUploader:
     a depth as a `GpuDepth`). Frames and tracklet messages are taken in the order they came.
 
     The camera's tracklets come here too (`submit_tracklets`), as its model found them in the frame as delivered: this
-    thread straightens, turns and flips them as the frame they were found in, whose homography, turn and flips
+    thread straightens, turns and flips them as the frame they were found in, whose reprojection, turn and flips
     `submit_frame` notes by capture time (`NOTED` frames, a dropped one included), and hands them on; none is dropped.
     Tracklets whose frame is no longer noted take the newest frame's; tracklets `straightened` already pass as they are.
 
@@ -109,7 +109,7 @@ class SerialUploader:
         if frame.kind == FrameType.VIDEO:
             with self._lock:
                 noted = self._straightening.setdefault(frame.cam_id, deque(maxlen=NOTED))
-                noted.append((frame.timestamp, (frame.homography, frame.rotate90, frame.flip_v, frame.flip_h)))
+                noted.append((frame.timestamp, (frame.reprojection, frame.rotate90, frame.flip_v, frame.flip_h)))
         self._stage.submit((frame, time.perf_counter()))
 
     def submit_tracklets(self, cam_tracklets: CameraTracklets) -> None:
@@ -237,7 +237,7 @@ class SerialUploader:
             confidence = self._image_upload.staging.buffer(confidence_key, frame.confidence.shape, torch.uint8)
             confidence.copy_(torch.from_numpy(frame.confidence))
         with torch.cuda.stream(self._stream):
-            depth: torch.Tensor = aligner.align_staged(staging, confidence, to_ray, to_uv, frame.homography, frame.flip_h,
+            depth: torch.Tensor = aligner.align_staged(staging, confidence, to_ray, to_uv, frame.reprojection, frame.flip_h,
                                                        aligned_size, kernels=self.settings.depth_kernels)
             ready: torch.cuda.Event = torch.cuda.Event()
             ready.record(self._stream)

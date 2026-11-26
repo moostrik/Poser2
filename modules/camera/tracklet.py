@@ -7,8 +7,8 @@ import numpy as np
 
 from modules.utils import Rect
 
-from .geometry import corrected_keypoints, corrected_roi, flip_v_keypoints, flip_v_roi, flip_h_keypoints, flip_h_roi, \
-    rotate90_keypoints, rotate90_roi
+from .geometry import Reprojection, corrected_keypoints, corrected_roi, flip_v_keypoints, flip_v_roi, flip_h_keypoints, \
+    flip_h_roi, rotate90_keypoints, rotate90_roi
 
 
 class TrackingStatus(Enum):
@@ -41,15 +41,15 @@ class CameraTracklets:
     straightened: bool = False              # in the frame as the uploader makes it, straightened, rotated and flipped
 
 
-def straightened_tracklets(cam_tracklets: CameraTracklets, homography: np.ndarray | None, rotate90: bool, flip_v: bool,
-                           flip_h: bool) -> CameraTracklets:
-    """The tracklets in the frame as the uploader makes it, as the image is: straightened with their frame's
-    homography, then rotated and flipped as the frame is, in `CameraFrame`'s order."""
+def straightened_tracklets(cam_tracklets: CameraTracklets, reprojection: Reprojection | None, rotate90: bool,
+                           flip_v: bool, flip_h: bool) -> CameraTracklets:
+    """The tracklets in the frame as the uploader makes it, as the image is: straightened by their frame's
+    reprojection, its points moved by the map, then rotated and flipped as the frame is, in `CameraFrame`'s order."""
     tracklets: list[CameraTracklet] = []
     for tracklet in cam_tracklets.tracklets:
         roi, keypoints = tracklet.roi, tracklet.keypoints
-        if homography is not None:
-            roi, keypoints = corrected_roi(roi, homography), corrected_keypoints(keypoints, homography)
+        if reprojection is not None:
+            roi, keypoints = corrected_roi(roi, reprojection), corrected_keypoints(keypoints, reprojection)
         if rotate90:
             roi, keypoints = rotate90_roi(roi), rotate90_keypoints(keypoints)
         if flip_v:

@@ -6,7 +6,6 @@ from OpenGL.GL import GL_R32F, GL_R32UI, GL_RED_INTEGER, GL_TRUE, GL_UNSIGNED_IN
     glUniformMatrix4x3fv, glUseProgram
 from modules.gl import ComputeShader, Texture
 
-IDENTITY: np.ndarray = np.eye(3, dtype=np.float32)
 EMPTY: np.ndarray = np.array([0xFFFFFFFF], dtype=np.uint32)
 
 
@@ -23,22 +22,22 @@ class DepthAlign(ComputeShader):
         glClearTexImage(nearest.tex_id, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, EMPTY)
 
     def use(self, depth: Texture, nearest: Texture, aligned: Texture, to_ray: np.ndarray, to_uv: np.ndarray,
-            homography: np.ndarray | None, flip_h: bool) -> None:
+            straight_mesh: Texture | None, flip_h: bool) -> None:
         """`depth` (meters, R32F) onto `aligned` (R32F) through `nearest` (R32UI, empty), by
-        `modules.camera.depth_projection`'s `to_ray` and `to_uv`, then `homography` (None for a level frame)
-        and `flip_h`."""
+        `modules.camera.depth_projection`'s `to_ray` and `to_uv`, then the reprojection's `straight_mesh` (RGBA32F,
+        `map_mesh.straight_mesh`; None for a level frame) and `flip_h`."""
         if not self.allocated or not self.shader_program or not depth.allocated:
             return
 
-        to_corrected: np.ndarray = IDENTITY if homography is None else homography.astype(np.float32)
-
         glUseProgram(self.shader_program)
         depth.bind(0)
+        if straight_mesh is not None:
+            straight_mesh.bind(1)
         self.bind_image_readwrite(0, nearest, GL_R32UI)
         self.bind_image_write(1, aligned, GL_R32F)
         glUniformMatrix3fv(self.get_uniform_loc("toRay"), 1, GL_TRUE, np.ascontiguousarray(to_ray, dtype=np.float32))
         glUniformMatrix4x3fv(self.get_uniform_loc("toUv"), 1, GL_TRUE, np.ascontiguousarray(to_uv, dtype=np.float32))
-        glUniformMatrix3fv(self.get_uniform_loc("toCorrected"), 1, GL_TRUE, to_corrected)
+        glUniform1i(self.get_uniform_loc("hasMesh"), int(straight_mesh is not None))
         glUniform1i(self.get_uniform_loc("flipH"), int(flip_h))
         glUniform2i(self.get_uniform_loc("depthSize"), depth.width, depth.height)
         glUniform2i(self.get_uniform_loc("alignedSize"), aligned.width, aligned.height)

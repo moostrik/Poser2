@@ -180,7 +180,7 @@ which every user of the camera needs:
 
 - the color: `ImageUpload` copies it from a pinned staging buffer (`StagingRing`, `STAGING_COUNT` 3, reused once
   the copy queued from it has run), converts it (BGR, NV12 or mono) to RGB half, straightens it by the tilt's
-  homography and mirrors it, in one CUDA kernel. From pinned memory the copy is queued and the thread goes on; from
+  reprojection, its map read at a mesh (`map_mesh`), and mirrors it, in one CUDA kernel. From pinned memory the copy is queued and the thread goes on; from
   the frame's own pageable memory it would wait until the GPU had taken it, so only a GPU `STAGING_COUNT` copies
   behind makes it wait. NV12 is read as BT.601 limited range with the chroma repeated, as `getCvFrame` reads an
   OAK4's frame, so the colors match the BGR it replaced; the torch ops repeat the chroma by a broadcast view, as
@@ -202,7 +202,7 @@ groups the frames for the upload, the input's first step, and holds nothing of a
 The kernels are CUDA C compiled at runtime by the NVRTC torch ships (`preprocessing/cuda_kernels.py`, through ctypes, no extra
 package, no CUDA toolkit or compiler). `camera.uploader.depth_kernels` off, or kernels that cannot be compiled or loaded (logged once), run the
 same in torch ops, the reference the tests and the harness hold the kernels to; the depth's then run as one CUDA
-graph per lens, homography and size, with the depth and the confidence its inputs (255 where the frame has none). The torch ops are about a hundred small kernels; launched one by one they held
+graph per lens, reprojection and size, with the depth and the confidence its inputs (255 where the frame has none). The torch ops are about a hundred small kernels; launched one by one they held
 the uploader 12 ms a frame while the GPU's queue was full, as each launch waits there. `scripts/depth_align_check.py`
 holds both to the GL `DepthAlign` shader on recorded frames.
 

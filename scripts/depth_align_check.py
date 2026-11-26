@@ -20,10 +20,12 @@ import torch  # noqa: E402
 from OpenGL.GL import GL_NEAREST, GL_R32F, GL_R32UI, GL_RED, GL_FLOAT, GL_TEXTURE_2D, glBindTexture, glFinish, glGetTexImage  # noqa: E402
 
 import monitor_harness as mh  # noqa: E402
-from modules.camera import (DepthAlignment, FrameType, TiltCorrection, TiltCorrectionSettings, aligned_depth_size, depth_projection)  # noqa: E402
+from modules.camera import (DepthAlignment, FrameType, Reprojection, TiltCorrection, TiltCorrectionSettings, aligned_depth_size,  # noqa: E402
+                           depth_projection)
 from modules.recording import read_metadata  # noqa: E402
 from modules.gl import Image, Texture  # noqa: E402
 from modules.inference.preprocessing import DepthAligner, depth_meters  # noqa: E402
+from modules.inference.preprocessing.map_mesh import straight_mesh  # noqa: E402
 from modules.inference.preprocessing.shaders import DepthAlign  # noqa: E402
 from modules.video import StreamReader  # noqa: E402
 
@@ -45,11 +47,14 @@ def depth_frames(chunk: Path, count: int) -> list[np.ndarray]:
     return frames
 
 
-def gl_align(shader: DepthAlign, source: Image, nearest: Texture, aligned: Texture, depth: np.ndarray, to_ray: np.ndarray, to_uv: np.ndarray,
-             homography: np.ndarray | None) -> np.ndarray:
+def gl_align(shader: DepthAlign, source: Image, mesh: Image, nearest: Texture, aligned: Texture, depth: np.ndarray,
+             to_ray: np.ndarray, to_uv: np.ndarray, reprojection: Reprojection | None) -> np.ndarray:
     source.set_image(depth)
     source.update()
-    shader.use(source, nearest, aligned, to_ray, to_uv, homography, False)
+    if reprojection is not None:
+        mesh.set_image(straight_mesh(reprojection, reprojection.size))
+        mesh.update()
+    shader.use(source, nearest, aligned, to_ray, to_uv, mesh if reprojection is not None else None, False)
     glFinish()
     glBindTexture(GL_TEXTURE_2D, aligned.tex_id)
     data = cast(bytes, glGetTexImage(GL_TEXTURE_2D, 0, GL_RED, GL_FLOAT))
@@ -77,6 +82,7 @@ def main() -> int:
     shader = DepthAlign()
     shader.allocate()
     source = Image(interpolation=GL_NEAREST)
+    mesh = Image(interpolation=GL_NEAREST)
     nearest = Texture(interpolation=GL_NEAREST)
     nearest.allocate(size[0], size[1], GL_R32UI)
     DepthAlign.clear(nearest)
@@ -90,25 +96,25 @@ def main() -> int:
     print(f'{args.recording}: depth {depth_size}, aligned {size}, {len(frames)} frames, flip_h {info.flip_h}')
     worst = 0
 
-    def ours(path: str, frame: np.ndarray, homography: np.ndarray | None) -> np.ndarray:
+    def ours(path: str, frame: np.ndarray, reprojection: Reprojection | None) -> np.ndarray:
         if path == 'kernels':
-            return aligner.align_staged(torch.from_numpy(frame).pin_memory(), None, to_ray, to_uv, homography, False, size)[..., 0].cpu().numpy()
-        return aligner.align(depth_meters(torch.from_numpy(frame.astype(np.int32)).cuda()), None, to_ray, to_uv, homography, False, size)[..., 0].cpu().numpy()
+            return aligner.align_staged(torch.from_numpy(frame).pin_memory(), None, to_ray, to_uv, reprojection, False, size)[..., 0].cpu().numpy()
+        return aligner.align(depth_meters(torch.from_numpy(frame.astype(np.int32)).cuda()), None, to_ray, to_uv, reprojection, False, size)[..., 0].cpu().numpy()
 
     for path in ('torch', 'kernels'):
         for label, extra in (('level', None), ('recorded tilt', 0.0), ('tilt + 15 deg', 15.0)):
             differing, rounding, largest, landed = 0, 0.0, 0.0, 0
             for i, frame in enumerate(frames):
-                homography: np.ndarray | None = None
+                reprojection: Reprojection | None = None
                 if extra is not None:
                     readings = metadata.frames[i].readings if i < len(metadata.frames) else None
                     tilt = readings.tilt if readings is not None else 0.0
                     correction = TiltCorrection(tilt_settings)
                     correction.update(tilt + extra, intrinsics, (info.width, info.height))
-                    homography = correction.homography
+                    reprojection = correction.reprojection
                 meters = frame.astype(np.float32) / 1000.0
-                want = gl_align(shader, source, nearest, aligned, meters, to_ray, to_uv, homography)
-                got = ours(path, frame, homography)
+                want = gl_align(shader, source, mesh, nearest, aligned, meters, to_ray, to_uv, reprojection)
+                got = ours(path, frame, reprojection)
                 diff = np.abs(got - want)
                 border = diff > 0.001                   # a neighbor's depth, not a rounding
                 differing += int(border.sum())
@@ -139,7 +145,7 @@ def main() -> int:
         torch.cuda.synchronize()
         timings[path] = start.elapsed_time(end) / 200
     for _ in range(10):
-        gl_align(shader, source, nearest, aligned, meters_np, to_ray, to_uv, None)
+        gl_align(shader, source, mesh, nearest, aligned, meters_np, to_ray, to_uv, None)
     t0 = time.perf_counter()
     for _ in range(200):
         shader.use(source, nearest, aligned, to_ray, to_uv, None, False)

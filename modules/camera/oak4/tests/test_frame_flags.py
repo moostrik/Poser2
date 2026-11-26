@@ -1,5 +1,5 @@
 """The flags a frame carries: the `rotate90` the app asked for, and the flips the camera leaves to the host; a
-camera with `rotate90` sends no tilt homography. Runs without a device. On a depthai 3 install (`.venv`)."""
+camera with `rotate90` sends no tilt reprojection. Runs without a device. On a depthai 3 install (`.venv`)."""
 
 import unittest
 
@@ -30,13 +30,14 @@ class FrameFlagsTest(unittest.TestCase):
     def test_a_camera_without_rotate90_sends_none(self) -> None:
         self.assertFalse(emitted(Camera(Oak4CameraSettings())).rotate90)
 
-    def test_a_camera_with_rotate90_sends_no_homography_and_warns_once_with_tilt_on(self) -> None:
+    def test_a_camera_with_rotate90_sends_no_reprojection_and_warns_once_with_tilt_on(self) -> None:
         settings = Oak4CameraSettings(rotate90=True)
         settings.tilt.enabled = True
         camera = Camera(settings)
-        camera.tilt_correction.homography = np.eye(3)       # as a tilted camera would have one
+        camera.tilt_correction.update(-20.0, [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]], (640, 480))
+        self.assertIsNotNone(camera.tilt_correction.reprojection)      # as a tilted camera would have one
         with self.assertLogs(CAMERA, 'WARNING') as logs:
-            self.assertIsNone(emitted(camera).homography)
+            self.assertIsNone(emitted(camera).reprojection)
             camera._emit_frame(FrameType.VIDEO, np.zeros((6, 4), np.uint8), 2.0, 2.0, nv12=True)
         self.assertEqual(len(logs.records), 1)
 

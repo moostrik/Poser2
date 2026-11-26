@@ -33,7 +33,7 @@ help, more color would not.
 
 The view's rows, the depth read and the two masks are the view stage's ([VIEW.md](VIEW.md)).
 
-The tilt is a homography the host applies where the frame is drawn into the view (`tilt_correction`), so
+The tilt is a reprojection the host applies where the frame is drawn into the view (`tilt_correction`), so
 the frame stays 800 rows at any tilt; a recording holds the frame as delivered. Which IMX586 mode the
 Camera node makes 800 rows from (2000 × 1500 or 1920 × 1080) is not checked.
 

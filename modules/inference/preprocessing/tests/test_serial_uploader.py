@@ -10,14 +10,13 @@ import unittest
 import numpy as np
 import torch
 
-import torch.nn.functional as F
-
 from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus, oriented_image
 from modules.utils import Rect
 from modules.inference.tests.wait import wait_for
 
 from .. import GpuDepth, GpuImage, ImageSnapshot, ImageUpload, SerialUploader, SerialUploaderSettings
-from ..image_upload import nv12_to_rgb, warp_grid
+from ..image_upload import nv12_to_rgb
+from .test_map_mesh import shifted
 from ..serial_uploader import QUEUED
 
 
@@ -43,26 +42,6 @@ class Nv12ToRgbTest(unittest.TestCase):
         rgb = nv12_to_rgb(luma, chroma)
         self.assertEqual(rgb.shape, (3, 2, 4))
         self.assertGreater(float(rgb[0, 1, 1]), float(rgb[0, 1, 2]))
-
-
-class WarpGridTest(unittest.TestCase):
-    def test_the_identity_keeps_the_frame(self) -> None:
-        image = torch.arange(12.0).reshape(1, 1, 3, 4)
-        warped = F.grid_sample(image, warp_grid(torch.eye(3), 3, 4), align_corners=False)
-        self.assertTrue(torch.allclose(warped, image, atol=1e-3))
-
-    def test_a_shift_right_moves_the_picture_right(self) -> None:
-        image = torch.zeros(1, 1, 1, 4)
-        image[0, 0, 0, 1] = 1.0
-        shift = torch.tensor([[1.0, 0.0, 0.25], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
-        warped = F.grid_sample(image, warp_grid(shift, 1, 4), align_corners=False)
-        self.assertAlmostEqual(float(warped[0, 0, 0, 2]), 1.0, places=3)
-
-    def test_a_pixel_from_behind_the_camera_is_empty(self) -> None:
-        image = torch.ones(1, 1, 2, 2)
-        behind = torch.tensor([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]])
-        warped = F.grid_sample(image, warp_grid(behind, 2, 2), align_corners=False)
-        self.assertEqual(float(warped.max()), 0.0)
 
 
 def _color(timestamp: float, cam_id: int = 0) -> CameraFrame:
@@ -165,8 +144,8 @@ class HandOffTest(unittest.TestCase):
         handed: list[CameraTracklets] = []
         self.uploader.add_tracklet_callback(handed.append)
         self.uploader.start()
-        shift = np.array([[1.0, 0.0, 0.25], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
-        self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, homography=shift))
+        shift = shifted((64, 48), 0.25)
+        self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, reprojection=shift))
         self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 2.0, flip_h=True))
         box = Rect(0.1, 0.2, 0.3, 0.4)
         self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [_tracklet(box, 1.0)]))   # the frame of 1.0, after the frame of 2.0
@@ -241,9 +220,9 @@ class HandOffTest(unittest.TestCase):
 class ImageUploadTest(unittest.TestCase):
     def test_a_stack_gives_each_image_as_one_by_one_does(self) -> None:
         rng = np.random.default_rng(0)
-        shift = np.array([[1.0, 0.0, 0.1], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        shift = shifted((64, 48), 0.1)
         frames = [CameraFrame(0, FrameType.VIDEO, rng.integers(0, 255, (48, 64), np.uint8), 1.0),
-                  CameraFrame(1, FrameType.VIDEO, rng.integers(0, 255, (48, 64), np.uint8), 1.0, homography=shift),
+                  CameraFrame(1, FrameType.VIDEO, rng.integers(0, 255, (48, 64), np.uint8), 1.0, reprojection=shift),
                   CameraFrame(2, FrameType.VIDEO, rng.integers(0, 255, (48, 64), np.uint8), 1.0, flip_h=True)]
         stream = torch.cuda.Stream()
         stacked, ready = ImageUpload().upload(frames, stream)
@@ -270,13 +249,13 @@ class ImageUploadTest(unittest.TestCase):
 
     def test_the_kernel_turns_and_flips_as_the_torch_path_does(self) -> None:
         rng = np.random.default_rng(3)
-        shift = np.array([[1.0, 0.0, 0.1], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        shift = shifted((64, 48), 0.1)
         stream = torch.cuda.Stream()
         upload = ImageUpload()
         for image, nv12 in ((rng.integers(0, 255, (48, 64, 3), np.uint8), False), (rng.integers(0, 255, (72, 64), np.uint8), True)):
             for rotate90, flip_v, flip_h in ((True, False, False), (False, True, False), (True, True, True)):
-                for homography in (None, shift):
-                    frame = CameraFrame(0, FrameType.VIDEO, image, 1.0, nv12=nv12, homography=homography,
+                for reprojection in (None, shift):
+                    frame = CameraFrame(0, FrameType.VIDEO, image, 1.0, nv12=nv12, reprojection=reprojection,
                                         rotate90=rotate90, flip_v=flip_v, flip_h=flip_h)
                     by_kernel, ready = upload.upload([frame], stream, kernel=True)
                     by_torch, torch_ready = upload.upload([frame], stream, kernel=False)
@@ -286,9 +265,9 @@ class ImageUploadTest(unittest.TestCase):
 
     def test_an_nv12_stack_all_straightened_gives_each_image_as_one_by_one_does(self) -> None:
         rng = np.random.default_rng(1)
-        shift = np.array([[1.0, 0.0, 0.1], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        shift = shifted((64, 48), 0.1)
         frames = [CameraFrame(cam, FrameType.VIDEO, rng.integers(0, 255, (72, 64), np.uint8), 1.0, nv12=True,
-                              homography=shift, flip_h=cam == 1) for cam in range(3)]
+                              reprojection=shift, flip_h=cam == 1) for cam in range(3)]
         stream = torch.cuda.Stream()
         stacked, ready = ImageUpload().upload(frames, stream)
         ready.synchronize()

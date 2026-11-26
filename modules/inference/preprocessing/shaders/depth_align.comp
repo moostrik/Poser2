@@ -2,7 +2,7 @@
 
 // Depth in meters on the video frame's view, as a level camera would have measured it. Stage 0 runs
 // over the depth camera's pixels: each goes to its point in space, into the video frame
-// (`geometry.depth_projection`), through the tilt homography and the mirror, and lands on the 2x2
+// (`geometry.depth_projection`), through the reprojection's straight mesh (`map_mesh`) and the mirror, and lands on the 2x2
 // output pixels around it, the nearest kept by an atomic minimum on the float's bits (positive floats
 // order as their bits do). Stage 1 runs over the output: what landed becomes meters, the rest 0, and
 // the minimum is reset for the next frame. Image rows run down, texture rows up.
@@ -13,9 +13,10 @@ layout(r32ui, binding = 0) uniform coherent uimage2D nearest;
 layout(r32f, binding = 1) uniform writeonly image2D aligned;
 
 layout(binding = 0) uniform sampler2D depth;       // meters on the depth camera's view, 0 for no depth
+layout(binding = 1) uniform sampler2D straightMesh;  // the video frame's uv to homogeneous straight uv and depth scale, at its nodes
 uniform mat3 toRay;             // depth pixel to its ray at unit depth
 uniform mat4x3 toUv;            // point to the video frame's homogeneous uv; z is the depth along the video axis
-uniform mat3 toCorrected;       // uv to straightened uv
+uniform bool hasMesh;           // false: the video frame is level as it is
 uniform bool flipH;
 uniform ivec2 depthSize;
 uniform ivec2 alignedSize;
@@ -23,18 +24,38 @@ uniform int stage;
 
 const uint EMPTY = 0xFFFFFFFFu;
 
+vec4 node(ivec2 index, ivec2 size) {
+    return texelFetch(straightMesh, ivec2(index.x, size.y - 1 - index.y), 0);
+}
+
+// The mesh at uv, bilinear, the outer cells' slope past the edges: `map_mesh.MESH_AT`.
+vec4 meshAt(vec2 uv) {
+    ivec2 size = textureSize(straightMesh, 0);
+    vec2 g = uv * vec2(size - 1);
+    ivec2 cell = clamp(ivec2(floor(g)), ivec2(0), size - 2);
+    vec2 a = g - vec2(cell);
+    vec4 top = mix(node(cell, size), node(cell + ivec2(1, 0), size), a.x);
+    vec4 bottom = mix(node(cell + ivec2(0, 1), size), node(cell + ivec2(1, 1), size), a.x);
+    return mix(top, bottom, a.y);
+}
+
 void splat(ivec2 pixel) {
     if (any(greaterThanEqual(pixel, depthSize))) return;
     float meters = texelFetch(depth, ivec2(pixel.x, depthSize.y - 1 - pixel.y), 0).r;
     if (meters <= 0.0) return;
     vec3 video = toUv * vec4(meters * (toRay * vec3(pixel, 1.0)), 1.0);
     if (video.z <= 0.0) return;
-    vec3 corrected = toCorrected * vec3(video.xy / video.z, 1.0);
-    if (corrected.z <= 0.0) return;
-    vec2 uv = corrected.xy / corrected.z;
+    vec2 uv = video.xy / video.z;
+    float scale = 1.0;
+    if (hasMesh) {
+        vec4 straight = meshAt(uv);
+        if (straight.z <= 0.0 || straight.w <= 0.0) return;
+        uv = straight.xy / straight.z;
+        scale = straight.w;
+    }
     if (flipH) uv.x = 1.0 - uv.x;
 
-    uint level = floatBitsToUint(video.z * corrected.z);
+    uint level = floatBitsToUint(video.z * scale);
     ivec2 corner = ivec2(floor(uv * vec2(alignedSize) - 0.5));
     for (int dy = 0; dy < 2; ++dy) {
         for (int dx = 0; dx < 2; ++dx) {

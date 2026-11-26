@@ -82,7 +82,8 @@ def coverage_summary(coverage: np.ndarray, reprojection: Reprojection, flip_h: b
 
     def column(bearing: float) -> int:
         b: float = math.radians(bearing)
-        x: float = float(reprojection.straight_from_rays(np.array([math.sin(b), 0.0, math.cos(b)]))[0])
+        point: np.ndarray = reprojection.straight_homogeneous(np.array([math.sin(b), 0.0, math.cos(b)]))
+        x: float = float(point[0] / point[2])
         x = (out_w - 1) - x if flip_h else x
         return int(round(min(max(x, 0.0), out_w - 1.0)))
 

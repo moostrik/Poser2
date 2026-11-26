@@ -1,14 +1,26 @@
-"""`TiltCorrection`: when the frames are straightened anew, a new homography only for a real change."""
+"""`TiltCorrection`: when the frames are straightened anew, a new reprojection only for a real change; boxes and
+keypoints through it."""
 
 import math
 import unittest
 
 import numpy as np
 
-from modules.camera.geometry.tilt_correction import TiltCorrection, TiltCorrectionSettings, tilt_homography
+from modules.camera.geometry import TiltCorrection, TiltCorrectionSettings, corrected_keypoints, corrected_roi
+from modules.utils import Rect
 
-LENS: list[list[float]] = [[538.0, 0.0, 450.0], [0.0, 538.0, 360.0], [0.0, 0.0, 1.0]]
+FOCAL: float = 538.0
+LENS: list[list[float]] = [[FOCAL, 0.0, 450.0], [0.0, FOCAL, 360.0], [0.0, 0.0, 1.0]]
 SIZE: tuple[int, int] = (900, 720)
+
+
+def frame_pixel(point: tuple[float, float, float], tilt: float) -> np.ndarray:
+    """A level-frame point (x right, y down, z ahead) as a camera `tilt` (°) up, by its IMU, puts it in its frame,
+    whose rows run opposite to the lens's."""
+    cos_t, sin_t = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+    x, y, z = point
+    camera_y, camera_z = y * cos_t + z * sin_t, -y * sin_t + z * cos_t
+    return np.array([FOCAL * x / camera_z + 450.0, SIZE[1] - (FOCAL * camera_y / camera_z + 360.0)])
 
 
 class TiltCorrectionTest(unittest.TestCase):
@@ -17,42 +29,72 @@ class TiltCorrectionTest(unittest.TestCase):
         self.settings.enabled = True
         self.correction = TiltCorrection(self.settings)
 
-    def test_a_small_change_keeps_the_array(self) -> None:
+    def test_a_small_change_keeps_the_reprojection(self) -> None:
         self.correction.update(-30.0, LENS, SIZE)
-        first = self.correction.homography
+        first = self.correction.reprojection
         self.assertIsNotNone(first)
         self.correction.update(-30.2, LENS, SIZE)
-        self.assertIs(self.correction.homography, first)
+        self.assertIs(self.correction.reprojection, first)
 
-    def test_a_real_change_makes_a_new_array(self) -> None:
+    def test_a_real_change_makes_a_new_reprojection(self) -> None:
         self.correction.update(-30.0, LENS, SIZE)
-        first = self.correction.homography
+        first = self.correction.reprojection
         self.correction.update(-30.5, LENS, SIZE)
-        self.assertIsNot(self.correction.homography, first)
+        self.assertIsNot(self.correction.reprojection, first)
 
     def test_the_offset_adds_to_the_tilt(self) -> None:
         self.correction.update(-30.0, LENS, SIZE)
-        first = self.correction.homography
+        first = self.correction.reprojection
         self.settings.offset = 5.0
         self.correction.update(-30.0, LENS, SIZE)
-        self.assertIsNot(self.correction.homography, first)
+        self.assertIsNot(self.correction.reprojection, first)
 
-    def test_the_frame_rows_run_against_the_lens(self) -> None:
-        """Flipping the rows top to bottom is the opposite tilt on the lens with its center row flipped."""
+    def test_a_vertical_line_comes_out_vertical_in_the_frames_rows(self) -> None:
         self.correction.update(-30.0, LENS, SIZE)
-        assert self.correction.homography is not None
-        flipped: list[list[float]] = [[538.0, 0.0, 450.0], [0.0, 538.0, SIZE[1] - 360.0], [0.0, 0.0, 1.0]]
-        np.testing.assert_array_almost_equal(self.correction.homography, tilt_homography(flipped, SIZE, 30.0))
+        reprojection = self.correction.reprojection
+        assert reprojection is not None
+        seen = np.array([frame_pixel((0.7, -height, 3.0), -30.0) for height in (0.0, 0.8, 1.6)])
+        straight = reprojection.straight_points(seen)
+        self.assertAlmostEqual(float(np.ptp(straight[:, 0])), 0.0, places=9)
+        self.assertTrue(np.all(np.diff(straight[:, 1]) > 0.0))      # higher up is higher in the frame's rows
 
-    def test_no_reading_no_lens_or_no_correction_is_no_homography(self) -> None:
+    def test_no_reading_no_lens_or_no_correction_is_no_reprojection(self) -> None:
         self.correction.update(math.nan, LENS, SIZE)
-        self.assertIsNone(self.correction.homography)
+        self.assertIsNone(self.correction.reprojection)
         self.correction.update(-30.0, None, SIZE)
-        self.assertIsNone(self.correction.homography)
+        self.assertIsNone(self.correction.reprojection)
         self.correction.update(-30.0, LENS, SIZE)
         self.settings.enabled = False
         self.correction.update(-30.0, LENS, SIZE)
-        self.assertIsNone(self.correction.homography)
+        self.assertIsNone(self.correction.reprojection)
+
+
+class CorrectedPointsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        settings = TiltCorrectionSettings()
+        settings.enabled = True
+        correction = TiltCorrection(settings)
+        correction.update(-30.0, LENS, SIZE)
+        assert correction.reprojection is not None
+        self.reprojection = correction.reprojection
+
+    def test_keypoints_move_with_the_frame_and_keep_their_scores(self) -> None:
+        keypoints = np.array([[0.5, 0.5, 0.9], [0.2, 0.8, 0.4]], dtype=np.float32)
+        moved = corrected_keypoints(keypoints, self.reprojection)
+        assert moved is not None
+        expected = self.reprojection.straight_points(keypoints[:, :2].astype(np.float64) * SIZE) / SIZE
+        np.testing.assert_allclose(moved[:, :2], expected, atol=1e-6)
+        np.testing.assert_array_equal(moved[:, 2], keypoints[:, 2])
+
+    def test_a_box_holds_its_moved_edges(self) -> None:
+        roi = Rect(0.3, 0.2, 0.4, 0.5)
+        box = corrected_roi(roi, self.reprojection)
+        along = np.linspace(0.0, 1.0, 41)
+        edge = np.column_stack([0.3 + 0.4 * along, np.full(41, 0.2)])
+        moved = self.reprojection.straight_points(edge * SIZE) / SIZE
+        self.assertLessEqual(box.x, float(moved[:, 0].min()) + 1e-9)
+        self.assertGreaterEqual(box.x + box.width, float(moved[:, 0].max()) - 1e-9)
+        self.assertLessEqual(box.y, float(moved[:, 1].min()) + 1e-3)
 
 
 if __name__ == '__main__':

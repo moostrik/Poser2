@@ -20,7 +20,8 @@ import torch.nn.functional as F  # noqa: E402
 from modules.camera import CameraFrame, FrameType, TiltCorrection, TiltCorrectionSettings  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
 from modules.inference import ImageUpload  # noqa: E402
-from modules.inference.preprocessing.image_upload import nv12_to_rgb, warp_grid  # noqa: E402
+from modules.inference.preprocessing.image_upload import nv12_to_rgb  # noqa: E402
+from modules.inference.preprocessing.map_mesh import mesh_at, source_mesh  # noqa: E402
 from modules.video import StreamReader  # noqa: E402
 
 RECORDINGS = Path('apps/deep_flow/data/recordings')
@@ -83,15 +84,21 @@ def main() -> int:
     correction = TiltCorrection(settings)
     readings = metadata.frames[0].readings if metadata.frames else None
     correction.update(readings.tilt if readings is not None else 0.0, info.intrinsics, (width, height))
-    homography = correction.homography
-    print(f'{args.recording}: color {width} x {height}, homography {"yes" if homography is not None else "none"}, {args.runs} runs each')
+    reprojection = correction.reprojection
+    print(f'{args.recording}: color {width} x {height}, reprojection {"yes" if reprojection is not None else "none"}, {args.runs} runs each')
 
     pinned_bgr = torch.from_numpy(bgr).pin_memory()
     nv12 = np.random.default_rng(0).integers(0, 255, (height * 3 // 2, width), dtype=np.uint8)
     pinned_nv12 = torch.from_numpy(nv12).pin_memory()
     gpu_bgr = pinned_bgr.cuda()
     gpu_nv12 = pinned_nv12.cuda()
-    grid = warp_grid(torch.from_numpy(homography).cuda().float(), height, width) if homography is not None else None
+    grid: torch.Tensor | None = None
+    if reprojection is not None:
+        mesh = torch.from_numpy(source_mesh(reprojection, (width, height))).cuda()
+        grid_v, grid_u = torch.meshgrid((torch.arange(height, device='cuda') + 0.5) / height,
+                                        (torch.arange(width, device='cuda') + 0.5) / width, indexing='ij')
+        source = mesh_at(mesh, grid_u, grid_v)       # homogeneous uv
+        grid = (source[..., :2] / source[..., 2:] * 2.0 - 1.0).unsqueeze(0)
 
     def convert_bgr() -> torch.Tensor:
         return gpu_bgr.permute(2, 0, 1).flip(0).to(dtype=torch.float16).mul_(1.0 / 255.0)
@@ -127,7 +134,7 @@ def main() -> int:
         label: str = '+'.join(name for name, on in (('rotate90', rotate90), ('flip_v', flip_v), ('flip_h', flip_h)) if on)
         for name, image, nv12_layout in (('BGR', bgr, False), ('NV12', nv12, True)):
             frame = CameraFrame(cam_id=0, kind=FrameType.VIDEO, image=image, timestamp=0.0, nv12=nv12_layout,
-                                homography=homography, rotate90=rotate90, flip_v=flip_v, flip_h=flip_h)
+                                reprojection=reprojection, rotate90=rotate90, flip_v=flip_v, flip_h=flip_h)
             kernel_image = upload.upload([frame], stream, kernel=True)[0][0].float()
             torch_image = upload.upload([frame], stream, kernel=False)[0][0].float()
             assert kernel_image.shape == torch_image.shape, (kernel_image.shape, torch_image.shape)

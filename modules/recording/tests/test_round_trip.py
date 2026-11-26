@@ -338,7 +338,7 @@ class TrackTest(unittest.TestCase):
 class StraightImageTest(unittest.TestCase):
     def test_straightened_tracklets_play_back_as_recorded_and_a_straightened_chunk_is_not_straightened_again(self) -> None:
         """Tracklets in the straight image are recorded as they come and played back marked so; the video of a chunk
-        straightened when delivered gets no homography in replay, one not straightened gets the tilt's."""
+        straightened when delivered gets no reprojection in replay, one not straightened gets the tilt's."""
         def straight(rec: Recorder) -> None:
             for i in range(20):
                 t: float = 100.0 + i / FPS
@@ -384,11 +384,11 @@ class StraightImageTest(unittest.TestCase):
             self.assertGreaterEqual(len(messages), 10)
             self.assertTrue(all(m.straightened for m in messages))
             self.assertTrue(all(m.tracklets[0].roi == cam_tracklets(0, 0.0).tracklets[0].roi for m in messages))
-            homographies = [f.homography for f in frames if f.kind == FrameType.VIDEO]
+            reprojections = [f.reprojection for f in frames if f.kind == FrameType.VIDEO]
             if straightened:
-                self.assertTrue(all(h is None for h in homographies))
+                self.assertTrue(all(r is None for r in reprojections))
             else:
-                self.assertTrue(any(h is not None for h in homographies))
+                self.assertTrue(any(r is not None for r in reprojections))
 
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')

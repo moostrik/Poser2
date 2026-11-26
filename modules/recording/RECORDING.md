@@ -102,7 +102,7 @@ The metadata, attached or beside, is the same lines:
 - The poses are the RAW stage's: each pose's crop as its box and the pose model's points in it. The box goes with
   the points, so a replay does not depend on the box smoother and predictor reproducing live's box: the predictor
   reads time, and a replay's stamps are not live's arrivals.
-- Not recorded: the homography and the tilt offset (a playback makes its own, from the recorded tilt and the live
+- Not recorded: the reprojection and the tilt offset (a playback makes its own, from the recorded tilt and the live
   offset), the model chain (the keypoints say whether a pose model ran), the camera's settings, the depth's latency
   (the player hands a frame's depth with its color).
 - The in and out markers are the recording's, in `in_out.json` in its folder, so they survive a restart and a change
@@ -219,7 +219,7 @@ chunk of a minute is 3000 lines, some 40 ms of parsing at once **(deduction, fro
 
 `replay.Camera` is a `CameraSource` without a device. Its frames come as the camera delivered them: `rotate90` and the
 flips as recorded, depth frames with the recorded alignment and confidence, and with `tilt`, for a chunk not
-straightened when delivered, the homography of the recorded tilt plus the live offset on the recorded lens. That matches live's to within `TILT_STEP` (0.25°): live makes it from the IMU's
+straightened when delivered, the reprojection of the recorded tilt plus the live offset on the recorded lens. That matches live's to within `TILT_STEP` (0.25°): live makes it from the IMU's
 newest tilt, the recording keeps the tilt read with the frame **(deduction)**. It takes only its readings
 (`RigCameraReadings`), which it fills as a live camera does: its mount and lens come with the recording.
 

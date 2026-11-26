@@ -12,7 +12,7 @@ import depthai as dai
 from numpy import ndarray
 
 from .. import CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
-    TrackletCallback, TiltCorrection
+    TrackletCallback, TiltCorrection, Reprojection
 from ..geometry import MountConfig, MountReadout, delivered_height, rectilinear_field, frame_summary, lens_report
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
     log_connected_sensors, TRACKING_STATUS
@@ -213,7 +213,7 @@ class Camera(Thread):
 
     def _take_link(self, info: dai.DeviceInfo) -> None:
         """The frame this link carries. A reopen can land on the other link, so the lens read off the
-        last frame and the homography and depth alignment made from it go too: the next frames bring
+        last frame and the reprojection and depth alignment made from it go too: the next frames bring
         them back."""
         self._set_resolution(link_resolution(info.protocol, self.settings.resolution, self.settings.ethernet_resolution))
         self._intrinsics = None
@@ -442,15 +442,15 @@ class Camera(Thread):
             return
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=kind, image=image, timestamp=timestamp,
                                          nv12=nv12, rotate90=self.rotate90, flip_v=self.flip_v_on_host,
-                                         flip_h=self.flip_h_on_host, homography=self._homography(), readings=readings,
+                                         flip_h=self.flip_h_on_host, reprojection=self._reprojection(), readings=readings,
                                          intrinsics=self._intrinsics, alignment=alignment, arrival=arrival,
                                          confidence=confidence))
 
-    def _homography(self) -> ndarray | None:
-        """The tilt correction's homography, none with `rotate90`: on its side the IMU's tilt is a rotation about the
+    def _reprojection(self) -> Reprojection | None:
+        """The tilt correction's reprojection, none with `rotate90`: on its side the IMU's tilt is a rotation about the
         sensor's other axis, which the correction does not model. Tilt on with `rotate90` is warned once."""
         if not self.rotate90:
-            return self.tilt_correction.homography
+            return self.tilt_correction.reprojection
         if self.settings.tilt.enabled and not self._tilt_warned:
             self._tilt_warned = True
             logger.warning(f'{self.device_id} has rotate90 on: its tilt correction is not applied')

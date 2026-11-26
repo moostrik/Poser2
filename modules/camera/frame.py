@@ -2,11 +2,15 @@
 
 from dataclasses import dataclass, replace
 from enum import Enum
+from typing import TYPE_CHECKING
 
 import cv2
 import numpy as np
 
 from modules.utils import Point2f, Quad
+
+if TYPE_CHECKING:
+    from .geometry import Reprojection
 
 
 CAPTURE_TOLERANCE: float = 0.002   # s: frames of one capture carry timestamps this close (OAK4: 0.12 ms apart)
@@ -39,14 +43,14 @@ class DepthAlignment:
 @dataclass(frozen=True)
 class CameraFrame:
     """One frame from one camera, as delivered: nothing straightened, rotated or flipped. Who shows it applies, in
-    this order: the homography, `rotate90` (a transpose: rows become columns), `flip_v` (top to bottom), `flip_h`
+    this order: the reprojection, `rotate90` (a transpose: rows become columns), `flip_v` (top to bottom), `flip_h`
     (left to right)."""
     cam_id: int
     kind: FrameType
     image: np.ndarray                       # BGR uint8 (H, W, 3) or gray (H, W); NV12 (H * 3 / 2, W) with `nv12`; DEPTH: uint16 mm, 0 none
     timestamp: float                        # its capture, s on `perf_counter`; its arrival where the backend cannot know it
     nv12: bool = False                      # packed NV12: the Y rows, then the interleaved UV rows
-    homography: np.ndarray | None = None    # still to be straightened with, uv to uv, before `rotate90` and the flips
+    reprojection: 'Reprojection | None' = None  # still to be straightened by, before `rotate90` and the flips
     rotate90: bool = False                  # still to be transposed: shown W x H as H x W
     flip_v: bool = False                    # still to be flipped top to bottom
     flip_h: bool = False                    # still to be flipped left to right
@@ -66,7 +70,7 @@ def bgr_frame(frame: CameraFrame) -> CameraFrame:
 
 
 def oriented_image(frame: CameraFrame) -> np.ndarray:
-    """The frame's image rotated and flipped as its flags say, the homography left out, in the frame's own layout:
+    """The frame's image rotated and flipped as its flags say, the reprojection left out, in the frame's own layout:
     NV12 stays NV12, its chroma pairs kept pairs. A new array where a flag is set."""
     if not (frame.rotate90 or frame.flip_v or frame.flip_h):
         return frame.image

@@ -7,10 +7,19 @@ import numpy as np
 
 from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus, straightened_tracklets, \
     oriented_image
-from modules.camera.geometry import corrected_roi
+from modules.camera.geometry import FlatLens, PerspectiveReprojection, corrected_roi
 from modules.utils import Rect
 
-SHIFT: np.ndarray = np.array([[1.0, 0.0, 0.25], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+
+def shifted(dx: float, dy: float) -> PerspectiveReprojection:
+    """A reprojection that moves the picture by (`dx`, `dy`) of the frame."""
+    lens = np.array([[100.0, 0.0, 32.0], [0.0, 100.0, 24.0], [0.0, 0.0, 1.0]])
+    view = lens.copy()
+    view[:2, 2] += (dx * 64.0, dy * 48.0)
+    return PerspectiveReprojection(FlatLens(lens), (64, 48), view)
+
+
+SHIFT: PerspectiveReprojection = shifted(0.25, 0.0)
 
 
 def message(roi: Rect, keypoints: np.ndarray | None = None) -> CameraTracklets:

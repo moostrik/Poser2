@@ -1,5 +1,9 @@
 """The reprojection: a camera's frame as a level virtual camera sees it, from the lens, the orientation and the
-projection; the map from the straight image to the source, its depth scale, and points both ways."""
+projection; the map from the straight image to the source, its depth scale, and points both ways.
+
+Points also come homogeneous, (x·w, y·w, w): a flat lens's pixels are its rays through the intrinsics, and a
+perspective's straight pixels its level rays through its own, so the map of a perspective view from a flat lens is
+linear in them, and a mesh of it read bilinearly is exact (`map_homogeneous`, `forward_homogeneous`)."""
 
 import math
 from abc import ABC, abstractmethod
@@ -14,10 +18,16 @@ MIN_RAY_Z: float = 1e-6             # a ray at or behind a flat lens's plane lan
 MIN_CORNER_SCALE: float = 0.1       # a frame corner past the horizon has no place in the level picture
 
 
-class Lens(Protocol):
-    """A lens: camera rays (N, 3), x right, y down, z ahead, to source pixels (N, 2) and back."""
+def _pixels(homogeneous: np.ndarray) -> np.ndarray:
+    """Homogeneous points (N, 3) as points (N, 2); one at or behind w 0 lands far outside."""
+    return homogeneous[..., :2] / np.maximum(homogeneous[..., 2:3], MIN_RAY_Z)
 
-    def pixels(self, rays: np.ndarray) -> np.ndarray: ...
+
+class Lens(Protocol):
+    """A lens: camera rays (N, 3) of any length, x right, y down, z ahead, to homogeneous source pixels (N, 3), and
+    source pixels (N, 2) to rays."""
+
+    def homogeneous(self, rays: np.ndarray) -> np.ndarray: ...
 
     def rays(self, pixels: np.ndarray) -> np.ndarray: ...
 
@@ -25,16 +35,16 @@ class Lens(Protocol):
 @dataclass(frozen=True)
 class EquidistantLens:
     """An equidistant lens: a pixel's distance from (`cx`, `cy`) is its ray's angle off the axis times `focal`
-    (px/rad); `source_lens`'s three numbers."""
+    (px/rad); `source_lens`'s three numbers. Its rays are unit rays, its homogeneous pixels of w 1."""
     focal: float
     cx: float
     cy: float
 
-    def pixels(self, rays: np.ndarray) -> np.ndarray:
+    def homogeneous(self, rays: np.ndarray) -> np.ndarray:
         unit: np.ndarray = rays / np.linalg.norm(rays, axis=-1, keepdims=True)
         radius: np.ndarray = np.arccos(np.clip(unit[..., 2], -1.0, 1.0)) * self.focal
         psi: np.ndarray = np.arctan2(unit[..., 1], unit[..., 0])
-        return np.stack([self.cx + radius * np.cos(psi), self.cy + radius * np.sin(psi)], axis=-1)
+        return np.stack([self.cx + radius * np.cos(psi), self.cy + radius * np.sin(psi), np.ones_like(radius)], axis=-1)
 
     def rays(self, pixels: np.ndarray) -> np.ndarray:
         dx: np.ndarray = pixels[..., 0] - self.cx
@@ -47,18 +57,17 @@ class EquidistantLens:
 
 @dataclass(frozen=True)
 class FlatLens:
-    """A flat (rectilinear) lens of 3x3 `intrinsics` in px: an undistorted frame."""
+    """A flat (rectilinear) lens of 3x3 `intrinsics` in px: an undistorted frame. Its rays have z 1, its homogeneous
+    pixels are the rays through the intrinsics."""
     intrinsics: np.ndarray
 
-    def pixels(self, rays: np.ndarray) -> np.ndarray:
-        projected: np.ndarray = rays @ self.intrinsics.T
-        z: np.ndarray = np.maximum(projected[..., 2:3], MIN_RAY_Z)
-        return projected[..., :2] / z
+    def homogeneous(self, rays: np.ndarray) -> np.ndarray:
+        return rays @ self.intrinsics.T
 
     def rays(self, pixels: np.ndarray) -> np.ndarray:
         homogeneous: np.ndarray = np.concatenate([pixels, np.ones(pixels.shape[:-1] + (1,))], axis=-1)
         rays: np.ndarray = homogeneous @ np.linalg.inv(self.intrinsics).T
-        return rays / np.linalg.norm(rays, axis=-1, keepdims=True)
+        return rays / rays[..., 2:3]
 
 
 def camera_rotation(mount: float, tilt: float, roll: float) -> np.ndarray:
@@ -89,36 +98,46 @@ class Reprojection(ABC):
 
     @abstractmethod
     def level_rays(self, points: np.ndarray) -> np.ndarray:
-        """Straight-image points (N, 2) to level rays (N, 3)."""
+        """Straight-image points (N, 2) to level rays (N, 3), of the length the projection's homogeneous points
+        are linear in."""
 
     @abstractmethod
-    def straight_from_rays(self, rays: np.ndarray) -> np.ndarray:
-        """Level rays (N, 3) to straight-image points (N, 2)."""
+    def straight_homogeneous(self, rays: np.ndarray) -> np.ndarray:
+        """Level rays (N, 3) of any length to homogeneous straight-image points (N, 3)."""
 
     @abstractmethod
     def straight_depth(self, rays: np.ndarray) -> np.ndarray:
-        """The depth the straight image keeps of a unit level ray's point at distance 1."""
+        """The depth the straight image keeps of a level ray's point, per unit of the ray's length."""
 
     def map(self, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
         """The source pixel each straight pixel of the grid `ys` x `xs` reads: (len(ys), len(xs), 2)."""
-        grid_x, grid_y = np.meshgrid(np.asarray(xs, dtype=np.float64), np.asarray(ys, dtype=np.float64))
-        return self.source_points(np.stack([grid_x, grid_y], axis=-1))
+        return self.source_points(_grid(xs, ys))
+
+    def map_homogeneous(self, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
+        """The map at the grid `ys` x `xs`, homogeneous: (len(ys), len(xs), 3)."""
+        return self.lens.homogeneous(self.level_rays(_grid(xs, ys)) @ self.rotation.T)
+
+    def forward_homogeneous(self, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
+        """At the source's grid `ys` x `xs`, the homogeneous straight point each pixel goes to and its depth scale:
+        (len(ys), len(xs), 4)."""
+        camera: np.ndarray = self.lens.rays(_grid(xs, ys))
+        level: np.ndarray = camera @ self.rotation
+        return np.concatenate([self.straight_homogeneous(level), self._scale(level, camera)[..., None]], axis=-1)
 
     def depth_scale(self, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
         """Per straight pixel of the grid `ys` x `xs`, its depth over the source's z-depth of the same point:
         (len(ys), len(xs))."""
-        grid_x, grid_y = np.meshgrid(np.asarray(xs, dtype=np.float64), np.asarray(ys, dtype=np.float64))
-        level: np.ndarray = self.level_rays(np.stack([grid_x, grid_y], axis=-1))
+        level: np.ndarray = self.level_rays(_grid(xs, ys))
         return self._scale(level, level @ self.rotation.T)
 
     def source_points(self, points: np.ndarray) -> np.ndarray:
         """Straight-image points (N, 2) to the source pixels they read."""
-        return self.lens.pixels(self.level_rays(np.asarray(points, dtype=np.float64)) @ self.rotation.T)
+        return _pixels(self.lens.homogeneous(self.level_rays(np.asarray(points, dtype=np.float64)) @ self.rotation.T))
 
     def straight_points(self, points: np.ndarray) -> np.ndarray:
         """Source pixels (N, 2) to where the straight image shows them."""
         camera: np.ndarray = self.lens.rays(np.asarray(points, dtype=np.float64))
-        return self.straight_from_rays(camera @ self.rotation)
+        return _pixels(self.straight_homogeneous(camera @ self.rotation))
 
     def source_depth_scale(self, points: np.ndarray) -> np.ndarray:
         """Per source pixel (N, 2), the straight image's depth over the source's z-depth of its point."""
@@ -126,8 +145,13 @@ class Reprojection(ABC):
         return self._scale(camera @ self.rotation, camera)
 
     def _scale(self, level: np.ndarray, camera: np.ndarray) -> np.ndarray:
-        unit: np.ndarray = np.linalg.norm(camera, axis=-1)
-        return self.straight_depth(level / unit[..., None]) * unit / np.maximum(camera[..., 2], MIN_RAY_Z)
+        return self.straight_depth(level) / np.maximum(camera[..., 2], MIN_RAY_Z)
+
+
+def _grid(xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
+    """The points of the grid `ys` x `xs`: (len(ys), len(xs), 2)."""
+    grid_x, grid_y = np.meshgrid(np.asarray(xs, dtype=np.float64), np.asarray(ys, dtype=np.float64))
+    return np.stack([grid_x, grid_y], axis=-1)
 
 
 class CylindricalReprojection(Reprojection):
@@ -146,12 +170,12 @@ class CylindricalReprojection(Reprojection):
         cos_e: np.ndarray = np.cos(elevation)
         return np.stack([cos_e * np.sin(bearing), -np.sin(elevation), cos_e * np.cos(bearing)], axis=-1)
 
-    def straight_from_rays(self, rays: np.ndarray) -> np.ndarray:
+    def straight_homogeneous(self, rays: np.ndarray) -> np.ndarray:
         focal: float = self.window.focal
         radius: np.ndarray = np.hypot(rays[..., 0], rays[..., 2])
         column: np.ndarray = (self.size[0] - 1.0) / 2.0 + focal * np.arctan2(rays[..., 0], rays[..., 2])
         row: np.ndarray = self.window.horizon_px + focal * rays[..., 1] / np.maximum(radius, MIN_RAY_Z)
-        return np.stack([column, row], axis=-1)
+        return np.stack([column, row, np.ones_like(column)], axis=-1)
 
     def straight_depth(self, rays: np.ndarray) -> np.ndarray:
         return np.hypot(rays[..., 0], rays[..., 2])
@@ -188,8 +212,8 @@ class PerspectiveReprojection(Reprojection):
     def level_rays(self, points: np.ndarray) -> np.ndarray:
         return self._view.rays(points)
 
-    def straight_from_rays(self, rays: np.ndarray) -> np.ndarray:
-        return self._view.pixels(rays)
+    def straight_homogeneous(self, rays: np.ndarray) -> np.ndarray:
+        return self._view.homogeneous(rays)
 
     def straight_depth(self, rays: np.ndarray) -> np.ndarray:
         return rays[..., 2]
