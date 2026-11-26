@@ -8,58 +8,6 @@ and smile, `vimba` and `webcam` by smile. That is general code with one user, wh
 
 **(seen)** is read in the code, **(deduction)** inferred.
 
-## A. Detection in every app, live and in playback
-
-Matthias, 2026-11-25. Today one flag means two things: `camera.yolo` (INIT) builds the OAK-D's own detector live and
-the PC detector in replay, so the two can't be set apart, and the PC detector exists only in replay
-(`white_space/main.py:82-92`, `hd_trio/main.py:86-94`) **(seen)**. `person_detector.enabled` defaults to True and no
-settings file saves it; with it off the model is still loaded and warmed up (`person_detector.py:34`, `:59-65`)
-**(seen)**. deep_flow and low_flow read `person_detector.enabled` too (low_flow's settings file saves it off)
-**(seen)**.
-
-The word is "track", the container's and the player's term (as MP4 and Matroska): what a recording holds and the
-player plays, images, depth, confidence, tracklets and poses. Tracklets and poses are timed metadata tracks
-(Matthias, 2026-11-25).
-
-The design, each module agnostic and the app combining them:
-- Playback shows the tracks the app expects (deep_flow images and depth, white_space images and tracklets, and so on,
-  declared by the app), in a track widget. Tracks the recording holds but the app doesn't expect are not shown.
-  Which tracks the recording holds is read when it opens and never saved, so a track switched on plays whenever the
-  recording holds it (Matthias, 2026-11-25).
-- Each inference step has its own `enabled`, on by default for the steps the app needs.
-- The PC detector's `enabled` is INIT: fixed at start, a restart to switch. Off, its model is not built or loaded;
-  the recorder's expectation and the tracker's source stay fixed for the run (Matthias, 2026-11-25).
-- Live, the OAK's own YOLO is the source's boxes, as the recorded tracklets are in playback, so live and playback
-  follow the same rule **(deduction)**.
-- Both on: the recorded or device tracklets still arrive and go unused, at next to no cost **(deduction)**. Both off:
-  no boxes and no players, a valid choice, no warning.
-- The cost is GPU time per image per camera (not measured live).
-
-- A7. One space for what the models make: the straight image the models see, where tracklets and poses live (as
-  labels live in a dataset's rectified frame). Images are recorded as delivered: the OAK-D straightens on the device
-  (`warp_mesh.py`, its YOLO runs on the warped frames), the OAK4 delivers raw frames with the readings to redo the
-  correction **(seen)**. The recorder takes every tracklet after the uploader has straightened it, the camera's own
-  and the PC detector's alike, and no longer refuses straightened ones (`Recorder.submit_tracklets`); playback hands
-  recorded tracklets on without straightening them again. `expect_tracks(tracklets=…)` is true when the camera's
-  detector or the PC detector is on (today white_space expects the device's, `white_space/main.py:124-126`)
-  **(seen)**. An OAK4 recording whose tilt is tuned anew plays its tracklets and poses on the old straightening;
-  the PC detector and the pose model switched on make fresh ones (A5). Older OAK4 recordings are test data,
-  recreated, not converted; white_space's show recordings and hd_trio's hold video only (Matthias, 2026-11-26).
-  The recording says its spaces: `ChunkInfo` gains `straightened`, whether the chunk's video was straightened when
-  delivered (the OAK-D's true, the OAK4's false), beside the tracks it holds; tracklets and poses are always in the
-  straight image, said in RECORDING.md. The OAK-D's frames carry no `homography`, so nothing
-  straightens them again **(seen)**; the replay builds a homography only for a chunk not straightened. A chunk
-  recorded without the flag, white_space's straightened show videos among them, plays as today. RECORDING.md's
-  "What is recorded" and CAMERA.md's hand-over line follow. Test: the recording round trip with straightened
-  tracklets and the flag.
-- A8. deep_flow and low_flow follow the same design (both read `person_detector.enabled`); their camera's own
-  detector is `cam_0.model_chain` (`deep_flow/main.py:74`) **(seen)**, as `camera.yolo` is the OAK-D's.
-
-Check: a settings test for the track field (save and load of a list of enums); a recording test that writes a chunk
-with tracklets and poses and one without, and reads both back; a -sim run per app (deep_flow, low_flow, white_space,
-hd_trio); a short live white_space run with the OAK-Ds and a short live deep_flow run with the OAK4, each with the PC
-detector on and its GPU time.
-
 ## Open
 
 - The OAK4 is to run standalone, as an OAK App **(site fact)**. Depth alignment then needs a home: `ImageAlign` is
