@@ -232,7 +232,7 @@ all four.
 
 ### The camera frame
 
-The warp (`warp_mesh_points`, `modules/camera/geometry/warp.py`) delivers a levelled, cylindrical
+The warp (`warp_reprojection`, `modules/camera/geometry/warp.py`) delivers a levelled, cylindrical
 frame: a column is one azimuth at every height, a row is one elevation at every column, and the rows
 are spaced by the tangent of the elevation. Column = azimuth is what the tracker assumes. Tangent rows
 are for the pose: a narrow band of columns is then exactly a level pinhole camera panned to that
@@ -889,7 +889,7 @@ sound and both screen views are self-consistent.
   (`AVERAGE`, `DIFFERENCE`, `SPLIT`, `STRIPE`) mix black into the count. `MAX`, the mode the procedure
   uses, is unaffected: black loses to the neighbour. Exact culling would take a per-column coverage
   texture per camera from `frame_coverage`, published by each `Camera`.
-- **Roll is not modelled by the warp.** `warp_mesh_points` takes `tilt` only, so a camera that is rolled
+- **Roll is not modelled by the warp.** the warp (`warp_reprojection`) takes `tilt` only, so a camera that is rolled
   ghosts at its seams (≈2.2° vertical per 1.2° of roll). The mount readout says whether that is
   happening; the fix, if it is, is the tripod or a second rotation in the mesh. Tape at lens height on
   the far wall sits a few degrees off the horizon line (site fact), which is levelling to resolve.

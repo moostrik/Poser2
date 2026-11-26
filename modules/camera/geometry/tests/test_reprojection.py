@@ -7,8 +7,7 @@ import unittest
 
 import numpy as np
 
-from modules.camera.geometry import WARP_MESH, frame_window, source_lens, warp_mesh_points, \
-    CylindricalReprojection, EquidistantLens, FlatLens, PerspectiveReprojection
+from modules.camera.geometry import frame_window, source_lens, CylindricalReprojection, EquidistantLens, FlatLens, PerspectiveReprojection
 from modules.camera.geometry.tilt_correction import FLIP_V, tilt_homography
 
 MONO: tuple[int, int] = (1280, 800)
@@ -46,19 +45,7 @@ def mono_cylindrical(tilt: float, mount: float = 0.0, roll: float = 0.0) -> Cyli
     return CylindricalReprojection(lens, MONO, window, mount, tilt, roll)
 
 
-def grid(size: tuple[int, int], n: int) -> tuple[np.ndarray, np.ndarray]:
-    return np.linspace(0.0, size[0] - 1.0, n), np.linspace(0.0, size[1] - 1.0, n)
-
-
-class TodaysWarpTest(unittest.TestCase):
-    def test_cylindrical_from_an_equidistant_lens_is_the_warp_mesh(self) -> None:
-        for tilt in (0.0, 16.0, -10.0):
-            with self.subTest(tilt=tilt):
-                expected = np.array(warp_mesh_points(MONO, MONO, MONO[0], MONO_FOV_H, tilt,
-                                                     lens_fov=LENS_FOV, lens_center=LENS_CENTER))
-                mapped = mono_cylindrical(tilt).map(*grid(MONO, WARP_MESH)).reshape(-1, 2)
-                np.testing.assert_allclose(mapped, expected, atol=1e-6)
-
+class TiltHomographyTest(unittest.TestCase):
     def test_perspective_from_a_flat_lens_is_the_tilt_homography(self) -> None:
         for tilt in (-30.0, -5.0, 0.0, 20.0):
             with self.subTest(tilt=tilt):

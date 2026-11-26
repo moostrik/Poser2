@@ -11,7 +11,8 @@ import os
 import depthai as dai
 
 from .. import CAPTURE_TOLERANCE
-from ..geometry import CameraResolution, IMU_RATE_HZ, MountConfig, frame_size, WARP_MESH, warp_mesh_points
+from ..geometry import CameraResolution, IMU_RATE_HZ, MountConfig, frame_size, WARP_MESH, warp_mesh, \
+    warp_reprojection
 
 from .models import nn_frame_type, DETECTOR_CONFIDENCE_THRESHOLD, DETECTOR_OVERLAP_THRESHOLD, POSE_CROP_PADDING, TRACKER_PERSON_LABEL, \
     TRACKER_TYPE
@@ -102,9 +103,9 @@ def build_pipeline(
 def add_warp(pipeline: dai.Pipeline, source: dai.Node.Output, src_size: tuple[int, int],
              out_size: tuple[int, int], mount: MountConfig) -> dai.Node.Output:
     """The warp from the sensor's frame to the delivered one, the mesh from the shared geometry."""
-    mesh: list[tuple[float, float]] = [(float(x), float(y)) for x, y in warp_mesh_points(
-        src_size, out_size, src_size[0], mount.fov_h, 0.0, mount.flip_h, mount.flip_v,
-        WARP_MESH, WARP_MESH, mount.lens_fov, mount.lens_center)]
+    mesh: list[tuple[float, float]] = warp_mesh(
+        warp_reprojection(src_size, out_size, src_size[0], mount.fov_h, 0.0, mount.lens_fov, mount.lens_center),
+        mount.flip_h, mount.flip_v)
     warp: dai.node.Warp = pipeline.create(dai.node.Warp)
     warp.setMaxOutputFrameSize(out_size[0] * out_size[1])
     warp.setOutputSize(*out_size)

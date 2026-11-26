@@ -139,6 +139,17 @@ seam. No correction on x alone fixes that. So the warp reads each output pixel a
 tangent of elevation (the row), undoes the tilt, and reprojects into the equidistant source: every column is one
 azimuth at every height, every row one elevation at every column.
 
+The warp is a reprojection (`geometry/reprojection.py`): a camera's frame shown as a level virtual camera sees it,
+from three parts. The lens is the source's projection, equidistant (`EquidistantLens`, `source_lens`'s three
+numbers) or flat (`FlatLens`, 3x3 intrinsics). The orientation is the camera's turn from level, its mount, tilt and
+roll as one rotation (`camera_rotation`). The projection is the virtual camera's: `CylindricalReprojection`, a
+column a bearing and a row a tangent of elevation (`FrameWindow`), its depth the radius, the horizontal distance
+from the camera; or `PerspectiveReprojection`, one level view with straight lines straight, its depth the z-depth
+along the level forward axis. A `Reprojection` gives the map, the source pixel each straight pixel reads, at any
+grid, a mesh or every pixel; the depth scale, a straight pixel's depth over the source's z-depth of the same point;
+and points both ways. `warp_reprojection` is the OAK's warp as one, cylindrical from equidistant, and `warp_mesh`
+its mesh, the flips on the output.
+
 It is not a homography: a pinhole lens uses the tangent on both axes, which makes a tilted view a trapezoid with
 straight edges, but on an equidistant lens a tilt bends straight lines: at 15° on a 127° frame the center of a row
 moves 151 px and its ends 74 px, a 77 px bow. The warp node interpolates linearly between mesh points, so 2 columns
@@ -331,8 +342,9 @@ frames queue on it, so the latency grows over the first seconds to the queues' d
 | `camera_health.py`   | `CameraHealth`, `CameraHealthSettings`                                                       |
 | `capture_match.py`   | `CaptureStream`, `MissedItems`: the items of a capture matched by time, for the joins        |
 | `depthai_backend.py` | `oak_backend`, `require_backend`                                                             |
-| `geometry/`          | `sensor_modes`, `lens`, `frame_window`, `warp`, `orientation`, `tilt_correction`, `flips`,   |
-|                      | `depth_projection`, `mount` (`MountConfig`, the open log's frame and lens lines)             |
+| `geometry/`          | `sensor_modes`, `lens`, `frame_window`, `reprojection`, `warp`, `orientation`,               |
+|                      | `tilt_correction`, `flips`, `depth_projection`, `mount` (`MountConfig`, the open log's frame |
+|                      | and lens lines)                                                                              |
 | `oak_device/`        | what an OAK reports through depthai, for both OAKs: `capture_clock` (a message's capture and |
 |                      | latency), `calibration` (lens, IMU extrinsics), `sensors`, `tracklets` (`TRACKING_STATUS`),  |
 |                      | `sequence_gaps` (the numbers a stream skipped), `color_sensor_control` (the color sensor's   |

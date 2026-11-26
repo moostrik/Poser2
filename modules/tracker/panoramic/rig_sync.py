@@ -8,7 +8,7 @@ import numpy as np
 
 # Local application imports
 from modules.camera import FrameWindow, degrees_per_pixel, delivered_height, frame_coverage, \
-    frame_window, mode_size
+    frame_window, mode_size, warp_reprojection
 from .projection import camera_bearing, focus_distance
 from .rig import Rig
 from .settings import RigSettings, PanoramicTrackerSettings
@@ -23,8 +23,8 @@ def _coverage(src: tuple[int, int], rows: int, fov: float, tilt: float, lens_fov
               lens_center: tuple[float, float]) -> np.ndarray:
     """`frame_coverage` for one frame configuration, computed once per process; read-only, shared by
     every caller."""
-    coverage: np.ndarray = frame_coverage(src, (src[0], rows), src[0], fov, tilt,
-                                          lens_fov=lens_fov, lens_center=lens_center)
+    coverage: np.ndarray = frame_coverage(
+        warp_reprojection(src, (src[0], rows), src[0], fov, tilt, lens_fov, lens_center), src)
     coverage.flags.writeable = False
     return coverage
 

@@ -5,7 +5,7 @@ import logging
 
 import depthai as dai
 
-from ..geometry import MountConfig, WARP_MESH, warp_mesh_points, keystone_mesh_points, lens_reach_report
+from ..geometry import MountConfig, WARP_MESH, warp_reprojection, warp_mesh, keystone_mesh_points, lens_reach_report
 
 logger = logging.getLogger(__name__)
 
@@ -22,10 +22,10 @@ def find_warp(
     mesh_w: int = WARP_MESH,
     mesh_h: int = WARP_MESH,
 ) -> list[dai.Point2f]:
-    """`warp_mesh_points` as the Warp node's depthai points."""
-    return _points(warp_mesh_points(
-        src_size, out_size, mode_width, mount.fov_h, mount.tilt,
-        mount.flip_h, mount.flip_v, mesh_w, mesh_h, mount.lens_fov, mount.lens_center))
+    """The warp's mesh (`warp_mesh`) as the Warp node's depthai points."""
+    reprojection = warp_reprojection(src_size, out_size, mode_width, mount.fov_h, mount.tilt, mount.lens_fov,
+                                     mount.lens_center)
+    return _points(warp_mesh(reprojection, mount.flip_h, mount.flip_v, mesh_w, mesh_h))
 
 
 def clip_warp_mesh(

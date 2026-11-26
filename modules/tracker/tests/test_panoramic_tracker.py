@@ -9,7 +9,7 @@ import unittest
 from dataclasses import replace
 
 from modules.camera import CameraResolution, CameraTracklet, CameraTracklets, TrackingStatus, delivered_height, frame_coverage, \
-    frame_window, mode_size, warp_mesh_points
+    frame_window, mode_size, warp_reprojection, warp_mesh
 from modules.tracker import (
     PanoramicTracker, PanoramicTrackerSettings, PanoramicAnnotation, Rejection,
     Tracklet, TrackletDict, camera_bearing, camera_local_to_azimuth, focus_distance,
@@ -1526,8 +1526,8 @@ class TestFlipV(unittest.TestCase):
 
         def column(flip_v: bool) -> list[tuple[float, float]]:
             """The source pixel each delivered row of the center column reads."""
-            mesh = warp_mesh_points(src, (src[0], rows), src[0], FOV, settings.tilt, flip_v=flip_v,
-                                    mesh_w=3, mesh_h=rows)
+            mesh = warp_mesh(warp_reprojection(src, (src[0], rows), src[0], FOV, settings.tilt), flip_v=flip_v,
+                             mesh_w=3, mesh_h=rows)
             return [mesh[row * 3 + 1] for row in range(rows)]
 
         # A feet row below the horizon, and the delivered row of the flipped frame that shows it.
@@ -1899,8 +1899,8 @@ class TestReachReadouts(unittest.TestCase):
         """The first radius, in 1 mm steps, at which a point on the line is inside the picture."""
         window = frame_window(self.SRC, (self.SRC[0], self.ROWS), self.SRC[0], PARALLAX_FOV,
                               self.TILT, self.LENS_FOV)
-        coverage = frame_coverage(self.SRC, (self.SRC[0], self.ROWS), self.SRC[0], PARALLAX_FOV,
-                                  self.TILT, lens_fov=self.LENS_FOV)
+        coverage = frame_coverage(warp_reprojection(self.SRC, (self.SRC[0], self.ROWS), self.SRC[0], PARALLAX_FOV,
+                                                    self.TILT, self.LENS_FOV), self.SRC)
         dpp: float = PARALLAX_FOV / self.SRC[0]
         center: float = (self.SRC[0] - 1) / 2.0
         phi: float = math.radians(center_bearing)

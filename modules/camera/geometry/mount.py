@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from ..settings import RigCameraReadings
 from .lens import lens_deviation, lens_field, source_lens
-from .warp import coverage_summary, frame_coverage
+from .warp import coverage_summary, frame_coverage, warp_reprojection
 from .frame_window import frame_window
 
 
@@ -28,12 +28,13 @@ class MountConfig:
 
 def frame_summary(src_size: tuple[int, int], out_size: tuple[int, int], mount: MountConfig) -> str:
     """One line for the open log: the window the warp delivers at the mount's tilt and the rows the sensor covers."""
+    reprojection = warp_reprojection(src_size, out_size, src_size[0], mount.fov_h, mount.tilt, mount.lens_fov,
+                                     mount.lens_center)
     window = frame_window(src_size, out_size, src_size[0], mount.fov_h, mount.tilt, mount.lens_fov, mount.lens_center)
-    coverage = frame_coverage(src_size, out_size, src_size[0], mount.fov_h, mount.tilt, mount.flip_h, mount.flip_v,
-                              mount.lens_fov, mount.lens_center)
+    coverage = frame_coverage(reprojection, src_size, mount.flip_h, mount.flip_v)
     return (f'frame {out_size[0]}x{out_size[1]}: elevation {window.elevation_bottom:+.1f} to '
             f'{window.elevation_top:+.1f} deg, horizon at row {window.horizon_px:.1f}, {window.focal:.1f} px/rad; '
-            f'{coverage_summary(coverage, out_size, src_size[0], mount.fov_h, mount.flip_h)}')
+            f'{coverage_summary(coverage, reprojection, mount.flip_h)}')
 
 
 def lens_report(readings: RigCameraReadings, lens: tuple[float, float, float], src_size: tuple[int, int],

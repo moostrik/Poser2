@@ -25,7 +25,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from modules.camera.geometry import WARP_MESH, warp_mesh_points, frame_window, frame_coverage, source_lens
+from modules.camera.geometry import WARP_MESH, warp_reprojection, warp_mesh, frame_window, frame_coverage, \
+    source_lens
 
 
 W, H = 1280, 800
@@ -163,13 +164,13 @@ class LensImageTest(unittest.TestCase):
             scene.add('ticks', f'tick_{name}_b', Scene.tick(30.0, 2.5, h1))
         cls.scene = scene
 
-        mesh = np.array(warp_mesh_points((W, H), (W, H), MODE_W, FOV, TILT, False, False,
-                                         WARP_MESH, WARP_MESH, LENS_FOV, LENS_CENTER))
+        reprojection = warp_reprojection((W, H), (W, H), MODE_W, FOV, TILT, LENS_FOV, LENS_CENTER)
+        mesh = np.array(warp_mesh(reprojection, False, False, WARP_MESH, WARP_MESH))
         map_x, map_y = densify(mesh, W, H)
         cls.warped = {layer: cv2.remap(raw, map_x, map_y, cv2.INTER_LINEAR,
                                        borderMode=cv2.BORDER_CONSTANT, borderValue=0)
                       for layer, raw in scene.raws.items()}
-        cls.coverage = frame_coverage((W, H), (W, H), MODE_W, FOV, TILT, False, False, LENS_FOV, LENS_CENTER)
+        cls.coverage = frame_coverage(reprojection, (W, H))
 
         out_dir = os.environ.get('POSER_TEST_IMAGES')
         if out_dir:

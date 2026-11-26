@@ -299,7 +299,7 @@ cannot become always-true on a rig of more, narrower sectors.
 ### The tracker's distance
 
 Floor plane, on tangent rows: `camera_height · focal / (foot_px − horizon_px)` (`Rig.estimate_distance`). The
-delivered frame is level and cylindrical, because the camera's warp makes it so (`warp_mesh_points`): a column is
+delivered frame is level and cylindrical, because the camera's warp makes it so (`warp_reprojection`): a column is
 one azimuth, a row one tangent of elevation. The row model is the frame's own (`frame_window`, derived by
 `RigSync._set_frame` from the camera fields the warp uses) and is published under `rig` as the frame's two edge
 angles, `angle_bottom` and `angle_top`, from which `projection.row_model` rebuilds it. `angle_top` may sit above

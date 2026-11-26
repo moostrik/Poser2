@@ -12,7 +12,7 @@ import unittest
 import numpy as np
 
 from modules.camera.geometry import (
-    WARP_MESH, degrees_per_pixel, warp_mesh_points, horizon_row,
+    WARP_MESH, degrees_per_pixel, warp_reprojection, warp_mesh, horizon_row,
     FrameWindow, frame_window, frame_coverage, coverage_summary,
     source_lens, lens_field, rectilinear_field, lens_deviation,
     CameraResolution, resolve_resolution,
@@ -49,8 +49,8 @@ def mesh(tilt: float, *, flip_h: bool = False, flip_v: bool = False,
          mode_width: int = MONO_W, fov_h: float = MONO_FOV_H,
          mesh_w: int = WARP_MESH, mesh_h: int = WARP_MESH,
          lens_fov: float = 0.0, lens_center: tuple[float, float] = (0.0, 0.0)) -> np.ndarray:
-    return np.array(warp_mesh_points(src, out or src, mode_width, fov_h, tilt,
-                                     flip_h, flip_v, mesh_w, mesh_h, lens_fov, lens_center))
+    reprojection = warp_reprojection(src, out or src, mode_width, fov_h, tilt, lens_fov, lens_center)
+    return np.array(warp_mesh(reprojection, flip_h, flip_v, mesh_w, mesh_h))
 
 
 def window(tilt: float, *, src: tuple[int, int] = (MONO_W, MONO_H), out: tuple[int, int] | None = None,
@@ -406,8 +406,9 @@ class FrameCoverageTest(unittest.TestCase):
     """Where the sensor did not look, and where it did."""
 
     def _coverage(self, tilt: float, flip_h: bool = False) -> np.ndarray:
-        return frame_coverage((MONO_W, MONO_H), (MONO_W, MONO_H), MONO_W, MONO_FOV_H, tilt,
-                              flip_h, False, LENS_FOV, LENS_CENTER)
+        reprojection = warp_reprojection((MONO_W, MONO_H), (MONO_W, MONO_H), MONO_W, MONO_FOV_H, tilt,
+                                         LENS_FOV, LENS_CENTER)
+        return frame_coverage(reprojection, (MONO_W, MONO_H), flip_h)
 
     def _edge_row(self, tilt: float, bearing: float, source_row: float) -> float:
         """Brute force, through the forward model only: the output row at `bearing` where the
@@ -459,13 +460,15 @@ class FrameCoverageTest(unittest.TestCase):
 
     def test_no_picture_is_minus_one(self) -> None:
         # Aim the camera so far up that the bottom rows see nothing on the edge columns.
-        cov = frame_coverage((MONO_W, MONO_H), (MONO_W, MONO_H), MONO_W, 127.0, 60.0)
+        cov = frame_coverage(warp_reprojection((MONO_W, MONO_H), (MONO_W, MONO_H), MONO_W, 127.0, 60.0),
+                             (MONO_W, MONO_H))
         self.assertEqual(cov.shape, (MONO_W, 2))
         self.assertTrue(np.all((cov[:, 0] >= -1) & (cov[:, 1] >= -1)))
 
     def test_the_summary_names_the_rows(self) -> None:
         cov = self._coverage(0.0)
-        text = coverage_summary(cov, (MONO_W, MONO_H), MONO_W, MONO_FOV_H)
+        text = coverage_summary(cov, warp_reprojection((MONO_W, MONO_H), (MONO_W, MONO_H), MONO_W, MONO_FOV_H, 0.0,
+                                                       LENS_FOV, LENS_CENTER))
         self.assertIn('center 0-799', text)
         self.assertIn(f'edges 0-{int(cov[0, 1])}', text)
         self.assertIn('seams 0-', text)
