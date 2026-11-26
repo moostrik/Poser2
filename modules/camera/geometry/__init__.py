@@ -7,5 +7,7 @@ from .orientation import    IMU_RATE_HZ, MountReadout, orientation_from_gravity,
 from .tilt_correction import TiltCorrection, TiltCorrectionSettings, corrected_roi, corrected_keypoints
 from .flips import          flip_h_roi, flip_h_keypoints, flip_v_roi, \
                             flip_v_keypoints, rotate90_roi, rotate90_keypoints
+from .reprojection import   Lens, EquidistantLens, FlatLens, camera_rotation, Reprojection, \
+                            CylindricalReprojection, PerspectiveReprojection
 from .depth_projection import depth_projection, aligned_depth_size
 from .mount import          MountConfig, frame_summary, lens_report, lens_reach_report

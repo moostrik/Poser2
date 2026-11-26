@@ -8,8 +8,9 @@ import numpy as np
 from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Rect
 
+from .reprojection import MIN_CORNER_SCALE
+
 TILT_STEP: float = 0.25             # ° the tilt moves before the frames are straightened anew
-MIN_CORNER_SCALE: float = 0.1       # a frame corner past the horizon has no place in the level picture
 # uv flipped top to bottom, its own inverse: the frame's rows run opposite to the lens's and the IMU's.
 FLIP_V: np.ndarray = np.array([[1.0, 0.0, 0.0], [0.0, -1.0, 1.0], [0.0, 0.0, 1.0]])
 
