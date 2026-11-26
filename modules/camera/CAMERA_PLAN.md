@@ -30,11 +30,13 @@ straight image (CAMERA.md, RECORDING.md). It has three parts.
   about the lens axis in the roll's direction) plus the IMU's tilt and roll with their offsets. A turn by 90° steps is
   a step of the ray map, never a transpose after it. The IMU's roll holds the mount, so the correction's roll is the
   reading less the mount, wrapped to ±180° **(deduction)**. A tilt then holds on any mount. The OAK4 follows its IMU
-  live, as today. The OAK-D takes its tilt and roll from its IMU at each open, and its hand `tilt` setting stops
-  straightening: depthai 2's Warp node takes its mesh only when the pipeline is built (Luxonis's Interactive Warp Mesh
-  example rebuilds the pipeline for a new one), and a tilt change on a cylinder is no homography, so ImageManip's live
-  homography cannot follow it **(deduction)**. It keeps reading the IMU live, and its health says so when the tilt or
-  roll moves more than `TILT_STEP` from the mesh's; a reopen fixes it (Matthias, 2026-11-26).
+  live, as today. The OAK-D builds its mesh at open from the tilt and roll its IMU measured during the previous run,
+  and its hand `tilt` setting stops straightening: depthai 2's Warp node takes its mesh only when the pipeline is
+  built (Luxonis's Interactive Warp Mesh example rebuilds the pipeline for a new one), a tilt change on a cylinder is
+  no homography, so ImageManip's live homography cannot follow it **(deduction)**, and reading the IMU before the
+  camera's pipeline costs about 9 s an open (the B7 probe, 2026-11-26). It keeps reading the IMU live, and its health
+  says so when the tilt or roll moves more than `TILT_STEP` from the mesh's; a reopen fixes it (Matthias,
+  2026-11-26).
 - The view: the virtual camera is fixed, as in textbook rectification and stabilization; the measured orientation
   moves only the map, never the frame's size. `view_tilt`, a camera setting (INIT, °), is where the virtual camera's
   window looks and sizes it once (`delivered_height`): 0 by default, as every app has today (the OAK4 sizes its grey
@@ -178,15 +180,19 @@ white_space -sim on its ICK recording finds its players.
 
 B7. The roll and the OAK-D's IMU. The orientation takes the IMU's tilt and roll less the mount and the offsets
 (`roll_offset`, the tilt's `offset`), where the backend reads them: the OAK4 live (`oak4/camera.py`, the map rebuilt
-when the tilt or roll moves `TILT_STEP`), the replay from the recording, the OAK-D at open (`oakd/camera.py`,
-`oakd/pipeline.py` `add_imu`). The OAK-D's hand `tilt` becomes `view_tilt` (`oakd/settings.py`, `MountConfig`,
+when the tilt or roll moves `TILT_STEP`), the replay from the recording, the OAK-D at open from its last run's
+reading (`oakd/camera.py`). The OAK-D keeps its latest IMU tilt and roll while running and stores them per
+`device_id` where they survive a restart without a hand save of the settings file (which is saved only by hand, and
+`BaseSettings` stay pure data): a small calibration file per device, `data/cameras/<device_id>.json`, which the
+camera writes when the reading moves `TILT_STEP` from the stored one and reads at open **(deduction)**. On a camera's
+first open, nothing stored, the mesh takes `view_tilt` and roll 0. The OAK-D's hand `tilt` becomes `view_tilt` (`oakd/settings.py`, `MountConfig`,
 `delivered_height`, `frame_window`, whose rows are then the virtual camera's elevations, read by the tracker through
 `rig.set_window` and white_space's `pipeline.window`; white_space's `setup.tilt` and the code that hands it to each
 camera, its settings files), and `expected_tilt` (`oakd/settings.py`) goes from the health check, which now says when
-the live tilt or roll is more than `TILT_STEP` from the mesh's. A raw clip, run without the IMU, takes the tilt and
-roll its chunk recorded (`clip_warp`, `clip_warp_mesh`; its description loses "tilt 0 only"). How the OAK-D reads its
-IMU before the Warp's mesh is set is not seen: first a probe on one OAK-D, an IMU-only pipeline before the camera's
-own, its time at open **(deduction, not run)**. The `mount` health check against the roll the correction takes
+the live tilt or roll is more than `TILT_STEP` from the mesh's. A raw clip, run without the IMU, is warped at
+`view_tilt` and roll 0, as a first open: its mesh is built at open, before the player hands a frame and its
+readings, and the OAK-D's frames carry no readings to record (`oakd/camera.py`, `_emit_frame`) **(seen)**
+(`clip_warp`, `clip_warp_mesh`; its description loses "tilt 0 only"). The `mount` health check against the roll the correction takes
 (CAMERA.md, its table: "the warp has no roll term" goes). The roll is in (Matthias, 2026-11-26): a term of the one
 map, so no second resample; it makes a panorama column a true bearing and players upright. Its cost: at the fixed
 frame size a rolled camera's corners can fall outside the sensor, small empty wedges **(deduction, not measured)**; a
