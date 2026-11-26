@@ -10,7 +10,7 @@ import os
 
 import depthai as dai
 
-from .. import CAPTURE_TOLERANCE
+from .. import CAPTURE_TOLERANCE, ReprojectionPlacement, require_placement
 from ..geometry import CameraResolution, IMU_RATE_HZ, MountConfig, frame_size, WARP_MESH, warp_mesh, \
     warp_reprojection
 
@@ -67,6 +67,13 @@ def add_camera(
     return frames, camera.inputControl
 
 
+def check_placement(color: bool, placement: ReprojectionPlacement) -> None:
+    """Refuses a placement of the reprojection the OAK4 cannot run: its Warp warps grey frames only (Luxonis's Warp
+    node page), so the color frame is straightened on the PC, and the grey frame on the device."""
+    require_placement(placement, ReprojectionPlacement.HOST if color else ReprojectionPlacement.DEVICE,
+                      f"the OAK4's {'color frame (its Warp warps grey only)' if color else 'grey frame'}")
+
+
 def build_pipeline(
     pipeline: dai.Pipeline,
     frames: dai.Node.Output,
@@ -104,7 +111,7 @@ def add_warp(pipeline: dai.Pipeline, source: dai.Node.Output, src_size: tuple[in
     """The warp from the sensor's frame to the delivered one, the mesh from the shared geometry."""
     mesh: list[tuple[float, float]] = warp_mesh(
         warp_reprojection(src_size, out_size, src_size[0], mount.fov_h, 0.0, mount.lens_fov, mount.lens_center,
-                          mount.mount),
+                          mount.mount, projection=mount.projection),
         mount.mirror)
     warp: dai.node.Warp = pipeline.create(dai.node.Warp)
     warp.setMaxOutputFrameSize(out_size[0] * out_size[1])

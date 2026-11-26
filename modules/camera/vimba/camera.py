@@ -11,7 +11,8 @@ import numpy as np
 
 from modules.utils import Broadcast, Waker
 
-from .. import CameraFrame, CameraReadings, FrameType, CameraFrameCallback, TrackletCallback, mount_reprojection
+from .. import CameraFrame, CameraReadings, FrameType, CameraFrameCallback, TrackletCallback, ReprojectionPlacement, \
+    mount_reprojection, require_placement
 
 from .control import SensorControl
 from .settings import VimbaCameraSettings
@@ -118,6 +119,7 @@ class Camera(Thread):
         self.settings: VimbaCameraSettings = settings
         self.cam_id: int = cam_id
         self.mount: int = settings.mount            # how the camera is mounted, fixed at start
+        require_placement(settings.reprojection_placement, ReprojectionPlacement.HOST, 'the Vimba camera')
         self.serial: str | None = None          # the camera's serial; None: the first camera found
 
         self._last_frame: float = 0.0           # the arrival of the newest complete frame (perf_counter)

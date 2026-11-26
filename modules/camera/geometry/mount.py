@@ -3,7 +3,7 @@
 import math
 from dataclasses import dataclass
 
-from ..settings import RigCameraReadings
+from ..settings import Projection, RigCameraReadings
 from .lens import lens_deviation, lens_field, source_lens
 from .warp import coverage_summary, frame_coverage, warp_reprojection
 from .frame_window import frame_window
@@ -16,10 +16,10 @@ class MountConfig:
     mount: float                # ° the camera is turned about its lens axis: 0, 90, 180 or 270
     mirror: bool                # the straight image mirrored left to right, last
     fov_h: float                # ° the delivered frame spans, quoted for the un-cropped sensor width
-    view_tilt: float = 0.0      # ° the virtual camera looks up, sizing the frame; exclusive with `keystone` (the OAK-D's warp)
+    projection: Projection = Projection.CYLINDRICAL
+    view_tilt: float = 0.0      # ° the virtual camera looks up, sizing the frame
     tilt: float = 0.0           # ° the camera is aimed up, the IMU's, which the warp undoes
     roll: float = 0.0           # ° the camera is turned about its lens axis past the mount, which the warp undoes
-    keystone: float = 0.0       # fraction of the frame (the OAK-D's warp)
     lens_fov: float = 0.0       # the lens (`source_lens`); 0 takes `fov_h`
     lens_center_x: float = 0.0
     lens_center_y: float = 0.0
@@ -33,11 +33,11 @@ def frame_summary(src_size: tuple[int, int], out_size: tuple[int, int], mount: M
     """One line for the open log: the window the warp delivers at the mount's view tilt, the tilt and roll it undoes
     and the rows the sensor covers."""
     reprojection = warp_reprojection(src_size, out_size, src_size[0], mount.fov_h, mount.view_tilt, mount.lens_fov,
-                                     mount.lens_center, mount.mount, mount.tilt, mount.roll)
+                                     mount.lens_center, mount.mount, mount.tilt, mount.roll, mount.projection)
     sensor, center = mounted_sensor(src_size, mount.lens_center, mount.mount)
     window = frame_window(sensor, out_size, src_size[0], mount.fov_h, mount.view_tilt, mount.lens_fov, center)
     coverage = frame_coverage(reprojection, src_size, mount.mirror)
-    return (f'frame {out_size[0]}x{out_size[1]}: elevation {window.elevation_bottom:+.1f} to '
+    return (f'frame {out_size[0]}x{out_size[1]} {mount.projection.name.lower()}: elevation {window.elevation_bottom:+.1f} to '
             f'{window.elevation_top:+.1f} deg, horizon at row {window.horizon_px:.1f}, {window.focal:.1f} px/rad; '
             f'tilt {mount.tilt:+.2f} and roll {mount.roll:+.2f} deg undone; '
             f'{coverage_summary(coverage, reprojection, mount.mirror)}')

@@ -1,7 +1,7 @@
 """One OAK camera's settings: the contract's `RigCameraSettings` plus what shapes its pipeline and
 the sensor controls. Pure data; `SensorControl` writes the sensor fields to the device."""
 
-from .. import RigCameraSettings, CameraResolution
+from .. import RigCameraSettings, CameraResolution, Projection, ReprojectionPlacement
 from modules.settings import BaseSettings, Field, Group, Widget
 
 from .sensor import EXPOSURE_RANGE, ISO_RANGE, BALANCE_RANGE, CONTRAST_RANGE, BRIGHTNESS_RANGE, LUMA_DENOISE_RANGE, \
@@ -44,9 +44,12 @@ class OakCameraSettings(RigCameraSettings):
     resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode. P1080 and P2160 are color only; mono falls back to P800")
     model_path:     Field[str]   = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
     view_tilt:      Field[float] = Field(0.0, access=Field.INIT,
-                                         description="Where the straight image looks (°), positive = up; sizes the frame. Exclusive with keystone")
-    keystone:       Field[float] = Field(0.0, access=Field.INIT,
-                                         description="Keystone (fraction of frame)")
+                                         description="Where the straight image looks (°), positive = up; sizes the frame")
+    # The OAK-D straightens on the device only; its default is the panorama.
+    projection:     Field[Projection] = Field(Projection.CYLINDRICAL, access=Field.INIT,
+                                         description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
+    reprojection_placement: Field[ReprojectionPlacement] = Field(ReprojectionPlacement.DEVICE, access=Field.INIT,
+                                         description="Where the frame is straightened: DEVICE only, its warp")
     clip_warp:      Field[bool]  = Field(False, access=Field.INIT,
                                          description="Run recorded clips through the warp, at view_tilt; only for raw (unwarped) clips")
 

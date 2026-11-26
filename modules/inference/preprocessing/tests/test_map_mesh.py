@@ -7,7 +7,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from modules.camera import FlatLens, PerspectiveReprojection, Reprojection
+from modules.camera import FlatLens, PerspectiveReprojection, Reprojection, cylindrical_view
 
 from ..map_mesh import MESH_STEP, mesh_at, mesh_nodes, source_mesh, straight_mesh
 
@@ -58,6 +58,17 @@ class MapMeshTest(unittest.TestCase):
         source = mesh_at(torch.from_numpy(source_mesh(reprojection, (900, 720))).double(), points[:, 0], points[:, 1])
         expected = reprojection.source_points(points.numpy() * (900, 720)) / (900, 720)
         np.testing.assert_allclose((source[:, :2] / source[:, 2:3]).numpy(), expected, atol=1e-6)
+
+    def test_a_cylindrical_map_reads_close_between_nodes(self) -> None:
+        reprojection = cylindrical_view(
+            FlatLens(np.array([[538.0, 0.0, 450.0], [0.0, 538.0, 360.0], [0.0, 0.0, 1.0]])), (900, 720), tilt=-25.0)
+        points = torch.from_numpy(np.random.default_rng(0).uniform(0.0, 1.0, (500, 2)))
+        source = mesh_at(torch.from_numpy(source_mesh(reprojection, (900, 720))).double(), points[:, 0], points[:, 1])
+        expected = reprojection.source_points(points.numpy() * (900, 720))
+        np.testing.assert_allclose((source[:, :2] / source[:, 2:3]).numpy() * (900, 720), expected, atol=0.05)
+        forward = mesh_at(torch.from_numpy(straight_mesh(reprojection, (900, 720))).double(), points[:, 0], points[:, 1])
+        np.testing.assert_allclose(forward[:, 3].numpy(), reprojection.source_depth_scale(points.numpy() * (900, 720)),
+                                   atol=1e-4)
 
     def test_past_the_outer_nodes_the_slope_goes_on(self) -> None:
         forward = torch.from_numpy(straight_mesh(shifted((64, 48), 0.25), (64, 48)))

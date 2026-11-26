@@ -3,7 +3,7 @@ delivered them, and the players in them as the camera's tracklets.
 
 A frame is stamped with its capture on the play's clock (`PlayClock`), arriving as late after it as it
 came live, and goes on as the camera delivered it: the mirror as recorded, depth frames with the recorded
-alignment, and the reprojection through the app's `mount` (the recording keeps none), with `tilt` of the recorded tilt
+alignment, and the reprojection in the app's `projection` through its `mount` (the recording keeps neither), with `tilt` of the recorded tilt
 plus the live offset and the recorded roll on the recorded lens, for a chunk
 whose video was not straightened when delivered (`ChunkInfo.straightened`). It carries the recorded readings and
 lens, so a recording played can be recorded again as it was. The device's warp is not applied here: a replay plays
@@ -24,7 +24,7 @@ from threading import Lock, Thread
 from typing import Callable, Protocol
 
 from modules.camera import CameraFrame, CameraTracklet, ClipFrame, ClipFrameCallback, CameraTracklets, CameraFrameCallback, DepthAlignment, FrameReadings, FrameType, \
-    RigCameraReadings, TiltCorrection, TiltCorrectionSettings, TrackletCallback, Reprojection, mount_reprojection
+    Projection, RigCameraReadings, TiltCorrection, TiltCorrectionSettings, TrackletCallback, Reprojection, mount_reprojection
 from modules.utils import FPS, Broadcast, Waker
 
 from ..chunk import ChunkInfo, FrameMetadata
@@ -43,13 +43,15 @@ class PlayerFeed(Protocol):
 
 class Camera:
     def __init__(self, player: PlayerFeed, readings: RigCameraReadings, cam_id: int = 0,
-                 tilt: TiltCorrectionSettings | None = None, mount: int = 0) -> None:
+                 tilt: TiltCorrectionSettings | None = None, mount: int = 0,
+                 projection: Projection = Projection.PERSPECTIVE) -> None:
         self.cam_id: int = cam_id
         self.readings: RigCameraReadings = readings     # its only settings: the lens comes with the recording
         self.player: PlayerFeed = player
         self.running: bool = False
-        self.mount: int = mount                         # the app's: the recording keeps no mount
-        self.tilt_correction: TiltCorrection | None = TiltCorrection(tilt, mount) if tilt is not None else None
+        self.mount: int = mount                         # the app's: the recording keeps no mount, nor projection
+        self.tilt_correction: TiltCorrection | None = (TiltCorrection(tilt, mount, projection) if tilt is not None
+                                                       else None)
         self._video_timestamp: float | None = None     # the stamp of the recorded frame being handed over
 
         # The recorded tracklets waiting for their moment: (due, order, message), on this camera's thread

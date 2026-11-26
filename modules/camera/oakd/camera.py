@@ -10,7 +10,7 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraResolution, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
+from .. import CameraResolution, ReprojectionPlacement, require_placement, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     TrackletCallback, ClipFrame, ClipSource
 from ..geometry import TILT_STEP, MountConfig, MountReadout, mode_size, frame_size, delivered_height, frame_summary, \
     lens_report, correction_roll, wrapped_angle
@@ -23,7 +23,6 @@ from .control import MonoSensorControl
 from .device import get_device_list
 from .imu import IMU_BOARD_ROLL
 from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, CONTROL_STREAM, CLIPS_STREAM
-from .warp_mesh import check_keystone
 from .settings import OakCameraSettings
 from .stored_orientation import ORIENTATION_FOLDER, StoredOrientation, load_orientation, save_orientation
 
@@ -58,19 +57,20 @@ class Camera(Thread):
         self.clip_warp: bool =          settings.clip_warp
         self.clips: ClipSource | None = clips
 
+        require_placement(settings.reprojection_placement, ReprojectionPlacement.DEVICE, f'OAK-D {self.device_id}')
+
         # The tilt and roll the warp undoes are set at each open (`_set_orientation`).
         self.mount: MountConfig = MountConfig(
             mount=settings.mount,
             mirror=settings.mirror,
+            fov_h=settings.fov,
+            projection=settings.projection,
             view_tilt=settings.view_tilt,
             tilt=settings.view_tilt,
-            keystone=settings.keystone,
-            fov_h=settings.fov,
             lens_fov=settings.lens_fov,
             lens_center_x=settings.lens_center_x,
             lens_center_y=settings.lens_center_y,
         )
-        check_keystone(self.mount)
         self.frame_height: int = delivered_height(self.color, self.resolution, self.mount.fov_h, self.mount.view_tilt,
                                                   self.mount.lens_fov, self.mount.lens_center, self.mount.mount)
         self.orientation_folder: str = orientation_folder
@@ -226,10 +226,6 @@ class Camera(Thread):
         `view_tilt` and roll 0. Into the readings as what the straight image is corrected for."""
         self._stored = None if self.clips is not None else load_orientation(self.device_id, self.orientation_folder)
         view_tilt: float = self.mount.view_tilt
-        if self.mount.keystone != 0.0 and view_tilt == 0.0:        # the keystone's mesh undoes no tilt or roll
-            self.settings.readings.tilt_corrected = math.nan
-            self.settings.readings.roll_corrected = math.nan
-            return
         if self._stored is None:
             tilt, roll = view_tilt, 0.0
             if self.clips is None:
@@ -255,10 +251,7 @@ class Camera(Thread):
         save_orientation(self.device_id, self._stored, self.orientation_folder)
 
     def _log_frame_geometry(self) -> None:
-        """Log at each open the window this camera's warp delivers and the rows the sensor covers; nothing on the
-        keystone path, which keeps the raw frame."""
-        if self.mount.keystone != 0.0 and self.mount.view_tilt == 0.0:
-            return
+        """Log at each open the window this camera's warp delivers and the rows the sensor covers."""
         src: tuple[int, int] = mode_size(self.color, self.resolution)
         out: tuple[int, int] = frame_size(self.color, self.resolution, self.square, self.frame_height)
         logger.info(f'{self.device_id} {frame_summary(src, out, self.mount)}')

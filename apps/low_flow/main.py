@@ -82,7 +82,7 @@ class LowFlowMain:
             # the recordings on the host, without a device
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(replay.Camera(self.player, cam.readings, i, cam.tilt, cam.mount))
+                self.cameras.append(replay.Camera(self.player, cam.readings, i, cam.tilt, cam.mount, cam.projection))
         else:
             for i in range(num_cams):
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i))

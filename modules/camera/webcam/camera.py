@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 
 from .. import CameraFrame, CameraReadings, CameraSettings, FrameType, CameraFrameCallback, TrackletCallback, \
-    mount_reprojection
+    ReprojectionPlacement, mount_reprojection, require_placement
 from modules.utils import Broadcast, FPS, Waker
 
 logger = logging.getLogger(__name__)
@@ -28,6 +28,7 @@ class Camera(Thread):
         self.cam_id: int = cam_id
         self.mount: int = settings.mount            # how the camera is mounted, fixed at start
         self.index: int = index                 # the device's index for OpenCV
+        require_placement(settings.reprojection_placement, ReprojectionPlacement.HOST, 'the webcam')
 
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='webcam frame')
         self.video_fps: FPS = FPS()

@@ -24,7 +24,8 @@ from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
 from .models import ModelChain, model_archives, tracklet_keypoints, keypoints_in_frame
 from .sensor import SENSOR_SOCKET, requested_size, DepthModel
-from .pipeline import add_camera, build_pipeline, delivered_size, PipelineOutputs, DEPTH_STREAM, CONFIDENCE_STREAM
+from .pipeline import add_camera, build_pipeline, check_placement, delivered_size, PipelineOutputs, DEPTH_STREAM, \
+    CONFIDENCE_STREAM
 from .keypoint_join import KeypointJoin, Box
 from .depth_match import DepthMatch
 from .settings import Oak4CameraSettings
@@ -60,11 +61,13 @@ class Camera(Thread):
         self.fps: float =               settings.fps
         self.color: bool =              settings.color
         self.depth_model: DepthModel =  settings.depth_model
+        check_placement(self.color, settings.reprojection_placement)
 
         self.mount: MountConfig = MountConfig(
             mount=settings.mount,
             mirror=settings.mirror,
             fov_h=settings.fov,
+            projection=settings.projection,
             lens_fov=settings.lens_fov,
             lens_center_x=settings.lens_center_x,
             lens_center_y=settings.lens_center_y,
@@ -105,7 +108,8 @@ class Camera(Thread):
         # TILT CORRECTION — the direct frame's lens, read off its first frame.
         self._intrinsics: list[list[float]] | None = None
         # the grey frame comes turned by the device's warp
-        self.tilt_correction: TiltCorrection = TiltCorrection(settings.tilt, settings.mount if self.color else 0)
+        self.tilt_correction: TiltCorrection = TiltCorrection(settings.tilt, settings.mount if self.color else 0,
+                                                              settings.projection)
 
         # DEPTH ALIGNMENT — made from the first depth frame and the first video frame's transformation.
         self._video_transformation: dai.ImgTransformation | None = None

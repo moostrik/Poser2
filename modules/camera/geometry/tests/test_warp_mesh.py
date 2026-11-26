@@ -11,6 +11,7 @@ import unittest
 
 import numpy as np
 
+from modules.camera import Projection
 from modules.camera.geometry import (
     WARP_MESH, degrees_per_pixel, warp_reprojection, warp_mesh, horizon_row,
     FrameWindow, frame_window, frame_coverage, coverage_summary,
@@ -278,6 +279,43 @@ class WarpMeshProjectionTest(unittest.TestCase):
 
     def test_mesh_length_matches_the_grid(self) -> None:
         self.assertEqual(len(mesh(0.0, mesh_w=8, mesh_h=5)), 40)
+
+
+class PerspectiveWarpTest(unittest.TestCase):
+    """The warp in perspective (hd_trio's square, one player per camera): a level view at the columns' focal, so
+    straight lines come out straight and verticals vertical, and its center column is the cylinder's."""
+
+    SRC: tuple[int, int] = (1280, 720)
+    OUT: tuple[int, int] = (720, 720)
+    FOV: float = 95.0
+    FOCAL: float = 1280 / math.radians(95.0)
+    CENTER: tuple[float, float] = (639.5, 359.5)
+
+    def straight(self, view_tilt: float, points: list[tuple[float, float, float]]) -> np.ndarray:
+        """Level world points (x right, y up, z ahead) as the straight image shows them, the camera aimed up by
+        `view_tilt`."""
+        reprojection = warp_reprojection(self.SRC, self.OUT, self.SRC[0], self.FOV, view_tilt,
+                                         projection=Projection.PERSPECTIVE)
+        sensor = [equidistant_pixel(math.degrees(math.atan2(x, z)), math.degrees(math.atan2(y, math.hypot(x, z))),
+                                    view_tilt, self.FOCAL, *self.CENTER) for x, y, z in points]
+        return reprojection.straight_points(np.array(sensor))
+
+    def test_a_straight_line_stays_straight(self) -> None:
+        for view_tilt in (0.0, 12.0):
+            with self.subTest(view_tilt=view_tilt):
+                line = self.straight(view_tilt, [(x, 0.6, 2.0) for x in np.linspace(-0.6, 0.6, 7)])
+                np.testing.assert_allclose(line[:, 1], line[0, 1], atol=1e-6)    # a level edge: one row
+
+    def test_a_vertical_stays_vertical_looking_up(self) -> None:
+        pole = self.straight(12.0, [(0.5, y, 2.0) for y in np.linspace(-0.4, 1.0, 7)])
+        np.testing.assert_allclose(pole[:, 0], pole[0, 0], atol=1e-6)
+
+    def test_the_center_column_is_the_cylinder_s(self) -> None:
+        kwargs = dict(projection=Projection.PERSPECTIVE)
+        perspective = warp_reprojection(self.SRC, self.OUT, self.SRC[0], self.FOV, 8.0, **kwargs)
+        cylindrical = warp_reprojection(self.SRC, self.OUT, self.SRC[0], self.FOV, 8.0)
+        column = np.array([[(self.OUT[0] - 1) / 2.0, row] for row in (0.0, 300.0, 719.0)])
+        np.testing.assert_allclose(perspective.source_points(column), cylindrical.source_points(column), atol=1e-6)
 
 
 class WarpMeshGeometryTest(unittest.TestCase):

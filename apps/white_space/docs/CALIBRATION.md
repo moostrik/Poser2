@@ -290,8 +290,8 @@ across the top, deepest at the sides. `frame_coverage` says exactly which rows e
 and the open log summarises it (center, seams, edges). Downstream asks it rather than assuming the
 frame's top row: a raised arm near a seam is judged against what the camera could see there.
 
-`keystone` is the other installations' full-frame correction; it stays 0 here, and is exclusive with
-`view_tilt`.
+`projection` is `CYLINDRICAL` and `reprojection_placement` `DEVICE` on every camera here: a column is a
+bearing, and each OAK-D straightens on the device.
 
 ### The lens
 

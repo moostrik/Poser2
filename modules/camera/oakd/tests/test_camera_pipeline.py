@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
+from modules.camera import ReprojectionPlacement
 from modules.camera.oakd import Camera, OakCameraSettings
 from modules.camera.oakd import camera as oak_camera
 from modules.camera.oakd import warp_mesh as oak_warp_mesh
@@ -67,6 +68,14 @@ class CameraPipelineTest(unittest.TestCase):
         self.assertTrue(camera._open())
         camera._close()
         self.assertIsNone(camera.pipeline)
+
+
+class PlacementTest(unittest.TestCase):
+    def test_placed_on_the_pc_refuses_at_open(self) -> None:
+        host = settings('A', False)
+        host.reprojection_placement = ReprojectionPlacement.HOST
+        with self.assertRaisesRegex(ValueError, 'OAK-D A: reprojection_placement HOST'):
+            Camera(host)
 
 
 class OrientationAtOpenTest(unittest.TestCase):

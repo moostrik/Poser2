@@ -4,6 +4,8 @@
       "fps": 30.0,
       "mount": 90,
       "mirror": true,
+      "projection": "PERSPECTIVE",
+      "reprojection_placement": "HOST",
       "user_set": "UserSet2",
       "target_brightness": 33,
       "manual_exposure": 33000.0,
@@ -27,6 +29,8 @@
         "fps": 30.0,
         "mount": 0,
         "mirror": false,
+        "projection": "PERSPECTIVE",
+        "reprojection_placement": "HOST",
         "fov": 127.0,
         "lens_fov": 0.0,
         "lens_center_x": 0.0,
@@ -86,6 +90,8 @@
         "fps": 30.0,
         "mount": 0,
         "mirror": false,
+        "projection": "PERSPECTIVE",
+        "reprojection_placement": "HOST",
         "readings": {}
       },
       "uploader": {

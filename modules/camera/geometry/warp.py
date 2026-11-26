@@ -1,11 +1,11 @@
-"""The warp from the sensor's frame to the delivered one: the reprojection it makes, its mesh, the rows it covers per
-column, and the keystone's mesh."""
+"""The warp from the sensor's frame to the delivered one: the reprojection it makes, its mesh and the rows it covers
+per column."""
 
 import math
 
-import cv2
 import numpy as np
 
+from ..settings import Projection
 from .frame_window import frame_window
 from .lens import source_lens
 from .reprojection import CylindricalReprojection, EquidistantLens, FlatLens, PerspectiveReprojection, Reprojection, \
@@ -25,18 +25,25 @@ def warp_reprojection(
     mount: float = 0.0,
     tilt: float | None = None,
     roll: float = 0.0,
+    projection: Projection = Projection.CYLINDRICAL,
 ) -> Reprojection:
-    """The warp's reprojection: the equidistant sensor, turned by its `mount` (°), shown cylindrical, a column one
-    bearing and a row one tangent of elevation, the camera's `tilt` and `roll` (°) undone, `tilt` `view_tilt` when
-    not given; the window looks at `view_tilt`, sized by the sensor as the level world sees it through the mount
+    """The warp's reprojection: the equidistant sensor, turned by its `mount` (°), the camera's `tilt` and `roll` (°)
+    undone, `tilt` `view_tilt` when not given, shown in its `projection`: cylindrical, a column one bearing and a row
+    one tangent of elevation, or perspective, a level view at the columns' focal whose center column is the
+    cylinder's. The window looks at `view_tilt`, sized by the sensor as the level world sees it through the mount
     (`mounted_sensor`). Without a field, the frame handed through, cut from the center."""
     lens: EquidistantLens = EquidistantLens(*source_lens(src_size, mode_width, fov_h, lens_fov, lens_center))
     sensor, center = mounted_sensor(src_size, lens_center, mount)
     window = frame_window(sensor, out_size, mode_width, fov_h, view_tilt, lens_fov, center)
     if window.focal <= 0.0 or lens.focal <= 0.0:
         return PerspectiveReprojection(FlatLens(_centered(src_size)), out_size, _centered(out_size))
-    return CylindricalReprojection(lens, out_size, window, mount=mount, tilt=view_tilt if tilt is None else tilt,
-                                   roll=roll)
+    tilt = view_tilt if tilt is None else tilt
+    if projection == Projection.PERSPECTIVE:
+        intrinsics: np.ndarray = np.array([[window.focal, 0.0, (out_size[0] - 1) / 2.0],
+                                           [0.0, window.focal, window.horizon_px],
+                                           [0.0, 0.0, 1.0]])
+        return PerspectiveReprojection(lens, out_size, intrinsics, mount=mount, tilt=tilt, roll=roll)
+    return CylindricalReprojection(lens, out_size, window, mount=mount, tilt=tilt, roll=roll)
 
 
 def _centered(size: tuple[int, int]) -> np.ndarray:
@@ -101,29 +108,3 @@ def coverage_summary(coverage: np.ndarray, reprojection: Reprojection, mirror: b
     return (f'rows covered of {out_h}: center {span([column(0.0)])}, '
             f'seams {span([column(-45.0), column(45.0)])}, '
             f'edges {span([0, out_w - 1])}')
-
-
-def keystone_mesh_points(
-    source_rect: tuple[float, float, float, float],
-    offset: float,
-    flip_h: bool,
-    flip_v: bool,
-    mesh_w: int,
-    mesh_h: int,
-) -> list[tuple[float, float]]:
-    """The keystone's mesh, row-major: the source pixel each output grid point reads, for an output the size of
-    `source_rect` (x, y, width, height) whose top edge is `offset` px narrower on each side and bottom edge as much
-    wider, flipped as asked; the corners' homography, sampled on a `mesh_w` x `mesh_h` grid."""
-    x, y, width, height = source_rect
-    corners: np.ndarray = np.array([[x, y], [x + width, y], [x + width, y + height], [x, y + height]], dtype=np.float32)
-    keystoned: np.ndarray = np.array([[offset, 0], [width - offset, 0], [width + offset, height], [-offset, height]],
-                                     dtype=np.float32)
-    if flip_h:
-        keystoned[:, 0] = width - keystoned[:, 0]
-    if flip_v:
-        keystoned[:, 1] = height - keystoned[:, 1]
-    to_source: np.ndarray = np.linalg.inv(cv2.getPerspectiveTransform(corners, keystoned))
-    grid_x, grid_y = np.meshgrid(np.linspace(0, width - 1, mesh_w), np.linspace(0, height - 1, mesh_h))
-    points: np.ndarray = to_source @ np.stack([grid_x.ravel(), grid_y.ravel(), np.ones(grid_x.size)])
-    points = points[:2] / points[2]
-    return [(float(px), float(py)) for px, py in points.T]

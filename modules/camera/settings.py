@@ -1,6 +1,29 @@
 """A camera's settings and readings, and a rig camera's on top: its mount and lens."""
 
+from enum import IntEnum
+
 from modules.settings import BaseSettings, Field, Group
+
+
+class Projection(IntEnum):
+    """The straight image's projection, chosen by use: a panorama whose column is a bearing, or one view with
+    straight lines straight."""
+    CYLINDRICAL = 0
+    PERSPECTIVE = 1
+
+
+class ReprojectionPlacement(IntEnum):
+    """Where a camera's frame is straightened: on the camera, as a device mesh, or on the PC, as a GPU grid in the
+    uploader."""
+    DEVICE = 0
+    HOST = 1
+
+
+def require_placement(placement: ReprojectionPlacement, runs: ReprojectionPlacement, camera: str) -> None:
+    """Refuses, with an error that names it, a placement other than the one `camera` runs."""
+    if placement != runs:
+        raise ValueError(f'{camera}: reprojection_placement {placement.name} is not built; it straightens its frames '
+                         f'on the {"device (DEVICE)" if runs == ReprojectionPlacement.DEVICE else "PC (HOST)"} only')
 
 
 class CameraReadings(BaseSettings):
@@ -44,6 +67,10 @@ class CameraSettings(BaseSettings):
     mount:          Field[int]   = Field(0, min=0, max=270, step=90, access=Field.INIT,
                                          description="Camera turned about its lens axis (°): 0, 90, 180 or 270")
     mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
+    projection:     Field[Projection] = Field(Projection.PERSPECTIVE, access=Field.INIT,
+                                         description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
+    reprojection_placement: Field[ReprojectionPlacement] = Field(ReprojectionPlacement.HOST, access=Field.INIT,
+                                         description="Where the frame is straightened: DEVICE, on the camera; HOST, on the PC")
 
     readings:     Group[CameraReadings]     = Group(CameraReadings)
 

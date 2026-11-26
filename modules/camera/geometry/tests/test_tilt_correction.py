@@ -6,6 +6,7 @@ import unittest
 
 import numpy as np
 
+from modules.camera import Projection
 from modules.camera.geometry import TiltCorrection, TiltCorrectionSettings, camera_rotation, corrected_keypoints, \
     corrected_roi
 from modules.utils import Rect
@@ -69,6 +70,19 @@ class TiltCorrectionTest(unittest.TestCase):
                 straight = reprojection.straight_points(seen)
                 self.assertAlmostEqual(float(np.ptp(straight[:, 1])), 0.0, places=6)
                 self.assertGreater(float(np.ptp(seen[:, 1])), 20.0)     # tilted by the roll before
+
+    def test_cylindrical_puts_a_bearing_on_each_column(self) -> None:
+        correction = TiltCorrection(self.settings, projection=Projection.CYLINDRICAL)
+        correction.update(-20.0, 0.0, LENS, SIZE)
+        reprojection = correction.reprojection
+        assert reprojection is not None
+        for bearing in (-30.0, 10.0, 35.0):
+            with self.subTest(bearing=bearing):
+                b = math.radians(bearing)
+                seen = np.array([frame_pixel((2.0 * math.sin(b), -height, 2.0 * math.cos(b)), -20.0)
+                                 for height in (-0.5, 0.3, 1.2)])
+                columns = reprojection.straight_points(seen)[:, 0]
+                np.testing.assert_allclose(columns, (SIZE[0] - 1) / 2.0 + FOCAL * b, atol=1e-6)
 
     def test_a_roll_change_makes_a_new_reprojection(self) -> None:
         self.correction.update(-30.0, 2.0, LENS, SIZE)

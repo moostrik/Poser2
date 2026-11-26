@@ -222,7 +222,7 @@ chunk of a minute is 3000 lines, some 40 ms of parsing at once **(deduction, fro
 
 `replay.Camera` is a `CameraSource` without a device. Its frames come as the camera delivered them: the mirror as
 recorded, depth frames with the recorded alignment and confidence, and, for a chunk not straightened when delivered,
-the reprojection through the app's `mount`: with `tilt`, of the recorded tilt plus the live offset and the recorded
+the reprojection in the app's `projection` through its `mount`: with `tilt`, of the recorded tilt plus the live offset and the recorded
 roll on the recorded lens, else of the mount alone. That matches live's to within `TILT_STEP` (0.25°): live makes it
 from the IMU's newest tilt and roll, the recording keeps those read with the frame **(deduction)**. It takes only its readings
 (`RigCameraReadings`), which it fills as a live camera does, and the app's mount: its lens comes with the recording.

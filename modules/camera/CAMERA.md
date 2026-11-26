@@ -48,6 +48,14 @@ One job: hand an app a camera. That is three things.
   is a flip top to bottom, mount 90 with the mirror a transpose. The OAK-D bakes both into its warp; the OAK4's grey
   frame into its device warp; the OAK4's color, the webcam and the Vimba carry the mount in the frame's reprojection
   and the mirror as its flag.
+- `projection` picks the straight image by use, not by camera: `CYLINDRICAL`, a panorama whose column is a bearing
+  (white_space), or `PERSPECTIVE`, one view with straight lines straight (hd_trio, deep_flow, low_flow).
+  `reprojection_placement` places the reprojection, a stage of the data pipeline: `DEVICE`, the camera's own mesh
+  (the OAK-D's warp, the OAK4's grey frame), or `HOST`, the uploader's GPU grid (the OAK4's color, the webcam, the
+  Vimba). A backend runs the placement its device can and refuses another at open with an error that names it
+  (`require_placement`): the OAK4's Warp warps grey frames only (Luxonis's Warp node page), and the PC builds no map
+  from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its mount alone, whatever
+  its projection.
 - Nothing in the show reads a rig camera's readings: they are for setting the rig up. A backend fills what its
   device measures and leaves the rest at its default, NaN for the angles. `roll_offset` sits with the readings,
   beside the roll it corrects.
@@ -156,8 +164,9 @@ column a bearing and a row a tangent of elevation (`FrameWindow`), its depth the
 from the camera; or `PerspectiveReprojection`, one level view with straight lines straight, its depth the z-depth
 along the level forward axis. A `Reprojection` gives the map, the source pixel each straight pixel reads, at any
 grid, a mesh or every pixel; the depth scale, a straight pixel's depth over the source's z-depth of the same point;
-and points both ways. `warp_reprojection` is the OAK's warp as one, cylindrical from equidistant, and `warp_mesh`
-its mesh, the flips on the output.
+and points both ways. `warp_reprojection` is the OAK's warp as one, from equidistant in the camera's `projection`:
+cylindrical, or perspective at the columns' focal with the cylinder's center column and window, so its rows on the
+center column are the same; `warp_mesh` is its mesh, the mirror on the output.
 
 It is not a homography: a pinhole lens uses the tangent on both axes, which makes a tilted view a trapezoid with
 straight edges, but on an equidistant lens a tilt bends straight lines: at 15° on a 127° frame the center of a row
@@ -198,15 +207,16 @@ board's extrinsics.
 ## The tilt correction
 
 A tilt and a roll are rotations about the camera, so where a pixel lands does not depend on its distance: one
-reprojection straightens a frame, the depth aligned to it and its boxes and keypoints. `TiltCorrection` holds it: a
-`PerspectiveReprojection` from the frame's flat lens (`PerspectiveReprojection.fitted`), so an undistorted frame,
-for the IMU's tilt plus its `offset` and its roll less the mount; its `tilt` and `roll` are the reading it was made
-for, which the backend puts in the readings (`tilt_corrected`, `roll_corrected`). The
-picture is scaled so its height fills the frame's and centered across it, tilt 0 is the identity, and its depth scale
-turns a distance along the tilted axis into the distance along the level one. Boxes and keypoints move by the map's
+reprojection straightens a frame, the depth aligned to it and its boxes and keypoints. `TiltCorrection` holds it,
+from the frame's flat lens, so an undistorted frame, for the IMU's tilt plus its `offset` and its roll less the
+mount; its `tilt` and `roll` are the reading it was made for, which the backend puts in the readings
+(`tilt_corrected`, `roll_corrected`). In `PERSPECTIVE` it is a `PerspectiveReprojection.fitted`: the picture scaled
+so its height fills the frame's and centered across it, tilt 0 the identity. In `CYLINDRICAL` it is a panorama at
+the lens's focal, its center row where the camera looks (`cylindrical_view`), its depth the radius. Its depth scale
+turns a distance along the tilted axis into the one the straight image keeps. Boxes and keypoints move by the map's
 points, a box to the box round its moved edge points (`corrected_roi`, `corrected_keypoints`). The uploader reads the
 map at a mesh of nodes 8 px apart, in homogeneous uv, so a perspective of a flat frame comes out exact between the
-nodes, as a homography does (`inference/preprocessing/map_mesh.py`). The tilt or the roll must move `TILT_STEP`
+nodes, as a homography does, and a cylinder within 0.05 px (`inference/preprocessing/map_mesh.py`). The tilt or the roll must move `TILT_STEP`
 (0.25°) before the frames are straightened anew: the reading is noisy, and a picture that followed it would shimmer. How the OAK4 uses it is in [OAK4.md](oak4/OAK4.md#tilt-correction).
 
 ## The depth's alignment
@@ -313,15 +323,6 @@ when it moves `TILT_STEP` from the one stored; the settings file is not the plac
 settings stay pure data. A camera's first open, with nothing stored, warps at `view_tilt` and roll 0. The IMU keeps
 being read while running, and the health's `mount` warns when the tripod moved since the open; a reopen takes the
 new reading.
-
-**Tilt or keystone.** A camera uses one correction. The warp ([the warp](#the-warp)) makes a column one azimuth,
-also at tilt 0, where it is the equidistant to cylindrical reprojection. The keystone (`keystone`, a fraction of the
-frame, `keystone_mesh_points` in `geometry/warp.py`) is a homography that pins the output's four corners to the frame's: a rotation composed with a stretch to
-fit, the wrong model for re-aiming a wide lens but what hd_trio relies on, a player seen from a down-tilted camera
-in normal proportions with the whole frame kept. Its mesh is 2 x 64: two columns, since the map is affine in x per
-row, and 64 rows for the vertical curve; it does not change without the installations that use it, and it undoes no
-IMU reading. The two are exclusive, since a keystone spreads columns by height, which the tilt removes, and the tilt
-shifts the frame, which the keystone avoids; a `view_tilt` with a keystone warns and takes the warp.
 
 **Raw clips.** A clip comes off the video output, after the warp, so it carries the mount, the mirror and the
 square crop it was shot with. A raw clip (`clip_warp`: equidistant, before the warp reprojected) is the sensor

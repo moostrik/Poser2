@@ -24,7 +24,8 @@ The panel pins the drops where they happen (`cadence`): the two syncs', the uplo
 The recordings are research data: their video and their poses are in one image, the image as the show sees it,
 mirrored. The recorder runs with `mirrored` on ([RECORDING.md](../../modules/recording/RECORDING.md#what-is-recorded)),
 as mp4 chunks any player plays, so every hd_trio recording, old and new, is mirrored in the file and needs no flag
-read to match its poses. Nothing is straightened (the cameras' tilt is 0).
+read to match its poses. Each OAK-D straightens its frames on the device, in perspective, so the recordings are
+straight as delivered and nothing straightens them again ([CAMERA.md](../../modules/camera/CAMERA.md#the-contract)).
 
 The recordings hold no tracklets, so `-sim` finds the players with the PC detector (`camera.replay` and
 `person_detector.enabled` on, the detector on TensorRT; the settings files leave it off, so a replay plays no

@@ -5,7 +5,7 @@ import unittest
 
 import numpy as np
 
-from modules.camera import CameraFrame, FrameType
+from modules.camera import CameraFrame, FrameType, ReprojectionPlacement
 from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 
@@ -37,10 +37,18 @@ class FrameFlagsTest(unittest.TestCase):
         settings = Oak4CameraSettings(mount=90)
         settings.tilt.enabled = True
         camera = Camera(settings)
-        camera.tilt_correction.update(-20.0, 0.0, [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]], (640, 480))
+        camera.tilt_correction.update(-20.0, 90.0, [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]], (640, 480))
         reprojection = emitted(camera).reprojection
         assert reprojection is not None
         self.assertEqual((reprojection.size, reprojection.tilt), ((480, 640), 20.0))
+
+    def test_the_color_placed_on_the_device_refuses_at_open(self) -> None:
+        with self.assertRaisesRegex(ValueError, "color frame.*grey only.*reprojection_placement DEVICE"):
+            Camera(Oak4CameraSettings(reprojection_placement=ReprojectionPlacement.DEVICE))
+
+    def test_the_grey_frame_placed_on_the_pc_refuses_at_open(self) -> None:
+        with self.assertRaisesRegex(ValueError, "grey frame.*reprojection_placement HOST"):
+            Camera(Oak4CameraSettings(color=False))
 
     def test_no_frame_after_stop(self) -> None:
         camera = Camera(Oak4CameraSettings())
