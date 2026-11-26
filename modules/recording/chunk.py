@@ -6,9 +6,11 @@ The fixed info of the chunk goes into the file's tags; the per-frame lines go in
 are `Track`'s, each its stream in the `.mkv`: 0 color, 1 depth, 2 the depth's confidence.
 
 The frames are as the camera delivered them: `straightened` says whether the camera straightened them itself, and
-`rotate90`, `flip_v` and `flip_h` say they are still to be turned and flipped, as `CameraFrame`'s do. The tracklets
-and the poses are in the straight image, the one the models see: straightened, turned and flipped. A chunk without
-`straightened` holds the tracklets as the camera delivered them.
+`mirror` that they are still to be mirrored, as `CameraFrame`'s does; a replay straightens one not straightened
+again from its readings and the app's mount. The tracklets and the poses are in the straight image, the one the
+models see: straightened and mirrored. A chunk without `straightened` holds the tracklets as the camera delivered
+them. An older chunk's `flip_h` reads as the mirror; its `rotate90`, a transpose, gives way to the app's mount, which
+for smile's (mount 90) is the turn with the mirror toggled; its `flip_v` is dropped, as no host-flipped chunk has it.
 One line per frame, in the frames' order, so a line's place is its frame's number.
 """
 
@@ -118,13 +120,11 @@ class ChunkInfo:
     width: int
     height: int
     intrinsics: list[list[float]] | None
-    flip_h: bool
+    mirror: bool
     fps: float
     depth_alignment: DepthAlignment | None = None
     depth: bool = True
     confidence: bool = False
-    rotate90: bool = False
-    flip_v: bool = False
     tracklets: bool = False
     poses: bool = False
     straightened: bool | None = None
@@ -176,8 +176,19 @@ def info_line(info: ChunkInfo) -> str:
     return json.dumps(info_values(info)) + '\n'
 
 
+def _older_names(values: dict) -> dict:
+    """An older chunk's info values in today's names: `flip_h` is the mirror, toggled under `rotate90` (a transpose is
+    the turn with the mirror), and `flip_v` goes."""
+    if 'flip_h' in values:
+        values['mirror'] = values.pop('flip_h') != values.pop('rotate90', False)
+    values.pop('rotate90', None)
+    values.pop('flip_v', None)
+    return values
+
+
 def chunk_info(values: dict) -> ChunkInfo:
-    """The info line's values as a `ChunkInfo`."""
+    """The info line's values as a `ChunkInfo`, an older chunk's names read as today's."""
+    values = _older_names(values)
     alignment: dict | None = values.pop('depth_alignment', None)
     depth_alignment: DepthAlignment | None = None
     if alignment is not None:
@@ -189,10 +200,11 @@ def tags_info(tags: dict[str, str]) -> ChunkInfo | None:
     """A chunk's info from its file's tags, as `merge_chunk` writes them, by their names in lower case; None for a
     chunk whose tags lack it. A value an older chunk has no tag for takes its default."""
     values: dict = {}
-    for entry in fields(ChunkInfo):
-        text: str | None = tags.get(entry.name)
+    for name in [entry.name for entry in fields(ChunkInfo)] + ['flip_h', 'rotate90', 'flip_v']:
+        text: str | None = tags.get(name)
         if text is not None:
-            values[entry.name] = text == 'True' if text in ('True', 'False') else json.loads(text)
+            values[name] = text == 'True' if text in ('True', 'False') else json.loads(text)
+    values = _older_names(values)
     if any(entry.name not in values for entry in fields(ChunkInfo) if entry.default is MISSING):
         return None
     try:

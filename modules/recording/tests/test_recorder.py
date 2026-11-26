@@ -124,7 +124,7 @@ class DeliveredTest(unittest.TestCase):
         rec.settings.unbind(RecorderSettings.start, rec._on_start)
         self.assertTrue(np.all(writer.images[0][:, :4] == 255))
         info, frame = json.loads(lines.getvalue().splitlines()[0]), json.loads(lines.getvalue().splitlines()[1])
-        self.assertTrue(info['flip_h'])
+        self.assertTrue(info['mirror'])
         self.assertAlmostEqual(frame['tracklets'][0]['roi'][0], 0.1)
 
 

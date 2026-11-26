@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from modules import video
-from modules.camera import CameraFrame, FrameType, RigCameraReadings
+from modules.camera import CameraFrame, FrameType, RigCameraReadings, straight_image
 from modules.recording import Container, Track, read_metadata
 from modules.recording.replay import Camera
 from modules.recording.tests.recordings import FPS, Played, cam_frame, cam_tracklets, collect, player, record
@@ -79,9 +79,9 @@ class Mp4Test(unittest.TestCase):
         captures = np.array([p[4] for p in first[5:]], dtype=np.float64)       # on the play's clock, 1/60 s apart
         np.testing.assert_allclose(np.diff(captures), 1.0 / FPS, atol=1e-6)
 
-    def test_the_mirror_comes_back(self) -> None:
+    def test_the_mirror_comes_back_with_the_app_s_mount(self) -> None:
         """Mirrored frames, as smile's camera delivers them, are stored as delivered and play out of the replay camera
-        mirrored."""
+        mirrored and turned by the app's mount: smile's transpose."""
         def turned(rec) -> None:
             for i in range(COUNT):
                 rec.submit_frame(replace(cam_frame(0, 100, 100.0 + i / FPS), mirror=True))
@@ -93,13 +93,13 @@ class Mp4Test(unittest.TestCase):
             metadata = read_metadata(recording / '0_C_000.mp4')
             assert metadata.info is not None
             self.assertEqual((metadata.info.width, metadata.info.height), (320, 240))     # as delivered
-            self.assertTrue(metadata.info.flip_h)
+            self.assertTrue(metadata.info.mirror)
 
             play = player(root, 1)
             play.settings.folder = recording.name
             readings = RigCameraReadings()
             readings.initialize()
-            camera = Camera(play, readings)
+            camera = Camera(play, readings, mount=90)
             frames: list[CameraFrame] = []
             camera.add_frame_callback(frames.append)
             camera.start()
@@ -117,6 +117,7 @@ class Mp4Test(unittest.TestCase):
         for frame in frames:
             self.assertEqual(frame.image.shape[:2], (240, 320))
             self.assertTrue(frame.mirror)
+            np.testing.assert_array_equal(straight_image(frame), frame.image.transpose(1, 0, 2))
 
 
 if __name__ == '__main__':

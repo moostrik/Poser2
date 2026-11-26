@@ -1,6 +1,7 @@
 """A chunk's metadata: its lines written and read back; its parts merged, and finished after a crash; a recording's
 folder name."""
 
+import json
 import math
 import tempfile
 import unittest
@@ -53,6 +54,16 @@ class MetadataTest(unittest.TestCase):
                                    [[1.0, 0.0, 0.0, -0.0376], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]])
         info = ChunkInfo(896, 720, LENS, True, 60.0, alignment)
         self.assertEqual(parse_metadata(info_line(info)).info, info)
+
+    def test_an_older_chunk_s_flags_read_as_the_mirror(self) -> None:
+        """`flip_h` is the mirror; a `rotate90` chunk (smile's transpose) toggles it, the turn given to the app's
+        mount; `flip_v` goes."""
+        for flip_h, rotate90, mirror in ((True, False, True), (False, True, True), (True, True, False), (False, False, False)):
+            with self.subTest(flip_h=flip_h, rotate90=rotate90):
+                line = json.dumps({'width': 320, 'height': 240, 'intrinsics': None, 'flip_h': flip_h, 'fps': 30.0,
+                                   'depth_alignment': None, 'depth': False, 'confidence': False, 'rotate90': rotate90,
+                                   'flip_v': False, 'tracklets': False, 'poses': False}) + '\n'
+                self.assertEqual(parse_metadata(line).info, ChunkInfo(320, 240, None, mirror, 30.0, None, False))
 
     def test_a_line_cut_off_by_a_crash_ends_the_list(self) -> None:
         text = info_line(ChunkInfo(900, 720, LENS, True, 60.0)) + frame_line(0, FrameMetadata(1.5)) + '{"frame": 1, "ti'

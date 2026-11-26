@@ -40,7 +40,7 @@ layer draws the view on the GPU (`view_rect`); the face finder judges the faces,
 view, counting a face only inside it and measuring its crop against the view's edge; the portrait is cut from the
 whole frame, and a capture without a face is the view fitted on the host once (`cover`). The camera's `start` and `stop` record the device's frames as they came, after the
 live path took them (`Camera.add_device_frame_callback`), with `modules/recording`'s `Recorder`: an `MP4` chunk any
-player plays with its metadata beside it, the turn and the flips as flags, split into chunks of `split_seconds` by a
+player plays with its metadata beside it, the mirror as a flag and the turn the replay's from the app's mount, split into chunks of `split_seconds` by a
 `ChunkTimer` (`camera.control`), in `data/recordings/`. `-sim` plays a recording in the device's place: a recording
 `Player` (`camera.simulator`, its folder chosen in the panel) feeds a `replay.Camera` (`camera.replay`), whose
 frames come as the camera delivered them; a recorded face qualifies by itself, so the whole sequence runs. A missing

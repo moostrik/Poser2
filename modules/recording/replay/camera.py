@@ -2,8 +2,9 @@
 delivered them, and the players in them as the camera's tracklets.
 
 A frame is stamped with its capture on the play's clock (`PlayClock`), arriving as late after it as it
-came live, and goes on as the camera delivered it: the turn and the flips as recorded, depth frames with the recorded
-alignment, and with `tilt` the reprojection of the recorded tilt plus the live offset on the recorded lens, for a chunk
+came live, and goes on as the camera delivered it: the mirror as recorded, depth frames with the recorded
+alignment, and the reprojection through the app's `mount` (the recording keeps none), with `tilt` of the recorded tilt
+plus the live offset on the recorded lens, for a chunk
 whose video was not straightened when delivered (`ChunkInfo.straightened`). It carries the recorded readings and
 lens, so a recording played can be recorded again as it was. The device's warp is not applied here: a replay plays
 what was recorded.
@@ -16,13 +17,14 @@ own: whether an app uses them or its host detection's is the app's choice.
 
 import heapq
 import logging
+import math
 import time
 from dataclasses import replace
 from threading import Lock, Thread
 from typing import Callable, Protocol
 
 from modules.camera import CameraFrame, CameraTracklet, ClipFrame, ClipFrameCallback, CameraTracklets, CameraFrameCallback, DepthAlignment, FrameReadings, FrameType, \
-    RigCameraReadings, TiltCorrection, TiltCorrectionSettings, TrackletCallback, Reprojection
+    RigCameraReadings, TiltCorrection, TiltCorrectionSettings, TrackletCallback, Reprojection, mount_reprojection
 from modules.utils import FPS, Broadcast, Waker
 
 from ..chunk import ChunkInfo, FrameMetadata
@@ -41,12 +43,13 @@ class PlayerFeed(Protocol):
 
 class Camera:
     def __init__(self, player: PlayerFeed, readings: RigCameraReadings, cam_id: int = 0,
-                 tilt: TiltCorrectionSettings | None = None) -> None:
+                 tilt: TiltCorrectionSettings | None = None, mount: int = 0) -> None:
         self.cam_id: int = cam_id
-        self.readings: RigCameraReadings = readings     # its only settings: the mount and the lens come with the recording
+        self.readings: RigCameraReadings = readings     # its only settings: the lens comes with the recording
         self.player: PlayerFeed = player
         self.running: bool = False
-        self.tilt_correction: TiltCorrection | None = TiltCorrection(tilt) if tilt is not None else None
+        self.mount: int = mount                         # the app's: the recording keeps no mount
+        self.tilt_correction: TiltCorrection | None = TiltCorrection(tilt, mount) if tilt is not None else None
         self._video_timestamp: float | None = None     # the stamp of the recorded frame being handed over
 
         # The recorded tracklets waiting for their moment: (due, order, message), on this camera's thread
@@ -124,10 +127,12 @@ class Camera:
         # The player hands a frame's tracks with one stamp; without metadata the depth takes its video's
         timestamp: float = captured if captured is not None else self._video_timestamp if self._video_timestamp is not None else arrival
         straight: bool = info is not None and info.straightened is True        # straightened when delivered
-        reprojection: Reprojection | None = (self.tilt_correction.reprojection
-                                             if self.tilt_correction is not None and not straight else None)
+        reprojection: Reprojection | None = None
+        if info is not None and not straight:
+            reprojection = (self.tilt_correction.reprojection if self.tilt_correction is not None
+                            else mount_reprojection((info.width, info.height), self.mount))
         alignment: DepthAlignment | None = info.depth_alignment if frame_type == FrameType.DEPTH and info is not None else None
-        mirror: bool = info.flip_h if info is not None else False
+        mirror: bool = info.mirror if info is not None else False
         readings: FrameReadings | None = metadata.readings if frame_type == FrameType.VIDEO and metadata is not None else None
         intrinsics: list[list[float]] | None = info.intrinsics if info is not None else None
         nv12: bool = frame_type == FrameType.VIDEO and self.player.nv12
@@ -139,13 +144,15 @@ class Camera:
             self._queue_recorded(metadata, timestamp, info is not None and info.straightened is not None)
 
     def _update_tilt(self, readings: FrameReadings | None, info: ChunkInfo | None) -> None:
-        """The recorded tilt on the recorded lens."""
-        if readings is None or info is None:
+        """The recorded tilt on the recorded lens, through the app's mount; the mount alone without a reading."""
+        if info is None:
             return
-        self.readings.tilt_measured = readings.tilt
-        self.readings.roll_measured = readings.roll
-        if self.tilt_correction is not None and info.intrinsics is not None:
-            self.tilt_correction.update(readings.tilt, info.intrinsics, (info.width, info.height))
+        if readings is not None:
+            self.readings.tilt_measured = readings.tilt
+            self.readings.roll_measured = readings.roll
+        if self.tilt_correction is not None:
+            self.tilt_correction.update(readings.tilt if readings is not None else math.nan, info.intrinsics,
+                                        (info.width, info.height))
 
     # ── The recorded tracklets ─────────────────────────────────────────
 

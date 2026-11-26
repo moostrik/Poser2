@@ -16,8 +16,8 @@ holds its first capture after it until every camera holds one, or for at most `S
 chunk with it; a stop drops a split still waiting, so every camera ends at the same chunk. On stop no frame is taken any more, and the captures
 still waiting are settled by the parts that still come, for at most `STOP_WAIT`. Recordings hold the frames as the camera delivered them,
 `straightened` by the camera itself or not (`ChunkInfo.straightened`, the app's camera's), and the tracklets and
-poses in the straight image the models see; `rotate90`, `flip_v` and `flip_h` say the frames are still to be turned
-and flipped, and replay applies them. What a
+poses in the straight image the models see; `mirror` says the frames are still to be mirrored, and replay applies it
+with the app's mount. What a
 capture went without was lost upstream and is not counted here. Every image track shares `keyframe_interval`. The depth's
 confidence rides on its depth frame and goes into a track of its own when the chunk's first depth has one
 (`ChunkInfo.confidence`); a later depth without one gets 255, sure."""
@@ -427,7 +427,7 @@ class Recorder(Thread):
             with_tracklets, with_poses = self.expected.get(cam_id, (False, False))
             file.write(info_line(ChunkInfo(frame.image.shape[1], height, frame.intrinsics, frame.mirror, self.settings.fps,
                                            alignment, capture.depth is not None, self.with_confidence.get(cam_id, False),
-                                           False, False, with_tracklets, with_poses, self.straightened)))
+                                           with_tracklets, with_poses, self.straightened)))
         tracklets: CameraTracklets | None = capture.tracklets
         poses: FramePoses | None = capture.poses
         file.write(frame_line(count, FrameMetadata(

@@ -93,7 +93,7 @@ def main() -> int:
     tilt_settings = TiltCorrectionSettings()
     tilt_settings.initialize()
     tilt_settings.enabled = True
-    print(f'{args.recording}: depth {depth_size}, aligned {size}, {len(frames)} frames, flip_h {info.flip_h}')
+    print(f'{args.recording}: depth {depth_size}, aligned {size}, {len(frames)} frames, mirror {info.mirror}')
     worst = 0
 
     def ours(path: str, frame: np.ndarray, reprojection: Reprojection | None) -> np.ndarray:

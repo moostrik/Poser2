@@ -25,10 +25,11 @@ A recording holds the images as the camera delivered them, and only what its pla
 straighten its color frame itself (the oak4's `Warp` takes gray frames only, and the depth is aligned on the GPU,
 where it is straightened with the color), so its straightening and mirroring are the uploader's, live and in -sim
 alike, and its video's correction can still be tuned on a recording. The OAK-D straightens on the device
-(`warp_mesh.py`) and bakes its flips into the warp, setting no flags, so hd_trio's clips play mirrored in any player,
-as shown. `ChunkInfo.straightened` says which: true for a chunk whose video was straightened when delivered (the
-OAK-D's, the app's `Recorder(straightened=...)`), false for one still to be straightened (the OAK4's); a frame's
-`rotate90`, `flip_v` and `flip_h` are stored with it, and replay applies them.
+(`warp_mesh.py`) and bakes its mount and mirror into the warp, setting no mirror flag, so hd_trio's clips play
+mirrored in any player, as shown. `ChunkInfo.straightened` says which: true for a chunk whose video was straightened
+when delivered (the OAK-D's, the app's `Recorder(straightened=...)`), false for one still to be straightened (the
+OAK4's, smile's); a frame's `mirror` is stored with it, and its readings, from which replay builds the reprojection
+again through the app's mount, the recording keeping none.
 
 The tracklets and the poses are always in the straight image, the one the models see, as labels live in a dataset's
 rectified frame: the recorder takes the tracklets after the uploader has straightened them with the frame they were
@@ -53,7 +54,7 @@ recording of that second has the name already. Its chunks are in the recorder's 
 An `MP4` chunk's clip plays in any player, h264 at a constant `fps`; a frame lost live is a frame missing from it, so
 another player shows the rest a frame early **(deduction)**, while ours plays the recorded times from the `.jsonl`.
 With depth asked for, `MP4` records color and warns once. A clip without its `.jsonl`, the layout of the older
-recordings, plays at `fps`, its frames as stored (`flip_h` False). An `MKV` chunk holds:
+recordings, plays at `fps`, its frames as stored (`mirror` False). An `MKV` chunk holds:
 
 | Track / part  | Holds                                                                                           |
 |---------------|-------------------------------------------------------------------------------------------------|
@@ -82,7 +83,7 @@ The metadata, attached or beside, is the same lines:
 | info line  | width, height, the lens (`intrinsics`), `fps`, the depth's alignment                     |
 | info line  | `depth`, `confidence`: the chunk holds a depth track, and its confidence                 |
 | info line  | `tracklets`, `poses`: the chunk holds those tracks (`Recorder.expect_tracks`)            |
-| info line  | `rotate90`, `flip_v`, `flip_h`: still to be turned and flipped, as in `CameraFrame`      |
+| info line  | `mirror`: still to be mirrored, as in `CameraFrame`                                      |
 | info line  | `straightened`: the video was straightened when delivered; null in a chunk before it     |
 | per frame  | its number, `timestamp` (the capture)                                                    |
 | per frame  | tilt and roll (°), exposure (µs), ISO (`FrameReadings`), null without                    |
@@ -102,14 +103,16 @@ The metadata, attached or beside, is the same lines:
 - The poses are the RAW stage's: each pose's crop as its box and the pose model's points in it. The box goes with
   the points, so a replay does not depend on the box smoother and predictor reproducing live's box: the predictor
   reads time, and a replay's stamps are not live's arrivals.
-- Not recorded: the reprojection and the tilt offset (a playback makes its own, from the recorded tilt and the live
-  offset), the model chain (the keypoints say whether a pose model ran), the camera's settings, the depth's latency
+- Not recorded: the reprojection, the mount and the tilt offset (a playback makes its own, from the recorded tilt, the
+  app's mount and the live offset), the model chain (the keypoints say whether a pose model ran), the camera's settings, the depth's latency
   (the player hands a frame's depth with its color).
 - The in and out markers are the recording's, in `in_out.json` in its folder, so they survive a restart and a change
   of settings file; not in the chunks: a recording is many chunk files, ffmpeg changes a file's tags only by writing the whole file anew, and `mkvpropedit`, which
   edits them in place, is not installed.
 - A recording of the layout before this one plays wrong: its `flip_h` meant "mirrored before storing".
-- A chunk recorded before `rotate90` and `flip_v` reads them as off.
+- A chunk recorded with `flip_h`, `rotate90` and `flip_v` plays as before: `flip_h` reads as the mirror, a `rotate90`
+  (smile's transpose) gives way to the app's mount and toggles the mirror, as mount 90 with the mirror is a transpose,
+  and `flip_v` is dropped, as no host-flipped chunk has it.
 
 ## Recording
 
@@ -217,11 +220,12 @@ chunk of a minute is 3000 lines, some 40 ms of parsing at once **(deduction, fro
 
 ## The replay camera
 
-`replay.Camera` is a `CameraSource` without a device. Its frames come as the camera delivered them: `rotate90` and the
-flips as recorded, depth frames with the recorded alignment and confidence, and with `tilt`, for a chunk not
-straightened when delivered, the reprojection of the recorded tilt plus the live offset on the recorded lens. That matches live's to within `TILT_STEP` (0.25°): live makes it from the IMU's
+`replay.Camera` is a `CameraSource` without a device. Its frames come as the camera delivered them: the mirror as
+recorded, depth frames with the recorded alignment and confidence, and, for a chunk not straightened when delivered,
+the reprojection through the app's `mount`: with `tilt`, of the recorded tilt plus the live offset on the recorded
+lens, else of the mount alone. That matches live's to within `TILT_STEP` (0.25°): live makes it from the IMU's
 newest tilt, the recording keeps the tilt read with the frame **(deduction)**. It takes only its readings
-(`RigCameraReadings`), which it fills as a live camera does: its mount and lens come with the recording.
+(`RigCameraReadings`), which it fills as a live camera does, and the app's mount: its lens comes with the recording.
 
 Its tracklets are the recorded ones, at their frame's stamp plus their `tracklet_latency`: the same messages at the
 same timing as live, marked `straightened` where the chunk says so ([What is recorded](#what-is-recorded)). They go out from the camera's own thread, so nothing but the hand-over runs on the player's. It
