@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 
 from modules.camera import Projection
-from modules.camera.geometry import TiltCorrection, TiltCorrectionSettings, camera_rotation, corrected_keypoints, \
+from modules.camera.geometry import TiltCorrection, camera_rotation, corrected_keypoints, \
     corrected_roi
 from modules.utils import Rect
 
@@ -25,9 +25,7 @@ def frame_pixel(point: tuple[float, float, float], tilt: float, roll: float = 0.
 
 class TiltCorrectionTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.settings = TiltCorrectionSettings()
-        self.settings.enabled = True
-        self.correction = TiltCorrection(self.settings)
+        self.correction = TiltCorrection(True)
 
     def test_a_small_change_keeps_the_reprojection(self) -> None:
         self.correction.update(-30.0, 0.0, LENS, SIZE)
@@ -42,12 +40,27 @@ class TiltCorrectionTest(unittest.TestCase):
         self.correction.update(-30.5, 0.0, LENS, SIZE)
         self.assertIsNot(self.correction.reprojection, first)
 
-    def test_the_offset_adds_to_the_tilt(self) -> None:
-        self.correction.update(-30.0, 0.0, LENS, SIZE)
-        first = self.correction.reprojection
-        self.settings.offset = 5.0
-        self.correction.update(-30.0, 0.0, LENS, SIZE)
-        self.assertIsNot(self.correction.reprojection, first)
+    def test_the_view_tilt_is_the_tilt_it_is_not_turned_by(self) -> None:
+        # Looking at view_tilt 5 from a camera at -30 turns the frame as looking level from one at -35
+        for projection in (Projection.PERSPECTIVE, Projection.CYLINDRICAL):
+            with self.subTest(projection=projection):
+                at_view = TiltCorrection(True, 5.0, projection=projection)
+                at_view.update(-30.0, 0.0, LENS, SIZE)
+                level = TiltCorrection(True, 0.0, projection=projection)
+                level.update(-35.0, 0.0, LENS, SIZE)
+                assert at_view.reprojection is not None and level.reprojection is not None
+                self.assertEqual(at_view.tilt, -30.0)
+                points = np.array([[100.0, 80.0], [450.0, 360.0], [800.0, 650.0]])
+                np.testing.assert_allclose(at_view.reprojection.straight_points(points),
+                                           level.reprojection.straight_points(points), atol=1e-9)
+
+    def test_a_level_view_at_the_camera_s_tilt_is_not_turned(self) -> None:
+        correction = TiltCorrection(True, -30.0)
+        correction.update(-30.0, 0.0, LENS, SIZE)
+        assert correction.reprojection is not None
+        seen = np.array([frame_pixel((0.7, -height, 3.0), -30.0) for height in (0.0, 0.8, 1.6)])
+        straight = correction.reprojection.straight_points(seen)
+        self.assertGreater(float(np.ptp(straight[:, 0])), 1.0)     # the camera's own view: a vertical line converges
 
     def test_a_vertical_line_comes_out_vertical_in_the_frames_rows(self) -> None:
         self.correction.update(-30.0, 0.0, LENS, SIZE)
@@ -61,7 +74,7 @@ class TiltCorrectionTest(unittest.TestCase):
     def test_a_rolled_camera_s_horizontal_line_comes_out_level(self) -> None:
         for mount in (0.0, 180.0):
             with self.subTest(mount=mount):
-                correction = TiltCorrection(self.settings, mount)
+                correction = TiltCorrection(True, mount=mount)
                 correction.update(-20.0, mount + 6.0, LENS, SIZE)       # the IMU's roll holds the mount
                 reprojection = correction.reprojection
                 assert reprojection is not None
@@ -72,7 +85,7 @@ class TiltCorrectionTest(unittest.TestCase):
                 self.assertGreater(float(np.ptp(seen[:, 1])), 20.0)     # tilted by the roll before
 
     def test_cylindrical_puts_a_bearing_on_each_column(self) -> None:
-        correction = TiltCorrection(self.settings, projection=Projection.CYLINDRICAL)
+        correction = TiltCorrection(True, projection=Projection.CYLINDRICAL)
         correction.update(-20.0, 0.0, LENS, SIZE)
         reprojection = correction.reprojection
         assert reprojection is not None
@@ -97,17 +110,14 @@ class TiltCorrectionTest(unittest.TestCase):
         self.assertIsNone(self.correction.reprojection)
         self.correction.update(-30.0, 0.0, None, SIZE)
         self.assertIsNone(self.correction.reprojection)
-        self.correction.update(-30.0, 0.0, LENS, SIZE)
-        self.settings.enabled = False
-        self.correction.update(-30.0, 0.0, LENS, SIZE)
-        self.assertIsNone(self.correction.reprojection)
+        off = TiltCorrection(False)
+        off.update(-30.0, 0.0, LENS, SIZE)
+        self.assertIsNone(off.reprojection)
 
 
 class CorrectedPointsTest(unittest.TestCase):
     def setUp(self) -> None:
-        settings = TiltCorrectionSettings()
-        settings.enabled = True
-        correction = TiltCorrection(settings)
+        correction = TiltCorrection(True)
         correction.update(-30.0, 0.0, LENS, SIZE)
         assert correction.reprojection is not None
         self.reprojection = correction.reprojection

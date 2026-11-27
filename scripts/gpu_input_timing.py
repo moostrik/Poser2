@@ -17,7 +17,7 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 import torch.nn.functional as F  # noqa: E402
 
-from modules.camera import CameraFrame, FrameType, TiltCorrection, TiltCorrectionSettings  # noqa: E402
+from modules.camera import CameraFrame, FrameType, TiltCorrection  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
 from modules.inference import ImageUpload  # noqa: E402
 from modules.inference.preprocessing.image_upload import nv12_to_rgb  # noqa: E402
@@ -78,10 +78,7 @@ def main() -> int:
     assert info is not None
     bgr = color_frame(chunk)
     height, width = bgr.shape[:2]
-    settings = TiltCorrectionSettings()
-    settings.initialize()
-    settings.enabled = True
-    correction = TiltCorrection(settings)
+    correction = TiltCorrection(True)
     readings = metadata.frames[0].readings if metadata.frames else None
     correction.update(readings.tilt if readings is not None else 0.0, readings.roll if readings is not None else 0.0,
                       info.intrinsics, (width, height))
@@ -133,7 +130,7 @@ def main() -> int:
     print('the upload, one kernel against torch ops (straightened through the mount, then mirrored)')
     for mount, mirrored in ((0, True), (90, False), (270, True), (180, False)):
         label: str = f'mount {mount}' + (' + mirror' if mirrored else '')
-        turned = TiltCorrection(settings, mount)
+        turned = TiltCorrection(True, mount=mount)
         turned.update(readings.tilt if readings is not None else 0.0, readings.roll if readings is not None else 0.0,
                       info.intrinsics, (width, height))
         for name, image, nv12_layout in (('BGR', bgr, False), ('NV12', nv12, True)):

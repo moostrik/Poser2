@@ -110,8 +110,8 @@ def add_warp(pipeline: dai.Pipeline, source: dai.Node.Output, src_size: tuple[in
              out_size: tuple[int, int], mount: MountConfig) -> dai.Node.Output:
     """The warp from the sensor's frame to the delivered one, the mesh from the shared geometry."""
     mesh: list[tuple[float, float]] = warp_mesh(
-        warp_reprojection(src_size, out_size, src_size[0], mount.fov_h, 0.0, mount.lens_fov, mount.lens_center,
-                          mount.mount, projection=mount.projection),
+        warp_reprojection(src_size, out_size, src_size[0], mount.fov_h, mount.view_tilt, mount.lens_fov,
+                          mount.lens_center, mount.mount, projection=mount.projection),
         mount.mirror)
     warp: dai.node.Warp = pipeline.create(dai.node.Warp)
     warp.setMaxOutputFrameSize(out_size[0] * out_size[1])

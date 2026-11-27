@@ -68,6 +68,8 @@ class Camera(Thread):
             mirror=settings.mirror,
             fov_h=settings.fov,
             projection=settings.projection,
+            view_tilt=settings.view_tilt,
+            tilt=settings.view_tilt,
             lens_fov=settings.lens_fov,
             lens_center_x=settings.lens_center_x,
             lens_center_y=settings.lens_center_y,
@@ -108,8 +110,8 @@ class Camera(Thread):
         # TILT CORRECTION — the direct frame's lens, read off its first frame.
         self._intrinsics: list[list[float]] | None = None
         # the grey frame comes turned by the device's warp
-        self.tilt_correction: TiltCorrection = TiltCorrection(settings.tilt, settings.mount if self.color else 0,
-                                                              settings.projection)
+        self.tilt_correction: TiltCorrection = TiltCorrection(settings.tilt_correction, settings.view_tilt,
+                                                              settings.mount if self.color else 0, settings.projection)
 
         # DEPTH ALIGNMENT — made from the first depth frame and the first video frame's transformation.
         self._video_transformation: dai.ImgTransformation | None = None
@@ -210,7 +212,7 @@ class Camera(Thread):
 
     def _set_resolution(self, resolution: CameraResolution) -> None:
         self.resolution = resolution
-        self.frame_height = delivered_height(self.color, resolution, self.mount.fov_h, 0.0, self.mount.lens_fov,
+        self.frame_height = delivered_height(self.color, resolution, self.mount.fov_h, self.mount.view_tilt, self.mount.lens_fov,
                                              self.mount.lens_center, self.mount.mount)
         self.frame_size = delivered_size(self.color, resolution, self.frame_height)
 

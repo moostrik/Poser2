@@ -7,7 +7,7 @@ recordings' video on the host with the replay backend, with no camera attached.
 import time
 from functools import partial
 
-from modules.camera import CameraSource, CameraHealth, CameraTracklets, ModelChain
+from modules.camera import CameraSource, CameraHealth, CameraTracklets, ModelChain, TiltCorrection
 from modules.camera.oak4 import Camera
 from modules.recording import ChunkTimer, Player, Recorder, replay
 from modules.settings import SettingsStore
@@ -82,7 +82,8 @@ class LowFlowMain:
             # the recordings on the host, without a device
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(replay.Camera(self.player, cam.readings, i, cam.tilt, cam.mount, cam.projection))
+                correction = TiltCorrection(cam.tilt_correction, cam.view_tilt, cam.mount, cam.projection)
+                self.cameras.append(replay.Camera(self.player, cam.readings, i, correction, cam.mount))
         else:
             for i in range(num_cams):
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i))

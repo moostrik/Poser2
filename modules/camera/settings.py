@@ -102,6 +102,10 @@ class RigCameraSettings(CameraSettings):
                                          description="Optical center offset from the frame center (px), full sensor mode")
     lens_center_y:  Field[float] = Field(0.0, access=Field.INIT, step=0.5,
                                          description="Optical center offset from the frame center (px), positive = down")
+    view_tilt:      Field[float] = Field(0.0, access=Field.INIT,
+                                         description="Where the straight image looks (°), positive = up; sizes a warped frame")
+    tilt_correction: Field[bool] = Field(True, access=Field.INIT,
+                                         description="Straighten the frames for the IMU's tilt and roll; off: the view at view_tilt, roll 0")
     model_chain:    Field[ModelChain] = Field(ModelChain.DETECTOR, access=Field.INIT,
                                          description="Models on the camera: none, a detector alone, one pose model, or a detector and a pose model on each crop")
 

@@ -215,9 +215,12 @@ board's extrinsics.
 
 A tilt and a roll are rotations about the camera, so where a pixel lands does not depend on its distance: one
 reprojection straightens a frame, the depth aligned to it and its boxes and keypoints. `TiltCorrection` holds it,
-from the frame's flat lens, so an undistorted frame, for the IMU's tilt plus its `offset` and its roll less the
+from the frame's flat lens, so an undistorted frame, for the IMU's tilt past `view_tilt` and its roll less the
 mount; its `tilt` and `roll` are the reading it was made for, which the backend puts in the readings
-(`tilt_corrected`, `roll_corrected`). In `PERSPECTIVE` it is a `PerspectiveReprojection.fitted`: the picture scaled
+(`tilt_corrected`, `roll_corrected`). Every rig camera has the two settings, fixed at the start: `view_tilt`, where
+the straight image looks, and `tilt_correction`; off, the view is at `view_tilt` with roll 0 and nothing is
+corrected. The OAK-D's warp undoes its IMU's tilt and looks at `view_tilt` ([the warp](#the-warp)), the OAK4's
+color is turned by its tilt less `view_tilt`, the same window. In `PERSPECTIVE` it is a `PerspectiveReprojection.fitted`: the picture scaled
 so its height fills the frame's and centered across it, tilt 0 the identity. In `CYLINDRICAL` it is a panorama at
 the lens's focal, its center row where the camera looks (`cylindrical_view`), its depth the radius. Its depth scale
 turns a distance along the tilted axis into the one the straight image keeps. Boxes and keypoints move by the map's

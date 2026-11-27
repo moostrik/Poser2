@@ -91,7 +91,7 @@ Auto exposure is on by default, and these settings in `sensor` shape it, live. M
 
 ### Tilt
 
-`tilt.enabled` straightens color and depth for the camera's own tilt and roll, read from its IMU. `tilt.offset` adds to that tilt, from -60° to 60°. It trims the correction, and on a level camera it tests the correction: dragging it warps color and depth as if the camera were tilted. A change takes effect within 0.2 s.
+`tilt_correction` straightens color and depth for the camera's own tilt and roll, read from its IMU, and `view_tilt` is where the straight image looks; both are a rig camera's, the same on the OAK-D ([CAMERA.md](../CAMERA.md#the-tilt-correction)), and fixed at the start. The grey frame's device warp looks at `view_tilt` too, sizing its frame.
 
 ### Recording
 

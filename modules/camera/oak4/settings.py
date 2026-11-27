@@ -2,7 +2,7 @@
 sensor controls and the depth controls. Pure data; `SensorControl` and `DepthControl` write them to
 the device."""
 
-from .. import RigCameraSettings, CameraResolution, TiltCorrectionSettings
+from .. import RigCameraSettings, CameraResolution
 from modules.settings import BaseSettings, Field, Group, Widget
 from modules.utils import Rect
 
@@ -58,6 +58,5 @@ class Oak4CameraSettings(RigCameraSettings):
     ethernet_resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on Ethernet, which has less room")
     model_path:     Field[str]   = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
 
-    tilt:   Group[TiltCorrectionSettings] = Group(TiltCorrectionSettings)
     sensor: Group[SensorSettings] = Group(SensorSettings)
     depth:  Group[DepthSettings]  = Group(DepthSettings)

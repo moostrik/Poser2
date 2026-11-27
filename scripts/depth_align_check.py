@@ -20,7 +20,7 @@ import torch  # noqa: E402
 from OpenGL.GL import GL_NEAREST, GL_R32F, GL_R32UI, GL_RED, GL_FLOAT, GL_TEXTURE_2D, glBindTexture, glFinish, glGetTexImage  # noqa: E402
 
 import monitor_harness as mh  # noqa: E402
-from modules.camera import (DepthAlignment, FrameType, Reprojection, TiltCorrection, TiltCorrectionSettings, aligned_depth_size,  # noqa: E402
+from modules.camera import (DepthAlignment, FrameType, Reprojection, TiltCorrection, aligned_depth_size,  # noqa: E402
                            depth_projection)
 from modules.recording import read_metadata  # noqa: E402
 from modules.gl import Image, Texture  # noqa: E402
@@ -90,9 +90,6 @@ def main() -> int:
     aligned.allocate(size[0], size[1], GL_R32F)
 
     aligner = DepthAligner()
-    tilt_settings = TiltCorrectionSettings()
-    tilt_settings.initialize()
-    tilt_settings.enabled = True
     print(f'{args.recording}: depth {depth_size}, aligned {size}, {len(frames)} frames, mirror {info.mirror}')
     worst = 0
 
@@ -110,7 +107,7 @@ def main() -> int:
                     readings = metadata.frames[i].readings if i < len(metadata.frames) else None
                     tilt = readings.tilt if readings is not None else 0.0
                     roll = readings.roll if readings is not None else 0.0
-                    correction = TiltCorrection(tilt_settings)
+                    correction = TiltCorrection(True)
                     correction.update(tilt + extra, roll, intrinsics, (info.width, info.height))
                     reprojection = correction.reprojection
                 meters = frame.astype(np.float32) / 1000.0

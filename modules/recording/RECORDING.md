@@ -103,8 +103,8 @@ The metadata, attached or beside, is the same lines:
 - The poses are the RAW stage's: each pose's crop as its box and the pose model's points in it. The box goes with
   the points, so a replay does not depend on the box smoother and predictor reproducing live's box: the predictor
   reads time, and a replay's stamps are not live's arrivals.
-- Not recorded: the reprojection, the mount and the tilt offset (a playback makes its own, from the recorded tilt, the
-  app's mount and the live offset), the model chain (the keypoints say whether a pose model ran), the camera's settings, the depth's latency
+- Not recorded: the reprojection, the mount and `view_tilt` (a playback makes its own, from the recorded tilt, the
+  app's mount and its `view_tilt`), the model chain (the keypoints say whether a pose model ran), the camera's settings, the depth's latency
   (the player hands a frame's depth with its color).
 - The in and out markers are the recording's, in `in_out.json` in its folder, so they survive a restart and a change
   of settings file; not in the chunks: a recording is many chunk files, ffmpeg changes a file's tags only by writing the whole file anew, and `mkvpropedit`, which
@@ -222,8 +222,8 @@ chunk of a minute is 3000 lines, some 40 ms of parsing at once **(deduction, fro
 
 `replay.Camera` is a `CameraSource` without a device. Its frames come as the camera delivered them: the mirror as
 recorded, depth frames with the recorded alignment and confidence, and, for a chunk not straightened when delivered,
-the reprojection in the app's `projection` through its `mount`: with `tilt`, of the recorded tilt plus the live offset and the recorded
-roll on the recorded lens, else of the mount alone. That matches live's to within `TILT_STEP` (0.25°): live makes it
+the reprojection in the app's `projection` through its `mount`: with the app camera's `TiltCorrection`, of the
+recorded tilt past its `view_tilt` and the recorded roll on the recorded lens, else of the mount alone. That matches live's to within `TILT_STEP` (0.25°): live makes it
 from the IMU's newest tilt and roll, the recording keeps those read with the frame **(deduction)**. It takes only its readings
 (`RigCameraReadings`), which it fills as a live camera does, and the app's mount: its lens comes with the recording.
 

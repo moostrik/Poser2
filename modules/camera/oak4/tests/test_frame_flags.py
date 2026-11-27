@@ -34,13 +34,15 @@ class FrameFlagsTest(unittest.TestCase):
         self.assertEqual(reprojection.mount, -180)      # the frame's rows run against the lens's
 
     def test_a_tilt_goes_through_the_mount(self) -> None:
-        settings = Oak4CameraSettings(mount=90)
-        settings.tilt.enabled = True
-        camera = Camera(settings)
+        camera = Camera(Oak4CameraSettings(mount=90, tilt_correction=True))
         camera.tilt_correction.update(-20.0, 90.0, [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]], (640, 480))
         reprojection = emitted(camera).reprojection
         assert reprojection is not None
         self.assertEqual((reprojection.size, reprojection.tilt), ((480, 640), 20.0))
+
+    def test_the_view_tilt_is_the_correction_s(self) -> None:
+        camera = Camera(Oak4CameraSettings(view_tilt=12.0, tilt_correction=False))
+        self.assertEqual((camera.tilt_correction.view_tilt, camera.tilt_correction.enabled), (12.0, False))
 
     def test_the_color_placed_on_the_device_refuses_at_open(self) -> None:
         with self.assertRaisesRegex(ValueError, "color frame.*grey only.*reprojection_placement DEVICE"):

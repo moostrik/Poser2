@@ -5,7 +5,6 @@ import math
 
 import numpy as np
 
-from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Rect
 
 from ..settings import Projection
@@ -16,12 +15,6 @@ from .reprojection import CylindricalReprojection, FlatLens, PerspectiveReprojec
 
 TILT_STEP: float = 0.25             # ° the tilt moves before the frames are straightened anew
 EDGE_POINTS: int = 9                # points per edge a box is moved by: its edges bend under a map that is no homography
-
-
-class TiltCorrectionSettings(BaseSettings):
-    """Straightening the frames for the camera's tilt: the IMU's tilt plus `offset`."""
-    enabled: Field[bool]  = Field(False, widget=Widget.switch, description="Straighten color and depth for the camera's tilt")
-    offset:  Field[float] = Field(0.0, min=-60.0, max=60.0, step=0.5, widget=Widget.slider, description="Added to the IMU's tilt (°)")
 
 
 def straight_uv(reprojection: Reprojection, points: np.ndarray) -> np.ndarray:
@@ -58,20 +51,21 @@ def corrected_keypoints(keypoints: np.ndarray | None, reprojection: Reprojection
 
 class TiltCorrection:
     """The current reprojection of a camera's frames from its flat lens through its `mount` (°), in its `projection`:
-    perspective fitted to the frame (`PerspectiveReprojection.fitted`) or cylindrical (`cylindrical_view`); a new
-    one only for a real change, so a consumer rebuilds what it derives only then. `tilt` and `roll` are the reading
-    it was made for, the tilt before its `offset` and the roll less the mount (`correction_roll`); NaN for the mount
-    alone."""
+    perspective fitted to the frame (`PerspectiveReprojection.fitted`) or cylindrical (`cylindrical_view`), looking at
+    `view_tilt` (°); with `enabled` off, the mount alone. A new one only for a real change, so a consumer rebuilds what
+    it derives only then. `tilt` and `roll` are the reading it was made for, the roll less the mount
+    (`correction_roll`); NaN for the mount alone."""
 
-    def __init__(self, settings: TiltCorrectionSettings, mount: float = 0.0,
+    def __init__(self, enabled: bool, view_tilt: float = 0.0, mount: float = 0.0,
                  projection: Projection = Projection.PERSPECTIVE) -> None:
-        self.settings: TiltCorrectionSettings = settings
+        self.enabled: bool = enabled
+        self.view_tilt: float = view_tilt
         self.mount: float = mount
         self.projection: Projection = projection
         self.reprojection: Reprojection | None = None
         self.tilt: float = math.nan
         self.roll: float = math.nan
-        self._angle: float = math.nan       # the tilt with its offset `reprojection` turns by
+        self._angle: float = math.nan       # the tilt past `view_tilt`, which `reprojection` turns by
         self._size: tuple[int, int] | None = None
 
     def update(self, tilt: float, roll: float, intrinsics: list[list[float]] | None, size: tuple[int, int]) -> None:
@@ -80,14 +74,14 @@ class TiltCorrection:
         are at mount 0. A new reprojection when the tilt or the roll moves `TILT_STEP`."""
         # The frame's rows run opposite to the lens's and the IMU's: in the frame's rows a tilt is the opposite tilt
         # on the lens with its center row flipped, and a turn the opposite turn.
-        if not self.settings.enabled or intrinsics is None or math.isnan(tilt):
+        if not self.enabled or intrinsics is None or math.isnan(tilt):
             if not math.isnan(self.tilt) or self._size != size:
                 self.reprojection = mount_reprojection(size, -self.mount)
                 self.tilt = math.nan
                 self.roll = math.nan
                 self._size = size
             return
-        angle: float = tilt + self.settings.offset
+        angle: float = tilt - self.view_tilt
         turn: float = correction_roll(roll, self.mount)
         if (math.isnan(self.tilt) or abs(angle - self._angle) >= TILT_STEP
                 or abs(wrapped_angle(turn - self.roll)) >= TILT_STEP or self._size != size):

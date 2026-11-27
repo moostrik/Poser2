@@ -12,7 +12,7 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraFrame, CameraTracklets, ClipFrame, ClipInfo, FrameReadings, FrameType, RigCameraReadings, \
-    TiltCorrectionSettings
+    TiltCorrection
 from modules.recording import Container, Track, Player, PlayerSettings, Recorder, RecorderSettings, read_metadata, replay
 from modules.recording.chunk import ChunkInfo, make_chunk_name, make_file_name
 from modules.recording.player.recording_folder import RecordingFolder
@@ -358,10 +358,7 @@ class StraightImageTest(unittest.TestCase):
                 play.settings.folder = recording.name
                 readings = RigCameraReadings()
                 readings.initialize()
-                tilt = TiltCorrectionSettings()
-                tilt.initialize()
-                tilt.enabled = True
-                camera = replay.Camera(play, readings, 0, tilt)
+                camera = replay.Camera(play, readings, 0, TiltCorrection(True))
                 messages: list[CameraTracklets] = []
                 frames: list[CameraFrame] = []
                 camera.add_tracklet_callback(messages.append)

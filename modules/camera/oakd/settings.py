@@ -42,8 +42,6 @@ class OakCameraSettings(RigCameraSettings):
     square:         Field[bool]  = Field(True, access=Field.INIT, description="Square frame (False = wide), with the detector made for it")
     resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode. P1080 and P2160 are color only; mono falls back to P800")
     model_path:     Field[str]   = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
-    view_tilt:      Field[float] = Field(0.0, access=Field.INIT,
-                                         description="Where the straight image looks (°), positive = up; sizes the frame")
     # The OAK-D straightens on the device only; its default is the panorama.
     projection:     Field[Projection] = Field(Projection.CYLINDRICAL, access=Field.INIT,
                                          description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")

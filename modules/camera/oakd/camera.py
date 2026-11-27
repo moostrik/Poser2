@@ -56,6 +56,7 @@ class Camera(Thread):
         self.model_chain: ModelChain =  settings.model_chain
         self.resolution: CameraResolution = settings.resolution
         self.clip_warp: bool =          settings.clip_warp
+        self.tilt_correction: bool =    settings.tilt_correction
         self.clips: ClipSource | None = clips
         self.clip_info: ClipInfo | None = None      # with clips, the recording's, before the first open
         self._wake: Event = Event()                 # set by `stop()` and by the clip info
@@ -249,9 +250,14 @@ class Camera(Thread):
         """The tilt and roll the warp undoes, for this open: the IMU's reading of the last run, stored per device,
         the roll less `roll_offset` and the mount (`correction_roll`); with raw clips (`clip_warp`), the reading of
         the recording's first frame; without one, `view_tilt` and roll 0. Into the readings as what the straight image
-        is corrected for."""
+        is corrected for. With `tilt_correction` off, `view_tilt` and roll 0, nothing corrected."""
         if self.clips is not None:
             self._set_clip_orientation()
+            return
+        if not self.tilt_correction:
+            logger.info(f'{self.device_id} tilt correction off: warp at view tilt {self.mount.view_tilt:+.2f}, roll 0')
+            self.mount = replace(self.mount, tilt=self.mount.view_tilt, roll=0.0)
+            self.settings.readings.tilt_corrected = self.settings.readings.roll_corrected = math.nan
             return
         self._stored = load_orientation(self.device_id, self.orientation_folder)
         view_tilt: float = self.mount.view_tilt

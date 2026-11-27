@@ -46,10 +46,8 @@
         "readings": {
           "roll_offset": 0.0
         },
-        "tilt": {
-          "enabled": false,
-          "offset": 0.0
-        },
+        "tilt_correction": false,
+        "view_tilt": 0.0,
         "sensor": {
           "exposure": 86,
           "iso": 65,
