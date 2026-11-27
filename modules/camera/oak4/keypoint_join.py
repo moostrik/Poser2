@@ -29,9 +29,8 @@ class KeypointJoin:
     and hands the frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. A frame
     older than `keep` newer ones goes out with what it has: its tracklets without keypoints, counted once in `dropped`;
     a frame whose tracklets never came lost them upstream, goes out with nothing and is not counted. A half that comes
-    after its frame went out is turned away. The two streams come from two output queues, whose callbacks run on two
-    threads: the frames and the count are kept under a lock, and `on_dropped` gets each new count under it, so a newer
-    count is never written over by an older one."""
+    after its frame went out is turned away. The two halves come on two threads; the frames and the count are kept
+    under a lock, and `on_dropped` gets each new count under it."""
 
     def __init__(self, keep: int = 8, on_dropped: Callable[[int], None] | None = None) -> None:
         self.keep: int = keep

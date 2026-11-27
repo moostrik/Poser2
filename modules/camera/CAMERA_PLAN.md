@@ -36,10 +36,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## G. Names, docstrings, tests and documents
 
-- G4. Problem: about 15 docstrings hold reasons, measurements and history (`depth_match` module, `KeypointJoin`,
-  `add_detector`, `add_imu`, `CameraLink`, `DepthModel`, `oak4/imu.py`, `find_device`, `log_platform`,
-  `Oak4SensorSettings`, `oakd.pipeline.model_path`, `oakd.Camera._setup_queues`, `raw_clips`) **(seen)**; a thread
-  reads them where CAMERA.md and OAK4.md hold the rest. Do: they move to those documents. Checked by reading.
 - G5. Problem: `oakd/tests/test_imu.py` tests geometry, and `oak4/tests/test_host_frame.py`'s `MirrorTest` and
   `CorrectionTest` test the camera's job from before the uploader straightened tracklets, covered now in
   `geometry/tests` and `tests/test_tracklet.py` **(seen)**. Do: the first into `geometry/tests`, the two go. Checked

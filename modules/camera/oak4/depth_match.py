@@ -1,9 +1,7 @@
 """DepthMatch: the OAK4's video frames matched back against the depth that went out, by capture time, to count the
-frames whose depth never came. It holds no frame back, only counts.
-
-Depth trails its video frame by about one frame **(seen: `inference_frame_join.py`, about 13 ms)**, so a video frame
-counts once a later depth has gone out, or once `WAITING` newer video frames have come. The video and the depth
-callbacks reach it on their own threads, under its lock."""
+frames whose depth never came. It holds no frame back, only counts: a video frame counts once a later depth has gone
+out, or once `WAITING` newer video frames have come. The video and the depth callbacks reach it on their own threads,
+under its lock."""
 
 from collections import deque
 from threading import Lock

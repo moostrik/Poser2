@@ -30,7 +30,7 @@ def get_device_list(verbose: bool = False, devices: list[dai.DeviceInfo] | None 
 
 
 class CameraLink(IntEnum):
-    """How the camera reaches the PC. USB is the faster: measured 4 to 9 ms less capture to arrival."""
+    """How the camera reaches the PC."""
     USB = 0
     ETHERNET = 1
 
@@ -49,7 +49,7 @@ def link_name(protocol: dai.XLinkProtocol) -> str:
 def find_device(device_id: str, link: CameraLink,
                 devices: list[dai.DeviceInfo] | None = None) -> dai.DeviceInfo | None:
     """This OAK4 among `devices` (None: those depthai sees now) on `link`, or on the link it does have with a
-    warning; None when it is on neither. Chosen here because depthai's own pick by id is whichever it finds first."""
+    warning; None when it is on neither."""
     found: list[dai.DeviceInfo] = dai.Device.getAllAvailableDevices() if devices is None else devices
     routes: list[dai.DeviceInfo] = [device for device in found if device.getDeviceId() == device_id]
     for route in routes:
@@ -67,7 +67,7 @@ def link_resolution(protocol: dai.XLinkProtocol, resolution: CameraResolution, e
 
 
 def log_platform(device: dai.Device, device_id: str = '') -> None:
-    """Log the device's name and the chip it runs on (depthai 3 only: depthai 2 has no `getPlatformAsString`)."""
+    """Log the device's name and the chip it runs on."""
     try:
         logger.info(f'{device_id} {device.getDeviceName()} on {device.getPlatformAsString()}')
     except Exception as exc:                        # never let diagnostics break an open

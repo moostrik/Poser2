@@ -29,8 +29,7 @@ SYSTEM_STREAM: str = 'system'           # the device's CPU, memory and temperatu
 
 
 def model_path(models: str, square: bool, clips: bool) -> Path:
-    """The detector blob for this frame shape. The clip camera's blob has one shave more: with no
-    sensor on the device, the ISP's share of the SHAVEs is free for the network."""
+    """The detector blob for this frame shape; the clip camera's has one shave more."""
     if square:
         name: str = YOLOV8_SQUARE_7S if clips else YOLOV8_SQUARE_6S
     else:

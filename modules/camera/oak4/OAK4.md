@@ -40,7 +40,9 @@ The pinned readouts measure capture to arrival on the PC.
 
 The two drop counts run since the start and stay over a reopen. Dropped depth counts the video frames sent without
 their depth: the camera matches each video frame back against the depth that went out, by capture time, and holds no
-frame back (`depth_match.py`). A depth frame waits for the first color frame's lens, so the first few frames at each
+frame back (`depth_match.py`). Depth arrives within one frame of its color frame (about 13 ms, see
+[what arrives](#what-arrives)), so a video frame counts once a later depth went out, or once two newer video frames
+came. A depth frame waits for the first color frame's lens, so the first few frames at each
 open go without depth; a grey camera has no such lens, so with depth every frame does. The frames the device's
 detector skips show as the video rate against the tracker's, not as a count.
 
@@ -157,7 +159,7 @@ Measured with the capture time above. The worst gap between depth frames is 27.5
 
 ### Detector size
 
-The detector is 640x512 so a frame goes in at its own 5:4 shape and a player keeps the most rows. The sizes cost the same. Beside color and depth, about 4 s each, nobody in view, dark room with the flood light on:
+The detector is 640x512 so a frame goes in at its own 5:4 shape and a player keeps the most rows. The sizes cost the same. The frame is stretched into the detector, never cropped or letterboxed: nothing at its edges goes undetected and the normalized boxes map 1:1 onto the delivered frame, so an aspect mismatch costs detection quality, never geometry. Beside color and depth, about 4 s each, nobody in view, dark room with the flood light on:
 
 | Detector | Color   | Boxes   | Depth   | Rate   |
 |----------|---------|---------|---------|--------|
@@ -245,7 +247,7 @@ The conversion is limited-range BT.601 with nearest chroma, which matches `getCv
 
 ### Link
 
-USB is the link to use. Ethernet carries the whole pipeline at 60 fps, 6 ms later on color, but it stalled in one run of five. Capture to PC in ms, on the probe, with no player in view, in a dark room, with `-sim` running on the PC. Color and boxes are means over the second half of a run; the worst gap covers color and depth.
+USB is the link to use. Ethernet carries the whole pipeline at 60 fps, 6 ms later on color (4 to 9 ms over other runs), but it stalled in one run of five. The camera picks its route by id and `link` itself (`find_device`), as depthai's own pick by id takes whichever route it finds first; a camera not on its `link` opens on the other with a warning. Capture to PC in ms, on the probe, with no player in view, in a dark room, with `-sim` running on the PC. Color and boxes are means over the second half of a run; the worst gap covers color and depth.
 
 | Link     | Run  | Color | Boxes | Depth mean | Depth max | Worst gap |
 |----------|------|-------|-------|------------|-----------|-----------|
@@ -310,7 +312,8 @@ one-model chain, or in the two-model chain from its crop's pose, put on it per f
 hands the frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. A frame whose
 keypoints have not come within `keep` newer frames goes out with its tracklets without keypoints and counts once in
 `dropped_tracklets`; one whose tracklets never came lost them upstream, goes out with nothing and is not counted; a
-half that comes after its frame went out is turned away. The join is emptied at each open, as a new pipeline numbers
+half that comes after its frame went out is turned away. The two halves come on two queues' callback threads, and the
+join hands on each new count under its lock, so an older count never overwrites a newer one. The join is emptied at each open, as a new pipeline numbers
 its frames anew; a frame it held with its tracklets counts as dropped. With
 `depth_model` it delivers depth as DEPTH frames on the left camera's view, each with its confidence and the `DepthAlignment` that puts
 it on the frames' view on the GPU. An NV12 frame goes on packed, so the callback thread does no color work; the

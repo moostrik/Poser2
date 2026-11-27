@@ -19,17 +19,16 @@ FRAME_ASPECT: float = 5.0 / 4.0
 # other width (900 hangs, 896 and 720 play), so a frame of any other width cannot be replayed.
 FRAME_WIDTH_ALIGNMENT: int = 16
 
-# The stereo frames the depth model is fed; a larger input gained nothing and dropped frames.
+# The stereo frames the depth model is fed
 STEREO_SIZE: tuple[int, int] = (640, 400)
 
 
 class DepthModel(IntEnum):
-    """The Neural Depth model on the camera, by its size. The sizes that hold 60 fps beside the
-    color frames, measured: 576x360 and up do not (46 fps, 139 ms)."""
+    """The Neural Depth model on the camera, by its input size: the sizes that hold 60 fps beside the color frames."""
     OFF = 0
-    NEURAL_288 = 1      # 288x180: 26 to 28 ms, capture to PC
-    NEURAL_384 = 2      # 384x240: 31 to 41 ms
-    NEURAL_480 = 3      # 480x300: 42 to 44 ms, and the boxes 8 ms later
+    NEURAL_288 = 1      # 288x180
+    NEURAL_384 = 2      # 384x240
+    NEURAL_480 = 3      # 480x300
 
 
 DEPTH_MODELS: dict[DepthModel, dai.DeviceModelZoo] = {

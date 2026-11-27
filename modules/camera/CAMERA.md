@@ -211,8 +211,10 @@ catch.
 `orientation_from_gravity` is separable: pure tilt gives roll 0 and pure roll tilt 0 at any size, so a mount error is
 put on one axis. The IMU's vector reaches the camera's frame through the rotation of the device's IMU-to-camera
 calibration (a missing matrix passes the vector as it is, right where the frames agree) and the board's mounting
-turn about the optical axis (`IMU_BOARD_ROLL`, measured on the OAK-D; turning by the angle maps a roll φ to φ minus
-the angle). `oak_device.MountReadout` does this for both OAK backends: each sample into the camera's frame, an
+turn about the optical axis (`IMU_BOARD_ROLL`; turning by the angle maps a roll φ to φ minus the angle). The turn is
+measured: a quarter turn on the OAK-D, a half turn on the OAK4, where an upright OAK4 Pro W read a roll of −178.6°
+with it at 0. Since depthai 3.6.1 the OAK4's `ACCELEROMETER_RAW` is in the IMU's own frame, the one
+`getImuToCameraExtrinsics` describes. `oak_device.MountReadout` does this for both OAK backends: each sample into the camera's frame, an
 exponential average (`IMU_SMOOTHING`) at `IMU_RATE_HZ`, since a tripod does not move and one sample is mostly noise,
 and its tilt and its roll less `roll_offset` into the readings. Each backend passes its `IMU_BOARD_ROLL` and its
 board's extrinsics.
@@ -245,7 +247,7 @@ two land on one pixel; the background a near object uncovers stays empty, becaus
 
 `oakd.Camera` given the player as its `clips` sends recorded clips through the OAK-D's own pipeline, so the device's
 detector and tracker run on them as on the rig. Its `ClipInput` takes the open device's clip queue in place of the
-IMU and the sensor controls; the camera registers its one clip callback and its info callback with the player at its
+IMU and the sensor controls, as the IMU would report the camera on its bench and there is no sensor; the camera registers its one clip callback and its info callback with the player at its
 start, and hands each of its own video frames to the open clip input, none while the device is closed. The player
 hands each camera's `ClipInfo` once, before the first frame: whether the recording was straightened by its camera
 and its first frame's readings. The camera's first open waits for it, as the warp a raw clip needs is built from it. The callback makes the device's
@@ -347,7 +349,7 @@ angle to 0.5 % out to 75°, so `fx` is the equidistant focal and `(cx, cy)` the 
 at the mode's size accounts for the 720-row center crop (it moves `cy` by 40). `lens_field` of `fx` tells the two
 sensor variants apart (129° against about 97°).
 
-**The IMU.** The pipeline reads `ACCELEROMETER_RAW` and not `GRAVITY`: gravity is a fused output that needs the
+**The IMU.** Both OAKs' pipelines read `ACCELEROMETER_RAW` and not `GRAVITY`: gravity is a fused output that needs the
 IMU's own DSP, which the BNO086 boards have and the BMI270 ones do not; a camera on a tripod is still, so the
 averaged raw accelerometer is the gravity vector, on every board. A few hertz is enough for a tripod. The node is
 always created; a board without an IMU never sends, and the camera subscribes only when `getConnectedIMU` names a
@@ -392,7 +394,8 @@ OpenVINO 2022.1, at 512 x 448 for the tall cylindrical frame (1280 x 1152 at P80
 P720 frame of 1280 x 960 is 1.333, a 17 % mismatch a 512 x 384 blob would close). They have the pixel count of the
 640 x 352 they replaced (229 k against 225 k), so the same inference cost, confirmed on the rig with `tracker_fps` at
 the input rate on all four cameras. The 640 x 352 files and the 5-shave builds stay in `data/models` for reference;
-nothing selects them. The frame is stretched into the blob (`setKeepAspectRatio(False)`), never cropped or
+nothing selects them. The clip camera's blob has one shave more (7 against 6): with no sensor on the device, the
+ISP's share of the SHAVEs is free for the network. The frame is stretched into the blob (`setKeepAspectRatio(False)`), never cropped or
 letterboxed: nothing at the frame's edges goes undetected, and the detections' normalized coordinates map 1:1 onto
 the full frame, so an aspect mismatch costs detection quality, never geometry, and the tracker's azimuths are right
 whatever blob is in use. The input size is read off the blob, so a file name and a size cannot disagree.

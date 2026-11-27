@@ -127,9 +127,7 @@ def add_one_model_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, archive
 
 
 def add_detector(pipeline: dai.Pipeline, frames: dai.Node.Output, archive: dai.NNArchive) -> dai.node.DetectionNetwork:
-    """The delivered frame stretched into the model and the network on it: the first stage of every
-    chain. STRETCHED, never cropped or letterboxed: nothing is lost at the edges and the normalized
-    boxes map 1:1 onto the delivered frame; an aspect mismatch costs detection quality, never geometry."""
+    """The delivered frame stretched into the model and the network on it: the first stage of every chain."""
     size: tuple[int, int] | None = archive.getInputSize()
     if size is None:
         raise ValueError('the model archive names no input size')
@@ -208,9 +206,7 @@ def add_depth(pipeline: dai.Pipeline, fps: float, model: DepthModel) -> tuple[da
 
 
 def add_imu(pipeline: dai.Pipeline) -> dai.Node.Output:
-    """A slow accelerometer feed, so the camera can report how it is mounted. Raw rather than the
-    fused gravity, averaged on the host: a camera on a tripod is static, so the average is the
-    gravity vector, and this needs nothing of the IMU's own fusion."""
+    """The raw accelerometer at `IMU_RATE_HZ`, which the camera averages into how it is mounted."""
     imu: dai.node.IMU = pipeline.create(dai.node.IMU)
     accelerometer = dai.IMUSensorConfig()
     accelerometer.sensorId = dai.IMUSensor.ACCELEROMETER_RAW

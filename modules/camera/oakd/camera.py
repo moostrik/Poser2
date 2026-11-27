@@ -119,8 +119,7 @@ class Camera(Thread):
 
     @property
     def raw_clips(self) -> bool:
-        """The recording's frames are not straight (`ChunkInfo.straightened` False), so the device warps them; None
-        reads as straight, as the OAK-D always straightened on the device."""
+        """The recording's frames are not straight (`ChunkInfo.straightened` False), so the device warps them."""
         return self.clip_info is not None and self.clip_info.straightened is False
 
     def start(self) -> None:
@@ -238,8 +237,7 @@ class Camera(Thread):
 
     def _setup_queues(self) -> None:
         """The device's queues: the frames and tracklets every camera has; with clips the clip input, without the IMU
-        (it would report a box on a bench) and the sensor controls (there is no sensor); else the IMU and the sensor
-        controls."""
+        and the sensor controls; else the IMU and the sensor controls."""
         assert self.device is not None
         self._setup_frame_queues()
         if self.clips is not None:
