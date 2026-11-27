@@ -3,7 +3,6 @@
 
 import logging
 import time
-from dataclasses import dataclass
 from threading import Thread
 from typing import Any
 
@@ -14,105 +13,19 @@ from modules.utils import Broadcast, Waker
 from .. import CameraFrame, CameraReadings, FrameType, CameraFrameCallback, TrackletCallback, ReprojectionPlacement, \
     mount_reprojection, require_placement
 
+from . import device
 from .control import SensorControl
+from .device import VIMBA_ERROR, CameraSetup, NoCamera, get_camera, setup_camera
 from .settings import VimbaCameraSettings
-
-try:
-    from .vimbapython import Vimba, FrameStatus, AllocationMode, VimbaCameraError, VimbaFeatureError
-    VIMBA_ERROR: str | None = None      # why the binding did not load; None when it did
-except Exception as e:                  # the Vimba SDK is not installed on this machine
-    VIMBA_ERROR = str(e)
 
 logger = logging.getLogger(__name__)
 
 FRAME_TIMEOUT: float = 5.0      # s without a complete frame while streaming: the camera is opened again
 RETRY_INTERVAL: float = 5.0     # s between two tries to find and open the camera
 STREAM_PAUSE: float = 1.0       # s after a stream that ended, before the camera is opened again
-COMMAND_TIMEOUT: float = 5.0    # s a camera command may take before the setup gives up
-COMMAND_POLL: float = 0.001     # s between two looks at whether a command is done
 CONTROL_INTERVAL: float = 0.1   # s between two sends of the settings to the camera while streaming
 GRAB_LOG_INTERVAL: float = 10.0 # s between the log lines of a frame grab that keeps failing
 SMALL_PACKET: int = 1500        # bytes: the packet size without jumbo frames on the path
-
-
-@dataclass
-class CameraSetup:
-    """What the camera was set up with at open: the region of interest its user set holds and the
-    packet size the path accepted."""
-    packet_size: int
-    width: int
-    height: int
-    offset_x: int
-    offset_y: int
-
-    @property
-    def region(self) -> str:
-        return f'{self.width}x{self.height} at {self.offset_x},{self.offset_y}'
-
-
-class NoCamera(Exception):
-    """The camera was not found or could not be set up; the message says why."""
-
-
-def get_camera(serial: str | None) -> Any:
-    """The Vimba camera with the serial, or the first one found; raises NoCamera when there is none."""
-    with Vimba.get_instance() as vimba:
-        cams = vimba.get_all_cameras()
-        if not cams:
-            raise NoCamera('no camera found')
-
-        if serial:
-            try:
-                return vimba.get_camera_by_id(serial)
-
-            except VimbaCameraError:
-                logger.warning('Vimba camera %s not found, taking the first', serial)
-
-        return cams[0]
-
-
-def wait_done(command: Any, waker: Waker, name: str) -> None:
-    """Until the camera has run `command`; NoCamera at a stop (the waker set) or after COMMAND_TIMEOUT."""
-    deadline: float = time.perf_counter() + COMMAND_TIMEOUT
-    while not command.is_done():
-        if time.perf_counter() > deadline:
-            raise NoCamera(f'{name} not done after {COMMAND_TIMEOUT:.0f} s')
-        if waker.wait(time.perf_counter() + COMMAND_POLL):
-            raise NoCamera(f'stopped during {name}')
-
-
-def setup_camera(camera: Any, user_set: str | None, waker: Waker) -> CameraSetup:
-    """Load the user set and let the camera take the largest packet the path accepts; returns that
-    packet size with the region of interest the set holds. Raises NoCamera when the camera can't be
-    opened or set up, or the waker is set during it."""
-    with Vimba.get_instance():
-        try:
-            with camera:
-                if user_set:
-                    try:
-                        feature = camera.get_feature_by_name('UserSetSelector')
-                        feature.set(user_set)
-                        cmd = camera.get_feature_by_name('UserSetLoad')
-                        cmd.run()
-                        wait_done(cmd, waker, 'UserSetLoad')
-                    except VimbaFeatureError:
-                        raise NoCamera(f'camera [{camera.get_id()}] failed to load {user_set} from flash')
-
-                # after the user set: it holds a packet size of its own and would put that back
-                try:
-                    camera.GVSPAdjustPacketSize.run()
-                    wait_done(camera.GVSPAdjustPacketSize, waker, 'GVSPAdjustPacketSize')
-                except (AttributeError, VimbaFeatureError):
-                    raise NoCamera(f'camera [{camera.get_id()}] could not set its packet size')
-
-                def read(name: str) -> int:
-                    return int(camera.get_feature_by_name(name).get())
-
-                return CameraSetup(read('GevSCPSPacketSize'), read('Width'), read('Height'), read('OffsetX'), read('OffsetY'))
-        except NoCamera:
-            raise
-        except Exception as e:
-            raise NoCamera(f'could not access the camera (already in use?): {e}')
 
 
 class Camera(Thread):
@@ -203,10 +116,10 @@ class Camera(Thread):
     def _stream(self, camera: Any) -> None:
         """Stream until the camera is stopped, or until no complete frame arrived for FRAME_TIMEOUT. The frames go
         out from Vimba's thread; this one sends the settings to the camera and watches that frames arrive."""
-        with Vimba.get_instance():
+        with device.Vimba.get_instance():
             with camera:
                 start: float = time.perf_counter()
-                camera.start_streaming(handler=self._frame_handler, buffer_count=5, allocation_mode=AllocationMode.AllocAndAnnounceFrame)
+                camera.start_streaming(handler=self._frame_handler, buffer_count=5, allocation_mode=device.AllocationMode.AllocAndAnnounceFrame)
                 try:
                     while self.running:
                         self._waker.wait(time.perf_counter() + CONTROL_INTERVAL)
@@ -263,7 +176,7 @@ class Camera(Thread):
         try:
             if self.running:
                 # with packets lost the buffer still holds part of an older image: not shown
-                complete: bool = frame.get_status() == FrameStatus.Complete
+                complete: bool = frame.get_status() == device.FrameStatus.Complete
                 self.control.count_frame(arrival, complete)
                 if complete:
                     image = frame.as_numpy_ndarray().copy()

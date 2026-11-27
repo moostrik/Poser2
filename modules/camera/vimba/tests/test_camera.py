@@ -11,7 +11,7 @@ import numpy as np
 
 from modules.camera import CameraFrame, straight_image
 from modules.camera.vimba import Camera, VimbaCameraSettings
-from modules.camera.vimba.camera import CameraSetup, NoCamera, VIMBA_ERROR, wait_done
+from modules.camera.vimba.device import CameraSetup, NoCamera, VIMBA_ERROR, wait_done
 from modules.utils import Waker
 
 if VIMBA_ERROR is None:
@@ -206,9 +206,10 @@ class TestVimbaCamReopen(unittest.TestCase):
         def setup_camera(camera, user_set, waker):
             self.user_sets.append(user_set)
             return setup
-        for name, value in (('Vimba', vimba), ('get_camera', get_camera), ('setup_camera', setup_camera),
-                            ('FRAME_TIMEOUT', 0.1), ('RETRY_INTERVAL', 0.02), ('STREAM_PAUSE', 0.02)):
-            patcher = mock.patch(f'modules.camera.vimba.camera.{name}', value)
+        for name, value in (('device.Vimba', vimba), ('camera.get_camera', get_camera),
+                            ('camera.setup_camera', setup_camera), ('camera.FRAME_TIMEOUT', 0.1),
+                            ('camera.RETRY_INTERVAL', 0.02), ('camera.STREAM_PAUSE', 0.02)):
+            patcher = mock.patch(f'modules.camera.vimba.{name}', value, create=True)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -280,7 +281,7 @@ class TestCommandWait(unittest.TestCase):
     def test_a_command_that_never_finishes_times_out(self):
         waker = Waker()
         self.addCleanup(waker.close)
-        with mock.patch('modules.camera.vimba.camera.COMMAND_TIMEOUT', 0.05), self.assertRaises(NoCamera):
+        with mock.patch('modules.camera.vimba.device.COMMAND_TIMEOUT', 0.05), self.assertRaises(NoCamera):
             wait_done(NeverDone(), waker, 'GVSPAdjustPacketSize')
 
 

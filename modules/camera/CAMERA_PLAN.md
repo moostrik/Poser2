@@ -36,9 +36,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## F. Written once
 
-- F6. Problem: Vimba's device finding and setup (`CameraSetup`, `NoCamera`, `get_camera`, `setup_camera`) sit in
-  `vimba/camera.py` **(seen)**, where the OAKs keep theirs in `device.py`. Do: into `vimba/device.py`. Checked by
-  `vimba/tests` and pyright.
 - F7. Problem: the vendored binding `vimba/vimbapython/` needs four special cases: the pyright `exclude`, the
   `SKIPPED_DIRS` entries in `tests/test_glossary.py` and `tests/test_layering.py`, and `unittest discover -s
   modules/camera` failing on its import without `VIMBA_HOME` **(seen)**; a thread running the tests trips on it. Do:
