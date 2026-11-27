@@ -22,8 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from modules.camera import CameraFrame, CameraResolution, CameraTracklet, FrameType  # noqa: E402
-from modules.camera.oak4 import Camera, CameraLink, DepthModel, ModelChain, Oak4CameraSettings, get_device_list  # noqa: E402
+from modules.camera import CameraFrame, CameraResolution, CameraTracklet, FrameType, ModelChain  # noqa: E402
+from modules.camera.oak4 import Camera, CameraLink, DepthModel, Oak4CameraSettings, get_device_list  # noqa: E402
 
 logger = logging.getLogger(__name__)
 

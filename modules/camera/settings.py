@@ -19,6 +19,21 @@ class ReprojectionPlacement(IntEnum):
     HOST = 1
 
 
+class ModelChain(IntEnum):
+    """The models on the camera."""
+    OFF = 0             # no model on the camera: frames only
+    DETECTOR = 1        # a YOLO detector: boxes only
+    ONE_MODEL = 2       # YOLOv8-pose: boxes and keypoints in one pass
+    TWO_MODELS = 3      # a detector, then a pose model on each player's crop
+
+
+def require_model_chain(chain: ModelChain, runs: set[ModelChain], camera: str) -> None:
+    """Refuses, with an error that names it, a chain other than those `camera` runs."""
+    if chain not in runs:
+        names: str = ', '.join(c.name for c in sorted(runs))
+        raise ValueError(f'{camera}: model_chain {chain.name} is not built; it runs {names} only')
+
+
 def require_placement(placement: ReprojectionPlacement, runs: ReprojectionPlacement, camera: str) -> None:
     """Refuses, with an error that names it, a placement other than the one `camera` runs."""
     if placement != runs:
@@ -87,5 +102,7 @@ class RigCameraSettings(CameraSettings):
                                          description="Optical center offset from the frame center (px), full sensor mode")
     lens_center_y:  Field[float] = Field(0.0, access=Field.INIT, step=0.5,
                                          description="Optical center offset from the frame center (px), positive = down")
+    model_chain:    Field[ModelChain] = Field(ModelChain.DETECTOR, access=Field.INIT,
+                                         description="Models on the camera: none, a detector alone, one pose model, or a detector and a pose model on each crop")
 
     readings:     Group[RigCameraReadings]  = Group(RigCameraReadings)

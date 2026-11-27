@@ -4,7 +4,7 @@ import logging
 import time
 from functools import partial
 
-from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets
+from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, ModelChain
 from modules.camera.oakd import Camera
 from modules.recording import ChunkTimer, ChunkTimerSettings, Player, Recorder as VideoRecorder, replay
 from modules.settings import SettingsStore
@@ -126,7 +126,7 @@ class HDTrioMain:
         # device's YOLO on, live and through the clip camera (a replay's come or not with the recording); the crop
         # step says per set whether it asked poses (`_on_asked`). The OAK-D's tracklets are in the straight image as
         # delivered: its warp straightens and mirrors
-        camera_detecting: bool = self.settings.setup.camera.yolo and not (self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay)
+        camera_detecting: bool = self.settings.setup.camera.model_chain != ModelChain.OFF and not (self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay)
         for i in range(num_cams):
             self.video_recorder.expect_tracks(i, tracklets=camera_detecting or self._host_detecting(), poses=True)
 

@@ -5,7 +5,7 @@ from typing import Any
 
 from modules.settings import BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
-from modules.camera import CameraHealthSettings, CameraResolution
+from modules.camera import CameraHealthSettings, CameraResolution, ModelChain
 from modules.camera.oakd import OakCameraSettings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
@@ -137,7 +137,7 @@ class LayerSettings(BaseSettings):
 class OakGroup(BaseSettings):
     num_cams       : Field[int]             = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     fps               : Field[float]           = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera frame rate")
-    yolo              : Field[bool]            = Field(True, access=Field.INIT, description="Run the cameras' own YOLO detector and tracker, on the devices")
+    model_chain       : Field[ModelChain]      = Field(ModelChain.DETECTOR, access=Field.INIT, description="Models on the cameras: OFF, or DETECTOR (YOLO and its tracker, on the devices)")
     color             : Field[bool]            = Field(True, access=Field.INIT, description="Color camera (False = mono)")
     square            : Field[bool]            = Field(True, access=Field.INIT, description="Use square aspect ratio")
     resolution        : Field[CameraResolution] = Field(CameraResolution.P1080, access=Field.INIT, description="Sensor mode. P720 and P800 on both sensors, P1080 color only.")
@@ -146,7 +146,7 @@ class OakGroup(BaseSettings):
     model_path        : Field[str]             = Field("data/models", access=Field.INIT, visible=False, description="Model files directory")
     fov               : Field[float]           = Field(95.0, access=Field.INIT, description="Camera horizontal FOV over the full frame width (°)")  # OAK-1 W, IMX378 color, 16:9; the square crop keeps the degrees per pixel
 
-    _cam_share: list = [fps, color, square, yolo, resolution, model_path, fov]
+    _cam_share: list = [fps, color, square, model_chain, resolution, model_path, fov]
 
     cam_0        : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)
     cam_1        : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)

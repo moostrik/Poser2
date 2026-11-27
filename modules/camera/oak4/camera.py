@@ -12,7 +12,7 @@ import depthai as dai
 from numpy import ndarray
 
 from .. import CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
-    TrackletCallback, TiltCorrection, Reprojection
+    TrackletCallback, TiltCorrection, Reprojection, ModelChain
 from ..geometry import MountConfig, MountReadout, delivered_height, rectilinear_field, frame_summary, lens_report
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
     log_connected_sensors, TRACKING_STATUS
@@ -22,7 +22,7 @@ from .control import DepthControl, SensorControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
-from .models import ModelChain, model_archives, tracklet_keypoints, keypoints_in_frame
+from .models import model_archives, tracklet_keypoints, keypoints_in_frame
 from .sensor import SENSOR_SOCKET, requested_size, DepthModel
 from .pipeline import add_camera, build_pipeline, check_placement, delivered_size, PipelineOutputs, DEPTH_STREAM, \
     CONFIDENCE_STREAM

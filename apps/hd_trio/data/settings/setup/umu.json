@@ -5,7 +5,7 @@
     "input_fps": 23.0,
     "render_fps": 122.0,
     "camera": {
-      "yolo": true,
+      "model_chain": "DETECTOR",
       "color": true,
       "square": true,
       "resolution": "P1080",

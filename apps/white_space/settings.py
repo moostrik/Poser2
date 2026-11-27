@@ -7,7 +7,7 @@ from enum import IntEnum, auto
 
 from modules.settings import BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
-from modules.camera import CameraHealthSettings, CameraResolution
+from modules.camera import CameraHealthSettings, CameraResolution, ModelChain
 from modules.camera.oakd import OakCameraSettings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
@@ -90,7 +90,7 @@ class OakGroup(BaseSettings):
     fov               : Field[float]           = Field(127.0, access=Field.INIT, description="Camera horizontal FOV (°), quoted for the full sensor width")
     num_cams       : Field[int]             = Field(4, access=Field.INIT, visible=False, description="Number of cameras")
     fps               : Field[float]           = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera frame rate")
-    yolo              : Field[bool]            = Field(True, access=Field.INIT, description="Run the cameras' own YOLO detector and tracker, on the devices")
+    model_chain       : Field[ModelChain]      = Field(ModelChain.DETECTOR, access=Field.INIT, description="Models on the cameras: OFF, or DETECTOR (YOLO and its tracker, on the devices)")
     color             : Field[bool]            = Field(False, access=Field.INIT, description="Color camera (False = mono)")
     square            : Field[bool]            = Field(True, access=Field.INIT, description="Use square aspect ratio")
     resolution        : Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode, all four cameras. P800 is the full readout, P720 a vertical crop")
@@ -104,7 +104,7 @@ class OakGroup(BaseSettings):
     lens_center_y     : Field[float]           = Field(0.0, access=Field.INIT, step=0.5, description="Optical center offset from the frame center (px), positive = down")
     mono_auto_exposure: Field[bool]            = Field(True, widget=Widget.switch, description="Mono auto exposure, all four cameras")
 
-    _cam_share: list = [fps, color, square, yolo, resolution, model_path, flood_light, fov, view_tilt,
+    _cam_share: list = [fps, color, square, model_chain, resolution, model_path, flood_light, fov, view_tilt,
                         lens_fov, lens_center_x, lens_center_y, mono_auto_exposure]
 
     cam_0     : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)

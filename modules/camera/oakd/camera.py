@@ -10,7 +10,7 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraResolution, ReprojectionPlacement, require_placement, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
+from .. import CameraResolution, ReprojectionPlacement, require_placement, ModelChain, require_model_chain, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     TrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import TILT_STEP, MountConfig, MountReadout, mode_size, frame_size, delivered_height, frame_summary, \
     lens_report, correction_roll, wrapped_angle
@@ -53,7 +53,7 @@ class Camera(Thread):
         self.fps: float =               settings.fps
         self.square: bool =             settings.square
         self.color: bool =              settings.color
-        self.yolo: bool =               settings.yolo
+        self.model_chain: ModelChain =  settings.model_chain
         self.resolution: CameraResolution = settings.resolution
         self.clip_warp: bool =          settings.clip_warp
         self.clips: ClipSource | None = clips
@@ -61,6 +61,7 @@ class Camera(Thread):
         self._wake: Event = Event()                 # set by `stop()` and by the clip info
 
         require_placement(settings.reprojection_placement, ReprojectionPlacement.DEVICE, f'OAK-D {self.device_id}')
+        require_model_chain(self.model_chain, {ModelChain.OFF, ModelChain.DETECTOR}, f'OAK-D {self.device_id}')
 
         # The tilt and roll the warp undoes are set at each open (`_set_orientation`).
         self.mount: MountConfig = MountConfig(
@@ -189,7 +190,7 @@ class Camera(Thread):
             logger.debug(f'{self.device_id} could not read its USB speed: {exc}')
 
     def _setup_pipeline(self, pipeline: dai.Pipeline) -> None:
-        build_pipeline(pipeline, self.model_path, self.fps, self.color, self.square, self.yolo, self.resolution,
+        build_pipeline(pipeline, self.model_path, self.fps, self.color, self.square, self.model_chain, self.resolution,
                        self.mount, frame_height=self.frame_height, clips=self.clips is not None, warp_clips=self.clip_warp)
 
     def _setup_queues(self) -> None:
@@ -219,7 +220,7 @@ class Camera(Thread):
         system: dai.DataOutputQueue = self.device.getOutputQueue(name=SYSTEM_STREAM, maxSize=1, blocking=False)  # pyright: ignore[reportCallIssue]
         system.addCallback(self._system_callback)
         self.queues.append(system)
-        if self.yolo:
+        if self.model_chain == ModelChain.DETECTOR:
             tracklets: dai.DataOutputQueue = self.device.getOutputQueue(name=TRACKLETS_STREAM, maxSize=1, blocking=False)  # pyright: ignore[reportCallIssue]
             tracklets.addCallback(self._tracker_callback)
             self.queues.append(tracklets)

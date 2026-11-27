@@ -32,7 +32,8 @@ With the PC detector on (live and in playback), the first tier runs on the host 
 SORT tracker ([below](#the-sort-tracker)) stand in for the camera's YOLO and `ObjectTracker`, and their tracklets
 take the camera's place. One rule holds live and in playback: the camera's tracklets are the source's boxes, the
 device's YOLO live and the recorded tracklets in playback, and the PC detector on wins over them. With both on, the
-source's tracklets still arrive and go unused, at next to no cost **(deduction)**; with both off there are no boxes
+source's tracklets still arrive and go unused, at next to no cost **(deduction)**; with both off (`camera.model_chain`
+`OFF`, `person_detector.enabled` off) there are no boxes
 and no players, a valid choice that warns of nothing. The PC detector costs GPU time per image per camera, not
 measured live.
 

@@ -346,7 +346,9 @@ which is not the frame's; where it falls short, the edge columns near the horizo
 A pixel or two is the price of a shared lens center and is logged as information; more is a settings file to fix, and
 warns.
 
-**The detector.** The wide blobs are built on tools.luxonis.com from the stock ultralytics yolov8n weights,
+**The detector.** `model_chain` is a rig camera's setting, the same on both OAKs (`ModelChain`): the OAK-D runs
+`OFF` or `DETECTOR`, its YOLO and the device's tracker, `square` picking the blob, and refuses a pose chain at open
+(`require_model_chain`); the OAK4 runs all four ([OAK4.md](oak4/OAK4.md)). The wide blobs are built on tools.luxonis.com from the stock ultralytics yolov8n weights,
 OpenVINO 2022.1, at 512 x 448 for the tall cylindrical frame (1280 x 1152 at P800 is 1.111; 512 x 448 is 1.143; the
 P720 frame of 1280 x 960 is 1.333, a 17 % mismatch a 512 x 384 blob would close). They have the pixel count of the
 640 x 352 they replaced (229 k against 225 k), so the same inference cost, confirmed on the rig with `tracker_fps` at

@@ -6,7 +6,8 @@ from unittest.mock import MagicMock
 
 import depthai as dai
 
-from modules.camera.oak4 import ModelChain, Oak4CameraSettings
+from modules.camera import ModelChain
+from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.depth_match import WAITING, DepthMatch
 from modules.camera.oak4.pipeline import DEPTH_STREAM, CONFIDENCE_STREAM

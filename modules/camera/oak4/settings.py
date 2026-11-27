@@ -7,7 +7,6 @@ from modules.settings import BaseSettings, Field, Group, Widget
 from modules.utils import Rect
 
 from .device import CameraLink
-from .models import ModelChain
 from .sensor import DepthModel, AntiBanding, EXPOSURE_RANGE, ISO_RANGE, BALANCE_RANGE, CONTRAST_RANGE, BRIGHTNESS_RANGE, \
     LUMA_DENOISE_RANGE, CHROMA_DENOISE_RANGE, SATURATION_RANGE, SHARPNESS_RANGE, COMPENSATION_RANGE, DEPTH_SCORE_RANGE, FAR_LIMIT_M
 
@@ -54,7 +53,6 @@ class Oak4CameraSettings(RigCameraSettings):
     device_id:      Field[str]   = Field("", access=Field.INIT, description="Camera device ID (serial, or its IP; empty = the first OAK4 found)")
     link:           Field[CameraLink] = Field(CameraLink.USB, access=Field.INIT, description="Link to the PC; the other one is used when this one is missing")
     color:          Field[bool]  = Field(True, access=Field.INIT, newline=True, description="Color frames (False = grey off the same sensor)")
-    model_chain:    Field[ModelChain] = Field(ModelChain.DETECTOR, access=Field.INIT, description="Models on the camera: none, a detector alone, one pose model, or a detector and a pose model on each crop")
     depth_model:    Field[DepthModel] = Field(DepthModel.OFF, access=Field.INIT, description="Neural Depth size on the camera; larger is sharper and slower")
     resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")
     ethernet_resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on Ethernet, which has less room")

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import depthai as dai
 
-from modules.camera import CameraResolution
+from modules.camera import CameraResolution, ModelChain
 from modules.camera.geometry import MountConfig
 from modules.camera.oakd import pipeline as oak_pipeline
 from modules.camera.oakd.pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, \
@@ -21,7 +21,7 @@ MOUNT = MountConfig(mount=0, mirror=True, tilt=0.0, fov_h=127.0)
 
 
 def build(**kwargs) -> dai.Pipeline:
-    options = dict(models='data/models', fps=30.0, color=False, square=True, yolo=True,
+    options = dict(models='data/models', fps=30.0, color=False, square=True, model_chain=ModelChain.DETECTOR,
                    resolution=CameraResolution.P800, mount=MOUNT)
     options.update(kwargs)
     pipeline = dai.Pipeline()
@@ -51,8 +51,8 @@ def links(pipeline: dai.Pipeline) -> set[tuple[str, str, str, str]]:
 
 class DevicePipelineTest(unittest.TestCase):
 
-    def test_mono_yolo_is_sensor_warp_video_detector_imu(self) -> None:
-        # White Space: mono, square, YOLO.
+    def test_mono_detector_is_sensor_warp_video_detector_imu(self) -> None:
+        # White Space: mono, square, the detector.
         p = build(color=False)
         self.assertEqual(node_names(p), {'MonoCamera', 'XLinkIn', 'Warp', 'XLinkOut', 'ImageManip',
                                          'YoloDetectionNetwork', 'ObjectTracker', 'IMU', 'SystemLogger'})
@@ -73,15 +73,15 @@ class DevicePipelineTest(unittest.TestCase):
         })
 
     def test_color_takes_the_preview_through_the_same_graph(self) -> None:
-        # HD Trio and Deep Flow: color, square, YOLO.
+        # HD Trio: color, square, the detector.
         p = build(color=True, resolution=CameraResolution.P1080)
         self.assertIn('ColorCamera', node_names(p))
         self.assertNotIn('MonoCamera', node_names(p))
         self.assertIn(('ColorCamera', 'preview', 'Warp', 'inputImage'), links(p))
         self.assertIn(('XLinkIn', 'out', 'ColorCamera', 'inputControl'), links(p))
 
-    def test_without_yolo_there_is_no_detector_branch(self) -> None:
-        p = build(yolo=False)
+    def test_without_a_model_there_is_no_detector_branch(self) -> None:
+        p = build(model_chain=ModelChain.OFF)
         self.assertEqual(node_names(p), {'MonoCamera', 'XLinkIn', 'Warp', 'XLinkOut', 'IMU', 'SystemLogger'})
         self.assertEqual(streams(p, dai.node.XLinkOut), {VIDEO_STREAM, IMU_STREAM, SYSTEM_STREAM})
 

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
-from modules.camera import ClipInfo, FrameReadings, ReprojectionPlacement
+from modules.camera import ClipInfo, FrameReadings, ModelChain, ReprojectionPlacement
 from modules.camera.oakd import Camera, OakCameraSettings
 from modules.camera.oakd import camera as oak_camera
 from modules.camera.oakd import warp_mesh as oak_warp_mesh
@@ -16,7 +16,7 @@ DEVICE_IDS: list[str] = ['A', 'B']
 
 
 def settings(device_id: str, mirror: bool) -> OakCameraSettings:
-    return OakCameraSettings(device_id=device_id, mirror=mirror, color=False, square=False, yolo=False)
+    return OakCameraSettings(device_id=device_id, mirror=mirror, color=False, square=False, model_chain=ModelChain.OFF)
 
 
 class CameraPipelineTest(unittest.TestCase):
@@ -76,6 +76,17 @@ class PlacementTest(unittest.TestCase):
         host.reprojection_placement = ReprojectionPlacement.HOST
         with self.assertRaisesRegex(ValueError, 'OAK-D A: reprojection_placement HOST'):
             Camera(host)
+
+
+class ModelChainTest(unittest.TestCase):
+    def test_a_pose_chain_refuses_at_open(self) -> None:
+        for chain in (ModelChain.ONE_MODEL, ModelChain.TWO_MODELS):
+            with self.assertRaisesRegex(ValueError, f'OAK-D A: model_chain {chain.name} is not built; it runs OFF, DETECTOR only'):
+                Camera(OakCameraSettings(device_id='A', model_chain=chain))
+
+    def test_the_detector_and_none_open(self) -> None:
+        for chain in (ModelChain.OFF, ModelChain.DETECTOR):
+            self.assertEqual(Camera(OakCameraSettings(device_id='A', model_chain=chain)).model_chain, chain)
 
 
 class OrientationAtOpenTest(unittest.TestCase):

@@ -5,7 +5,7 @@ recording of the device's frames (the recorder and the session that splits it in
 pair of buttons), and, read only in -sim, the player of a recording and the readings of the replay camera it feeds."""
 
 from modules import camera
-from modules.camera.oak4 import ModelChain, Oak4CameraSettings
+from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.vimba import VimbaCameraSettings
 from modules.inference import SerialUploaderSettings
 from modules.inference.face import FaceDetectorSettings
@@ -23,7 +23,7 @@ class _RecorderSettings(RecorderSettings):
 class _Oak4Settings(Oak4CameraSettings):
     """smile's OAK4: color frames only, no model and no depth on the camera (smile finds the faces), at the sensor's
     4K mode, since the portrait is cut from the full frame. Tilt correction stays off: smile needs none."""
-    model_chain: Field[ModelChain] = Field(ModelChain.OFF, access=Field.INIT, visible=False, description="Models on the camera: none")
+    model_chain: Field[camera.ModelChain] = Field(camera.ModelChain.OFF, access=Field.INIT, visible=False, description="Models on the camera: none")
     resolution:  Field[camera.CameraResolution] = Field(camera.CameraResolution.P2160, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")
 
 

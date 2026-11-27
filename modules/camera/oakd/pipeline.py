@@ -6,6 +6,7 @@ import logging
 
 import depthai as dai
 
+from .. import ModelChain
 from ..geometry import CameraResolution, IMU_RATE_HZ, MountConfig, mode_size, frame_size
 from ..oak_device import add_system_logger
 
@@ -42,7 +43,7 @@ def build_pipeline(
     fps: float,
     color: bool,
     square: bool,
-    yolo: bool,
+    model_chain: ModelChain,
     resolution: CameraResolution,
     mount: MountConfig,
     frame_height: int = 0,
@@ -54,7 +55,7 @@ def build_pipeline(
     src_size: tuple[int, int] = mode_size(color, resolution)
     out_size: tuple[int, int] = frame_size(color, resolution, square, frame_height)
     logger.info("OAK pipeline: %s, %s, %s%s%s", 'square' if square else 'wide', 'color' if color else 'mono',
-                'yolo, ' if yolo else '', 'clips' if clips else 'sensor', ' through the warp' if clips and warp_clips else '')
+                'detector, ' if model_chain == ModelChain.DETECTOR else '', 'clips' if clips else 'sensor', ' through the warp' if clips and warp_clips else '')
 
     if clips:
         source: dai.Node.Output = add_clip_input(pipeline, src_size, out_size, color)
@@ -65,7 +66,7 @@ def build_pipeline(
     else:
         frames = add_warp(pipeline, source, src_size, out_size, color, mount, clips)
     add_video_output(pipeline, frames)
-    if yolo:
+    if model_chain == ModelChain.DETECTOR:
         add_detector(pipeline, frames, square, model_path(models, square, clips))
     if not clips:
         add_imu(pipeline)

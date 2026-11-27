@@ -7,8 +7,8 @@ recordings' video on the host with the replay backend, with no camera attached.
 import time
 from functools import partial
 
-from modules.camera import CameraSource, CameraHealth, CameraTracklets
-from modules.camera.oak4 import Camera, ModelChain
+from modules.camera import CameraSource, CameraHealth, CameraTracklets, ModelChain
+from modules.camera.oak4 import Camera
 from modules.recording import ChunkTimer, Player, Recorder, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer

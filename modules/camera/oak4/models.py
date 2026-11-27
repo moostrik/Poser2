@@ -2,21 +2,16 @@
 carries it."""
 
 import logging
-from enum import IntEnum
 
 import depthai as dai
 import numpy as np
 
+from .. import ModelChain
+
 logger = logging.getLogger(__name__)
 
-
-class ModelChain(IntEnum):
-    """The models on the camera; the archives are fetched by `scripts/oak4_models.py` into `data/models`."""
-    OFF = 0             # no model on the camera: frames only
-    DETECTOR = 1        # YOLOv8n: boxes only
-    ONE_MODEL = 2       # YOLOv8-pose: boxes and keypoints in one pass
-    TWO_MODELS = 3      # YOLOv6 detector, then Lite-HRNet on each player's crop
-
+# The chains' archives, fetched by `scripts/oak4_models.py` into `data/models`: DETECTOR YOLOv8n, ONE_MODEL
+# YOLOv8-pose, TWO_MODELS YOLOv6 and Lite-HRNet on each player's crop.
 
 PERSON_DETECTOR_ARCHIVE: str = 'yolov8n_coco_640x512_rvc4.tar.xz'     # compiled through HubAI: the zoo has no 5:4 size
 POSE_MODEL: str = 'luxonis/yolov8-nano-pose-estimation:coco-512x288'

@@ -231,7 +231,7 @@
       }
     },
     "camera": {
-      "yolo": true,
+      "model_chain": "DETECTOR",
       "color": false,
       "square": false,
       "sim_enabled": true,
