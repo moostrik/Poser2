@@ -20,7 +20,7 @@ class BuildWarpMeshTest(unittest.TestCase):
 
     def _mount(self, tilt: float, mirror: bool = True, mount: int = 0,
                projection: Projection = Projection.CYLINDRICAL) -> MountConfig:
-        return MountConfig(mount=mount, mirror=mirror, view_tilt=tilt, tilt=tilt, fov_h=127.0, projection=projection)
+        return MountConfig(mount=mount, mirror=mirror, view_tilt=tilt, tilt=tilt, fov=127.0, projection=projection)
 
     def test_a_tilt_gives_the_dense_mesh(self) -> None:
         mesh, mw, mh = build_warp_mesh((1280, 800), (1280, 800), 1280, self._mount(15.0))
@@ -67,7 +67,7 @@ class MountTest(unittest.TestCase):
     def test_a_live_and_a_clip_warp_at_mount_180_with_a_tilt_land_on_the_same_pixels(self) -> None:
         """A point in front of a camera hung upside down and tilted: the live warp reads the sensor pixel the lens put
         it on, and the clip's warp the same pixel of the clip, the sensor turned and mirrored, at the same output."""
-        mount = MountConfig(mount=180, mirror=True, fov_h=127.0, view_tilt=12.0, tilt=12.0, lens_fov=128.9,
+        mount = MountConfig(mount=180, mirror=True, fov=127.0, view_tilt=12.0, tilt=12.0, lens_fov=128.9,
                             lens_center_x=-10.5, lens_center_y=10.5)
         live = as_tuples(build_warp_mesh(self.SRC, self.SRC, self.SRC[0], mount)[0])
         clip = as_tuples(clip_warp_mesh(self.SRC, self.SRC, self.SRC[0], mount)[0])
@@ -93,8 +93,8 @@ class FrameToSensorTest(unittest.TestCase):
     """`frame_to_sensor` maps the delivered frame onto the sensor, for the exposure region."""
 
     def test_the_center_column_is_the_sensors_and_the_mirror_swaps_the_sides(self) -> None:
-        straight = MountConfig(mount=0, mirror=False, view_tilt=0.0, tilt=0.0, fov_h=127.0)
-        mirrored = MountConfig(mount=0, mirror=True, view_tilt=0.0, tilt=0.0, fov_h=127.0)
+        straight = MountConfig(mount=0, mirror=False, view_tilt=0.0, tilt=0.0, fov=127.0)
+        mirrored = MountConfig(mount=0, mirror=True, view_tilt=0.0, tilt=0.0, fov=127.0)
         to_sensor = frame_to_sensor((1280, 800), (1280, 800), 1280, straight)
         self.assertAlmostEqual(to_sensor(0.5, 0.5)[0], 639.5, delta=1.0)
         left = to_sensor(0.1, 0.5)

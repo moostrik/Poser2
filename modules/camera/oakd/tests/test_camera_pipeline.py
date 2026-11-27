@@ -107,13 +107,13 @@ class HostTest(unittest.TestCase):
         self.assertEqual(reprojection.size, self.camera.out_size)
         self.assertNotEqual(reprojection.size, reprojection.source_size)
         self.assertTrue(self.camera.mirror_on_host)
-        self.assertEqual(self.camera.mount.tilt, 16.0)
+        self.assertEqual(self.camera.mount_config.tilt, 16.0)
 
     def test_the_reprojection_follows_the_imu_by_the_step(self) -> None:
         self.camera.settings.readings.roll_measured = 0.0
         self.camera._follow_imu(10.0, 0.0)
         first = self.camera._reprojection
-        self.assertEqual((self.camera.mount.tilt, self.camera.readings.tilt_corrected), (10.0, 10.0))
+        self.assertEqual((self.camera.mount_config.tilt, self.camera.readings.tilt_corrected), (10.0, 10.0))
         self.camera._follow_imu(10.1, 0.0)
         self.assertIs(self.camera._reprojection, first)                # below the step
         self.camera._follow_imu(10.5, 0.0)
@@ -200,35 +200,35 @@ class OrientationAtOpenTest(unittest.TestCase):
 
     def test_the_calibration_is_undone(self) -> None:
         camera = self.camera(mount=180, tilt=14.0, roll=182.0)
-        self.assertEqual((camera.mount.view_tilt, camera.mount.tilt), (16.0, 14.0))
-        self.assertAlmostEqual(camera.mount.roll, 1.5)          # less roll_offset and the mount
+        self.assertEqual((camera.mount_config.view_tilt, camera.mount_config.tilt), (16.0, 14.0))
+        self.assertAlmostEqual(camera.mount_config.roll, 1.5)          # less roll_offset and the mount
         self.assertEqual(camera.readings.tilt_corrected, 14.0)
         self.assertAlmostEqual(camera.readings.roll_corrected, 1.5)
 
     def test_the_mesh_is_built_from_the_calibration(self) -> None:
         level = self.camera()
         tilted = self.camera(tilt=10.0, roll=3.0)
-        self.assertNotEqual(level.mount, tilted.mount)
-        self.assertEqual((tilted.mount.tilt, tilted.mount.roll), (10.0, 2.5))
+        self.assertNotEqual(level.mount_config, tilted.mount_config)
+        self.assertEqual((tilted.mount_config.tilt, tilted.mount_config.roll), (10.0, 2.5))
 
     def test_a_first_open_is_at_0_and_0(self) -> None:
         camera = self.camera()
-        self.assertEqual(camera.mount.tilt, 0.0)
-        self.assertAlmostEqual(camera.mount.roll, -0.5)          # less roll_offset
+        self.assertEqual(camera.mount_config.tilt, 0.0)
+        self.assertAlmostEqual(camera.mount_config.roll, -0.5)          # less roll_offset
         self.assertEqual(camera.readings.tilt_corrected, 0.0)
 
     def test_a_clip_camera_takes_no_calibration(self) -> None:
         camera = self.camera(clips=MagicMock(), tilt=14.0, roll=2.0)
-        self.assertEqual((camera.mount.tilt, camera.mount.roll), (16.0, 0.0))
+        self.assertEqual((camera.mount_config.tilt, camera.mount_config.roll), (16.0, 0.0))
 
     def test_raw_clips_are_warped_at_the_recording_s_first_reading(self) -> None:
         camera = self.clip_camera(ClipInfo(0, False, FrameReadings(14.0, 181.0, 1000, 100)), mount=180)
-        self.assertEqual(camera.mount.tilt, 14.0)
-        self.assertAlmostEqual(camera.mount.roll, 1.0)          # the recorded roll has roll_offset off; less the mount
+        self.assertEqual(camera.mount_config.tilt, 14.0)
+        self.assertAlmostEqual(camera.mount_config.roll, 1.0)          # the recorded roll has roll_offset off; less the mount
 
     def test_raw_clips_without_a_recorded_reading_are_warped_at_the_view_tilt_level(self) -> None:
         camera = self.clip_camera(ClipInfo(0, False, None))
-        self.assertEqual((camera.mount.tilt, camera.mount.roll), (16.0, 0.0))
+        self.assertEqual((camera.mount_config.tilt, camera.mount_config.roll), (16.0, 0.0))
 
     def clip_camera(self, info: ClipInfo, mount: int = 0) -> Camera:
         camera_settings = settings('A', False)

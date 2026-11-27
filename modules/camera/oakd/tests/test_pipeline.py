@@ -17,7 +17,7 @@ from modules.camera.oakd.pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS
     CONTROL_STREAM, CLIPS_STREAM, SYSTEM_STREAM
 
 
-MOUNT = MountConfig(mount=0, mirror=True, tilt=0.0, fov_h=127.0)
+MOUNT = MountConfig(mount=0, mirror=True, tilt=0.0, fov=127.0)
 
 
 def build(**kwargs) -> dai.Pipeline:

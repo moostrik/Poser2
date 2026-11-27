@@ -63,7 +63,7 @@ class Camera:
         self._thread: Thread | None = None
 
         self.video_fps: FPS = FPS()
-        self.tracklet_fps: FPS = FPS()
+        self.tracker_fps: FPS = FPS()
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='replay frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='replay tracklets')
 
@@ -202,7 +202,7 @@ class Camera:
                 logger.exception("Replay camera %d: tracklets not sent", self.cam_id)
 
     def _emit_tracklets(self, message: CameraTracklets) -> None:
-        self.tracklet_fps.processed()
-        self.readings.tracker_fps = self.tracklet_fps.get_rate_average()
+        self.tracker_fps.processed()
+        self.readings.tracker_fps = self.tracker_fps.get_rate_average()
         self.readings.tracklets = len(message.tracklets)
         self._tracklet_callbacks(message)

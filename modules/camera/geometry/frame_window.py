@@ -27,14 +27,14 @@ class FrameWindow:
 
 
 def frame_window(src_size: tuple[int, int], out_size: tuple[int, int], mode_width: int,
-                 fov_h: float, view_tilt: float, lens_fov: float = 0.0,
+                 fov: float, view_tilt: float, lens_fov: float = 0.0,
                  lens_center: tuple[float, float] = (0.0, 0.0)) -> FrameWindow:
     """The `FrameWindow` a configuration delivers, the virtual camera looking up by `view_tilt` (°): the same the warp
     makes."""
     out_h: int = out_size[1]
     src_h: int = src_size[1]
-    focal: float = output_focal(fov_h, mode_width)
-    lens_focal, _, cy = source_lens(src_size, mode_width, fov_h, lens_fov, lens_center)
+    focal: float = output_focal(fov, mode_width)
+    lens_focal, _, cy = source_lens(src_size, mode_width, fov, lens_fov, lens_center)
     if focal <= 0.0 or lens_focal <= 0.0:
         return FrameWindow(0.0, 0.0, (out_h - 1) / 2.0, 0.0)
     reach_below: float = math.degrees((src_h - 1 - cy) / lens_focal)
@@ -49,8 +49,8 @@ def horizon_row(window: FrameWindow, out_h: int) -> float:
     return window.horizon_px / (out_h - 1) if out_h > 1 else 0.5
 
 
-def frame_fov(fov_h: float, mode_width: int, out_size: tuple[int, int],
+def frame_fov(fov: float, mode_width: int, out_size: tuple[int, int],
               window: FrameWindow) -> tuple[float, float]:
     """The horizontal and vertical field (°) a delivered frame covers."""
-    dpp: float = degrees_per_pixel(fov_h, mode_width)
+    dpp: float = degrees_per_pixel(fov, mode_width)
     return dpp * out_size[0], window.elevation_top - window.elevation_bottom

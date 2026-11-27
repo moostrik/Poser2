@@ -25,10 +25,10 @@ from modules.camera.geometry.sensor_modes import full_frame_height, aligned_heig
 
 
 MONO_W, MONO_H = 1280, 800
-MONO_FOV_H = 127.0          # the delivered frame's azimuth span — the tracker's contract
+MONO_FOV = 127.0          # the delivered frame's azimuth span — the tracker's contract
 CX, CY = (MONO_W - 1) / 2.0, (MONO_H - 1) / 2.0
-DPP = MONO_FOV_H / MONO_W
-F_OUT = MONO_W / math.radians(MONO_FOV_H)       # 577.5 px/rad, the output's focal
+DPP = MONO_FOV / MONO_W
+F_OUT = MONO_W / math.radians(MONO_FOV)       # 577.5 px/rad, the output's focal
 
 # The shared lens of the White Space rig, read off the four units' calibrations (CAMERA.md, the
 # lens). The four units themselves, at 1280 x 800:
@@ -47,16 +47,16 @@ PERSON = 1.9                # reference person, m
 
 def mesh(tilt: float, *, mirror: bool = False, mount: float = 0.0,
          src: tuple[int, int] = (MONO_W, MONO_H), out: tuple[int, int] | None = None,
-         mode_width: int = MONO_W, fov_h: float = MONO_FOV_H,
+         mode_width: int = MONO_W, fov: float = MONO_FOV,
          mesh_w: int = WARP_MESH, mesh_h: int = WARP_MESH,
          lens_fov: float = 0.0, lens_center: tuple[float, float] = (0.0, 0.0)) -> np.ndarray:
-    reprojection = warp_reprojection(src, out or src, mode_width, fov_h, tilt, lens_fov, lens_center, mount)
+    reprojection = warp_reprojection(src, out or src, mode_width, fov, tilt, lens_fov, lens_center, mount)
     return np.array(warp_mesh(reprojection, mirror, mesh_w, mesh_h))
 
 
 def window(tilt: float, *, src: tuple[int, int] = (MONO_W, MONO_H), out: tuple[int, int] | None = None,
            lens_fov: float = 0.0, lens_center: tuple[float, float] = (0.0, 0.0)) -> FrameWindow:
-    return frame_window(src, out or src, MONO_W, MONO_FOV_H, tilt, lens_fov, lens_center)
+    return frame_window(src, out or src, MONO_W, MONO_FOV, tilt, lens_fov, lens_center)
 
 
 def equidistant_pixel(bearing_deg: float, elevation_deg: float, tilt_deg: float = 0.0,
@@ -126,20 +126,20 @@ class SourceLensTest(unittest.TestCase):
     """Three numbers, and what the frame reads off them."""
 
     def test_default_lens_is_the_old_model(self) -> None:
-        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV_H)
+        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV)
         self.assertAlmostEqual(focal, F_OUT, places=9)
         self.assertEqual((cx, cy), (CX, CY))
 
     def test_shared_lens_is_the_measured_one(self) -> None:
-        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV_H, LENS_FOV, LENS_CENTER)
+        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV, LENS_FOV, LENS_CENTER)
         self.assertAlmostEqual(focal, 1280 / math.radians(128.9), places=9)
         self.assertAlmostEqual(focal, 568.9, delta=0.1)          # the four units' mean, 568.6, rounded to the step
         self.assertEqual((cx, cy), (CX - 10.5, CY + 10.5))
 
     def test_center_offset_survives_the_720_crop(self) -> None:
         # The 720-row mode is a center crop, so the offset from the frame center is the same.
-        _, cx8, cy8 = source_lens((1280, 800), 1280, MONO_FOV_H, LENS_FOV, LENS_CENTER)
-        _, cx7, cy7 = source_lens((1280, 720), 1280, MONO_FOV_H, LENS_FOV, LENS_CENTER)
+        _, cx8, cy8 = source_lens((1280, 800), 1280, MONO_FOV, LENS_FOV, LENS_CENTER)
+        _, cx7, cy7 = source_lens((1280, 720), 1280, MONO_FOV, LENS_FOV, LENS_CENTER)
         self.assertEqual(cx8, cx7)
         self.assertAlmostEqual(cy8 - 399.5, cy7 - 359.5, places=9)
 
@@ -159,7 +159,7 @@ class SourceLensTest(unittest.TestCase):
     def test_lens_deviation_names_the_outlier(self) -> None:
         # Unit F124's optical center sits 24 px left of the frame center, 14 px from the shared
         # lens's — 1.4 deg of azimuth zero. The other three are within 0.6 deg.
-        errors = {tail: lens_deviation(*calib, (MONO_W, MONO_H), MONO_W, MONO_FOV_H, LENS_FOV, LENS_CENTER)
+        errors = {tail: lens_deviation(*calib, (MONO_W, MONO_H), MONO_W, MONO_FOV, LENS_FOV, LENS_CENTER)
                   for tail, calib in UNITS.items()}
         self.assertAlmostEqual(errors['F124D9D600'], 1.4, delta=0.05)
         for tail in ('110AD3D200', '31DDD2D200', '1136D1D200'):
@@ -167,8 +167,8 @@ class SourceLensTest(unittest.TestCase):
                 self.assertLess(errors[tail], 0.6)
 
     def test_lens_deviation_is_zero_for_the_shared_lens_itself(self) -> None:
-        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV_H, LENS_FOV, LENS_CENTER)
-        self.assertAlmostEqual(lens_deviation(focal, cx, cy, (MONO_W, MONO_H), MONO_W, MONO_FOV_H,
+        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV, LENS_FOV, LENS_CENTER)
+        self.assertAlmostEqual(lens_deviation(focal, cx, cy, (MONO_W, MONO_H), MONO_W, MONO_FOV,
                                               LENS_FOV, LENS_CENTER), 0.0, places=9)
 
 
@@ -200,7 +200,7 @@ class FrameWindowTest(unittest.TestCase):
         self.assertAlmostEqual(win.elevation_top, 43.7, delta=0.05)
         self.assertAlmostEqual(win.horizon_px, 551.8, delta=0.1)
         self.assertAlmostEqual(horizon_row(win, MONO_H), 551.8 / 799.0, delta=0.001)
-        _, vfov = frame_fov(MONO_FOV_H, MONO_W, (MONO_W, MONO_H), win)
+        _, vfov = frame_fov(MONO_FOV, MONO_W, (MONO_W, MONO_H), win)
         self.assertAlmostEqual(vfov, win.elevation_top - win.elevation_bottom, places=9)
 
     def test_the_horizon_may_leave_the_frame(self) -> None:
@@ -212,7 +212,7 @@ class FrameWindowTest(unittest.TestCase):
 
     def test_no_field_hands_the_frame_through(self) -> None:
         self.assertEqual(frame_window((MONO_W, MONO_H), (MONO_W, MONO_H), MONO_W, 0.0, 16.0).focal, 0.0)
-        pts = mesh(16.0, fov_h=0.0, mesh_w=3, mesh_h=3)
+        pts = mesh(16.0, fov=0.0, mesh_w=3, mesh_h=3)
         np.testing.assert_allclose(pts[4], (CX, CY), atol=1e-9)
 
 
@@ -325,7 +325,7 @@ class WarpMeshGeometryTest(unittest.TestCase):
         # The output's center column at the row of elevation `tilt` looks along the optical axis,
         # so it reads the lens center — not the frame center — whatever the tilt.
         n = 129
-        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV_H, LENS_FOV, LENS_CENTER)
+        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV, LENS_FOV, LENS_CENTER)
         for tilt in (0.0, 5.0, 16.0, -7.5):
             with self.subTest(tilt=tilt):
                 win = window(tilt, lens_fov=LENS_FOV, lens_center=LENS_CENTER)
@@ -340,7 +340,7 @@ class WarpMeshGeometryTest(unittest.TestCase):
         # The window is pinned there: nothing is black at the bottom of the center column, and
         # no sensor row below the axis is thrown away, at any tilt.
         n = 9
-        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV_H, LENS_FOV, LENS_CENTER)
+        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV, LENS_FOV, LENS_CENTER)
         for tilt in (0.0, 8.0, 16.0, 30.0):
             with self.subTest(tilt=tilt):
                 g = mesh(tilt, mesh_w=n, mesh_h=n, lens_fov=LENS_FOV, lens_center=LENS_CENTER).reshape(n, n, 2)
@@ -352,7 +352,7 @@ class WarpMeshGeometryTest(unittest.TestCase):
         # lens puts it `focal * tilt` px below its center. That is what must be found on the row
         # the window calls the horizon.
         n = 129
-        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV_H, LENS_FOV, LENS_CENTER)
+        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV, LENS_FOV, LENS_CENTER)
         for tilt in (0.0, 8.0, 16.0):
             with self.subTest(tilt=tilt):
                 win = window(tilt, lens_fov=LENS_FOV, lens_center=LENS_CENTER)
@@ -367,7 +367,7 @@ class WarpMeshGeometryTest(unittest.TestCase):
         # join the two: a straight line in angle on one side, a tangent on the other.
         n = 129
         tilt = 16.0
-        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV_H, LENS_FOV, LENS_CENTER)
+        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV, LENS_FOV, LENS_CENTER)
         win = window(tilt, lens_fov=LENS_FOV, lens_center=LENS_CENTER)
         pts = mesh(tilt, mesh_w=n, mesh_h=n, lens_fov=LENS_FOV, lens_center=LENS_CENTER)
         for e in (-20.0, -10.0, 0.0, 10.0, 25.0, 40.0):
@@ -380,7 +380,7 @@ class WarpMeshGeometryTest(unittest.TestCase):
         # source pixel is where a camera aimed up by `tilt` with the REAL lens puts the ray.
         n = WARP_MESH
         tilt = 16.0
-        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV_H, LENS_FOV, LENS_CENTER)
+        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV, LENS_FOV, LENS_CENTER)
         win = window(tilt, lens_fov=LENS_FOV, lens_center=LENS_CENTER)
         pts = mesh(tilt, mesh_w=n, mesh_h=n, lens_fov=LENS_FOV, lens_center=LENS_CENTER)
         for bearing in (10.0, 45.0, 60.0):
@@ -450,14 +450,14 @@ class FrameCoverageTest(unittest.TestCase):
     """Where the sensor did not look, and where it did."""
 
     def _coverage(self, tilt: float, mirror: bool = False) -> np.ndarray:
-        reprojection = warp_reprojection((MONO_W, MONO_H), (MONO_W, MONO_H), MONO_W, MONO_FOV_H, tilt,
+        reprojection = warp_reprojection((MONO_W, MONO_H), (MONO_W, MONO_H), MONO_W, MONO_FOV, tilt,
                                          LENS_FOV, LENS_CENTER)
         return frame_coverage(reprojection, (MONO_W, MONO_H), mirror)
 
     def _edge_row(self, tilt: float, bearing: float, source_row: float) -> float:
         """Brute force, through the forward model only: the output row at `bearing` where the
         source row `source_row` (0 = the sensor's top edge) is crossed."""
-        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV_H, LENS_FOV, LENS_CENTER)
+        focal, cx, cy = source_lens((MONO_W, MONO_H), MONO_W, MONO_FOV, LENS_FOV, LENS_CENTER)
         win = window(tilt, lens_fov=LENS_FOV, lens_center=LENS_CENTER)
         lo, hi = -80.0, 85.0                                     # elevation, degrees
         for _ in range(80):
@@ -511,7 +511,7 @@ class FrameCoverageTest(unittest.TestCase):
 
     def test_the_summary_names_the_rows(self) -> None:
         cov = self._coverage(0.0)
-        text = coverage_summary(cov, warp_reprojection((MONO_W, MONO_H), (MONO_W, MONO_H), MONO_W, MONO_FOV_H, 0.0,
+        text = coverage_summary(cov, warp_reprojection((MONO_W, MONO_H), (MONO_W, MONO_H), MONO_W, MONO_FOV, 0.0,
                                                        LENS_FOV, LENS_CENTER))
         self.assertIn('center 0-799', text)
         self.assertIn(f'edges 0-{int(cov[0, 1])}', text)
@@ -560,11 +560,11 @@ class FrameSizeTest(unittest.TestCase):
         # The rows the center column needs to carry every sensor row: 1152 at P800 and tilt 16,
         # 960 at P720 and tilt 15, with the shared lens (its center 10.5 px low gives the sensor
         # 41.3 deg above the axis and 39.2 below). Both multiples of 16.
-        self.assertEqual(full_frame_height((1280, 800), 1280, MONO_FOV_H, 16.0, LENS_FOV, LENS_CENTER), 1152)
-        self.assertEqual(full_frame_height((1280, 720), 1280, MONO_FOV_H, 15.0, LENS_FOV, LENS_CENTER), 960)
+        self.assertEqual(full_frame_height((1280, 800), 1280, MONO_FOV, 16.0, LENS_FOV, LENS_CENTER), 1152)
+        self.assertEqual(full_frame_height((1280, 720), 1280, MONO_FOV, 15.0, LENS_FOV, LENS_CENTER), 960)
         # And at that height the window's top IS the sensor's reach above the axis.
-        win = frame_window((1280, 800), (1280, 1152), 1280, MONO_FOV_H, 16.0, LENS_FOV, LENS_CENTER)
-        focal, _, cy = source_lens((1280, 800), 1280, MONO_FOV_H, LENS_FOV, LENS_CENTER)
+        win = frame_window((1280, 800), (1280, 1152), 1280, MONO_FOV, 16.0, LENS_FOV, LENS_CENTER)
+        focal, _, cy = source_lens((1280, 800), 1280, MONO_FOV, LENS_FOV, LENS_CENTER)
         reach_up = math.degrees(cy / focal)
         self.assertGreaterEqual(win.elevation_top, 16.0 + reach_up - 0.05)
         self.assertLess(win.elevation_top, 16.0 + reach_up + 1.0)         # at most the alignment's spare rows
@@ -590,8 +590,8 @@ class ResolutionTest(unittest.TestCase):
     def test_the_bottom_reach_follows_the_label(self) -> None:
         """The 720-row mode is a center crop: 40 rows less below the axis, so the bottom of the
         window is 4 deg higher and the feet run out of frame sooner."""
-        w800 = frame_window((1280, 800), (1280, 800), 1280, MONO_FOV_H, 0.0)
-        w720 = frame_window((1280, 720), (1280, 720), 1280, MONO_FOV_H, 0.0)
+        w800 = frame_window((1280, 800), (1280, 800), 1280, MONO_FOV, 0.0)
+        w720 = frame_window((1280, 720), (1280, 720), 1280, MONO_FOV, 0.0)
         self.assertAlmostEqual(w800.elevation_bottom, -math.degrees(399.5 / F_OUT), places=9)
         self.assertAlmostEqual(w720.elevation_bottom, -math.degrees(359.5 / F_OUT), places=9)
         self.assertAlmostEqual(w800.elevation_bottom - w720.elevation_bottom, -4.0, delta=0.05)
@@ -601,10 +601,10 @@ class ResolutionTest(unittest.TestCase):
         fields = []
         for label in (CameraResolution.P720, CameraResolution.P800):
             width, height = frame_size(label)
-            win = frame_window((width, height), (width, height), width, MONO_FOV_H, 0.0)
-            fields.append(frame_fov(MONO_FOV_H, width, (width, height), win)[0])
+            win = frame_window((width, height), (width, height), width, MONO_FOV, 0.0)
+            fields.append(frame_fov(MONO_FOV, width, (width, height), win)[0])
         self.assertAlmostEqual(fields[0], fields[1], places=9)
-        self.assertAlmostEqual(fields[0], MONO_FOV_H, places=9)
+        self.assertAlmostEqual(fields[0], MONO_FOV, places=9)
 
 
 if __name__ == "__main__":

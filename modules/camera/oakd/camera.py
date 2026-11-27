@@ -67,10 +67,10 @@ class Camera(Thread):
         require_resolution(self.color, self.resolution, f'OAK-D {self.device_id}')
 
         # The tilt and roll the warp undoes are set at each open (`_set_orientation`).
-        self.mount: MountConfig = MountConfig(
+        self.mount_config: MountConfig = MountConfig(
             mount=settings.mount,
             mirror=settings.mirror,
-            fov_h=settings.fov,
+            fov=settings.fov,
             projection=settings.projection,
             view_tilt=settings.view_tilt,
             tilt=settings.view_tilt,
@@ -78,8 +78,8 @@ class Camera(Thread):
             lens_center_x=settings.lens_center_x,
             lens_center_y=settings.lens_center_y,
         )
-        self.frame_height: int = delivered_height(self.resolution, self.mount.fov_h, self.mount.view_tilt,
-                                                  self.mount.lens_fov, self.mount.lens_center, self.mount.mount)
+        self.frame_height: int = delivered_height(self.resolution, self.mount_config.fov, self.mount_config.view_tilt,
+                                                  self.mount_config.lens_fov, self.mount_config.lens_center, self.mount_config.mount)
         self.src_size: tuple[int, int] = mode_size(self.resolution)
         self.out_size: tuple[int, int] = frame_size(self.resolution, self.square, self.frame_height)
         # At HOST: the reprojection and mirror the PC straightens the frames by, made at each open and as the IMU moves
@@ -96,7 +96,7 @@ class Camera(Thread):
 
         # FPS
         self.video_fps: FPS = FPS()
-        self.tracklet_fps: FPS = FPS()
+        self.tracker_fps: FPS = FPS()
 
         # CALLBACKS (run in registration order)
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK-D frame')
@@ -233,7 +233,7 @@ class Camera(Thread):
 
     def _setup_pipeline(self, pipeline: dai.Pipeline) -> None:
         build_pipeline(pipeline, self.model_path, self.fps, self.color, self.square, self.model_chain, self.resolution,
-                       self.mount, frame_height=self.frame_height, clips=self.clips is not None,
+                       self.mount_config, frame_height=self.frame_height, clips=self.clips is not None,
                        warp=self.on_device and self.raw_frames)
 
     def _setup_queues(self) -> None:
@@ -254,7 +254,7 @@ class Camera(Thread):
         self.control = ColorSensorControl(self.settings.sensor, self.settings.color_sensor, control) if self.color \
             else SensorControl(self.settings.sensor, control)
         src_w, src_h = self.src_size
-        to_sensor = (frame_to_sensor(self.src_size, self.out_size, src_w, self.mount) if self.on_device
+        to_sensor = (frame_to_sensor(self.src_size, self.out_size, src_w, self.mount_config) if self.on_device
                      else lambda x, y: (x * src_w, y * src_h))         # at HOST the frame is the sensor's
         self.control.place_exposure_region(to_sensor, self.src_size)
         if has_ir_lights(self.device):                  # a device without them has no IR stage
@@ -302,35 +302,35 @@ class Camera(Thread):
         self._set_tilt()
         straightened_on_host: bool = not self.on_device and self.raw_frames
         self._reprojection = self._host_reprojection() if straightened_on_host else None
-        self.mirror_on_host = straightened_on_host and self.mount.mirror
+        self.mirror_on_host = straightened_on_host and self.mount_config.mirror
 
     def _host_reprojection(self) -> Reprojection:
-        return warp_reprojection_of(self.src_size, self.out_size, self.src_size[0], self.mount)
+        return warp_reprojection_of(self.src_size, self.out_size, self.src_size[0], self.mount_config)
 
     def _set_tilt(self) -> None:
         if self.clips is not None:
             self._set_clip_orientation()
             return
         if self.tilt_correction and not self.on_device:
-            logger.info(f'{self.device_id} straightened on the PC: at view tilt {self.mount.view_tilt:+.2f}, roll 0 '
+            logger.info(f'{self.device_id} straightened on the PC: at view tilt {self.mount_config.view_tilt:+.2f}, roll 0 '
                         f'until the IMU reads')
-            self.mount = replace(self.mount, tilt=self.mount.view_tilt, roll=0.0)
+            self.mount_config = replace(self.mount_config, tilt=self.mount_config.view_tilt, roll=0.0)
             self.settings.readings.tilt_corrected = self.settings.readings.roll_corrected = math.nan
             return
-        self.mount = device_warp_orientation(self.settings, self.mount, self.device_id)
+        self.mount_config = device_warp_orientation(self.settings, self.mount_config, self.device_id)
 
     def _set_clip_orientation(self) -> None:
         """The tilt and roll a raw clip's warp undoes: its first frame's recorded reading, the roll less the mount;
         without one `view_tilt` and roll 0."""
         info: ClipInfo | None = self.clip_info
         readings: FrameReadings | None = info.readings if info is not None else None
-        tilt, roll = self.mount.view_tilt, 0.0
+        tilt, roll = self.mount_config.view_tilt, 0.0
         if self.raw_clips and readings is not None and not math.isnan(readings.tilt):
-            tilt, roll = readings.tilt, correction_roll(readings.roll, self.mount.mount)
+            tilt, roll = readings.tilt, correction_roll(readings.roll, self.mount_config.mount)
             logger.info(f"{self.device_id} raw clips warped from the recording's IMU reading: tilt {tilt:+.2f}, roll {roll:+.2f}")
         elif self.raw_clips:
             logger.info(f'{self.device_id} no IMU reading recorded: raw clips warped at view tilt {tilt:+.2f}, roll 0')
-        self.mount = replace(self.mount, tilt=tilt, roll=roll)
+        self.mount_config = replace(self.mount_config, tilt=tilt, roll=roll)
         self.settings.readings.tilt_corrected = tilt
         self.settings.readings.roll_corrected = roll
 
@@ -355,7 +355,7 @@ class Camera(Thread):
 
     def _log_frame_geometry(self) -> None:
         """Log at each open the window this camera's warp delivers and the rows the sensor covers."""
-        logger.info(f'{self.device_id} {frame_summary(self.src_size, self.out_size, self.mount)}')
+        logger.info(f'{self.device_id} {frame_summary(self.src_size, self.out_size, self.mount_config)}')
 
     def _read_mount_calibration(self) -> None:
         """One-shot at open: what this unit says about its own lens and its IMU's orientation."""
@@ -363,7 +363,7 @@ class Camera(Thread):
         socket = dai.CameraBoardSocket.CAM_A if self.color else dai.CameraBoardSocket.CAM_B
         lens = read_lens_calibration(self.device, socket, self.src_size, self.device_id)
         if lens is not None:
-            logger.debug(f'{self.device_id} {lens_report(self.settings.readings, lens, self.src_size, self.mount)}')
+            logger.debug(f'{self.device_id} {lens_report(self.settings.readings, lens, self.src_size, self.mount_config)}')
         self.mount_readout.imu_rotation = imu_rotation_to_camera(self.device, socket, self.device_id)
 
     # ── The device's callbacks: the hand-over to the contract ──────────
@@ -405,8 +405,8 @@ class Camera(Thread):
         their capture (`capture_time`)."""
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg)
-        self.tracklet_fps.processed()
-        self.settings.readings.tracker_fps = self.tracklet_fps.get_rate_average()
+        self.tracker_fps.processed()
+        self.settings.readings.tracker_fps = self.tracker_fps.get_rate_average()
         self.settings.readings.tracker_latency = smoothed_latency(self.settings.readings.tracker_latency, msg)
         tracklets: list[CameraTracklet] = [camera_tracklet(t, self.cam_id, timestamp) for t in msg.tracklets]
         self.settings.readings.tracklets = len(tracklets)
@@ -421,14 +421,14 @@ class Camera(Thread):
     def _imu_callback(self, msg) -> None:
         tilt: float | None = self.mount_readout.update(accelerometer_samples(msg))
         if tilt is not None and self._reprojection is not None and self.tilt_correction:
-            self._follow_imu(tilt, correction_roll(self.settings.readings.roll_measured, self.mount.mount))
+            self._follow_imu(tilt, correction_roll(self.settings.readings.roll_measured, self.mount_config.mount))
 
     def _follow_imu(self, tilt: float, roll: float) -> None:
         """At HOST, a new reprojection when the IMU's tilt or roll moved `TILT_STEP`, the roll past the mount."""
         readings: RigCameraReadings = self.settings.readings
-        if not math.isnan(readings.tilt_corrected) and not moved_a_step(tilt, roll, self.mount.tilt, self.mount.roll):
+        if not math.isnan(readings.tilt_corrected) and not moved_a_step(tilt, roll, self.mount_config.tilt, self.mount_config.roll):
             return
-        self.mount = replace(self.mount, tilt=tilt, roll=roll)
+        self.mount_config = replace(self.mount_config, tilt=tilt, roll=roll)
         self._reprojection = self._host_reprojection()
         readings.tilt_corrected = tilt
         readings.roll_corrected = roll

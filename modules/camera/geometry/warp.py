@@ -18,7 +18,7 @@ def warp_reprojection(
     src_size: tuple[int, int],
     out_size: tuple[int, int],
     mode_width: int,
-    fov_h: float,
+    fov: float,
     view_tilt: float,
     lens_fov: float = 0.0,
     lens_center: tuple[float, float] = (0.0, 0.0),
@@ -32,9 +32,9 @@ def warp_reprojection(
     one tangent of elevation, or perspective, a level view at the columns' focal whose center column is the
     cylinder's. The window looks at `view_tilt`, sized by the sensor as the level world sees it through the mount
     (`mounted_sensor`). Without a field, the frame handed through, cut from the center."""
-    lens: EquidistantLens = EquidistantLens(*source_lens(src_size, mode_width, fov_h, lens_fov, lens_center))
+    lens: EquidistantLens = EquidistantLens(*source_lens(src_size, mode_width, fov, lens_fov, lens_center))
     sensor, center = mounted_sensor(src_size, lens_center, mount)
-    window = frame_window(sensor, out_size, mode_width, fov_h, view_tilt, lens_fov, center)
+    window = frame_window(sensor, out_size, mode_width, fov, view_tilt, lens_fov, center)
     if window.focal <= 0.0 or lens.focal <= 0.0:
         return PerspectiveReprojection(FlatLens(_centered(src_size)), out_size, _centered(out_size), source_size=src_size)
     tilt = view_tilt if tilt is None else tilt

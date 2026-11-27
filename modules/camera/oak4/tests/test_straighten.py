@@ -22,14 +22,14 @@ class GreyWarpTest(unittest.TestCase):
     def test_a_first_open_is_at_0_and_0(self) -> None:
         camera = Camera(grey())
         camera._set_orientation()
-        self.assertEqual(camera.mount.tilt, 0.0)
-        self.assertAlmostEqual(camera.mount.roll, -0.5)          # less roll_offset
+        self.assertEqual(camera.mount_config.tilt, 0.0)
+        self.assertAlmostEqual(camera.mount_config.roll, -0.5)          # less roll_offset
         self.assertEqual(camera.readings.tilt_corrected, 0.0)
 
     def test_the_grey_mesh_is_built_from_the_calibration(self) -> None:
         camera = Camera(grey(tilt=10.0, roll=3.0))
         camera._set_orientation()
-        self.assertEqual((camera.mount.tilt, camera.mount.roll), (10.0, 2.5))
+        self.assertEqual((camera.mount_config.tilt, camera.mount_config.roll), (10.0, 2.5))
         built: list[tuple] = []
         real = oak4_pipeline.warp_reprojection_of
 
@@ -37,7 +37,7 @@ class GreyWarpTest(unittest.TestCase):
             built.append(args)
             return real(*args, **kwargs)
         with patch.object(oak4_pipeline, 'warp_reprojection_of', recorded):
-            oak4_pipeline.add_warp(MagicMock(), MagicMock(), (1280, 800), (1280, 800), camera.mount)
+            oak4_pipeline.add_warp(MagicMock(), MagicMock(), (1280, 800), (1280, 800), camera.mount_config)
         mount = built[0][3]
         self.assertEqual((mount.tilt, mount.roll), (10.0, 2.5))   # the tilt and roll the warp undoes
 
@@ -46,7 +46,7 @@ class GreyWarpTest(unittest.TestCase):
         settings.tilt_correction = False
         camera = Camera(settings)
         camera._set_orientation()
-        self.assertEqual((camera.mount.tilt, camera.mount.roll), (16.0, 0.0))
+        self.assertEqual((camera.mount_config.tilt, camera.mount_config.roll), (16.0, 0.0))
 
 
 class StraightenTest(unittest.TestCase):

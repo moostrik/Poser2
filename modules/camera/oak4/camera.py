@@ -67,10 +67,10 @@ class Camera(Thread):
         for resolution in (settings.resolution, settings.ethernet_resolution):
             require_resolution(self.color, resolution, f'OAK4 {self.device_id}')
 
-        self.mount: MountConfig = MountConfig(
+        self.mount_config: MountConfig = MountConfig(
             mount=settings.mount,
             mirror=settings.mirror,
-            fov_h=settings.fov,
+            fov=settings.fov,
             projection=settings.projection,
             view_tilt=settings.view_tilt,
             tilt=settings.view_tilt,
@@ -102,7 +102,7 @@ class Camera(Thread):
 
         # FPS
         self.video_fps: FPS = FPS()
-        self.tracklet_fps: FPS = FPS()
+        self.tracker_fps: FPS = FPS()
         self.depth_fps: FPS = FPS()
 
         # CALLBACKS (run in registration order)
@@ -207,9 +207,9 @@ class Camera(Thread):
             return False
         try:
             self.pipeline = dai.Pipeline(self.device)
-            frames, control = add_camera(self.pipeline, self.fps, self.color, self.resolution, self.mount,
+            frames, control = add_camera(self.pipeline, self.fps, self.color, self.resolution, self.mount_config,
                                          frame_height=self.frame_height)
-            outputs: PipelineOutputs = build_pipeline(self.pipeline, frames, control, self.fps, self.color, self.mount,
+            outputs: PipelineOutputs = build_pipeline(self.pipeline, frames, control, self.fps, self.color, self.mount_config,
                                                       pose_archive=self.pose_archive,
                                                       detector_archive=self.detector_archive,
                                                       depth_model=self.depth_model)
@@ -234,8 +234,8 @@ class Camera(Thread):
 
     def _set_resolution(self, resolution: CameraResolution) -> None:
         self.resolution = resolution
-        self.frame_height = delivered_height(resolution, self.mount.fov_h, self.mount.view_tilt, self.mount.lens_fov,
-                                             self.mount.lens_center, self.mount.mount)
+        self.frame_height = delivered_height(resolution, self.mount_config.fov, self.mount_config.view_tilt, self.mount_config.lens_fov,
+                                             self.mount_config.lens_center, self.mount_config.mount)
         self.frame_size = delivered_size(self.color, resolution, self.frame_height)
 
     def _take_link(self, info: dai.DeviceInfo) -> None:
@@ -250,7 +250,7 @@ class Camera(Thread):
 
     def _set_orientation(self) -> None:
         """The tilt and roll the grey frame's device warp undoes, for this open (`device_warp_orientation`)."""
-        self.mount = device_warp_orientation(self.settings, self.mount, self.device_id)
+        self.mount_config = device_warp_orientation(self.settings, self.mount_config, self.device_id)
 
     def _on_straighten(self, value=None) -> None:
         """Straighten pressed, on the panel's thread: the camera's thread calibrates (`_calibrate`)."""
@@ -348,7 +348,7 @@ class Camera(Thread):
         """The window the grey frame's warp delivers and where the sensor covers it, pure geometry
         from the settings file, logged so a rig check reads the horizon row off the log."""
         src: tuple[int, int] = mode_size(self.resolution)
-        logger.info(f'{self.device_id} {frame_summary(src, self.frame_size, self.mount)}')
+        logger.info(f'{self.device_id} {frame_summary(src, self.frame_size, self.mount_config)}')
 
     def _read_mount_calibration(self) -> None:
         """One-shot at open: what this unit says about its own lens and its IMU's orientation. The
@@ -357,7 +357,7 @@ class Camera(Thread):
         src: tuple[int, int] = mode_size(self.resolution)
         lens = None if self.color else read_lens_calibration(self.device, SENSOR_SOCKET, src, self.device_id)
         if lens is not None:
-            logger.info(f'{self.device_id} {lens_report(self.settings.readings, lens, src, self.mount)}')
+            logger.info(f'{self.device_id} {lens_report(self.settings.readings, lens, src, self.mount_config)}')
         self.mount_readout.imu_rotation = imu_rotation_to_camera(self.device, SENSOR_SOCKET, self.device_id)
 
     # ── The queues' callbacks: the hand-over to the contract ───────────
@@ -434,8 +434,8 @@ class Camera(Thread):
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg)
         self.settings.readings.tracker_latency = smoothed_latency(self.settings.readings.tracker_latency, msg)
-        self.tracklet_fps.processed()
-        self.settings.readings.tracker_fps = self.tracklet_fps.get_rate_average()
+        self.tracker_fps.processed()
+        self.settings.readings.tracker_fps = self.tracker_fps.get_rate_average()
         one_model: bool = self.keypoint_join is None
         tracklets: list[CameraTracklet] = [
             camera_tracklet(t, self.cam_id, timestamp, tracklet_keypoints(t.srcImgDetection) if one_model else None)

@@ -68,22 +68,22 @@ def frame_size(resolution: CameraResolution, square: bool = False, height: int =
     return _delivered(RESOLUTION_SIZES[resolution], square, height)
 
 
-def delivered_height(resolution: CameraResolution, fov_h: float, view_tilt: float, lens_fov: float = 0.0,
+def delivered_height(resolution: CameraResolution, fov: float, view_tilt: float, lens_fov: float = 0.0,
                      lens_center: tuple[float, float] = (0.0, 0.0), mount: float = 0.0) -> int:
     """The delivered frame's rows: the sensor's full reach at `view_tilt` (`full_frame_height`), the sensor as the
     level world sees it through its `mount` (°)."""
     src: tuple[int, int] = mode_size(resolution)
     sensor, center = mounted_sensor(src, lens_center, mount)
-    return full_frame_height(sensor, src[0], fov_h, view_tilt, lens_fov, center)
+    return full_frame_height(sensor, src[0], fov, view_tilt, lens_fov, center)
 
 
-def full_frame_height(src_size: tuple[int, int], mode_width: int, fov_h: float, view_tilt: float,
+def full_frame_height(src_size: tuple[int, int], mode_width: int, fov: float, view_tilt: float,
                       lens_fov: float = 0.0,
                       lens_center: tuple[float, float] = (0.0, 0.0)) -> int:
     """The aligned frame height at which the center column carries every sensor row, the camera aimed at
     `view_tilt` (°)."""
-    focal: float = output_focal(fov_h, mode_width)
-    lens_focal, _, cy = source_lens(src_size, mode_width, fov_h, lens_fov, lens_center)
+    focal: float = output_focal(fov, mode_width)
+    lens_focal, _, cy = source_lens(src_size, mode_width, fov, lens_fov, lens_center)
     if focal <= 0.0 or lens_focal <= 0.0:
         return src_size[1]
     bottom: float = math.radians(view_tilt) - (src_size[1] - 1 - cy) / lens_focal
