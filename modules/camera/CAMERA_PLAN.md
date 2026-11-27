@@ -21,11 +21,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   corners), so the focal and center are the mode's own. Checked at hd_trio's first open on location with this
   code: each unit's `lens:` line reads about 92°, and a straight edge stays straight from side to side; `fov` is
   then set once for the framing wanted. Rule: "Fix a problem where it is made, not where it shows".
-- **J2. hd_trio's studio settings.** Problem: studio.json runs the White Space OAK-Ds' color sensor, an OV9782
-  whose lens spans about 129° (open log, 2026-11-28: 129.0, 129.2, 129.6) under `fov` 95 **(seen)**. Since each
-  unit's warp takes its own lens, the 720 square shows about 50° where it showed about 73°, so a test on the desk
-  frames players about 1.36 times larger **(deduction from the log's focal)**. To do: `fov` in studio.json is set
-  for the framing wanted, about 105 for the earlier one; Matthias's choice.
 
 ## Open
 
