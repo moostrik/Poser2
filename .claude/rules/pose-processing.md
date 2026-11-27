@@ -17,7 +17,7 @@ paths:
 - A step entry is plain data: a node class with its settings object, or a node built once; no closures
 - A node takes time from the frame it processes; the crossing stamps a frame with the tick it was made on, so no node reads a clock
 - A stage emits a group record (`GroupRecord`) beside its poses: what belongs to everyone in the frame and to no single pose (a level, a gate, this tick's hits); read it with `add_group_callback` or the board's `get_group`, on the same tick as the poses
-- The group record follows the poses through the stages of a domain; across the crossing and an async step the latest record is held
+- The group record follows the poses through the stages of a domain; across the crossing the latest record is held
 
 ## Nodes
 

@@ -8,7 +8,10 @@ paths:
 
 - The camera's thread runs only the camera
 - `modules/camera/oak4/` runs on depthai 3 in `.venv` (`install.bat`) and `modules/camera/oakd/` on depthai 2 in `.venv-oakd` (`install.bat oakd`); an app imports one of them, never both
+- `oak_device/` holds only code that reads the same on depthai 2 and depthai 3
+- The OAK-D gets no new stage on its device
 - Stamp a frame or tracklet message once, where the backend hands it over, with its moment of capture where the device reports one, else its arrival
+- The parts of one capture carry one stamp
 - The same setting has the same name on every camera
 - A setting that several cameras have is written once
 - A camera's pipeline holds only the stages its settings ask for
