@@ -15,7 +15,7 @@ from modules.camera.vimba.device import CameraSetup, NoCamera, VIMBA_ERROR, wait
 from modules.utils import Waker
 
 if VIMBA_ERROR is None:
-    from modules.camera.vimba.vimbapython import FrameStatus
+    from vendor.vimbapython import FrameStatus
 
 
 class FakeFrame:

@@ -266,7 +266,7 @@ clip input warns once per size.
 ## Vimba
 
 The Vimba backend runs one Allied Vision Mako G-125C over GigE through the VimbaPython binding, vendored in
-`vimba/vimbapython/`, which needs the Vimba 6 SDK (`VIMBA_HOME`, VimbaC). Its thread keeps the camera: `start()`
+`vendor/vimbapython/` at the repository root, which needs the Vimba 6 SDK (`VIMBA_HOME`, VimbaC). Its thread keeps the camera: `start()`
 makes the first try, the thread searches again every `RETRY_INTERVAL` while there is none, and opens it again (user
 set, packet size, the panel's values) when no complete frame came for `FRAME_TIMEOUT`; `connected` follows it. The
 frames come on Vimba's own thread, which copies them, gives them their mount's turn as their reprojection and the

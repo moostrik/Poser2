@@ -34,15 +34,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   depth to the grey frame from its own intrinsics (Matthias, 2026-11-27); OAK4.md, Reading the panel, follows.
   Checked by an OAK4 probe in grey with depth, on Matthias's go: depth frames arrive, `dropped_depth` stays 0.
 
-## F. Written once
-
-- F7. Problem: the vendored binding `vimba/vimbapython/` needs four special cases: the pyright `exclude`, the
-  `SKIPPED_DIRS` entries in `tests/test_glossary.py` and `tests/test_layering.py`, and `unittest discover -s
-  modules/camera` failing on its import without `VIMBA_HOME` **(seen)**; a thread running the tests trips on it. Do:
-  it moves to `vendor/vimbapython/` at the repository root, the Vimba backend importing `from vendor.vimbapython
-  import ...`, and the four go (Matthias, 2026-11-27). Checked by the guard tests (`tests/`), `vimba/tests` and
-  pyright.
-
 ## G. Names, docstrings, tests and documents
 
 - G1. Problem: `source.TrackletCallback` and the tracker's `TrackletCallback[A]` meet in `sort_tracker.py` under one

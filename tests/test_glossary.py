@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APPS = ['white_space', 'hd_trio', 'deep_flow', 'low_flow', 'smile']
 ROOTS = [ROOT / 'modules'] + [ROOT / 'apps' / app for app in APPS]
 SETTINGS_FILE_DIRS = [ROOT / 'apps' / app / 'data' / 'settings' for app in APPS]
-SKIPPED_DIRS = {'vimbapython', '__pycache__'}
+SKIPPED_DIRS = {'__pycache__'}
 # vendored code inside an app: SMILE's ComfyUI install and the ComfyUI nodes it ships
 SKIPPED_PATHS = {ROOT / 'apps' / 'smile' / 'ComfyUI', ROOT / 'apps' / 'smile' / 'data' / 'comfy'}
 # Stale settings file keys the settings tree no longer has: the loader ignores them, and they stay as saved.

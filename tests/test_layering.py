@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ROOT / 'modules'
 CAMERA_BACKENDS = {'oakd', 'oak4', 'vimba', 'webcam'}
-SKIPPED_DIRS = {'tests', 'vimbapython', '__pycache__'}
+SKIPPED_DIRS = {'tests', '__pycache__'}
 
 
 def source_files() -> list[Path]:

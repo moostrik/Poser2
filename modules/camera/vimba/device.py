@@ -9,7 +9,7 @@ from typing import Any
 from modules.utils import Waker
 
 try:
-    from .vimbapython import Vimba, FrameStatus, AllocationMode, VimbaCameraError, VimbaFeatureError
+    from vendor.vimbapython import Vimba, FrameStatus, AllocationMode, VimbaCameraError, VimbaFeatureError
     VIMBA_ERROR: str | None = None      # why the binding did not load; None when it did
 except Exception as e:                  # the Vimba SDK is not installed on this machine
     VIMBA_ERROR = str(e)
