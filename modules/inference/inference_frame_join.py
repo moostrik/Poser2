@@ -3,9 +3,9 @@
 
 The join is made with the result types its app joins (`Depth`, `Poses`, `Masks`, `Crops`); a frame holds only items of
 its own moment. They arrive on their own threads at their own times, each stamped with its image's capture time, and
-are matched by it within `CAPTURE_TOLERANCE`. A moment waits, with no timer, for each item it needs: its depth where the
-app has depth, and each model's result where the models were asked for the image (`expect`, the crop step's asked
-callback). An item is in when it comes, whatever it holds (a result dropped before carries its data None or NaN), and
+are matched by it: the parts of one capture carry one stamp. A moment waits, with no timer, for each item it needs:
+its depth where the app has depth, and each model's result where the models were asked for the image (`expect`, the
+crop step's asked callback). An item is in when it comes, whatever it holds (a result dropped before carries its data None or NaN), and
 taken as never coming once a later item of its stream came; a moment whose ask has not come waits for it. A stage that
 stopped holds a moment until `KEPT` newer ones wait behind it, the one bound on a wait. A result not asked or not come
 is left out of the frame. The frames go out in capture order, each camera's.
@@ -27,9 +27,8 @@ from dataclasses import dataclass
 from enum import IntEnum, auto
 from typing import Any
 
-from modules.camera import CAPTURE_TOLERANCE, CaptureStream
 from modules.settings import BaseSettings, Field
-from modules.utils import Broadcast, Stage
+from modules.utils import Broadcast, CaptureStream, Stage
 
 from .inference_frame import Crops, Depth, InferenceFrame, InferenceFrameCallback, InferenceResult, Masks, Poses
 from .preprocessing import GpuImage
@@ -152,14 +151,14 @@ class InferenceFrameJoin:
     def _moments(self, cam_id: int) -> list[tuple[float, GpuImage]]:
         """This camera's images newer than its last frame, oldest first, each at its moment's capture time."""
         last: float = self._last.get(cam_id, float('-inf'))
-        return [(t, image) for t, image in self._images[cam_id] if t > last + CAPTURE_TOLERANCE]
+        return [(t, image) for t, image in self._images[cam_id] if t > last]
 
     def _settled(self, kind: type[InferenceResult], cam_id: int, timestamp: float) -> bool:
         """Whether the moment's item of `kind` is in, whatever it holds, or never comes: a later one of its stream came."""
         stream: CaptureStream[tuple[InferenceResult, float]] = self._results[kind][cam_id]
         if stream.at(timestamp) is not None:
             return True
-        return any(t > timestamp + CAPTURE_TOLERANCE for t, _ in stream)
+        return any(t > timestamp for t, _ in stream)
 
     def _ready(self, cam_id: int, timestamp: float) -> bool:
         """Whether the moment has every item it needs, or knows the rest never come."""

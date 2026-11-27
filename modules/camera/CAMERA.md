@@ -20,8 +20,9 @@ One job: hand an app a camera. That is three things.
   over no frame or tracklet after `stop()`.
 - A frame or tracklet message is stamped once, at hand-over, with its capture where the backend knows it (the end
   of the exposure, oak4; the device's timestamp on depthai's clock, oak), else its arrival, on `perf_counter`; where
-  the two differ it also carries its arrival, so its latency needs no clock read downstream. A depth frame and the video frame of one capture carry timestamps
-  within `CAPTURE_TOLERANCE` (2 ms; on the OAK4 0.12 ms apart), so time pairs them. A depth frame's `confidence`
+  the two differ it also carries its arrival, so its latency needs no clock read downstream. The parts of one
+  capture (the video frame, its depth, its tracklets) carry one stamp, so a reader pairs them by equal stamps
+  (`utils.CaptureStream`). A depth frame's `confidence`
   rides on it, on the depth's own view, never as a frame of its own; a backend without one gives None.
 - A camera hands its frames and its model's boxes and keypoints as delivered: the uploader straightens them on the
   GPU by the frame's `reprojection`, its mount among it, then mirrors them by `mirror`, in that order, into the
@@ -415,18 +416,25 @@ white_space's setup (mono, wide, P800, the detector), 20 s from each open's firs
 Above 23 fps the detector cannot keep up **(site fact)**. Asked for more, the device still delivers 23 fps and its
 frames queue on it, so the latency grows over the first seconds to the queues' depth **(deduction)**.
 
+A frame and its tracklets carry one device stamp, so through the device's one offset they get one capture time. One
+OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s, depthai 2.30, 2026-11-27:
+
+| Measure                                  | Result                                      |
+|------------------------------------------|---------------------------------------------|
+| Tracklets against their video frame      | same stamp and sequence number, 686 of 686  |
+| `perf_counter` minus `dai.Clock`         | −8.3 µs first, −3.7 µs last, −53 to −0.9 µs |
+
 ## The package's parts
 
 | Part                 | Holds                                                                                        |
 |----------------------|----------------------------------------------------------------------------------------------|
 | `source.py`          | `CameraSource`, `ClipSource`, `ClipFrame`, `ClipInfo` and their callbacks                    |
-| `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `DepthAlignment`, `CAPTURE_TOLERANCE`,          |
-|                      | `straight_image`, `straight_corners`, `bgr_frame`                                            |
+| `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `DepthAlignment`, `straight_image`,             |
+|                      | `straight_corners`, `bgr_frame`                                                              |
 | `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `TrackingStatus`                                        |
 | `settings.py`        | `CameraSettings`, `RigCameraSettings` and their readings, `Projection`,                      |
 |                      | `ReprojectionPlacement`, `require_placement`, `ModelChain`, `require_model_chain`            |
 | `camera_health.py`   | `CameraHealth`, `CameraHealthSettings`                                                       |
-| `capture_match.py`   | `CaptureStream`: the items of a capture matched by time, for the joins                       |
 | `depthai_backend.py` | `oak_backend`, `require_backend`                                                             |
 | `geometry/`          | `sensor_modes`, `lens`, `frame_window`, `reprojection`, `warp`, `orientation`,               |
 |                      | `tilt_correction`, `flips`, `depth_projection`, `mount` (`MountConfig`, the open log's frame |

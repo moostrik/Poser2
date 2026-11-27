@@ -35,6 +35,13 @@ class that does a stage's job holds one and hands it the job (composition), as a
 - A `setup` runs on the thread before the first item (a model loaded on its own thread); items that come meanwhile
   wait, and a failing setup ends the thread.
 
+## Capture stream
+
+A `CaptureStream` is one item of one camera kept by capture time, for a join (the inference frame join, the
+recording join, the recorded poses). The parts of one capture carry one stamp ([CAMERA.md](../camera/CAMERA.md#the-contract)), so a
+value is found by its stamp alone, with no tolerance. It is in utils, not in inference, as recording's join uses it
+and inference imports recording.
+
 ## Box prediction
 
 A `BoxKalmanFilter` (`smoothing/`) is SORT's Kalman filter for one box: center, area and aspect ratio with the

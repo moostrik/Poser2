@@ -14,7 +14,7 @@ from .. import CameraResolution, ReprojectionPlacement, Reprojection, ModelChain
     CameraTrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import MountConfig, mode_size, frame_size, delivered_height, frame_summary, lens_report, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of
-from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
+from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
     log_connected_sensors, SensorControl, ColorSensorControl, IrLightControl, has_ir_lights, MountReadout, \
     accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, calibrate
 from modules.utils import Broadcast, FPS, Waker
@@ -61,6 +61,7 @@ class Camera(Thread):
         self._wake: Waker = Waker()                 # set by `stop()`, by the clip info and by Straighten
         self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
         self._missing: bool = False                 # the device was not found at the last try
+        self._clock_offset: float = clock_offset()  # perf_counter less depthai's clock, read anew at each open
 
         self.on_device: bool =          settings.reprojection_placement == ReprojectionPlacement.DEVICE
         require_model_chain(self.model_chain, {ModelChain.OFF, ModelChain.DETECTOR}, f'OAK-D {self.device_id}')
@@ -185,6 +186,7 @@ class Camera(Thread):
         self._log_frame_geometry()
 
         try:
+            self._clock_offset = clock_offset()
             self.device = dai.Device(self.pipeline, dai.DeviceInfo(self.device_id))
         except Exception as e:
             logger.error(f'{self.device_id} could not open: {e}')
@@ -383,7 +385,7 @@ class Camera(Thread):
 
     def _video_callback(self, msg: dai.ImgFrame) -> None:
         arrival: float = time.perf_counter()
-        timestamp: float = capture_time(msg)
+        timestamp: float = capture_time(msg, self._clock_offset)
         readings: RigCameraReadings = self.settings.readings
         self.video_fps.processed()
         readings.video_fps = self.video_fps.get_rate_average()
@@ -402,7 +404,7 @@ class Camera(Thread):
         """The output queue's callback: the hand-over, where depthai's tracklets become the contract's, stamped with
         their capture (`capture_time`)."""
         arrival: float = time.perf_counter()
-        timestamp: float = capture_time(msg)
+        timestamp: float = capture_time(msg, self._clock_offset)
         self.tracker_fps.processed()
         self.settings.readings.tracker_fps = self.tracker_fps.get_rate_average()
         self.settings.readings.tracker_latency = smoothed_latency(self.settings.readings.tracker_latency, msg)

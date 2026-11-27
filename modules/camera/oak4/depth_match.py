@@ -1,13 +1,12 @@
-"""DepthMatch: the OAK4's video frames matched back against the depth that went out, by capture time, to count the
-frames whose depth never came. It holds no frame back, only counts: a video frame counts once a later depth has gone
-out, or once `WAITING` newer video frames have come. The video and the depth callbacks reach it on their own threads,
-under its lock."""
+"""DepthMatch: the OAK4's depth paired with the video frame captured with it, by capture time, so the depth goes on
+with that frame's stamp; the frames whose depth never came, and the depth whose frame never came, are counted. It
+holds no frame back: a video frame counts once a later depth has gone out, or once `WAITING` newer video frames have
+come. The video and the depth callbacks reach it on their own threads, under its lock."""
 
 from collections import deque
 from threading import Lock
 
-from .. import CAPTURE_TOLERANCE
-
+CAPTURE_TOLERANCE: float = 0.002   # s: a depth and its video frame carry device stamps this close (0.11 ms apart)
 WAITING: int = 2        # newer video frames after which a frame's depth is taken as never coming
 
 
@@ -21,7 +20,7 @@ class DepthMatch:
 
     @property
     def dropped(self) -> int:
-        """Video frames whose depth never came, since the start."""
+        """Video frames whose depth never came and depth whose video frame never came, since the start."""
         with self._lock:
             return self._dropped
 
@@ -34,13 +33,17 @@ class DepthMatch:
                 self._dropped += 1
             return self._dropped
 
-    def depth(self, timestamp: float) -> int:
-        """A depth captured at `timestamp` went out; the count after it."""
+    def depth(self, timestamp: float) -> float | None:
+        """The capture time of the video frame a depth captured at `timestamp` goes on with; None, counted, when that
+        frame never came."""
         with self._lock:
-            while self._waiting and self._waiting[0] <= timestamp + CAPTURE_TOLERANCE:
-                if self._waiting.popleft() < timestamp - CAPTURE_TOLERANCE:
-                    self._dropped += 1      # older than this depth: its own never came
-            return self._dropped
+            while self._waiting and self._waiting[0] < timestamp - CAPTURE_TOLERANCE:
+                self._waiting.popleft()
+                self._dropped += 1          # older than this depth: its own never came
+            if self._waiting and self._waiting[0] <= timestamp + CAPTURE_TOLERANCE:
+                return self._waiting.popleft()
+            self._dropped += 1
+            return None
 
     def clear(self) -> None:
         """The camera closed: no frame waits any more; the count stays."""

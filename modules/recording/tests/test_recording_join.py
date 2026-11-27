@@ -110,7 +110,7 @@ class PairingTest(unittest.TestCase):
     def test_a_depth_frame_takes_the_color_frame_captured_with_it(self) -> None:
         for i in range(3):
             self.recorder.submit_frame(video_frame(i))         # color arrives first
-        self.recorder.submit_frame(depth_frame(1000, 1.0005))   # within the tolerance of frame 1
+        self.recorder.submit_frame(depth_frame(1000, 1.0))      # the camera stamps one capture alike
         capture = self.recorder.frames[0].get_nowait()
         self.assertEqual(capture.video.timestamp, 1.0)
         assert capture.depth is not None

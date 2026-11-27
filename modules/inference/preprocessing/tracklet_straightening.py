@@ -5,7 +5,7 @@ from collections import deque
 from dataclasses import replace
 from threading import Lock
 
-from modules.camera import CAPTURE_TOLERANCE, CameraFrame, CameraTracklet, CameraTracklets, Reprojection, \
+from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, Reprojection, \
     corrected_keypoints, corrected_roi, mirror_keypoints, mirror_roi
 
 NOTED: int = 16             # color frames per camera whose straightening is kept for their tracklets, which come about 2 frames later
@@ -45,7 +45,7 @@ class TrackletStraightening:
             if not noted:
                 return AS_DELIVERED
             for timestamp, straightening in reversed(noted):
-                if abs(timestamp - cam_tracklets.timestamp) <= CAPTURE_TOLERANCE:
+                if timestamp == cam_tracklets.timestamp:
                     return straightening
             return noted[-1][1]
 

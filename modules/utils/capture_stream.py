@@ -1,15 +1,13 @@
-"""Matching the items of one capture by capture time: an item's values of one camera kept by time (`CaptureStream`);
-when a capture goes out is each join's own."""
+"""CaptureStream: one item of one camera kept by capture time, matched by equal stamps, for the joins."""
 
 from collections import deque
 from typing import Iterator
 
-from .frame import CAPTURE_TOLERANCE
-
 
 class CaptureStream[T]:
-    """One item of one camera: the newest `kept` values with their capture times, oldest first. Not locked: the
-    join that owns it holds its own lock around it."""
+    """One item of one camera: the newest `kept` values with their capture times, oldest first. The parts of one
+    capture carry one stamp, so a value is found by its stamp alone. Not locked: the join that owns it holds its own
+    lock around it."""
 
     def __init__(self, kept: int) -> None:
         self._values: deque[tuple[float, T]] = deque(maxlen=kept)
@@ -29,7 +27,7 @@ class CaptureStream[T]:
     def at(self, timestamp: float) -> T | None:
         """The value captured at `timestamp`; None when it has not come in."""
         for value_time, value in self._values:
-            if abs(value_time - timestamp) <= CAPTURE_TOLERANCE:
+            if value_time == timestamp:
                 return value
         return None
 
@@ -48,15 +46,15 @@ class CaptureStream[T]:
         """The newest is as new as `last`, the camera's last capture: the next one is on its way. False while
         there is none, and while the stream runs a frame or more behind."""
         newest: float | None = self.newest()
-        return newest is not None and newest >= last - CAPTURE_TOLERANCE
+        return newest is not None and newest >= last
 
     def take_through(self, timestamp: float) -> list[tuple[float, T]]:
         """Remove what was captured up to `timestamp`; those captured before it, which no capture will take any more,
         oldest first."""
         before: list[tuple[float, T]] = []
-        while self._values and self._values[0][0] <= timestamp + CAPTURE_TOLERANCE:
+        while self._values and self._values[0][0] <= timestamp:
             value_time, value = self._values.popleft()
-            if value_time < timestamp - CAPTURE_TOLERANCE:
+            if value_time < timestamp:
                 before.append((value_time, value))
         return before
 

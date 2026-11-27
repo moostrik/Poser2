@@ -45,13 +45,25 @@ class DepthMatchTest(unittest.TestCase):
             match.video(i * FRAME)
             if i:
                 match.depth((i - 1) * FRAME)            # depth trails its frame by about one
-        self.assertEqual(match.depth(9 * FRAME), 0)
+        match.depth(9 * FRAME)
+        self.assertEqual(match.dropped, 0)
+
+    def test_a_depth_takes_its_video_frame_s_stamp(self) -> None:
+        match = DepthMatch()
+        match.video(1.0)
+        self.assertEqual(match.depth(1.0 + 0.00011), 1.0)   # the depth's own stamp, 0.11 ms from its frame's
 
     def test_a_frame_without_depth_counts_once_a_later_depth_came(self) -> None:
         match = DepthMatch()
-        match.video(0.0)
-        match.video(FRAME)                              # its depth never comes
-        self.assertEqual(match.depth(FRAME), 0 + 1)
+        match.video(0.0)                                # its depth never comes
+        match.video(FRAME)
+        self.assertEqual(match.depth(FRAME), FRAME)
+        self.assertEqual(match.dropped, 1)
+
+    def test_a_depth_whose_frame_never_came_is_counted(self) -> None:
+        match = DepthMatch()
+        self.assertIsNone(match.depth(1.0))
+        self.assertEqual(match.dropped, 1)
 
     def test_a_frame_counts_once_newer_frames_came_without_any_depth(self) -> None:
         match = DepthMatch()
@@ -62,10 +74,10 @@ class DepthMatchTest(unittest.TestCase):
     def test_the_count_stays_over_a_close(self) -> None:
         match = DepthMatch()
         match.video(0.0)
-        match.depth(FRAME)
+        match.depth(FRAME)                              # frame 0 never had its depth, and this depth no frame
         match.video(2 * FRAME)
         match.clear()
-        self.assertEqual(match.depth(10.0), 1)          # the frame waiting at the close does not count
+        self.assertEqual(match.dropped, 2)              # the frame waiting at the close does not count
 
 
 if __name__ == '__main__':

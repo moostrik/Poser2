@@ -39,8 +39,8 @@ The pinned readouts measure capture to arrival on the PC.
 | Dropped depth     | Few per open | Rises with every frame: grey with depth        |
 
 The two drop counts run since the start and stay over a reopen. Dropped depth counts the video frames sent without
-their depth: the camera matches each video frame back against the depth that went out, by capture time, and holds no
-frame back (`depth_match.py`). Depth arrives within one frame of its color frame (about 13 ms, see
+their depth, and the depth sent without its video frame: the camera matches each depth to the video frame that went
+out before it, by capture time, and holds no frame back (`depth_match.py`). Depth arrives within one frame of its color frame (about 13 ms, see
 [what arrives](#what-arrives)), so a video frame counts once a later depth went out, or once two newer video frames
 came. A depth frame waits for the first color frame's lens, so the first few frames at each
 open go without depth; a grey camera has no such lens, so with depth every frame does. The frames the device's
@@ -113,7 +113,7 @@ Latency is `dai.Clock.now()` minus the message's timestamp, on depthai's clock, 
 
 ### Capture time
 
-Every frame and tracklet message is stamped with its moment of capture on `perf_counter` (`oak_device.capture_time`): now less the message's latency. The message's timestamp is the end of the exposure. Color and depth of one capture carry the same time, so time pairs them (`CAPTURE_TOLERANCE`, 2 ms). Sequence numbers do not: depth's skip while every frame arrives.
+Every frame and tracklet message is stamped with its moment of capture on `perf_counter` (`oak_device.capture_time`): its timestamp on depthai's clock plus one offset per device, `perf_counter` less `dai.Clock`, read at open. The message's timestamp is the end of the exposure. Tracklets carry their color frame's timestamp, so they get its capture time. Depth comes from the mono sensors, 0.11 ms off its color frame, so `DepthMatch` pairs it with its color frame within `CAPTURE_TOLERANCE` (2 ms, also the depth's `Sync` threshold) and it goes on with that frame's capture time; a depth with no color frame goes on with its own and counts in `dropped_depth`. Sequence numbers do not pair them: depth's skip while every frame arrives.
 
 Measured over 90 s, deep_flow's setup (P720 color NV12 at 60 fps, the detector, NEURAL_480, flood light 1.0), USB:
 
@@ -129,7 +129,7 @@ Measured over 90 s, deep_flow's setup (P720 color NV12 at 60 fps, the detector, 
 
 The color and mono sensors are synchronized: they end their exposures together. The middle of the exposure lies half the exposure before the stamp, so a color frame's motion is centered up to 8 ms earlier than depth's at long exposures **(deduction)**. On Windows `dai.Clock` and `perf_counter` read one counter; `capture_time` does not depend on it.
 
-depthai maps the device's clock onto the host's again about every 8 s, in steps of 0.01 to 0.24 ms, measured over three opens of 25 s from the first message. On depthai 3.11 and Luxonis OS 1.45.0 an open could start with a wrong mapping: its capture times drifted ahead of the arrivals until they lay about 0.33 s after now, and the first step of the mapping, about 10 s in, set every stream right at once. On depthai 3.12.2 and OS 1.49.1, whose gate no longer takes a new session before the old one has exited, no open had one. That the update removed the cause is **(deduction)**: at one wrong open in seven, thirteen right ones in a row still come 13 % of the time. A capture time after now cannot be, so `capture_time` warns of it once a run, and keeps it, so the wrong time is fixed where it is made.
+depthai maps the device's clock onto the host's again about every 8 s, in steps of 0.01 to 0.24 ms, measured over three opens of 25 s from the first message. On depthai 3.11 and Luxonis OS 1.45.0 an open could start with a wrong mapping: its capture times drifted ahead of the arrivals until they lay about 0.33 s after now, and the first step of the mapping, about 10 s in, set every stream right at once. On depthai 3.12.2 and OS 1.49.1, whose gate no longer takes a new session before the old one has exited, no open had one. That the update removed the cause is **(deduction)**: at one wrong open in seven, thirteen right ones in a row still come 13 % of the time. A capture time after now cannot be, so the latency reading (`smoothed_latency`) warns of it once a run, and the stamp is kept, so the wrong time is fixed where it is made. The offset is read once per open, so a step of depthai's mapping moves the capture times by that step.
 
 Opens each in its own process, deep_flow's setup at P800 (color NV12 at 60 fps, the detector, NEURAL_480, flood light 1.0), USB, 20 s from each open's first message, 2026-11-24. The mapping is the synced stamp less the device's own (`getTimestampDevice`):
 

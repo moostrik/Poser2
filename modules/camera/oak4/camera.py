@@ -15,7 +15,7 @@ from .. import CameraResolution, CameraFrame, DepthAlignment, FrameReadings, Rig
     CameraTrackletCallback, TiltCorrection, Reprojection, ModelChain
 from ..geometry import MountConfig, delivered_height, mode_size, rectilinear_field, frame_summary, lens_report, \
     require_resolution
-from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
+from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
     log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
     system_readings, device_warp_orientation, calibrate
 from modules.utils import Broadcast, FPS
@@ -49,6 +49,7 @@ class Camera(Thread):
         self.stop_event = Event()
         self.running: bool = False
         self._problem: str = ''             # why there are no frames, as logged; '' while they come
+        self._clock_offset: float = clock_offset()  # perf_counter less depthai's clock, read anew at each open
         self._last_frame: float = 0.0
 
         self.cam_id: int = cam_id
@@ -201,6 +202,7 @@ class Camera(Thread):
             self._set_orientation()
             self._log_frame_geometry()
         try:
+            self._clock_offset = clock_offset()
             self.device = dai.Device(info)
         except Exception as e:
             self._warn(f'{self.device_id} could not open: {e}')
@@ -364,7 +366,7 @@ class Camera(Thread):
 
     def _video_callback(self, name: str, msg: dai.ImgFrame) -> None:
         arrival: float = time.perf_counter()
-        timestamp: float = capture_time(msg)
+        timestamp: float = capture_time(msg, self._clock_offset)
         self._last_frame = arrival
         if self._problem:
             logger.info(f'{self.device_id} delivers frames again')
@@ -398,13 +400,12 @@ class Camera(Thread):
 
     def _depth_callback(self, name: str, group: dai.MessageGroup) -> None:
         """The hand-over of the depth: uint16 millimeters on the left camera's view with its confidence,
-        one message group of the two, and the capture time of the video frame taken with it (the sensors
-        end their exposures together). Until a video frame has said where depth lands in it, there is
-        nothing to put it on."""
+        one message group of the two, stamped with the capture time of the video frame `DepthMatch` pairs it
+        with. Until a video frame has said where depth lands in it, there is nothing to put it on; a depth
+        whose video frame never came goes on with its own capture time, as before, and is counted."""
         arrival: float = time.perf_counter()
         msg: dai.ImgFrame = cast(dai.ImgFrame, group[DEPTH_STREAM])
         confidence: dai.ImgFrame = cast(dai.ImgFrame, group[CONFIDENCE_STREAM])
-        timestamp: float = capture_time(msg)
         readings: RigCameraReadings = self.settings.readings
         readings.depth_latency = smoothed_latency(readings.depth_latency, msg)
         self.depth_fps.processed()
@@ -412,9 +413,11 @@ class Camera(Thread):
         alignment: DepthAlignment | None = self._depth_alignment(msg)
         if alignment is None:
             return                  # its video frame counts as one without depth
-        self._emit_frame(FrameType.DEPTH, msg.getFrame().copy(), timestamp, arrival, alignment=alignment,
-                         confidence=confidence.getFrame().copy())
-        readings.dropped_depth = self.depth_match.depth(timestamp)
+        own: float = capture_time(msg, self._clock_offset)
+        paired: float | None = self.depth_match.depth(own)
+        readings.dropped_depth = self.depth_match.dropped
+        self._emit_frame(FrameType.DEPTH, msg.getFrame().copy(), own if paired is None else paired, arrival,
+                         alignment=alignment, confidence=confidence.getFrame().copy())
 
     def _depth_alignment(self, msg: dai.ImgFrame) -> DepthAlignment | None:
         """Where this camera's depth lands in its video frames, made once from the calibration the
@@ -432,7 +435,7 @@ class Camera(Thread):
         found for each, and the capture time of the frame they were found in. In the two-model chain
         the keypoints come with the poses (`_poses_callback`), and the tracklets wait in the join for them."""
         arrival: float = time.perf_counter()
-        timestamp: float = capture_time(msg)
+        timestamp: float = capture_time(msg, self._clock_offset)
         self.settings.readings.tracker_latency = smoothed_latency(self.settings.readings.tracker_latency, msg)
         self.tracker_fps.processed()
         self.settings.readings.tracker_fps = self.tracker_fps.get_rate_average()
@@ -462,8 +465,8 @@ class Camera(Thread):
         if len(keypoints) != len(boxes):
             logger.debug(f'{self.device_id} frame {detections.getSequenceNum()}: {len(keypoints)} poses for {len(boxes)} players')
             keypoints = (keypoints + [None] * len(boxes))[:len(boxes)]
-        for frame_time, joined in self.keypoint_join.put_keypoints(detections.getSequenceNum(), capture_time(detections),
-                                                                   boxes, keypoints):
+        timestamp: float = capture_time(detections, self._clock_offset)
+        for frame_time, joined in self.keypoint_join.put_keypoints(detections.getSequenceNum(), timestamp, boxes, keypoints):
             self._emit_tracklets(joined, frame_time, arrival)
 
     def _set_dropped_tracklets(self, dropped: int) -> None:

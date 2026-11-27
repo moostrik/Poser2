@@ -21,10 +21,10 @@ import numpy as np
 
 from typing import Protocol
 
-from modules.camera import CaptureStream, ClipFrame, FrameType
+from modules.camera import ClipFrame, FrameType
 from modules.recording import FrameMetadata, PoseArrays, Track
 from modules.pose import BBox, Frame, FrameDict, FrameDictCallbackMixin, Points2D, replace
-from modules.utils import DropWarning, Rect, Waker
+from modules.utils import CaptureStream, DropWarning, Rect, Waker
 
 from ..preprocessing import crop
 from .pose_estimator import PoseEstimator

@@ -1,6 +1,6 @@
 from .source import         CameraSource, CameraFrameCallback, CameraTrackletCallback, ClipSource, ClipFrame, ClipFrameCallback, \
                             ClipInfo, ClipInfoCallback
-from .frame import          CAPTURE_TOLERANCE, FrameType, FrameReadings, DepthAlignment, CameraFrame, \
+from .frame import          FrameType, FrameReadings, DepthAlignment, CameraFrame, \
                             bgr_frame, straight_image, straight_corners
 from .tracklet import       TrackingStatus, CameraTracklet, CameraTracklets
 from .settings import       CameraSettings, CameraReadings, RigCameraSettings, RigCameraReadings, Projection, \
@@ -11,5 +11,4 @@ from .geometry import       CameraResolution, frame_size, mode_size, delivered_h
                             depth_projection, aligned_depth_size, straight_depth_size, TILT_STEP, TiltCorrection, \
                             Reprojection, PerspectiveReprojection, FlatLens, mount_reprojection, cylindrical_view, \
                             corrected_roi, corrected_keypoints, mirror_roi, mirror_keypoints
-from .capture_match import  CaptureStream
 from .depthai_backend import require_backend

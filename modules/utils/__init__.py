@@ -1,4 +1,5 @@
 from .broadcast import Broadcast
+from .capture_stream import CaptureStream
 from .drop_warning import DropWarning
 from .stage import Stage
 from .time import FPS, PerformanceTimer, SampleRing, TimerSampleCallback, Waker, bin_samples, hold_gaps, timing

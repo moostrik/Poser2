@@ -13,9 +13,6 @@ if TYPE_CHECKING:
     from .geometry import Reprojection
 
 
-CAPTURE_TOLERANCE: float = 0.002   # s: frames of one capture carry timestamps this close (OAK4: 0.12 ms apart)
-
-
 class FrameType(Enum):
     """The kinds of frame a source delivers; every frame callback gets every kind."""
     VIDEO = 1

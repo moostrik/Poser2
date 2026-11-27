@@ -28,9 +28,9 @@ from typing import Any, Callable, TypeAlias
 
 import numpy as np
 
-from modules.camera import CAPTURE_TOLERANCE, CameraFrame, CameraTracklets, CaptureStream, FrameType
+from modules.camera import CameraFrame, CameraTracklets, FrameType
 from modules.pose import BBox, FrameDict, Points2D, has_points
-from modules.utils import Broadcast, Rect, Stage
+from modules.utils import Broadcast, CaptureStream, Rect, Stage
 
 from .chunk import PoseArrays
 
@@ -139,7 +139,7 @@ def _empty_depth(depth: CameraFrame, timestamp: float) -> CameraFrame:
 def _later(stream: CaptureStream, timestamp: float) -> bool:
     """An item of a frame captured after `timestamp` has come: the stream is past it."""
     newest: float | None = stream.newest()
-    return newest is not None and newest > timestamp + CAPTURE_TOLERANCE
+    return newest is not None and newest > timestamp
 
 
 class RecordingJoin:
@@ -305,7 +305,7 @@ class RecordingJoin:
     def _without_depth(self, camera: _Camera, video: CameraFrame) -> None:
         """A color frame whose depth never comes, into the camera's waiting line with an empty depth; before the
         camera's first depth, or older than its last capture, it is let go."""
-        if camera.last_depth is None or video.timestamp <= camera.last + CAPTURE_TOLERANCE:
+        if camera.last_depth is None or video.timestamp <= camera.last:
             return
         camera.last = video.timestamp
         camera.waiting.append(_Waiting(video, _empty_depth(camera.last_depth, video.timestamp)))
@@ -317,12 +317,12 @@ class RecordingJoin:
         complete: list[tuple[float, CameraFrame, CameraFrame | None]] = []
         if self.with_depth and not camera.color_only:
             for depth_time, depth in camera.depths:
-                if depth_time > camera.last + CAPTURE_TOLERANCE:
+                if depth_time > camera.last:
                     video: CameraFrame | None = camera.videos.at(depth_time)
                     if video is not None:
                         complete.append((video.timestamp, video, depth))
         else:
-            complete = [(video_time, video, None) for video_time, video in camera.videos if video_time > camera.last + CAPTURE_TOLERANCE]
+            complete = [(video_time, video, None) for video_time, video in camera.videos if video_time > camera.last]
         for timestamp, video, depth in complete:
             for _, before in camera.videos.take_through(timestamp):        # color frames whose depth never comes
                 self._without_depth(camera, before)

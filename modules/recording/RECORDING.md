@@ -7,7 +7,7 @@ the design and its reasons; how each part works is in its module's docstring:
 | Part                         | Module                                                               |
 |------------------------------|----------------------------------------------------------------------|
 | what a chunk holds           | `chunk.py`                                                           |
-| a capture's items together   | `recording_join.py`, `modules/camera/capture_match.py`               |
+| a capture's items together   | `recording_join.py`, `modules/utils/capture_stream.py`               |
 | writing                      | `recorder.py`, `modules/video/stream/stream_writer.py`               |
 | the chunks' length           | `chunk_timer.py`                                                     |
 | playing                      | `player/player.py` and [its parts](#the-players-parts)               |
@@ -152,7 +152,6 @@ crash left unmerged is merged beside the next recording.
 
 | Constant            | Value | What                                                                              |
 |---------------------|-------|-----------------------------------------------------------------------------------|
-| `CAPTURE_TOLERANCE` | 2 ms  | the parts of one capture carry timestamps this close (oak4: 0.12 ms apart)        |
 | `KEPT`              | 16    | captures waiting per camera: 320 ms at 50 fps, three times the slowest pose       |
 | `STOP_WAIT`         | 1 s   | a stopping recording takes the parts its last captures wait for                   |
 | `SPLIT_WAIT`        | 1 s   | the cameras wait for each other at a split, then every camera is cut anyway       |

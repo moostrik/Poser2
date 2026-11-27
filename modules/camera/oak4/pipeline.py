@@ -10,7 +10,8 @@ import os
 
 import depthai as dai
 
-from .. import CAPTURE_TOLERANCE, ReprojectionPlacement, require_placement
+from .. import ReprojectionPlacement, require_placement
+from .depth_match import CAPTURE_TOLERANCE
 from ..oak_device import add_system_logger, IMU_RATE_HZ, DETECTOR_CONFIDENCE_THRESHOLD, DETECTOR_OVERLAP_THRESHOLD, \
     TRACKER_PERSON_LABEL
 from ..geometry import CameraResolution, MountConfig, frame_size, mode_size, WARP_MESH, warp_mesh, warp_reprojection_of

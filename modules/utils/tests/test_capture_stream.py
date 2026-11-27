@@ -1,8 +1,8 @@
-"""`CaptureStream`: an item's values found by capture time, those no capture took handed back."""
+"""`CaptureStream`: an item's values found by their capture time, those no capture took handed back."""
 
 import unittest
 
-from modules.camera import CAPTURE_TOLERANCE, CaptureStream
+from modules.utils import CaptureStream
 
 
 class CaptureStreamTest(unittest.TestCase):
@@ -11,8 +11,9 @@ class CaptureStreamTest(unittest.TestCase):
         for t, value in ((1.0, 'a'), (2.0, 'b'), (3.0, 'c')):
             self.stream.add(t, value)
 
-    def test_a_value_is_found_within_the_tolerance(self) -> None:
-        self.assertEqual(self.stream.at(2.0 + CAPTURE_TOLERANCE / 2), 'b')
+    def test_a_value_is_found_by_its_stamp_alone(self) -> None:
+        self.assertEqual(self.stream.at(2.0), 'b')
+        self.assertIsNone(self.stream.at(2.0 + 1e-9))
         self.assertIsNone(self.stream.at(2.5))
 
     def test_before_is_the_newest_captured_earlier(self) -> None:

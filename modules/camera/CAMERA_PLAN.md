@@ -34,42 +34,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   depth to the grey frame from its own intrinsics (Matthias, 2026-11-27); OAK4.md, Reading the panel, follows.
   Checked by an OAK4 probe in grey with depth, on Matthias's go: depth frames arrive, `dropped_depth` stays 0.
 
-## G. Names, docstrings, tests and documents
-
-- G9. Problem: the parts of one capture leave the camera with different stamps **(seen)**: `oak_device.capture_time`
-  reads `perf_counter` and depthai's clock anew for every message, so messages of one device stamp get host times µs
-  apart; the OAK4 stamps its depth with the depth message's own time, about 0.11 ms from its color frame's (OAK4.md,
-  Capture time), where `_depth_callback`'s docstring says the video frame's; both OAKs stamp their tracklets with
-  their own `capture_time` call. The camera pairs color with depth itself (`DepthMatch`, the depth's `Sync` node)
-  and hands the pairing on nowhere, so five readers outside pair again within `CAPTURE_TOLERANCE`:
-  `TrackletStraightening`, `InferenceFrameJoin`, the recorder's `recording_join`, `RecordedPoses` through
-  `CaptureStream`, `chunk_readers.first_at`. A thread working on any of them carries the camera's tolerance; nothing
-  fails today **(seen)**.
-  - Do: every message is stamped by one pure function of its own `getTimestamp` (Matthias, 2026-11-27):
-    `capture_time` maps it through one offset per device, `perf_counter()` less `dai.Clock.now()`, read once at open
-    (OAK4.md, Capture time: −3 µs, no drift over 90 s) **(seen)**, so one device stamp is one host stamp. Frame,
-    tracklets and keypoints of one capture come out equal, as depthai gives them the same `getTimestamp` (OAK4: 5103
-    of 5103, OAK4.md) **(seen)**; on the OAK-D that is a **(deduction)**, shown before the step is built by a 30 s
-    probe on one white_space OAK-D, on Matthias's go: each video and tracklets message's `getTimestamp` and sequence
-    number, and the offset once a second. The OAK4's depth alone takes the stamp of the color frame `DepthMatch`
-    pairs it with, as it comes from another sensor, 0.11 ms off **(seen)**. `_depth_callback`'s docstring says what it
-    does. A depth whose color frame never came goes on as missing and is counted, as `DepthMatch` counts it today
-    (`dropped_depth`). Not one bundle per capture, as the frame would wait about 10 ms on the OAK4 and about 90 ms on
-    the OAK-D for its depth and tracklets (OAK4.md, CAMERA.md) **(seen)**.
-  - Outside the camera every reader matches by equal stamps: `TrackletStraightening`, `InferenceFrameJoin`,
-    `recording_join`; `RecordedPoses` compares two stamps from the recording, equal already **(deduction)**.
-    `capture_match.CaptureStream` moves to `modules/utils` as a queue matched by equal stamps, no tolerance; not to
-    `modules/inference`, which imports recording, whose join would then import inference back **(seen)**.
-    `CAPTURE_TOLERANCE` stays inside the camera (`DepthMatch`, the `Sync` node) and leaves
-    its `__init__.py`. `chunk_readers`' match of another camera's frames within half a frame stays; its `first_at`
-    adds the tolerance to that half frame, a term that goes with the export **(seen; deduction: half a frame covers
-    it)**.
-  - Recordings already hold one stamp per capture: one metadata line a frame with the video frame's stamp, the
-    tracklets loaded with it (`chunk.frame_line`) **(seen)**, the float written by `json` exactly **(deduction)**.
-  - RECORDING.md names the tolerance and the capture match and follows; the inference and recording threads are
-    asked for feedback on their joins' change **(seen)**.
-  - Checked by the camera's and the joins' tests, and a run of deep_flow (depth) and white_space (tracklets).
-
 ## H. Design
 
 - H1. Problem: `oak4.Camera` is 542 lines with six jobs **(seen)**; a thread finds the depth hand-over among the
@@ -112,8 +76,8 @@ attribute and always built; a settings file's key for a group a class lacks is l
   takes its lens (focal, `cx`, `cy`) from its own factory calibration (`read_lens_calibration`, read at each open
   today only to report against the shared lens); the OAK-D opens its device first, reads the calibration, then
   builds and starts the pipeline on it, as the OAK4 does, since today it builds the warp before the device opens
-  (`oakd.Camera._open`) **(seen)** (Matthias, 2026-11-27); that depthai 2 starts a pipeline on an open device is a
-  **(deduction)**, shown by G9's probe; the three settings go, from the settings, white_space's `_cam_share` and its
+  (`oakd.Camera._open`) **(seen)** (Matthias, 2026-11-27); depthai 2 starts a pipeline on an open device (the OAK-D
+  probe, CAMERA.md, Capture time) **(seen)**; the three settings go, from the settings, white_space's `_cam_share` and its
   files; `lens_report` moves to `oak_device` without its comparison, the unit's lens staying in the open log. The frame's height comes from `fov` and `view_tilt` alone, the same on every unit, as the camera's
   constructor and white_space's render make it before the device opens (`delivered_height`, `white_space_render.py`)
   **(seen)**. The factory `fx` is the equidistant focal to 0.5 % on the OAK-D's OV9282 (CAMERA.md, The OAK-D)

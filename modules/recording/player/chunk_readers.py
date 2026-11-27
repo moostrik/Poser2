@@ -17,7 +17,6 @@ from typing import Callable, cast
 
 import numpy as np
 
-from modules.camera import CAPTURE_TOLERANCE
 from modules.video import Hardware, StreamFrameCallback, StreamReader
 
 from ..chunk import ChunkInfo, ChunkMetadata, Track, FrameMetadata, chunk_tracks, image_tracks, make_chunk_name, make_file_name, read_metadata
@@ -42,11 +41,11 @@ class Decoding:
 
 
 def first_at(frames: Sequence[FrameMetadata], timestamp: float) -> int:
-    """The first frame captured at or after `timestamp` (within the capture tolerance); `len(frames)` for none."""
+    """The first frame captured at or after `timestamp`; `len(frames)` for none."""
     lo, hi = 0, len(frames)
     while lo < hi:
         mid: int = (lo + hi) // 2
-        if frames[mid].timestamp < timestamp - CAPTURE_TOLERANCE:
+        if frames[mid].timestamp < timestamp:
             lo = mid + 1
         else:
             hi = mid

@@ -69,7 +69,7 @@ class InferenceFrameJoinTest(unittest.TestCase):
         self.join.submit_image(image(1.0))
         self.join.expect(0, 1.0, False)
         self.assertEqual(self.handed(), [])                     # its depth is on its way
-        self.join.submit(depth(1.0005))                         # within the tolerance
+        self.join.submit(depth(1.0))
         self.assertEqual(len(self.handed()), 1)
         self.assertNotIn(Poses, self.frames[0])
         self.assertEqual(self.frames[0][Poses].poses, {})       # not carried: reads empty
