@@ -32,23 +32,16 @@ MONO_RESOLUTIONS: frozenset[CameraResolution] = frozenset({CameraResolution.P720
 COLOR_RESOLUTIONS: frozenset[CameraResolution] = frozenset({CameraResolution.P720, CameraResolution.P800,
                                                              CameraResolution.P1080, CameraResolution.P2160})
 
-_FALLBACK_RESOLUTION: CameraResolution = CameraResolution.P800     # a mono camera asked for a mode it has not
-_warned_resolutions: set[tuple[bool, CameraResolution]] = set()     # warned once each
 _warned_heights: set[int] = set()                                   # warned once each
 
 
-def resolve_resolution(color: bool, resolution: CameraResolution) -> CameraResolution:
-    """The mode this sensor runs: `resolution`, or `P800` where the sensor has not that mode, warned once."""
+def require_resolution(color: bool, resolution: CameraResolution, camera: str) -> None:
+    """Refuses, with an error that names it, a mode the camera has not: P1080 and P2160 on a mono one."""
     available = COLOR_RESOLUTIONS if color else MONO_RESOLUTIONS
-    if resolution in available:
-        return resolution
-    if (color, resolution) not in _warned_resolutions:
-        _warned_resolutions.add((color, resolution))
-        logger.warning(
-            "%s is not available on the %s sensor — falling back to %s",
-            resolution.name, 'color' if color else 'mono', _FALLBACK_RESOLUTION.name,
-        )
-    return _FALLBACK_RESOLUTION
+    if resolution not in available:
+        names: str = ', '.join(r.name for r in sorted(available))
+        raise ValueError(f'{camera}: resolution {resolution.name} is not built for a {"color" if color else "mono"} '
+                         f'camera; it runs {names}')
 
 
 def aligned_height(height: int) -> int:
@@ -71,12 +64,12 @@ def _delivered(mode: tuple[int, int], square: bool, height: int) -> tuple[int, i
 
 def mono_frame_size(resolution: CameraResolution, square: bool = False, height: int = 0) -> tuple[int, int]:
     """The mono frame as it leaves the pipeline; `height` in px, 0 the mode's rows."""
-    return _delivered(RESOLUTION_SIZES[resolve_resolution(False, resolution)], square, height)
+    return _delivered(RESOLUTION_SIZES[resolution], square, height)
 
 
 def color_frame_size(resolution: CameraResolution, square: bool = False, height: int = 0) -> tuple[int, int]:
     """The color frame as it leaves the pipeline; `height` in px, 0 the mode's rows."""
-    return _delivered(RESOLUTION_SIZES[resolve_resolution(True, resolution)], square, height)
+    return _delivered(RESOLUTION_SIZES[resolution], square, height)
 
 
 def frame_size(color: bool, resolution: CameraResolution, square: bool = False,

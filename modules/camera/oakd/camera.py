@@ -13,9 +13,9 @@ from numpy import ndarray
 from .. import CameraResolution, ReprojectionPlacement, require_placement, ModelChain, require_model_chain, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     TrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import MountConfig, MountReadout, mode_size, frame_size, delivered_height, frame_summary, \
-    lens_report, correction_roll, calibrated_orientation
+    lens_report, correction_roll, calibrated_orientation, require_resolution
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, TRACKING_STATUS, SensorControl, ColorSensorControl, IrLightControl
+    log_connected_sensors, TRACKING_STATUS, SensorControl, ColorSensorControl, IrLightControl, set_fields,     require_defaults, has_ir_lights
 from modules.utils import Broadcast, FPS, Rect
 
 from .clip_input import ClipInput
@@ -53,7 +53,6 @@ class Camera(Thread):
         self.color: bool =              settings.color
         self.model_chain: ModelChain =  settings.model_chain
         self.resolution: CameraResolution = settings.resolution
-        self.clip_warp: bool =          settings.clip_warp
         self.tilt_correction: bool =    settings.tilt_correction
         self.clips: ClipSource | None = clips
         self.clip_info: ClipInfo | None = None      # with clips, the recording's, before the first open
@@ -62,6 +61,10 @@ class Camera(Thread):
 
         require_placement(settings.reprojection_placement, ReprojectionPlacement.DEVICE, f'OAK-D {self.device_id}')
         require_model_chain(self.model_chain, {ModelChain.OFF, ModelChain.DETECTOR}, f'OAK-D {self.device_id}')
+        require_resolution(self.color, self.resolution, f'OAK-D {self.device_id}')
+        if not self.color and clips is None:
+            require_defaults(settings.color_sensor, 'color_sensor', 'on a mono camera, which has no color controls',
+                             f'OAK-D {self.device_id}')
 
         # The tilt and roll the warp undoes are set at each open (`_set_orientation`).
         self.mount: MountConfig = MountConfig(
@@ -103,6 +106,12 @@ class Camera(Thread):
     @property
     def connected(self) -> bool:
         return self.device is not None
+
+    @property
+    def raw_clips(self) -> bool:
+        """The recording's frames are not straight (`ChunkInfo.straightened` False), so the device warps them; None
+        reads as straight, as the OAK-D always straightened on the device."""
+        return self.clip_info is not None and self.clip_info.straightened is False
 
     def start(self) -> None:
         if self.clips is not None:
@@ -157,12 +166,21 @@ class Camera(Thread):
         self.pipeline = dai.Pipeline()
         self._setup_pipeline(self.pipeline)
         self._log_frame_geometry()
+        if self.clips is not None:
+            self._log_unstaged_sensor()
 
         try:
             self.device = dai.Device(self.pipeline, dai.DeviceInfo(self.device_id))
         except Exception as e:
             logger.error(f'Could not open device: {e}')
             self.pipeline = None
+            return False
+
+        lights: list[str] = set_fields(self.settings.ir_lights) if self.clips is None else []
+        if lights and not has_ir_lights(self.device):
+            logger.error(f'OAK-D {self.device_id}: ir_lights {", ".join(lights)} set on a device without IR lights; '
+                         f'set them back to their defaults. Not opened')
+            self._close()
             return False
 
         self._setup_queues()
@@ -206,7 +224,7 @@ class Camera(Thread):
 
     def _setup_pipeline(self, pipeline: dai.Pipeline) -> None:
         build_pipeline(pipeline, self.model_path, self.fps, self.color, self.square, self.model_chain, self.resolution,
-                       self.mount, frame_height=self.frame_height, clips=self.clips is not None, warp_clips=self.clip_warp)
+                       self.mount, frame_height=self.frame_height, clips=self.clips is not None, warp_clips=self.raw_clips)
 
     def _setup_queues(self) -> None:
         """The device's queues: the frames and tracklets every camera has; with clips the clip input, without the IMU
@@ -217,7 +235,7 @@ class Camera(Thread):
         if self.clips is not None:
             clips: dai.DataInputQueue = self.device.getInputQueue(name=CLIPS_STREAM, maxSize=CLIP_QUEUE_SIZE, blocking=False)  # pyright: ignore[reportCallIssue]
             self.queues.append(clips)
-            expected: tuple[int, int] = (mode_size(self.color, self.resolution) if self.clip_warp
+            expected: tuple[int, int] = (mode_size(self.color, self.resolution) if self.raw_clips
                                          else frame_size(self.color, self.resolution, self.square, self.frame_height))
             self.clip_input = ClipInput(clips, self.color, expected, self.cam_id)
             return
@@ -266,7 +284,7 @@ class Camera(Thread):
 
     def _set_orientation(self) -> None:
         """The tilt and roll the warp undoes, for this open: the calibration Straighten wrote, the roll less
-        `roll_offset` and the mount (`calibrated_orientation`); with raw clips (`clip_warp`), the reading of the
+        `roll_offset` and the mount (`calibrated_orientation`); with raw clips (`raw_clips`), the reading of the
         recording's first frame. Into the readings as what the straight image is corrected for. With
         `tilt_correction` off, `view_tilt` and roll 0, nothing corrected."""
         if self.clips is not None:
@@ -290,10 +308,10 @@ class Camera(Thread):
         info: ClipInfo | None = self.clip_info
         readings: FrameReadings | None = info.readings if info is not None else None
         tilt, roll = self.mount.view_tilt, 0.0
-        if self.clip_warp and readings is not None and not math.isnan(readings.tilt):
+        if self.raw_clips and readings is not None and not math.isnan(readings.tilt):
             tilt, roll = readings.tilt, correction_roll(readings.roll, self.mount.mount)
             logger.info(f"{self.device_id} raw clips warped from the recording's IMU reading: tilt {tilt:+.2f}, roll {roll:+.2f}")
-        elif self.clip_warp:
+        elif self.raw_clips:
             logger.info(f'{self.device_id} no IMU reading recorded: raw clips warped at view tilt {tilt:+.2f}, roll 0')
         self.mount = replace(self.mount, tilt=tilt, roll=roll)
         self.settings.readings.tilt_corrected = tilt
@@ -321,6 +339,15 @@ class Camera(Thread):
         self.settings.roll_calibrated = roll
         logger.info(f'{self.device_id} Straighten: calibrated at tilt {tilt:+.2f}, roll {roll:+.2f}; reopening')
         return True
+
+    def _log_unstaged_sensor(self) -> None:
+        """With clips the sensor's settings have no stage: those a person set, in one open line."""
+        names: list[str] = [f'{group}.{name}' for group, settings in (('sensor', self.settings.sensor),
+                                                                       ('color_sensor', self.settings.color_sensor),
+                                                                       ('ir_lights', self.settings.ir_lights))
+                            for name in set_fields(settings)]
+        if names:
+            logger.info(f'{self.device_id} plays clips: {", ".join(names)} set, without a sensor to take them')
 
     def _log_frame_geometry(self) -> None:
         """Log at each open the window this camera's warp delivers and the rows the sensor covers."""

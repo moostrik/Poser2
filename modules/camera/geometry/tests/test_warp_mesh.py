@@ -16,7 +16,7 @@ from modules.camera.geometry import (
     WARP_MESH, degrees_per_pixel, warp_reprojection, warp_mesh, horizon_row,
     FrameWindow, frame_window, frame_coverage, coverage_summary,
     source_lens, lens_field, rectilinear_field, lens_deviation,
-    CameraResolution, resolve_resolution,
+    CameraResolution, require_resolution,
     mono_frame_size, mode_size, frame_size,
 )
 from modules.camera.geometry.frame_window import frame_fov
@@ -571,40 +571,21 @@ class FrameSizeTest(unittest.TestCase):
 
 
 class ResolutionTest(unittest.TestCase):
-    """One label spanning two sensors, and what happens when it cannot."""
+    """One label spanning two sensors, and a mode a sensor has not refused."""
 
-    def test_shared_labels_map_to_both_sensors(self) -> None:
+    def test_shared_labels_are_modes_of_both_sensors(self) -> None:
         for label in (CameraResolution.P720, CameraResolution.P800):
-            self.assertEqual(resolve_resolution(color=False, resolution=label), label)
-            self.assertEqual(resolve_resolution(color=True, resolution=label), label)
+            require_resolution(False, label, 'cam')
+            require_resolution(True, label, 'cam')
 
-    def test_mono_falls_back_from_a_color_only_label(self) -> None:
-        from modules.camera.geometry.sensor_modes import _warned_resolutions
-        _warned_resolutions.discard((False, CameraResolution.P1080))
-        with self.assertLogs('modules.camera.geometry.sensor_modes', level='WARNING') as captured:
-            resolved = resolve_resolution(color=False, resolution=CameraResolution.P1080)
-        self.assertEqual(resolved, CameraResolution.P800)
-        self.assertIn('P1080', captured.output[0])
-        self.assertIn('mono', captured.output[0])
-
-    def test_the_fallback_warns_once_not_once_a_frame(self) -> None:
-        """`frame_size` is called per frame by the clip camera's size check."""
-        from modules.camera.geometry.sensor_modes import _warned_resolutions
-        _warned_resolutions.discard((False, CameraResolution.P1080))
-        with self.assertLogs('modules.camera.geometry.sensor_modes', level='WARNING') as captured:
-            for _ in range(50):
-                frame_size(False, CameraResolution.P1080)
-        self.assertEqual(len(captured.output), 1)
-
-    def test_color_keeps_its_own_label(self) -> None:
+    def test_color_has_its_own_labels(self) -> None:
         for label in (CameraResolution.P1080, CameraResolution.P2160):
-            self.assertEqual(resolve_resolution(color=True, resolution=label), label)
+            require_resolution(True, label, 'cam')
 
-    def test_mono_falls_back_from_the_4k_label(self) -> None:
-        from modules.camera.geometry.sensor_modes import _warned_resolutions
-        _warned_resolutions.discard((False, CameraResolution.P2160))
-        with self.assertLogs('modules.camera.geometry.sensor_modes', level='WARNING'):
-            self.assertEqual(resolve_resolution(color=False, resolution=CameraResolution.P2160), CameraResolution.P800)
+    def test_a_color_only_label_on_a_mono_sensor_refuses(self) -> None:
+        for label in (CameraResolution.P1080, CameraResolution.P2160):
+            with self.assertRaisesRegex(ValueError, f'cam: resolution {label.name} is not built for a mono camera'):
+                require_resolution(False, label, 'cam')
 
     def test_the_bottom_reach_follows_the_label(self) -> None:
         """The 720-row mode is a center crop: 40 rows less below the axis, so the bottom of the

@@ -29,7 +29,7 @@ class ClipInput:
     def __init__(self, queue: ClipQueue, color: bool, expected_size: tuple[int, int], cam_id: int) -> None:
         self.queue: ClipQueue = queue
         self.color: bool = color
-        self.expected_size: tuple[int, int] = expected_size     # the sensor's with `clip_warp`, else the delivered one
+        self.expected_size: tuple[int, int] = expected_size     # the sensor's for a raw clip, else the delivered one
         self.cam_id: int = cam_id
         self._warned_size: tuple[int, int] | None = None        # the last size warned of, so it warns once per size
         self._next_sequence: int = 0                            # the sender's thread's
@@ -63,11 +63,8 @@ class ClipInput:
         if (width, height) == self.expected_size or (width, height) == self._warned_size:
             return
         self._warned_size = (width, height)
-        logger.warning(
-            "cam %d: clip frames are %dx%d, pipeline is built for %dx%d — frame-relative "
-            "settings (vfov, tracker height gates, pose distance) are tuned for the latter",
-            self.cam_id, width, height, self.expected_size[0], self.expected_size[1],
-        )
+        logger.warning("cam %d: clip frames are %dx%d, the pipeline is built for %dx%d", self.cam_id, width, height,
+                       self.expected_size[0], self.expected_size[1])
 
 
 def to_planar(image: np.ndarray) -> np.ndarray:

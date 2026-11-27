@@ -879,9 +879,8 @@ sound and both screen views are self-consistent.
   playback settings file and the whole chain derives correctly — the frame height, the window and the horizon
   row, the distance estimate and the panorama's geometry. Left at P800 the warp expects an 800-row clip
   and every frame-relative number is off (the simulator warns once).
-- `camera.cam_N.clip_warp` warps a raw clip at `view_tilt` and roll 0. It assumes the clip was shot at
-  exactly that tilt, level; capture-time tilt is not stored with clips, so old footage can carry a
-  horizon error.
+- A chunk recorded raw (`straightened` False in its info) is warped at the tilt and roll its first
+  frame recorded, at `view_tilt` and roll 0 where it has none, so old footage can carry a horizon error.
 
 ---
 

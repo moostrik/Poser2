@@ -51,7 +51,7 @@ def clip_warp_mesh(
     mode_width: int,
     mount: MountConfig,
 ) -> tuple[list[dai.Point2f], int, int]:
-    """The warp mesh for a raw clip (`clip_warp`), with its mesh size: a raw clip is the sensor through the mount and
+    """The warp mesh for a raw clip (`ChunkInfo.straightened` False), with its mesh size: a raw clip is the sensor through the mount and
     the mirror it was shot with, so its mesh is the live one read through those, at the mount's tilt and roll. A
     quarter-turn mount refuses: a raw clip is the sensor's size."""
     if round(mount.mount / 90.0) % 2:

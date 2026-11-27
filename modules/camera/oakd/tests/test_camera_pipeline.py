@@ -4,7 +4,7 @@ device and its list are stubbed, the pipeline and its warp mesh are depthai's ow
 import unittest
 from unittest.mock import MagicMock, patch
 
-from modules.camera import ClipInfo, FrameReadings, ModelChain, ReprojectionPlacement
+from modules.camera import CameraResolution, ClipInfo, FrameReadings, ModelChain, ReprojectionPlacement
 from modules.camera.oakd import Camera, OakCameraSettings
 from modules.camera.oakd import camera as oak_camera
 from modules.camera.oakd import warp_mesh as oak_warp_mesh
@@ -53,12 +53,20 @@ class CameraPipelineTest(unittest.TestCase):
         player = MagicMock()
         cameras: list[Camera] = []
         for cam_id, mirror in enumerate((False, True)):
-            clip_settings = settings(DEVICE_IDS[cam_id], mirror)
-            clip_settings.clip_warp = True
-            cameras.append(Camera(clip_settings, cam_id, clips=player))
+            camera = Camera(settings(DEVICE_IDS[cam_id], mirror), cam_id, clips=player)
+            camera._info_callback(ClipInfo(cam_id, False, None))          # raw clips: through the warp
+            cameras.append(camera)
         self.open_all(cameras)
         self.assertIsNot(cameras[0].pipeline, cameras[1].pipeline)
         self.assertEqual(len(self.meshes), 2)
+
+    def test_a_raw_chunk_is_warped_and_a_straight_one_not(self) -> None:
+        for straightened, meshes in ((False, 1), (True, 0), (None, 0)):
+            self.meshes.clear()
+            camera = Camera(settings('A', False), clips=MagicMock())
+            camera._info_callback(ClipInfo(0, straightened, None))
+            self.open_all([camera])
+            self.assertEqual(len(self.meshes), meshes, f'straightened {straightened}')
 
     def test_close_drops_the_pipeline(self) -> None:
         camera = Camera(settings('A', False))
@@ -73,6 +81,43 @@ class PlacementTest(unittest.TestCase):
         host.reprojection_placement = ReprojectionPlacement.HOST
         with self.assertRaisesRegex(ValueError, 'OAK-D A: reprojection_placement HOST'):
             Camera(host)
+
+
+class RefusalTest(unittest.TestCase):
+    """A camera refuses at open, naming them, the settings its device has no stage for."""
+
+    def test_a_mono_camera_refuses_a_color_only_mode(self) -> None:
+        mono = settings('A', False)
+        mono.resolution = CameraResolution.P1080
+        with self.assertRaisesRegex(ValueError, 'OAK-D A: resolution P1080 is not built for a mono camera'):
+            Camera(mono)
+
+    def test_a_mono_camera_refuses_a_set_color_group(self) -> None:
+        mono = settings('A', False)
+        mono.color_sensor.contrast = 3
+        with self.assertRaisesRegex(ValueError, 'OAK-D A: color_sensor contrast set on a mono camera'):
+            Camera(mono)
+
+    def test_a_read_back_and_clips_do_not_refuse(self) -> None:
+        mono = settings('A', False)
+        mono.color_sensor.balance = 5500                    # READWRITE: the color camera's read-back
+        Camera(mono)
+        mono.color_sensor.contrast = 3
+        Camera(mono, clips=MagicMock())                     # no stage with clips: logged at open, no refusal
+
+    def test_a_set_ir_group_without_ir_lights_does_not_open(self) -> None:
+        device = MagicMock()
+        device.getIrDrivers.return_value = []
+        lit = settings('A', False)
+        lit.ir_lights.dot_projector = 0.5
+        with patch.object(oak_camera, 'get_device_list', return_value=DEVICE_IDS),                 patch.object(oak_camera.dai, 'Device', MagicMock(return_value=device)):
+            camera = Camera(lit)
+            with self.assertLogs('modules.camera.oakd.camera', 'ERROR'):
+                self.assertFalse(camera._open())
+            self.assertIsNone(camera.device)
+            lit.ir_lights.dot_projector = 0.0
+            self.assertTrue(camera._open())
+            camera._close()
 
 
 class ModelChainTest(unittest.TestCase):
@@ -132,19 +177,18 @@ class OrientationAtOpenTest(unittest.TestCase):
         self.assertEqual((camera.mount.tilt, camera.mount.roll), (16.0, 0.0))
 
     def test_raw_clips_are_warped_at_the_recording_s_first_reading(self) -> None:
-        camera = self.clip_camera(ClipInfo(0, None, FrameReadings(14.0, 181.0, 1000, 100)), mount=180)
+        camera = self.clip_camera(ClipInfo(0, False, FrameReadings(14.0, 181.0, 1000, 100)), mount=180)
         self.assertEqual(camera.mount.tilt, 14.0)
         self.assertAlmostEqual(camera.mount.roll, 1.0)          # the recorded roll has roll_offset off; less the mount
 
     def test_raw_clips_without_a_recorded_reading_are_warped_at_the_view_tilt_level(self) -> None:
-        camera = self.clip_camera(ClipInfo(0, None, None))
+        camera = self.clip_camera(ClipInfo(0, False, None))
         self.assertEqual((camera.mount.tilt, camera.mount.roll), (16.0, 0.0))
 
     def clip_camera(self, info: ClipInfo, mount: int = 0) -> Camera:
         camera_settings = settings('A', False)
         camera_settings.mount = mount
         camera_settings.view_tilt = 16.0
-        camera_settings.clip_warp = True
         camera = Camera(camera_settings, clips=MagicMock())
         camera._info_callback(info)
         self.assertTrue(camera._wake.is_set())

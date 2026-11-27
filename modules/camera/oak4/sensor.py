@@ -5,7 +5,7 @@ from enum import IntEnum
 
 import depthai as dai
 
-from ..geometry import CameraResolution, resolve_resolution, mode_size
+from ..geometry import CameraResolution, mode_size
 
 # The color sensor (IMX586), and with `depth_model` the OV9282 stereo pair. Grey is the ISP's luma of the color
 # sensor. A resolution label here is a delivered size; the Camera node picks the sensor mode from it.
@@ -41,7 +41,7 @@ DEPTH_MODELS: dict[DepthModel, dai.DeviceModelZoo] = {
 
 def requested_size(color: bool, resolution: CameraResolution) -> tuple[int, int]:
     """The size asked of the sensor for this label, before the warp and the crop."""
-    return mode_size(color, resolve_resolution(color, resolution))
+    return mode_size(color, resolution)
 
 
 def direct_size(resolution: CameraResolution) -> tuple[int, int]:

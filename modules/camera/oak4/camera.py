@@ -14,9 +14,9 @@ from numpy import ndarray
 
 from .. import CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     TrackletCallback, TiltCorrection, Reprojection, ModelChain
-from ..geometry import MountConfig, MountReadout, delivered_height, rectilinear_field, frame_summary, lens_report,     calibrated_orientation
+from ..geometry import MountConfig, MountReadout, delivered_height, rectilinear_field, frame_summary, lens_report,     calibrated_orientation, require_resolution
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, TRACKING_STATUS, IrLightControl
+    log_connected_sensors, TRACKING_STATUS, IrLightControl, set_fields, has_ir_lights
 from modules.utils import Broadcast, FPS, Rect
 
 from .control import DepthControl, Oak4SensorControl
@@ -63,6 +63,8 @@ class Camera(Thread):
         self.color: bool =              settings.color
         self.depth_model: DepthModel =  settings.depth_model
         check_placement(self.color, settings.reprojection_placement)
+        for resolution in (settings.resolution, settings.ethernet_resolution):
+            require_resolution(self.color, resolution, f'OAK4 {self.device_id}')
 
         self.mount: MountConfig = MountConfig(
             mount=settings.mount,
@@ -196,6 +198,13 @@ class Camera(Thread):
             self.device = dai.Device(info)
         except Exception as e:
             self._warn(f'{self.device_id} could not open: {e}')
+            return False
+        lights: list[str] = set_fields(self.settings.ir_lights)
+        if lights and not has_ir_lights(self.device):
+            logger.error(f'OAK4 {self.device_id}: ir_lights {", ".join(lights)} set on a camera without IR lights; '
+                         f'set them back to their defaults. Not trying again')
+            self._close()
+            self.stop_event.set()
             return False
         try:
             self.pipeline = dai.Pipeline(self.device)

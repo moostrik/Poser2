@@ -86,7 +86,7 @@ because `modules/pose` has a `resolution` of its own and the apps import both.
 
 Both sensors have `THE_720_P` and `THE_800_P` in depthai 2.30, which lets one label span them; mono also has 400,
 480 and 1200 rows (the last for AR0234-class sensors) and color modes above 4K, none offered until something needs
-them. A mono camera asked for `P1080` or `P2160` runs `P800` and says so once.
+them. A mono camera refuses `P1080` and `P2160` at open, naming them (`require_resolution`).
 
 The delivered frame's height is derived, not set: its rows are tangents of elevation ([the rows](#the-rows)),
 which spend rows at the top, so a tilted camera's full reach needs more rows than the sensor has: 1152 at `P800`
@@ -249,9 +249,9 @@ on the play's clock), so the device's tracklets come back stamped with it throug
 tracker keeps its input frame's stamp, and depthai 2's clock reads the same counter as `perf_counter`)**; a frame
 without one is stamped at its send. Each fed frame is numbered from 0 at each open; a gap in the numbers of the video
 frames that come back is a clip frame the full host queue (`CLIP_QUEUE_SIZE`) let go, counted in `dropped_clips`.
-Without `clip_warp` the device keeps the number: every OAK-D's first frame back is number 0 (white_space -sim,
-2026-11-24); with `clip_warp` a Warp sits between, which may renumber **(not checked)**. Only video frames are fed; depth would be another input beside it. A clip that is warped (`clip_warp`, for raw clips only) feeds the warp's
-input and must be the sensor's size; one that passes through must be the delivered size, its derived height
+A straight clip keeps the device's number: every OAK-D's first frame back is number 0 (white_space -sim,
+2026-11-24); for a raw clip a Warp sits between, which may renumber **(not checked)**. Only video frames are fed; depth would be another input beside it. A raw clip feeds the warp's
+input and must be the sensor's size; a straight one passes through and must be the delivered size, its derived height
 included. A clip of another size still runs (the XLinkIn's size is a ceiling, the frame carries its own size, the
 detector resizes what comes), but every frame-relative setting is off by the ratio: the tracker's vfov and height
 gates, the pose distance thresholds. The fix is in the settings file, `camera.resolution` set to the clip's label; the
@@ -319,6 +319,11 @@ on the sensor (`sensor_region`). The OAK4 maps it through the first frame's tran
 warp's reprojection and mirror (`oakd/warp_mesh.py`, `frame_to_sensor`), in the sensor mode's pixels **(deduction:
 depthai 2's docs do not say which pixels the region is in)**.
 
+A camera refuses at open, naming them, the fields a person set in a group that has no stage on it: `color_sensor` on
+the OAK-D's mono camera, `ir_lights` on a device without IR lights (`getIrDrivers` empty). Only the fields a person
+sets count (`set_fields`), never a read-back (`READWRITE`). With clips the sensor's settings have no stage either; a
+refusal would stop every -sim on its live settings file, so one open log line names those set.
+
 ## The OAK-D
 
 **The IMU's turn.** The OAK-D's IMU sits a quarter turn about the optical axis, which
@@ -357,12 +362,13 @@ turn. The IMU keeps being read while running, and the health's `mount` warns whe
 calibration.
 
 **Raw clips.** A clip comes off the video output, after the warp, so it carries the mount, the mirror and the
-square crop it was shot with. A raw clip (`clip_warp`: equidistant, before the warp reprojected) is the sensor
-through the mount and the mirror it was shot with, so its mesh is the live one read through those
+square crop it was shot with. A chunk says whether its frames are straight (`ChunkInfo.straightened`); the OAK-D
+warps one whose `straightened` is False and logs it, and takes None as straight, as it always straightened on the
+device. A raw clip (equidistant, before the warp reprojected) is the sensor through the mount and the mirror it was
+shot with, so its mesh is the live one read through those
 (`clip_warp_mesh`): one rule for the live and the clip warp. It is warped at the tilt and roll its first frame
 recorded (`ClipInfo.readings`, the roll less the mount), and at `view_tilt` and roll 0 where none was recorded. A raw clip at a quarter-turn mount is not built, as the
-clip has the sensor's size. A clip recorded since the warp is reprojected already and would be reprojected twice;
-the geometry a clip was shot with is not stored with it.
+clip has the sensor's size. The geometry a clip was shot with is not stored with it.
 
 **The lens's reach.** `fov` is the frame's span, and the lens must reach half of it on each side of its own center,
 which is not the frame's; where it falls short, the edge columns near the horizon read past the sensor and go black.

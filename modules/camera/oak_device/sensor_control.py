@@ -229,6 +229,20 @@ class LightDevice(Protocol):
     def setIrFloodLightIntensity(self, intensity: float, mask: int = ...) -> bool: ...
 
 
+class IrDevice(LightDevice, Protocol):
+    """An open device that names its IR light drivers, depthai 2's or 3's."""
+    def getIrDrivers(self) -> list[tuple[str, int, int]]: ...
+
+
+def has_ir_lights(device: IrDevice) -> bool:
+    """Whether the open device has IR lights; False where it cannot say (logged)."""
+    try:
+        return bool(device.getIrDrivers())
+    except Exception as exc:
+        logger.warning(f'IR lights not found: {exc}')
+        return False
+
+
 class IrLightControl:
     """The device's IR lights bound to their settings: set once on construction; `close()` unbinds and turns them
     off, as they would stay lit."""

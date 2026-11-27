@@ -14,15 +14,13 @@ class OakCameraSettings(RigCameraSettings):
     device_id:      Field[str]   = Field("", access=Field.INIT, description="Camera device ID (MxID)")
     color:          Field[bool]  = Field(True, access=Field.INIT, newline=True, description="Color camera (False = mono)")
     square:         Field[bool]  = Field(True, access=Field.INIT, description="Square frame (False = wide), with the detector made for it")
-    resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode. P1080 and P2160 are color only; mono falls back to P800")
+    resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode. P1080 and P2160 are color only; a mono camera refuses them")
     model_path:     Field[str]   = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
     # The OAK-D straightens on the device only; its default is the panorama.
     projection:     Field[Projection] = Field(Projection.CYLINDRICAL, access=Field.INIT,
                                          description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
     reprojection_placement: Field[ReprojectionPlacement] = Field(ReprojectionPlacement.DEVICE, access=Field.INIT,
                                          description="Where the frame is straightened: DEVICE only, its warp")
-    clip_warp:      Field[bool]  = Field(False, access=Field.INIT,
-                                         description="Run recorded clips through the warp, at view_tilt; only for raw (unwarped) clips")
 
     # Two values arrive shared from the camera group and are relayed one level further into their groups, so the
     # panel shows them with the rest of their controls. Invisible here: they are plumbing, not a second copy to set.

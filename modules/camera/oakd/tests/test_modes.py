@@ -1,8 +1,9 @@
-"""Every shared resolution label maps to a depthai sensor mode on both sensors."""
+"""Every resolution label a sensor has maps to its depthai sensor mode."""
 
 import unittest
 
 from modules.camera import CameraResolution
+from modules.camera.geometry.sensor_modes import MONO_RESOLUTIONS
 from modules.camera.oakd.sensor import mono_mode, color_mode
 
 
@@ -12,8 +13,9 @@ class SensorModeTest(unittest.TestCase):
             self.assertIsNotNone(mono_mode(label))
             self.assertIsNotNone(color_mode(label))
 
-    def test_mono_falls_back_from_a_color_only_label(self) -> None:
-        self.assertEqual(mono_mode(CameraResolution.P1080), mono_mode(CameraResolution.P800))
+    def test_every_mono_label_has_its_mode(self) -> None:
+        for label in MONO_RESOLUTIONS:
+            self.assertIsNotNone(mono_mode(label))
 
     def test_every_color_label_has_its_mode(self) -> None:
         for label in CameraResolution:
