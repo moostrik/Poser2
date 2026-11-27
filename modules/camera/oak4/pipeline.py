@@ -11,12 +11,11 @@ import os
 import depthai as dai
 
 from .. import CAPTURE_TOLERANCE, ReprojectionPlacement, require_placement
-from ..oak_device import add_system_logger
-from ..geometry import CameraResolution, IMU_RATE_HZ, MountConfig, frame_size, WARP_MESH, warp_mesh, \
-    warp_reprojection
+from ..oak_device import add_system_logger, IMU_RATE_HZ, DETECTOR_CONFIDENCE_THRESHOLD, DETECTOR_OVERLAP_THRESHOLD, \
+    TRACKER_PERSON_LABEL
+from ..geometry import CameraResolution, MountConfig, frame_size, WARP_MESH, warp_mesh, warp_reprojection
 
-from .models import nn_frame_type, DETECTOR_CONFIDENCE_THRESHOLD, DETECTOR_OVERLAP_THRESHOLD, POSE_CROP_PADDING, TRACKER_PERSON_LABEL, \
-    TRACKER_TYPE
+from .models import nn_frame_type, POSE_CROP_PADDING, TRACKER_TYPE
 from .sensor import SENSOR_SOCKET, STEREO_SOCKETS, STEREO_SIZE, DEPTH_MODELS, DepthModel, requested_size, direct_size
 
 logger = logging.getLogger(__name__)

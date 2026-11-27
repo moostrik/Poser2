@@ -12,11 +12,12 @@ from numpy import ndarray
 
 from .. import CameraResolution, ReprojectionPlacement, Reprojection, ModelChain, require_model_chain, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     TrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
-from ..geometry import MountConfig, MountReadout, mode_size, frame_size, delivered_height, frame_summary, \
-    lens_report, correction_roll, calibrated_orientation, require_resolution, moved_a_step
+from ..geometry import MountConfig, mode_size, frame_size, delivered_height, frame_summary, lens_report, \
+    correction_roll, require_resolution, moved_a_step
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, TRACKING_STATUS, SensorControl, ColorSensorControl, IrLightControl, has_ir_lights
-from modules.utils import Broadcast, FPS, Rect, Waker
+    log_connected_sensors, SensorControl, ColorSensorControl, IrLightControl, has_ir_lights, MountReadout, \
+    accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, calibrate
+from modules.utils import Broadcast, FPS, Waker
 
 from .clip_input import ClipInput
 from .device import get_device_list
@@ -310,23 +311,13 @@ class Camera(Thread):
         if self.clips is not None:
             self._set_clip_orientation()
             return
-        if not self.tilt_correction:
-            logger.info(f'{self.device_id} tilt correction off: warp at view tilt {self.mount.view_tilt:+.2f}, roll 0')
-            self.mount = replace(self.mount, tilt=self.mount.view_tilt, roll=0.0)
-            self.settings.readings.tilt_corrected = self.settings.readings.roll_corrected = math.nan
-            return
-        if not self.on_device:
+        if self.tilt_correction and not self.on_device:
             logger.info(f'{self.device_id} straightened on the PC: at view tilt {self.mount.view_tilt:+.2f}, roll 0 '
                         f'until the IMU reads')
             self.mount = replace(self.mount, tilt=self.mount.view_tilt, roll=0.0)
             self.settings.readings.tilt_corrected = self.settings.readings.roll_corrected = math.nan
             return
-        tilt, roll = calibrated_orientation(self.settings.tilt_calibrated, self.settings.roll_calibrated,
-                                            self.settings.readings.roll_offset, self.mount.mount)
-        logger.info(f'{self.device_id} warp from its calibration: tilt {tilt:+.2f}, roll {roll:+.2f}')
-        self.mount = replace(self.mount, tilt=tilt, roll=roll)
-        self.settings.readings.tilt_corrected = tilt
-        self.settings.readings.roll_corrected = roll
+        self.mount = device_warp_orientation(self.settings, self.mount, self.device_id)
 
     def _set_clip_orientation(self) -> None:
         """The tilt and roll a raw clip's warp undoes: its first frame's recorded reading, the roll less the mount;
@@ -360,14 +351,7 @@ class Camera(Thread):
         if not self.on_device:
             logger.info(f'{self.device_id} Straighten does nothing: straightened on the PC (HOST), as the IMU reads')
             return False
-        tilt, roll = self.mount_readout.tilt, self.mount_readout.roll
-        if math.isnan(tilt) or math.isnan(roll):
-            logger.warning(f'{self.device_id} Straighten: no IMU reading, nothing calibrated')
-            return False
-        self.settings.tilt_calibrated = tilt
-        self.settings.roll_calibrated = roll
-        logger.info(f'{self.device_id} Straighten: calibrated at tilt {tilt:+.2f}, roll {roll:+.2f}; reopening')
-        return True
+        return calibrate(self.settings, self.mount_readout, self.device_id)
 
     def _log_frame_geometry(self) -> None:
         """Log at each open the window this camera's warp delivers and the rows the sensor covers."""
@@ -427,10 +411,7 @@ class Camera(Thread):
         self.tracklet_fps.processed()
         self.settings.readings.tracker_fps = self.tracklet_fps.get_rate_average()
         self.settings.readings.tracker_latency = smoothed_latency(self.settings.readings.tracker_latency, msg)
-        tracklets: list[CameraTracklet] = [
-            CameraTracklet(cam_id=self.cam_id, id=t.id, status=TRACKING_STATUS[t.status],
-                           roi=Rect(t.roi.x, t.roi.y, t.roi.width, t.roi.height), age=t.age, timestamp=timestamp)
-            for t in msg.tracklets]
+        tracklets: list[CameraTracklet] = [camera_tracklet(t, self.cam_id, timestamp) for t in msg.tracklets]
         self.settings.readings.tracklets = len(tracklets)
         self._emit_tracklets(tracklets, timestamp, arrival)
 
@@ -438,12 +419,10 @@ class Camera(Thread):
         """The device's report of its load: the two Leon CPUs' average, the DDR memory in use, the chip's temperature."""
         readings: RigCameraReadings = self.settings.readings
         readings.cpu = (msg.leonCssCpuUsage.average + msg.leonMssCpuUsage.average) / 2.0 * 100.0
-        readings.memory = msg.ddrMemoryUsage.used / msg.ddrMemoryUsage.total * 100.0
-        readings.temperature = msg.chipTemperature.average
+        system_readings(readings, msg)
 
     def _imu_callback(self, msg) -> None:
-        tilt: float | None = self.mount_readout.update(
-            [(p.acceleroMeter.x, p.acceleroMeter.y, p.acceleroMeter.z) for p in msg.packets])
+        tilt: float | None = self.mount_readout.update(accelerometer_samples(msg))
         if tilt is not None and self._reprojection is not None and self.tilt_correction:
             self._follow_imu(tilt, correction_roll(self.settings.readings.roll_measured, self.mount.mount))
 

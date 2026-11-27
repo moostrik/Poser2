@@ -7,11 +7,12 @@ import logging
 import depthai as dai
 
 from .. import ModelChain
-from ..geometry import CameraResolution, IMU_RATE_HZ, MountConfig, mode_size, frame_size
-from ..oak_device import add_system_logger
+from ..geometry import CameraResolution, MountConfig, mode_size, frame_size
+from ..oak_device import add_system_logger, IMU_RATE_HZ, DETECTOR_CONFIDENCE_THRESHOLD, DETECTOR_OVERLAP_THRESHOLD, \
+    TRACKER_PERSON_LABEL
 
-from .models import YOLOV8_WIDE_6S, YOLOV8_WIDE_7S, YOLOV8_SQUARE_6S, YOLOV8_SQUARE_7S, \
-    DETECTOR_CONFIDENCE_THRESHOLD, DETECTOR_OVERLAP_THRESHOLD, detector_input_size, TRACKER_PERSON_LABEL, TRACKER_TYPE
+from .models import YOLOV8_WIDE_6S, YOLOV8_WIDE_7S, YOLOV8_SQUARE_6S, YOLOV8_SQUARE_7S, detector_input_size, \
+    TRACKER_TYPE
 from .sensor import mono_mode, color_mode
 from .warp_mesh import build_warp_mesh, clip_warp_mesh
 

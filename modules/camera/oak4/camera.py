@@ -4,7 +4,6 @@ its depth, its tracklets with the keypoints of its model chain, and its readings
 import logging
 import math
 import time
-from dataclasses import replace
 from pathlib import Path
 from threading import Thread, Event
 from typing import cast
@@ -14,11 +13,12 @@ from numpy import ndarray
 
 from .. import CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     TrackletCallback, TiltCorrection, Reprojection, ModelChain
-from ..geometry import MountConfig, MountReadout, delivered_height, rectilinear_field, frame_summary, lens_report, \
-    calibrated_orientation, require_resolution
+from ..geometry import MountConfig, delivered_height, rectilinear_field, frame_summary, lens_report, \
+    require_resolution
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, TRACKING_STATUS, IrLightControl, has_ir_lights
-from modules.utils import Broadcast, FPS, Rect
+    log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
+    system_readings, device_warp_orientation, calibrate
+from modules.utils import Broadcast, FPS
 
 from .control import DepthControl, Oak4SensorControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
@@ -248,20 +248,8 @@ class Camera(Thread):
         self._update_correction(math.nan, math.nan)
 
     def _set_orientation(self) -> None:
-        """The tilt and roll the grey frame's device warp undoes, for this open: the calibration Straighten wrote, the
-        roll less `roll_offset` and the mount (`calibrated_orientation`), into the readings as what the straight image
-        is corrected for. With `tilt_correction` off, `view_tilt` and roll 0, nothing corrected."""
-        readings: RigCameraReadings = self.settings.readings
-        if not self.settings.tilt_correction:
-            self.mount = replace(self.mount, tilt=self.mount.view_tilt, roll=0.0)
-            readings.tilt_corrected = readings.roll_corrected = math.nan
-            return
-        tilt, roll = calibrated_orientation(self.settings.tilt_calibrated, self.settings.roll_calibrated,
-                                            readings.roll_offset, self.mount.mount)
-        logger.info(f'{self.device_id} grey warp from its calibration: tilt {tilt:+.2f}, roll {roll:+.2f}')
-        self.mount = replace(self.mount, tilt=tilt, roll=roll)
-        readings.tilt_corrected = tilt
-        readings.roll_corrected = roll
+        """The tilt and roll the grey frame's device warp undoes, for this open (`device_warp_orientation`)."""
+        self.mount = device_warp_orientation(self.settings, self.mount, self.device_id)
 
     def _on_straighten(self, value=None) -> None:
         """Straighten pressed, on the panel's thread: the camera's thread calibrates (`_calibrate`)."""
@@ -276,14 +264,7 @@ class Camera(Thread):
         if not self.settings.tilt_correction:
             logger.info(f'{self.device_id} Straighten does nothing with tilt_correction off')
             return False
-        tilt, roll = self.mount_readout.tilt, self.mount_readout.roll
-        if math.isnan(tilt) or math.isnan(roll):
-            logger.warning(f'{self.device_id} Straighten: no IMU reading, nothing calibrated')
-            return False
-        self.settings.tilt_calibrated = tilt
-        self.settings.roll_calibrated = roll
-        logger.info(f'{self.device_id} Straighten: calibrated at tilt {tilt:+.2f}, roll {roll:+.2f}; reopening')
-        return True
+        return calibrate(self.settings, self.mount_readout, self.device_id)
 
     def _update_correction(self, tilt: float, roll: float) -> None:
         """The tilt correction for a reading, and into the readings what it corrects for."""
@@ -447,13 +428,6 @@ class Camera(Thread):
                         f'{[round(v, 4) for v in (row[3] for row in to_color[:3])]} m')
         return self._alignment
 
-    def _tracklet(self, tracklet: dai.Tracklet, keypoints: ndarray | None, timestamp: float) -> CameraTracklet:
-        """One device tracklet as the contract's, in the frame as delivered: the uploader straightens and mirrors it
-        with its frame."""
-        roi = Rect(tracklet.roi.x, tracklet.roi.y, tracklet.roi.width, tracklet.roi.height)
-        return CameraTracklet(cam_id=self.cam_id, id=tracklet.id, status=TRACKING_STATUS[tracklet.status], roi=roi,
-                              age=tracklet.age, timestamp=timestamp, keypoints=keypoints)
-
     def _tracker_callback(self, name: str, msg: dai.Tracklets) -> None:
         """The hand-over of the device's tracklets: the contract's, with the keypoints the pose model
         found for each, and the capture time of the frame they were found in. In the two-model chain
@@ -465,7 +439,7 @@ class Camera(Thread):
         self.settings.readings.tracker_fps = self.tracklet_fps.get_rate_average()
         one_model: bool = self.keypoint_join is None
         tracklets: list[CameraTracklet] = [
-            self._tracklet(t, tracklet_keypoints(t.srcImgDetection) if one_model else None, timestamp)
+            camera_tracklet(t, self.cam_id, timestamp, tracklet_keypoints(t.srcImgDetection) if one_model else None)
             for t in msg.tracklets]
         self.settings.readings.tracklets = len(tracklets)
         if self.keypoint_join is None:
@@ -500,12 +474,10 @@ class Camera(Thread):
     def _system_callback(self, name: str, msg: dai.SystemInformationRVC4) -> None:
         readings: RigCameraReadings = self.settings.readings
         readings.cpu = msg.cpuAvgUsage.average * 100.0
-        readings.memory = msg.ddrMemoryUsage.used / msg.ddrMemoryUsage.total * 100.0
-        readings.temperature = msg.chipTemperature.average
+        system_readings(readings, msg)
 
     def _imu_callback(self, name: str, msg: dai.IMUData) -> None:
-        tilt: float | None = self.mount_readout.update(
-            [(p.acceleroMeter.x, p.acceleroMeter.y, p.acceleroMeter.z) for p in msg.packets])
+        tilt: float | None = self.mount_readout.update(accelerometer_samples(msg))
         if tilt is not None and self.color:         # the grey frame is straightened by its device warp
             self._update_correction(tilt, self.settings.readings.roll_measured)
 

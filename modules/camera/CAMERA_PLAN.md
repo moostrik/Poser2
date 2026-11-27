@@ -36,15 +36,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## F. Written once
 
-- F2. Problem: both OAK cameras hold the same Straighten (`_calibrate`, `_on_straighten`), the device branch of
-  `_set_orientation`, the IMU callback's unpacking, the tracklet conversion (`oak4.Camera._tracklet`, the list in
-  `oakd.Camera._tracker_callback`), `_system_callback`'s memory and temperature and the detector's thresholds
-  **(seen)**; a fix like E1 is made twice. `geometry.MountReadout` and `IMU_RATE_HZ` write readings that only the
-  OAKs use **(seen)**. Do: these move to `oak_device`, the tracklet conversion beside `TRACKING_STATUS` with the
-  keypoints optional, as they read the same on depthai 2 and 3 **(deduction: the OAK4's fields)**; `lens_report` is
-  I3's. Each backend keeps building its pipeline's nodes and its device list, whose depthai calls differ
-  **(deduction, checked while building)**. Checked by the oakd, oak4 and oak_device tests and pyright in both venvs,
-  and a white_space -sim.
 - F3. Problem: the warp's reprojection from a `MountConfig` is built in `oakd.warp_mesh.warp_reprojection_of` and
   again inline in `oak4.pipeline.add_warp` **(seen)**; a thread fixing the warp fixes one. Do: once, in `geometry`.
   Checked by `geometry/tests` and `oakd/tests/test_warp_mesh`.
