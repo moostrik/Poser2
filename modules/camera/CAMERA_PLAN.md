@@ -36,16 +36,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## G. Names, docstrings, tests and documents
 
-- G7. Problem: the documents say what the code does not **(seen)**: CAMERA.md's parts table misses `ClipInfo`,
-  `CAPTURE_TOLERANCE`, `straight_image`, `TrackingStatus`, `Projection`, `require_placement` and oak4's
-  `depth_match`; it says an OAK-D's frames are straight as delivered and a raw clip warped on the device, both true at
-  `DEVICE` only; the clip input warns per size change, not once per size (`_check_size`); `require_model_chain`
-  refuses at construction; the OAK4 keeps looking for its device too. OAK4.md says Deep Flow runs `P1080` on USB
-  (its `setup/studio.json` has `P800`) and names the depth's `DepthAlign` shader where the uploader runs
-  `DepthAligner`. Do: they follow the code; `oak_device` enters the parts table as the code both OAKs share that
-  reads the same on depthai 2 and 3, with one paragraph on why: the OAK-D is white_space's and hd_trio's camera on
-  depthai 2, new work is for the OAK4, so shared code never binds the OAK4 to depthai 2 (Matthias, 2026-11-27);
-  `oak_device`'s docstring says what it is. Checked by reading against the code.
 - G8. Problem: `tracklet.straightened_tracklets` lives in the camera; its one caller is the uploader's
   `TrackletStraightening` **(seen)**, as tracklets are straightened in the upload (topic C). Do: it moves into
   `modules/inference/preprocessing`; `CameraTracklets.straightened` stays in the contract. Checked by

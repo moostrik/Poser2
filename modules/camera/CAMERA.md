@@ -26,8 +26,8 @@ One job: hand an app a camera. That is three things.
 - A camera hands its frames and its model's boxes and keypoints as delivered: the uploader straightens them on the
   GPU by the frame's `reprojection`, its mount among it, then mirrors them by `mirror`, in that order, into the
   straight image the models see, where tracklets and poses live from then on and are recorded
-  ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's frames and boxes are straight as delivered
-  (its warp, no `reprojection`, no mirror). Off the GPU `straight_image` applies the reprojection and the mirror in
+  ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's frames and boxes at `DEVICE` are straight as
+  delivered (its warp, no `reprojection`, no mirror). Off the GPU `straight_image` applies the reprojection and the mirror in
   the frame's own layout (NV12's luma as a plain array, its chroma as one pixel a pair), a mount alone as an exact
   turn of the pixels, `bgr_frame` converts an NV12 frame (the OAK4's color) to BGR, and `straight_corners` gives a
   drawing the same reprojection and mirror. One
@@ -37,7 +37,7 @@ One job: hand an app a camera. That is three things.
 - The tracklet callback gets every message, an empty one too: no player is a tick as well; a camera without a
   detector never calls it. A consumer reads the tracklets as the latest value. An OAK's detector skips the
   frames it has no time for; they show as `video_fps` against `tracker_fps`.
-- `connected` says whether the device is open now: a backend that keeps looking for its device (Vimba) is started
+- `connected` says whether the device is open now: a backend that keeps looking for its device (Vimba, both OAKs) is started
   without one and connects when it is there.
 - A backend's settings extend `CameraSettings` or `RigCameraSettings` with its device's fields, so the settings file keys
   stay flat: `cam_0.fov` and `cam_0.readings.roll_offset` are the same keys for every rig backend. A backend whose
@@ -263,7 +263,7 @@ input and must be the sensor's size; a straight one passes through and must be t
 included. A clip of another size still runs (the XLinkIn's size is a ceiling, the frame carries its own size, the
 detector resizes what comes), but every frame-relative setting is off by the ratio: the tracker's vfov and height
 gates, the pose distance thresholds. The fix is in the settings file, `camera.resolution` set to the clip's label; the
-clip input warns once per size.
+clip input warns at each change to a wrong size.
 
 ## Vimba
 
@@ -369,8 +369,8 @@ turn. The IMU keeps being read while running, and the health's `mount` warns whe
 calibration.
 
 **Raw clips.** A clip comes off the video output, after the warp, so it carries the mount, the mirror and the
-square crop it was shot with. A chunk says whether its frames are straight (`ChunkInfo.straightened`); the OAK-D
-warps one whose `straightened` is False and logs it, and takes None as straight, as it always straightened on the
+square crop it was shot with. A chunk says whether its frames are straight (`ChunkInfo.straightened`); at `DEVICE` the
+OAK-D warps one whose `straightened` is False and logs it, and takes None as straight, as it always straightened on the
 device. A raw clip (equidistant, before the warp reprojected) is the sensor through the mount and the mirror it was
 shot with, so its mesh is the live one read through those
 (`clip_warp_mesh`): one rule for the live and the clip warp. It is warped at the tilt and roll its first frame
@@ -388,7 +388,7 @@ at `view_tilt`, roll 0, until the IMU reads, and is made anew when the IMU's til
 OAK4's color frame; Straighten does nothing there. The exposure region is in the sensor's own frame.
 
 **The detector.** `model_chain` is a rig camera's setting, the same on both OAKs (`ModelChain`): the OAK-D runs
-`OFF` or `DETECTOR`, its YOLO and the device's tracker, `square` picking the blob, and refuses a pose chain at open
+`OFF` or `DETECTOR`, its YOLO and the device's tracker, `square` picking the blob, and refuses a pose chain at construction
 (`require_model_chain`); the OAK4 runs all four ([OAK4.md](oak4/OAK4.md)). The wide blobs are built on tools.luxonis.com from the stock ultralytics yolov8n weights,
 OpenVINO 2022.1, at 512 x 448 for the tall cylindrical frame (1280 x 1152 at P800 is 1.111; 512 x 448 is 1.143; the
 P720 frame of 1280 x 960 is 1.333, a 17 % mismatch a 512 x 384 blob would close). They have the pixel count of the
@@ -419,29 +419,37 @@ frames queue on it, so the latency grows over the first seconds to the queues' d
 
 | Part                 | Holds                                                                                        |
 |----------------------|----------------------------------------------------------------------------------------------|
-| `source.py`          | `CameraSource`, `ClipSource`, `ClipFrame` and their callbacks                                |
-| `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `DepthAlignment`                                |
-| `tracklet.py`        | `CameraTracklet`, `CameraTracklets`                                                          |
-| `settings.py`        | `CameraSettings`, `RigCameraSettings` and their readings                                     |
+| `source.py`          | `CameraSource`, `ClipSource`, `ClipFrame`, `ClipInfo` and their callbacks                    |
+| `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `DepthAlignment`, `CAPTURE_TOLERANCE`,          |
+|                      | `straight_image`, `straight_corners`, `bgr_frame`                                            |
+| `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `TrackingStatus`                                        |
+| `settings.py`        | `CameraSettings`, `RigCameraSettings` and their readings, `Projection`,                      |
+|                      | `ReprojectionPlacement`, `require_placement`, `ModelChain`, `require_model_chain`            |
 | `camera_health.py`   | `CameraHealth`, `CameraHealthSettings`                                                       |
 | `capture_match.py`   | `CaptureStream`: the items of a capture matched by time, for the joins                       |
 | `depthai_backend.py` | `oak_backend`, `require_backend`                                                             |
 | `geometry/`          | `sensor_modes`, `lens`, `frame_window`, `reprojection`, `warp`, `orientation`,               |
 |                      | `tilt_correction`, `flips`, `depth_projection`, `mount` (`MountConfig`, the open log's frame |
 |                      | and lens lines)                                                                              |
-| `oak_device/`        | what an OAK reports through depthai, for both OAKs: `capture_clock` (a message's capture and |
-|                      | latency), `calibration` (lens, IMU extrinsics), `sensors`, `tracklets` (`TRACKING_STATUS`),  |
-|                      | `sequence_gaps` (the numbers a stream skipped), `system_logger` (the device's load),         |
-|                      | `sensor_settings`, `sensor_control` (the sensors' controls, which the OAK4's extend)         |
+| `oak_device/`        | the code both OAKs share that reads the same on depthai 2 and 3: `capture_clock` (a          |
+|                      | message's capture and latency), `calibration` (lens, IMU extrinsics), `sensors`,             |
+|                      | `tracklets` (`TRACKING_STATUS`, `camera_tracklet`), `sequence_gaps` (the numbers a stream    |
+|                      | skipped), `system_logger` (the device's load), `mount_readout`, `straighten`, `detector`     |
+|                      | (its thresholds), `device_settings` (`OakDeviceSettings`), `sensor_settings`,                |
+|                      | `sensor_control` (the sensors' controls, which the OAK4's extend)                            |
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,            |
 |                      | `device`, `imu`, `models`                                                                    |
 | `oak4/`              | the OAK4: `camera`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,            |
-|                      | `messages`, `models`, `keypoint_join`                                                        |
+|                      | `messages`, `models`, `keypoint_join`, `depth_match`                                         |
 | `vimba/`, `webcam/`  | the Mako over GigE, the PC's own camera                                                      |
 
 The package's `__init__.py` exports what other packages use; a backend takes the geometry from `geometry`'s, and an
 OAK backend what both OAKs share from `oak_device`'s, which only the OAK backends import, so the contract never loads
 depthai.
+
+`oak_device` holds only code that reads the same on depthai 2 and depthai 3. The OAK-D is white_space's and
+hd_trio's camera, on depthai 2; new work is for the OAK4. Code that would read differently on the two stays in its
+backend, so shared code never binds the OAK4 to depthai 2.
 Recording and playback, the replay camera among them, are `modules/recording`, which uses a camera; the cameras'
 sync (`CameraSync`) is `modules/inference`'s, beside `InferenceFrameJoin`.
 

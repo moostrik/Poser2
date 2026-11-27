@@ -1,5 +1,5 @@
-"""What an OAK device reports through depthai, and its sensors' settings and controls, on depthai 2 and 3 alike: the
-code both OAK backends share. Only the backends import it; the contract never loads depthai."""
+"""The code both OAK backends share that reads the same on depthai 2 and 3: what an OAK device reports through
+depthai, its mount readout and Straighten, and its sensors' settings and controls. Only the backends import it."""
 
 from .capture_clock import capture_time, smoothed_latency
 from .calibration import  read_lens_calibration, imu_rotation_to_camera

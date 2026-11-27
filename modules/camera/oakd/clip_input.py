@@ -59,7 +59,7 @@ class ClipInput:
         self.queue.send(img)
 
     def _check_size(self, width: int, height: int) -> None:
-        """Warn once per size when the clip's frames are not the size the pipeline was built for."""
+        """Warn when the clip's frames change to a size other than the one the pipeline was built for."""
         if (width, height) == self.expected_size or (width, height) == self._warned_size:
             return
         self._warned_size = (width, height)

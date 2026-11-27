@@ -170,7 +170,7 @@ The detector is 640x512 so a frame goes in at its own 5:4 shape and a player kee
 
 ### Frame size
 
-`resolution` sets the delivered frame on USB and `ethernet_resolution` the one on Ethernet. The backend reads the link the camera actually opened on, so a fallback to the other link gets that link's frame. Deep Flow runs `P1080` on USB and `P800` on Ethernet.
+`resolution` sets the delivered frame on USB and `ethernet_resolution` the one on Ethernet. The backend reads the link the camera actually opened on, so a fallback to the other link gets that link's frame. Deep Flow runs `P800` on both (`setup/studio.json`).
 
 With the 640x512 detector and depth, on the probe, about 3 s each on USB and 10 s on Ethernet:
 
@@ -400,7 +400,7 @@ Depth pixels move by the reprojection, and their values change too. Depth is mea
 |-------|-------------------------------------------|
 | Map   | `TiltCorrection`, at the IMU's 5 Hz       |
 | Color | `ImageUpload`, one CUDA kernel            |
-| Depth | `DepthAlign` compute shader               |
+| Depth | `DepthAligner`, two CUDA kernels          |
 | Boxes | `corrected_roi` and `corrected_keypoints` |
 
 `H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. The correction runs on the PC for two reasons: the chip warps grey frames only (Luxonis docs), and `ImageManip`'s four-point transform needs the BGR path (see [color path](#color-path)). So the color frame's `reprojection_placement` is `HOST` and the grey frame's `DEVICE`; the other refuses at open. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC for the color frame and in the device warp for the grey one.
