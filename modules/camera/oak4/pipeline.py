@@ -10,13 +10,13 @@ import os
 
 import depthai as dai
 
-from .. import ReprojectionPlacement, require_placement
+from .. import ModelChain, ReprojectionPlacement, require_placement
 from .depth_match import CAPTURE_TOLERANCE
 from ..oak_device import add_system_logger, IMU_RATE_HZ, DETECTOR_CONFIDENCE_THRESHOLD, DETECTOR_OVERLAP_THRESHOLD, \
     TRACKER_PERSON_LABEL
 from ..geometry import CameraResolution, MountConfig, frame_size, mode_size, WARP_MESH, warp_mesh, warp_reprojection_of
 
-from .models import nn_frame_type, POSE_CROP_PADDING, TRACKER_TYPE
+from .models import model_archives, nn_frame_type, POSE_CROP_PADDING, TRACKER_TYPE
 from .sensor import SENSOR_SOCKET, STEREO_SOCKETS, STEREO_SIZE, DEPTH_MODELS, DepthModel, direct_size
 
 logger = logging.getLogger(__name__)
@@ -27,8 +27,7 @@ CONFIDENCE_STREAM: str = 'confidence'   # its confidence's
 
 @dataclass
 class PipelineOutputs:
-    """The pipeline's outputs and inputs the host reads and writes; `mirror_on_host`: the mirror the camera leaves to
-    the frame's flag, for its frames and boxes alike (a color frame's; the grey warp mirrors)."""
+    """The pipeline's outputs and inputs the host reads and writes."""
     video: dai.Node.Output
     control: dai.Node.Input
     imu: dai.Node.Output
@@ -37,7 +36,6 @@ class PipelineOutputs:
     poses: dai.Node.Output | None = None
     depth: dai.Node.Output | None = None
     depth_config: dai.Node.Input | None = None
-    mirror_on_host: bool = False
 
 
 def delivered_size(color: bool, resolution: CameraResolution, frame_height: int = 0) -> tuple[int, int]:
@@ -79,31 +77,32 @@ def build_pipeline(
     frames: dai.Node.Output,
     control: dai.Node.Input,
     fps: float,
-    color: bool,
-    mount: MountConfig,
-    pose_archive: Path | None = None,
-    detector_archive: Path | None = None,
+    model_chain: ModelChain,
+    models: Path,
     depth_model: DepthModel = DepthModel.OFF,
 ) -> PipelineOutputs:
     """Build the camera's pipeline into `pipeline`, the one bound to its device, on the frames of its source
-    (`add_camera`), whose sensor `control` sets; the archives set the model chain (`model_archives`)."""
-    model: Path | None = pose_archive or detector_archive
-    logger.info("OAK4 pipeline: %s%s", f'model {model.name}' if model else 'no model',
+    (`add_camera`), whose sensor `control` sets: the `model_chain` with its archives from `models`
+    (`model_archives`), and the depth of `depth_model`."""
+    pose, detector = model_archives(model_chain)
+    logger.info("OAK4 pipeline: %s%s", f'model chain {model_chain.name}',
                 f', depth {depth_model.name}' if depth_model != DepthModel.OFF else '')
     imu: dai.Node.Output = add_imu(pipeline)
     tracklets: dai.Node.Output | None = None
     poses: dai.Node.Output | None = None
-    if pose_archive and detector_archive:
-        tracklets, poses = add_pose_chain(pipeline, frames, fps, detector_archive, pose_archive)
-    elif model:
-        tracklets = add_one_model_chain(pipeline, frames, model)
+    if model_chain == ModelChain.TWO_MODELS:
+        assert pose is not None and detector is not None
+        tracklets, poses = add_pose_chain(pipeline, frames, fps, models / detector, models / pose)
+    elif model_chain in (ModelChain.ONE_MODEL, ModelChain.DETECTOR):
+        model: str | None = pose or detector
+        assert model is not None
+        tracklets = add_one_model_chain(pipeline, frames, models / model)
     depth: dai.Node.Output | None = None
     depth_config: dai.Node.Input | None = None
     if depth_model != DepthModel.OFF:
         depth, depth_config = add_depth(pipeline, fps, depth_model)
     return PipelineOutputs(video=frames, control=control, imu=imu, system=add_system_logger(pipeline),
-                           tracklets=tracklets, poses=poses, depth=depth, depth_config=depth_config,
-                           mirror_on_host=color and mount.mirror)
+                           tracklets=tracklets, poses=poses, depth=depth, depth_config=depth_config)
 
 
 def add_warp(pipeline: dai.Pipeline, source: dai.Node.Output, src_size: tuple[int, int],

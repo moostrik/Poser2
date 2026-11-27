@@ -24,7 +24,7 @@ from .control import DepthControl, Oak4SensorControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
-from .models import model_archives, tracklet_keypoints, keypoints_in_frame
+from .models import tracklet_keypoints, keypoints_in_frame
 from .sensor import SENSOR_SOCKET, DepthModel
 from .pipeline import add_camera, build_pipeline, check_placement, delivered_size, PipelineOutputs
 from .keypoint_join import KeypointJoin, Box
@@ -83,11 +83,8 @@ class Camera(Thread):
         self.frame_size: tuple[int, int] = (0, 0)
         self._set_resolution(settings.resolution)
         self.model_chain: ModelChain = settings.model_chain
-        models = Path(self.model_path)
-        pose, detector = model_archives(self.model_chain)
-        self.pose_archive: Path | None = models / pose if pose else None
-        self.detector_archive: Path | None = models / detector if detector else None
-        self.keypoint_join: KeypointJoin | None = KeypointJoin(on_dropped=self._set_dropped_tracklets) if pose and detector else None
+        self.keypoint_join: KeypointJoin | None = (KeypointJoin(on_dropped=self._set_dropped_tracklets)
+                                                   if self.model_chain == ModelChain.TWO_MODELS else None)
 
         # DEVICE — its pipeline and queues are made in `_open` and closed with it.
         self.device: dai.Device | None = None
@@ -97,7 +94,9 @@ class Camera(Thread):
         self.ir_lights: IrLightControl | None = None
         self.depth_control: DepthControl | None = None
         self.depth: DepthFrames = DepthFrames(settings.readings, self.device_id, self._emit_depth)
-        self.mirror_on_host: bool = False
+        # The mirror the camera leaves to the frame's flag, for its frames and boxes alike: a color frame's; the grey
+        # frame's warp mirrors on the device
+        self.mirror_on_host: bool = self.color and settings.mirror
 
         # FPS
         self.video_fps: FPS = FPS()
@@ -207,10 +206,8 @@ class Camera(Thread):
             self.pipeline = dai.Pipeline(self.device)
             frames, control = add_camera(self.pipeline, self.fps, self.color, self.resolution, self.mount_config,
                                          frame_height=self.frame_height)
-            outputs: PipelineOutputs = build_pipeline(self.pipeline, frames, control, self.fps, self.color, self.mount_config,
-                                                      pose_archive=self.pose_archive,
-                                                      detector_archive=self.detector_archive,
-                                                      depth_model=self.depth_model)
+            outputs: PipelineOutputs = build_pipeline(self.pipeline, frames, control, self.fps, self.model_chain,
+                                                      Path(self.model_path), depth_model=self.depth_model)
             if self.keypoint_join is not None:
                 self.keypoint_join.clear()          # the new pipeline numbers its frames anew
             self._setup_queues(outputs)
@@ -310,7 +307,6 @@ class Camera(Thread):
     def _setup_queues(self, outputs: PipelineOutputs) -> None:
         """The host's ends of the pipeline: the frames every camera has, the tracklets with a model,
         the depth with a depth model, the IMU, the camera's load, the sensor controls."""
-        self.mirror_on_host = outputs.mirror_on_host
         video: dai.MessageQueue = outputs.video.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
         video.addCallback(self._video_callback)
         self.queues.append(video)

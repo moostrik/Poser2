@@ -1,5 +1,4 @@
-"""The archives each model chain names: `build_pipeline` tells the chains apart by which are set.
-Runs on a depthai 3 install."""
+"""The archives each model chain names, which `build_pipeline` loads for its chain. Runs on a depthai 3 install."""
 
 import unittest
 

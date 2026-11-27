@@ -34,13 +34,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   depth to the grey frame from its own intrinsics (Matthias, 2026-11-27); OAK4.md, Reading the panel, follows.
   Checked by an OAK4 probe in grey with depth, on Matthias's go: depth frames arrive, `dropped_depth` stays 0.
 
-## H. Design
-
-- H2. Problem: the OAK4's pipeline learns its model chain from which of `model_archives`' two is None, and
-  `PipelineOutputs.mirror_on_host`, made from INIT settings alone, is computed in the pipeline builder **(seen)**.
-  Do: the pipeline takes the `ModelChain`, and `mirror_on_host` is the camera's. Checked by `oak4/tests`
-  (`test_model_archives`) and pyright.
-
 ## I. The app chooses its cameras' groups
 
 Each app shows only what its cameras use, and each value sits where it is made (Matthias, 2026-11-27); the values
