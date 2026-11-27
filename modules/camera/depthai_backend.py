@@ -22,7 +22,7 @@ def oak_backend(depthai_version: str | None = None) -> str:
         major = 0
     backend: str | None = OAK_BACKENDS.get(major)
     if backend is None:
-        raise ImportError(f'depthai {depthai_version} fits no backend: 3.x is oak4 (.venv, scripts\\install.bat), 2.x is oak (.venv-oakd, install.bat oakd)')
+        raise ImportError(f'depthai {depthai_version} fits no backend: 3.x is oak4 (.venv, scripts\\install.bat), 2.x is oakd (.venv-oakd, scripts\\install.bat oakd)')
     return backend
 
 

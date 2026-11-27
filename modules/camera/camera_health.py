@@ -9,13 +9,16 @@ from modules.utils import DropWarning
 from .geometry import TILT_STEP, correction_roll, wrapped_angle
 from .settings import RigCameraSettings
 
+# The fraction a camera's measured frame rate may drift from its configured `fps` before it warns.
+FPS_TOLERANCE: float = 0.05
+
 
 class CameraHealthSettings(BaseSettings):
     """The pinned verdicts on the cameras' mount and rate, and the worst of their readings."""
     mount:           Field[bool]  = Field(True, access=Field.READ, pinned=True, widget=Widget.status,
-                                          description="Each camera's tilt and roll within 0.25° of its correction; Straighten fixes one off")
+                                          description=f"Each camera's tilt and roll within {TILT_STEP:g}° of its correction; Straighten fixes one off")
     camera_fps:      Field[bool]  = Field(False, access=Field.READ, pinned=True, widget=Widget.status,
-                                          description="Camera frame rates within 5 % of fps; each camera view shows its rate")
+                                          description=f"Camera frame rates within {FPS_TOLERANCE:.0%} of fps; each camera view shows its rate")
     video_rate:      Field[bool]  = Field(False, access=Field.READ, pinned=True, widget=Widget.status, label="Video",
                                           description="Every camera's momentary video rate above half its fps")
     video_fps_avg:   Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Video", unit="fps",
@@ -27,10 +30,6 @@ class CameraHealthSettings(BaseSettings):
     depth_latency:   Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Depth latency", unit="ms",
                                           description="Slowest camera's depth capture to arrival on the PC")
     link:            Field[str]   = Field("", access=Field.READ, pinned=True, label="Link", description="How the cameras reach the PC")
-
-
-# The fraction a camera's measured frame rate may drift from its configured `fps` before it warns.
-FPS_TOLERANCE: float = 0.05
 
 # The fraction of its configured `fps` a camera's momentary video rate may dip to before it warns
 # (delivery stutter: one late frame is a dip in the momentary rate the average hides).

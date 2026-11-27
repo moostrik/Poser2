@@ -4,7 +4,7 @@ from modules.camera import oak_backend
 
 
 class TestOakBackend(unittest.TestCase):
-    """The installed depthai names the backend: 2.x is oak, 3.x is oak4, anything else an error."""
+    """The installed depthai names the backend: 2.x is oakd, 3.x is oak4, anything else an error."""
 
     def test_major_version_names_the_backend(self) -> None:
         self.assertEqual(oak_backend('2.30.0.0'), 'oakd')

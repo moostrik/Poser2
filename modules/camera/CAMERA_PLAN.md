@@ -36,11 +36,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## G. Names, docstrings, tests and documents
 
-- G3. Problem: the panel's text disagrees with the code: `dropped_tracklets` says "frames dropped without their
-  keypoints", `oak_backend`'s error says `oak` and `install.bat oakd`, `CameraHealthSettings`' `mount` and
-  `camera_fps` name 0.25° and 5 % beside `TILT_STEP` and `FPS_TOLERANCE` **(seen)**. Do: the description says what it
-  counts in the tracklets' words, the error says `oakd` and `scripts\install.bat oakd`, the two descriptions are
-  built from the constants. Checked by `tests/test_camera_health` and `tests/test_depthai_backend`.
 - G4. Problem: about 15 docstrings hold reasons, measurements and history (`depth_match` module, `KeypointJoin`,
   `add_detector`, `add_imu`, `CameraLink`, `DepthModel`, `oak4/imu.py`, `find_device`, `log_platform`,
   `Oak4SensorSettings`, `oakd.pipeline.model_path`, `oakd.Camera._setup_queues`, `raw_clips`) **(seen)**; a thread
