@@ -36,10 +36,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## G. Names, docstrings, tests and documents
 
-- G5. Problem: `oakd/tests/test_imu.py` tests geometry, and `oak4/tests/test_host_frame.py`'s `MirrorTest` and
-  `CorrectionTest` test the camera's job from before the uploader straightened tracklets, covered now in
-  `geometry/tests` and `tests/test_tracklet.py` **(seen)**. Do: the first into `geometry/tests`, the two go. Checked
-  by `geometry/tests`, `oakd/tests` and `oak4/tests`.
 - G6. Problem: `modules.camera` exports `horizon_row`, `coverage_summary`, `CylindricalReprojection`, `mounted_size`
   and `oak_backend`, which only the package uses **(seen)**. Do: the exports go; `tests/test_depthai_backend.py`
   takes `oak_backend` from its file. Checked by the camera tests and pyright.
