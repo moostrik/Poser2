@@ -41,7 +41,7 @@ def equidistant_pixel(point: np.ndarray, focal: float, cx: float, cy: float) -> 
 def mono_cylindrical(tilt: float, mount: float = 0.0, roll: float = 0.0) -> CylindricalReprojection:
     lens = EquidistantLens(*source_lens(MONO, MONO[0], MONO_FOV_H, LENS_FOV, LENS_CENTER))
     window = frame_window(MONO, MONO, MONO[0], MONO_FOV_H, tilt, LENS_FOV, LENS_CENTER)
-    return CylindricalReprojection(lens, MONO, window, mount, tilt, roll)
+    return CylindricalReprojection(lens, MONO, window, mount, tilt, roll, source_size=MONO)
 
 
 class FittedPerspectiveTest(unittest.TestCase):
@@ -88,7 +88,7 @@ class StraightLinesTest(unittest.TestCase):
         focal, cx, cy = source_lens(MONO, MONO[0], MONO_FOV_H, LENS_FOV, LENS_CENTER)
         lens = EquidistantLens(focal, cx, cy)
         view = np.array([[400.0, 0.0, 640.0], [0.0, 400.0, 400.0], [0.0, 0.0, 1.0]])
-        reprojection = PerspectiveReprojection(lens, MONO, view, tilt=12.0)
+        reprojection = PerspectiveReprojection(lens, MONO, view, tilt=12.0, source_size=MONO)
         for start, end in (((-2.0, 1.0, 3.0), (2.5, -0.5, 4.0)), ((-1.0, -1.5, 2.0), (-1.0, 1.5, 2.0))):
             with self.subTest(start=start):
                 line = [np.array(start) + s * (np.array(end) - np.array(start)) for s in np.linspace(0.0, 1.0, 7)]
@@ -100,7 +100,7 @@ class StraightLinesTest(unittest.TestCase):
 
     def test_cylindrical_from_a_flat_lens_puts_a_bearing_on_each_column(self) -> None:
         window = frame_window(COLOR, COLOR, COLOR[0], 80.0, 0.0)
-        reprojection = CylindricalReprojection(FlatLens(INTRINSICS), COLOR, window, tilt=10.0)
+        reprojection = CylindricalReprojection(FlatLens(INTRINSICS), COLOR, window, tilt=10.0, source_size=COLOR)
         for bearing in (-25.0, 0.0, 15.0, 30.0):
             with self.subTest(bearing=bearing):
                 b = math.radians(bearing)
@@ -112,8 +112,8 @@ class StraightLinesTest(unittest.TestCase):
 
 class MountTest(unittest.TestCase):
     def test_mount_180_is_both_flips(self) -> None:
-        reprojection = PerspectiveReprojection(FlatLens(INTRINSICS), COLOR, INTRINSICS)
-        upside_down = PerspectiveReprojection(FlatLens(INTRINSICS), COLOR, INTRINSICS, mount=180.0)
+        reprojection = PerspectiveReprojection(FlatLens(INTRINSICS), COLOR, INTRINSICS, source_size=COLOR)
+        upside_down = PerspectiveReprojection(FlatLens(INTRINSICS), COLOR, INTRINSICS, mount=180.0, source_size=COLOR)
         xs, ys = np.linspace(0.0, 900.0, 7), np.linspace(0.0, 720.0, 5)
         upright = reprojection.map(xs, ys)
         np.testing.assert_allclose(upside_down.map(xs, ys), upright[::-1, ::-1], atol=1e-9)
@@ -123,8 +123,8 @@ class MountTest(unittest.TestCase):
         """A point a camera mounted on its side sees: the source pixel the map reads for it, turned a quarter
         about the lens center, is where an upright camera sees it."""
         square: np.ndarray = np.array([[FOCAL, 0.0, 360.0], [0.0, FOCAL, 360.0], [0.0, 0.0, 1.0]])
-        sideways = PerspectiveReprojection(FlatLens(square), (720, 720), square, mount=90.0)
-        upright = PerspectiveReprojection(FlatLens(square), (720, 720), square)
+        sideways = PerspectiveReprojection(FlatLens(square), (720, 720), square, mount=90.0, source_size=(720, 720))
+        upright = PerspectiveReprojection(FlatLens(square), (720, 720), square, source_size=(720, 720))
         points = np.array([[100.0, 200.0], [360.0, 360.0], [650.0, 90.0]])
         turned_source = sideways.source_points(points) - 360.0
         quarter = np.column_stack([-turned_source[:, 1], turned_source[:, 0]]) + 360.0
@@ -132,7 +132,8 @@ class MountTest(unittest.TestCase):
 
     def test_a_point_lands_where_the_turned_camera_sees_it(self) -> None:
         for mount in (0.0, 90.0, 180.0, 270.0):
-            reprojection = PerspectiveReprojection(FlatLens(INTRINSICS), COLOR, INTRINSICS, mount=mount, tilt=8.0)
+            reprojection = PerspectiveReprojection(FlatLens(INTRINSICS), COLOR, INTRINSICS, mount=mount, tilt=8.0,
+                                                   source_size=COLOR)
             for point in (np.array([0.4, -0.3, 3.0]), np.array([-0.9, 0.5, 2.0])):
                 with self.subTest(mount=mount, point=point):
                     level = flat_pixel(point)
@@ -144,7 +145,8 @@ class RollTest(unittest.TestCase):
     def test_a_roll_turns_the_horizon_by_its_angle(self) -> None:
         for roll in (-7.0, 3.0, 12.0):
             with self.subTest(roll=roll):
-                reprojection = PerspectiveReprojection(FlatLens(INTRINSICS), COLOR, INTRINSICS, roll=roll)
+                reprojection = PerspectiveReprojection(FlatLens(INTRINSICS), COLOR, INTRINSICS, roll=roll,
+                                                       source_size=COLOR)
                 horizon = reprojection.source_points(np.array([[100.0, 360.0], [800.0, 360.0]]))
                 dx, dy = horizon[1] - horizon[0]
                 self.assertAlmostEqual(math.degrees(math.atan2(-dy, dx)), roll, places=9)

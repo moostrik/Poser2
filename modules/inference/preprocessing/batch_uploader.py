@@ -9,24 +9,39 @@ share a size (one copy, one round of kernels), and hands on each image to the im
 set to the snapshot callbacks (`ImageSnapshot`: the set's images, their capture times, the event recorded after
 them), at once, for the readers in the package, which wait on the event on their own streams; then the set's
 capture times to the capture callbacks; then, only when a finished callback is registered, it waits for its stream
-and hands each image on written, for the readers outside the package. No tracklets and no depth: they do not go through it."""
+and hands each image on written, for the readers outside the package.
+
+The cameras' tracklets come here too (`submit_tracklets`), as their models found them in the frame as delivered:
+this thread straightens and mirrors them as the frame they were found in, whose reprojection and mirror `submit_set`
+notes by capture time (`TrackletStraightening`), and hands them on in the order they came; a camera that
+straightens on the device hands them on as they are. No depth: it does not go through it."""
 
 import logging
 import time
+from collections.abc import Hashable
+from dataclasses import replace
 
 import torch
 
-from modules.camera import CameraFrame
+from modules.camera import CameraFrame, CameraTracklets, TrackletCallback
 from modules.utils import Broadcast, PerformanceTimer, Stage
 
 from .image_upload import ImageUpload, straight_size
 from .source import GpuImage, GpuImageCallback, ImageDict, ImageSnapshot, ImageSnapshotCallback
+from .tracklet_straightening import TrackletStraightening
 
 logger = logging.getLogger(__name__)
 
-WAITING: int = 2        # sets waiting for this thread; beyond that the oldest is dropped whole and counted
+WAITING: int = 2        # sets waiting for this thread, and tracklet messages per camera; beyond that the oldest is dropped and counted
 
 _Set = tuple[dict[int, CameraFrame], float]     # a set with the moment it was queued
+_Item = tuple[dict[int, CameraFrame] | CameraTracklets, float]     # a set or a tracklet message, with the moment it was queued
+
+
+def _key(item: _Item) -> Hashable:
+    """The sets one room; each camera's tracklet messages their own."""
+    value = item[0]
+    return ('tracklets', value.cam_id) if isinstance(value, CameraTracklets) else 'sets'
 
 
 class BatchUploader:
@@ -35,8 +50,11 @@ class BatchUploader:
     def __init__(self) -> None:
         self._image_upload: ImageUpload = ImageUpload()
         self._stream: torch.cuda.Stream = torch.cuda.Stream()
-        self._stage: Stage[_Set] = Stage('BatchUploader', job=self._run, drop=self._dropped, size=WAITING)
+        self._stage: Stage[_Item] = Stage('BatchUploader', job=self._run, drop=self._dropped, key=_key, size=WAITING)
         self._set_wait: PerformanceTimer = PerformanceTimer(name="Wait upload set")
+        self._tracklet_wait: PerformanceTimer = PerformanceTimer(name="Wait upload tracklets")
+        self._straightening: TrackletStraightening = TrackletStraightening()
+        self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name="BatchUploader tracklet")
         self._timer: PerformanceTimer = PerformanceTimer(name="GPU Set Upload", sample_count=200, report_interval=100,
                                                          color="green", omit_init=25)
         self._image_callbacks: Broadcast[[GpuImage]] = Broadcast(name="BatchUploader image")
@@ -62,6 +80,10 @@ class BatchUploader:
         """Every uploaded image, written, on this thread, last."""
         self._finished_image_callbacks.add_callback(callback)
 
+    def add_tracklet_callback(self, callback: TrackletCallback) -> None:
+        """The cameras' tracklets, straightened and mirrored as the images are, on this thread."""
+        self._tracklet_callbacks.add_callback(callback)
+
     # ── Lifecycle ─────────────────────────────────────────────────────
 
     def start(self) -> None:
@@ -71,14 +93,22 @@ class BatchUploader:
         """The thread ends; the sets still waiting are let go and logged."""
         self._stage.stop()
 
-    def _run(self, item: _Set) -> None:
-        frames, queued = item
+    def _run(self, item: _Item) -> None:
+        value, queued = item
+        if isinstance(value, CameraTracklets):
+            self._tracklet_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
+            self._tracklet_callbacks(self._straightening.straightened(value))
+            return
         self._set_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
-        self._upload(frames)
+        self._upload(value)
 
-    def _dropped(self, item: _Set) -> None:
-        """A dropped set: its snapshot with each image None, in its place."""
+    def _dropped(self, item: _Item) -> None:
+        """A dropped set: its snapshot with each image None, in its place; a dropped tracklet message: an empty one,
+        as no players seen."""
         frames, _ = item
+        if isinstance(frames, CameraTracklets):
+            self._tracklet_callbacks(replace(frames, tracklets=[], straightened=True))
+            return
         self._snapshot_callbacks(({cam_id: None for cam_id in frames}, {cam_id: frame.timestamp for cam_id, frame in frames.items()}, None))
 
     # ── Input: queues and returns ─────────────────────────────────────
@@ -86,7 +116,13 @@ class BatchUploader:
     def submit_set(self, frames: dict[int, CameraFrame]) -> None:
         """A moment's color frames by `cam_id` (the frames' `CameraSync`'s set callback): queued whole, the oldest set
         dropped whole beyond `WAITING`."""
+        for frame in frames.values():
+            self._straightening.note(frame)
         self._stage.submit((dict(frames), time.perf_counter()))
+
+    def submit_tracklets(self, cam_tracklets: CameraTracklets) -> None:
+        """A camera's tracklet callback, on its thread: queues the message and returns."""
+        self._stage.submit((cam_tracklets, time.perf_counter()))
 
     # ── The upload, on this thread ────────────────────────────────────
 

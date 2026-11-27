@@ -52,9 +52,15 @@ One job: hand an app a camera. That is three things.
 - `projection` picks the straight image by use, not by camera: `CYLINDRICAL`, a panorama whose column is a bearing
   (white_space), or `PERSPECTIVE`, one view with straight lines straight (hd_trio, deep_flow, low_flow).
   `reprojection_placement` places the reprojection, a stage of the data pipeline: `DEVICE`, the camera's own mesh
-  (the OAK-D's warp, the OAK4's grey frame), or `HOST`, the uploader's GPU grid (the OAK4's color, the webcam, the
-  Vimba). white_space and hd_trio place it on the device, as their detector runs on the OAK-D and hd_trio's
-  recordings come from its warp; deep_flow and low_flow on the PC (Matthias, 2026-11-26). Recording follows the
+  (the OAK-D's warp, the OAK4's grey frame), or `HOST`, the uploader's GPU grid (the OAK-D's and the OAK4's color
+  frames, the webcam, the Vimba). white_space and hd_trio place it on the device, as their detector runs on the
+  OAK-D and hd_trio's recordings come from its warp; deep_flow and low_flow on the PC (Matthias, 2026-11-26).
+  white_space at HOST runs no camera YOLO on the unstraightened image and uses the PC detector on the straight one,
+  its settings choice. A reprojection carries its source's size (`Reprojection.source_size`), as the OAK-D's raw
+  frame is not its straight image's size through the mount; the boxes, the image and the depth are moved by it.
+  Tracklets are straightened in the upload, by the reprojection and mirror of the frame they were found in
+  (`TrackletStraightening`, the SerialUploader's and the BatchUploader's alike); a camera that straightens on the
+  device hands them on straight already. Recording follows the
   placement ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)). A backend runs the placement its device can
   and refuses another at open with an error that names it
   (`require_placement`): the OAK4's Warp warps grey frames only (Luxonis's Warp node page), and the PC builds no map
@@ -374,6 +380,11 @@ clip has the sensor's size. The geometry a clip was shot with is not stored with
 which is not the frame's; where it falls short, the edge columns near the horizon read past the sensor and go black.
 A pixel or two is the price of a shared lens center and is logged as information; more is a settings file to fix, and
 warns.
+
+**At HOST.** The pipeline has no warp: the sensor's frame goes to the video output and the detector as it comes,
+and carries the warp's reprojection (`warp_reprojection_of`) and the mirror, for the uploader to straighten. It looks
+at `view_tilt`, roll 0, until the IMU reads, and is made anew when the IMU's tilt or roll moves `TILT_STEP`, as the
+OAK4's color frame; Straighten does nothing there. The exposure region is in the sensor's own frame.
 
 **The detector.** `model_chain` is a rig camera's setting, the same on both OAKs (`ModelChain`): the OAK-D runs
 `OFF` or `DETECTOR`, its YOLO and the device's tracker, `square` picking the blob, and refuses a pose chain at open

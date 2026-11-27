@@ -17,7 +17,7 @@ def shifted(size: tuple[int, int], shift: float) -> Reprojection:
     lens = np.array([[100.0, 0.0, size[0] / 2.0], [0.0, 100.0, size[1] / 2.0], [0.0, 0.0, 1.0]])
     view = lens.copy()
     view[0, 2] += shift * size[0]
-    return PerspectiveReprojection(FlatLens(lens), size, view)
+    return PerspectiveReprojection(FlatLens(lens), size, view, source_size=size)
 
 
 def warped(image: torch.Tensor, reprojection: Reprojection) -> torch.Tensor:

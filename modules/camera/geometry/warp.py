@@ -36,14 +36,15 @@ def warp_reprojection(
     sensor, center = mounted_sensor(src_size, lens_center, mount)
     window = frame_window(sensor, out_size, mode_width, fov_h, view_tilt, lens_fov, center)
     if window.focal <= 0.0 or lens.focal <= 0.0:
-        return PerspectiveReprojection(FlatLens(_centered(src_size)), out_size, _centered(out_size))
+        return PerspectiveReprojection(FlatLens(_centered(src_size)), out_size, _centered(out_size), source_size=src_size)
     tilt = view_tilt if tilt is None else tilt
     if projection == Projection.PERSPECTIVE:
         intrinsics: np.ndarray = np.array([[window.focal, 0.0, (out_size[0] - 1) / 2.0],
                                            [0.0, window.focal, window.horizon_px],
                                            [0.0, 0.0, 1.0]])
-        return PerspectiveReprojection(lens, out_size, intrinsics, mount=mount, tilt=tilt, roll=roll)
-    return CylindricalReprojection(lens, out_size, window, mount=mount, tilt=tilt, roll=roll)
+        return PerspectiveReprojection(lens, out_size, intrinsics, mount=mount, tilt=tilt, roll=roll,
+                                       source_size=src_size)
+    return CylindricalReprojection(lens, out_size, window, mount=mount, tilt=tilt, roll=roll, source_size=src_size)
 
 
 def _centered(size: tuple[int, int]) -> np.ndarray:

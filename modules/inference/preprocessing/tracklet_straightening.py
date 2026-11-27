@@ -1,0 +1,48 @@
+"""The tracklets' straightening in the upload: each camera's frames' reprojection and mirror noted by capture time, and
+the camera's tracklets straightened and mirrored as the frame they were found in, as the uploader makes its image."""
+
+from collections import deque
+from threading import Lock
+
+from modules.camera import CAPTURE_TOLERANCE, CameraFrame, CameraTracklets, Reprojection, straightened_tracklets
+
+NOTED: int = 16             # color frames per camera whose straightening is kept for their tracklets, which come about 2 frames later
+
+# A color frame's way into the image the uploader makes: its reprojection and its mirror
+Straightening = tuple[Reprojection | None, bool]
+AS_DELIVERED: Straightening = (None, False)
+
+
+class TrackletStraightening:
+    """Each camera's last `NOTED` color frames' straightening, by capture time (`note`, on the submitting thread), and
+    a tracklet message straightened by its frame's (`straightened`, on the uploader's thread). Tracklets whose frame is
+    no longer noted take the newest frame's; tracklets `straightened` already, or of a camera without frames yet, pass
+    as they are."""
+
+    def __init__(self) -> None:
+        self._noted: dict[int, deque[tuple[float, Straightening]]] = {}    # per camera: (capture, its straightening)
+        self._lock: Lock = Lock()
+
+    def note(self, frame: CameraFrame) -> None:
+        """A color frame's straightening, kept for its tracklets."""
+        with self._lock:
+            noted = self._noted.setdefault(frame.cam_id, deque(maxlen=NOTED))
+            noted.append((frame.timestamp, (frame.reprojection, frame.mirror)))
+
+    def straightened(self, cam_tracklets: CameraTracklets) -> CameraTracklets:
+        """The tracklets in the image the uploader makes, as their frame is straightened and mirrored."""
+        if cam_tracklets.straightened:
+            return cam_tracklets
+        return straightened_tracklets(cam_tracklets, *self._straightening_at(cam_tracklets))
+
+    def _straightening_at(self, cam_tracklets: CameraTracklets) -> Straightening:
+        """The straightening of the frame the tracklets were found in, the newest frame's when it is no longer noted;
+        none for a camera without frames yet."""
+        with self._lock:
+            noted = self._noted.get(cam_tracklets.cam_id)
+            if not noted:
+                return AS_DELIVERED
+            for timestamp, straightening in reversed(noted):
+                if abs(timestamp - cam_tracklets.timestamp) <= CAPTURE_TOLERANCE:
+                    return straightening
+            return noted[-1][1]

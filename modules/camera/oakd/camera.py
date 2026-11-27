@@ -10,12 +10,13 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraResolution, ReprojectionPlacement, require_placement, ModelChain, require_model_chain, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
+from .. import CameraResolution, ReprojectionPlacement, Reprojection, ModelChain, require_model_chain, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     TrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import MountConfig, MountReadout, mode_size, frame_size, delivered_height, frame_summary, \
-    lens_report, correction_roll, calibrated_orientation, require_resolution
+    lens_report, correction_roll, calibrated_orientation, require_resolution, moved_a_step
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, TRACKING_STATUS, SensorControl, ColorSensorControl, IrLightControl, set_fields,     require_defaults, has_ir_lights
+    log_connected_sensors, TRACKING_STATUS, SensorControl, ColorSensorControl, IrLightControl, set_fields, \
+    require_defaults, has_ir_lights
 from modules.utils import Broadcast, FPS, Rect
 
 from .clip_input import ClipInput
@@ -24,7 +25,7 @@ from .imu import IMU_BOARD_ROLL
 from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, CONTROL_STREAM, CLIPS_STREAM, \
     SYSTEM_STREAM
 from .settings import OakCameraSettings
-from .warp_mesh import frame_to_sensor
+from .warp_mesh import frame_to_sensor, warp_reprojection_of
 
 logger = logging.getLogger(__name__)
 
@@ -32,9 +33,9 @@ CLIP_QUEUE_SIZE: int = 1    # the host's clip queue; a send that finds it full d
 
 
 class Camera(Thread):
-    """A `CameraSource` on an OAK-D: its warped frames, the tracklets of its detector and tracker, and its readings;
-    with `clips`, the recording's frames go through the device in place of the sensor's, without its IMU and sensor
-    controls."""
+    """A `CameraSource` on an OAK-D: its frames, warped on the device (DEVICE) or raw with the reprojection and mirror
+    the PC straightens them by (HOST), the tracklets of its detector and tracker, and its readings; with `clips`, the
+    recording's frames go through the device in place of the sensor's, without its IMU and sensor controls."""
 
     def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None) -> None:
         super().__init__()
@@ -59,7 +60,7 @@ class Camera(Thread):
         self._wake: Event = Event()                 # set by `stop()`, by the clip info and by Straighten
         self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
 
-        require_placement(settings.reprojection_placement, ReprojectionPlacement.DEVICE, f'OAK-D {self.device_id}')
+        self.on_device: bool =          settings.reprojection_placement == ReprojectionPlacement.DEVICE
         require_model_chain(self.model_chain, {ModelChain.OFF, ModelChain.DETECTOR}, f'OAK-D {self.device_id}')
         require_resolution(self.color, self.resolution, f'OAK-D {self.device_id}')
         if not self.color and clips is None:
@@ -80,6 +81,11 @@ class Camera(Thread):
         )
         self.frame_height: int = delivered_height(self.color, self.resolution, self.mount.fov_h, self.mount.view_tilt,
                                                   self.mount.lens_fov, self.mount.lens_center, self.mount.mount)
+        self.src_size: tuple[int, int] = mode_size(self.color, self.resolution)
+        self.out_size: tuple[int, int] = frame_size(self.color, self.resolution, self.square, self.frame_height)
+        # At HOST: the reprojection and mirror the PC straightens the frames by, made at each open and as the IMU moves
+        self._reprojection: Reprojection | None = None
+        self.mirror_on_host: bool = False
 
         # DEVICE — its pipeline is built in `_open`, its queues in `_setup_queues`; all are closed with it.
         self.pipeline: dai.Pipeline | None = None
@@ -106,6 +112,11 @@ class Camera(Thread):
     @property
     def connected(self) -> bool:
         return self.device is not None
+
+    @property
+    def raw_frames(self) -> bool:
+        """The frames come raw off the sensor or a raw clip, not straightened by a recording's camera."""
+        return self.clips is None or self.raw_clips
 
     @property
     def raw_clips(self) -> bool:
@@ -224,7 +235,8 @@ class Camera(Thread):
 
     def _setup_pipeline(self, pipeline: dai.Pipeline) -> None:
         build_pipeline(pipeline, self.model_path, self.fps, self.color, self.square, self.model_chain, self.resolution,
-                       self.mount, frame_height=self.frame_height, clips=self.clips is not None, warp_clips=self.raw_clips)
+                       self.mount, frame_height=self.frame_height, clips=self.clips is not None,
+                       warp=self.on_device and self.raw_frames)
 
     def _setup_queues(self) -> None:
         """The device's queues: the frames and tracklets every camera has; with clips the clip input, without the IMU
@@ -235,8 +247,7 @@ class Camera(Thread):
         if self.clips is not None:
             clips: dai.DataInputQueue = self.device.getInputQueue(name=CLIPS_STREAM, maxSize=CLIP_QUEUE_SIZE, blocking=False)  # pyright: ignore[reportCallIssue]
             self.queues.append(clips)
-            expected: tuple[int, int] = (mode_size(self.color, self.resolution) if self.raw_clips
-                                         else frame_size(self.color, self.resolution, self.square, self.frame_height))
+            expected: tuple[int, int] = self.src_size if self.raw_clips else self.out_size
             self.clip_input = ClipInput(clips, self.color, expected, self.cam_id)
             return
         self._setup_imu_queue()
@@ -244,9 +255,10 @@ class Camera(Thread):
         self.queues.append(control)
         self.control = ColorSensorControl(self.settings.sensor, self.settings.color_sensor, control) if self.color \
             else SensorControl(self.settings.sensor, control)
-        src: tuple[int, int] = mode_size(self.color, self.resolution)
-        out: tuple[int, int] = frame_size(self.color, self.resolution, self.square, self.frame_height)
-        self.control.place_exposure_region(frame_to_sensor(src, out, src[0], self.mount), src)
+        src_w, src_h = self.src_size
+        to_sensor = (frame_to_sensor(self.src_size, self.out_size, src_w, self.mount) if self.on_device
+                     else lambda x, y: (x * src_w, y * src_h))         # at HOST the frame is the sensor's
+        self.control.place_exposure_region(to_sensor, self.src_size)
         self.ir_lights = IrLightControl(self.settings.ir_lights, self.device)
 
     def _setup_frame_queues(self) -> None:
@@ -283,15 +295,31 @@ class Camera(Thread):
             logger.debug(f'{self.device_id} no IMU stream: {exc}')
 
     def _set_orientation(self) -> None:
-        """The tilt and roll the warp undoes, for this open: the calibration Straighten wrote, the roll less
-        `roll_offset` and the mount (`calibrated_orientation`); with raw clips (`raw_clips`), the reading of the
-        recording's first frame. Into the readings as what the straight image is corrected for. With
-        `tilt_correction` off, `view_tilt` and roll 0, nothing corrected."""
+        """The tilt and roll the warp undoes, for this open: on the device the calibration Straighten wrote, the roll
+        less `roll_offset` and the mount (`calibrated_orientation`); at HOST `view_tilt` and roll 0 until the IMU reads
+        (`_follow_imu`); with raw clips (`raw_clips`), the reading of the recording's first frame. Into the readings as
+        what the straight image is corrected for. With `tilt_correction` off, `view_tilt` and roll 0, nothing
+        corrected. At HOST the frames carry the reprojection and the mirror, where they are raw."""
+        self._set_tilt()
+        straightened_on_host: bool = not self.on_device and self.raw_frames
+        self._reprojection = self._host_reprojection() if straightened_on_host else None
+        self.mirror_on_host = straightened_on_host and self.mount.mirror
+
+    def _host_reprojection(self) -> Reprojection:
+        return warp_reprojection_of(self.src_size, self.out_size, self.src_size[0], self.mount)
+
+    def _set_tilt(self) -> None:
         if self.clips is not None:
             self._set_clip_orientation()
             return
         if not self.tilt_correction:
             logger.info(f'{self.device_id} tilt correction off: warp at view tilt {self.mount.view_tilt:+.2f}, roll 0')
+            self.mount = replace(self.mount, tilt=self.mount.view_tilt, roll=0.0)
+            self.settings.readings.tilt_corrected = self.settings.readings.roll_corrected = math.nan
+            return
+        if not self.on_device:
+            logger.info(f'{self.device_id} straightened on the PC: at view tilt {self.mount.view_tilt:+.2f}, roll 0 '
+                        f'until the IMU reads')
             self.mount = replace(self.mount, tilt=self.mount.view_tilt, roll=0.0)
             self.settings.readings.tilt_corrected = self.settings.readings.roll_corrected = math.nan
             return
@@ -330,6 +358,9 @@ class Camera(Thread):
             return False
         if not self.tilt_correction:
             logger.info(f'{self.device_id} Straighten does nothing with tilt_correction off')
+            return False
+        if not self.on_device:
+            logger.info(f'{self.device_id} Straighten does nothing: straightened on the PC (HOST), as the IMU reads')
             return False
         tilt, roll = self.mount_readout.tilt, self.mount_readout.roll
         if math.isnan(tilt) or math.isnan(roll):
@@ -422,7 +453,20 @@ class Camera(Thread):
         readings.temperature = msg.chipTemperature.average
 
     def _imu_callback(self, msg) -> None:
-        self.mount_readout.update([(p.acceleroMeter.x, p.acceleroMeter.y, p.acceleroMeter.z) for p in msg.packets])
+        tilt: float | None = self.mount_readout.update(
+            [(p.acceleroMeter.x, p.acceleroMeter.y, p.acceleroMeter.z) for p in msg.packets])
+        if tilt is not None and self._reprojection is not None and self.tilt_correction:
+            self._follow_imu(tilt, correction_roll(self.settings.readings.roll_measured, self.mount.mount))
+
+    def _follow_imu(self, tilt: float, roll: float) -> None:
+        """At HOST, a new reprojection when the IMU's tilt or roll moved `TILT_STEP`, the roll past the mount."""
+        readings: RigCameraReadings = self.settings.readings
+        if not math.isnan(readings.tilt_corrected) and not moved_a_step(tilt, roll, self.mount.tilt, self.mount.roll):
+            return
+        self.mount = replace(self.mount, tilt=tilt, roll=roll)
+        self._reprojection = self._host_reprojection()
+        readings.tilt_corrected = tilt
+        readings.roll_corrected = roll
 
     def _emit_frame(self, kind: FrameType, image: ndarray, timestamp: float, arrival: float,
                     readings: FrameReadings | None = None) -> None:
@@ -431,6 +475,7 @@ class Camera(Thread):
         if not self.running:
             return
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=kind, image=image, timestamp=timestamp,
+                                         reprojection=self._reprojection, mirror=self.mirror_on_host,
                                          readings=readings, arrival=arrival))
 
     def _emit_tracklets(self, tracklets: list[CameraTracklet], timestamp: float, arrival: float) -> None:

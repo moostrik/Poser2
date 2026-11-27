@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus, straightened_tracklets, \
-    mount_reprojection, straight_image
+    mount_reprojection, straight_image, straight_corners
 from modules.camera.geometry import FlatLens, PerspectiveReprojection, corrected_roi
 from modules.utils import Rect
 
@@ -16,7 +16,7 @@ def shifted(dx: float, dy: float) -> PerspectiveReprojection:
     lens = np.array([[100.0, 0.0, 32.0], [0.0, 100.0, 24.0], [0.0, 0.0, 1.0]])
     view = lens.copy()
     view[:2, 2] += (dx * 64.0, dy * 48.0)
-    return PerspectiveReprojection(FlatLens(lens), (64, 48), view)
+    return PerspectiveReprojection(FlatLens(lens), (64, 48), view, source_size=(64, 48))
 
 
 SHIFT: PerspectiveReprojection = shifted(0.25, 0.0)
@@ -76,6 +76,27 @@ class StraightenedTrackletsTest(unittest.TestCase):
         self.assertEqual((result.tracklets[0].id, result.tracklets[0].age), (3, 5))
         self.assertEqual(result.tracklets[0].roi, source.tracklets[0].roi)
         self.assertFalse(source.straightened)
+
+
+class SourceSizeTest(unittest.TestCase):
+    """A straight image of another size than its source through the mount, as the OAK-D's warp at HOST makes: the
+    points move by the source's own size."""
+
+    def test_a_source_half_the_straight_size_keeps_its_points(self) -> None:
+        source, size = (64, 48), (128, 96)
+        lens = np.array([[50.0, 0.0, 32.0], [0.0, 50.0, 24.0], [0.0, 0.0, 1.0]])
+        doubled = PerspectiveReprojection(FlatLens(lens), size, lens * np.array([[2.0], [2.0], [1.0]]),
+                                          source_size=source)
+        roi = Rect(0.1, 0.2, 0.3, 0.4)
+        moved = corrected_roi(roi, doubled)
+        for a, b in ((moved.x, roi.x), (moved.y, roi.y), (moved.width, roi.width), (moved.height, roi.height)):
+            self.assertAlmostEqual(a, b, places=6)
+        frame = CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 0.0, reprojection=doubled)
+        self.assertEqual(straight_image(frame).shape, (96, 128, 3))
+        corners = straight_corners(frame)
+        for point, (x, y) in zip((corners.top_left, corners.top_right, corners.bottom_right, corners.bottom_left), ((0, 0), (1, 0), (1, 1), (0, 1))):
+            self.assertAlmostEqual(point.x, x, places=6)
+            self.assertAlmostEqual(point.y, y, places=6)
 
 
 if __name__ == '__main__':

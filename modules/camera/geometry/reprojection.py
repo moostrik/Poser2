@@ -89,9 +89,10 @@ class Reprojection(ABC):
     image's in its subclass's terms, the source's in the lens's."""
 
     def __init__(self, lens: Lens, size: tuple[int, int], mount: float = 0.0, tilt: float = 0.0,
-                 roll: float = 0.0) -> None:
+                 roll: float = 0.0, *, source_size: tuple[int, int]) -> None:
         self.lens: Lens = lens
         self.size: tuple[int, int] = size           # the straight image, px
+        self.source_size: tuple[int, int] = source_size     # the frame it straightens, px
         self.mount: float = mount
         self.tilt: float = tilt
         self.roll: float = roll
@@ -160,8 +161,8 @@ class CylindricalReprojection(Reprojection):
     tangent of its elevation (`FrameWindow`); its depth is the radius, the horizontal distance from the camera."""
 
     def __init__(self, lens: Lens, size: tuple[int, int], window: FrameWindow, mount: float = 0.0,
-                 tilt: float = 0.0, roll: float = 0.0) -> None:
-        super().__init__(lens, size, mount, tilt, roll)
+                 tilt: float = 0.0, roll: float = 0.0, *, source_size: tuple[int, int]) -> None:
+        super().__init__(lens, size, mount, tilt, roll, source_size=source_size)
         self.window: FrameWindow = window
 
     def level_rays(self, points: np.ndarray) -> np.ndarray:
@@ -187,8 +188,8 @@ class PerspectiveReprojection(Reprojection):
     level forward axis."""
 
     def __init__(self, lens: Lens, size: tuple[int, int], intrinsics: np.ndarray, mount: float = 0.0,
-                 tilt: float = 0.0, roll: float = 0.0) -> None:
-        super().__init__(lens, size, mount, tilt, roll)
+                 tilt: float = 0.0, roll: float = 0.0, *, source_size: tuple[int, int]) -> None:
+        super().__init__(lens, size, mount, tilt, roll, source_size=source_size)
         self.intrinsics: np.ndarray = np.asarray(intrinsics, dtype=np.float64)
         self._view: FlatLens = FlatLens(self.intrinsics)
 
@@ -209,7 +210,7 @@ class PerspectiveReprojection(Reprojection):
         fit: np.ndarray = np.array([[scale, 0.0, (out_w - scale * span_x) / 2.0 - scale * float(x.min())],
                                     [0.0, scale, -scale * float(y.min())],
                                     [0.0, 0.0, 1.0]])
-        return cls(lens, (out_w, out_h), fit @ lens.intrinsics, mount, tilt, roll)
+        return cls(lens, (out_w, out_h), fit @ lens.intrinsics, mount, tilt, roll, source_size=size)
 
     def level_rays(self, points: np.ndarray) -> np.ndarray:
         return self._view.rays(points)

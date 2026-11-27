@@ -48,23 +48,21 @@ def build_pipeline(
     mount: MountConfig,
     frame_height: int = 0,
     clips: bool = False,
-    warp_clips: bool = False,
+    warp: bool = True,
 ) -> None:
-    """Build the camera's pipeline into `pipeline`; `clips` takes the frames from the host, through the warp with
-    `warp_clips`; `frame_height` is the delivered height (`delivered_height`), 0 the mode's rows."""
+    """Build the camera's pipeline into `pipeline`; `clips` takes the frames from the host; `warp` straightens them on
+    the device (DEVICE, or a raw clip at DEVICE), else they go out as they come, for the PC to straighten (HOST) or
+    straight already; `frame_height` is the delivered height (`delivered_height`), 0 the mode's rows."""
     src_size: tuple[int, int] = mode_size(color, resolution)
     out_size: tuple[int, int] = frame_size(color, resolution, square, frame_height)
     logger.info("OAK pipeline: %s, %s, %s%s%s", 'square' if square else 'wide', 'color' if color else 'mono',
-                'detector, ' if model_chain == ModelChain.DETECTOR else '', 'clips' if clips else 'sensor', ' through the warp' if clips and warp_clips else '')
+                'detector, ' if model_chain == ModelChain.DETECTOR else '', 'clips' if clips else 'sensor', ', the warp' if warp else '')
 
     if clips:
         source: dai.Node.Output = add_clip_input(pipeline, src_size, out_size, color)
     else:
         source = add_sensor(pipeline, color, resolution, fps)
-    if clips and not warp_clips:
-        frames: dai.Node.Output = source
-    else:
-        frames = add_warp(pipeline, source, src_size, out_size, color, mount, clips)
+    frames: dai.Node.Output = add_warp(pipeline, source, src_size, out_size, color, mount, clips) if warp else source
     add_video_output(pipeline, frames)
     if model_chain == ModelChain.DETECTOR:
         add_detector(pipeline, frames, square, model_path(models, square, clips))

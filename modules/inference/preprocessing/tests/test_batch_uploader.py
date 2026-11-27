@@ -7,8 +7,9 @@ import unittest
 import numpy as np
 import torch
 
-from modules.camera import CameraFrame, FrameType
+from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus
 from modules.inference.tests.wait import wait_for
+from modules.utils import Rect
 
 from .. import BatchUploader, GpuImage, ImageSnapshot
 from ..batch_uploader import WAITING
@@ -71,6 +72,25 @@ class BatchUploaderTest(unittest.TestCase):
                          [False, True, True] + [False] * WAITING)                                    # the dropped two
         self.assertEqual(self.uploader.dropped, 2)
         self.assertTrue(all(len(snapshot[0]) == 4 for snapshot, _ in self.snapshots))      # never a set cut short
+
+
+    def test_tracklets_are_straightened_as_their_frames_in_the_set(self) -> None:
+        handed: list[CameraTracklets] = []
+        self.uploader.add_tracklet_callback(handed.append)
+        self.uploader.start()
+        frames = _set(1.0, cams=2)
+        frames[1] = CameraFrame(1, FrameType.VIDEO, frames[1].image, frames[1].timestamp, mirror=True)  # straightened on the PC
+        self.uploader.submit_set(frames)
+        box = Rect(0.1, 0.2, 0.3, 0.4)
+        for cam_id, frame in frames.items():
+            tracklet = CameraTracklet(cam_id=cam_id, id=1, status=TrackingStatus.TRACKED, roi=box, age=1,
+                                      timestamp=frame.timestamp)
+            self.uploader.submit_tracklets(CameraTracklets(cam_id, frame.timestamp, [tracklet]))
+        wait_for(lambda: len(handed) >= 2, 5.0)
+        by_camera = {message.cam_id: message for message in handed}
+        self.assertEqual(by_camera[0].tracklets[0].roi, box)                    # straight on the device: as it came
+        self.assertAlmostEqual(by_camera[1].tracklets[0].roi.x, 0.6)            # mirrored as its frame
+        self.assertTrue(all(message.straightened for message in handed))
 
 
 if __name__ == '__main__':

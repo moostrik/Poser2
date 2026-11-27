@@ -4,29 +4,22 @@ arrival order."""
 
 import time
 import logging
-from collections import deque
-from threading import Lock
 
 import numpy as np
 import torch
 
-from modules.camera import CAPTURE_TOLERANCE, CameraFrame, CameraTracklets, DepthAlignment, FrameType, TrackletCallback, \
-    Reprojection, aligned_depth_size, depth_projection, mounted_size, straightened_tracklets
+from modules.camera import CameraFrame, CameraTracklets, DepthAlignment, FrameType, TrackletCallback, \
+    aligned_depth_size, depth_projection, straight_depth_size
 from modules.settings import BaseSettings, Field
 from modules.utils import Broadcast, PerformanceTimer, Stage
 from .depth_align import DepthAligner
 from .image_upload import ImageUpload
 from .source import GpuDepth, GpuDepthCallback, GpuImage, GpuImageCallback, ImageSnapshot, ImageSnapshotCallback
+from .tracklet_straightening import TrackletStraightening
 
 logger = logging.getLogger(__name__)
 
 QUEUED: int = 2             # frames of a kind waiting per camera; beyond that the oldest is dropped and counted
-NOTED: int = 16             # color frames per camera whose straightening is kept for their tracklets, which come about 2 frames later
-
-# A color frame's way into the image the uploader makes: its reprojection and its mirror
-Straightening = tuple[Reprojection | None, bool]
-AS_DELIVERED: Straightening = (None, False)
-
 _Item = tuple[CameraFrame | CameraTracklets, float]     # a frame or a tracklet message, with the moment it was queued
 
 
@@ -58,8 +51,7 @@ class SerialUploader:
 
     The camera's tracklets come here too (`submit_tracklets`), as its model found them in the frame as delivered: this
     thread straightens and mirrors them as the frame they were found in, whose reprojection and mirror
-    `submit_frame` notes by capture time (`NOTED` frames, a dropped one included), and hands them on; none is dropped.
-    Tracklets whose frame is no longer noted take the newest frame's; tracklets `straightened` already pass as they are.
+    `submit_frame` notes by capture time (`TrackletStraightening`, a dropped frame included), and hands them on.
 
     Input:  BGR uint8 (H, W, 3), grayscale uint8 (H, W) or packed NV12 uint8 (H * 3 / 2, W)
     Output: float16 RGB CHW [0, 1] tensors keyed by cam_id
@@ -86,8 +78,7 @@ class SerialUploader:
         # How long a frame and a tracklet message wait in their queue for this thread (ms), as timer samples
         self._frame_wait: PerformanceTimer = PerformanceTimer(name="Wait upload")
         self._tracklet_wait: PerformanceTimer = PerformanceTimer(name="Wait upload tracklets")
-        self._straightening: dict[int, deque[tuple[float, Straightening]]] = {}  # per camera: (capture, its straightening)
-        self._lock: Lock = Lock()                   # the straightenings, noted on the camera's thread
+        self._straightening: TrackletStraightening = TrackletStraightening()
         # Frames by camera and kind, `QUEUED` each; tracklet messages never dropped: a tracker needs every one
         self._stage: Stage[_Item] = Stage('SerialUploader', job=self._run, drop=self._dropped, key=_key,
                                           size=QUEUED)
@@ -106,9 +97,7 @@ class SerialUploader:
     def submit_frame(self, frame: CameraFrame) -> None:
         """A camera frame callback, on the camera's thread: queues the frame and returns."""
         if frame.kind == FrameType.VIDEO:
-            with self._lock:
-                noted = self._straightening.setdefault(frame.cam_id, deque(maxlen=NOTED))
-                noted.append((frame.timestamp, (frame.reprojection, frame.mirror)))
+            self._straightening.note(frame)
         self._stage.submit((frame, time.perf_counter()))
 
     def submit_tracklets(self, cam_tracklets: CameraTracklets) -> None:
@@ -123,9 +112,7 @@ class SerialUploader:
         value, queued = item
         if isinstance(value, CameraTracklets):
             self._tracklet_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
-            with self._lock:
-                straightening: Straightening = self._straightening_at(value)
-            self._hand_on_tracklets(value, straightening)
+            self._tracklet_callbacks(self._straightening.straightened(value))
             return
         self._frame_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
         if value.kind == FrameType.VIDEO:
@@ -145,22 +132,6 @@ class SerialUploader:
             dropped: GpuDepth = GpuDepth(frame.cam_id, frame.timestamp, None, None)
             self._gpu_depth_callbacks(dropped)
             self._finished_depth_callbacks(dropped)
-
-    def _straightening_at(self, cam_tracklets: CameraTracklets) -> Straightening:
-        """The straightening of the frame the tracklets were found in, the newest frame's when it is no longer noted;
-        none for tracklets straightened already or a camera without frames yet. Under the lock."""
-        noted = self._straightening.get(cam_tracklets.cam_id)
-        if cam_tracklets.straightened or not noted:
-            return AS_DELIVERED
-        for timestamp, straightening in reversed(noted):
-            if abs(timestamp - cam_tracklets.timestamp) <= CAPTURE_TOLERANCE:
-                return straightening
-        return noted[-1][1]
-
-    def _hand_on_tracklets(self, cam_tracklets: CameraTracklets, straightening: Straightening) -> None:
-        if not cam_tracklets.straightened:
-            cam_tracklets = straightened_tracklets(cam_tracklets, *straightening)
-        self._tracklet_callbacks(cam_tracklets)
 
     def add_gpu_image_callback(self, callback: GpuImageCallback) -> None:
         """Every uploaded image, with its capture time and the event that says it is written, on this thread."""
@@ -219,7 +190,7 @@ class SerialUploader:
             self._projections[cam_id] = projection
         _, _, to_ray, to_uv, aligned_size = projection
         if frame.reprojection is not None:
-            aligned_size = mounted_size(aligned_size, frame.reprojection.mount)
+            aligned_size = straight_depth_size(aligned_size, frame.reprojection)
         aligner: DepthAligner = self._aligners.setdefault(cam_id, DepthAligner())
 
         key: tuple[int, str] = (cam_id, 'depth')       # beside the color stacks' keys in the upload's ring

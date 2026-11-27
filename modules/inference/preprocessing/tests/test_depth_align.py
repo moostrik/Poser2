@@ -14,7 +14,7 @@ class FartherReprojection(PerspectiveReprojection):
 
     def __init__(self, size: tuple[int, int], factor: float) -> None:
         lens = np.array([[10.0, 0.0, size[0] / 2.0], [0.0, 10.0, size[1] / 2.0], [0.0, 0.0, 1.0]])
-        super().__init__(FlatLens(lens), size, lens)
+        super().__init__(FlatLens(lens), size, lens, source_size=size)
         self.factor: float = factor
 
     def straight_depth(self, rays: np.ndarray) -> np.ndarray:

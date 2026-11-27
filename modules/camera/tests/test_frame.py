@@ -95,7 +95,7 @@ class StraightImageTest(unittest.TestCase):
         lens = np.array([[100.0, 0.0, 32.0], [0.0, 100.0, 24.0], [0.0, 0.0, 1.0]])
         view = lens.copy()
         view[0, 2] += 16.0
-        frame = CameraFrame(0, FrameType.VIDEO, image, 0.0, reprojection=PerspectiveReprojection(FlatLens(lens), (64, 48), view))
+        frame = CameraFrame(0, FrameType.VIDEO, image, 0.0, reprojection=PerspectiveReprojection(FlatLens(lens), (64, 48), view, source_size=(64, 48)))
         straight = straight_image(frame)
         self.assertEqual(int(np.argmax(straight[24])), 26)       # a 16 px shift right
 

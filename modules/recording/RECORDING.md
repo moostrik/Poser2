@@ -33,8 +33,8 @@ again through the app's mount, the recording keeping none.
 
 The tracklets and the poses are always in the straight image, the one the models see, as labels live in a dataset's
 rectified frame: the recorder takes the tracklets after the uploader has straightened them with the frame they were
-found in (`SerialUploader.submit_tracklets`), the camera's own and the PC detector's alike; the OAK-D's are straight
-as delivered. Playback hands them on marked `straightened`, so nothing straightens them again. An OAK4 recording
+found in (`TrackletStraightening`, in either uploader), the camera's own and the PC detector's alike; the OAK-D's
+are straight as delivered from its warp. Playback hands them on marked `straightened`, so nothing straightens them again. An OAK4 recording
 whose tilt is tuned anew so plays its tracklets and poses on the old straightening; the PC detector and the pose model
 switched on make fresh ones ([the recorded poses](#the-recorded-poses)). A chunk recorded without `straightened`
 holds its tracklets as the camera gave them and plays as it did: they are straightened again in playback.

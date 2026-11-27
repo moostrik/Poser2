@@ -18,11 +18,15 @@ EDGE_POINTS: int = 9                # points per edge a box is moved by: its edg
 
 
 def straight_uv(reprojection: Reprojection, points: np.ndarray) -> np.ndarray:
-    """uv points (N, 2) of the source frame, its size the straight image's through the mount, to uv of the straight
-    image."""
-    source: np.ndarray = np.array(mounted_size(reprojection.size, reprojection.mount), dtype=np.float64)
+    """uv points (N, 2) of the source frame to uv of the straight image."""
+    source: np.ndarray = np.array(reprojection.source_size, dtype=np.float64)
     size: np.ndarray = np.array(reprojection.size, dtype=np.float64)
     return reprojection.straight_points(np.asarray(points, dtype=np.float64) * source) / size
+
+
+def moved_a_step(tilt: float, roll: float, last_tilt: float, last_roll: float) -> bool:
+    """The tilt or the roll (°) moved `TILT_STEP` from the last a reprojection was made for."""
+    return abs(tilt - last_tilt) >= TILT_STEP or abs(wrapped_angle(roll - last_roll)) >= TILT_STEP
 
 
 def corrected_roi(roi: Rect, reprojection: Reprojection) -> Rect:
@@ -83,8 +87,7 @@ class TiltCorrection:
             return
         angle: float = tilt - self.view_tilt
         turn: float = correction_roll(roll, self.mount)
-        if (math.isnan(self.tilt) or abs(angle - self._angle) >= TILT_STEP
-                or abs(wrapped_angle(turn - self.roll)) >= TILT_STEP or self._size != size):
+        if math.isnan(self.tilt) or moved_a_step(angle, turn, self._angle, self.roll) or self._size != size:
             self.tilt = tilt
             self.roll = turn
             self._angle = angle
@@ -108,4 +111,4 @@ def cylindrical_view(lens: FlatLens, size: tuple[int, int], mount: float = 0.0, 
     horizon: float = (out_h - 1) / 2.0 + focal * math.tan(math.radians(tilt))
     window: FrameWindow = FrameWindow(math.degrees(math.atan((horizon - (out_h - 1)) / focal)),
                                       math.degrees(math.atan(horizon / focal)), horizon, focal)
-    return CylindricalReprojection(lens, (out_w, out_h), window, mount=mount, tilt=tilt, roll=roll)
+    return CylindricalReprojection(lens, (out_w, out_h), window, mount=mount, tilt=tilt, roll=roll, source_size=size)

@@ -96,9 +96,8 @@ def _straight(image: np.ndarray, frame: CameraFrame) -> np.ndarray:
 
 def _quarter_turns(reprojection: 'Reprojection') -> int | None:
     """The quarter turns `np.rot90` makes of a source the reprojection only turns, None for any other map."""
-    from .geometry import mounted_size      # the geometry imports this module's DepthAlignment
     size: np.ndarray = np.array(reprojection.size, dtype=np.float64)
-    source: np.ndarray = np.array(mounted_size(reprojection.size, reprojection.mount), dtype=np.float64)
+    source: np.ndarray = np.array(reprojection.source_size, dtype=np.float64)
     points: np.ndarray = np.array([[0.5, 0.5], [size[0] - 0.5, 0.5], [0.5, size[1] - 0.5]])
     read: np.ndarray = reprojection.source_points(points)
     for turns in range(4):
@@ -113,8 +112,7 @@ def _quarter_turns(reprojection: 'Reprojection') -> int | None:
 def _remapped(image: np.ndarray, reprojection: 'Reprojection') -> np.ndarray:
     """`image` (rows, columns, ...) drawn through the reprojection's map, at its own scale: an NV12 chroma plane at half
     the frame's size reads the map halved."""
-    from .geometry import mounted_size
-    source: tuple[int, int] = mounted_size(reprojection.size, reprojection.mount)
+    source: tuple[int, int] = reprojection.source_size
     scale: float = image.shape[1] / source[0]
     width, height = round(reprojection.size[0] * scale), round(reprojection.size[1] * scale)
     xs: np.ndarray = (np.arange(width) + 0.5) / scale
@@ -130,9 +128,8 @@ def straight_corners(frame: CameraFrame) -> Quad:
     if frame.mirror:
         corners[:, 0] = 1.0 - corners[:, 0]
     if frame.reprojection is not None:
-        from .geometry import mounted_size
         size: np.ndarray = np.array(frame.reprojection.size, dtype=np.float64)
-        source: np.ndarray = np.array(mounted_size(frame.reprojection.size, frame.reprojection.mount), dtype=np.float64)
+        source: np.ndarray = np.array(frame.reprojection.source_size, dtype=np.float64)
         corners = frame.reprojection.source_points(corners * size) / source
     points: list[Point2f] = [Point2f(float(x), float(y)) for x, y in corners]
     return Quad(points[0], points[1], points[2], points[3])

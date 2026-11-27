@@ -92,13 +92,25 @@ class DevicePipelineTest(unittest.TestCase):
         self.assertTrue(manips[0].initialConfig.getResizeConfig().keepAspectRatio)
 
 
+class HostPipelineTest(unittest.TestCase):
+
+    def test_at_host_the_sensor_goes_out_without_the_warp(self) -> None:
+        # HOST: the PC straightens, so the sensor's frame goes to the video output and the detector as it comes.
+        p = build(color=True, warp=False)
+        self.assertNotIn('Warp', node_names(p))
+        graph = links(p)
+        self.assertIn(('ColorCamera', 'preview', 'XLinkOut', 'in'), graph)
+        self.assertIn(('ColorCamera', 'preview', 'ImageManip', 'inputImage'), graph)
+        self.assertIn('IMU', node_names(p))
+
+
 class ClipPipelineTest(unittest.TestCase):
 
     def test_clips_replace_the_sensor_and_skip_the_warp(self) -> None:
         # -sim: the clip is the delivered frame, so it goes straight to the video output and the
         # detector; no sensor, no controls, no IMU, the device's load as on the rig. One link to the video output (the
         # 4.1 bug).
-        p = build(clips=True)
+        p = build(clips=True, warp=False)
         self.assertEqual(node_names(p), {'XLinkIn', 'XLinkOut', 'ImageManip', 'YoloDetectionNetwork', 'ObjectTracker',
                                          'SystemLogger'})
         self.assertEqual(streams(p, dai.node.XLinkIn), {CLIPS_STREAM})
@@ -110,7 +122,7 @@ class ClipPipelineTest(unittest.TestCase):
         self.assertEqual(len([c for c in graph if c[0] == 'XLinkIn']), 2)
 
     def test_warped_clips_go_through_the_warp_like_the_sensor(self) -> None:
-        p = build(clips=True, warp_clips=True)
+        p = build(clips=True, warp=True)
         graph = links(p)
         self.assertIn(('XLinkIn', 'out', 'Warp', 'inputImage'), graph)
         self.assertIn(('Warp', 'out', 'XLinkOut', 'in'), graph)

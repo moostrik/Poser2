@@ -17,7 +17,7 @@ def shifted(dx: float, dy: float) -> PerspectiveReprojection:
     lens = np.array([[100.0, 0.0, 32.0], [0.0, 100.0, 24.0], [0.0, 0.0, 1.0]])
     view = lens.copy()
     view[:2, 2] += (dx * 64.0, dy * 48.0)
-    return PerspectiveReprojection(FlatLens(lens), (64, 48), view)
+    return PerspectiveReprojection(FlatLens(lens), (64, 48), view, source_size=(64, 48))
 
 
 class PackedNv12Test(unittest.TestCase):

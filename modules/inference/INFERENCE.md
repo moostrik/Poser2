@@ -19,6 +19,7 @@ models share; each model has its package; the inference frame and its join, whic
 |--------------------------------------|-----------------------------------------------------|----------------|--------------------------------------------------------------------|
 | `SerialUploader`                     | `preprocessing/serial_uploader.py`                  | its own        | each frame of one camera onto the GPU, the moment it comes         |
 | `CameraSync`, `BatchUploader`        | `preprocessing/camera_sync.py`, `batch_uploader.py` | its own, each  | several cameras' frames of one moment, as one set, onto the GPU    |
+| `TrackletStraightening`              | `preprocessing/tracklet_straightening.py`           | the uploader's | the tracklets straightened as their frame, for both uploaders      |
 | `ImageUpload`                        | `preprocessing/image_upload.py`                     | the uploader's | the GPU work both uploaders share                                  |
 | `DepthAligner`                       | `preprocessing/depth_align.py`, `cuda_kernels.py`   | the uploader's | the depth moved onto the color's view                              |
 | `Inference`                          | `inference.py`                                      | its own        | each image set and the players: a frame each, their boxes, the crops |

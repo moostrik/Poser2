@@ -23,13 +23,13 @@ def find_warp(
     mesh_h: int = WARP_MESH,
 ) -> list[dai.Point2f]:
     """The warp's mesh (`warp_mesh`) as the Warp node's depthai points."""
-    return _points(warp_mesh(_reprojection(src_size, out_size, mode_width, mount), mount.mirror, mesh_w, mesh_h))
+    return _points(warp_mesh(warp_reprojection_of(src_size, out_size, mode_width, mount), mount.mirror, mesh_w, mesh_h))
 
 
 def frame_to_sensor(src_size: tuple[int, int], out_size: tuple[int, int], mode_width: int,
                     mount: MountConfig) -> ToSensor:
     """A fraction of the delivered frame to the sensor's pixels, through the warp and its mirror."""
-    reprojection: Reprojection = _reprojection(src_size, out_size, mode_width, mount)
+    reprojection: Reprojection = warp_reprojection_of(src_size, out_size, mode_width, mount)
     last_x, last_y = out_size[0] - 1.0, out_size[1] - 1.0
 
     def to_sensor(x: float, y: float) -> tuple[float, float]:
@@ -39,8 +39,9 @@ def frame_to_sensor(src_size: tuple[int, int], out_size: tuple[int, int], mode_w
     return to_sensor
 
 
-def _reprojection(src_size: tuple[int, int], out_size: tuple[int, int], mode_width: int,
-                  mount: MountConfig) -> Reprojection:
+def warp_reprojection_of(src_size: tuple[int, int], out_size: tuple[int, int], mode_width: int,
+                         mount: MountConfig) -> Reprojection:
+    """The warp's reprojection for this mount, on the device as its mesh or on the PC (HOST)."""
     return warp_reprojection(src_size, out_size, mode_width, mount.fov_h, mount.view_tilt, mount.lens_fov,
                              mount.lens_center, mount.mount, mount.tilt, mount.roll, mount.projection)
 

@@ -21,7 +21,7 @@ import logging
 import numpy as np
 import torch
 
-from modules.camera import Reprojection, mounted_size
+from modules.camera import Reprojection
 
 from .cuda_kernels import CudaKernelError, CudaKernels
 from .map_mesh import MESH_AT, MeshCache, mesh_at, straight_mesh
@@ -169,7 +169,7 @@ class DepthAligner:
         """The reprojection's straight mesh on `device`, from the color frame it straightens; None for none."""
         if reprojection is None:
             return None
-        return self._meshes.get(0, reprojection, mounted_size(reprojection.size, reprojection.mount), device)
+        return self._meshes.get(0, reprojection, reprojection.source_size, device)
 
     def align(self, depth: torch.Tensor, confidence: torch.Tensor | None, to_ray: np.ndarray, to_uv: np.ndarray,
               reprojection: Reprojection | None, mirror: bool, size: tuple[int, int]) -> torch.Tensor:

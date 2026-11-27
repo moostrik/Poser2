@@ -109,18 +109,18 @@ class WhiteSpaceMain:
         self.inference = Inference(ps.inference, max_players, self.crops, self.pose_estimator, self.person_detector)
 
         # The camera's thread only hands its frames and tracklets over: the frames to the recorder and the frames'
-        # sync, the tracklets as they come to the tracker, the board, the tracklets' sync, the recorder and the
+        # sync, the tracklets to the uploader, which straightens them and hands them to the tracker, the board, the tracklets' sync, the recorder and the
         # journal. The tracklets are the camera's, or with the PC detector on the SORT trackers': the tracker gets one source
         for camera in self.cameras:
             camera.add_frame_callback(self.frame_sync.submit)          # the live path first, the recorder after it
             camera.add_frame_callback(self.video_recorder.submit_frame)
-            camera.add_tracklet_callback(self._on_camera_tracklets)
+            camera.add_tracklet_callback(self.uploader.submit_tracklets)
         for sort_tracker in self.sort_trackers:
             sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
         # What each camera's captures wait for from the first: tracklets with the PC detector on, or with the
         # device's YOLO on, live and through the clip camera (a replay's come or not with the recording); the crop
-        # step says per set whether it asked poses (`_on_asked`). The OAK-D's tracklets are in the straight image as
-        # delivered: its warp straightens and mirrors
+        # step says per set whether it asked poses (`_on_asked`). The tracklets go through the uploader, which straightens
+        # and mirrors them as their frame; the OAK-D's warp on the device delivers them straight already
         camera_detecting: bool = self.settings.setup.camera.model_chain != ModelChain.OFF and not (self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay)
         for i in range(num_cams):
             self.video_recorder.expect_tracks(i, tracklets=camera_detecting or self._host_detecting(), poses=True)
@@ -138,6 +138,7 @@ class WhiteSpaceMain:
 
         # THE SYNCS' HAND-OFFS, each on its own thread: the frames' set to the uploader, the tracklets' to the tracker
         self.frame_sync.add_set_callback(self.uploader.submit_set)
+        self.uploader.add_tracklet_callback(self._on_camera_tracklets)    # straightened as the images are
         self.tracklet_sync.add_set_callback(self._on_tracklet_set)
 
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the board, then the set's snapshot
@@ -254,7 +255,8 @@ class WhiteSpaceMain:
         return self.person_detector is not None
 
     def _on_camera_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The camera's tracklets (a replay's recorded ones in -sim), on its thread, unless the PC detector is on."""
+        """The camera's tracklets (a replay's recorded ones in -sim), straightened as the images are, on the uploader's
+        thread, unless the PC detector is on."""
         if not self._host_detecting():
             self._hand_over_tracklets(cam_tracklets)
 

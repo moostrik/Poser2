@@ -75,12 +75,52 @@ class CameraPipelineTest(unittest.TestCase):
         self.assertIsNone(camera.pipeline)
 
 
-class PlacementTest(unittest.TestCase):
-    def test_placed_on_the_pc_refuses_at_open(self) -> None:
-        host = settings('A', False)
+class HostTest(unittest.TestCase):
+    """At HOST the device does not warp: the raw frames carry the reprojection and the mirror the PC straightens them
+    by, at `view_tilt` until the IMU reads, and anew when it moves `TILT_STEP`."""
+
+    def setUp(self) -> None:
+        self.meshes: list[int] = []
+        real_find_warp = oak_warp_mesh.find_warp
+
+        def find_warp(*args, **kwargs):
+            self.meshes.append(1)
+            return real_find_warp(*args, **kwargs)
+        for patcher in (patch.object(oak_camera, 'get_device_list', return_value=DEVICE_IDS),
+                        patch.object(oak_camera.dai, 'Device', MagicMock()),
+                        patch.object(oak_warp_mesh, 'find_warp', find_warp)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        host = settings('A', True)
         host.reprojection_placement = ReprojectionPlacement.HOST
-        with self.assertRaisesRegex(ValueError, 'OAK-D A: reprojection_placement HOST'):
-            Camera(host)
+        host.view_tilt = 16.0
+        self.camera = Camera(host)
+        self.assertTrue(self.camera._open())
+        self.addCleanup(self.camera._close)
+
+    def test_the_raw_frame_carries_its_reprojection_and_mirror(self) -> None:
+        self.assertEqual(self.meshes, [])                              # no warp on the device
+        reprojection = self.camera._reprojection
+        assert reprojection is not None
+        self.assertEqual(reprojection.source_size, self.camera.src_size)
+        self.assertEqual(reprojection.size, self.camera.out_size)
+        self.assertNotEqual(reprojection.size, reprojection.source_size)
+        self.assertTrue(self.camera.mirror_on_host)
+        self.assertEqual(self.camera.mount.tilt, 16.0)
+
+    def test_the_reprojection_follows_the_imu_by_the_step(self) -> None:
+        self.camera.settings.readings.roll_measured = 0.0
+        self.camera._follow_imu(10.0, 0.0)
+        first = self.camera._reprojection
+        self.assertEqual((self.camera.mount.tilt, self.camera.readings.tilt_corrected), (10.0, 10.0))
+        self.camera._follow_imu(10.1, 0.0)
+        self.assertIs(self.camera._reprojection, first)                # below the step
+        self.camera._follow_imu(10.5, 0.0)
+        self.assertIsNot(self.camera._reprojection, first)
+
+    def test_straighten_does_nothing_at_host(self) -> None:
+        self.camera.mount_readout.tilt, self.camera.mount_readout.roll = 12.0, 1.0
+        self.assertFalse(self.camera._calibrate())
 
 
 class RefusalTest(unittest.TestCase):
@@ -110,7 +150,8 @@ class RefusalTest(unittest.TestCase):
         device.getIrDrivers.return_value = []
         lit = settings('A', False)
         lit.ir_lights.dot_projector = 0.5
-        with patch.object(oak_camera, 'get_device_list', return_value=DEVICE_IDS),                 patch.object(oak_camera.dai, 'Device', MagicMock(return_value=device)):
+        with patch.object(oak_camera, 'get_device_list', return_value=DEVICE_IDS), \
+                patch.object(oak_camera.dai, 'Device', MagicMock(return_value=device)):
             camera = Camera(lit)
             with self.assertLogs('modules.camera.oakd.camera', 'ERROR'):
                 self.assertFalse(camera._open())
