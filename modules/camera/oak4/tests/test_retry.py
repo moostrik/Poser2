@@ -120,6 +120,18 @@ class RetryTest(unittest.TestCase):
             camera.run()
         self.assertEqual((camera.opens, camera.closes), (2, 2))
 
+    def test_a_wait_that_raises_closes_the_camera_and_logs_its_traceback(self) -> None:
+        camera = FakeOpenCamera(last_frame_offset=100.0, stop_after=2)
+
+        def raising() -> None:
+            raise RuntimeError('lost')
+
+        camera._watch_frames = raising                              # pyright: ignore[reportAttributeAccessIssue]
+        with self.assertLogs(CAMERA, 'WARNING') as logs:
+            camera.run()
+        self.assertEqual((camera.opens, camera.closes), (2, 2))
+        self.assertIsNotNone(logs.records[0].exc_info)
+
     def test_frames_that_come_keep_it_open(self) -> None:
         camera = FakeOpenCamera(last_frame_offset=100.0, stop_after=2)
         camera.start()

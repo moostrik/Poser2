@@ -146,10 +146,13 @@ class Camera(Thread):
             try:
                 if self._open():
                     self._watch_frames()
-                    self._close()
-                    logger.info(f'{self.device_id} CLOSED')
             except Exception as e:
-                self._warn(f'camera error: {e}')
+                self._warn(f'{self.device_id} camera error: {e}', exc_info=True)
+            finally:
+                was_open: bool = self.device is not None
+                self._close()
+                if was_open:
+                    logger.info(f'{self.device_id} CLOSED')
             self.stop_event.wait(RETRY_INTERVAL)
         self.settings.unbind(Oak4CameraSettings.straighten, self._on_straighten)
         self._frame_callbacks.clear()
@@ -167,11 +170,12 @@ class Camera(Thread):
                 if self._calibrate():
                     return
 
-    def _warn(self, problem: str) -> None:
-        """A reason there are no frames: logged when it is a new one, not at every retry."""
+    def _warn(self, problem: str, exc_info: bool = False) -> None:
+        """A reason there are no frames: logged when it is a new one, not at every retry; with its traceback for an
+        exception."""
         if problem != self._problem:
             self._problem = problem
-            logger.warning(problem)
+            logger.warning(problem, exc_info=exc_info)
 
     # ── Open and close ─────────────────────────────────────────────────
 

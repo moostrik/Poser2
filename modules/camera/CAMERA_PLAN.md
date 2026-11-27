@@ -29,10 +29,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## E. The backends' threads and what they hand over
 
-- E2. Problem: an exception while the OAK4's device is open skips `_close` (`oak4` `run` round `_watch_frames`), so
-  the device stays held and the next open fails **(deduction)**; the OAK4 logs only `_warn(f'camera error: {e}')`,
-  no traceback **(seen)**. Matthias sees a camera that comes back only after a restart. Do: close in a `finally`, as
-  the OAK-D does; the OAK4 logs the traceback. Checked by an oak4 test whose wait raises: the device is closed.
 - E3. Problem: the webcam's thread dies on its first error (`webcam.Camera.run` has no `except`), and its `fps`
   setting does nothing (`CameraSettings.fps`, read only by `oakd.Camera` and `oak4.Camera`) **(seen)**; in smile -wc
   Matthias sees no frames and a control that does nothing. Do: catch per frame; the webcam asks its driver for the
