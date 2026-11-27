@@ -54,8 +54,8 @@ def build_pipeline(
     """Build the camera's pipeline into `pipeline`; `clips` takes the frames from the host; `warp` straightens them on
     the device (DEVICE, or a raw clip at DEVICE), else they go out as they come, for the PC to straighten (HOST) or
     straight already; `frame_height` is the delivered height (`delivered_height`), 0 the mode's rows."""
-    src_size: tuple[int, int] = mode_size(color, resolution)
-    out_size: tuple[int, int] = frame_size(color, resolution, square, frame_height)
+    src_size: tuple[int, int] = mode_size(resolution)
+    out_size: tuple[int, int] = frame_size(resolution, square, frame_height)
     logger.info("OAK pipeline: %s, %s, %s%s%s", 'square' if square else 'wide', 'color' if color else 'mono',
                 'detector, ' if model_chain == ModelChain.DETECTOR else '', 'clips' if clips else 'sensor', ', the warp' if warp else '')
 
@@ -81,7 +81,7 @@ def add_sensor(pipeline: dai.Pipeline, color: bool, resolution: CameraResolution
         camera.setResolution(color_mode(resolution))
         camera.setFps(fps)
         camera.setInterleaved(False)
-        camera.setPreviewSize(*mode_size(True, resolution))
+        camera.setPreviewSize(*mode_size(resolution))
         frames: dai.Node.Output = camera.preview
     else:
         camera = pipeline.create(dai.node.MonoCamera)

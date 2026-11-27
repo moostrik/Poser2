@@ -13,7 +13,7 @@ from numpy import ndarray
 
 from .. import CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     TrackletCallback, TiltCorrection, Reprojection, ModelChain
-from ..geometry import MountConfig, delivered_height, rectilinear_field, frame_summary, lens_report, \
+from ..geometry import MountConfig, delivered_height, mode_size, rectilinear_field, frame_summary, lens_report, \
     require_resolution
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
     log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
@@ -25,7 +25,7 @@ from .device import get_device_list, find_device, link_name, link_resolution, lo
 from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
 from .models import model_archives, tracklet_keypoints, keypoints_in_frame
-from .sensor import SENSOR_SOCKET, requested_size, DepthModel
+from .sensor import SENSOR_SOCKET, DepthModel
 from .pipeline import add_camera, build_pipeline, check_placement, delivered_size, PipelineOutputs, DEPTH_STREAM, \
     CONFIDENCE_STREAM
 from .keypoint_join import KeypointJoin, Box
@@ -99,7 +99,6 @@ class Camera(Thread):
         self.depth_match: DepthMatch = DepthMatch()         # the video frames whose depth never came
         self._with_depth: bool = False                      # the open pipeline sends depth
         self.mirror_on_host: bool = False
-        self._frame_transformation: dai.ImgTransformation | None = None     # the delivered frame's, for the crops' keypoints
 
         # FPS
         self.video_fps: FPS = FPS()
@@ -119,8 +118,9 @@ class Camera(Thread):
         self.tilt_correction: TiltCorrection = TiltCorrection(settings.tilt_correction, settings.view_tilt,
                                                               settings.mount if self.color else 0, settings.projection)
 
-        # DEPTH ALIGNMENT — made from the first depth frame and the first video frame's transformation.
-        self._video_transformation: dai.ImgTransformation | None = None
+        # The delivered frame's transformation, the same for every frame of an open: read off its first frame, for
+        # the crops' keypoints and the depth's alignment, made from it and the first depth frame.
+        self._transformation: dai.ImgTransformation | None = None
         self._alignment: DepthAlignment | None = None
 
     @property
@@ -180,7 +180,8 @@ class Camera(Thread):
     # ── Open and close ─────────────────────────────────────────────────
 
     def _open(self) -> bool:
-        device_list: list[str] = get_device_list(verbose=False)
+        devices: list[dai.DeviceInfo] = dai.Device.getAllAvailableDevices()    # one scan for the id and its link
+        device_list: list[str] = get_device_list(devices=devices)
         if not self.device_id and device_list:
             self.device_id = device_list[0]          # no id in the settings file: the first OAK4 found
             logger.info(f'no device id set: opening the first OAK4 found, {self.device_id} (of {device_list})')
@@ -190,7 +191,7 @@ class Camera(Thread):
         if self.device_id not in device_list:
             self._warn(f'{self.device_id} NOT AVAILABLE in the OAK4s found: {device_list}')
             return False
-        info: dai.DeviceInfo | None = find_device(self.device_id, self.link)
+        info: dai.DeviceInfo | None = find_device(self.device_id, self.link, devices)
         if info is None:
             self._warn(f'{self.device_id} is gone')
             return False
@@ -233,7 +234,7 @@ class Camera(Thread):
 
     def _set_resolution(self, resolution: CameraResolution) -> None:
         self.resolution = resolution
-        self.frame_height = delivered_height(self.color, resolution, self.mount.fov_h, self.mount.view_tilt, self.mount.lens_fov,
+        self.frame_height = delivered_height(resolution, self.mount.fov_h, self.mount.view_tilt, self.mount.lens_fov,
                                              self.mount.lens_center, self.mount.mount)
         self.frame_size = delivered_size(self.color, resolution, self.frame_height)
 
@@ -243,7 +244,7 @@ class Camera(Thread):
         them back."""
         self._set_resolution(link_resolution(info.protocol, self.settings.resolution, self.settings.ethernet_resolution))
         self._intrinsics = None
-        self._video_transformation = None
+        self._transformation = None
         self._alignment = None
         self._update_correction(math.nan, math.nan)
 
@@ -346,14 +347,14 @@ class Camera(Thread):
     def _log_frame_geometry(self) -> None:
         """The window the grey frame's warp delivers and where the sensor covers it, pure geometry
         from the settings file, logged so a rig check reads the horizon row off the log."""
-        src: tuple[int, int] = requested_size(self.color, self.resolution)
+        src: tuple[int, int] = mode_size(self.resolution)
         logger.info(f'{self.device_id} {frame_summary(src, self.frame_size, self.mount)}')
 
     def _read_mount_calibration(self) -> None:
         """One-shot at open: what this unit says about its own lens and its IMU's orientation. The
         lens against the settings file's is the grey frame's warp's concern; a color frame brings its own."""
         assert self.device is not None
-        src: tuple[int, int] = requested_size(self.color, self.resolution)
+        src: tuple[int, int] = mode_size(self.resolution)
         lens = None if self.color else read_lens_calibration(self.device, SENSOR_SOCKET, src, self.device_id)
         if lens is not None:
             logger.info(f'{self.device_id} {lens_report(self.settings.readings, lens, src, self.mount)}')
@@ -375,10 +376,8 @@ class Camera(Thread):
         readings.video_min_fps = self.video_fps.get_rate_minimum()
         if self.control is not None:
             self.control.readback(msg)
-        if self.keypoint_join is not None:
-            self._frame_transformation = msg.getTransformation()
-        if self._video_transformation is None:
-            self._video_transformation = msg.getTransformation()
+        if self._transformation is None:
+            self._transformation = msg.getTransformation()
         if msg.getType() == dai.ImgFrame.Type.NV12:
             if self._intrinsics is None:
                 intrinsics: list[list[float]] = cast(list[list[float]], msg.getTransformation().getIntrinsicMatrix())
@@ -420,9 +419,9 @@ class Camera(Thread):
     def _depth_alignment(self, msg: dai.ImgFrame) -> DepthAlignment | None:
         """Where this camera's depth lands in its video frames, made once from the calibration the
         frames' transformations carry; None until a video frame has come with its lens."""
-        if self._alignment is None and self._video_transformation is not None and self._intrinsics is not None:
+        if self._alignment is None and self._transformation is not None and self._intrinsics is not None:
             depth: dai.ImgTransformation = msg.getTransformation()
-            to_color = depth.getExtrinsicsTransformationMatrixTo(self._video_transformation, False, dai.LengthUnit.METER)
+            to_color = depth.getExtrinsicsTransformationMatrixTo(self._transformation, False, dai.LengthUnit.METER)
             self._alignment = DepthAlignment(depth.getIntrinsicMatrix(), self._intrinsics, self.frame_size, [list(row) for row in to_color])
             logger.info(f'{self.device_id} depth {msg.getWidth()}x{msg.getHeight()} to the frames: '
                         f'{[round(v, 4) for v in (row[3] for row in to_color[:3])]} m')
@@ -459,7 +458,7 @@ class Camera(Thread):
         arrival: float = time.perf_counter()
         detections = msg.reference_data
         boxes: list[Box] = [(d.xmin, d.ymin, d.xmax, d.ymax) for d in detections.detections]
-        keypoints = [keypoints_in_frame(item, self._frame_transformation) for item in msg.items]
+        keypoints = [keypoints_in_frame(item, self._transformation) for item in msg.items]
         if len(keypoints) != len(boxes):
             logger.debug(f'{self.device_id} frame {detections.getSequenceNum()}: {len(keypoints)} poses for {len(boxes)} players')
             keypoints = (keypoints + [None] * len(boxes))[:len(boxes)]
@@ -489,15 +488,11 @@ class Camera(Thread):
         if not self.running:
             return
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=kind, image=image, timestamp=timestamp,
-                                         nv12=nv12, mirror=self.mirror_on_host, reprojection=self._reprojection(),
+                                         nv12=nv12, mirror=self.mirror_on_host,
+                                         reprojection=self.tilt_correction.reprojection,
                                          readings=readings,
                                          intrinsics=self._intrinsics, alignment=alignment, arrival=arrival,
                                          confidence=confidence))
-
-    def _reprojection(self) -> Reprojection | None:
-        """The tilt correction's reprojection: through the mount for the color frame, as the device's warp turns the
-        grey one."""
-        return self.tilt_correction.reprojection
 
     def _emit_tracklets(self, tracklets: list[CameraTracklet], timestamp: float, arrival: float) -> None:
         if not self.running:

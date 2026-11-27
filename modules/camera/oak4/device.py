@@ -10,14 +10,14 @@ from .. import CameraResolution
 logger = logging.getLogger(__name__)
 
 
-def get_device_list(verbose: bool = False) -> list[str]:
-    """The ids of the OAK4s depthai sees now, each once: an OAK4 on both USB and Ethernet is listed
-    by depthai on both. depthai 3 also sees the OAK-D cameras (RVC2) on the same PC; they are left
+def get_device_list(verbose: bool = False, devices: list[dai.DeviceInfo] | None = None) -> list[str]:
+    """The ids of the OAK4s among `devices` (None: those depthai sees now), each once: an OAK4 on both USB and
+    Ethernet is listed by depthai on both. depthai 3 also sees the OAK-D cameras (RVC2) on the same PC; they are left
     out, so this backend never opens one."""
     device_list: list[str] = []
     if verbose:
         logger.info('-- CAMERAS --------------------------------------------------')
-    for device in dai.Device.getAllAvailableDevices():
+    for device in dai.Device.getAllAvailableDevices() if devices is None else devices:
         is_oak4: bool = device.platform == dai.XLinkPlatform.X_LINK_RVC4
         if is_oak4 and device.getDeviceId() not in device_list:
             device_list.append(device.getDeviceId())
@@ -46,10 +46,12 @@ def link_name(protocol: dai.XLinkProtocol) -> str:
     return next((link.name for link, route in LINK_PROTOCOLS.items() if route == protocol), protocol.name)
 
 
-def find_device(device_id: str, link: CameraLink) -> dai.DeviceInfo | None:
-    """This OAK4 on `link`, or on the link it does have with a warning; None when it is on neither.
-    Chosen here because depthai's own pick by id is whichever it finds first."""
-    routes: list[dai.DeviceInfo] = [device for device in dai.Device.getAllAvailableDevices() if device.getDeviceId() == device_id]
+def find_device(device_id: str, link: CameraLink,
+                devices: list[dai.DeviceInfo] | None = None) -> dai.DeviceInfo | None:
+    """This OAK4 among `devices` (None: those depthai sees now) on `link`, or on the link it does have with a
+    warning; None when it is on neither. Chosen here because depthai's own pick by id is whichever it finds first."""
+    found: list[dai.DeviceInfo] = dai.Device.getAllAvailableDevices() if devices is None else devices
+    routes: list[dai.DeviceInfo] = [device for device in found if device.getDeviceId() == device_id]
     for route in routes:
         if route.protocol == LINK_PROTOCOLS[link]:
             return route

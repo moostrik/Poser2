@@ -13,10 +13,10 @@ import depthai as dai
 from .. import CAPTURE_TOLERANCE, ReprojectionPlacement, require_placement
 from ..oak_device import add_system_logger, IMU_RATE_HZ, DETECTOR_CONFIDENCE_THRESHOLD, DETECTOR_OVERLAP_THRESHOLD, \
     TRACKER_PERSON_LABEL
-from ..geometry import CameraResolution, MountConfig, frame_size, WARP_MESH, warp_mesh, warp_reprojection_of
+from ..geometry import CameraResolution, MountConfig, frame_size, mode_size, WARP_MESH, warp_mesh, warp_reprojection_of
 
 from .models import nn_frame_type, POSE_CROP_PADDING, TRACKER_TYPE
-from .sensor import SENSOR_SOCKET, STEREO_SOCKETS, STEREO_SIZE, DEPTH_MODELS, DepthModel, requested_size, direct_size
+from .sensor import SENSOR_SOCKET, STEREO_SOCKETS, STEREO_SIZE, DEPTH_MODELS, DepthModel, direct_size
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,7 @@ class PipelineOutputs:
 
 def delivered_size(color: bool, resolution: CameraResolution, frame_height: int = 0) -> tuple[int, int]:
     """The delivered frame: color 5:4, as the Camera node crops it, grey the sensor mode's full width."""
-    return direct_size(resolution) if color else frame_size(color, resolution, False, frame_height)
+    return direct_size(resolution) if color else frame_size(resolution, False, frame_height)
 
 
 def add_camera(
@@ -54,7 +54,7 @@ def add_camera(
 ) -> tuple[dai.Node.Output, dai.Node.Input]:
     """The sensor as the pipeline's frames source: the color frame (cropped, undistorted, NV12) or the grey one through
     the warp, and the sensor's control input; `frame_height` is the delivered height, 0 the sensor's rows."""
-    src_size: tuple[int, int] = requested_size(color, resolution)
+    src_size: tuple[int, int] = mode_size(resolution)
     out_size: tuple[int, int] = delivered_size(color, resolution, frame_height)
     logger.info("OAK4 frames: %dx%d, %s", out_size[0], out_size[1], 'color' if color else 'grey')
     camera: dai.node.Camera = pipeline.create(dai.node.Camera).build(SENSOR_SOCKET)

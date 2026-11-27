@@ -17,11 +17,11 @@ from modules.camera.geometry import (
     FrameWindow, frame_window, frame_coverage, coverage_summary,
     source_lens, lens_field, rectilinear_field, lens_deviation,
     CameraResolution, require_resolution,
-    mono_frame_size, mode_size, frame_size,
+    mode_size, frame_size,
 )
 from modules.camera.geometry.frame_window import frame_fov
 from modules.camera.geometry.lens import output_focal
-from modules.camera.geometry.sensor_modes import color_frame_size, full_frame_height, aligned_height
+from modules.camera.geometry.sensor_modes import full_frame_height, aligned_height
 
 
 MONO_W, MONO_H = 1280, 800
@@ -523,29 +523,29 @@ class FrameSizeTest(unittest.TestCase):
 
     def test_mode_size_ignores_the_square_crop(self) -> None:
         P800 = CameraResolution.P800
-        self.assertEqual(mode_size(False, P800), mono_frame_size(P800, square=False))
-        self.assertEqual(frame_size(False, P800, square=True), (MONO_H, MONO_H))
-        self.assertEqual(mode_size(False, P800)[0], MONO_W)
+        self.assertEqual(mode_size(P800), frame_size(P800, square=False))
+        self.assertEqual(frame_size(P800, square=True), (MONO_H, MONO_H))
+        self.assertEqual(mode_size(P800)[0], MONO_W)
 
     def test_every_label_has_its_size(self) -> None:
-        self.assertEqual(mono_frame_size(CameraResolution.P720), (1280, 720))
-        self.assertEqual(mono_frame_size(CameraResolution.P800), (1280, 800))
+        self.assertEqual(frame_size(CameraResolution.P720), (1280, 720))
+        self.assertEqual(frame_size(CameraResolution.P800), (1280, 800))
         # 1080 is not divisible by the warp's 16-px alignment, so the preview is 1072 rows.
-        self.assertEqual(color_frame_size(CameraResolution.P1080), (1920, 1072))
+        self.assertEqual(frame_size(CameraResolution.P1080), (1920, 1072))
         # the sensor's 4K mode: 2160 rows are on the alignment already
-        self.assertEqual(color_frame_size(CameraResolution.P2160), (3840, 2160))
+        self.assertEqual(frame_size(CameraResolution.P2160), (3840, 2160))
 
     def test_the_square_crop_follows_the_label(self) -> None:
         for label, height in ((CameraResolution.P720, 720), (CameraResolution.P800, 800)):
-            self.assertEqual(frame_size(False, label, square=True), (height, height))
+            self.assertEqual(frame_size(label, square=True), (height, height))
 
     def test_frame_height_is_the_delivered_height(self) -> None:
         # The warp's output is free in height; the sensor mode is not. 0 keeps the mode's rows.
-        self.assertEqual(frame_size(False, CameraResolution.P800, height=1136), (1280, 1136))
-        self.assertEqual(frame_size(False, CameraResolution.P720, height=960), (1280, 960))
-        self.assertEqual(frame_size(False, CameraResolution.P800, height=0), (1280, 800))
-        self.assertEqual(mode_size(False, CameraResolution.P800), (1280, 800))      # never the delivered one
-        self.assertEqual(frame_size(False, CameraResolution.P800, square=True, height=1136), (800, 800))
+        self.assertEqual(frame_size(CameraResolution.P800, height=1136), (1280, 1136))
+        self.assertEqual(frame_size(CameraResolution.P720, height=960), (1280, 960))
+        self.assertEqual(frame_size(CameraResolution.P800, height=0), (1280, 800))
+        self.assertEqual(mode_size(CameraResolution.P800), (1280, 800))      # never the delivered one
+        self.assertEqual(frame_size(CameraResolution.P800, square=True, height=1136), (800, 800))
 
     def test_frame_height_is_aligned_to_the_warp(self) -> None:
         from modules.camera.geometry.sensor_modes import _warned_heights
@@ -600,7 +600,7 @@ class ResolutionTest(unittest.TestCase):
         """P720 is a pure vertical crop, so the column-to-azimuth mapping is untouched."""
         fields = []
         for label in (CameraResolution.P720, CameraResolution.P800):
-            width, height = mono_frame_size(label)
+            width, height = frame_size(label)
             win = frame_window((width, height), (width, height), width, MONO_FOV_H, 0.0)
             fields.append(frame_fov(MONO_FOV_H, width, (width, height), win)[0])
         self.assertAlmostEqual(fields[0], fields[1], places=9)

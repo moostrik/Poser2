@@ -39,15 +39,10 @@ DEPTH_MODELS: dict[DepthModel, dai.DeviceModelZoo] = {
 }
 
 
-def requested_size(color: bool, resolution: CameraResolution) -> tuple[int, int]:
-    """The size asked of the sensor for this label, before the warp and the crop."""
-    return mode_size(color, resolution)
-
-
 def direct_size(resolution: CameraResolution) -> tuple[int, int]:
     """The frame the Camera node crops itself: `FRAME_ASPECT` at the sensor mode's rows, the width on
     `FRAME_WIDTH_ALIGNMENT`."""
-    rows: int = requested_size(True, resolution)[1]
+    rows: int = mode_size(resolution)[1]
     return (round(rows * FRAME_ASPECT / FRAME_WIDTH_ALIGNMENT) * FRAME_WIDTH_ALIGNMENT, rows)
 
 

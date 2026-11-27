@@ -36,12 +36,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## F. Written once
 
-- F5. Problem: `mono_frame_size` and `color_frame_size` are one body, so `frame_size`'s and `mode_size`'s `color`
-  does nothing; `oakd.Camera` recomputes `src_size`/`out_size` (`_log_frame_geometry`, `_read_mount_calibration`);
-  `oak4.Camera` caches one transformation twice (`_video_transformation`, `_frame_transformation`), scans the devices
-  twice in `_open`, and wraps `requested_size` and `_reprojection` **(seen)**; a reader follows three ways to one
-  value. Do: one function without the argument, the sizes from `src_size`/`out_size`, one cache, one scan, no
-  wrappers. Checked by `geometry/tests`, the oakd and oak4 tests and pyright in both venvs.
 - F6. Problem: Vimba's device finding and setup (`CameraSetup`, `NoCamera`, `get_camera`, `setup_camera`) sit in
   `vimba/camera.py` **(seen)**, where the OAKs keep theirs in `device.py`. Do: into `vimba/device.py`. Checked by
   `vimba/tests` and pyright.

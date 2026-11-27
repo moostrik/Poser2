@@ -3,7 +3,7 @@ that stop open the camera again. Runs without a device. On a depthai 3 install (
 
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
@@ -41,7 +41,7 @@ class RetryTest(unittest.TestCase):
         camera.add_frame_callback(callback)
         callbacks_at_try: list[bool] = []
 
-        def no_device(verbose: bool) -> list[str]:
+        def no_device(**kwargs: object) -> list[str]:
             callbacks_at_try.append(bool(camera._frame_callbacks))
             if len(callbacks_at_try) == 3:
                 camera.stop()
@@ -56,7 +56,7 @@ class RetryTest(unittest.TestCase):
         camera = Camera(Oak4CameraSettings())
         tries: list[int] = []
 
-        def no_device(verbose: bool) -> list[str]:
+        def no_device(**kwargs: object) -> list[str]:
             tries.append(1)
             if len(tries) == 3:
                 camera.stop()
@@ -70,7 +70,7 @@ class RetryTest(unittest.TestCase):
         camera = Camera(Oak4CameraSettings())
         tries: list[int] = []
 
-        def broken(verbose: bool) -> list[str]:
+        def broken(**kwargs: object) -> list[str]:
             tries.append(1)
             if len(tries) == 2:
                 camera.stop()
@@ -90,8 +90,10 @@ class RetryTest(unittest.TestCase):
                 camera.stop()
             raise RuntimeError('in use')
 
-        with patch(f'{CAMERA}.get_device_list', lambda verbose: ['x']), patch(f'{CAMERA}.find_device'), \
-             patch(f'{CAMERA}.dai.Device', busy), self.assertLogs(CAMERA, 'WARNING'):
+        device = MagicMock(side_effect=busy)
+        device.getAllAvailableDevices.return_value = []
+        with patch(f'{CAMERA}.get_device_list', lambda **kwargs: ['x']), patch(f'{CAMERA}.find_device'), \
+             patch(f'{CAMERA}.dai.Device', device), self.assertLogs(CAMERA, 'WARNING'):
             camera.run()
         self.assertEqual(len(tries), 2)
 
@@ -104,7 +106,7 @@ class RetryTest(unittest.TestCase):
             builds.append(1)
             raise RuntimeError('no model')
 
-        with patch(f'{CAMERA}.get_device_list', lambda verbose: ['x']), patch(f'{CAMERA}.find_device'), \
+        with patch(f'{CAMERA}.get_device_list', lambda **kwargs: ['x']), patch(f'{CAMERA}.find_device'), \
              patch(f'{CAMERA}.dai.Device'), patch(f'{CAMERA}.dai.Pipeline'), \
              patch(f'{CAMERA}.add_camera', return_value=(None, None)), patch(f'{CAMERA}.build_pipeline', refused), \
              self.assertLogs(CAMERA, 'ERROR'):

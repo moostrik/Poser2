@@ -1,6 +1,5 @@
 from .lens import           degrees_per_pixel, source_lens, lens_field, rectilinear_field, lens_deviation
-from .sensor_modes import   CameraResolution, require_resolution, mono_frame_size, \
-                            frame_size, mode_size, delivered_height
+from .sensor_modes import   CameraResolution, require_resolution, frame_size, mode_size, delivered_height
 from .frame_window import   FrameWindow, frame_window, horizon_row
 from .warp import           WARP_MESH, warp_reprojection, warp_mesh, frame_coverage, coverage_summary
 from .orientation import    orientation_from_gravity, imu_to_camera, unroll_imu_frame, correction_roll, \

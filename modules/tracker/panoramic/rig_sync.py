@@ -94,8 +94,8 @@ class RigSync:
         fov: float = c.fov
         self._rig.set_fov(fov)
         lens_center: tuple[float, float] = (c.lens_center_x, c.lens_center_y)
-        src: tuple[int, int] = mode_size(False, c.resolution)
-        rows: int = delivered_height(False, c.resolution, fov, c.view_tilt, c.lens_fov, lens_center)
+        src: tuple[int, int] = mode_size(c.resolution)
+        rows: int = delivered_height(c.resolution, fov, c.view_tilt, c.lens_fov, lens_center)
         window = frame_window(src, (src[0], rows), src[0], fov, c.view_tilt, c.lens_fov, lens_center)
         self._rig.set_window(window, rows)
         p: RigSettings = c.rig

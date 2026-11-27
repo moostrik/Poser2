@@ -1519,8 +1519,8 @@ class TestUpsideDown(unittest.TestCase):
     def test_an_upside_down_camera_s_players_are_where_an_upright_camera_s_are(self) -> None:
         settings = PanoramicTrackerSettings(fov=FOV)
         tracker = PanoramicTracker(settings, max_players=1, num_cams=4)
-        src = mode_size(False, settings.resolution)
-        rows: int = delivered_height(False, settings.resolution, FOV, settings.view_tilt, settings.lens_fov,
+        src = mode_size(settings.resolution)
+        rows: int = delivered_height(settings.resolution, FOV, settings.view_tilt, settings.lens_fov,
                                      (settings.lens_center_x, settings.lens_center_y))
 
         def column(mount: float) -> list[tuple[float, float]]:
@@ -1993,7 +1993,7 @@ class TestInitialRigSync(unittest.TestCase):
         # The row model is derived from the shared camera fields with the warp's own functions —
         # the sensor's full reach at this tilt — and published as the frame's shape and two edge
         # angles, from which the row form is rebuilt exactly.
-        rows = delivered_height(False, settings.resolution, PARALLAX_FOV, settings.view_tilt,
+        rows = delivered_height(settings.resolution, PARALLAX_FOV, settings.view_tilt,
                                 settings.lens_fov, (settings.lens_center_x, settings.lens_center_y))
         window = frame_window((1280, 800), (1280, rows), 1280, PARALLAX_FOV, settings.view_tilt,
                               settings.lens_fov, (settings.lens_center_x, settings.lens_center_y))

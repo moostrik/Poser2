@@ -62,28 +62,17 @@ def _delivered(mode: tuple[int, int], square: bool, height: int) -> tuple[int, i
     return (width, aligned_height(height) if height > 0 else mode_height)
 
 
-def mono_frame_size(resolution: CameraResolution, square: bool = False, height: int = 0) -> tuple[int, int]:
-    """The mono frame as it leaves the pipeline; `height` in px, 0 the mode's rows."""
+def frame_size(resolution: CameraResolution, square: bool = False, height: int = 0) -> tuple[int, int]:
+    """The frame a sensor mode delivers, mono or color alike; `height` in px (`delivered_height`'s), 0 the mode's
+    rows."""
     return _delivered(RESOLUTION_SIZES[resolution], square, height)
 
 
-def color_frame_size(resolution: CameraResolution, square: bool = False, height: int = 0) -> tuple[int, int]:
-    """The color frame as it leaves the pipeline; `height` in px, 0 the mode's rows."""
-    return _delivered(RESOLUTION_SIZES[resolution], square, height)
-
-
-def frame_size(color: bool, resolution: CameraResolution, square: bool = False,
-               height: int = 0) -> tuple[int, int]:
-    """The frame a camera configuration delivers; `height` is `delivered_height`'s."""
-    return (color_frame_size(resolution, square, height) if color
-            else mono_frame_size(resolution, square, height))
-
-
-def delivered_height(color: bool, resolution: CameraResolution, fov_h: float, view_tilt: float,
-                     lens_fov: float = 0.0, lens_center: tuple[float, float] = (0.0, 0.0), mount: float = 0.0) -> int:
+def delivered_height(resolution: CameraResolution, fov_h: float, view_tilt: float, lens_fov: float = 0.0,
+                     lens_center: tuple[float, float] = (0.0, 0.0), mount: float = 0.0) -> int:
     """The delivered frame's rows: the sensor's full reach at `view_tilt` (`full_frame_height`), the sensor as the
     level world sees it through its `mount` (°)."""
-    src: tuple[int, int] = mode_size(color, resolution)
+    src: tuple[int, int] = mode_size(resolution)
     sensor, center = mounted_sensor(src, lens_center, mount)
     return full_frame_height(sensor, src[0], fov_h, view_tilt, lens_fov, center)
 
@@ -103,6 +92,6 @@ def full_frame_height(src_size: tuple[int, int], mode_width: int, fov_h: float, 
     return int(math.ceil(rows / WARP_ALIGNMENT)) * WARP_ALIGNMENT
 
 
-def mode_size(color: bool, resolution: CameraResolution) -> tuple[int, int]:
+def mode_size(resolution: CameraResolution) -> tuple[int, int]:
     """The frame the sensor mode produces, before a square crop: the width `fov` is quoted against."""
-    return frame_size(color, resolution, square=False)
+    return frame_size(resolution, square=False)
