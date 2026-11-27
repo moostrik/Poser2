@@ -36,10 +36,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## G. Names, docstrings, tests and documents
 
-- G8. Problem: `tracklet.straightened_tracklets` lives in the camera; its one caller is the uploader's
-  `TrackletStraightening` **(seen)**, as tracklets are straightened in the upload (topic C). Do: it moves into
-  `modules/inference/preprocessing`; `CameraTracklets.straightened` stays in the contract. Checked by
-  `tests/test_tracklet` and the preprocessing tests.
 - G9. Problem: the parts of one capture leave the camera with different stamps **(seen)**: `oak_device.capture_time`
   reads `perf_counter` and depthai's clock anew for every message, so messages of one device stamp get host times µs
   apart; the OAK4 stamps its depth with the depth message's own time, about 0.11 ms from its color frame's (OAK4.md,

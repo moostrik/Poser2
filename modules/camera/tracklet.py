@@ -1,13 +1,11 @@
 """A tracklet as a camera reports it: the device's own track of one player in one camera's frame."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from enum import Enum
 
 import numpy as np
 
 from modules.utils import Rect
-
-from .geometry import Reprojection, corrected_keypoints, corrected_roi, mirror_keypoints, mirror_roi
 
 
 class TrackingStatus(Enum):
@@ -38,18 +36,3 @@ class CameraTracklets:
     tracklets: list[CameraTracklet]         # may be empty: no player is a message too
     arrival: float | None = None            # its hand-over; None where `timestamp` is it
     straightened: bool = False              # in the frame as the uploader makes it, straightened and mirrored
-
-
-def straightened_tracklets(cam_tracklets: CameraTracklets, reprojection: Reprojection | None,
-                           mirror: bool) -> CameraTracklets:
-    """The tracklets in the frame as the uploader makes it, as the image is: straightened by their frame's
-    reprojection, its points moved by the map, then mirrored as the frame is, in `CameraFrame`'s order."""
-    tracklets: list[CameraTracklet] = []
-    for tracklet in cam_tracklets.tracklets:
-        roi, keypoints = tracklet.roi, tracklet.keypoints
-        if reprojection is not None:
-            roi, keypoints = corrected_roi(roi, reprojection), corrected_keypoints(keypoints, reprojection)
-        if mirror:
-            roi, keypoints = mirror_roi(roi), mirror_keypoints(keypoints)
-        tracklets.append(replace(tracklet, roi=roi, keypoints=keypoints))
-    return replace(cam_tracklets, tracklets=tracklets, straightened=True)
