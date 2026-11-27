@@ -100,9 +100,9 @@ The delivered frame is a virtual camera of its own: its field (`fov`), where it 
 only says where an output pixel reads the sensor ([the lens](#the-lens)). Its rows are tangents of elevation
 ([the rows](#the-rows)), which spend rows at the top, so a tilted camera's full reach needs more rows than the
 sensor has. `full_frame_height` gives the rows a lens needs: at `P800` and `view_tilt` 16, 1104 for the nominal
-lens and 1136 to 1168 for the four White Space units, which run at 1152 **(seen: the two units at 1168 lose at
-most 16 rows at the frame's edge; deduction from the geometry)**. A height that changes changes the recordings'
-frame size, so it is set once for an installation.
+lens and 1136 to 1168 for the four White Space units, which run at 1152 **(deduction from the geometry: the two
+units at 1168 lose at most 16 rows at the frame's edge)**. A height that changes changes the recordings' frame
+size, so it is set once for an installation.
 
 Not derived from the mode, and re-tuned on the rig with it, because they are set by eye against the frame (P800 to
 P720 scales them by 800/720 = 1.111): `track.height_filter` (a fraction of the frame's height) and
@@ -455,8 +455,8 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 |                      | message's capture and latency), `calibration` (lens, IMU extrinsics), `sensors`,             |
 |                      | `tracklets` (`TRACKING_STATUS`, `camera_tracklet`), `sequence_gaps` (the numbers a stream    |
 |                      | skipped), `system_logger` (the device's load), `mount_readout`, `straighten`, `detector`     |
-|                      | (its thresholds), `device_settings` (`OakDeviceSettings`), `sensor_settings`,                |
-|                      | `sensor_control` (the sensors' controls, which the OAK4's extend)                            |
+|                      | (its thresholds), `device_settings` (`OakDeviceSettings`, `WarpSettings`),                   |
+|                      | `sensor_settings`, `sensor_control` (the sensors' controls, which the OAK4's extend)         |
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,            |
 |                      | `device`, `imu`, `models`                                                                    |
 | `oak4/`              | the OAK4: `camera`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,            |
