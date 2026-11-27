@@ -9,7 +9,7 @@ from enum import IntEnum, auto
 from modules.settings import BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oak4 import Oak4CameraSettings
+from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -64,6 +64,11 @@ class _CameraHealthSettings(CameraHealthSettings):
     mount:           Field[bool]  = Field(True, access=Field.READ, visible=False)
 
 
+class DeepFlowCameraSettings(Oak4CameraSettings):
+    """deep_flow's OAK4: an OAK4's settings and its Neural Depth."""
+    depth: Group[DepthSettings] = Group(DepthSettings)
+
+
 class Oak4Group(BaseSettings):
     num_cams:       Field[int]               = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     fps:                Field[float]             = Field(60.0, min=1.0, max=120.0, access=Field.INIT, description="Camera frame rate")
@@ -80,7 +85,7 @@ class Oak4Group(BaseSettings):
     split_seconds:      Field[float]             = Field(60, min=1, max=60, widget=Widget.number, description="Split recording into chunks of this length (seconds)")
 
     _cam_share: list = [fps, color, resolution, model_path, fov]
-    cam_0          : Group[Oak4CameraSettings]             = Group(Oak4CameraSettings, share=_cam_share)
+    cam_0          : Group[DeepFlowCameraSettings]         = Group(DeepFlowCameraSettings, share=_cam_share)
     camera_health  : Group[_CameraHealthSettings]          = Group(_CameraHealthSettings)
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[num_cams, fps], defaults={
         "expected_tracks": [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE, Track.TRACKLETS, Track.POSES]})
@@ -91,7 +96,7 @@ class Oak4Group(BaseSettings):
     tracker        : Group[OnePerCamTrackerSettings]       = Group(OnePerCamTrackerSettings)
 
     @property
-    def cameras(self) -> list[Oak4CameraSettings]:
+    def cameras(self) -> list[DeepFlowCameraSettings]:
         return [self.cam_0]
 
 

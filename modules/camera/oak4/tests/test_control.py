@@ -4,8 +4,9 @@ depthai 3 install."""
 import unittest
 
 from modules.camera.oak4.control import DepthControl, Oak4SensorControl
-from modules.camera.oak4.sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM
+from modules.camera.oak4.sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM, DepthModel
 from modules.camera.oak4.settings import DepthSettings, Oak4CameraSettings
+from modules.settings import Group
 from modules.utils import Rect
 
 
@@ -72,16 +73,25 @@ class Oak4SensorControlTest(unittest.TestCase):
         self.assertEqual(len(queue.sent), opened + 1)
 
 
+class DepthCameraSettings(Oak4CameraSettings):
+    """An app's OAK4 with depth, as an app's camera class adds the group."""
+    depth: Group[DepthSettings] = Group(DepthSettings)
+
+
 class SettingsTest(unittest.TestCase):
     def test_the_region_and_the_depth_group_survive_a_settings_file(self) -> None:
-        settings = Oak4CameraSettings()
+        settings = DepthCameraSettings()
         settings.sensor.exposure_region = Rect(0.1, 0.2, 0.3, 0.4)
+        settings.depth.depth_model = DepthModel.NEURAL_384
         settings.depth.far = 5.0
         saved = settings.to_dict()
-        loaded = Oak4CameraSettings()
+        loaded = DepthCameraSettings()
         loaded.update_from_dict(saved)
         self.assertEqual(loaded.sensor.exposure_region, Rect(0.1, 0.2, 0.3, 0.4))
-        self.assertEqual(loaded.depth.far, 5.0)
+        self.assertEqual((loaded.depth.depth_model, loaded.depth.far), (DepthModel.NEURAL_384, 5.0))
+
+    def test_an_oak4_without_depth_has_no_depth_setting(self) -> None:
+        self.assertNotIn('depth', Oak4CameraSettings().to_dict())
 
 
 if __name__ == '__main__':

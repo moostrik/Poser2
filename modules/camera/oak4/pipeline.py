@@ -79,14 +79,14 @@ def build_pipeline(
     fps: float,
     model_chain: ModelChain,
     models: Path,
-    depth_model: DepthModel = DepthModel.OFF,
+    depth_model: DepthModel | None = None,
 ) -> PipelineOutputs:
     """Build the camera's pipeline into `pipeline`, the one bound to its device, on the frames of its source
     (`add_camera`), whose sensor `control` sets: the `model_chain` with its archives from `models`
-    (`model_archives`), and the depth of `depth_model`."""
+    (`model_archives`), and the depth of `depth_model`, none for None."""
     pose, detector = model_archives(model_chain)
     logger.info("OAK4 pipeline: %s%s", f'model chain {model_chain.name}',
-                f', depth {depth_model.name}' if depth_model != DepthModel.OFF else '')
+                f', depth {depth_model.name}' if depth_model is not None else '')
     imu: dai.Node.Output = add_imu(pipeline)
     tracklets: dai.Node.Output | None = None
     poses: dai.Node.Output | None = None
@@ -99,7 +99,7 @@ def build_pipeline(
         tracklets = add_one_model_chain(pipeline, frames, models / model)
     depth: dai.Node.Output | None = None
     depth_config: dai.Node.Input | None = None
-    if depth_model != DepthModel.OFF:
+    if depth_model is not None:
         depth, depth_config = add_depth(pipeline, fps, depth_model)
     return PipelineOutputs(video=frames, control=control, imu=imu, system=add_system_logger(pipeline),
                            tracklets=tracklets, poses=poses, depth=depth, depth_config=depth_config)

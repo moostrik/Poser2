@@ -2,7 +2,7 @@
 
     .venv/Scripts/python scripts/oak4_probe.py [device_id] [-s SECONDS] [--fps FPS] [--resolution P720|P800|P1080|P2160]
         [--link USB|ETHERNET] [--grey] [--mirror] [--view-tilt T]
-        [--no-model | --one-model | --two-models] [--depth OFF|NEURAL_288|NEURAL_384|NEURAL_480]
+        [--no-model | --one-model | --two-models] [--depth NEURAL_288|NEURAL_384|NEURAL_480 | --no-depth]
         [--projector I] [--flood-light I]
 
 Lists the devices depthai sees, opens the first (or the one named) through `Camera` exactly as an
@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from modules.camera import CameraFrame, CameraResolution, CameraTracklet, FrameType, ModelChain  # noqa: E402
-from modules.camera.oak4 import Camera, CameraLink, DepthModel, Oak4CameraSettings, get_device_list  # noqa: E402
+from modules.camera.oak4 import Camera, CameraLink, DepthModel, DepthSettings, Oak4CameraSettings, \
+    get_device_list  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--link', choices=[l.name for l in CameraLink], default=CameraLink.USB.name)
     parser.add_argument('--grey', action='store_true', help='grey frames off the color sensor')
     parser.add_argument('--depth', choices=[m.name for m in DepthModel], default=DepthModel.NEURAL_480.name)
+    parser.add_argument('--no-depth', action='store_true', help='no depth on the device')
     parser.add_argument('--projector', type=float, default=0.0, help='dot projector brightness, 0 to 1')
     parser.add_argument('--flood-light', type=float, default=0.0, help='IR flood light brightness, 0 to 1')
     parser.add_argument('--mirror', action='store_true')
@@ -59,7 +61,6 @@ def main(argv: list[str] | None = None) -> int:
     settings.ethernet_resolution = CameraResolution[args.resolution]
     settings.link = CameraLink[args.link]
     settings.color = not args.grey
-    settings.depth_model = DepthModel[args.depth]
     settings.ir_lights.dot_projector = args.projector
     settings.ir_lights.flood_light = args.flood_light
     settings.mirror = args.mirror
@@ -68,11 +69,15 @@ def main(argv: list[str] | None = None) -> int:
     settings.model_chain = (ModelChain.OFF if args.no_model else ModelChain.ONE_MODEL if args.one_model
                             else ModelChain.TWO_MODELS if args.two_models else ModelChain.DETECTOR)
     settings.initialize()
+    depth: DepthSettings | None = None
+    if not args.no_depth:
+        depth = DepthSettings(depth_model=DepthModel[args.depth])
+        depth.initialize()
 
     frames: list[CameraFrame] = []
     depths: list[CameraFrame] = []
     tracklets: list[list[CameraTracklet]] = []
-    camera = Camera(settings)
+    camera = Camera(settings, depth=depth)
     camera.add_frame_callback(lambda frame: (frames if frame.kind == FrameType.VIDEO else depths).append(frame))
     camera.add_tracklet_callback(lambda message: tracklets.append(message.tracklets))
     camera.start()

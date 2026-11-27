@@ -82,7 +82,8 @@ class DeepFlowMain:
                 self.cameras.append(replay.Camera(self.player, cam.readings, i, correction, cam.mount))
         else:
             for i in range(num_cams):
-                self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i))
+                cam = self.settings.setup.camera.cameras[i]
+                self.cameras.append(Camera(cam, cam_id=i, depth=cam.depth))
         self.tracker = OnePerCamTracker(self.settings.setup.camera.tracker, num_cams)
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # INFERENCE — each uploaded image and the tracker's players, through the crop step to the pose model

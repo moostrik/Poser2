@@ -314,8 +314,8 @@ keypoints have not come within `keep` newer frames goes out with its tracklets w
 `dropped_tracklets`; one whose tracklets never came lost them upstream, goes out with nothing and is not counted; a
 half that comes after its frame went out is turned away. The two halves come on two queues' callback threads, and the
 join hands on each new count under its lock, so an older count never overwrites a newer one. The join is emptied at each open, as a new pipeline numbers
-its frames anew; a frame it held with its tracklets counts as dropped. With
-`depth_model` it delivers depth as DEPTH frames on the left camera's view, each with its confidence and the `DepthAlignment` that puts
+its frames anew; a frame it held with its tracklets counts as dropped. Given a
+depth group (`DepthSettings`) it delivers depth at its `depth_model` as DEPTH frames on the left camera's view, each with its confidence and the `DepthAlignment` that puts
 it on the frames' view on the GPU. An NV12 frame goes on packed, so the callback thread does no color work; the
 boxes and keypoints go on as the model found them, and the uploader straightens and mirrors them with their frame.
 

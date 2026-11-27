@@ -6,7 +6,7 @@ from typing import Any
 from modules.settings import BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, ModelChain
-from modules.camera.oakd import OakCameraSettings
+from modules.camera.oakd import ColorSensorSettings, OakCameraSettings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -134,8 +134,13 @@ class LayerSettings(BaseSettings):
 #  Oak camera group (3 cameras)
 # ---------------------------------------------------------------------------
 
+class HdTrioCameraSettings(OakCameraSettings):
+    """One of hd_trio's color OAK-Ds: an OAK-D's settings and its color controls."""
+    color_sensor: Group[ColorSensorSettings] = Group(ColorSensorSettings)
+
+
 class OakGroup(BaseSettings):
-    num_cams       : Field[int]             = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
+    num_cams       : Field[int]            = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     fps               : Field[float]           = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera frame rate")
     model_chain       : Field[ModelChain]      = Field(ModelChain.DETECTOR, access=Field.INIT, description="Models on the cameras: OFF, or DETECTOR (YOLO and its tracker, on the devices)")
     color             : Field[bool]            = Field(True, access=Field.INIT, description="Color camera (False = mono)")
@@ -150,9 +155,9 @@ class OakGroup(BaseSettings):
 
     _cam_share: list = [fps, color, square, model_chain, resolution, model_path, fov]
 
-    cam_0        : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)
-    cam_1        : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)
-    cam_2        : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)
+    cam_0        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
+    cam_1        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
+    cam_2        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]      = Group(CameraHealthSettings)
     simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[num_cams, fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
     person_detector     : Group[PersonDetectorSettings] = Group(PersonDetectorSettings)     # the PC detector, live and in playback
@@ -161,7 +166,7 @@ class OakGroup(BaseSettings):
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
 
     @property
-    def cameras(self) -> list[OakCameraSettings]:
+    def cameras(self) -> list[HdTrioCameraSettings]:
         return [self.cam_0, self.cam_1, self.cam_2]
 
 

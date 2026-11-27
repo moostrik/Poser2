@@ -15,8 +15,8 @@ from .. import CameraResolution, ReprojectionPlacement, Reprojection, ModelChain
 from ..geometry import MountConfig, mode_size, frame_size, delivered_height, frame_summary, lens_report, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of
 from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, SensorControl, ColorSensorControl, IrLightControl, has_ir_lights, MountReadout, \
-    accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, calibrate
+    log_connected_sensors, SensorControl, ColorSensorControl, ColorSensorSettings, IrLightControl, has_ir_lights, \
+    MountReadout, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, calibrate
 from modules.utils import Broadcast, FPS, Waker
 
 from .clip_input import ClipInput
@@ -38,7 +38,9 @@ class Camera(Thread):
     the PC straightens them by (HOST), the tracklets of its detector and tracker, and its readings; with `clips`, the
     recording's frames go through the device in place of the sensor's, without its IMU and sensor controls."""
 
-    def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None) -> None:
+    def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None,
+                 color_sensor: ColorSensorSettings | None = None) -> None:
+        """`color_sensor`: the app's color controls, for a color camera; None, the sensor's controls alone."""
         super().__init__()
         self.stop_event = Event()
         self.running: bool = False
@@ -56,6 +58,7 @@ class Camera(Thread):
         self.model_chain: ModelChain =  settings.model_chain
         self.resolution: CameraResolution = settings.resolution
         self.tilt_correction: bool =    settings.tilt_correction
+        self.color_sensor: ColorSensorSettings | None = color_sensor
         self.clips: ClipSource | None = clips
         self.clip_info: ClipInfo | None = None      # with clips, the recording's, before the first open
         self._wake: Waker = Waker()                 # set by `stop()`, by the clip info and by Straighten
@@ -251,8 +254,8 @@ class Camera(Thread):
         self._setup_imu_queue()
         control: dai.DataInputQueue = self.device.getInputQueue(CONTROL_STREAM)
         self.queues.append(control)
-        self.control = ColorSensorControl(self.settings.sensor, self.settings.color_sensor, control) if self.color \
-            else SensorControl(self.settings.sensor, control)
+        self.control = (ColorSensorControl(self.settings.sensor, self.color_sensor, control)
+                        if self.color_sensor is not None else SensorControl(self.settings.sensor, control))
         src_w, src_h = self.src_size
         to_sensor = (frame_to_sensor(self.src_size, self.out_size, src_w, self.mount_config) if self.on_device
                      else lambda x, y: (x * src_w, y * src_h))         # at HOST the frame is the sensor's

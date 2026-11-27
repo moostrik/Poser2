@@ -39,7 +39,6 @@
         "link": "USB",
         "color": true,
         "model_chain": "OFF",
-        "depth_model": "OFF",
         "resolution": "P2160",
         "ethernet_resolution": "P800",
         "model_path": "data/models",
@@ -77,15 +76,6 @@
         "ir_lights": {
           "dot_projector": 0.0,
           "flood_light": 0.0
-        },
-        "depth": {
-          "confidence": 125,
-          "edge": 10,
-          "temporal_filter": false,
-          "temporal_alpha": 0.4,
-          "temporal_delta": 100,
-          "near": 0.0,
-          "far": 12.0
         }
       },
       "webcam": {

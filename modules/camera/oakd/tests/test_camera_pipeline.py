@@ -133,11 +133,6 @@ class RefusalTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'OAK-D A: resolution P1080 is not built for a mono camera'):
             Camera(mono)
 
-    def test_a_mono_camera_with_a_set_color_group_opens(self) -> None:
-        mono = settings('A', False)
-        mono.color_sensor.contrast = 3
-        Camera(mono)
-
     def test_a_device_without_ir_lights_opens_without_an_ir_stage(self) -> None:
         device = MagicMock()
         device.getIrDrivers.return_value = []

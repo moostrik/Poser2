@@ -1,5 +1,5 @@
-"""One OAK4 camera's settings: an OAK's (`oak_device.OakDeviceSettings`) plus what shapes its pipeline, the
-sensor controls and the depth controls. Pure data; `Oak4SensorControl`, `IrLightControl` and `DepthControl` write
+"""One OAK4 camera's settings: an OAK's (`oak_device.OakDeviceSettings`) plus what shapes its pipeline and the
+sensor controls; the depth (`DepthSettings`), a group an app's camera class adds when it uses depth. Pure data; `Oak4SensorControl`, `IrLightControl` and `DepthControl` write
 them to the device."""
 
 from .. import CameraResolution
@@ -19,8 +19,10 @@ class Oak4SensorSettings(SensorSettings):
 
 
 class DepthSettings(BaseSettings):
-    """Neural Depth's filters on the camera, live. A pixel that fails one reads 0, no depth."""
-    confidence:     Field[int]   = Field(125, min=DEPTH_SCORE_RANGE[0], max=DEPTH_SCORE_RANGE[1], widget=Widget.slider, description="Drops depth the model is less sure of than this")
+    """The camera's Neural Depth: its size, and its filters, live. A pixel that fails a filter reads 0, no depth. A
+    camera given this group delivers depth."""
+    depth_model:    Field[DepthModel] = Field(DepthModel.NEURAL_480, access=Field.INIT, description="Neural Depth size on the camera; larger is sharper and slower")
+    confidence:    Field[int]   = Field(125, min=DEPTH_SCORE_RANGE[0], max=DEPTH_SCORE_RANGE[1], widget=Widget.slider, description="Drops depth the model is less sure of than this")
     edge:           Field[int]   = Field(10, min=DEPTH_SCORE_RANGE[0], max=DEPTH_SCORE_RANGE[1], widget=Widget.slider, description="Drops pixels with an edge magnitude below this")
     temporal_filter: Field[bool] = Field(False, widget=Widget.switch, description="Average depth over time", newline=True)
     temporal_alpha: Field[float] = Field(0.4, min=0.0, max=1.0, widget=Widget.slider, description="Weight of the new frame; lower smooths more")
@@ -34,11 +36,9 @@ class Oak4CameraSettings(OakDeviceSettings):
     warp, a color frame brings its own lens."""
     link:          Field[CameraLink] = Field(CameraLink.USB, access=Field.INIT, description="Link to the PC; the other one is used when this one is missing")
     color:          Field[bool]  = Field(True, access=Field.INIT, newline=True, description="Color frames (False = grey off the same sensor)")
-    depth_model:    Field[DepthModel] = Field(DepthModel.OFF, access=Field.INIT, description="Neural Depth size on the camera; larger is sharper and slower")
-    resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")
+    resolution:    Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")
     ethernet_resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on Ethernet, which has less room")
 
     sensor:       Group[Oak4SensorSettings]  = Group(Oak4SensorSettings)
     color_sensor: Group[ColorSensorSettings] = Group(ColorSensorSettings)
     ir_lights:    Group[IrLightSettings]     = Group(IrLightSettings)
-    depth:        Group[DepthSettings]       = Group(DepthSettings)

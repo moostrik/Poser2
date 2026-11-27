@@ -1,5 +1,6 @@
 """One OAK-D camera's settings: an OAK's (`oak_device.OakDeviceSettings`) plus what shapes its pipeline and the
-sensor controls. Pure data; `oak_device`'s controls write the sensor fields to the device."""
+sensor controls; a color camera's own controls (`ColorSensorSettings`), a group an app's camera class adds when its
+cameras are color. Pure data; `oak_device`'s controls write the sensor fields to the device."""
 
 from .. import CameraResolution, Projection, ReprojectionPlacement
 from ..oak_device import OakDeviceSettings, SensorSettings, ColorSensorSettings, IrLightSettings
@@ -34,5 +35,4 @@ class OakCameraSettings(OakDeviceSettings):
     flood_light:    Field[float] = Field(0.0, min=0.0, max=1.0, visible=False, description="Relayed to ir_lights.flood_light")
 
     sensor:       Group[OakSensorSettings]   = Group(OakSensorSettings, share=[auto_exposure])
-    color_sensor: Group[ColorSensorSettings] = Group(ColorSensorSettings)
     ir_lights:    Group[IrLightSettings]     = Group(IrLightSettings, share=[flood_light])

@@ -26,13 +26,12 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   `FrameCropper` and `remapPointTo`), a stamp set on the host frame comes back through `capture_time`, and 720p NV12
   sent at 60 fps holds the rate **(deduction, not run)**. deep_flow and low_flow's -sim plays its recording through
   `replay.Camera`, which hands on what the recording holds.
-
-## E. The backends' threads and what they hand over
-
-- E6. Problem: a grey OAK4 with depth runs Neural Depth and drops every depth frame: `_depth_alignment` takes the
-  intrinsics only from an NV12 frame (`_intrinsics`) **(seen)**; no app runs one today **(seen)**. Do: align the
-  depth to the grey frame from its own intrinsics (Matthias, 2026-11-27); OAK4.md, Reading the panel, follows.
-  Checked by an OAK4 probe in grey with depth, on Matthias's go: depth frames arrive, `dropped_depth` stays 0.
+- A grey OAK4's device warp does not start on RVC4, so it delivers no frames (OAK4 Pro W, depthai 3.12.2:
+  "Unsupported interpolation type: -1" without an interpolation, "WRAP: Assert (hWarp != NULL)" with BILINEAR)
+  **(seen)**; no app runs one. E6 waits for it: a grey OAK4 with depth drops every depth frame, as `DepthFrames`
+  takes the lens only from an NV12 frame **(seen)**; the depth is to be aligned to the grey frame from its own
+  intrinsics (Matthias, 2026-11-27), checked by an OAK4 probe in grey with depth: depth frames arrive,
+  `dropped_depth` stays 0.
 
 ## I. The app chooses its cameras' groups
 
@@ -41,17 +40,6 @@ an app sets alike on its cameras stay shared from its camera group (`_cam_share`
 attribute and always built; a settings file's key for a group a class lacks is logged and skipped
 (`update_from_dict`) **(seen)**. So an app builds its cameras' settings up from small classes.
 
-- I1. Problem: every camera class carries every group, so the panel shows groups an app's cameras cannot use:
-  white_space's mono OAK-Ds a `color_sensor`, low_flow's and smile's OAK4 a `depth` with `depth_model` OFF
-  **(seen)**; Matthias sees controls that do nothing, and low_flow's file keeps depth values. Do: `sensor`,
-  `color_sensor`, `ir_lights`, `depth` (OAK4) stand as classes of their own, and each app's camera class takes the
-  ones it uses; the camera gets each group in its constructor, None for one the app does not use, and builds that
-  group's stage only when given it (the depth stage and `DepthControl`, `IrLightControl`, the color control)
-  **(deduction)**; `depth_model`'s OFF goes, a depth group meaning depth. Callers: `oakd.Camera`, `oak4.Camera`,
-  `oak4.pipeline.build_pipeline`'s OFF check, the five apps' settings classes and `main.py`s. Settings files keep
-  their keys; low_flow's `depth` key, and the `"depth_model": "OFF"` of low_flow's `setup/studio.json` and smile's
-  `Smile.json`, are dropped and re-saved **(seen)**. Checked by the camera tests and each app's settings files
-  loading with their values.
 - I2. Problem: Straighten and its two stored values sit on every rig camera (`RigCameraSettings`), while they
   calibrate only a warp built on the device; on a color OAK4 the button only logs that it does nothing (CAMERA.md,
   Straighten) **(seen)**; Matthias sees a button that does nothing. Do: the device warp gets its own group,

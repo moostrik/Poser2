@@ -29,7 +29,7 @@ from .sensor import SENSOR_SOCKET, DepthModel
 from .pipeline import add_camera, build_pipeline, check_placement, delivered_size, PipelineOutputs
 from .keypoint_join import KeypointJoin, Box
 from .depth_frames import DepthFrames
-from .settings import Oak4CameraSettings
+from .settings import DepthSettings, Oak4CameraSettings
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,8 @@ FRAME_CHECK: float = 0.5        # s between two looks at the time of the last fr
 class Camera(Thread):
     """A `CameraSource` on an OAK4: its frames, its depth, the tracklets of its model chain, and its readings."""
 
-    def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0) -> None:
+    def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth: DepthSettings | None = None) -> None:
+        """`depth`: the app's depth group, which the camera delivers depth for; None, no depth."""
         super().__init__()
         self.stop_event = Event()
         self.running: bool = False
@@ -62,7 +63,8 @@ class Camera(Thread):
         self.model_path: str =          settings.model_path
         self.fps: float =               settings.fps
         self.color: bool =              settings.color
-        self.depth_model: DepthModel =  settings.depth_model
+        self.depth_settings: DepthSettings | None = depth
+        self.depth_model: DepthModel | None = depth.depth_model if depth is not None else None
         check_placement(self.color, settings.reprojection_placement)
         for resolution in (settings.resolution, settings.ethernet_resolution):
             require_resolution(self.color, resolution, f'OAK4 {self.device_id}')
@@ -334,8 +336,8 @@ class Camera(Thread):
         self.control = Oak4SensorControl(self.settings.sensor, self.settings.color_sensor, control)
         if has_ir_lights(self.device):                  # a camera without them has no IR stage
             self.ir_lights = IrLightControl(self.settings.ir_lights, self.device)
-        if outputs.depth_config is not None:
-            self.depth_control = DepthControl(self.settings.depth, outputs.depth_config.createInputQueue())
+        if outputs.depth_config is not None and self.depth_settings is not None:
+            self.depth_control = DepthControl(self.depth_settings, outputs.depth_config.createInputQueue())
 
     def _log_frame_geometry(self) -> None:
         """The window the grey frame's warp delivers and where the sensor covers it, pure geometry

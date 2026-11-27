@@ -319,7 +319,11 @@ Both OAKs have one set of sensor controls (`oak_device`), each group with its se
 and compensation, anti-banding, the exposure region), `color_sensor` (`ColorSensorSettings`, `ColorSensorControl`, on
 `SensorControl`) for what only a color sensor has (white balance and its lock, brightness, contrast, saturation, luma
 and chroma denoise, sharpness), and `ir_lights` (`IrLightSettings`, `IrLightControl`) for the device's IR lights,
-turned off at the close. The OAK-D's mono camera takes `SensorControl` alone. The OAK4 adds the highest ISO auto
+turned off at the close. An app's camera class takes the groups its cameras use, so the panel shows only those: the
+OAK-D's settings hold `sensor` and `ir_lights`, and an app with color OAK-Ds adds `color_sensor` (hd_trio); the
+OAK4's hold all three, and an app with depth adds `depth` (`DepthSettings`, its `depth_model` and filters; deep_flow).
+The camera gets an added group in its constructor, None where the app has none, and builds its stage only when
+given it. The OAK4 adds the highest ISO auto
 exposure may use (`auto_iso_limit`, `Oak4SensorControl`), which depthai 2 has no call for, and its IMX586's exposure and
 ISO ranges (`Oak4SensorSettings`). Its stereo pair keeps its own auto exposure **(deduction)**.
 
@@ -328,8 +332,7 @@ on the sensor (`sensor_region`). The OAK4 maps it through the first frame's tran
 warp's reprojection and mirror (`oakd/warp_mesh.py`, `frame_to_sensor`), in the sensor mode's pixels **(deduction:
 depthai 2's docs do not say which pixels the region is in)**.
 
-A camera builds a group's stage only where its device has it: the OAK-D's mono camera no color control, a device
-without IR lights (`has_ir_lights`, `getIrDrivers` empty) no IR control, a camera on clips no sensor control. The
+A camera builds a group's stage also only where its device has it: a device without IR lights (`has_ir_lights`, `getIrDrivers` empty) no IR control, a camera on clips no sensor control. The
 group's values then do nothing; a value off its default is no sign a person set it, so nothing is refused for it.
 
 ## The OAK-D

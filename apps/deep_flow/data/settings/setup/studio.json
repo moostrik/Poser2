@@ -22,7 +22,6 @@
         "device_id": "",
         "link": "USB",
         "model_chain": "DETECTOR",
-        "depth_model": "NEURAL_480",
         "ethernet_resolution": "P800",
         "readings": {
           "roll_offset": 0.0
@@ -60,6 +59,7 @@
           "flood_light": 1.0
         },
         "depth": {
+          "depth_model": "NEURAL_480",
           "confidence": 51,
           "edge": 0,
           "temporal_filter": false,

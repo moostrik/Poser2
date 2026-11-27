@@ -10,4 +10,4 @@ from .camera import     Camera
 from .device import     CameraLink, get_device_list
 from .models import     POSE_MODEL, POSE_ARCHIVE, DETECTOR_MODEL, DETECTOR_ARCHIVE, TOP_DOWN_MODEL, TOP_DOWN_ARCHIVE
 from .sensor import     DepthModel
-from .settings import   Oak4CameraSettings
+from .settings import   DepthSettings, Oak4CameraSettings
