@@ -8,7 +8,6 @@ paths:
 
 ## Core contract
 
-- These rules apply to pose `Frame` objects in the Frame ECS, not video/image frames
 - Consumers read directly and handle NaN, not presence checks
 
 ## Frames are immutable carriers
@@ -34,14 +33,5 @@ paths:
 
 ## Performance
 
-- Avoid Python loops over numeric arrays in hot code
-- Prefer vectorized numpy operations
+- Avoid Python loops over numeric arrays in code that runs every frame
 - Pre-allocate where it meaningfully reduces latency spikes
-
-## Feature authoring
-
-When adding a new feature:
-1. Subclass the correct base (`BaseScalarFeature` or `BaseVectorFeature`)
-2. Implement enum mapping, range metadata, and dummy creation
-3. Export from module `__init__.py`
-4. Keep ownership, immutability, and NaN semantics consistent with existing features

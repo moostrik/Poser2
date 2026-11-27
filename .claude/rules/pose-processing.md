@@ -1,6 +1,7 @@
 ---
 description: Pose nodes, trackers, windows, analytics and the pipeline builder
 paths:
+  - "modules/pose/nodes/**"
   - "modules/pose/trackers/**"
   - "modules/pose/window/**"
   - "modules/pose/analytics/**"
@@ -31,12 +32,3 @@ paths:
 - Trackers maintain independent per-`track_id` state
 - Reset a track's state when its player ends
 - One track failing should not break processing for other tracks
-- Keep callback fan-out isolated from tracker state transitions
-
-## Windowing
-
-- Be explicit about partial versus full window emission behavior
-
-## Batch processing
-
-- Prefer predictable data flow over opaque background processing
