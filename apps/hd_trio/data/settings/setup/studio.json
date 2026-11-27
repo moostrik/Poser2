@@ -25,10 +25,12 @@
         "readings": {
           "roll_offset": 0.0
         },
-        "color_sensor": {
+        "auto_exposure": true,
+        "sensor": {
           "exposure": 29992,
-          "iso": 108,
-          "auto_exposure": true,
+          "iso": 108
+        },
+        "color_sensor": {
           "balance": 3000,
           "auto_balance": true,
           "brightness": 0,
@@ -37,13 +39,10 @@
           "denoise": 0,
           "sharpness": 0
         },
-        "mono_sensor": {
-          "exposure": 1000,
-          "iso": 100,
+        "ir_lights": {
           "dot_projector": 0.0
         },
         "view_tilt": 0.0,
-        "mono_auto_exposure": true,
         "flood_light": 0.0
       },
       "cam_1": {
@@ -58,10 +57,12 @@
         "readings": {
           "roll_offset": 0.0
         },
-        "color_sensor": {
+        "auto_exposure": true,
+        "sensor": {
           "exposure": 29992,
-          "iso": 186,
-          "auto_exposure": true,
+          "iso": 186
+        },
+        "color_sensor": {
           "balance": 3000,
           "auto_balance": true,
           "brightness": 0,
@@ -70,13 +71,10 @@
           "denoise": 0,
           "sharpness": 0
         },
-        "mono_sensor": {
-          "exposure": 1000,
-          "iso": 100,
+        "ir_lights": {
           "dot_projector": 0.0
         },
         "view_tilt": 0.0,
-        "mono_auto_exposure": true,
         "flood_light": 0.0
       },
       "cam_2": {
@@ -91,10 +89,12 @@
         "readings": {
           "roll_offset": 0.0
         },
-        "color_sensor": {
+        "auto_exposure": true,
+        "sensor": {
           "exposure": 29992,
-          "iso": 106,
-          "auto_exposure": true,
+          "iso": 106
+        },
+        "color_sensor": {
           "balance": 2800,
           "auto_balance": true,
           "brightness": 0,
@@ -103,13 +103,10 @@
           "denoise": 0,
           "sharpness": 0
         },
-        "mono_sensor": {
-          "exposure": 1000,
-          "iso": 100,
+        "ir_lights": {
           "dot_projector": 0.0
         },
         "view_tilt": 0.0,
-        "mono_auto_exposure": true,
         "flood_light": 0.0
       },
       "camera_health": {},

@@ -303,6 +303,22 @@ drawn on that camera's own view (`CameraReadingsDraw`).
 - `fov_factory` and `lens_error` are not judged: they describe the build, not how the tripod was set this
   morning, and a warning at every launch teaches the operator to ignore warnings.
 
+## The OAKs' sensor controls
+
+Both OAKs have one set of sensor controls (`oak_device`), each group with its settings class and its control:
+`sensor` (`SensorSettings`, `SensorControl`) for what every sensor has (auto exposure, exposure, ISO, the exposure lock
+and compensation, anti-banding, the exposure region), `color_sensor` (`ColorSensorSettings`, `ColorSensorControl`, on
+`SensorControl`) for what only a color sensor has (white balance and its lock, brightness, contrast, saturation, luma
+and chroma denoise, sharpness), and `ir_lights` (`IrLightSettings`, `IrLightControl`) for the device's IR lights,
+turned off at the close. The OAK-D's mono camera takes `SensorControl` alone. The OAK4 adds the highest ISO auto
+exposure may use (`auto_iso_limit`, `Oak4SensorControl`), which depthai 2 has no call for, and its IMX586's exposure and
+ISO ranges (`Oak4SensorSettings`). Its stereo pair keeps its own auto exposure **(deduction)**.
+
+`exposure_region` is in fractions of the frame as the camera delivers it; the control sends the box round its corners
+on the sensor (`sensor_region`). The OAK4 maps it through the first frame's transformation, the OAK-D through its
+warp's reprojection and mirror (`oakd/warp_mesh.py`, `frame_to_sensor`), in the sensor mode's pixels **(deduction:
+depthai 2's docs do not say which pixels the region is in)**.
+
 ## The OAK-D
 
 **The IMU's turn.** The OAK-D's IMU sits a quarter turn about the optical axis, which
@@ -394,8 +410,8 @@ frames queue on it, so the latency grows over the first seconds to the queues' d
 | `oak_device/`        | what an OAK reports through depthai, for both OAKs: `capture_clock` (a message's capture and |
 |                      | latency), `calibration` (lens, IMU extrinsics), `sensors`, `tracklets` (`TRACKING_STATUS`),  |
 |                      | `sequence_gaps` (the numbers a stream skipped), `system_logger` (the device's load),         |
-|                      | `color_sensor_control` (the color sensor's controls, which the OAK4's extend)                |
-| `oakd/`              | the OAK-D: `camera`, `clip_input`, `control`, `pipeline`, `warp_mesh`, `settings`, `sensor`, |
+|                      | `sensor_settings`, `sensor_control` (the sensors' controls, which the OAK4's extend)         |
+| `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,            |
 |                      | `device`, `imu`, `stored_orientation`, `models`                                              |
 | `oak4/`              | the OAK4: `camera`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,            |
 |                      | `messages`, `models`, `keypoint_join`                                                        |

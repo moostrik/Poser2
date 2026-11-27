@@ -15,10 +15,10 @@ from .. import CameraResolution, CameraFrame, DepthAlignment, FrameReadings, Rig
     TrackletCallback, TiltCorrection, Reprojection, ModelChain
 from ..geometry import MountConfig, MountReadout, delivered_height, rectilinear_field, frame_summary, lens_report
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, TRACKING_STATUS
+    log_connected_sensors, TRACKING_STATUS, IrLightControl
 from modules.utils import Broadcast, FPS, Rect
 
-from .control import DepthControl, SensorControl
+from .control import DepthControl, Oak4SensorControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
@@ -89,7 +89,8 @@ class Camera(Thread):
         self.device: dai.Device | None = None
         self.pipeline: dai.Pipeline | None = None
         self.queues: list[dai.MessageQueue] = []
-        self.control: SensorControl | None = None
+        self.control: Oak4SensorControl | None = None
+        self.ir_lights: IrLightControl | None = None
         self.depth_control: DepthControl | None = None
         self.depth_match: DepthMatch = DepthMatch()         # the video frames whose depth never came
         self._with_depth: bool = False                      # the open pipeline sends depth
@@ -237,6 +238,9 @@ class Camera(Thread):
         if self.control is not None:
             self.control.close()
             self.control = None
+        if self.ir_lights is not None:
+            self.ir_lights.close()
+            self.ir_lights = None
         if self.depth_control is not None:
             self.depth_control.close()
             self.depth_control = None
@@ -294,7 +298,8 @@ class Camera(Thread):
         self.queues.append(system)
         control: dai.InputQueue = outputs.control.createInputQueue()
         assert self.device is not None
-        self.control = SensorControl(self.settings, self.device, control)
+        self.control = Oak4SensorControl(self.settings.sensor, self.settings.color_sensor, control)
+        self.ir_lights = IrLightControl(self.settings.ir_lights, self.device)
         if outputs.depth_config is not None:
             self.depth_control = DepthControl(self.settings.depth, outputs.depth_config.createInputQueue())
 

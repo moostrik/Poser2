@@ -15,16 +15,16 @@ from .. import CameraResolution, ReprojectionPlacement, require_placement, Model
 from ..geometry import TILT_STEP, MountConfig, MountReadout, mode_size, frame_size, delivered_height, frame_summary, \
     lens_report, correction_roll, wrapped_angle
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, TRACKING_STATUS, ColorSensorControl
+    log_connected_sensors, TRACKING_STATUS, SensorControl, ColorSensorControl, IrLightControl
 from modules.utils import Broadcast, FPS, Rect
 
 from .clip_input import ClipInput
-from .control import MonoSensorControl
 from .device import get_device_list
 from .imu import IMU_BOARD_ROLL
 from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, CONTROL_STREAM, CLIPS_STREAM, \
     SYSTEM_STREAM
 from .settings import OakCameraSettings
+from .warp_mesh import frame_to_sensor
 from .stored_orientation import ORIENTATION_FOLDER, StoredOrientation, load_orientation, save_orientation
 
 logger = logging.getLogger(__name__)
@@ -85,7 +85,8 @@ class Camera(Thread):
         self.pipeline: dai.Pipeline | None = None
         self.device: dai.Device | None = None
         self.queues: list[dai.DataOutputQueue | dai.DataInputQueue] = []
-        self.control: ColorSensorControl | MonoSensorControl | None = None     # the camera's sensor's
+        self.control: SensorControl | None = None        # the camera's sensor's
+        self.ir_lights: IrLightControl | None = None
         self.clip_input: ClipInput | None = None       # the open device's clip queue, with clips
 
         # FPS
@@ -165,6 +166,9 @@ class Camera(Thread):
         if self.control is not None:
             self.control.close()
             self.control = None
+        if self.ir_lights is not None:
+            self.ir_lights.close()
+            self.ir_lights = None
         if self.device is not None:
             self.device.close()
             self.device = None
@@ -210,8 +214,12 @@ class Camera(Thread):
         self._setup_imu_queue()
         control: dai.DataInputQueue = self.device.getInputQueue(CONTROL_STREAM)
         self.queues.append(control)
-        self.control = ColorSensorControl(self.settings.color_sensor, control) if self.color \
-            else MonoSensorControl(self.settings.mono_sensor, self.device, control)
+        self.control = ColorSensorControl(self.settings.sensor, self.settings.color_sensor, control) if self.color \
+            else SensorControl(self.settings.sensor, control)
+        src: tuple[int, int] = mode_size(self.color, self.resolution)
+        out: tuple[int, int] = frame_size(self.color, self.resolution, self.square, self.frame_height)
+        self.control.place_exposure_region(frame_to_sensor(src, out, src[0], self.mount), src)
+        self.ir_lights = IrLightControl(self.settings.ir_lights, self.device)
 
     def _setup_frame_queues(self) -> None:
         assert self.device is not None

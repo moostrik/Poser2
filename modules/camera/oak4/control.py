@@ -1,134 +1,58 @@
-"""The camera's live controls: the sensor fields and the IR lights written to the device, its auto values read
-back, and the depth fields written to Neural Depth."""
+"""The OAK4's own live controls: its color sensor's, both OAKs' with what only the OAK4 sets, and the depth fields
+written to Neural Depth."""
 
 import logging
-from collections.abc import Callable
 from typing import Any
 
 import depthai as dai
 
 from modules.settings import Field
 
-from ..oak_device import ColorSensorControl
+from ..oak_device import ColorSensorControl, ColorSensorSettings, ToSensor
 
-from .sensor import ANTI_BANDING_MODES, FAR_LIMIT_M, NO_FAR_LIMIT_MM, sensor_region
-from .settings import DepthSettings, Oak4CameraSettings, SensorSettings
+from .sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM
+from .settings import DepthSettings, Oak4SensorSettings
 
 logger = logging.getLogger(__name__)
 
 
-class SensorControl(ColorSensorControl):
-    """One camera's sensor fields bound to its open device: the color sensor's, which both OAKs share, and what only
-    the OAK4 has (the exposure and balance locks, compensation, ISO limit, exposure region, anti-banding, chroma
-    denoise and the IR lights); every value sent once on construction, the exposure region at the first frame;
-    `close()` unbinds and turns the IR lights off, as they would stay lit."""
+class Oak4SensorControl(ColorSensorControl):
+    """The OAK4's color sensor bound to its open device: both OAKs' color sensor control, the highest ISO auto exposure
+    may use, and the exposure region placed by the first frame's transformation."""
 
-    def __init__(self, settings: Oak4CameraSettings, device: dai.Device, control: dai.InputQueue) -> None:
-        self.settings: Oak4CameraSettings = settings
-        self.device: dai.Device = device                # set before the shared class sends: `_apply` lights the IR
-        self._transformation: dai.ImgTransformation | None = None
-        super().__init__(settings.sensor, control)
-        own: list[tuple[Field[Any], Callable[..., None]]] = [
-            (SensorSettings.auto_exposure_lock,    self._on_exposure_lock),
-            (SensorSettings.exposure_compensation, self._on_exposure_compensation),
-            (SensorSettings.auto_iso_limit,        self._on_auto_iso_limit),
-            (SensorSettings.exposure_region,       self._on_exposure_region),
-            (SensorSettings.anti_banding,          self._on_anti_banding),
-            (SensorSettings.auto_balance_lock,     self._on_balance_lock),
-            (SensorSettings.chroma_denoise,        self._on_chroma_denoise),
-            (SensorSettings.dot_projector,         self._on_dot_projector),
-            (SensorSettings.flood_light,           self._on_flood_light),
-        ]
-        for field, callback in own:
-            settings.sensor.bind(field, callback)
-        self._bindings += own
-
-    def close(self) -> None:
-        super().close()
-        self._set_light(self.device.setIrLaserDotProjectorIntensity, 0.0)
-        self._set_light(self.device.setIrFloodLightIntensity, 0.0)
+    def __init__(self, sensor: Oak4SensorSettings, color: ColorSensorSettings, control: dai.InputQueue) -> None:
+        self.oak4_sensor: Oak4SensorSettings = sensor       # set before the base class sends them all
+        self._placed: bool = False
+        super().__init__(sensor, color, control)
+        self._bind(sensor, [(Oak4SensorSettings.auto_iso_limit, self._on_auto_iso_limit)])
 
     def readback(self, frame: dai.ImgFrame) -> None:
         """What the sensor chose, into the fields the auto modes hold; the first frame places the exposure region."""
-        if self._transformation is None:
-            self._transformation = frame.getTransformation()
-            self._on_exposure_region()
+        if not self._placed:
+            self._placed = True
+            transformation: dai.ImgTransformation = frame.getTransformation()
+            self.place_exposure_region(frame_to_sensor(transformation), transformation.getSourceSize())
         super().readback(frame)
 
     def _apply(self) -> None:
-        """Every current value, once, after the open: what auto exposure works within first, the IR lights last."""
-        self._on_anti_banding()
-        self._on_exposure_compensation()
+        """The highest ISO first, as auto exposure works within it."""
         self._on_auto_iso_limit()
         super()._apply()
-        self._on_chroma_denoise()
-        self._on_dot_projector()
-        self._on_flood_light()
-
-    def _on_dot_projector(self, value=None) -> None:
-        self._set_light(self.device.setIrLaserDotProjectorIntensity, self.settings.sensor.dot_projector)
-
-    def _on_flood_light(self, value=None) -> None:
-        self._set_light(self.device.setIrFloodLightIntensity, self.settings.sensor.flood_light)
-
-    def _set_light(self, setter: Callable[[float], object], intensity: float) -> None:
-        try:
-            setter(intensity)
-        except Exception as exc:                    # a closing device, or one without the light
-            logger.warning(f'IR light not set: {exc}')
-
-    def _on_auto_exposure(self, value=None) -> None:
-        super()._on_auto_exposure()
-        if self.settings.sensor.auto_exposure:
-            self._on_exposure_lock()
-
-    def _on_exposure_lock(self, value=None) -> None:
-        ctrl = dai.CameraControl()
-        ctrl.setAutoExposureLock(self.settings.sensor.auto_exposure_lock)
-        self._send(ctrl)
-
-    def _on_exposure_compensation(self, value=None) -> None:
-        ctrl = dai.CameraControl()
-        ctrl.setAutoExposureCompensation(self.settings.sensor.exposure_compensation)
-        self._send(ctrl)
 
     def _on_auto_iso_limit(self, value=None) -> None:
         ctrl = dai.CameraControl()
-        ctrl.setAutoExposureMaxISO(self.settings.sensor.auto_iso_limit)
+        ctrl.setAutoExposureMaxISO(self.oak4_sensor.auto_iso_limit)
         self._send(ctrl)
 
-    def _on_exposure_region(self, value=None) -> None:
-        transformation: dai.ImgTransformation | None = self._transformation
-        if transformation is None:
-            return
-        width, height = transformation.getSize()
 
-        def to_source(x: float, y: float) -> tuple[float, float]:
-            point = transformation.invTransformPoint(dai.Point2f(x * width, y * height, False))
-            return point.x, point.y
-        ctrl = dai.CameraControl()
-        ctrl.setAutoExposureRegion(*sensor_region(self.settings.sensor.exposure_region, to_source))
-        self._send(ctrl)
+def frame_to_sensor(transformation: dai.ImgTransformation) -> ToSensor:
+    """A fraction of a delivered frame to the sensor's pixels, through the frame's transformation."""
+    width, height = transformation.getSize()
 
-    def _on_anti_banding(self, value=None) -> None:
-        ctrl = dai.CameraControl()
-        ctrl.setAntiBandingMode(ANTI_BANDING_MODES[self.settings.sensor.anti_banding])
-        self._send(ctrl)
-
-    def _on_auto_balance(self, value=None) -> None:
-        super()._on_auto_balance()
-        if self.settings.sensor.auto_balance:
-            self._on_balance_lock()
-
-    def _on_balance_lock(self, value=None) -> None:
-        ctrl = dai.CameraControl()
-        ctrl.setAutoWhiteBalanceLock(self.settings.sensor.auto_balance_lock)
-        self._send(ctrl)
-
-    def _on_chroma_denoise(self, value=None) -> None:
-        ctrl = dai.CameraControl()
-        ctrl.setChromaDenoise(self.settings.sensor.chroma_denoise)
-        self._send(ctrl)
+    def to_sensor(x: float, y: float) -> tuple[float, float]:
+        point = transformation.invTransformPoint(dai.Point2f(x * width, y * height, False))
+        return point.x, point.y
+    return to_sensor
 
 
 class DepthControl:

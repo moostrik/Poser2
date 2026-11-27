@@ -42,7 +42,9 @@
             "y": 0.0,
             "width": 1.0,
             "height": 1.0
-          },
+          }
+        },
+        "color_sensor": {
           "balance": 3985,
           "auto_balance": true,
           "auto_balance_lock": false,
@@ -51,7 +53,9 @@
           "saturation": 0,
           "denoise": 1,
           "chroma_denoise": 1,
-          "sharpness": 0,
+          "sharpness": 0
+        },
+        "ir_lights": {
           "dot_projector": 0.0,
           "flood_light": 1.0
         },

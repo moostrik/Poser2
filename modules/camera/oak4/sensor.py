@@ -2,11 +2,8 @@
 the ranges of their controls."""
 
 from enum import IntEnum
-from typing import Callable
 
 import depthai as dai
-
-from modules.utils import Rect
 
 from ..geometry import CameraResolution, resolve_resolution, mode_size
 
@@ -54,43 +51,11 @@ def direct_size(resolution: CameraResolution) -> tuple[int, int]:
     return (round(rows * FRAME_ASPECT / FRAME_WIDTH_ALIGNMENT) * FRAME_WIDTH_ALIGNMENT, rows)
 
 
-# The control ranges. Exposure's floor and ISO are where this sensor clamps a manual value, measured
-# on the IMX586 of an OAK-4-PRO-W at P720 and 60 fps; exposure's top and the rest are the ranges in
-# the `CameraControl` docs. Auto exposure goes up to 16277 µs at that rate.
+# The color sensor's exposure and ISO ranges: where the IMX586 of an OAK-4-PRO-W clamps a manual value, measured at
+# P720 and 60 fps, exposure's top the `CameraControl` docs'; the other ranges are both OAKs' (`oak_device`). Auto
+# exposure goes up to 16277 µs at that rate.
 EXPOSURE_RANGE:     tuple[int, int] = (  86, 33000)
 ISO_RANGE:          tuple[int, int] = (  65, 16585)
-BALANCE_RANGE:      tuple[int, int] = (1000, 12000)
-CONTRAST_RANGE:     tuple[int, int] = ( -10, 10   )
-BRIGHTNESS_RANGE:   tuple[int, int] = ( -10, 10   )
-LUMA_DENOISE_RANGE: tuple[int, int] = (   0, 4    )
-CHROMA_DENOISE_RANGE: tuple[int, int] = ( 0, 4    )
-SATURATION_RANGE:   tuple[int, int] = ( -10, 10   )
-SHARPNESS_RANGE:    tuple[int, int] = (   0, 4    )
-COMPENSATION_RANGE: tuple[int, int] = (  -9, 9    )
 DEPTH_SCORE_RANGE:  tuple[int, int] = (   0, 255  )     # confidence, edge and the temporal delta
 FAR_LIMIT_M:        float           = 12.0              # the far slider's top, the recording's full scale: no limit
 NO_FAR_LIMIT_MM:    int             = 65535
-
-
-class AntiBanding(IntEnum):
-    """The mains flicker auto exposure avoids, by exposing in multiples of its half period."""
-    OFF = 0
-    MAINS_50_HZ = 1
-    MAINS_60_HZ = 2
-    AUTO = 3
-
-
-ANTI_BANDING_MODES: dict[AntiBanding, dai.CameraControl.AntiBandingMode] = {
-    AntiBanding.OFF: dai.CameraControl.AntiBandingMode.OFF,
-    AntiBanding.MAINS_50_HZ: dai.CameraControl.AntiBandingMode.MAINS_50_HZ,
-    AntiBanding.MAINS_60_HZ: dai.CameraControl.AntiBandingMode.MAINS_60_HZ,
-    AntiBanding.AUTO: dai.CameraControl.AntiBandingMode.AUTO,
-}
-
-
-def sensor_region(region: Rect, to_source: Callable[[float, float], tuple[float, float]]) -> tuple[int, int, int, int]:
-    """A region of the frame as the camera delivers it, in fractions of it, as the sensor pixels
-    `setAutoExposureRegion` takes: (x, y, width, height). `to_source` maps a frame fraction to the sensor's pixels."""
-    x0, y0 = to_source(region.x, region.y)
-    x1, y1 = to_source(region.x + region.width, region.y + region.height)
-    return (round(x0), round(y0), round(x1 - x0), round(y1 - y0))

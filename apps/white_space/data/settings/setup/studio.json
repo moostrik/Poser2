@@ -238,7 +238,7 @@
       "replay": false,
       "model_path": "data/models",
       "flood_light": 0.75,
-      "mono_auto_exposure": true,
+      "auto_exposure": true,
       "cam_0": {
         "device_id": "14442C101136D1D200",
         "mount": 0,
@@ -248,21 +248,11 @@
         "readings": {
           "roll_offset": -1.0
         },
-        "color_sensor": {
-          "exposure": 30001,
-          "iso": 1599,
-          "auto_exposure": true,
-          "balance": 5500,
-          "auto_balance": true,
-          "brightness": 0,
-          "contrast": 0,
-          "saturation": 0,
-          "denoise": 0,
-          "sharpness": 0
-        },
-        "mono_sensor": {
+        "sensor": {
           "exposure": 0,
-          "iso": 0,
+          "iso": 0
+        },
+        "ir_lights": {
           "dot_projector": 0.0
         }
       },
@@ -275,21 +265,11 @@
         "readings": {
           "roll_offset": -0.9051853884475903
         },
-        "color_sensor": {
-          "exposure": 30001,
-          "iso": 1599,
-          "auto_exposure": true,
-          "balance": 5500,
-          "auto_balance": true,
-          "brightness": 0,
-          "contrast": 0,
-          "saturation": 0,
-          "denoise": 0,
-          "sharpness": 0
-        },
-        "mono_sensor": {
+        "sensor": {
           "exposure": 0,
-          "iso": 0,
+          "iso": 0
+        },
+        "ir_lights": {
           "dot_projector": 0.0
         }
       },
@@ -302,21 +282,11 @@
         "readings": {
           "roll_offset": -2.2458989103710865
         },
-        "color_sensor": {
+        "sensor": {
           "exposure": 0,
-          "iso": 0,
-          "auto_exposure": true,
-          "balance": 0,
-          "auto_balance": true,
-          "brightness": 0,
-          "contrast": 0,
-          "saturation": 0,
-          "denoise": 0,
-          "sharpness": 0
+          "iso": 0
         },
-        "mono_sensor": {
-          "exposure": 0,
-          "iso": 0,
+        "ir_lights": {
           "dot_projector": 0.0
         }
       },
@@ -329,21 +299,11 @@
         "readings": {
           "roll_offset": -0.6983032787353464
         },
-        "color_sensor": {
+        "sensor": {
           "exposure": 0,
-          "iso": 0,
-          "auto_exposure": true,
-          "balance": 0,
-          "auto_balance": true,
-          "brightness": 0,
-          "contrast": 0,
-          "saturation": 0,
-          "denoise": 0,
-          "sharpness": 0
+          "iso": 0
         },
-        "mono_sensor": {
-          "exposure": 0,
-          "iso": 0,
+        "ir_lights": {
           "dot_projector": 0.0
         }
       },

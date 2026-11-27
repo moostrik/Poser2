@@ -102,10 +102,10 @@ class OakGroup(BaseSettings):
     lens_fov          : Field[float]           = Field(0.0, access=Field.INIT, step=0.1, description="Field (°) the lens spans across the full sensor width; 0 = same as fov")
     lens_center_x     : Field[float]           = Field(0.0, access=Field.INIT, step=0.5, description="Optical center offset from the frame center (px), full sensor mode")
     lens_center_y     : Field[float]           = Field(0.0, access=Field.INIT, step=0.5, description="Optical center offset from the frame center (px), positive = down")
-    mono_auto_exposure: Field[bool]            = Field(True, widget=Widget.switch, description="Mono auto exposure, all four cameras")
+    auto_exposure     : Field[bool]            = Field(True, widget=Widget.switch, description="Auto exposure, all four cameras")
 
     _cam_share: list = [fps, color, square, model_chain, resolution, model_path, flood_light, fov, view_tilt,
-                        lens_fov, lens_center_x, lens_center_y, mono_auto_exposure]
+                        lens_fov, lens_center_x, lens_center_y, auto_exposure]
 
     cam_0     : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)
     cam_1     : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)

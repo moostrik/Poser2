@@ -1,39 +1,21 @@
 """One OAK4 camera's settings: the contract's `RigCameraSettings` plus what shapes its pipeline, the
-sensor controls and the depth controls. Pure data; `SensorControl` and `DepthControl` write them to
-the device."""
+sensor controls and the depth controls. Pure data; `Oak4SensorControl`, `IrLightControl` and `DepthControl` write
+them to the device."""
 
 from .. import RigCameraSettings, CameraResolution
+from ..oak_device import SensorSettings, ColorSensorSettings, IrLightSettings
 from modules.settings import BaseSettings, Field, Group, Widget
-from modules.utils import Rect
 
 from .device import CameraLink
-from .sensor import DepthModel, AntiBanding, EXPOSURE_RANGE, ISO_RANGE, BALANCE_RANGE, CONTRAST_RANGE, BRIGHTNESS_RANGE, \
-    LUMA_DENOISE_RANGE, CHROMA_DENOISE_RANGE, SATURATION_RANGE, SHARPNESS_RANGE, COMPENSATION_RANGE, DEPTH_SCORE_RANGE, FAR_LIMIT_M
+from .sensor import DepthModel, EXPOSURE_RANGE, ISO_RANGE, DEPTH_SCORE_RANGE, FAR_LIMIT_M
 
 
-class SensorSettings(BaseSettings):
-    """The color sensor's exposure, balance and image controls, which apply whether the camera
-    delivers color or grey, and the OAK4 Pro's two IR lights, which only the stereo pair sees.
-    The stereo pair's exposure is its own auto exposure."""
+class Oak4SensorSettings(SensorSettings):
+    """The color sensor's settings on the OAK4: its IMX586's exposure and ISO ranges, and the highest ISO auto exposure
+    may use, which depthai 2 cannot set."""
     exposure:       Field[int]  = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="Exposure (µs)", newline=True)
     iso:            Field[int]  = Field(ISO_RANGE[0], min=ISO_RANGE[0], max=ISO_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="ISO")
-    auto_exposure:  Field[bool] = Field(True, widget=Widget.switch, description="Auto exposure")
-    auto_exposure_lock: Field[bool] = Field(False, widget=Widget.switch, description="Hold auto exposure where it is now")
-    exposure_compensation: Field[int] = Field(0, min=COMPENSATION_RANGE[0], max=COMPENSATION_RANGE[1], widget=Widget.slider, description="Auto exposure target, darker or brighter", newline=True)
     auto_iso_limit: Field[int]  = Field(ISO_RANGE[1], min=ISO_RANGE[0], max=ISO_RANGE[1], widget=Widget.slider, description="Highest ISO auto exposure may use")
-    anti_banding:   Field[AntiBanding] = Field(AntiBanding.MAINS_50_HZ, description="Mains flicker auto exposure avoids")
-    exposure_region: Field[Rect] = Field(Rect(0.0, 0.0, 1.0, 1.0), newline=True, description="Part of the delivered frame auto exposure measures, in fractions of it")
-    balance:        Field[int]  = Field(BALANCE_RANGE[0], min=BALANCE_RANGE[0], max=BALANCE_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="White balance", newline=True)
-    auto_balance:   Field[bool] = Field(True, widget=Widget.switch, description="Auto white balance")
-    auto_balance_lock: Field[bool] = Field(False, widget=Widget.switch, description="Hold auto white balance where it is now")
-    brightness:    Field[int]  = Field(0, min=BRIGHTNESS_RANGE[0], max=BRIGHTNESS_RANGE[1], widget=Widget.slider, description="Brightness", newline=True)
-    contrast:       Field[int]  = Field(0, min=CONTRAST_RANGE[0], max=CONTRAST_RANGE[1], widget=Widget.slider, description="Contrast")
-    saturation:     Field[int]  = Field(0, min=SATURATION_RANGE[0], max=SATURATION_RANGE[1], widget=Widget.slider, description="Saturation")
-    denoise:        Field[int]  = Field(0, min=LUMA_DENOISE_RANGE[0], max=LUMA_DENOISE_RANGE[1], widget=Widget.slider, description="Luma denoise")
-    chroma_denoise: Field[int]  = Field(0, min=CHROMA_DENOISE_RANGE[0], max=CHROMA_DENOISE_RANGE[1], widget=Widget.slider, description="Chroma denoise")
-    sharpness:     Field[int]  = Field(0, min=SHARPNESS_RANGE[0], max=SHARPNESS_RANGE[1], widget=Widget.slider, description="Sharpness")
-    dot_projector:  Field[float] = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.slider, description="IR dot projector brightness", newline=True)
-    flood_light:    Field[float] = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.slider, description="IR flood light brightness")
 
 
 class DepthSettings(BaseSettings):
@@ -58,5 +40,7 @@ class Oak4CameraSettings(RigCameraSettings):
     ethernet_resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on Ethernet, which has less room")
     model_path:     Field[str]   = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
 
-    sensor: Group[SensorSettings] = Group(SensorSettings)
-    depth:  Group[DepthSettings]  = Group(DepthSettings)
+    sensor:       Group[Oak4SensorSettings]  = Group(Oak4SensorSettings)
+    color_sensor: Group[ColorSensorSettings] = Group(ColorSensorSettings)
+    ir_lights:    Group[IrLightSettings]     = Group(IrLightSettings)
+    depth:        Group[DepthSettings]       = Group(DepthSettings)

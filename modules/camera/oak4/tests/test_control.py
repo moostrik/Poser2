@@ -1,10 +1,10 @@
-"""What the live controls send, without a device: the depth config, and the exposure region in the
-sensor's pixels. Runs on a depthai 3 install."""
+"""What the OAK4's own live controls send, without a device: the depth config and the highest ISO. Runs on a
+depthai 3 install."""
 
 import unittest
 
-from modules.camera.oak4.control import DepthControl
-from modules.camera.oak4.sensor import ANTI_BANDING_MODES, FAR_LIMIT_M, NO_FAR_LIMIT_MM, AntiBanding, sensor_region
+from modules.camera.oak4.control import DepthControl, Oak4SensorControl
+from modules.camera.oak4.sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM
 from modules.camera.oak4.settings import DepthSettings, Oak4CameraSettings
 from modules.utils import Rect
 
@@ -59,23 +59,20 @@ class DepthControlTest(unittest.TestCase):
         self.assertEqual(len(self.queue.sent), 1)
 
 
-class SensorRegionTest(unittest.TestCase):
-    @staticmethod
-    def to_source(x: float, y: float) -> tuple[float, float]:
-        """A frame that is the sensor's middle: 4000x3000 with 1000 cut off each side, none off the top."""
-        return 1000.0 + x * 2000.0, y * 3000.0
-
-    def test_the_whole_frame_is_the_cropped_part_of_the_sensor(self) -> None:
-        self.assertEqual(sensor_region(Rect(0.0, 0.0, 1.0, 1.0), self.to_source), (1000, 0, 2000, 3000))
-
-    def test_a_region_of_the_delivered_frame_maps_straight_to_the_sensors_pixels(self) -> None:
-        self.assertEqual(sensor_region(Rect(0.25, 0.5, 0.5, 0.25), self.to_source), (1500, 1500, 1000, 750))
+class Oak4SensorControlTest(unittest.TestCase):
+    def test_the_highest_iso_goes_out_first_and_on_a_change(self) -> None:
+        settings = Oak4CameraSettings()
+        queue = FakeQueue()
+        control = Oak4SensorControl(settings.sensor, settings.color_sensor, queue)
+        opened: int = len(queue.sent)
+        settings.sensor.auto_iso_limit = 800
+        self.assertEqual(len(queue.sent), opened + 1)
+        control.close()
+        settings.sensor.auto_iso_limit = 400
+        self.assertEqual(len(queue.sent), opened + 1)
 
 
 class SettingsTest(unittest.TestCase):
-    def test_every_anti_banding_mode_has_its_depthai_mode(self) -> None:
-        self.assertEqual(set(ANTI_BANDING_MODES), set(AntiBanding))
-
     def test_the_region_and_the_depth_group_survive_a_settings_file(self) -> None:
         settings = Oak4CameraSettings()
         settings.sensor.exposure_region = Rect(0.1, 0.2, 0.3, 0.4)

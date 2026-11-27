@@ -1,35 +1,9 @@
-"""One OAK camera's settings: the contract's `RigCameraSettings` plus what shapes its pipeline and
-the sensor controls. Pure data; `SensorControl` writes the sensor fields to the device."""
+"""One OAK-D camera's settings: the contract's `RigCameraSettings` plus what shapes its pipeline and the sensor
+controls. Pure data; `oak_device`'s controls write the sensor fields to the device."""
 
 from .. import RigCameraSettings, CameraResolution, Projection, ReprojectionPlacement
-from modules.settings import BaseSettings, Field, Group, Widget
-
-from .sensor import EXPOSURE_RANGE, ISO_RANGE, BALANCE_RANGE, CONTRAST_RANGE, BRIGHTNESS_RANGE, LUMA_DENOISE_RANGE, \
-    SATURATION_RANGE, SHARPNESS_RANGE
-
-
-class ColorSensorSettings(BaseSettings):
-    """The color sensor's exposure, balance and image controls. Inert on a mono camera."""
-    exposure:       Field[int]  = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="Exposure (µs)", newline=True)
-    iso:            Field[int]  = Field(ISO_RANGE[0], min=ISO_RANGE[0], max=ISO_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="ISO")
-    auto_exposure:  Field[bool] = Field(True, widget=Widget.switch, description="Auto exposure")
-    balance:        Field[int]  = Field(BALANCE_RANGE[0], min=BALANCE_RANGE[0], max=BALANCE_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="White balance", newline=True)
-    auto_balance:   Field[bool] = Field(True, widget=Widget.switch, description="Auto white balance")
-    brightness:     Field[int]  = Field(0, min=BRIGHTNESS_RANGE[0], max=BRIGHTNESS_RANGE[1], widget=Widget.slider, description="Brightness", newline=True)
-    contrast:       Field[int]  = Field(0, min=CONTRAST_RANGE[0], max=CONTRAST_RANGE[1], widget=Widget.slider, description="Contrast")
-    saturation:     Field[int]  = Field(0, min=SATURATION_RANGE[0], max=SATURATION_RANGE[1], widget=Widget.slider, description="Saturation")
-    denoise:        Field[int]  = Field(0, min=LUMA_DENOISE_RANGE[0], max=LUMA_DENOISE_RANGE[1], widget=Widget.slider, description="Luma denoise")
-    sharpness:      Field[int]  = Field(0, min=SHARPNESS_RANGE[0], max=SHARPNESS_RANGE[1], widget=Widget.slider, description="Sharpness")
-
-
-class MonoSensorSettings(BaseSettings):
-    """The mono sensor's exposure, and the IR illumination that goes with it — the flood lamp and
-    the dot projector are only ever used by a mono camera, and are ignored on a color one."""
-    exposure:       Field[int]   = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="Mono exposure (µs)", newline=True)
-    iso:            Field[int]   = Field(ISO_RANGE[0], min=ISO_RANGE[0], max=ISO_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="Mono ISO")
-    auto_exposure:  Field[bool]  = Field(True, widget=Widget.switch, description="Mono auto exposure")
-    dot_projector:  Field[float] = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, description="IR dot projector", newline=True)
-    flood_light: Field[float] = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, description="IR flood light")
+from ..oak_device import SensorSettings, ColorSensorSettings, IrLightSettings
+from modules.settings import Field, Group
 
 
 class OakCameraSettings(RigCameraSettings):
@@ -50,11 +24,11 @@ class OakCameraSettings(RigCameraSettings):
     clip_warp:      Field[bool]  = Field(False, access=Field.INIT,
                                          description="Run recorded clips through the warp, at view_tilt; only for raw (unwarped) clips")
 
-    # Two values arrive shared from the camera group and are relayed one level further into
-    # `mono_sensor`, so the panel shows them where the rest of the mono controls are rather than
-    # stranded at this level. Invisible here: they are plumbing, not a second copy to set.
-    mono_auto_exposure: Field[bool]  = Field(True, visible=False, description="Relayed to mono_sensor.auto_exposure")
-    flood_light:     Field[float] = Field(0.0, min=0.0, max=1.0, visible=False, description="Relayed to mono_sensor.flood_light")
+    # Two values arrive shared from the camera group and are relayed one level further into their groups, so the
+    # panel shows them with the rest of their controls. Invisible here: they are plumbing, not a second copy to set.
+    auto_exposure:  Field[bool]  = Field(True, visible=False, description="Relayed to sensor.auto_exposure")
+    flood_light:    Field[float] = Field(0.0, min=0.0, max=1.0, visible=False, description="Relayed to ir_lights.flood_light")
 
+    sensor:       Group[SensorSettings]      = Group(SensorSettings, share=[auto_exposure])
     color_sensor: Group[ColorSensorSettings] = Group(ColorSensorSettings)
-    mono_sensor:  Group[MonoSensorSettings]  = Group(MonoSensorSettings, share=[mono_auto_exposure.as_('auto_exposure'), flood_light])
+    ir_lights:    Group[IrLightSettings]     = Group(IrLightSettings, share=[flood_light])

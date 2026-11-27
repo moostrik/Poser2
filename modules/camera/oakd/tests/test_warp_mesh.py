@@ -8,7 +8,7 @@ import numpy as np
 from modules.camera import Projection
 from modules.camera.geometry import WARP_MESH, MountConfig
 from modules.camera.geometry import frame_window, source_lens
-from modules.camera.oakd.warp_mesh import build_warp_mesh, clip_warp_mesh
+from modules.camera.oakd.warp_mesh import build_warp_mesh, clip_warp_mesh, frame_to_sensor
 
 
 def as_tuples(points) -> np.ndarray:
@@ -87,6 +87,20 @@ class MountTest(unittest.TestCase):
                 np.testing.assert_allclose(self.sample(live, *output), sensor, atol=0.3)
                 clip_pixel = np.array([sensor[0], (self.SRC[1] - 1) - sensor[1]])   # turned 180, then mirrored
                 np.testing.assert_allclose(self.sample(clip, *output), clip_pixel, atol=0.3)
+
+
+class FrameToSensorTest(unittest.TestCase):
+    """`frame_to_sensor` maps the delivered frame onto the sensor, for the exposure region."""
+
+    def test_the_center_column_is_the_sensors_and_the_mirror_swaps_the_sides(self) -> None:
+        straight = MountConfig(mount=0, mirror=False, view_tilt=0.0, tilt=0.0, fov_h=127.0)
+        mirrored = MountConfig(mount=0, mirror=True, view_tilt=0.0, tilt=0.0, fov_h=127.0)
+        to_sensor = frame_to_sensor((1280, 800), (1280, 800), 1280, straight)
+        self.assertAlmostEqual(to_sensor(0.5, 0.5)[0], 639.5, delta=1.0)
+        left = to_sensor(0.1, 0.5)
+        right = frame_to_sensor((1280, 800), (1280, 800), 1280, mirrored)(0.9, 0.5)
+        self.assertAlmostEqual(left[0], right[0], places=3)
+        self.assertAlmostEqual(left[1], right[1], places=3)
 
 
 if __name__ == "__main__":

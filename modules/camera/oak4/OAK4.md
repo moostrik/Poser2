@@ -63,7 +63,7 @@ The last case is a broken setup, such as a missing model archive. A retry change
 
 ### In a dark room
 
-Turn on `sensor.flood_light`. Without IR light there is almost no depth (see [IR light](#ir-light)). The color sensor does not see IR, so the image does not change.
+Turn on `ir_lights.flood_light`. Without IR light there is almost no depth (see [IR light](#ir-light)). The color sensor does not see IR, so the image does not change.
 
 ### Sensor limits
 
@@ -87,7 +87,7 @@ Auto exposure is on by default, and these settings in `sensor` shape it, live. M
 | `exposure_compensation` -9  | 2183  | 15.4      |
 | `exposure_compensation` +9  | 16585 | 42.4      |
 
-`exposure_region` is in fractions of the frame as the camera delivers it, before the tilt correction and the frame's flags (`sensor_region`). The other new settings in `sensor` are `auto_exposure_lock`, `auto_balance_lock`, `anti_banding` and `chroma_denoise`.
+`exposure_region` is in fractions of the frame as the camera delivers it, before the tilt correction and the frame's flags ([The OAKs' sensor controls](../CAMERA.md#the-oaks-sensor-controls)).
 
 ### Tilt
 

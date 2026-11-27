@@ -39,15 +39,19 @@ refused. Docs: CAMERA.md, TRACKER.md (`camera.yolo`). Check: white_space -sim on
 
 C4. One set of sensor controls for both OAKs, in `oak_device/` (Matthias, 2026-11-27). Today a shared color control,
 seven more in the OAK4's subclass (`oak4/control.py`), the OAK-D's mono exposure written again (`oakd/control.py`),
-the IR lights in the OAK-D's mono and the OAK4's color settings **(seen)**. Becomes: a sensor control for what every
-sensor has (auto exposure, exposure, ISO, exposure lock and compensation, max ISO, exposure region, anti-banding), a
-color control on it for what only color has (white balance and its lock, brightness, contrast, saturation, luma and
-chroma denoise, sharpness), each with its settings class; the OAK-D's mono takes the sensor control; the IR lights
-one device-level group. The OAK4's depth pair keeps its own auto exposure **(deduction)**. Each call checked against
-depthai 2's stubs (`setAutoExposureMaxISO` not sure); the exposure region maps through the reprojection's points.
-Callers: `oakd/settings.py`, `oak4/settings.py`, `oakd/camera.py`, `oak4/camera.py`, every OAK settings file (keys
-move; a mono camera's file loses its color group). Tests: `oak_device/tests` both controls, `oak4/tests/test_control.py`.
-Docs: CAMERA.md, OAK4.md. Check: white_space and deep_flow -sim; on his go, white_space live, each new control
+the IR lights in the OAK-D's mono and the OAK4's color settings **(seen)**. Becomes: `sensor` (`SensorSettings`,
+`SensorControl`) for what every sensor has (auto exposure, exposure, ISO, exposure lock and compensation, exposure
+region, anti-banding), `color_sensor` (`ColorSensorSettings`, `ColorSensorControl` on it) for what only color has
+(white balance and its lock, brightness, contrast, saturation, luma and chroma denoise, sharpness), `ir_lights`
+(`IrLightSettings`, `IrLightControl`) the device's; the OAK-D's mono takes `SensorControl` alone. Max ISO
+(`auto_iso_limit`) stays the OAK4's own (`Oak4SensorSettings`, `Oak4SensorControl`), with its IMX586's exposure and
+ISO ranges, as depthai 2 has no `setAutoExposureMaxISO` **(seen)**. The exposure region is sent as the box round its
+corners inside the sensor: the OAK4's through its first frame's transformation, the OAK-D's through its warp
+(`oakd/warp_mesh.py`, `frame_to_sensor`). white_space's `mono_auto_exposure` is `auto_exposure`. Callers:
+`oakd/settings.py`, `oak4/settings.py`, `oakd/camera.py`, `oak4/camera.py`, `scripts/oak4_probe.py`, every OAK
+settings file (keys move; a mono camera's file loses its color group). Tests: `oak_device/tests` the three controls,
+`oak4/tests/test_control.py` max ISO, `oakd/tests/test_warp_mesh.py` the warp's map. Docs: CAMERA.md, OAK4.md,
+white_space CALIBRATION.md. Check: white_space and deep_flow -sim; on his go, white_space live, each new control
 moving the image.
 
 C5. One tilt for every rig camera (Matthias, 2026-11-27). The OAK-D has `view_tilt` (INIT, where the straight image
