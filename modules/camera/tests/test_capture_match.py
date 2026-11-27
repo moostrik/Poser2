@@ -1,9 +1,8 @@
-"""`CaptureStream` and `MissedItems`: an item's values found by capture time, those no capture took handed back, and
-a count warned of."""
+"""`CaptureStream`: an item's values found by capture time, those no capture took handed back."""
 
 import unittest
 
-from modules.camera import CAPTURE_TOLERANCE, CaptureStream, MissedItems
+from modules.camera import CAPTURE_TOLERANCE, CaptureStream
 
 
 class CaptureStreamTest(unittest.TestCase):
@@ -33,30 +32,6 @@ class CaptureStreamTest(unittest.TestCase):
         self.assertIsNone(self.stream.add(4.0, 'd'))
         self.assertEqual(self.stream.add(5.0, 'e'), (1.0, 'a'))
         self.assertEqual([value for _, value in self.stream], ['b', 'c', 'd', 'e'])
-
-
-class MissedItemsTest(unittest.TestCase):
-    def test_counts_per_kind(self) -> None:
-        missed = MissedItems('test')
-        missed.count(0, 'depth')
-        missed.count(1, 'depth', 2)
-        missed.count(0, 'tracklets')
-        self.assertEqual((missed.total('depth'), missed.total('tracklets')), (3, 1))
-
-    def test_counting_logs_nothing_the_owner_warns(self) -> None:
-        missed = MissedItems('test')
-        with self.assertNoLogs('modules.camera.capture_match', 'WARNING'):
-            missed.count(0, 'depth')
-        with self.assertLogs('modules.camera.capture_match', 'WARNING') as logs:
-            missed.warn()
-            missed.count(0, 'depth')
-            missed.warn()           # within the second: not again
-        self.assertEqual(len(logs.records), 1)
-
-    def test_nothing_new_nothing_said(self) -> None:
-        missed = MissedItems('test')
-        with self.assertNoLogs('modules.camera.capture_match', 'WARNING'):
-            missed.warn()
 
 
 if __name__ == '__main__':

@@ -11,5 +11,5 @@ from .geometry import       CameraResolution, mono_frame_size, mode_size, delive
                             depth_projection, aligned_depth_size, straight_depth_size, TILT_STEP, TiltCorrection, \
                             Reprojection, PerspectiveReprojection, CylindricalReprojection, FlatLens, mounted_size, \
                             mount_reprojection, cylindrical_view
-from .capture_match import  CaptureStream, MissedItems
+from .capture_match import  CaptureStream
 from .depthai_backend import oak_backend, require_backend

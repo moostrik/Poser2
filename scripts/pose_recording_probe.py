@@ -97,7 +97,7 @@ def play(app: DeepFlowMain, seconds: float) -> None:
             differing += not same
             lags.append(arrival - frame.timestamp)
     print(f'RAW poses: {sum(len(f) for _, f, _ in came)} in {len(came)} frames; {matched} match the recording, '
-          f'{differing} differ, {without} without a recorded pose; track_ids missed {node.missed.total("track_id")}')
+          f'{differing} differ, {without} without a recorded pose (the node warns of its missed track_ids)')
     print('  after their capture', percentiles(lags))
 
 

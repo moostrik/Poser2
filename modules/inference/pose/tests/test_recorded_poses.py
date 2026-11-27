@@ -96,10 +96,11 @@ class RecordedPosesTest(unittest.TestCase):
     def test_a_track_id_the_recording_has_not_goes_on_without_points_and_is_counted(self) -> None:
         captured = time.perf_counter()
         self.clip(captured, 10.0, {3: (BOX, POINTS)}, 0.0)
-        self.node.submit({3: pose(3, captured), 4: pose(4, captured)}, CROPS)
-        self.assertTrue(wait_for(lambda: self.played))
+        with self.assertLogs('modules.utils.drop_warning', 'WARNING') as logs:
+            self.node.submit({3: pose(3, captured), 4: pose(4, captured)}, CROPS)
+            self.assertTrue(wait_for(lambda: self.played))
         self.assertFalse(np.any(self.played[0][1][4][Points2D].scores > 0.0))
-        self.assertEqual(self.node.missed.total('track_id'), 1)
+        self.assertIn('poses without their track_id: 1 dropped', logs.output[0])
 
     def test_a_frame_without_recorded_poses_sends_none(self) -> None:
         captured = time.perf_counter()

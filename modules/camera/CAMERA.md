@@ -421,7 +421,7 @@ frames queue on it, so the latency grows over the first seconds to the queues' d
 | `tracklet.py`        | `CameraTracklet`, `CameraTracklets`                                                          |
 | `settings.py`        | `CameraSettings`, `RigCameraSettings` and their readings                                     |
 | `camera_health.py`   | `CameraHealth`, `CameraHealthSettings`                                                       |
-| `capture_match.py`   | `CaptureStream`, `MissedItems`: the items of a capture matched by time, for the joins        |
+| `capture_match.py`   | `CaptureStream`: the items of a capture matched by time, for the joins                       |
 | `depthai_backend.py` | `oak_backend`, `require_backend`                                                             |
 | `geometry/`          | `sensor_modes`, `lens`, `frame_window`, `reprojection`, `warp`, `orientation`,               |
 |                      | `tilt_correction`, `flips`, `depth_projection`, `mount` (`MountConfig`, the open log's frame |

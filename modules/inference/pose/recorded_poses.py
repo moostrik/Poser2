@@ -21,10 +21,10 @@ import numpy as np
 
 from typing import Protocol
 
-from modules.camera import CaptureStream, ClipFrame, FrameType, MissedItems
+from modules.camera import CaptureStream, ClipFrame, FrameType
 from modules.recording import FrameMetadata, PoseArrays, Track
 from modules.pose import BBox, Frame, FrameDict, FrameDictCallbackMixin, Points2D, replace
-from modules.utils import Rect, Waker
+from modules.utils import DropWarning, Rect, Waker
 
 from ..preprocessing import crop
 from .pose_estimator import PoseEstimator
@@ -55,7 +55,7 @@ class RecordedPoses(FrameDictCallbackMixin):
         self._pose.add_frames_callback(self._on_model)
         self._lock: Lock = Lock()
         self._recorded: dict[int, CaptureStream[FrameMetadata]] = defaultdict(lambda: CaptureStream(KEPT))
-        self.missed: MissedItems = MissedItems('Recorded poses')       # poses whose track_id the recording has not
+        self.missed: dict[int, DropWarning] = {}       # per camera, the poses whose track_id the recording has not
         # The poses waiting for their moment: (due, order, poses), on this node's thread
         self._waiting: list[tuple[float, int, FrameDict]] = []
         self._order: int = 0
@@ -133,12 +133,18 @@ class RecordedPoses(FrameDictCallbackMixin):
             return
         recorded: PoseArrays = metadata.poses
         played: FrameDict = {}
+        missed: int = 0
         for track_id, frame in frames.items():
             if track_id in recorded:
                 played[track_id] = recorded_pose(frame, *recorded[track_id])
             else:
                 played[track_id] = frame
-                self.missed.count(cam_id, 'track_id')
+                missed += 1
+        if missed:
+            with self._lock:
+                warning: DropWarning = self.missed.setdefault(
+                    cam_id, DropWarning(f'Recorded poses: cam {cam_id} poses without their track_id'))
+            warning.add(missed)
         due: float = stamp + (metadata.pose_latency or 0.0)
         with self._waiting_lock:
             heapq.heappush(self._waiting, (due, self._order, played))
@@ -159,7 +165,11 @@ class RecordedPoses(FrameDictCallbackMixin):
                 self._waker.wait(due)
                 continue
             self._notify_frames_callbacks(frames)
-            self.missed.warn()
+            assert due is not None
+            with self._lock:
+                warnings: list[DropWarning] = list(self.missed.values())
+            for warning in warnings:
+                warning.warn(due)               # the frame's moment, on this loop's clock
 
     def _on_model(self, frames: FrameDict) -> None:
         """The pose model's poses, of the cameras whose recorded poses do not play: on to the stage."""

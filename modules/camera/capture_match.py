@@ -1,18 +1,10 @@
-"""Matching the items of one capture by capture time: an item's values of one camera kept by time (`CaptureStream`),
-and a count of items per camera, warned of from its owner's thread (`MissedItems`); when a capture goes out is each
-join's own."""
+"""Matching the items of one capture by capture time: an item's values of one camera kept by time (`CaptureStream`);
+when a capture goes out is each join's own."""
 
-import logging
-import time
 from collections import deque
-from threading import Lock
 from typing import Iterator
 
 from .frame import CAPTURE_TOLERANCE
-
-logger = logging.getLogger(__name__)
-
-WARN_INTERVAL: float = 1.0      # s: the shortest time between two warnings of one count
 
 
 class CaptureStream[T]:
@@ -70,39 +62,3 @@ class CaptureStream[T]:
 
     def clear(self) -> None:
         self._values.clear()
-
-
-class MissedItems:
-    """A count of items per camera and kind; `warn` logs the rise at most once in `WARN_INTERVAL`."""
-
-    def __init__(self, name: str) -> None:
-        self.name: str = name
-        self._lock: Lock = Lock()
-        self._counts: dict[tuple[int, str], int] = {}
-        self._warned: float = float('-inf')
-        self._unwarned: dict[tuple[int, str], int] = {}
-
-    def count(self, cam_id: int, kind: str, missed: int = 1) -> None:
-        if missed <= 0:
-            return
-        with self._lock:
-            key: tuple[int, str] = (cam_id, kind)
-            self._counts[key] = self._counts.get(key, 0) + missed
-            self._unwarned[key] = self._unwarned.get(key, 0) + missed
-
-    def warn(self) -> None:
-        """Log what was counted since the last warning, at most once in `WARN_INTERVAL`: called by the owner's own
-        thread, never where the count is made."""
-        with self._lock:
-            now: float = time.perf_counter()
-            if not self._unwarned or now - self._warned < WARN_INTERVAL:
-                return
-            self._warned = now
-            unwarned: dict[tuple[int, str], int] = self._unwarned
-            self._unwarned = {}
-        logger.warning('%s: %s', self.name, ', '.join(f'cam {cam} {kind} missed {n}' for (cam, kind), n in sorted(unwarned.items())))
-
-    def total(self, kind: str) -> int:
-        """Missed of `kind` over every camera."""
-        with self._lock:
-            return sum(n for (_, name), n in self._counts.items() if name == kind)

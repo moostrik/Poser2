@@ -36,9 +36,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## F. Written once
 
-- F4. Problem: `MissedItems` repeats `utils.DropWarning` and reads its own `perf_counter` (its one user is
-  `inference.pose.recorded_poses`) **(seen)**; two drop warnings to keep. Do: `DropWarning`, with the tick's time.
-  Checked by `modules/inference/pose/tests/test_recorded_poses`.
 - F5. Problem: `mono_frame_size` and `color_frame_size` are one body, so `frame_size`'s and `mode_size`'s `color`
   does nothing; `oakd.Camera` recomputes `src_size`/`out_size` (`_log_frame_geometry`, `_read_mount_calibration`);
   `oak4.Camera` caches one transformation twice (`_video_transformation`, `_frame_transformation`), scans the devices
@@ -116,7 +113,7 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
     `recording_join`; `RecordedPoses` compares two stamps from the recording, equal already **(deduction)**.
     `capture_match.CaptureStream` moves to `modules/utils` as a queue matched by equal stamps, no tolerance; not to
     `modules/inference`, which imports recording, whose join would then import inference back **(seen)**.
-    `MissedItems` goes (F4). `CAPTURE_TOLERANCE` stays inside the camera (`DepthMatch`, the `Sync` node) and leaves
+    `CAPTURE_TOLERANCE` stays inside the camera (`DepthMatch`, the `Sync` node) and leaves
     its `__init__.py`. `chunk_readers`' match of another camera's frames within half a frame stays; its `first_at`
     adds the tolerance to that half frame, a term that goes with the export **(seen; deduction: half a frame covers
     it)**.
