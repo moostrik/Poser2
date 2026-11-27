@@ -1,21 +1,27 @@
-"""One OAK-D camera's settings: the contract's `RigCameraSettings` plus what shapes its pipeline and the sensor
-controls. Pure data; `oak_device`'s controls write the sensor fields to the device."""
+"""One OAK-D camera's settings: an OAK's (`oak_device.OakDeviceSettings`) plus what shapes its pipeline and the
+sensor controls. Pure data; `oak_device`'s controls write the sensor fields to the device."""
 
-from .. import RigCameraSettings, CameraResolution, Projection, ReprojectionPlacement
-from ..oak_device import SensorSettings, ColorSensorSettings, IrLightSettings
-from modules.settings import Field, Group
+from .. import CameraResolution, Projection, ReprojectionPlacement
+from ..oak_device import OakDeviceSettings, SensorSettings, ColorSensorSettings, IrLightSettings
+from modules.settings import Field, Group, Widget
+
+from .sensor import EXPOSURE_RANGE, ISO_RANGE
 
 
-class OakCameraSettings(RigCameraSettings):
-    """One OAK-D camera: the rig camera's settings, what shapes its pipeline and its mount; the sensor controls in
-    their own groups."""
+class OakSensorSettings(SensorSettings):
+    """The OAK-D's sensor's settings: its exposure and ISO ranges."""
+    exposure:       Field[int]  = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="Exposure (µs)", newline=True)
+    iso:            Field[int]  = Field(ISO_RANGE[0], min=ISO_RANGE[0], max=ISO_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="ISO")
+
+
+class OakCameraSettings(OakDeviceSettings):
+    """One OAK-D camera: an OAK's settings, what shapes its pipeline and its mount; the sensor controls in their own
+    groups."""
 
     # Initial settings
-    device_id:      Field[str]   = Field("", access=Field.INIT, description="Camera device ID (MxID)")
-    color:          Field[bool]  = Field(True, access=Field.INIT, newline=True, description="Color camera (False = mono)")
+    color:         Field[bool]  = Field(True, access=Field.INIT, newline=True, description="Color camera (False = mono)")
     square:         Field[bool]  = Field(True, access=Field.INIT, description="Square frame (False = wide), with the detector made for it")
     resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode. P1080 and P2160 are color only; a mono camera refuses them")
-    model_path:     Field[str]   = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
     # Its defaults: straightened on the device, as a panorama.
     projection:     Field[Projection] = Field(Projection.CYLINDRICAL, access=Field.INIT,
                                          description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
@@ -27,6 +33,6 @@ class OakCameraSettings(RigCameraSettings):
     auto_exposure:  Field[bool]  = Field(True, visible=False, description="Relayed to sensor.auto_exposure")
     flood_light:    Field[float] = Field(0.0, min=0.0, max=1.0, visible=False, description="Relayed to ir_lights.flood_light")
 
-    sensor:       Group[SensorSettings]      = Group(SensorSettings, share=[auto_exposure])
+    sensor:       Group[OakSensorSettings]   = Group(OakSensorSettings, share=[auto_exposure])
     color_sensor: Group[ColorSensorSettings] = Group(ColorSensorSettings)
     ir_lights:    Group[IrLightSettings]     = Group(IrLightSettings, share=[flood_light])

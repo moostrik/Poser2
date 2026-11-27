@@ -7,11 +7,9 @@ from enum import IntEnum
 from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Rect
 
-# The control ranges in the `CameraControl` docs. Exposure and ISO are the OAK-D's sensors'; the OAK4's IMX586 has its
-# own, measured (`oak4/sensor.py`).
-EXPOSURE_RANGE:       tuple[int, int] = (1000, 33000)
-ISO_RANGE:            tuple[int, int] = ( 100, 1600 )
-BALANCE_RANGE:        tuple[int, int] = (1000, 12000)
+# The control ranges in the `CameraControl` docs. Exposure and ISO are each sensor's own (`oakd/sensor.py`,
+# `oak4/sensor.py`).
+BALANCE_RANGE:       tuple[int, int] = (1000, 12000)
 CONTRAST_RANGE:       tuple[int, int] = ( -10, 10   )
 BRIGHTNESS_RANGE:     tuple[int, int] = ( -10, 10   )
 LUMA_DENOISE_RANGE:   tuple[int, int] = (   0, 4    )
@@ -30,9 +28,10 @@ class AntiBanding(IntEnum):
 
 
 class SensorSettings(BaseSettings):
-    """What every sensor has: its exposure, ISO and auto exposure, and what auto exposure works within."""
-    exposure:       Field[int]  = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="Exposure (µs)", newline=True)
-    iso:            Field[int]  = Field(ISO_RANGE[0], min=ISO_RANGE[0], max=ISO_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="ISO")
+    """What every sensor has: its exposure, ISO and auto exposure, and what auto exposure works within; each OAK's
+    sensor class gives exposure and ISO its sensor's ranges."""
+    exposure:       Field[int]  = Field(0, min=0, access=Field.READWRITE, description="Exposure (µs)", newline=True)
+    iso:            Field[int]  = Field(0, min=0, access=Field.READWRITE, description="ISO")
     auto_exposure:  Field[bool] = Field(True, widget=Widget.switch, description="Auto exposure")
     auto_exposure_lock: Field[bool] = Field(False, widget=Widget.switch, description="Hold auto exposure where it is now")
     exposure_compensation: Field[int] = Field(0, min=COMPENSATION_RANGE[0], max=COMPENSATION_RANGE[1], widget=Widget.slider, description="Auto exposure target, darker or brighter", newline=True)

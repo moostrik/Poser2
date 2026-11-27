@@ -36,14 +36,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## F. Written once
 
-- F1. Problem: `device_id` and `model_path` are declared in both `OakCameraSettings` and `Oak4CameraSettings`
-  **(seen)**; a thread changing one forgets the other. Do: one plain OAK settings base in `oak_device`, beside
-  `RigCameraSettings`' fields, with only those two; no groups (I1). Each OAK keeps in its own class what means
-  something else on it **(seen)**: `resolution` (the same type and refusal, but the OAK-D's is the sensor mode, the
-  OAK4's a delivered size on USB beside `ethernet_resolution`), `color` (the OAK-D's picks the color or the mono
-  camera, the OAK4's color or grey off one sensor), the OAK4's `link`, `ethernet_resolution`, `depth_model`, and each
-  sensor class's exposure and ISO ranges, the OAK-D's leaving `oak_device.SensorSettings`. Settings files keep their
-  keys. Checked by both OAKs' tests and each app's settings files loading with their values.
 - F2. Problem: both OAK cameras hold the same Straighten (`_calibrate`, `_on_straighten`), the device branch of
   `_set_orientation`, the IMU callback's unpacking, the tracklet conversion (`oak4.Camera._tracklet`, the list in
   `oakd.Camera._tracker_callback`), `_system_callback`'s memory and temperature and the detector's thresholds

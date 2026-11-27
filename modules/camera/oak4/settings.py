@@ -1,9 +1,9 @@
-"""One OAK4 camera's settings: the contract's `RigCameraSettings` plus what shapes its pipeline, the
+"""One OAK4 camera's settings: an OAK's (`oak_device.OakDeviceSettings`) plus what shapes its pipeline, the
 sensor controls and the depth controls. Pure data; `Oak4SensorControl`, `IrLightControl` and `DepthControl` write
 them to the device."""
 
-from .. import RigCameraSettings, CameraResolution
-from ..oak_device import SensorSettings, ColorSensorSettings, IrLightSettings
+from .. import CameraResolution
+from ..oak_device import OakDeviceSettings, SensorSettings, ColorSensorSettings, IrLightSettings
 from modules.settings import BaseSettings, Field, Group, Widget
 
 from .device import CameraLink
@@ -29,16 +29,14 @@ class DepthSettings(BaseSettings):
     far:            Field[float] = Field(FAR_LIMIT_M, min=0.0, max=FAR_LIMIT_M, step=0.05, widget=Widget.slider, description="Drops depth further than this (m); at the top, no limit")
 
 
-class Oak4CameraSettings(RigCameraSettings):
-    """One OAK4 camera: the rig camera's settings and what shapes its pipeline; `fov` and the lens shape only the
-    grey frame's warp, a color frame brings its own lens."""
-    device_id:      Field[str]   = Field("", access=Field.INIT, description="Camera device ID (serial, or its IP; empty = the first OAK4 found)")
-    link:           Field[CameraLink] = Field(CameraLink.USB, access=Field.INIT, description="Link to the PC; the other one is used when this one is missing")
+class Oak4CameraSettings(OakDeviceSettings):
+    """One OAK4 camera: an OAK's settings and what shapes its pipeline; `fov` and the lens shape only the grey frame's
+    warp, a color frame brings its own lens."""
+    link:          Field[CameraLink] = Field(CameraLink.USB, access=Field.INIT, description="Link to the PC; the other one is used when this one is missing")
     color:          Field[bool]  = Field(True, access=Field.INIT, newline=True, description="Color frames (False = grey off the same sensor)")
     depth_model:    Field[DepthModel] = Field(DepthModel.OFF, access=Field.INIT, description="Neural Depth size on the camera; larger is sharper and slower")
     resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")
     ethernet_resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on Ethernet, which has less room")
-    model_path:     Field[str]   = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
 
     sensor:       Group[Oak4SensorSettings]  = Group(Oak4SensorSettings)
     color_sensor: Group[ColorSensorSettings] = Group(ColorSensorSettings)

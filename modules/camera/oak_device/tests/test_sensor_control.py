@@ -68,8 +68,9 @@ class SensorControlTest(unittest.TestCase):
 
     def test_a_manual_value_is_not_read_back(self) -> None:
         self.sensor.auto_exposure = False
+        before = (self.sensor.exposure, self.sensor.iso)
         self.control.readback(a_frame())
-        self.assertEqual((self.sensor.exposure, self.sensor.iso), (1000, 100))
+        self.assertEqual((self.sensor.exposure, self.sensor.iso), before)
 
 
 class ColorSensorControlTest(unittest.TestCase):
