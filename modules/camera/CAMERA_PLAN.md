@@ -29,15 +29,10 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## E. The backends' threads and what they hand over
 
-- E1. Problem: an OAK-D whose open fails stops for good, and one whose open raises reopens at once, flooding the log
-  (`oakd.Camera.run`) **(seen)**; Matthias sees a dead camera on the panel, also after a Straighten's reopen that
-  misses the device **(deduction)**. Do: retry on a `utils.Waker`, as the OAK4 does, with the device's id in each log
-  line. Checked by an oakd test of a failed and a raising open, in `.venv-oakd`.
-- E2. Problem: an exception while the device is open skips `_close` in both OAKs (`oakd` `_setup_queues` after
-  `dai.Device`, `oak4` `run` round `_watch_frames`), so the device stays held and the next open fails
-  **(deduction)**; the OAK4 logs only `_warn(f'camera error: {e}')`, no traceback **(seen)**. Matthias sees a camera
-  that comes back only after a restart. Do: close in a `finally`; the OAK4 logs the traceback. Checked by a test of
-  each OAK whose wait raises: the device is closed.
+- E2. Problem: an exception while the OAK4's device is open skips `_close` (`oak4` `run` round `_watch_frames`), so
+  the device stays held and the next open fails **(deduction)**; the OAK4 logs only `_warn(f'camera error: {e}')`,
+  no traceback **(seen)**. Matthias sees a camera that comes back only after a restart. Do: close in a `finally`, as
+  the OAK-D does; the OAK4 logs the traceback. Checked by an oak4 test whose wait raises: the device is closed.
 - E3. Problem: the webcam's thread dies on its first error (`webcam.Camera.run` has no `except`), and its `fps`
   setting does nothing (`CameraSettings.fps`, read only by `oakd.Camera` and `oak4.Camera`) **(seen)**; in smile -wc
   Matthias sees no frames and a control that does nothing. Do: catch per frame; the webcam asks its driver for the

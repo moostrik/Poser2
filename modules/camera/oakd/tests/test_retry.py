@@ -1,0 +1,65 @@
+"""An OAK-D's thread keeps looking for its device: an open that fails or raises is tried again after the retry
+interval, the device closed each time, until `stop()`. Runs without a device, on a depthai 2 install (`.venv-oakd`)."""
+
+import time
+import unittest
+from unittest import mock
+
+from modules.camera.oakd import Camera, OakCameraSettings
+from modules.camera.oakd import camera as oakd_camera
+
+
+class RetryTest(unittest.TestCase):
+    def _run_until(self, camera: Camera, tries: int) -> None:
+        camera.start()
+        deadline: float = time.perf_counter() + 2.0
+        while camera.opens < tries and time.perf_counter() < deadline:
+            time.sleep(0.005)
+        camera.stop()
+        camera.join(2.0)
+        self.assertFalse(camera.is_alive())
+
+    def _camera(self, open_result) -> Camera:
+        camera = Camera(OakCameraSettings(device_id='TEST'))
+        camera.opens = 0                                            # pyright: ignore[reportAttributeAccessIssue]
+        camera.closes = 0                                           # pyright: ignore[reportAttributeAccessIssue]
+
+        def fake_open() -> bool:
+            camera.opens += 1                                       # pyright: ignore[reportAttributeAccessIssue]
+            return open_result()
+
+        def fake_close() -> None:
+            camera.closes += 1                                      # pyright: ignore[reportAttributeAccessIssue]
+
+        camera._open = fake_open                                    # pyright: ignore[reportAttributeAccessIssue]
+        camera._close = fake_close                                  # pyright: ignore[reportAttributeAccessIssue]
+        return camera
+
+    def test_a_failed_open_is_tried_again(self) -> None:
+        with mock.patch.object(oakd_camera, 'RETRY_INTERVAL', 0.01):
+            camera = self._camera(lambda: False)
+            self._run_until(camera, 3)
+        self.assertGreaterEqual(camera.opens, 3)                    # pyright: ignore[reportAttributeAccessIssue]
+        self.assertEqual(camera.closes, camera.opens)               # pyright: ignore[reportAttributeAccessIssue]
+
+    def test_a_raising_open_is_logged_closed_and_tried_again(self) -> None:
+        def raising() -> bool:
+            raise RuntimeError('no pipeline')
+
+        with mock.patch.object(oakd_camera, 'RETRY_INTERVAL', 0.01), self.assertLogs(oakd_camera.logger, 'ERROR') as logs:
+            camera = self._camera(raising)
+            self._run_until(camera, 3)
+        self.assertGreaterEqual(camera.opens, 3)                    # pyright: ignore[reportAttributeAccessIssue]
+        self.assertEqual(camera.closes, camera.opens)               # pyright: ignore[reportAttributeAccessIssue]
+        self.assertIn('TEST camera error', logs.output[0])
+
+    def test_a_stop_ends_the_wait_between_tries(self) -> None:
+        with mock.patch.object(oakd_camera, 'RETRY_INTERVAL', 60.0):
+            camera = self._camera(lambda: False)
+            started: float = time.perf_counter()
+            self._run_until(camera, 1)
+        self.assertLess(time.perf_counter() - started, 2.0)
+
+
+if __name__ == '__main__':
+    unittest.main()

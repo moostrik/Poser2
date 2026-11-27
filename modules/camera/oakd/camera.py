@@ -17,7 +17,7 @@ from ..geometry import MountConfig, MountReadout, mode_size, frame_size, deliver
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
     log_connected_sensors, TRACKING_STATUS, SensorControl, ColorSensorControl, IrLightControl, set_fields, \
     require_defaults, has_ir_lights
-from modules.utils import Broadcast, FPS, Rect
+from modules.utils import Broadcast, FPS, Rect, Waker
 
 from .clip_input import ClipInput
 from .device import get_device_list
@@ -30,6 +30,7 @@ from .warp_mesh import frame_to_sensor, warp_reprojection_of
 logger = logging.getLogger(__name__)
 
 CLIP_QUEUE_SIZE: int = 1    # the host's clip queue; a send that finds it full drops the oldest (`dropped_clips`)
+RETRY_INTERVAL: float = 1.0     # s between two tries to find and open the camera
 
 
 class Camera(Thread):
@@ -57,8 +58,9 @@ class Camera(Thread):
         self.tilt_correction: bool =    settings.tilt_correction
         self.clips: ClipSource | None = clips
         self.clip_info: ClipInfo | None = None      # with clips, the recording's, before the first open
-        self._wake: Event = Event()                 # set by `stop()`, by the clip info and by Straighten
+        self._wake: Waker = Waker()                 # set by `stop()`, by the clip info and by Straighten
         self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
+        self._missing: bool = False                 # the device was not found at the last try
 
         self.on_device: bool =          settings.reprojection_placement == ReprojectionPlacement.DEVICE
         require_model_chain(self.model_chain, {ModelChain.OFF, ModelChain.DETECTOR}, f'OAK-D {self.device_id}')
@@ -137,32 +139,36 @@ class Camera(Thread):
         self._wake.set()
 
     def run(self) -> None:
+        # The thread opens and starts over when the camera was not there, its open failed, or a Straighten reopens it
         if self.clips is not None:
             logger.info(f'{self.device_id} waits for the recording to open')
-            self._wake.wait()                       # the clip info, or a stop
+            self._wake.wait(None)                   # the clip info, or a stop
         while not self.stop_event.is_set():
+            reopen: bool = False
             try:
-                if not self._open():
-                    break
-                self._wait_open()
-                self._close()
+                if self._open():
+                    reopen = self._wait_open()
             except Exception:
-                logger.exception("Camera error")
+                logger.exception(f'{self.device_id} camera error')
+            finally:
+                self._close()
+            if not reopen:
+                self._wake.wait(time.perf_counter() + RETRY_INTERVAL)
         self.settings.unbind(OakCameraSettings.straighten, self._on_straighten)
         self._frame_callbacks.clear()
         self._tracklet_callbacks.clear()
+        self._wake.close()
 
-    def _wait_open(self) -> None:
-        """While the device is open: until a stop, or a Straighten that calibrates the warp anew."""
+    def _wait_open(self) -> bool:
+        """While the device is open: until a stop, False, or a Straighten that calibrates the warp anew, True."""
         while True:
-            self._wake.wait()
-            self._wake.clear()
+            self._wake.wait(None)
             if self.stop_event.is_set():
-                return
+                return False
             if self._straighten.is_set():
                 self._straighten.clear()
                 if self._calibrate():
-                    return
+                    return True
 
     # ── Open and close ─────────────────────────────────────────────────
 
@@ -170,8 +176,12 @@ class Camera(Thread):
         device_list: list[str] = get_device_list(verbose=False)
 
         if self.device_id not in device_list:
-            logger.warning(f'{self.device_id} NOT AVAILABLE in {device_list}')
+            if not self._missing:                   # once until it is found, as the thread keeps looking
+                logger.warning(f'{self.device_id} NOT AVAILABLE in {device_list}; looking again every '
+                               f'{RETRY_INTERVAL:.0f} s')
+            self._missing = True
             return False
+        self._missing = False
 
         self._set_orientation()
         self.pipeline = dai.Pipeline()
@@ -183,7 +193,7 @@ class Camera(Thread):
         try:
             self.device = dai.Device(self.pipeline, dai.DeviceInfo(self.device_id))
         except Exception as e:
-            logger.error(f'Could not open device: {e}')
+            logger.error(f'{self.device_id} could not open: {e}')
             self.pipeline = None
             return False
 
@@ -204,6 +214,13 @@ class Camera(Thread):
         return True
 
     def _close(self) -> None:
+        self.running = False
+        self.pipeline = None
+        readings: RigCameraReadings = self.settings.readings       # they update on a message, and none come now
+        readings.cpu = readings.memory = readings.temperature = 0.0
+        readings.link = ''
+        if self.device is None:
+            return
         self.clip_input = None
         if self.control is not None:
             self.control.close()
@@ -211,18 +228,11 @@ class Camera(Thread):
         if self.ir_lights is not None:
             self.ir_lights.close()
             self.ir_lights = None
-        if self.device is not None:
-            self.device.close()
-            self.device = None
-        self.pipeline = None
+        self.device.close()
+        self.device = None
         for queue in self.queues:
             queue.close()
         self.queues.clear()
-
-        readings: RigCameraReadings = self.settings.readings       # they update on a message, and none come now
-        readings.cpu = readings.memory = readings.temperature = 0.0
-        readings.link = ''
-
         logger.info(f'{self.device_id} CLOSED')
 
     def _read_link(self) -> None:

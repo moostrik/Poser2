@@ -1,6 +1,7 @@
 """Each OAK-D builds its own pipeline from its own settings at open, a camera fed clips too. Runs without a device: the
 device and its list are stubbed, the pipeline and its warp mesh are depthai's own. On a depthai 2 install (`.venv-oakd`)."""
 
+import time
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -232,7 +233,7 @@ class OrientationAtOpenTest(unittest.TestCase):
         camera_settings.view_tilt = 16.0
         camera = Camera(camera_settings, clips=MagicMock())
         camera._info_callback(info)
-        self.assertTrue(camera._wake.is_set())
+        self.assertTrue(camera._wake.wait(time.perf_counter() + 0.1))     # the info woke the first open
         self.assertTrue(camera._open())
         self.addCleanup(camera._close)
         return camera
