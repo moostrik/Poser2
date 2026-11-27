@@ -34,7 +34,7 @@ class DropReadingsTest(unittest.TestCase):
         camera = Camera(Oak4CameraSettings())
         sent: list = []
         camera.add_frame_callback(sent.append)
-        camera._depth_callback(DEPTH_STREAM, depth_group())
+        camera.depth.depth(DEPTH_STREAM, depth_group())
         self.assertEqual(sent, [])
 
 

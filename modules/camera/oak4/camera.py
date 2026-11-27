@@ -26,10 +26,9 @@ from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
 from .models import model_archives, tracklet_keypoints, keypoints_in_frame
 from .sensor import SENSOR_SOCKET, DepthModel
-from .pipeline import add_camera, build_pipeline, check_placement, delivered_size, PipelineOutputs, DEPTH_STREAM, \
-    CONFIDENCE_STREAM
+from .pipeline import add_camera, build_pipeline, check_placement, delivered_size, PipelineOutputs
 from .keypoint_join import KeypointJoin, Box
-from .depth_match import DepthMatch
+from .depth_frames import DepthFrames
 from .settings import Oak4CameraSettings
 
 logger = logging.getLogger(__name__)
@@ -97,14 +96,12 @@ class Camera(Thread):
         self.control: Oak4SensorControl | None = None
         self.ir_lights: IrLightControl | None = None
         self.depth_control: DepthControl | None = None
-        self.depth_match: DepthMatch = DepthMatch()         # the video frames whose depth never came
-        self._with_depth: bool = False                      # the open pipeline sends depth
+        self.depth: DepthFrames = DepthFrames(settings.readings, self.device_id, self._emit_depth)
         self.mirror_on_host: bool = False
 
         # FPS
         self.video_fps: FPS = FPS()
         self.tracker_fps: FPS = FPS()
-        self.depth_fps: FPS = FPS()
 
         # CALLBACKS (run in registration order)
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK4 frame')
@@ -120,9 +117,8 @@ class Camera(Thread):
                                                               settings.mount if self.color else 0, settings.projection)
 
         # The delivered frame's transformation, the same for every frame of an open: read off its first frame, for
-        # the crops' keypoints and the depth's alignment, made from it and the first depth frame.
+        # the crops' keypoints and the depth's alignment.
         self._transformation: dai.ImgTransformation | None = None
-        self._alignment: DepthAlignment | None = None
 
     @property
     def readings(self) -> RigCameraReadings:
@@ -247,7 +243,7 @@ class Camera(Thread):
         self._set_resolution(link_resolution(info.protocol, self.settings.resolution, self.settings.ethernet_resolution))
         self._intrinsics = None
         self._transformation = None
-        self._alignment = None
+        self.depth.clear_lens()
         self._update_correction(math.nan, math.nan)
 
     def _set_orientation(self) -> None:
@@ -286,8 +282,7 @@ class Camera(Thread):
         if self.depth_control is not None:
             self.depth_control.close()
             self.depth_control = None
-        self._with_depth = False
-        self.depth_match.clear()
+        self.depth.close()
         if self.pipeline is not None:
             try:
                 self.pipeline.stop()
@@ -307,7 +302,7 @@ class Camera(Thread):
 
         readings: RigCameraReadings = self.settings.readings        # they update on a frame, and none come now
         readings.video_fps = readings.video_min_fps = readings.video_latency = 0.0
-        readings.tracker_fps = readings.tracker_latency = readings.depth_fps = readings.depth_latency = 0.0
+        readings.tracker_fps = readings.tracker_latency = 0.0
         readings.cpu = readings.memory = readings.temperature = 0.0
         readings.link = ''
         readings.tracklets = 0
@@ -329,9 +324,9 @@ class Camera(Thread):
             self.queues.append(poses)
         if outputs.depth is not None:
             depth: dai.MessageQueue = outputs.depth.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-            depth.addCallback(self._depth_callback)
+            depth.addCallback(self.depth.depth)
             self.queues.append(depth)
-            self._with_depth = True
+            self.depth.open(self._clock_offset)
         imu: dai.MessageQueue = outputs.imu.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
         imu.addCallback(self._imu_callback)
         self.queues.append(imu)
@@ -384,13 +379,13 @@ class Camera(Thread):
             if self._intrinsics is None:
                 intrinsics: list[list[float]] = cast(list[list[float]], msg.getTransformation().getIntrinsicMatrix())
                 self._intrinsics = intrinsics
+                self.depth.set_lens(self._transformation, intrinsics, self.frame_size)
                 self.settings.readings.fov_factory = rectilinear_field(intrinsics[0][0], intrinsics[0][2], self.frame_size[0])
                 logger.info(f'{self.device_id} delivered lens: {intrinsics}, field {self.settings.readings.fov_factory:.1f} deg')
             self._emit_frame(FrameType.VIDEO, packed_nv12(msg), timestamp, arrival, nv12=True, readings=self._frame_readings(msg))
         else:
             self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival, readings=self._frame_readings(msg))
-        if self._with_depth:
-            readings.dropped_depth = self.depth_match.video(timestamp)
+        self.depth.video(timestamp)
 
     def _frame_readings(self, msg: dai.ImgFrame) -> FrameReadings:
         """The IMU's latest tilt and roll, and the exposure (µs) and ISO this frame was taken with."""
@@ -398,37 +393,10 @@ class Camera(Thread):
         return FrameReadings(readings.tilt_measured, readings.roll_measured,
                              int(msg.getExposureTime().total_seconds() * 1000000), msg.getSensitivity())
 
-    def _depth_callback(self, name: str, group: dai.MessageGroup) -> None:
-        """The hand-over of the depth: uint16 millimeters on the left camera's view with its confidence,
-        one message group of the two, stamped with the capture time of the video frame `DepthMatch` pairs it
-        with. Until a video frame has said where depth lands in it, there is nothing to put it on; a depth
-        whose video frame never came goes on with its own capture time, as before, and is counted."""
-        arrival: float = time.perf_counter()
-        msg: dai.ImgFrame = cast(dai.ImgFrame, group[DEPTH_STREAM])
-        confidence: dai.ImgFrame = cast(dai.ImgFrame, group[CONFIDENCE_STREAM])
-        readings: RigCameraReadings = self.settings.readings
-        readings.depth_latency = smoothed_latency(readings.depth_latency, msg)
-        self.depth_fps.processed()
-        readings.depth_fps = self.depth_fps.get_rate_average()
-        alignment: DepthAlignment | None = self._depth_alignment(msg)
-        if alignment is None:
-            return                  # its video frame counts as one without depth
-        own: float = capture_time(msg, self._clock_offset)
-        paired: float | None = self.depth_match.depth(own)
-        readings.dropped_depth = self.depth_match.dropped
-        self._emit_frame(FrameType.DEPTH, msg.getFrame().copy(), own if paired is None else paired, arrival,
-                         alignment=alignment, confidence=confidence.getFrame().copy())
-
-    def _depth_alignment(self, msg: dai.ImgFrame) -> DepthAlignment | None:
-        """Where this camera's depth lands in its video frames, made once from the calibration the
-        frames' transformations carry; None until a video frame has come with its lens."""
-        if self._alignment is None and self._transformation is not None and self._intrinsics is not None:
-            depth: dai.ImgTransformation = msg.getTransformation()
-            to_color = depth.getExtrinsicsTransformationMatrixTo(self._transformation, False, dai.LengthUnit.METER)
-            self._alignment = DepthAlignment(depth.getIntrinsicMatrix(), self._intrinsics, self.frame_size, [list(row) for row in to_color])
-            logger.info(f'{self.device_id} depth {msg.getWidth()}x{msg.getHeight()} to the frames: '
-                        f'{[round(v, 4) for v in (row[3] for row in to_color[:3])]} m')
-        return self._alignment
+    def _emit_depth(self, image: ndarray, timestamp: float, arrival: float, alignment: DepthAlignment,
+                    confidence: ndarray) -> None:
+        """The depth frames (`DepthFrames`), to every callback."""
+        self._emit_frame(FrameType.DEPTH, image, timestamp, arrival, alignment=alignment, confidence=confidence)
 
     def _tracker_callback(self, name: str, msg: dai.Tracklets) -> None:
         """The hand-over of the device's tracklets: the contract's, with the keypoints the pose model

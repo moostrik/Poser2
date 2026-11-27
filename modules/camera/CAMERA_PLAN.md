@@ -36,10 +36,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## H. Design
 
-- H1. Problem: `oak4.Camera` is 542 lines with six jobs **(seen)**; a thread finds the depth hand-over among the
-  lifecycle, Straighten, the tilt correction, the join wiring and the readings. Do: the depth hand-over
-  (`_depth_callback`, `_depth_alignment`, `DepthMatch`) becomes a class of its own, once F2 has taken the shared
-  code. Checked by `oak4/tests` and pyright.
 - H2. Problem: the OAK4's pipeline learns its model chain from which of `model_archives`' two is None, and
   `PipelineOutputs.mirror_on_host`, made from INIT settings alone, is computed in the pipeline builder **(seen)**.
   Do: the pipeline takes the `ModelChain`, and `mirror_on_host` is the camera's. Checked by `oak4/tests`

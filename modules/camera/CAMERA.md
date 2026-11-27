@@ -448,7 +448,7 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,            |
 |                      | `device`, `imu`, `models`                                                                    |
 | `oak4/`              | the OAK4: `camera`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,            |
-|                      | `messages`, `models`, `keypoint_join`, `depth_match`                                         |
+|                      | `messages`, `models`, `keypoint_join`, `depth_frames` (with `depth_match`)                |
 | `vimba/`, `webcam/`  | the Mako over GigE, the PC's own camera                                                      |
 
 The package's `__init__.py` exports what other packages use; a backend takes the geometry from `geometry`'s, and an
