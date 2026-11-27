@@ -6,7 +6,7 @@ from .tracklet import       TrackingStatus, CameraTracklet, CameraTracklets
 from .settings import       CameraSettings, CameraReadings, RigCameraSettings, RigCameraReadings, Projection, \
                             ReprojectionPlacement, require_placement, ModelChain, require_model_chain
 from .camera_health import  CameraHealth, CameraHealthSettings, FPS_TOLERANCE, mount_deviation, fps_deviation
-from .geometry import       CameraResolution, frame_size, mode_size, delivered_height, degrees_per_pixel, \
+from .geometry import       CameraResolution, frame_size, mode_size, full_frame_height, degrees_per_pixel, \
                             FrameWindow, frame_window, warp_reprojection, warp_mesh, frame_coverage, \
                             depth_projection, aligned_depth_size, straight_depth_size, TILT_STEP, TiltCorrection, \
                             Reprojection, PerspectiveReprojection, FlatLens, mount_reprojection, cylindrical_view, \

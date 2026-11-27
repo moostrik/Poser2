@@ -1,4 +1,4 @@
-"""A camera's settings and readings, and a rig camera's on top: its mount and lens."""
+"""A camera's settings and readings, and a rig camera's on top: its mount and its view."""
 
 from enum import IntEnum
 
@@ -72,7 +72,6 @@ class RigCameraReadings(CameraReadings):
     # No min/max, so the panel shows a number box: it is typed in or zeroed, never dragged.
     roll_offset:    Field[float] = Field(0.0, description="What this camera reads when level (°). Corrects the reading, not the image")
     fov_factory:    Field[float] = Field(float('nan'), access=Field.READ, description="Horizontal field (°) this unit's own calibration spans across the frame")
-    lens_error:     Field[float] = Field(float('nan'), access=Field.READ, description="Largest bearing error (°) this unit has under the shared lens")
 
 
 class CameraSettings(BaseSettings):
@@ -89,21 +88,16 @@ class CameraSettings(BaseSettings):
 
 
 class RigCameraSettings(CameraSettings):
-    """A camera of a tracking rig, as the tracker and the render know it: its rate, its mount, its lens and its
+    """A camera of a tracking rig, as the tracker and the render know it: its rate, its mount, its field and its
     readings."""
     fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera FPS")
     # Relayed down from the camera group so the warp can turn a tilt into pixels.
     fov:          Field[float] = Field(127.0, access=Field.INIT,
                                          description="Azimuth span (°) of the delivered frame, quoted for the full sensor width")
-    # The lens itself (CAMERA.md, the lens), shared by an installation's cameras; 0 / 0 / 0 takes the lens as `fov`.
-    lens_fov:       Field[float] = Field(0.0, access=Field.INIT, step=0.1,
-                                         description="Field (°) the lens spans across the full sensor width; 0 = same as fov")
-    lens_center_x:  Field[float] = Field(0.0, access=Field.INIT, step=0.5,
-                                         description="Optical center offset from the frame center (px), full sensor mode")
-    lens_center_y:  Field[float] = Field(0.0, access=Field.INIT, step=0.5,
-                                         description="Optical center offset from the frame center (px), positive = down")
-    view_tilt:      Field[float] = Field(0.0, access=Field.INIT,
-                                         description="Where the straight image looks (°), positive = up; sizes a warped frame")
+    view_tilt:     Field[float] = Field(0.0, access=Field.INIT,
+                                         description="Where the straight image looks (°), positive = up")
+    frame_height:  Field[int]   = Field(0, min=0, step=16, access=Field.INIT,
+                                         description="Rows of a warped frame (px); 0 = the sensor mode's rows")
     tilt_correction: Field[bool] = Field(True, access=Field.INIT,
                                          description="Straighten the frames for the IMU's tilt and roll; off: the view at view_tilt, roll 0")
     model_chain:   Field[ModelChain] = Field(ModelChain.DETECTOR, access=Field.INIT,

@@ -27,14 +27,13 @@ class FrameWindow:
 
 
 def frame_window(src_size: tuple[int, int], out_size: tuple[int, int], mode_width: int,
-                 fov: float, view_tilt: float, lens_fov: float = 0.0,
-                 lens_center: tuple[float, float] = (0.0, 0.0)) -> FrameWindow:
+                 fov: float, view_tilt: float) -> FrameWindow:
     """The `FrameWindow` a configuration delivers, the virtual camera looking up by `view_tilt` (°): the same the warp
-    makes."""
+    makes. It is sized by the nominal lens, so every unit of one configuration delivers the same window."""
     out_h: int = out_size[1]
     src_h: int = src_size[1]
     focal: float = output_focal(fov, mode_width)
-    lens_focal, _, cy = source_lens(src_size, mode_width, fov, lens_fov, lens_center)
+    lens_focal, _, cy = source_lens(src_size, mode_width, fov)
     if focal <= 0.0 or lens_focal <= 0.0:
         return FrameWindow(0.0, 0.0, (out_h - 1) / 2.0, 0.0)
     reach_below: float = math.degrees((src_h - 1 - cy) / lens_focal)

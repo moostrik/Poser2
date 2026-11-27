@@ -34,12 +34,11 @@ MODE_W = W
 FOV = 127.0
 DPP = FOV / W
 TILT = 16.0
-LENS_FOV = 128.9
-LENS_CENTER = (-10.5, 10.5)
+LENS = (565.0, 634.5, 410.3)   # one White Space unit's factory lens at 1280 x 800: focal px/rad, cx, cy
 CAM_HEIGHT = 0.5                # lens above the floor, m
 
-FOCAL, LCX, LCY = source_lens((W, H), MODE_W, FOV, LENS_FOV, LENS_CENTER)
-WINDOW = frame_window((W, H), (W, H), MODE_W, FOV, TILT, LENS_FOV, LENS_CENTER)
+FOCAL, LCX, LCY = LENS
+WINDOW = frame_window((W, H), (W, H), MODE_W, FOV, TILT)
 
 BACKGROUND = 40                 # the sensor sees this everywhere; black (0) means "not imaged"
 SHIFT = 4                       # cv2 sub-pixel shift bits
@@ -164,7 +163,7 @@ class LensImageTest(unittest.TestCase):
             scene.add('ticks', f'tick_{name}_b', Scene.tick(30.0, 2.5, h1))
         cls.scene = scene
 
-        reprojection = warp_reprojection((W, H), (W, H), MODE_W, FOV, TILT, LENS_FOV, LENS_CENTER)
+        reprojection = warp_reprojection((W, H), (W, H), MODE_W, FOV, TILT, LENS)
         mesh = np.array(warp_mesh(reprojection, False, WARP_MESH, WARP_MESH))
         map_x, map_y = densify(mesh, W, H)
         cls.warped = {layer: cv2.remap(raw, map_x, map_y, cv2.INTER_LINEAR,

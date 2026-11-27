@@ -12,10 +12,10 @@ from numpy import ndarray
 
 from .. import CameraResolution, ReprojectionPlacement, Reprojection, ModelChain, require_model_chain, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
-from ..geometry import MountConfig, mode_size, frame_size, delivered_height, frame_summary, lens_report, \
+from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of
-from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, SensorControl, ColorSensorControl, ColorSensorSettings, WarpSettings, IrLightControl, \
+from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, lens_report, \
+    imu_rotation_to_camera, log_connected_sensors, SensorControl, ColorSensorControl, ColorSensorSettings, WarpSettings, IrLightControl, \
     has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
     calibrate
 from modules.utils import Broadcast, FPS, Waker
@@ -81,12 +81,8 @@ class Camera(Thread):
             projection=settings.projection,
             view_tilt=settings.view_tilt,
             tilt=settings.view_tilt,
-            lens_fov=settings.lens_fov,
-            lens_center_x=settings.lens_center_x,
-            lens_center_y=settings.lens_center_y,
         )
-        self.frame_height: int = delivered_height(self.resolution, self.mount_config.fov, self.mount_config.view_tilt,
-                                                  self.mount_config.lens_fov, self.mount_config.lens_center, self.mount_config.mount)
+        self.frame_height: int = settings.frame_height
         self.src_size: tuple[int, int] = mode_size(self.resolution)
         self.out_size: tuple[int, int] = frame_size(self.resolution, self.square, self.frame_height)
         # At HOST: the reprojection and mirror the PC straightens the frames by, made at each open and as the IMU moves
@@ -188,25 +184,24 @@ class Camera(Thread):
             return False
         self._missing = False
 
+        try:                                        # the device first: its calibration shapes the warp
+            self._clock_offset = clock_offset()
+            self.device = dai.Device(dai.DeviceInfo(self.device_id))
+        except Exception as e:
+            logger.error(f'{self.device_id} could not open: {e}')
+            return False
+        self._read_mount_calibration()
+
         self._set_orientation()
         self.pipeline = dai.Pipeline()
         self._setup_pipeline(self.pipeline)
         self._log_frame_geometry()
-
-        try:
-            self._clock_offset = clock_offset()
-            self.device = dai.Device(self.pipeline, dai.DeviceInfo(self.device_id))
-        except Exception as e:
-            logger.error(f'{self.device_id} could not open: {e}')
-            self.pipeline = None
-            return False
-
+        self.device.startPipeline(self.pipeline)
         self._setup_queues()
 
         logger.info(f'{self.device_id} OPEN')
         self._read_link()
         log_connected_sensors(self.device, self.device_id)
-        self._read_mount_calibration()
         self.running = True
         return True
 
@@ -364,12 +359,14 @@ class Camera(Thread):
         logger.info(f'{self.device_id} {frame_summary(self.src_size, self.out_size, self.mount_config)}')
 
     def _read_mount_calibration(self) -> None:
-        """One-shot at open: what this unit says about its own lens and its IMU's orientation."""
+        """At each open, before the pipeline is built: this unit's own lens, which its warp is built from (a raw clip's
+        too), and its IMU's orientation."""
         assert self.device is not None
         socket = dai.CameraBoardSocket.CAM_A if self.color else dai.CameraBoardSocket.CAM_B
         lens = read_lens_calibration(self.device, socket, self.src_size, self.device_id)
         if lens is not None:
-            logger.debug(f'{self.device_id} {lens_report(self.settings.readings, lens, self.src_size, self.mount_config)}')
+            logger.info(f'{self.device_id} {lens_report(self.settings.readings, lens, self.src_size)}')
+        self.mount_config = replace(self.mount_config, lens=lens)
         self.mount_readout.imu_rotation = imu_rotation_to_camera(self.device, socket, self.device_id)
 
     # ── The device's callbacks: the hand-over to the contract ──────────

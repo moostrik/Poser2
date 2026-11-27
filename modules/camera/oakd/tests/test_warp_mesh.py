@@ -7,7 +7,7 @@ import numpy as np
 
 from modules.camera import Projection
 from modules.camera.geometry import WARP_MESH, MountConfig
-from modules.camera.geometry import frame_window, source_lens
+from modules.camera.geometry import frame_window
 from modules.camera.oakd.warp_mesh import build_warp_mesh, clip_warp_mesh, frame_to_sensor
 
 
@@ -67,12 +67,12 @@ class MountTest(unittest.TestCase):
     def test_a_live_and_a_clip_warp_at_mount_180_with_a_tilt_land_on_the_same_pixels(self) -> None:
         """A point in front of a camera hung upside down and tilted: the live warp reads the sensor pixel the lens put
         it on, and the clip's warp the same pixel of the clip, the sensor turned and mirrored, at the same output."""
-        mount = MountConfig(mount=180, mirror=True, fov=127.0, view_tilt=12.0, tilt=12.0, lens_fov=128.9,
-                            lens_center_x=-10.5, lens_center_y=10.5)
+        lens = (565.0, 634.5, 410.3)                # a unit's own lens, off the sensor's center
+        mount = MountConfig(mount=180, mirror=True, fov=127.0, view_tilt=12.0, tilt=12.0, lens=lens)
         live = as_tuples(build_warp_mesh(self.SRC, self.SRC, self.SRC[0], mount)[0])
         clip = as_tuples(clip_warp_mesh(self.SRC, self.SRC, self.SRC[0], mount)[0])
-        focal, cx, cy = source_lens(self.SRC, self.SRC[0], 127.0, 128.9, (-10.5, 10.5))
-        window = frame_window(self.SRC, self.SRC, self.SRC[0], 127.0, 12.0, 128.9, (10.5, -10.5))
+        focal, cx, cy = lens
+        window = frame_window(self.SRC, self.SRC, self.SRC[0], 127.0, 12.0)
         for bearing, elevation in ((0.0, 0.0), (20.0, -15.0), (-35.0, 10.0)):
             with self.subTest(bearing=bearing, elevation=elevation):
                 b, e = np.radians(bearing), np.radians(elevation)

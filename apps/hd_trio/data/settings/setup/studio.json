@@ -19,9 +19,6 @@
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "DEVICE",
-        "lens_fov": 0.0,
-        "lens_center_x": 0.0,
-        "lens_center_y": 0.0,
         "readings": {
           "roll_offset": 0.0
         },
@@ -51,9 +48,6 @@
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "DEVICE",
-        "lens_fov": 0.0,
-        "lens_center_x": 0.0,
-        "lens_center_y": 0.0,
         "readings": {
           "roll_offset": 0.0
         },
@@ -83,9 +77,6 @@
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "DEVICE",
-        "lens_fov": 0.0,
-        "lens_center_x": 0.0,
-        "lens_center_y": 0.0,
         "readings": {
           "roll_offset": 0.0
         },

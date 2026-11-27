@@ -331,7 +331,7 @@ Lens of the delivered frame, as tagged on a recording, in pixels:
 |-------|-------|-------|-------|
 | 538.1 | 538.0 | 449.3 | 369.8 |
 
-That gives a view of about 79.6° by 67.6° **(deduction)**, and `readings.fov_factory` reports the horizontal figure from the first frame's lens (`rectilinear_field`). The color frame takes its lens from the camera; `fov` and the `lens_*` settings shape only the grey frame's warp. The color sensor spans 95° and the stereo pair 127° (Luxonis docs), so the whole frame has depth. Depth has about 291 rows of real detail inside the 720 rows, since the frame spans about 775 of the 800 mono rows **(deduction)**.
+That gives a view of about 79.6° by 67.6° **(deduction)**, and `readings.fov_factory` reports the horizontal figure from the first frame's lens (`rectilinear_field`). The color frame takes its lens from the camera; `fov` and the unit's factory lens shape only the grey frame's warp. The color sensor spans 95° and the stereo pair 127° (Luxonis docs), so the whole frame has depth. Depth has about 291 rows of real detail inside the 720 rows, since the frame spans about 775 of the 800 mono rows **(deduction)**.
 
 `HORIZONTAL_MIRROR` has no effect on this camera: the flipped frame matches the plain one. So a color frame leaves its mount and mirror to the PC: the mount goes into the frame's reprojection, with the tilt correction when it is on (`TiltCorrection`), the mirror on the frame as its flag, and the uploader straightens and mirrors the image, boxes and keypoints to match. The tilt holds on any mount: it is the optical axis's, whatever the turn about it. The grey frame's device warp takes the mount and the mirror itself.
 

@@ -95,9 +95,14 @@ Both sensors have `THE_720_P` and `THE_800_P` in depthai 2.30, which lets one la
 480 and 1200 rows (the last for AR0234-class sensors) and color modes above 4K, none offered until something needs
 them. A mono camera refuses `P1080` and `P2160` at open, naming them (`require_resolution`).
 
-The delivered frame's height is derived, not set: its rows are tangents of elevation ([the rows](#the-rows)),
-which spend rows at the top, so a tilted camera's full reach needs more rows than the sensor has: 1152 at `P800`
-and `view_tilt` 16, 960 at `P720` and `view_tilt` 15 (`delivered_height`, printed by the open log).
+The delivered frame is a virtual camera of its own: its field (`fov`), where it looks (`view_tilt`) and its rows
+(`frame_height`, shared from an app's camera group; 0 the sensor mode's rows) are set, and each unit's own lens
+only says where an output pixel reads the sensor ([the lens](#the-lens)). Its rows are tangents of elevation
+([the rows](#the-rows)), which spend rows at the top, so a tilted camera's full reach needs more rows than the
+sensor has. `full_frame_height` gives the rows a lens needs: at `P800` and `view_tilt` 16, 1104 for the nominal
+lens and 1136 to 1168 for the four White Space units, which run at 1152 **(seen: the two units at 1168 lose at
+most 16 rows at the frame's edge; deduction from the geometry)**. A height that changes changes the recordings'
+frame size, so it is set once for an installation.
 
 Not derived from the mode, and re-tuned on the rig with it, because they are set by eye against the frame (P800 to
 P720 scales them by 800/720 = 1.111): `track.height_filter` (a fraction of the frame's height) and
@@ -133,13 +138,14 @@ implies 577.5, with the optical center 5 to 24 px left of and about 10 px below 
 | ...31DDD2D200 | 566.7        | 632.6 | 411.7 | 128.7                |
 | ...1136D1D200 | 565.0        | 634.5 | 410.3 | 129.6                |
 
-The lens taken as `fov` read bearings about 1° short toward the seams and put the horizon 10 px (1°) too high, a
-meter of distance at 5 m. So the lens is three settings of its own, shared by an installation's cameras:
-`lens_fov` (the field across the full sensor width, 0 the same as `fov`), `lens_center_x` and `lens_center_y` (the
-optical center's offset from the frame's center in px, at the full sensor mode, the same under the 720-row center
-crop). One shared lens and not one per unit is a trade: the mean leaves the outlier unit 1.4° off at its azimuth
-zero, and `lens_deviation` reports each unit's residual at open. `fov` must not exceed the lens's field, or the
-edge columns read outside the sensor and go black; `build_warp_mesh` warns.
+The lens taken as `fov` reads bearings about 1° short toward the seams and puts the horizon 10 px (1°) too high, a
+meter of distance at 5 m, and one mean lens for all units leaves the outlier 1.4° off at its azimuth zero. So each
+OAK's warp takes its own lens (focal, cx, cy) from its factory calibration at each open (`read_lens_calibration`,
+`MountConfig.lens`), before its pipeline is built: the OAK-D opens its device first, then builds and starts its
+pipeline on it. The open log shows the unit's field and center offset (`lens_report`); without a calibration the
+warp takes the nominal lens, `fov` across the sensor from its center. A raw clip is warped with the playing
+device's lens, as no clip stores its own. `fov` must not exceed the lens's field, or the edge columns read outside
+the sensor and go black; `build_warp_mesh` warns.
 
 `degrees_per_pixel` takes the width of the un-cropped frame, because `fov` is quoted for it: a later crop (the
 square crop, the 1080 to 1072 trim) removes pixels without changing the scale.
@@ -309,7 +315,7 @@ drawn on that camera's own view (`CameraReadingsDraw`).
 - The slowest camera's latencies and each link are published without a verdict.
 - Each camera's drop counts (`dropped_tracklets`, `dropped_depth`, `dropped_clips`) are warned of on the tick, as a
   stage's drops are: their rise, at most once a second with its sum (`utils.DropWarning`).
-- `fov_factory` and `lens_error` are not judged: they describe the build, not how the tripod was set this
+- `fov_factory` is not judged: it describes the build, not how the tripod was set this
   morning, and a warning at every launch teaches the operator to ignore warnings.
 
 ## The OAKs' sensor controls
@@ -386,7 +392,7 @@ clip has the sensor's size. The geometry a clip was shot with is not stored with
 
 **The lens's reach.** `fov` is the frame's span, and the lens must reach half of it on each side of its own center,
 which is not the frame's; where it falls short, the edge columns near the horizon read past the sensor and go black.
-A pixel or two is the price of a shared lens center and is logged as information; more is a settings file to fix, and
+A pixel or two is logged as information; more is a settings file to fix (a smaller `fov`), and
 warns.
 
 **At HOST.** The pipeline has no warp: the sensor's frame goes to the video output and the detector as it comes,

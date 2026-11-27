@@ -9,7 +9,7 @@ from ..settings import Projection
 from .frame_window import frame_window
 from .lens import source_lens
 from .reprojection import CylindricalReprojection, EquidistantLens, FlatLens, PerspectiveReprojection, Reprojection, \
-    mounted_sensor
+    mounted_size
 
 WARP_MESH: int = 32             # mesh points per side: 16 is already sub-pixel, 32 holds 0.23 px on a 4056 px frame
 
@@ -20,31 +20,31 @@ def warp_reprojection(
     mode_width: int,
     fov: float,
     view_tilt: float,
-    lens_fov: float = 0.0,
-    lens_center: tuple[float, float] = (0.0, 0.0),
+    lens: tuple[float, float, float] | None = None,
     mount: float = 0.0,
     tilt: float | None = None,
     roll: float = 0.0,
     projection: Projection = Projection.CYLINDRICAL,
 ) -> Reprojection:
-    """The warp's reprojection: the equidistant sensor, turned by its `mount` (°), the camera's `tilt` and `roll` (°)
-    undone, `tilt` `view_tilt` when not given, shown in its `projection`: cylindrical, a column one bearing and a row
-    one tangent of elevation, or perspective, a level view at the columns' focal whose center column is the
-    cylinder's. The window looks at `view_tilt`, sized by the sensor as the level world sees it through the mount
-    (`mounted_sensor`). Without a field, the frame handed through, cut from the center."""
-    lens: EquidistantLens = EquidistantLens(*source_lens(src_size, mode_width, fov, lens_fov, lens_center))
-    sensor, center = mounted_sensor(src_size, lens_center, mount)
-    window = frame_window(sensor, out_size, mode_width, fov, view_tilt, lens_fov, center)
-    if window.focal <= 0.0 or lens.focal <= 0.0:
+    """The warp's reprojection: the equidistant sensor, its unit's `lens` (focal px/rad, cx, cy; None, the nominal
+    one), turned by its `mount` (°), the camera's `tilt` and `roll` (°) undone, `tilt` `view_tilt` when not given,
+    shown in its `projection`: cylindrical, a column one bearing and a row one tangent of elevation, or perspective, a
+    level view at the columns' focal whose center column is the cylinder's. The window looks at `view_tilt`, sized by
+    the nominal sensor as the level world sees it through the mount (`mounted_size`), the same on every unit.
+    Without a field, the frame handed through, cut from the center."""
+    source: EquidistantLens = EquidistantLens(*source_lens(src_size, mode_width, fov, lens))
+    sensor = mounted_size(src_size, mount)
+    window = frame_window(sensor, out_size, mode_width, fov, view_tilt)
+    if window.focal <= 0.0 or source.focal <= 0.0:
         return PerspectiveReprojection(FlatLens(_centered(src_size)), out_size, _centered(out_size), source_size=src_size)
     tilt = view_tilt if tilt is None else tilt
     if projection == Projection.PERSPECTIVE:
         intrinsics: np.ndarray = np.array([[window.focal, 0.0, (out_size[0] - 1) / 2.0],
                                            [0.0, window.focal, window.horizon_px],
                                            [0.0, 0.0, 1.0]])
-        return PerspectiveReprojection(lens, out_size, intrinsics, mount=mount, tilt=tilt, roll=roll,
+        return PerspectiveReprojection(source, out_size, intrinsics, mount=mount, tilt=tilt, roll=roll,
                                        source_size=src_size)
-    return CylindricalReprojection(lens, out_size, window, mount=mount, tilt=tilt, roll=roll, source_size=src_size)
+    return CylindricalReprojection(source, out_size, window, mount=mount, tilt=tilt, roll=roll, source_size=src_size)
 
 
 def _centered(size: tuple[int, int]) -> np.ndarray:

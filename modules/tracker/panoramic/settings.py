@@ -59,9 +59,7 @@ class PanoramicTrackerSettings(BaseSettings):
     resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT,
                                                 description="Sensor mode, shared — the frame's shape")
     view_tilt: Field[float] = Field(0.0, access=Field.INIT, description="Where the straight image looks (°), shared")
-    lens_fov: Field[float] = Field(0.0, access=Field.INIT, description="Lens field (°) across the sensor width, shared; 0 = fov")
-    lens_center_x: Field[float] = Field(0.0, access=Field.INIT, description="Optical center offset (px), shared")
-    lens_center_y: Field[float] = Field(0.0, access=Field.INIT, description="Optical center offset (px), shared")
+    frame_height: Field[int] = Field(0, min=0, step=16, access=Field.INIT, description="Rows of the cameras' frame (px), shared; 0 = the sensor mode's rows")
     # The intake's filters
     age_filter: Field[int] = Field(3, min=0, max=9, step=1,
                                    description="Minimum device track age (frames) before a detection counts")

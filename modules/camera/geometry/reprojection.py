@@ -227,16 +227,6 @@ def mounted_size(size: tuple[int, int], mount: float) -> tuple[int, int]:
     return (size[1], size[0]) if round(mount / 90.0) % 2 else size
 
 
-def mounted_sensor(size: tuple[int, int], lens_center: tuple[float, float],
-                   mount: float) -> tuple[tuple[int, int], tuple[float, float]]:
-    """A sensor of `size` with its lens center offset `lens_center` (px), as the level world sees it through the
-    mount: its size and its center's offset turned by the mount."""
-    turn: float = math.radians(mount)
-    cos_m, sin_m = round(math.cos(turn)), round(math.sin(turn))
-    x, y = lens_center
-    return mounted_size(size, mount), (cos_m * x - sin_m * y, sin_m * x + cos_m * y)
-
-
 @lru_cache(maxsize=16)
 def mount_reprojection(size: tuple[int, int], mount: float) -> 'PerspectiveReprojection | None':
     """A flat frame of `size` turned by its mount alone, about its center: an exact turn of its pixels; None for no

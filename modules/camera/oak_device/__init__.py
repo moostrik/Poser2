@@ -2,7 +2,7 @@
 depthai, its mount readout and Straighten, and its sensors' settings and controls. Only the backends import it."""
 
 from .capture_clock import clock_offset, capture_time, smoothed_latency
-from .calibration import  read_lens_calibration, imu_rotation_to_camera
+from .calibration import  read_lens_calibration, lens_report, imu_rotation_to_camera
 from .sensors import      log_connected_sensors
 from .sequence_gaps import SequenceGaps
 from .system_logger import add_system_logger, system_readings

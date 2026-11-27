@@ -8,9 +8,7 @@
     "fov": 127.0,
     "resolution": "P800",
     "view_tilt": 16.0,
-    "lens_fov": 128.9,
-    "lens_center_x": -10.5,
-    "lens_center_y": 10.5,
+    "frame_height": 1152,
     "spin_down_seconds": 6.0,
     "render": {
       "layout": "CAMERA",

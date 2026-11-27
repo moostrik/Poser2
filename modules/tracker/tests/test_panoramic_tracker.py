@@ -8,7 +8,7 @@ import time
 import unittest
 from dataclasses import replace
 
-from modules.camera import CameraResolution, CameraTracklet, CameraTracklets, TrackingStatus, delivered_height, frame_coverage, \
+from modules.camera import CameraResolution, CameraTracklet, CameraTracklets, TrackingStatus, frame_coverage, frame_size, \
     frame_window, mode_size, warp_reprojection, warp_mesh
 from modules.tracker import (
     PanoramicTracker, PanoramicTrackerSettings, PanoramicAnnotation, Rejection,
@@ -50,7 +50,7 @@ class PanoramicTrackerCase(unittest.TestCase):
     the background thread is never started."""
 
     def setUp(self) -> None:
-        self.settings = PanoramicTrackerSettings(fov=FOV)
+        self.settings = PanoramicTrackerSettings(fov=FOV, frame_height=912)     # the sensor's full reach at tilt 0
         # These tests are about identity — hysteresis, linking, id reuse — not about where on the
         # floor anyone stands, and `make_tracklet`'s boxes put the feet wherever their `top` and
         # `height` land. Open the far edge as wide as it goes so the floor position never decides
@@ -1520,8 +1520,7 @@ class TestUpsideDown(unittest.TestCase):
         settings = PanoramicTrackerSettings(fov=FOV)
         tracker = PanoramicTracker(settings, max_players=1, num_cams=4)
         src = mode_size(settings.resolution)
-        rows: int = delivered_height(settings.resolution, FOV, settings.view_tilt, settings.lens_fov,
-                                     (settings.lens_center_x, settings.lens_center_y))
+        rows: int = frame_size(settings.resolution, height=settings.frame_height)[1]
 
         def column(mount: float) -> list[tuple[float, float]]:
             """The sensor pixel each delivered row of the center column reads."""
@@ -1873,13 +1872,10 @@ class TestReachReadouts(unittest.TestCase):
     SRC = (1280, 720)
     ROWS = 960
     TILT = 15.0
-    LENS_FOV = 128.9
 
-    def make_settings(self, resolution: CameraResolution = CameraResolution.P720,
-                      lens_center: tuple[float, float] = (0.0, 0.0)) -> PanoramicTrackerSettings:
-        settings = PanoramicTrackerSettings(fov=PARALLAX_FOV, resolution=resolution,
-                                            view_tilt=self.TILT, lens_fov=self.LENS_FOV,
-                                            lens_center_x=lens_center[0], lens_center_y=lens_center[1])
+    def make_settings(self, resolution: CameraResolution = CameraResolution.P720) -> PanoramicTrackerSettings:
+        settings = PanoramicTrackerSettings(fov=PARALLAX_FOV, resolution=resolution, view_tilt=self.TILT,
+                                            frame_height=self.ROWS)
         settings.rig.camera_radius = CAMERA_RADIUS
         settings.rig.camera_height = CAMERA_HEIGHT
         return settings
@@ -1887,10 +1883,9 @@ class TestReachReadouts(unittest.TestCase):
     def brute_force(self, height: float, center_bearing: float, camera_radius: float, lens_height: float,
                     edge: int) -> float:
         """The first radius, in 1 mm steps, at which a point on the line is inside the picture."""
-        window = frame_window(self.SRC, (self.SRC[0], self.ROWS), self.SRC[0], PARALLAX_FOV,
-                              self.TILT, self.LENS_FOV)
+        window = frame_window(self.SRC, (self.SRC[0], self.ROWS), self.SRC[0], PARALLAX_FOV, self.TILT)
         coverage = frame_coverage(warp_reprojection(self.SRC, (self.SRC[0], self.ROWS), self.SRC[0], PARALLAX_FOV,
-                                                    self.TILT, self.LENS_FOV), self.SRC)
+                                                    self.TILT), self.SRC)
         dpp: float = PARALLAX_FOV / self.SRC[0]
         center: float = (self.SRC[0] - 1) / 2.0
         phi: float = math.radians(center_bearing)
@@ -1925,13 +1920,13 @@ class TestReachReadouts(unittest.TestCase):
 
     def test_when_the_sensor_ends_the_picture_the_seam_is_worse(self) -> None:
         """A frame taller than the sensor's reach shows the black arch, so raised hands are judged
-        against a top that falls toward the seam: here R 1.73 on the axis but beyond R 1.9 on the
+        against a top that falls toward the seam: here R 1.75 on the axis but beyond R 1.9 on the
         seam. And the lower tilt-for-resolution leaves feet out of frame at R 1.5."""
         settings = self.make_settings(CameraResolution.P720)
         PanoramicTracker(settings, max_players=4, num_cams=4)
         r = settings.rig
-        self.assertAlmostEqual(r.feet_from, 1.65, delta=0.01)
-        self.assertAlmostEqual(r.hands_from, 1.73, delta=0.01)
+        self.assertAlmostEqual(r.feet_from, 1.69, delta=0.01)
+        self.assertAlmostEqual(r.hands_from, 1.75, delta=0.01)
         self.assertGreater(r.hands_seam, r.hands_from + 0.2)
 
     def test_the_camera_radius_and_the_lens_height_update_it_live(self) -> None:
@@ -1990,13 +1985,11 @@ class TestInitialRigSync(unittest.TestCase):
         self.assertAlmostEqual(
             PanoramicTracker(settings, max_players=4, num_cams=3).rig.target_fov,
             120.0, places=9)
-        # The row model is derived from the shared camera fields with the warp's own functions —
-        # the sensor's full reach at this tilt — and published as the frame's shape and two edge
-        # angles, from which the row form is rebuilt exactly.
-        rows = delivered_height(settings.resolution, PARALLAX_FOV, settings.view_tilt,
-                                settings.lens_fov, (settings.lens_center_x, settings.lens_center_y))
-        window = frame_window((1280, 800), (1280, rows), 1280, PARALLAX_FOV, settings.view_tilt,
-                              settings.lens_fov, (settings.lens_center_x, settings.lens_center_y))
+        # The row model is derived from the shared camera fields with the warp's own functions — the frame's
+        # rows (`frame_height`) at this tilt — and published as the frame's shape and two edge angles, from which
+        # the row form is rebuilt exactly.
+        rows = frame_size(settings.resolution, height=settings.frame_height)[1]
+        window = frame_window((1280, 800), (1280, rows), 1280, PARALLAX_FOV, settings.view_tilt)
         self.assertAlmostEqual(tracker.rig._horizon_px, window.horizon_px, places=9)
         self.assertAlmostEqual(tracker.rig._focal, window.focal, places=9)
         self.assertEqual(tracker.rig._rows, rows)

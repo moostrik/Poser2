@@ -23,15 +23,15 @@ Calibrate in this order. Cameras first: everything else is tuned against the fra
    it; all numbered counter-clockwise. Placement is the room-side calibration — there is no camera
    offset to turn instead. See *Layout*.
 1. **Cameras.**
-   - Set `fov`, `resolution`, `view_tilt` and the three lens numbers (`lens_fov`, `lens_center_x`,
-     `lens_center_y`) in the settings file — `view_tilt` from the table under *Tilt — derived from the
-     build*, the lens from *The lens* — aim the tripods at that tilt, and relaunch. All of them are
-     baked in when the devices open, and the frame height is derived from them.
+   - Set `fov`, `resolution`, `view_tilt` and `frame_height` in the settings file — `view_tilt` from
+     the table under *Tilt — derived from the build*, `frame_height` from *The lens* — aim the tripods
+     at that tilt, and relaunch. All of them are baked in when the devices open; each camera's lens is
+     its own factory calibration, read at every open.
    - After mounting or moving a tripod, press `camera.straighten`, then save the settings file: each
      camera's warp is rebuilt from the tilt and roll its IMU reads at the press (*The mount readout*).
      Until then a camera is uncalibrated: its warp undoes tilt 0 and roll 0.
-   - Read the open log: per camera one `lens:` line (its field, center offset and `lens_error`,
-     which must match the table under *The lens*) and one `frame:` line (the delivered size, the
+   - Read the open log: per camera one `lens:` line (its field and center offset, which must match
+     the table under *The lens*) and one `frame:` line (the delivered size, the
      elevation window, the horizon row, the rows covered).
    - Read the pinned indicator (`camera.camera_health.mount`). It must be a green `Mount OK`. On a red
      `Mount WARNING` the camera row names the camera and the axis: each view shows how far its tilt
@@ -254,16 +254,16 @@ changed by editing the settings file and relaunching:
 - **`fov`** — 127°, the azimuth span of the delivered frame, quoted for the full sensor width. A
   contract, not a lens fact: the tracker's `cam_fov`, the overlaps and the azimuth of a column all
   follow from it. Each camera owns `target_fov = 360 / num_cams`; the excess is overlap shared
-  with its neighbours. It must not exceed the lens's field (`lens_fov`) or the edge columns read past
-  the sensor and go black; the warp warns.
-- **`lens_fov`, `lens_center_x`, `lens_center_y`** — the lens itself; see *The lens*.
+  with its neighbours. It must not exceed a unit's lens field (*The lens*) or the edge columns read
+  past the sensor and go black; the warp warns.
 - **`resolution`** — `P720` or `P800`. P720 is a pure vertical crop of the 800-row sensor, so the
   horizontal field and the whole column-to-azimuth mapping are identical; only the bottom of the
   window moves (4° higher, so the feet run out of frame sooner).
-- **The frame height** is derived, not set: the camera, the tracker and the render each compute the
-  sensor's full reach for the mode, `view_tilt` and lens (`delivered_height` in `modules/camera`), a
-  multiple of 16 — 848 at P720 and `view_tilt` 0, 960 at P720 and 15, 1152 at P800 and 16. The rows
-  are tangents, so the full reach needs more of them than the sensor has. Any other height costs, per
+- **`frame_height`** — the rows of all four frames, shared by the cameras, the tracker and the render,
+  a multiple of 16: 1152 at P800 and `view_tilt` 16. It is set to hold the sensor's full reach of the
+  units' own lenses (`full_frame_height` in `modules/camera`: 1136 to 1168 for the four), and kept, as
+  a recording's frames have its size. The rows are tangents, so the full reach needs more of them
+  than the sensor has. Any other height costs, per
   direction: too many rows give a flat black bar of dead pixels across the top (113 rows at tilt 0
   with 960); too few cut the center of the top, the raised-arm zone on each camera's axis (4.5°,
   45 sensor rows, at tilt 15 with 848), while the sides, which never reach that high, lose nothing.
@@ -272,7 +272,7 @@ changed by editing the settings file and relaunching:
   (*The mount readout*), so a tripod a degree off still gives the window `view_tilt` names.
 
 **The window is pinned at the bottom.** The last row is the sensor's lowest reach on the center column
-— `view_tilt − 35.1°` at P720, `view_tilt − 39.2°` at P800, with the lens center 10.5 px low — and the rows run
+— `view_tilt − 35.7°` at P720, `view_tilt − 39.6°` at P800, the reach of the nominal lens the window is sized by — and the rows run
 upward from there for the frame's height. It is pinned there because the feet are what
 the tilt rule pins — the floor-plane distance reads off the feet — and because the tangent spends its
 rows at the top. At the full-reach height the top row is the sensor's top on the center column:
@@ -300,7 +300,7 @@ Read off the four units' factory calibrations (mono CAM_B, 1280 × 800; the fact
 with a rational distortion polynomial, and on these lenses that polynomial keeps radius linear in
 angle to 0.5 % out to 75°, so its focal and center are the equidistant lens):
 
-| unit                  | focal px/rad | center x | center y | field across 1280 px | `lens_error` |
+| unit                  | focal px/rad | center x | center y | field across 1280 px | under a mean |
 |-----------------------|--------------|----------|----------|----------------------|--------------|
 | cam …F124D9D600       | 575.4        | 615.2    | 409.9    | 127.5°               | **1.4°**     |
 | cam …110AD3D200       | 567.2        | 634.3    | 407.6    | 129.3°               | 0.5°         |
@@ -312,13 +312,16 @@ Modelling the lens as `fov` reads bearings ~1° short toward the seams — the c
 in the overlap in the fault table under *Reading the panorama* — and puts the horizon 10 px ≈ 1° too
 high, which is ≈ 1 m of distance error at 5 m (`TRACKING.md`, *Distance and height*).
 
-One lens for all four, the mean, in the settings file: `lens_fov` **128.9** (568.6 px/rad across 1280 px),
-`lens_center_x` **−10.5**, `lens_center_y` **+10.5** (px from the frame center, at the full sensor
-mode; the 720-row crop keeps the offset). A lens per unit would remove the residuals in the last
-column; a shared lens is the chosen trade, and the residual stays visible: at open each camera logs
-its own lens and `camera.cam_N.readings.lens_error`, the largest bearing error it has under the shared
-lens. Unit F124's optical center sits 24 px left of the frame center, so it keeps 1.4° at its azimuth
-zero; the other three are within 0.6°. Re-read the numbers only after a lens or a unit is replaced.
+So each camera's warp uses its own lens, read from its factory calibration at every open, and logs
+it (`lens:`). The last column is each unit's largest bearing error under one lens for all four, their
+mean (focal 568.6 px/rad, center −10.5 / +10.5 px): unit F124's optical center sits 24 px left of the
+frame center, so a shared lens leaves it 1.4° off at its azimuth zero. A replaced unit brings its own
+calibration; nothing is typed in.
+
+The frame is the same for all four (`frame_height`, *The settings*): 1152 rows at P800 and
+`view_tilt` 16. The units' own lenses need 1136 (F124), 1152 (110A) and 1168 (31DD, 1136) rows to
+carry every sensor row on the center column (`full_frame_height`), so two units lose at most 16 rows
+at the frame's edge **(deduction, from the geometry)**.
 
 The tracker's other constants, under `tracker.rig`: `camera_radius` (R 0.36 m — how far each lens sits
 from the fixture axis, like every figure here), `camera_height` (0.50 m), and the tracked zone
@@ -335,7 +338,7 @@ radius and the R 1.35 m inner circle (site decision).
 The reference person is 1.8 m, with an overhead hand reach of 2.2 m — raised arms are content the pose
 reads. On the R 1.35 m circle, on a camera's axis, they stand 0.99 m from the lens, which puts their
 hands at +59.8°, head at +52.7° and feet at −26.8°. A camera aimed up by `view_tilt` sees from
-`tilt − 39.2°` to `tilt + 41.3°` on its center column (P800 with the shared lens; 35.1° and 37.3° at
+`tilt − 39.2°` to `tilt + 41.3°` on its center column (P800 with the four units' mean lens; 35.1° and 37.3° at
 P720 — the sensor's own vertical field, which the frame delivers in full at the derived
 height); fitting hands and feet at R 1.35 would need 120° of it, against 80°. So the tilt is a
 trade, and it is resolved in favour of the top: losing the feet degrades the distance estimate (it
@@ -360,7 +363,7 @@ inside about R 1.55 is expected there, not a fault. Beyond 16° at P800 each ext
 feet than it gains reach.
 
 The table is on-axis, and the reach falls toward the seams. The sensor's top edge lifts by less than
-the tilt off axis, so what a camera sees at tilt 16 (P800, the shared lens) by bearing:
+the tilt off axis, so what a camera sees at tilt 16 (P800, the four units' mean lens) by bearing:
 
 | bearing off the camera axis | top   | bottom | hands from | head from | feet from |
 |-----------------------------|-------|--------|------------|-----------|-----------|
@@ -463,7 +466,7 @@ The strip asks four questions, and reading them in order says which number to re
 
 | what you read                                                   | what it tests                                                |
 |-----------------------------------------------------------------|--------------------------------------------------------------|
-| the two pictures coincide in an overlap                         | the lens and the mount: `lens_fov`, `fov`, the IMU's reading |
+| the two pictures coincide in an overlap                         | the lens and the mount: each unit's calibration, `fov`, the IMU's reading |
 | on taped R 1.5 and R 3.5, the foot tick lands on that zone edge | the distance chain: `camera_height`, the zone, `foot_offset` |
 | the gap between two lines of one color at a seam                | how far that person is from R 2.1                            |
 | whether two fields of one color overlap                         | the linking rules (*Reading the fields*)                     |
@@ -515,8 +518,8 @@ So a person walking out keeps their own mark, fading, and when it has gone grey 
 |-----------------------------------------------------------|--------------------------------------------------------------|
 | the overlap coincides                                     | nothing                                                      |
 | aligns at head height but not at knee height              | the mount — the IMU's tilt or roll; see *The mount readout*  |
-| a constant sideways offset across the whole overlap       | `lens_fov` (the lens, not `fov`, which is the frame's span)  |
-| a residual on one camera's seams only                     | that unit's `lens_error`; F124 shows ≈ 1.4°                  |
+| a constant sideways offset across the whole overlap       | a unit's lens (its calibration), not `fov`, the frame's span |
+| a residual on one camera's seams only                     | that unit's lens (the `lens:` line of the open log)          |
 | a residual growing toward the frame edges on every camera | the lens is not equidistant — re-read the calibrations       |
 | two lines of one color on a seam, opening and closing     | nothing — the depth indicator, 0 at R 2.1, 6.7° at the edges |
 | two lines of one color further apart than 6.7°, anywhere  | the azimuth chain — `fov`, the IMU's tilt, `camera_radius`   |
@@ -700,9 +703,6 @@ camera never straightened warps at tilt 0 and roll 0. Straighten does nothing in
 - **`camera.cam_N.readings.fov_factory`** — the field this unit's own calibration spans across the
   frame (127.5–129.8° on this rig). A check that the sensor variant is the wide one (not ~97°), never
   alarmed on.
-- **`camera.cam_N.readings.lens_error`** — the largest bearing error this unit has under the shared
-  lens (see *The lens*). A property of the build, so also never alarmed on; it reads 1.4° on F124 and
-  under 0.6° on the others, and a different number means a unit was swapped.
 
 Roll matters more than it looks: it doubles at the seams. Neighbouring cameras see a seam on opposite
 sides of their own centers, so the same roll moves the shared content in opposite vertical directions
@@ -942,9 +942,8 @@ to check against the parts.
     speakers:         25 × 25 × 33 cm, centers 35 cm from the axis                (site fact)
     camera:           OAK-D Pro W left mono, 127° × 79.5°; 10 × 3.5 × 3.5 cm body on a
                       50 cm tripod; IR filter, does not see the light             (spec / site fact)
-    lens, shared:     lens_fov 128.9 (568.6 px/rad), center (-10.5, +10.5) px    (mean of the four calibrations)
-    lens, per unit:   see the table under The lens; F124 is the outlier (1.4°)   (read 2026-09-12)
-    frame height:     derived: 960 at P720 / view_tilt 15, 1152 at P800 / 16 (the open log names it)
+    lens, per unit:   its factory calibration, read at open; the table under The lens (read 2026-09-12)
+    frame height:     frame_height 1152 at P800 / view_tilt 16 (the open log names it)
     drawing:          "White Space Layout Sheet.pdf", two A3 pages, to scale
     blue[0]:          wired to the strip labelled "blue left" / "blue right"     (confirm)
     LED strips:       the two arms' LEDs are mounted out of phase and interlace   (site fact)

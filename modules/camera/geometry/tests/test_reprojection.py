@@ -11,8 +11,7 @@ from modules.camera.geometry import frame_window, source_lens, CylindricalReproj
 
 MONO: tuple[int, int] = (1280, 800)
 MONO_FOV_H: float = 127.0
-LENS_FOV: float = 128.9
-LENS_CENTER: tuple[float, float] = (-10.5, 10.5)
+LENS: tuple[float, float, float] = (565.0, 634.5, 410.3)   # one White Space unit's factory lens: focal px/rad, cx, cy
 
 COLOR: tuple[int, int] = (900, 720)
 FOCAL: float = 538.0
@@ -39,8 +38,8 @@ def equidistant_pixel(point: np.ndarray, focal: float, cx: float, cy: float) -> 
 
 
 def mono_cylindrical(tilt: float, mount: float = 0.0, roll: float = 0.0) -> CylindricalReprojection:
-    lens = EquidistantLens(*source_lens(MONO, MONO[0], MONO_FOV_H, LENS_FOV, LENS_CENTER))
-    window = frame_window(MONO, MONO, MONO[0], MONO_FOV_H, tilt, LENS_FOV, LENS_CENTER)
+    lens = EquidistantLens(*source_lens(MONO, MONO[0], MONO_FOV_H, LENS))
+    window = frame_window(MONO, MONO, MONO[0], MONO_FOV_H, tilt)
     return CylindricalReprojection(lens, MONO, window, mount, tilt, roll, source_size=MONO)
 
 
@@ -85,7 +84,7 @@ class FittedPerspectiveTest(unittest.TestCase):
 
 class StraightLinesTest(unittest.TestCase):
     def test_perspective_from_an_equidistant_lens_keeps_a_straight_line_straight(self) -> None:
-        focal, cx, cy = source_lens(MONO, MONO[0], MONO_FOV_H, LENS_FOV, LENS_CENTER)
+        focal, cx, cy = source_lens(MONO, MONO[0], MONO_FOV_H, LENS)
         lens = EquidistantLens(focal, cx, cy)
         view = np.array([[400.0, 0.0, 640.0], [0.0, 400.0, 400.0], [0.0, 0.0, 1.0]])
         reprojection = PerspectiveReprojection(lens, MONO, view, tilt=12.0, source_size=MONO)
@@ -162,7 +161,7 @@ class DepthScaleTest(unittest.TestCase):
 
     def test_cylindrical_keeps_the_radius(self) -> None:
         reprojection = mono_cylindrical(16.0)
-        focal, cx, cy = source_lens(MONO, MONO[0], MONO_FOV_H, LENS_FOV, LENS_CENTER)
+        focal, cx, cy = source_lens(MONO, MONO[0], MONO_FOV_H, LENS)
         for point in (np.array([1.5, 0.3, 2.0]), np.array([-0.4, -1.0, 3.5])):
             camera = turned(point, 0.0, 16.0, 0.0)
             scale = reprojection.source_depth_scale(equidistant_pixel(camera, focal, cx, cy)[None])[0]

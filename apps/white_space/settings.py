@@ -103,16 +103,14 @@ class OakGroup(BaseSettings):
     replay            : Field[bool]            = Field(False, access=Field.INIT, description="Play on the host without an OAK device: detector and tracker in software")
     model_path        : Field[str]             = Field("data/models", access=Field.INIT, description="Model files directory")
     flood_light    : Field[float]           = Field(0.8, min=0.0, max=1.0, widget=Widget.slider, description="IR flood light")
-    view_tilt         : Field[float]           = Field(0.0, access=Field.INIT, description="Where all four straight images look (°), positive = up; sizes the frame")
-    lens_fov          : Field[float]           = Field(0.0, access=Field.INIT, step=0.1, description="Field (°) the lens spans across the full sensor width; 0 = same as fov")
-    lens_center_x     : Field[float]           = Field(0.0, access=Field.INIT, step=0.5, description="Optical center offset from the frame center (px), full sensor mode")
-    lens_center_y     : Field[float]           = Field(0.0, access=Field.INIT, step=0.5, description="Optical center offset from the frame center (px), positive = down")
-    auto_exposure     : Field[bool]            = Field(True, widget=Widget.switch, description="Auto exposure, all four cameras")
+    view_tilt         : Field[float]           = Field(0.0, access=Field.INIT, description="Where all four straight images look (°), positive = up")
+    frame_height      : Field[int]             = Field(0, min=0, step=16, access=Field.INIT, description="Rows of all four frames (px); 0 = the sensor mode's rows")
+    auto_exposure    : Field[bool]            = Field(True, widget=Widget.switch, description="Auto exposure, all four cameras")
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
     _cam_share: list = [fps, color, square, model_chain, resolution, model_path, flood_light, fov, view_tilt,
-                        lens_fov, lens_center_x, lens_center_y, auto_exposure]
+                        frame_height, auto_exposure]
 
     cam_0     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     cam_1     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
@@ -415,10 +413,7 @@ class SetupSettings(BaseSettings):
     fov             : Field[float] = Field(127.0, access=Field.INIT, description="Azimuth span of each delivered camera frame (°), baked in at open")
     resolution      : Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode for all cameras")
     view_tilt       : Field[float] = Field(0.0, access=Field.INIT, description="Where the straight images look (°), positive = up, the same for all four")
-    # The lens, shared by all four — read off their calibrations; see CALIBRATION.md, Camera.
-    lens_fov        : Field[float] = Field(0.0, access=Field.INIT, step=0.1, description="Field (°) the lens spans across the full sensor width; 0 = same as fov")
-    lens_center_x   : Field[float] = Field(0.0, access=Field.INIT, step=0.5, description="Optical center offset from the frame center (px), full sensor mode")
-    lens_center_y   : Field[float] = Field(0.0, access=Field.INIT, step=0.5, description="Optical center offset from the frame center (px), positive = down")
+    frame_height    : Field[int]   = Field(0, min=0, step=16, access=Field.INIT, description="Rows of the cameras' frames (px); 0 = the sensor mode's rows")
     spin_down_seconds: Field[float] = Field(10.0, min=1.0, max=60.0, step=0.5, visible=False, description="S9–S11 wall fade (s), tying the states slider to the wind_down layer")
 
     # In panel order: what you look at, what you capture, the wires out, the sensors, what is made of
@@ -427,12 +422,10 @@ class SetupSettings(BaseSettings):
     windows: Group[WindowsSettings] = Group(WindowsSettings)
     session: Group[SessionGroup]    = Group(SessionGroup, share=[num_cams, input_fps.as_('fps')])
     inout  : Group[InOutGroup]      = Group(InOutGroup, share=[max_players, light_resolution.as_('resolution')])
-    camera : Group[OakGroup]        = Group(OakGroup, share=[num_cams, input_fps.as_('fps'), fov, view_tilt, resolution,
-                                                             lens_fov, lens_center_x, lens_center_y])
+    camera : Group[OakGroup]        = Group(OakGroup, share=[num_cams, input_fps.as_('fps'), fov, view_tilt, frame_height, resolution])
     # Its own group, not under `camera`: the tracker fuses the cameras' output, as `pose` does, and
     # nothing in it is a camera setting. The frame's shape is shared in straight from the root.
-    tracker: Group[PanoramicTrackerSettings] = Group(PanoramicTrackerSettings, share=[fov, resolution, view_tilt,
-                                                                                      lens_fov, lens_center_x, lens_center_y])
+    tracker: Group[PanoramicTrackerSettings] = Group(PanoramicTrackerSettings, share=[fov, resolution, view_tilt, frame_height])
     # The LERP stage is ticked by the light conductor, so its interpolators step at the light rate.
     pose   : Group[PoseGroup]       = Group(PoseGroup, share=[max_players, input_fps.as_('frequency'), light_rate.as_('output_frequency')])
     light  : Group[LightSettings]   = Group(LightSettings, share=[max_players, num_cams, light_rate, light_resolution.as_('light_resolution'), fov, spin_down_seconds])

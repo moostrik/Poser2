@@ -1,4 +1,4 @@
-"""The lens: an equidistant projection of three shared numbers, and the delivered frame's scale."""
+"""The lens: an equidistant projection, the unit's own or the nominal one from `fov`, and the delivered frame's scale."""
 
 import math
 
@@ -17,14 +17,15 @@ def output_focal(fov: float, mode_width: int) -> float:
 
 
 def source_lens(src_size: tuple[int, int], mode_width: int, fov: float,
-                lens_fov: float = 0.0,
-                lens_center: tuple[float, float] = (0.0, 0.0)) -> tuple[float, float, float]:
-    """The lens in source pixels: (focal px/rad, cx, cy); `lens_fov` 0 takes `fov`."""
+                lens: tuple[float, float, float] | None = None) -> tuple[float, float, float]:
+    """The lens in source pixels: (focal px/rad, cx, cy); the unit's own `lens` where it is known, else the nominal
+    one, spanning `fov` across `mode_width` from the sensor's center."""
+    if lens is not None:
+        return lens
     src_w, src_h = src_size
-    field: float = lens_fov if lens_fov > 0.0 else fov
-    focal: float = mode_width / math.radians(field) if field > 0.0 and mode_width > 0 else 0.0
+    focal: float = mode_width / math.radians(fov) if fov > 0.0 and mode_width > 0 else 0.0
     # A frame of width W spans 0..W-1, so its center sits at (W-1)/2: that half pixel keeps the center on axis.
-    return focal, (src_w - 1) / 2.0 + lens_center[0], (src_h - 1) / 2.0 + lens_center[1]
+    return focal, (src_w - 1) / 2.0, (src_h - 1) / 2.0
 
 
 def lens_field(focal: float, width: int) -> float:
@@ -37,16 +38,3 @@ def rectilinear_field(focal: float, cx: float, width: int) -> float:
     if focal <= 0.0:
         return float('nan')
     return math.degrees(math.atan((cx + 0.5) / focal) + math.atan((width - cx - 0.5) / focal))
-
-
-def lens_deviation(focal: float, cx: float, cy: float, src_size: tuple[int, int],
-                   mode_width: int, fov: float, lens_fov: float = 0.0,
-                   lens_center: tuple[float, float] = (0.0, 0.0)) -> float:
-    """The largest bearing error (°) a unit of this calibration has under the shared lens: its center offset
-    or its focal mismatch at the frame's edge."""
-    shared_focal, shared_cx, shared_cy = source_lens(src_size, mode_width, fov, lens_fov, lens_center)
-    if shared_focal <= 0.0 or focal <= 0.0:
-        return float('nan')
-    center: float = math.hypot(cx - shared_cx, cy - shared_cy) / shared_focal
-    edge: float = (mode_width / 2.0) * abs(1.0 / shared_focal - 1.0 / focal)
-    return math.degrees(max(center, edge))

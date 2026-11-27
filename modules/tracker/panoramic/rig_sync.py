@@ -7,8 +7,8 @@ from typing import Callable
 import numpy as np
 
 # Local application imports
-from modules.camera import FrameWindow, degrees_per_pixel, delivered_height, frame_coverage, \
-    frame_window, mode_size, warp_reprojection
+from modules.camera import FrameWindow, degrees_per_pixel, frame_coverage, frame_size, frame_window, mode_size, \
+    warp_reprojection
 from .projection import camera_bearing, focus_distance
 from .rig import Rig
 from .settings import RigSettings, PanoramicTrackerSettings
@@ -19,12 +19,11 @@ HANDS_HEIGHT: float = 2.2
 
 
 @lru_cache(maxsize=8)
-def _coverage(src: tuple[int, int], rows: int, fov: float, view_tilt: float, lens_fov: float,
-              lens_center: tuple[float, float]) -> np.ndarray:
+def _coverage(src: tuple[int, int], rows: int, fov: float, view_tilt: float) -> np.ndarray:
     """`frame_coverage` for one frame configuration, computed once per process; read-only, shared by
     every caller."""
     coverage: np.ndarray = frame_coverage(
-        warp_reprojection(src, (src[0], rows), src[0], fov, view_tilt, lens_fov, lens_center), src)
+        warp_reprojection(src, (src[0], rows), src[0], fov, view_tilt), src)
     coverage.flags.writeable = False
     return coverage
 
@@ -93,10 +92,9 @@ class RigSync:
         c: PanoramicTrackerSettings = self.settings
         fov: float = c.fov
         self._rig.set_fov(fov)
-        lens_center: tuple[float, float] = (c.lens_center_x, c.lens_center_y)
         src: tuple[int, int] = mode_size(c.resolution)
-        rows: int = delivered_height(c.resolution, fov, c.view_tilt, c.lens_fov, lens_center)
-        window = frame_window(src, (src[0], rows), src[0], fov, c.view_tilt, c.lens_fov, lens_center)
+        rows: int = frame_size(c.resolution, height=c.frame_height)[1]
+        window = frame_window(src, (src[0], rows), src[0], fov, c.view_tilt)
         self._rig.set_window(window, rows)
         p: RigSettings = c.rig
         p.hfov = fov
@@ -104,7 +102,7 @@ class RigSync:
         p.view_tilt = c.view_tilt
         p.angle_bottom = window.elevation_bottom
         p.angle_top = window.elevation_top
-        self._set_picture_edges(_coverage(src, rows, fov, c.view_tilt, c.lens_fov, lens_center),
+        self._set_picture_edges(_coverage(src, rows, fov, c.view_tilt),
                                 window, src[0], fov)
 
     def _set_picture_edges(self, coverage: np.ndarray, window: FrameWindow, width: int,

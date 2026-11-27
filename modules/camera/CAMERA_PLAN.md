@@ -31,30 +31,13 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   **(seen)**; no app runs one. E6 waits for it: a grey OAK4 with depth drops every depth frame, as `DepthFrames`
   takes the lens only from an NV12 frame **(seen)**; the depth is to be aligned to the grey frame from its own
   intrinsics (Matthias, 2026-11-27), checked by an OAK4 probe in grey with depth: depth frames arrive,
-  `dropped_depth` stays 0. The grey OAK4's Straighten (its `warp` group, `oak4.Camera(warp=...)`) is built but not
-  run on a device.
-
-## I. The app chooses its cameras' groups
-
-Each app shows only what its cameras use, and each value sits where it is made (Matthias, 2026-11-27); the values
-an app sets alike on its cameras stay shared from its camera group (`_cam_share`) **(seen)**. A group is a class
-attribute and always built; a settings file's key for a group a class lacks is logged and skipped
-(`update_from_dict`) **(seen)**. So an app builds its cameras' settings up from small classes.
-
-- I3. Problem: the OAKs' warp uses one lens typed into white_space's settings, the mean of four units (`lens_fov`
-  128.9, `lens_center_x` -10.5, `lens_center_y` 10.5), which leaves one unit 1.4° off and a horizon up to 1° off
-  (CAMERA.md, The lens) **(seen)**; the show sees it at the seams **(deduction: not seen on site)**. Do: each OAK
-  takes its lens (focal, `cx`, `cy`) from its own factory calibration (`read_lens_calibration`, read at each open
-  today only to report against the shared lens); the OAK-D opens its device first, reads the calibration, then
-  builds and starts the pipeline on it, as the OAK4 does, since today it builds the warp before the device opens
-  (`oakd.Camera._open`) **(seen)** (Matthias, 2026-11-27); depthai 2 starts a pipeline on an open device (the OAK-D
-  probe, CAMERA.md, Capture time) **(seen)**; the three settings go, from the settings, white_space's `_cam_share` and its
-  files; `lens_report` moves to `oak_device` without its comparison, the unit's lens staying in the open log. The frame's height comes from `fov` and `view_tilt` alone, the same on every unit, as the camera's
-  constructor and white_space's render make it before the device opens (`delivered_height`, `white_space_render.py`)
-  **(seen)**. The factory `fx` is the equidistant focal to 0.5 % on the OAK-D's OV9282 (CAMERA.md, The OAK-D)
-  **(seen)**; on the grey OAK4's IMX586 it is checked by its open log **(deduction)**. A raw clip is warped with the
-  playing device's lens **(seen: no clip stores its geometry)**. CAMERA.md, The lens, follows. Checked by a live
-  white_space run, the seams compared before and after.
+  `dropped_depth` stays 0. The grey OAK4's Straighten (its `warp` group, `oak4.Camera(warp=...)`) and its factory
+  lens (the IMX586's `fx` as the equidistant focal, checked by its open log **(deduction)**) are built but not run
+  on a device.
+- white_space's seams with each unit's own lens, compared by eye with the shared lens before (Matthias). Unit F124's
+  lens reaches 61.3° left of its center, so at `fov` 127 its left edge near the horizon is about 22.5 px black
+  (open log, 2026-11-27) **(seen)**; whether that shows at its seam, and whether `fov` or the overlap answers it,
+  is open.
 
 ## Rules it touches
 

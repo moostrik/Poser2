@@ -4,14 +4,16 @@ import logging
 
 import depthai as dai
 
+from .. import RigCameraReadings
+from ..geometry import lens_field
+
 logger = logging.getLogger(__name__)
 
 
 def read_lens_calibration(device: dai.Device, socket: dai.CameraBoardSocket, size: tuple[int, int],
                           device_id: str = '') -> tuple[float, float, float] | None:
-    """This unit's lens from its factory calibration: (focal px/rad, cx, cy) at `size`, None when the device carries
-    none, which is not an error. Read to report the unit's deviation from the shared lens (`lens_report`); the warp
-    is built from the shared lens."""
+    """This unit's lens from its factory calibration: (focal px/rad, cx, cy) at `size`, the lens its device warp is
+    built from; None when the device carries none, which is not an error: the warp then takes the nominal lens."""
     try:
         calibration = device.readCalibration()
         matrix = calibration.getCameraIntrinsics(socket, size[0], size[1])
@@ -25,6 +27,16 @@ def read_lens_calibration(device: dai.Device, socket: dai.CameraBoardSocket, siz
     except Exception as exc:                        # never let diagnostics break an open
         logger.debug(f'{device_id} could not read calibration: {exc}')
         return None
+
+
+def lens_report(readings: RigCameraReadings, lens: tuple[float, float, float], src_size: tuple[int, int]) -> str:
+    """A unit's own lens, (focal px/rad, cx, cy) at `src_size`: its field into the readings (`fov_factory`), and one
+    line for the open log."""
+    focal, cx, cy = lens
+    field: float = lens_field(focal, src_size[0])
+    readings.fov_factory = field
+    return (f'lens: field {field:.1f} deg across {src_size[0]} px, center offset '
+            f'({cx - (src_size[0] - 1) / 2.0:+.1f}, {cy - (src_size[1] - 1) / 2.0:+.1f}) px')
 
 
 def imu_rotation_to_camera(device: dai.Device, socket: dai.CameraBoardSocket,

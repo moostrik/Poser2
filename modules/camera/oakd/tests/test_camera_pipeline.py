@@ -95,6 +95,7 @@ class HostTest(unittest.TestCase):
         host = settings('A', True)
         host.reprojection_placement = ReprojectionPlacement.HOST
         host.view_tilt = 16.0
+        host.frame_height = 1152
         self.camera = Camera(host)
         self.assertTrue(self.camera._open())
         self.addCleanup(self.camera._close)

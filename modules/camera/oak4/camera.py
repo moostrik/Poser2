@@ -4,6 +4,7 @@ its depth, its tracklets with the keypoints of its model chain, and its readings
 import logging
 import math
 import time
+from dataclasses import replace
 from pathlib import Path
 from threading import Thread, Event
 from typing import cast
@@ -13,10 +14,9 @@ from numpy import ndarray
 
 from .. import CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ModelChain
-from ..geometry import MountConfig, delivered_height, mode_size, rectilinear_field, frame_summary, lens_report, \
-    require_resolution
-from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
+from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution
+from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, lens_report, \
+    imu_rotation_to_camera, log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
     system_readings, device_warp_orientation, calibrate, WarpSettings
 from modules.utils import Broadcast, FPS
 
@@ -79,9 +79,6 @@ class Camera(Thread):
             projection=settings.projection,
             view_tilt=settings.view_tilt,
             tilt=settings.view_tilt,
-            lens_fov=settings.lens_fov,
-            lens_center_x=settings.lens_center_x,
-            lens_center_y=settings.lens_center_y,
         )
         self.resolution: CameraResolution = settings.resolution     # until `_take_link` knows the link
         self.frame_height: int = 0
@@ -200,15 +197,16 @@ class Camera(Thread):
             return False
 
         self._take_link(info)
-        if not self.color:
-            self._set_orientation()
-            self._log_frame_geometry()
         try:
             self._clock_offset = clock_offset()
             self.device = dai.Device(info)
         except Exception as e:
             self._warn(f'{self.device_id} could not open: {e}')
             return False
+        self._read_mount_calibration()
+        if not self.color:
+            self._set_orientation()
+            self._log_frame_geometry()
         try:
             self.pipeline = dai.Pipeline(self.device)
             frames, control = add_camera(self.pipeline, self.fps, self.color, self.resolution, self.mount_config,
@@ -229,15 +227,13 @@ class Camera(Thread):
         self.settings.readings.link = link_name(info.protocol)
         log_platform(self.device, self.device_id)
         log_connected_sensors(self.device, self.device_id)
-        self._read_mount_calibration()
         self._last_frame = time.perf_counter() + FIRST_FRAME_GRACE
         self.running = True
         return True
 
     def _set_resolution(self, resolution: CameraResolution) -> None:
         self.resolution = resolution
-        self.frame_height = delivered_height(resolution, self.mount_config.fov, self.mount_config.view_tilt, self.mount_config.lens_fov,
-                                             self.mount_config.lens_center, self.mount_config.mount)
+        self.frame_height = self.settings.frame_height
         self.frame_size = delivered_size(self.color, resolution, self.frame_height)
 
     def _take_link(self, info: dai.DeviceInfo) -> None:
@@ -349,13 +345,14 @@ class Camera(Thread):
         logger.info(f'{self.device_id} {frame_summary(src, self.frame_size, self.mount_config)}')
 
     def _read_mount_calibration(self) -> None:
-        """One-shot at open: what this unit says about its own lens and its IMU's orientation. The
-        lens against the settings file's is the grey frame's warp's concern; a color frame brings its own."""
+        """At each open, before the pipeline is built: this unit's own lens, which the grey frame's warp is built from
+        (a color frame brings its own), and its IMU's orientation."""
         assert self.device is not None
         src: tuple[int, int] = mode_size(self.resolution)
         lens = None if self.color else read_lens_calibration(self.device, SENSOR_SOCKET, src, self.device_id)
         if lens is not None:
-            logger.info(f'{self.device_id} {lens_report(self.settings.readings, lens, src, self.mount_config)}')
+            logger.info(f'{self.device_id} {lens_report(self.settings.readings, lens, src)}')
+        self.mount_config = replace(self.mount_config, lens=lens)
         self.mount_readout.imu_rotation = imu_rotation_to_camera(self.device, SENSOR_SOCKET, self.device_id)
 
     # ── The queues' callbacks: the hand-over to the contract ───────────
