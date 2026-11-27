@@ -15,8 +15,7 @@ from .. import CameraResolution, ReprojectionPlacement, Reprojection, ModelChain
 from ..geometry import MountConfig, MountReadout, mode_size, frame_size, delivered_height, frame_summary, \
     lens_report, correction_roll, calibrated_orientation, require_resolution, moved_a_step
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, TRACKING_STATUS, SensorControl, ColorSensorControl, IrLightControl, set_fields, \
-    require_defaults, has_ir_lights
+    log_connected_sensors, TRACKING_STATUS, SensorControl, ColorSensorControl, IrLightControl, has_ir_lights
 from modules.utils import Broadcast, FPS, Rect, Waker
 
 from .clip_input import ClipInput
@@ -65,9 +64,6 @@ class Camera(Thread):
         self.on_device: bool =          settings.reprojection_placement == ReprojectionPlacement.DEVICE
         require_model_chain(self.model_chain, {ModelChain.OFF, ModelChain.DETECTOR}, f'OAK-D {self.device_id}')
         require_resolution(self.color, self.resolution, f'OAK-D {self.device_id}')
-        if not self.color and clips is None:
-            require_defaults(settings.color_sensor, 'color_sensor', 'on a mono camera, which has no color controls',
-                             f'OAK-D {self.device_id}')
 
         # The tilt and roll the warp undoes are set at each open (`_set_orientation`).
         self.mount: MountConfig = MountConfig(
@@ -187,21 +183,12 @@ class Camera(Thread):
         self.pipeline = dai.Pipeline()
         self._setup_pipeline(self.pipeline)
         self._log_frame_geometry()
-        if self.clips is not None:
-            self._log_unstaged_sensor()
 
         try:
             self.device = dai.Device(self.pipeline, dai.DeviceInfo(self.device_id))
         except Exception as e:
             logger.error(f'{self.device_id} could not open: {e}')
             self.pipeline = None
-            return False
-
-        lights: list[str] = set_fields(self.settings.ir_lights) if self.clips is None else []
-        if lights and not has_ir_lights(self.device):
-            logger.error(f'OAK-D {self.device_id}: ir_lights {", ".join(lights)} set on a device without IR lights; '
-                         f'set them back to their defaults. Not opened')
-            self._close()
             return False
 
         self._setup_queues()
@@ -269,7 +256,8 @@ class Camera(Thread):
         to_sensor = (frame_to_sensor(self.src_size, self.out_size, src_w, self.mount) if self.on_device
                      else lambda x, y: (x * src_w, y * src_h))         # at HOST the frame is the sensor's
         self.control.place_exposure_region(to_sensor, self.src_size)
-        self.ir_lights = IrLightControl(self.settings.ir_lights, self.device)
+        if has_ir_lights(self.device):                  # a device without them has no IR stage
+            self.ir_lights = IrLightControl(self.settings.ir_lights, self.device)
 
     def _setup_frame_queues(self) -> None:
         assert self.device is not None
@@ -380,15 +368,6 @@ class Camera(Thread):
         self.settings.roll_calibrated = roll
         logger.info(f'{self.device_id} Straighten: calibrated at tilt {tilt:+.2f}, roll {roll:+.2f}; reopening')
         return True
-
-    def _log_unstaged_sensor(self) -> None:
-        """With clips the sensor's settings have no stage: those a person set, in one open line."""
-        names: list[str] = [f'{group}.{name}' for group, settings in (('sensor', self.settings.sensor),
-                                                                       ('color_sensor', self.settings.color_sensor),
-                                                                       ('ir_lights', self.settings.ir_lights))
-                            for name in set_fields(settings)]
-        if names:
-            logger.info(f'{self.device_id} plays clips: {", ".join(names)} set, without a sensor to take them')
 
     def _log_frame_geometry(self) -> None:
         """Log at each open the window this camera's warp delivers and the rows the sensor covers."""

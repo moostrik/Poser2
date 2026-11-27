@@ -57,16 +57,3 @@ class IrLightSettings(BaseSettings):
     """The device's two IR lights, which the mono sensors see."""
     dot_projector:  Field[float] = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.slider, description="IR dot projector brightness", newline=True)
     flood_light:    Field[float] = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.slider, description="IR flood light brightness")
-
-
-def set_fields(settings: BaseSettings) -> list[str]:
-    """The fields of `settings` a person set away from their defaults; a read-back (`READWRITE`) is never counted."""
-    return [name for name, field in settings.fields.items()
-            if field.access is Field.WRITE and field.widget != Widget.button and getattr(settings, name) != field.default]
-
-
-def require_defaults(settings: BaseSettings, group: str, reason: str, camera: str) -> None:
-    """Refuses, with an error that names them, the fields of `group` a person set where they have no stage."""
-    names: list[str] = set_fields(settings)
-    if names:
-        raise ValueError(f'{camera}: {group} {", ".join(names)} set {reason}; set them back to their defaults')

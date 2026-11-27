@@ -125,7 +125,7 @@ class HostTest(unittest.TestCase):
 
 
 class RefusalTest(unittest.TestCase):
-    """A camera refuses at open, naming them, the settings its device has no stage for."""
+    """A camera refuses a sensor mode its sensor does not have; a group its device cannot run is left alone."""
 
     def test_a_mono_camera_refuses_a_color_only_mode(self) -> None:
         mono = settings('A', False)
@@ -133,20 +133,12 @@ class RefusalTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'OAK-D A: resolution P1080 is not built for a mono camera'):
             Camera(mono)
 
-    def test_a_mono_camera_refuses_a_set_color_group(self) -> None:
+    def test_a_mono_camera_with_a_set_color_group_opens(self) -> None:
         mono = settings('A', False)
         mono.color_sensor.contrast = 3
-        with self.assertRaisesRegex(ValueError, 'OAK-D A: color_sensor contrast set on a mono camera'):
-            Camera(mono)
-
-    def test_a_read_back_and_clips_do_not_refuse(self) -> None:
-        mono = settings('A', False)
-        mono.color_sensor.balance = 5500                    # READWRITE: the color camera's read-back
         Camera(mono)
-        mono.color_sensor.contrast = 3
-        Camera(mono, clips=MagicMock())                     # no stage with clips: logged at open, no refusal
 
-    def test_a_set_ir_group_without_ir_lights_does_not_open(self) -> None:
+    def test_a_device_without_ir_lights_opens_without_an_ir_stage(self) -> None:
         device = MagicMock()
         device.getIrDrivers.return_value = []
         lit = settings('A', False)
@@ -154,11 +146,22 @@ class RefusalTest(unittest.TestCase):
         with patch.object(oak_camera, 'get_device_list', return_value=DEVICE_IDS), \
                 patch.object(oak_camera.dai, 'Device', MagicMock(return_value=device)):
             camera = Camera(lit)
-            with self.assertLogs('modules.camera.oakd.camera', 'ERROR'):
-                self.assertFalse(camera._open())
-            self.assertIsNone(camera.device)
-            lit.ir_lights.dot_projector = 0.0
             self.assertTrue(camera._open())
+            self.assertIsNone(camera.ir_lights)
+            device.setIrLaserDotProjectorIntensity.assert_not_called()
+            camera._close()
+
+    def test_a_device_with_ir_lights_takes_them(self) -> None:
+        device = MagicMock()
+        device.getIrDrivers.return_value = [('LM3644', 2, 0x63)]
+        lit = settings('A', False)
+        lit.ir_lights.dot_projector = 0.5
+        with patch.object(oak_camera, 'get_device_list', return_value=DEVICE_IDS), \
+                patch.object(oak_camera.dai, 'Device', MagicMock(return_value=device)):
+            camera = Camera(lit)
+            self.assertTrue(camera._open())
+            self.assertIsNotNone(camera.ir_lights)
+            device.setIrLaserDotProjectorIntensity.assert_called_with(0.5)
             camera._close()
 
 

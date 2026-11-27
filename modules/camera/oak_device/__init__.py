@@ -7,7 +7,6 @@ from .sensors import      log_connected_sensors
 from .sequence_gaps import SequenceGaps
 from .system_logger import add_system_logger
 from .tracklets import    TRACKING_STATUS
-from .sensor_settings import AntiBanding, SensorSettings, ColorSensorSettings, IrLightSettings, set_fields, \
-    require_defaults
+from .sensor_settings import AntiBanding, SensorSettings, ColorSensorSettings, IrLightSettings
 from .sensor_control import SensorControl, ColorSensorControl, IrLightControl, ControlQueue, ToSensor, \
     ANTI_BANDING_MODES, sensor_region, has_ir_lights

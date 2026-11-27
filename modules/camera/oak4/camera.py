@@ -17,7 +17,7 @@ from .. import CameraResolution, CameraFrame, DepthAlignment, FrameReadings, Rig
 from ..geometry import MountConfig, MountReadout, delivered_height, rectilinear_field, frame_summary, lens_report, \
     calibrated_orientation, require_resolution
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, TRACKING_STATUS, IrLightControl, set_fields, has_ir_lights
+    log_connected_sensors, TRACKING_STATUS, IrLightControl, has_ir_lights
 from modules.utils import Broadcast, FPS, Rect
 
 from .control import DepthControl, Oak4SensorControl
@@ -204,13 +204,6 @@ class Camera(Thread):
         except Exception as e:
             self._warn(f'{self.device_id} could not open: {e}')
             return False
-        lights: list[str] = set_fields(self.settings.ir_lights)
-        if lights and not has_ir_lights(self.device):
-            logger.error(f'OAK4 {self.device_id}: ir_lights {", ".join(lights)} set on a camera without IR lights; '
-                         f'set them back to their defaults. Not trying again')
-            self._close()
-            self.stop_event.set()
-            return False
         try:
             self.pipeline = dai.Pipeline(self.device)
             frames, control = add_camera(self.pipeline, self.fps, self.color, self.resolution, self.mount,
@@ -364,7 +357,8 @@ class Camera(Thread):
         control: dai.InputQueue = outputs.control.createInputQueue()
         assert self.device is not None
         self.control = Oak4SensorControl(self.settings.sensor, self.settings.color_sensor, control)
-        self.ir_lights = IrLightControl(self.settings.ir_lights, self.device)
+        if has_ir_lights(self.device):                  # a camera without them has no IR stage
+            self.ir_lights = IrLightControl(self.settings.ir_lights, self.device)
         if outputs.depth_config is not None:
             self.depth_control = DepthControl(self.settings.depth, outputs.depth_config.createInputQueue())
 

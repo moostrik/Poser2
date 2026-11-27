@@ -1,11 +1,10 @@
-"""The OAK4 refuses at open, naming them, the settings it has no stage for: a mode its frame has not, IR lights on a
-camera without them. Runs without a device, on a depthai 3 install."""
+"""The OAK4 refuses a mode its frame has not; a camera without IR lights has no IR stage. Runs without a device, on a
+depthai 3 install."""
 
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 from modules.camera import CameraResolution, ReprojectionPlacement
-from modules.camera.oak4 import camera as oak4_camera
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.settings import Oak4CameraSettings
 
@@ -18,20 +17,18 @@ class RefusalTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'OAK4 A: resolution P1080 is not built for a mono camera'):
                 Camera(settings)
 
-    def test_set_ir_lights_on_a_camera_without_them_do_not_open(self) -> None:
-        settings = Oak4CameraSettings(device_id='A')
-        settings.ir_lights.flood_light = 1.0
-        device = MagicMock()
-        device.getIrDrivers.return_value = []
-        camera = Camera(settings)
-        with patch.object(oak4_camera, 'get_device_list', return_value=['A']), \
-                patch.object(oak4_camera, 'find_device', return_value=MagicMock()), \
-                patch.object(oak4_camera, 'link_resolution', return_value=CameraResolution.P800), \
-                patch.object(oak4_camera.dai, 'Device', MagicMock(return_value=device)):
-            with self.assertLogs('modules.camera.oak4.camera', 'ERROR'):
-                self.assertFalse(camera._open())
-        self.assertIsNone(camera.device)
-        self.assertTrue(camera.stop_event.is_set())        # no retry: the settings file must change
+    def test_a_camera_without_ir_lights_has_no_ir_stage(self) -> None:
+        for drivers, staged in (([], False), ([('LM3644', 2, 0x63)], True)):
+            settings = Oak4CameraSettings(device_id='A')
+            settings.ir_lights.flood_light = 1.0
+            camera = Camera(settings)
+            camera.device = MagicMock()
+            camera.device.getIrDrivers.return_value = drivers
+            outputs = MagicMock()
+            outputs.depth_config = None
+            camera._setup_queues(outputs)
+            self.assertEqual(camera.ir_lights is not None, staged)
+            self.assertEqual(camera.device.setIrFloodLightIntensity.called, staged)
 
 
 if __name__ == '__main__':

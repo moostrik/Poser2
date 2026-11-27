@@ -1,6 +1,6 @@
 """The sensors' settings and controls, shared by both OAKs: every value goes out once at the open, a change sends its
 own, the auto values come back off a frame, the exposure region goes out once placed, the IR lights go off at the
-close, only what a person set counts. Runs without a device, on depthai 2 or 3."""
+close, a device names its IR lights. Runs without a device, on depthai 2 or 3."""
 
 import unittest
 from datetime import timedelta
@@ -9,8 +9,7 @@ from unittest.mock import MagicMock
 import depthai as dai
 
 from modules.camera.oak_device import ANTI_BANDING_MODES, AntiBanding, ColorSensorControl, ColorSensorSettings, \
-    IrLightControl, IrLightSettings, SensorControl, SensorSettings, has_ir_lights, require_defaults, sensor_region, \
-    set_fields
+    IrLightControl, IrLightSettings, SensorControl, SensorSettings, has_ir_lights, sensor_region
 from modules.utils import Rect
 
 SENSOR_VALUES: int = 4      # anti-banding, compensation, auto exposure, its lock
@@ -122,22 +121,7 @@ class IrLightControlTest(unittest.TestCase):
 SENSOR: tuple[int, int] = (4000, 3000)
 
 
-class SetFieldsTest(unittest.TestCase):
-    def test_only_what_a_person_set_counts(self) -> None:
-        color = ColorSensorSettings()
-        self.assertEqual(set_fields(color), [])
-        color.balance = 5500                                # READWRITE: a read-back
-        self.assertEqual(set_fields(color), [])
-        color.sharpness = 2
-        color.auto_balance = False
-        self.assertEqual(set_fields(color), ['auto_balance', 'sharpness'])
-
-    def test_a_set_group_refuses_naming_its_fields(self) -> None:
-        lights = IrLightSettings(flood_light=0.5)
-        with self.assertRaisesRegex(ValueError, 'cam: ir_lights flood_light set on a device without IR lights'):
-            require_defaults(lights, 'ir_lights', 'on a device without IR lights', 'cam')
-        require_defaults(IrLightSettings(), 'ir_lights', 'on a device without IR lights', 'cam')
-
+class IrLightsTest(unittest.TestCase):
     def test_a_device_names_its_ir_lights(self) -> None:
         device = MagicMock()
         device.getIrDrivers.return_value = []

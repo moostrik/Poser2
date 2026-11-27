@@ -33,15 +33,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   intrinsics only from an NV12 frame (`_intrinsics`) **(seen)**; no app runs one today **(seen)**. Do: align the
   depth to the grey frame from its own intrinsics (Matthias, 2026-11-27); OAK4.md, Reading the panel, follows.
   Checked by an OAK4 probe in grey with depth, on Matthias's go: depth frames arrive, `dropped_depth` stays 0.
-- E7. Problem: the cameras refuse a group's values that differ from their defaults (`oak_device.set_fields`,
-  `require_defaults`: `color_sensor` on a mono OAK-D, `ir_lights` on a device without IR lights) **(seen)**, so an
-  app can refuse to start over a leftover value; a value off its default is no sign a person set it **(seen)**. Do:
-  the two functions, the two refusals, the clips' "sensor fields set" log line (`oakd/camera.py`) and their tests go;
-  with I1 an app gives no group its cameras cannot use; the IR control is built only on a device with IR lights
-  (`has_ir_lights`), as today it is always built and logs "IR light not set" on every write to a device without
-  them (`IrLightControl._set`) **(seen)** (Matthias, 2026-11-27); `require_resolution` stays. CAMERA.md, The OAKs'
-  sensor controls, follows (Matthias, 2026-11-27). Checked by the oakd, oak4 and oak_device tests and pyright in both
-  venvs.
 
 ## F. Written once
 

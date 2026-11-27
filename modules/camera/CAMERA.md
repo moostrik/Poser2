@@ -325,10 +325,9 @@ on the sensor (`sensor_region`). The OAK4 maps it through the first frame's tran
 warp's reprojection and mirror (`oakd/warp_mesh.py`, `frame_to_sensor`), in the sensor mode's pixels **(deduction:
 depthai 2's docs do not say which pixels the region is in)**.
 
-A camera refuses at open, naming them, the fields a person set in a group that has no stage on it: `color_sensor` on
-the OAK-D's mono camera, `ir_lights` on a device without IR lights (`getIrDrivers` empty). Only the fields a person
-sets count (`set_fields`), never a read-back (`READWRITE`). With clips the sensor's settings have no stage either; a
-refusal would stop every -sim on its live settings file, so one open log line names those set.
+A camera builds a group's stage only where its device has it: the OAK-D's mono camera no color control, a device
+without IR lights (`has_ir_lights`, `getIrDrivers` empty) no IR control, a camera on clips no sensor control. The
+group's values then do nothing; a value off its default is no sign a person set it, so nothing is refused for it.
 
 ## The OAK-D
 
