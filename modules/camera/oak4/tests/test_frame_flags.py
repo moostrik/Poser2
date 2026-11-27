@@ -2,6 +2,8 @@
 the mount. Runs without a device. On a depthai 3 install (`.venv`)."""
 
 import unittest
+from datetime import timedelta
+from unittest.mock import MagicMock
 
 import numpy as np
 
@@ -60,6 +62,17 @@ class FrameFlagsTest(unittest.TestCase):
         camera.stop()
         camera._emit_frame(FrameType.VIDEO, np.zeros((6, 4), np.uint8), 3.0, 3.0, nv12=True)
         self.assertEqual(frames, [])
+
+    def test_a_frame_carries_the_exposure_and_iso_it_was_taken_with(self) -> None:
+        settings = Oak4CameraSettings()
+        settings.sensor.exposure = 5000                    # the panel's, which the sensor need not use
+        settings.sensor.iso = 800
+        camera = Camera(settings)
+        msg = MagicMock()
+        msg.getExposureTime.return_value = timedelta(microseconds=8333)
+        msg.getSensitivity.return_value = 1200
+        readings = camera._frame_readings(msg)
+        self.assertEqual((readings.exposure, readings.iso), (8333, 1200))
 
 
 if __name__ == '__main__':

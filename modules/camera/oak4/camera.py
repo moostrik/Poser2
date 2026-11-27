@@ -410,15 +410,17 @@ class Camera(Thread):
                 self._intrinsics = intrinsics
                 self.settings.readings.fov_factory = rectilinear_field(intrinsics[0][0], intrinsics[0][2], self.frame_size[0])
                 logger.info(f'{self.device_id} delivered lens: {intrinsics}, field {self.settings.readings.fov_factory:.1f} deg')
-            self._emit_frame(FrameType.VIDEO, packed_nv12(msg), timestamp, arrival, nv12=True, readings=self._frame_readings())
+            self._emit_frame(FrameType.VIDEO, packed_nv12(msg), timestamp, arrival, nv12=True, readings=self._frame_readings(msg))
         else:
-            self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival, readings=self._frame_readings())
+            self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival, readings=self._frame_readings(msg))
         if self._with_depth:
             readings.dropped_depth = self.depth_match.video(timestamp)
 
-    def _frame_readings(self) -> FrameReadings:
+    def _frame_readings(self, msg: dai.ImgFrame) -> FrameReadings:
+        """The IMU's latest tilt and roll, and the exposure (µs) and ISO this frame was taken with."""
         readings: RigCameraReadings = self.settings.readings
-        return FrameReadings(readings.tilt_measured, readings.roll_measured, self.settings.sensor.exposure, self.settings.sensor.iso)
+        return FrameReadings(readings.tilt_measured, readings.roll_measured,
+                             int(msg.getExposureTime().total_seconds() * 1000000), msg.getSensitivity())
 
     def _depth_callback(self, name: str, group: dai.MessageGroup) -> None:
         """The hand-over of the depth: uint16 millimeters on the left camera's view with its confidence,

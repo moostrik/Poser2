@@ -29,10 +29,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## E. The backends' threads and what they hand over
 
-- E5. Problem: the OAK4's frame carries the panel's exposure and ISO (`settings.sensor.exposure`/`iso`,
-  `oak4.Camera._frame_readings`), not the frame's **(seen)**; a recording's readings hold the request, not what the
-  sensor used. Do: `msg.getExposureTime()` and `getSensitivity()`, as the OAK-D; depthai 3's `ImgFrame` having both is
-  checked with pyright **(deduction)**. Checked by `oak4/tests` (`test_frame_flags`).
 - E6. Problem: a grey OAK4 with depth runs Neural Depth and drops every depth frame: `_depth_alignment` takes the
   intrinsics only from an NV12 frame (`_intrinsics`) **(seen)**; no app runs one today **(seen)**. Do: align the
   depth to the grey frame from its own intrinsics (Matthias, 2026-11-27); OAK4.md, Reading the panel, follows.
