@@ -104,6 +104,8 @@ class OakGroup(BaseSettings):
     lens_center_y     : Field[float]           = Field(0.0, access=Field.INIT, step=0.5, description="Optical center offset from the frame center (px), positive = down")
     auto_exposure     : Field[bool]            = Field(True, widget=Widget.switch, description="Auto exposure, all four cameras")
 
+    straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
+
     _cam_share: list = [fps, color, square, model_chain, resolution, model_path, flood_light, fov, view_tilt,
                         lens_fov, lens_center_x, lens_center_y, auto_exposure]
 

@@ -293,8 +293,8 @@ drawn on that camera's own view (`CameraReadingsDraw`).
 - A camera without an IMU is left out of `mount`: that is the board, nothing to fix on site; its view says `no IMU`.
 - The deviation is the live reading less the one the straight image is corrected for (`tilt_corrected`,
   `roll_corrected`), the roll past the mount, so a camera off it is straightened by the wrong amount. A camera that
-  follows its IMU stays within the step; the OAK-D, whose warp is fixed at open, warns when its tripod moved, and a
-  reopen fixes it ([The OAK-D](#the-oak-d)). A camera without a correction is left out.
+  follows its IMU stays within the step; a device warp, fixed at open, warns when its tripod moved, and Straighten
+  fixes it ([The OAK-D](#the-oak-d)). A camera without a correction is left out.
 - A camera that delivers no frames reads 0 and fails `camera_fps`.
 - `video_rate` catches what the average hides: single late frames, which a viewer sees as stutter.
 - The slowest camera's latencies and each link are published without a verdict.
@@ -343,15 +343,18 @@ averaged raw accelerometer is the gravity vector, on every board. A few hertz is
 always created; a board without an IMU never sends, and the camera subscribes only when `getConnectedIMU` names a
 sensor.
 
-**The last run's reading.** depthai 2's Warp node takes its mesh only when the pipeline is built, and a tilt change
-on a cylinder is no homography, so ImageManip's live homography cannot follow it **(deduction)**; reading the IMU in
-a pipeline of its own before the camera's costs about 9 s an open (measured on one OAK-D, 2026-11-26). So the warp at open
-undoes the tilt and roll the IMU measured during the previous run (`_set_orientation`). The camera keeps its IMU's
-reading, before `roll_offset`, per `device_id` in `data/cameras/<device_id>.json` (`stored_orientation.py`), written
-when it moves `TILT_STEP` from the one stored; the settings file is not the place, as it is saved only by hand and
-settings stay pure data. A camera's first open, with nothing stored, warps at `view_tilt` and roll 0. The IMU keeps
-being read while running, and the health's `mount` warns when the tripod moved since the open; a reopen takes the
-new reading.
+**Straighten.** A device warp's mesh is fixed per open in both depthai versions **(seen in Luxonis's docs)**, and a
+tilt change on a cylinder is no homography, so ImageManip's live homography cannot follow it **(deduction)**. So the
+warp is calibrated explicitly: `straighten` (`RigCameraSettings`, a button per camera) writes the IMU's raw reading,
+the roll before `roll_offset` and holding the mount, into `tilt_calibrated` and `roll_calibrated`, and reopens that
+camera only, the others running on; the settings file keeps them when saved. Every open builds its mesh from them,
+`roll_offset` and the mount applied (`calibrated_orientation`): the OAK-D's warp and the OAK4's grey one. A camera
+never straightened opens at 0 and 0. The callback only sets an event; the camera's thread writes the fields, closes
+and opens (about 8 s on the OAK-D). With no IMU reading, with clips, with `tilt_correction` off or where the frame is
+straightened on the PC (the OAK4's color) it logs and does nothing. Each camera's button is its own, as a shared one
+fires every camera (`Field.fire`); white_space's and hd_trio's camera group has one that presses each camera's in
+turn. The IMU keeps being read while running, and the health's `mount` warns when the tripod moved since the
+calibration.
 
 **Raw clips.** A clip comes off the video output, after the warp, so it carries the mount, the mirror and the
 square crop it was shot with. A raw clip (`clip_warp`: equidistant, before the warp reprojected) is the sensor
@@ -412,7 +415,7 @@ frames queue on it, so the latency grows over the first seconds to the queues' d
 |                      | `sequence_gaps` (the numbers a stream skipped), `system_logger` (the device's load),         |
 |                      | `sensor_settings`, `sensor_control` (the sensors' controls, which the OAK4's extend)         |
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,            |
-|                      | `device`, `imu`, `stored_orientation`, `models`                                              |
+|                      | `device`, `imu`, `models`                                                                    |
 | `oak4/`              | the OAK4: `camera`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,            |
 |                      | `messages`, `models`, `keypoint_join`                                                        |
 | `vimba/`, `webcam/`  | the Mako over GigE, the PC's own camera                                                      |

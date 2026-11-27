@@ -4,7 +4,7 @@ import logging
 import time
 from functools import partial
 
-from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, ModelChain
+from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, ModelChain, RigCameraSettings
 from modules.camera.oakd import Camera
 from modules.recording import ChunkTimer, ChunkTimerSettings, Player, Recorder as VideoRecorder, replay
 from modules.settings import SettingsStore
@@ -20,7 +20,7 @@ from modules.window import WindowManagerSettings
 from .artnet_bars import ArtNetBars
 from .board import RenderBoard
 from .pose.pipeline import pipeline_spec
-from .settings import Settings, Stage, ShowState, IntroSequenceSettings
+from .settings import Settings, Stage, ShowState, IntroSequenceSettings, OakGroup
 from .show_sequencer import ShowSequencer
 from .sound_extras import SoundExtras
 from .render import HDTrioRender
@@ -208,6 +208,7 @@ class HDTrioMain:
         self.tracklet_sync.start()
         for camera in self.cameras:
             camera.start()
+        self.settings.setup.camera.bind(OakGroup.straighten, self._on_straighten)
         self.window_similarity.start()
         self.window_correlator.start()
 
@@ -287,6 +288,11 @@ class HDTrioMain:
         """The render tick drives the pipeline's output domain (LERP) at the frame's time."""
         self.pipeline.update(Domain.OUTPUT, now)
 
+    def _on_straighten(self, value=None) -> None:
+        """The camera group's Straighten: each camera's pressed in turn."""
+        for camera in self.settings.setup.camera.cameras:
+            RigCameraSettings.straighten.fire(camera)
+
     def stop(self) -> None:
         if not self.is_running:
             return
@@ -301,6 +307,7 @@ class HDTrioMain:
 
         if self.player:
             self.player.stop()
+        self.settings.setup.camera.unbind(OakGroup.straighten, self._on_straighten)
         for camera in self.cameras:
             camera.stop()
         self.frame_sync.stop()

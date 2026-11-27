@@ -91,7 +91,7 @@ Auto exposure is on by default, and these settings in `sensor` shape it, live. M
 
 ### Tilt
 
-`tilt_correction` straightens color and depth for the camera's own tilt and roll, read from its IMU, and `view_tilt` is where the straight image looks; both are a rig camera's, the same on the OAK-D ([CAMERA.md](../CAMERA.md#the-tilt-correction)), and fixed at the start. The grey frame's device warp looks at `view_tilt` too, sizing its frame.
+`tilt_correction` straightens color and depth for the camera's own tilt and roll, read from its IMU, and `view_tilt` is where the straight image looks; both are a rig camera's, the same on the OAK-D ([CAMERA.md](../CAMERA.md#the-tilt-correction)), and fixed at the start. The grey frame's device warp looks at `view_tilt` too, sizing its frame, and undoes the tilt and roll Straighten calibrated ([CAMERA.md](../CAMERA.md#the-oak-d)); for the color frame Straighten does nothing.
 
 ### Recording
 

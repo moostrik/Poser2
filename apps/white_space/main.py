@@ -7,7 +7,7 @@ from functools import partial
 
 import glfw
 
-from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, ModelChain
+from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, ModelChain, RigCameraSettings
 from modules.camera.oakd import Camera
 from modules.recording import ChunkTimer, Player, Recorder as VideoRecorder, replay
 from modules.settings import SettingsStore
@@ -24,7 +24,7 @@ from .pose.pipeline import pipeline_spec      # not through the package: it read
 from .light import Conductor, Tick
 from .inout import OscLightSender, SoundExtras, UdpLightReceiver
 from .render import WhiteSpaceRender
-from .settings import Settings, Stage
+from .settings import Settings, Stage, OakGroup
 from .statemachine import StateMachine
 from .tracker_journal import TrackerJournal
 
@@ -227,6 +227,7 @@ class WhiteSpaceMain:
         self.tracklet_sync.start()
         for camera in self.cameras:
             camera.start()
+        self.settings.setup.camera.bind(OakGroup.straighten, self._on_straighten)
         self.conductor.start()
         self.osc_light_sender.start()
         self.osc_sound_receiver.start()
@@ -329,6 +330,11 @@ class WhiteSpaceMain:
         LERP frames carry a regular stamp whatever the tick's lateness."""
         self.pipeline.update(Domain.OUTPUT, tick.deadline)
 
+    def _on_straighten(self, value=None) -> None:
+        """The camera group's Straighten: each camera's pressed in turn."""
+        for camera in self.settings.setup.camera.cameras:
+            RigCameraSettings.straighten.fire(camera)
+
     def stop(self) -> None:
         if not self.is_running:
             return
@@ -340,6 +346,7 @@ class WhiteSpaceMain:
 
         if self.player:
             self.player.stop()
+        self.settings.setup.camera.unbind(OakGroup.straighten, self._on_straighten)
         for camera in self.cameras:
             camera.stop()
         self.frame_sync.stop()

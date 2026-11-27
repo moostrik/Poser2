@@ -58,6 +58,12 @@ def correction_roll(roll: float, mount: float) -> float:
     return wrapped_angle(roll - mount)
 
 
+def calibrated_orientation(tilt: float, roll: float, roll_offset: float, mount: float) -> tuple[float, float]:
+    """The tilt and roll (°) a device warp undoes from its calibration, the IMU's raw reading at Straighten: the
+    tilt as read, the roll less `roll_offset` and the mount (`correction_roll`)."""
+    return tilt, correction_roll(roll - roll_offset, mount)
+
+
 def wrapped_angle(angle: float) -> float:
     """An angle (°) wrapped to [-180, 180)."""
     return (angle + 180.0) % 360.0 - 180.0

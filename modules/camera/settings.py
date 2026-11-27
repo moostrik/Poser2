@@ -2,7 +2,7 @@
 
 from enum import IntEnum
 
-from modules.settings import BaseSettings, Field, Group
+from modules.settings import BaseSettings, Field, Group, Widget
 
 
 class Projection(IntEnum):
@@ -106,6 +106,14 @@ class RigCameraSettings(CameraSettings):
                                          description="Where the straight image looks (°), positive = up; sizes a warped frame")
     tilt_correction: Field[bool] = Field(True, access=Field.INIT,
                                          description="Straighten the frames for the IMU's tilt and roll; off: the view at view_tilt, roll 0")
+    # A device warp's calibration: the IMU's raw reading Straighten took, the roll before `roll_offset` and holding
+    # the mount; 0 and 0 until it is pressed.
+    tilt_calibrated: Field[float] = Field(0.0, access=Field.READWRITE,
+                                         description="Up-tilt (°) the device warp undoes, from the IMU at Straighten")
+    roll_calibrated: Field[float] = Field(0.0, access=Field.READWRITE,
+                                         description="Roll (°) the device warp undoes, from the IMU at Straighten, the mount held")
+    straighten:     Field[bool]  = Field(False, widget=Widget.button,
+                                         description="Rebuild the warp from the current IMU reading (reopens the camera)")
     model_chain:    Field[ModelChain] = Field(ModelChain.DETECTOR, access=Field.INIT,
                                          description="Models on the camera: none, a detector alone, one pose model, or a detector and a pose model on each crop")
 

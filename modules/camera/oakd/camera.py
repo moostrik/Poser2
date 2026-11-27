@@ -12,8 +12,8 @@ from numpy import ndarray
 
 from .. import CameraResolution, ReprojectionPlacement, require_placement, ModelChain, require_model_chain, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     TrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
-from ..geometry import TILT_STEP, MountConfig, MountReadout, mode_size, frame_size, delivered_height, frame_summary, \
-    lens_report, correction_roll, wrapped_angle
+from ..geometry import MountConfig, MountReadout, mode_size, frame_size, delivered_height, frame_summary, \
+    lens_report, correction_roll, calibrated_orientation
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
     log_connected_sensors, TRACKING_STATUS, SensorControl, ColorSensorControl, IrLightControl
 from modules.utils import Broadcast, FPS, Rect
@@ -25,7 +25,6 @@ from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM
     SYSTEM_STREAM
 from .settings import OakCameraSettings
 from .warp_mesh import frame_to_sensor
-from .stored_orientation import ORIENTATION_FOLDER, StoredOrientation, load_orientation, save_orientation
 
 logger = logging.getLogger(__name__)
 
@@ -37,8 +36,7 @@ class Camera(Thread):
     with `clips`, the recording's frames go through the device in place of the sensor's, without its IMU and sensor
     controls."""
 
-    def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None,
-                 orientation_folder: str = ORIENTATION_FOLDER) -> None:
+    def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None) -> None:
         super().__init__()
         self.stop_event = Event()
         self.running: bool = False
@@ -59,7 +57,8 @@ class Camera(Thread):
         self.tilt_correction: bool =    settings.tilt_correction
         self.clips: ClipSource | None = clips
         self.clip_info: ClipInfo | None = None      # with clips, the recording's, before the first open
-        self._wake: Event = Event()                 # set by `stop()` and by the clip info
+        self._wake: Event = Event()                 # set by `stop()`, by the clip info and by Straighten
+        self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
 
         require_placement(settings.reprojection_placement, ReprojectionPlacement.DEVICE, f'OAK-D {self.device_id}')
         require_model_chain(self.model_chain, {ModelChain.OFF, ModelChain.DETECTOR}, f'OAK-D {self.device_id}')
@@ -78,8 +77,6 @@ class Camera(Thread):
         )
         self.frame_height: int = delivered_height(self.color, self.resolution, self.mount.fov_h, self.mount.view_tilt,
                                                   self.mount.lens_fov, self.mount.lens_center, self.mount.mount)
-        self.orientation_folder: str = orientation_folder
-        self._stored: StoredOrientation | None = None      # the IMU reading kept for the next open
 
         # DEVICE — its pipeline is built in `_open`, its queues in `_setup_queues`; all are closed with it.
         self.pipeline: dai.Pipeline | None = None
@@ -111,6 +108,7 @@ class Camera(Thread):
         if self.clips is not None:
             self.clips.add_frame_callback(self._clip_callback)      # once: the player has no way to take it back
             self.clips.add_info_callback(self._info_callback)
+        self.settings.bind(OakCameraSettings.straighten, self._on_straighten)
         super().start()
 
     def stop(self) -> None:
@@ -125,11 +123,26 @@ class Camera(Thread):
         while not self.stop_event.is_set():
             try:
                 if not self._open():
-                    return
-                self.stop_event.wait()
+                    break
+                self._wait_open()
                 self._close()
             except Exception:
                 logger.exception("Camera error")
+        self.settings.unbind(OakCameraSettings.straighten, self._on_straighten)
+        self._frame_callbacks.clear()
+        self._tracklet_callbacks.clear()
+
+    def _wait_open(self) -> None:
+        """While the device is open: until a stop, or a Straighten that calibrates the warp anew."""
+        while True:
+            self._wake.wait()
+            self._wake.clear()
+            if self.stop_event.is_set():
+                return
+            if self._straighten.is_set():
+                self._straighten.clear()
+                if self._calibrate():
+                    return
 
     # ── Open and close ─────────────────────────────────────────────────
 
@@ -176,9 +189,6 @@ class Camera(Thread):
         for queue in self.queues:
             queue.close()
         self.queues.clear()
-
-        self._frame_callbacks.clear()
-        self._tracklet_callbacks.clear()
 
         readings: RigCameraReadings = self.settings.readings       # they update on a message, and none come now
         readings.cpu = readings.memory = readings.temperature = 0.0
@@ -255,10 +265,10 @@ class Camera(Thread):
             logger.debug(f'{self.device_id} no IMU stream: {exc}')
 
     def _set_orientation(self) -> None:
-        """The tilt and roll the warp undoes, for this open: the IMU's reading of the last run, stored per device,
-        the roll less `roll_offset` and the mount (`correction_roll`); with raw clips (`clip_warp`), the reading of
-        the recording's first frame; without one, `view_tilt` and roll 0. Into the readings as what the straight image
-        is corrected for. With `tilt_correction` off, `view_tilt` and roll 0, nothing corrected."""
+        """The tilt and roll the warp undoes, for this open: the calibration Straighten wrote, the roll less
+        `roll_offset` and the mount (`calibrated_orientation`); with raw clips (`clip_warp`), the reading of the
+        recording's first frame. Into the readings as what the straight image is corrected for. With
+        `tilt_correction` off, `view_tilt` and roll 0, nothing corrected."""
         if self.clips is not None:
             self._set_clip_orientation()
             return
@@ -267,15 +277,9 @@ class Camera(Thread):
             self.mount = replace(self.mount, tilt=self.mount.view_tilt, roll=0.0)
             self.settings.readings.tilt_corrected = self.settings.readings.roll_corrected = math.nan
             return
-        self._stored = load_orientation(self.device_id, self.orientation_folder)
-        view_tilt: float = self.mount.view_tilt
-        if self._stored is None:
-            tilt, roll = view_tilt, 0.0
-            logger.info(f'{self.device_id} no IMU reading stored: warp at view tilt {view_tilt:+.2f}, roll 0')
-        else:
-            tilt = self._stored.tilt
-            roll = correction_roll(self._stored.roll - self.settings.readings.roll_offset, self.mount.mount)
-            logger.info(f"{self.device_id} warp from the last run's IMU reading: tilt {tilt:+.2f}, roll {roll:+.2f}")
+        tilt, roll = calibrated_orientation(self.settings.tilt_calibrated, self.settings.roll_calibrated,
+                                            self.settings.readings.roll_offset, self.mount.mount)
+        logger.info(f'{self.device_id} warp from its calibration: tilt {tilt:+.2f}, roll {roll:+.2f}')
         self.mount = replace(self.mount, tilt=tilt, roll=roll)
         self.settings.readings.tilt_corrected = tilt
         self.settings.readings.roll_corrected = roll
@@ -295,17 +299,28 @@ class Camera(Thread):
         self.settings.readings.tilt_corrected = tilt
         self.settings.readings.roll_corrected = roll
 
-    def _store_orientation(self) -> None:
-        """The IMU's reading kept for the next open, when it moved `TILT_STEP` from the one stored."""
+    def _on_straighten(self, value=None) -> None:
+        """Straighten pressed, on the panel's thread: the camera's thread calibrates (`_calibrate`)."""
+        self._straighten.set()
+        self._wake.set()
+
+    def _calibrate(self) -> bool:
+        """Straighten, on the camera's thread: the IMU's raw reading into the calibration, for the reopen that
+        follows; False, logged, where there is nothing to calibrate."""
+        if self.clips is not None:
+            logger.info(f'{self.device_id} Straighten does nothing on clips')
+            return False
+        if not self.tilt_correction:
+            logger.info(f'{self.device_id} Straighten does nothing with tilt_correction off')
+            return False
         tilt, roll = self.mount_readout.tilt, self.mount_readout.roll
         if math.isnan(tilt) or math.isnan(roll):
-            return
-        stored: StoredOrientation | None = self._stored
-        if (stored is not None and abs(tilt - stored.tilt) < TILT_STEP
-                and abs(wrapped_angle(roll - stored.roll)) < TILT_STEP):
-            return
-        self._stored = StoredOrientation(tilt, roll)
-        save_orientation(self.device_id, self._stored, self.orientation_folder)
+            logger.warning(f'{self.device_id} Straighten: no IMU reading, nothing calibrated')
+            return False
+        self.settings.tilt_calibrated = tilt
+        self.settings.roll_calibrated = roll
+        logger.info(f'{self.device_id} Straighten: calibrated at tilt {tilt:+.2f}, roll {roll:+.2f}; reopening')
+        return True
 
     def _log_frame_geometry(self) -> None:
         """Log at each open the window this camera's warp delivers and the rows the sensor covers."""
@@ -381,7 +396,6 @@ class Camera(Thread):
 
     def _imu_callback(self, msg) -> None:
         self.mount_readout.update([(p.acceleroMeter.x, p.acceleroMeter.y, p.acceleroMeter.z) for p in msg.packets])
-        self._store_orientation()
 
     def _emit_frame(self, kind: FrameType, image: ndarray, timestamp: float, arrival: float,
                     readings: FrameReadings | None = None) -> None:

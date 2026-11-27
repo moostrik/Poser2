@@ -27,14 +27,15 @@ Calibrate in this order. Cameras first: everything else is tuned against the fra
      `lens_center_y`) in the settings file — `view_tilt` from the table under *Tilt — derived from the
      build*, the lens from *The lens* — aim the tripods at that tilt, and relaunch. All of them are
      baked in when the devices open, and the frame height is derived from them.
-   - Launch twice after moving a tripod: each camera's warp undoes the tilt and roll its IMU measured
-     in the run before (*The mount readout*).
+   - After mounting or moving a tripod, press `camera.straighten`, then save the settings file: each
+     camera's warp is rebuilt from the tilt and roll its IMU reads at the press (*The mount readout*).
+     Until then a camera is uncalibrated: its warp undoes tilt 0 and roll 0.
    - Read the open log: per camera one `lens:` line (its field, center offset and `lens_error`,
      which must match the table under *The lens*) and one `frame:` line (the delivered size, the
      elevation window, the horizon row, the rows covered).
    - Read the pinned indicator (`camera.camera_health.mount`). It must be a green `Mount OK`. On a red
      `Mount WARNING` the camera row names the camera and the axis: each view shows how far its tilt
-     and roll moved since the open, red past 0.25°; relaunch.
+     and roll moved since the open, red past 0.25°; press Straighten and save.
    - Level each camera against a spirit level, read its roll, type it into
      `camera.cam_N.readings.roll_offset`.
    - Look at the panorama row (always on; `render.panorama.parts` says which pieces draw). With
@@ -674,17 +675,18 @@ still — a stride moves the knee.
 
 ### The mount readout
 
-Each camera's warp undoes its tilt and roll as its own IMU measured them during the run before
-(`modules/camera/CAMERA.md`, *The OAK-D*): the mesh is fixed when the device opens, and the IMU is read
-before it would cost seconds an open. So after a tripod moves, the next launch is the straight one. A
-camera's first launch, with nothing stored, warps at `view_tilt` and roll 0.
+Each camera's warp undoes the tilt and roll its own IMU read when Straighten was pressed
+(`modules/camera/CAMERA.md`, *The OAK-D*): the mesh is fixed when the device opens. `camera.straighten`
+presses every camera's; `camera.cam_N.straighten` one camera's, which reopens while the others run on. The
+reading is `camera.cam_N.tilt_calibrated` and `roll_calibrated`, kept when the settings file is saved. A
+camera never straightened warps at tilt 0 and roll 0. Straighten does nothing in simulation.
 
 - **`camera.cam_N.readings.tilt_measured` / `roll_measured`** — from each board's IMU, live.
 - **`camera.cam_N.readings.tilt_corrected` / `roll_corrected`** — what its warp undoes, the roll past the
   mount.
 - **`camera.camera_health.mount`** — pinned, always on screen: a green `Mount OK` when every
   camera's live tilt and roll are within 0.25° (`TILT_STEP`) of what its warp undoes, a red
-  `Mount WARNING` otherwise: a tripod moved, and a relaunch fixes it. A board without an IMU is left out
+  `Mount WARNING` otherwise: a tripod moved, and Straighten fixes it. A board without an IMU is left out
   and never warns; check its roll by eye against a vertical edge.
 - **The camera row** — each camera's view carries its video frame rate and its tilt and roll moved since
   the open (live − corrected, signed), each red past 0.25°, with `no IMU` in place of tilt and roll for a

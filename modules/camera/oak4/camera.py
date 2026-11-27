@@ -4,6 +4,7 @@ its depth, its tracklets with the keypoints of its model chain, and its readings
 import logging
 import math
 import time
+from dataclasses import replace
 from pathlib import Path
 from threading import Thread, Event
 from typing import cast
@@ -13,7 +14,7 @@ from numpy import ndarray
 
 from .. import CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     TrackletCallback, TiltCorrection, Reprojection, ModelChain
-from ..geometry import MountConfig, MountReadout, delivered_height, rectilinear_field, frame_summary, lens_report
+from ..geometry import MountConfig, MountReadout, delivered_height, rectilinear_field, frame_summary, lens_report,     calibrated_orientation
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
     log_connected_sensors, TRACKING_STATUS, IrLightControl
 from modules.utils import Broadcast, FPS, Rect
@@ -107,6 +108,7 @@ class Camera(Thread):
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='OAK4 tracklets')
 
         self.mount_readout: MountReadout = MountReadout(self.settings.readings, IMU_BOARD_ROLL)
+        self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
 
         # TILT CORRECTION — the direct frame's lens, read off its first frame.
         self._intrinsics: list[list[float]] | None = None
@@ -126,6 +128,10 @@ class Camera(Thread):
     def connected(self) -> bool:
         return self.device is not None
 
+    def start(self) -> None:
+        self.settings.bind(Oak4CameraSettings.straighten, self._on_straighten)
+        super().start()
+
     def stop(self) -> None:
         self.running = False
         self.stop_event.set()
@@ -142,15 +148,21 @@ class Camera(Thread):
             except Exception as e:
                 self._warn(f'camera error: {e}')
             self.stop_event.wait(RETRY_INTERVAL)
+        self.settings.unbind(Oak4CameraSettings.straighten, self._on_straighten)
         self._frame_callbacks.clear()
         self._tracklet_callbacks.clear()
 
     def _watch_frames(self) -> None:
-        """Until told to stop, or until the frames have stopped: a cable, its power, a crashed device."""
+        """Until told to stop, until the frames have stopped (a cable, its power, a crashed device), or until a
+        Straighten calibrates the warp anew."""
         while not self.stop_event.wait(FRAME_CHECK):
             if time.perf_counter() - self._last_frame > FRAME_TIMEOUT:
                 self._warn(f'no frame for {FRAME_TIMEOUT:.0f} s, opening the camera again')
                 return
+            if self._straighten.is_set():
+                self._straighten.clear()
+                if self._calibrate():
+                    return
 
     def _warn(self, problem: str) -> None:
         """A reason there are no frames: logged when it is a new one, not at every retry."""
@@ -178,6 +190,7 @@ class Camera(Thread):
 
         self._take_link(info)
         if not self.color:
+            self._set_orientation()
             self._log_frame_geometry()
         try:
             self.device = dai.Device(info)
@@ -226,6 +239,44 @@ class Camera(Thread):
         self._video_transformation = None
         self._alignment = None
         self._update_correction(math.nan, math.nan)
+
+    def _set_orientation(self) -> None:
+        """The tilt and roll the grey frame's device warp undoes, for this open: the calibration Straighten wrote, the
+        roll less `roll_offset` and the mount (`calibrated_orientation`), into the readings as what the straight image
+        is corrected for. With `tilt_correction` off, `view_tilt` and roll 0, nothing corrected."""
+        readings: RigCameraReadings = self.settings.readings
+        if not self.settings.tilt_correction:
+            self.mount = replace(self.mount, tilt=self.mount.view_tilt, roll=0.0)
+            readings.tilt_corrected = readings.roll_corrected = math.nan
+            return
+        tilt, roll = calibrated_orientation(self.settings.tilt_calibrated, self.settings.roll_calibrated,
+                                            readings.roll_offset, self.mount.mount)
+        logger.info(f'{self.device_id} grey warp from its calibration: tilt {tilt:+.2f}, roll {roll:+.2f}')
+        self.mount = replace(self.mount, tilt=tilt, roll=roll)
+        readings.tilt_corrected = tilt
+        readings.roll_corrected = roll
+
+    def _on_straighten(self, value=None) -> None:
+        """Straighten pressed, on the panel's thread: the camera's thread calibrates (`_calibrate`)."""
+        self._straighten.set()
+
+    def _calibrate(self) -> bool:
+        """Straighten, on the camera's thread: the IMU's raw reading into the calibration, for the reopen that
+        follows; False, logged, where no device warp takes it."""
+        if self.color:
+            logger.info(f'{self.device_id} Straighten does nothing: the color frame is straightened on the PC (HOST)')
+            return False
+        if not self.settings.tilt_correction:
+            logger.info(f'{self.device_id} Straighten does nothing with tilt_correction off')
+            return False
+        tilt, roll = self.mount_readout.tilt, self.mount_readout.roll
+        if math.isnan(tilt) or math.isnan(roll):
+            logger.warning(f'{self.device_id} Straighten: no IMU reading, nothing calibrated')
+            return False
+        self.settings.tilt_calibrated = tilt
+        self.settings.roll_calibrated = roll
+        logger.info(f'{self.device_id} Straighten: calibrated at tilt {tilt:+.2f}, roll {roll:+.2f}; reopening')
+        return True
 
     def _update_correction(self, tilt: float, roll: float) -> None:
         """The tilt correction for a reading, and into the readings what it corrects for."""
@@ -445,7 +496,7 @@ class Camera(Thread):
     def _imu_callback(self, name: str, msg: dai.IMUData) -> None:
         tilt: float | None = self.mount_readout.update(
             [(p.acceleroMeter.x, p.acceleroMeter.y, p.acceleroMeter.z) for p in msg.packets])
-        if tilt is not None:
+        if tilt is not None and self.color:         # the grey frame is straightened by its device warp
             self._update_correction(tilt, self.settings.readings.roll_measured)
 
     def _emit_frame(self, kind: FrameType, image: ndarray, timestamp: float, arrival: float, nv12: bool = False,

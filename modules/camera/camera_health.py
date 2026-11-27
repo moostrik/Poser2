@@ -13,7 +13,7 @@ from .settings import RigCameraSettings
 class CameraHealthSettings(BaseSettings):
     """The pinned verdicts on the cameras' mount and rate, and the worst of their readings."""
     mount:           Field[bool]  = Field(True, access=Field.READ, pinned=True, widget=Widget.status,
-                                          description="Each camera's tilt and roll within 0.25° of its correction; a reopen fixes one off")
+                                          description="Each camera's tilt and roll within 0.25° of its correction; Straighten fixes one off")
     camera_fps:      Field[bool]  = Field(False, access=Field.READ, pinned=True, widget=Widget.status,
                                           description="Camera frame rates within 5 % of fps; each camera view shows its rate")
     video_rate:      Field[bool]  = Field(False, access=Field.READ, pinned=True, widget=Widget.status, label="Video",

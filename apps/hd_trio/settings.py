@@ -146,6 +146,8 @@ class OakGroup(BaseSettings):
     model_path        : Field[str]             = Field("data/models", access=Field.INIT, visible=False, description="Model files directory")
     fov               : Field[float]           = Field(95.0, access=Field.INIT, description="Camera horizontal FOV over the full frame width (°)")  # OAK-1 W, IMX378 color, 16:9; the square crop keeps the degrees per pixel
 
+    straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
+
     _cam_share: list = [fps, color, square, model_chain, resolution, model_path, fov]
 
     cam_0        : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)
