@@ -3,7 +3,7 @@ sensor controls; a color camera's own controls (`ColorSensorSettings`), a group 
 cameras are color. Pure data; `oak_device`'s controls write the sensor fields to the device."""
 
 from .. import CameraResolution, Projection, ReprojectionPlacement
-from ..oak_device import OakDeviceSettings, SensorSettings, ColorSensorSettings, IrLightSettings
+from ..oak_device import OakDeviceSettings, SensorSettings, IrLightSettings
 from modules.settings import Field, Group, Widget
 
 from .sensor import EXPOSURE_RANGE, ISO_RANGE

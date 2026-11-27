@@ -6,4 +6,5 @@ from .. import require_backend
 require_backend('oakd')
 
 from .camera import     Camera
-from .settings import   OakCameraSettings, ColorSensorSettings
+from .settings import   OakCameraSettings
+from ..oak_device import ColorSensorSettings, WarpSettings

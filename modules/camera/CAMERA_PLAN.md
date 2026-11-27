@@ -31,7 +31,8 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   **(seen)**; no app runs one. E6 waits for it: a grey OAK4 with depth drops every depth frame, as `DepthFrames`
   takes the lens only from an NV12 frame **(seen)**; the depth is to be aligned to the grey frame from its own
   intrinsics (Matthias, 2026-11-27), checked by an OAK4 probe in grey with depth: depth frames arrive,
-  `dropped_depth` stays 0.
+  `dropped_depth` stays 0. The grey OAK4's Straighten (its `warp` group, `oak4.Camera(warp=...)`) is built but not
+  run on a device.
 
 ## I. The app chooses its cameras' groups
 
@@ -40,13 +41,6 @@ an app sets alike on its cameras stay shared from its camera group (`_cam_share`
 attribute and always built; a settings file's key for a group a class lacks is logged and skipped
 (`update_from_dict`) **(seen)**. So an app builds its cameras' settings up from small classes.
 
-- I2. Problem: Straighten and its two stored values sit on every rig camera (`RigCameraSettings`), while they
-  calibrate only a warp built on the device; on a color OAK4 the button only logs that it does nothing (CAMERA.md,
-  Straighten) **(seen)**; Matthias sees a button that does nothing. Do: the device warp gets its own group,
-  `straighten`, `tilt_calibrated`, `roll_calibrated`, given only to a camera whose warp runs on the device (the OAK-D
-  at `DEVICE`, the grey OAK4); white_space's and hd_trio's Straighten-all button presses each camera's. Settings
-  files: no file holds a calibration today **(seen)**. Checked by the camera tests and a Straighten on white_space
-  live.
 - I3. Problem: the OAKs' warp uses one lens typed into white_space's settings, the mean of four units (`lens_fov`
   128.9, `lens_center_x` -10.5, `lens_center_y` 10.5), which leaves one unit 1.4° off and a horizon up to 1° off
   (CAMERA.md, The lens) **(seen)**; the show sees it at the seams **(deduction: not seen on site)**. Do: each OAK

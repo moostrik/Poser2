@@ -17,7 +17,7 @@ from ..geometry import MountConfig, delivered_height, mode_size, rectilinear_fie
     require_resolution
 from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
     log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
-    system_readings, device_warp_orientation, calibrate
+    system_readings, device_warp_orientation, calibrate, WarpSettings
 from modules.utils import Broadcast, FPS
 
 from .control import DepthControl, Oak4SensorControl
@@ -43,8 +43,11 @@ FRAME_CHECK: float = 0.5        # s between two looks at the time of the last fr
 class Camera(Thread):
     """A `CameraSource` on an OAK4: its frames, its depth, the tracklets of its model chain, and its readings."""
 
-    def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth: DepthSettings | None = None) -> None:
-        """`depth`: the app's depth group, which the camera delivers depth for; None, no depth."""
+    def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth: DepthSettings | None = None,
+                 warp: WarpSettings | None = None) -> None:
+        """`depth`: the app's depth group, which the camera delivers depth for; None, no depth. `warp`: the app's
+        device warp calibration and Straighten, for a grey camera; None, the warp at 0 and 0 with no Straighten."""
+        self.warp: WarpSettings | None = warp
         super().__init__()
         self.stop_event = Event()
         self.running: bool = False
@@ -130,7 +133,8 @@ class Camera(Thread):
         return self.device is not None
 
     def start(self) -> None:
-        self.settings.bind(Oak4CameraSettings.straighten, self._on_straighten)
+        if self.warp is not None:
+            self.warp.bind(WarpSettings.straighten, self._on_straighten)
         super().start()
 
     def stop(self) -> None:
@@ -152,7 +156,8 @@ class Camera(Thread):
                 if was_open:
                     logger.info(f'{self.device_id} CLOSED')
             self.stop_event.wait(RETRY_INTERVAL)
-        self.settings.unbind(Oak4CameraSettings.straighten, self._on_straighten)
+        if self.warp is not None:
+            self.warp.unbind(WarpSettings.straighten, self._on_straighten)
         self._frame_callbacks.clear()
         self._tracklet_callbacks.clear()
 
@@ -247,7 +252,7 @@ class Camera(Thread):
 
     def _set_orientation(self) -> None:
         """The tilt and roll the grey frame's device warp undoes, for this open (`device_warp_orientation`)."""
-        self.mount_config = device_warp_orientation(self.settings, self.mount_config, self.device_id)
+        self.mount_config = device_warp_orientation(self.settings, self.warp, self.mount_config, self.device_id)
 
     def _on_straighten(self, value=None) -> None:
         """Straighten pressed, on the panel's thread: the camera's thread calibrates (`_calibrate`)."""
@@ -255,14 +260,12 @@ class Camera(Thread):
 
     def _calibrate(self) -> bool:
         """Straighten, on the camera's thread: the IMU's raw reading into the calibration, for the reopen that
-        follows; False, logged, where no device warp takes it."""
-        if self.color:
-            logger.info(f'{self.device_id} Straighten does nothing: the color frame is straightened on the PC (HOST)')
-            return False
+        follows; False, logged, with tilt_correction off."""
         if not self.settings.tilt_correction:
             logger.info(f'{self.device_id} Straighten does nothing with tilt_correction off')
             return False
-        return calibrate(self.settings, self.mount_readout, self.device_id)
+        assert self.warp is not None                # Straighten is bound only with the warp's group
+        return calibrate(self.warp, self.mount_readout, self.device_id)
 
     def _update_correction(self, tilt: float, roll: float) -> None:
         """The tilt correction for a reading, and into the readings what it corrects for."""

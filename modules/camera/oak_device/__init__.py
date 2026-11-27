@@ -10,7 +10,7 @@ from .tracklets import    TRACKING_STATUS, camera_tracklet
 from .mount_readout import IMU_RATE_HZ, MountReadout, accelerometer_samples
 from .straighten import   device_warp_orientation, calibrate
 from .detector import     DETECTOR_CONFIDENCE_THRESHOLD, DETECTOR_OVERLAP_THRESHOLD, TRACKER_PERSON_LABEL
-from .device_settings import OakDeviceSettings
+from .device_settings import OakDeviceSettings, WarpSettings
 from .sensor_settings import AntiBanding, SensorSettings, ColorSensorSettings, IrLightSettings
 from .sensor_control import SensorControl, ColorSensorControl, IrLightControl, ControlQueue, ToSensor, \
     ANTI_BANDING_MODES, sensor_region, has_ir_lights

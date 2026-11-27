@@ -8,7 +8,7 @@ from enum import IntEnum, auto
 from modules.settings import BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, ModelChain
-from modules.camera.oakd import OakCameraSettings
+from modules.camera.oakd import OakCameraSettings, WarpSettings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -86,6 +86,11 @@ class Layers(IntEnum):
 #  Oak camera group (3 panoramic cameras)
 # ---------------------------------------------------------------------------
 
+class WhiteSpaceCameraSettings(OakCameraSettings):
+    """One of white_space's mono OAK-Ds: an OAK-D's settings and its device warp's calibration."""
+    warp: Group[WarpSettings] = Group(WarpSettings)
+
+
 class OakGroup(BaseSettings):
     fov               : Field[float]           = Field(127.0, access=Field.INIT, description="Camera horizontal FOV (°), quoted for the full sensor width")
     num_cams       : Field[int]             = Field(4, access=Field.INIT, visible=False, description="Number of cameras")
@@ -109,10 +114,10 @@ class OakGroup(BaseSettings):
     _cam_share: list = [fps, color, square, model_chain, resolution, model_path, flood_light, fov, view_tilt,
                         lens_fov, lens_center_x, lens_center_y, auto_exposure]
 
-    cam_0     : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)
-    cam_1     : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)
-    cam_2     : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)
-    cam_3     : Group[OakCameraSettings]            = Group(OakCameraSettings, share=_cam_share)
+    cam_0     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
+    cam_1     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
+    cam_2     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
+    cam_3     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]   = Group(CameraHealthSettings)
     simulator : Group[PlayerSettings]         = Group(PlayerSettings, share=[num_cams, fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
     person_detector  : Group[PersonDetectorSettings] = Group(PersonDetectorSettings)     # the PC detector, live and in playback
@@ -120,7 +125,7 @@ class OakGroup(BaseSettings):
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
 
     @property
-    def cameras(self) -> list[OakCameraSettings]:
+    def cameras(self) -> list[WhiteSpaceCameraSettings]:
         return [self.cam_0, self.cam_1, self.cam_2, self.cam_3]
 
 

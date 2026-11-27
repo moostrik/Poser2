@@ -1,6 +1,6 @@
 """One OAK4 camera's settings: an OAK's (`oak_device.OakDeviceSettings`) plus what shapes its pipeline and the
-sensor controls; the depth (`DepthSettings`), a group an app's camera class adds when it uses depth. Pure data; `Oak4SensorControl`, `IrLightControl` and `DepthControl` write
-them to the device."""
+sensor controls; the depth (`DepthSettings`), a group an app's camera class adds when it uses depth. Pure data;
+`Oak4SensorControl`, `IrLightControl` and `DepthControl` write them to the device."""
 
 from .. import CameraResolution
 from ..oak_device import OakDeviceSettings, SensorSettings, ColorSensorSettings, IrLightSettings

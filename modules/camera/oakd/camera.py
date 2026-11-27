@@ -15,8 +15,9 @@ from .. import CameraResolution, ReprojectionPlacement, Reprojection, ModelChain
 from ..geometry import MountConfig, mode_size, frame_size, delivered_height, frame_summary, lens_report, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of
 from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
-    log_connected_sensors, SensorControl, ColorSensorControl, ColorSensorSettings, IrLightControl, has_ir_lights, \
-    MountReadout, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, calibrate
+    log_connected_sensors, SensorControl, ColorSensorControl, ColorSensorSettings, WarpSettings, IrLightControl, \
+    has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
+    calibrate
 from modules.utils import Broadcast, FPS, Waker
 
 from .clip_input import ClipInput
@@ -39,8 +40,9 @@ class Camera(Thread):
     recording's frames go through the device in place of the sensor's, without its IMU and sensor controls."""
 
     def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None,
-                 color_sensor: ColorSensorSettings | None = None) -> None:
-        """`color_sensor`: the app's color controls, for a color camera; None, the sensor's controls alone."""
+                 color_sensor: ColorSensorSettings | None = None, warp: WarpSettings | None = None) -> None:
+        """`color_sensor`: the app's color controls, for a color camera; None, the sensor's controls alone. `warp`:
+        the app's device warp calibration and Straighten, at DEVICE; None, the warp at 0 and 0 with no Straighten."""
         super().__init__()
         self.stop_event = Event()
         self.running: bool = False
@@ -59,6 +61,7 @@ class Camera(Thread):
         self.resolution: CameraResolution = settings.resolution
         self.tilt_correction: bool =    settings.tilt_correction
         self.color_sensor: ColorSensorSettings | None = color_sensor
+        self.warp: WarpSettings | None = warp
         self.clips: ClipSource | None = clips
         self.clip_info: ClipInfo | None = None      # with clips, the recording's, before the first open
         self._wake: Waker = Waker()                 # set by `stop()`, by the clip info and by Straighten
@@ -130,7 +133,8 @@ class Camera(Thread):
         if self.clips is not None:
             self.clips.add_frame_callback(self._clip_callback)      # once: the player has no way to take it back
             self.clips.add_info_callback(self._info_callback)
-        self.settings.bind(OakCameraSettings.straighten, self._on_straighten)
+        if self.warp is not None:
+            self.warp.bind(WarpSettings.straighten, self._on_straighten)
         super().start()
 
     def stop(self) -> None:
@@ -154,7 +158,8 @@ class Camera(Thread):
                 self._close()
             if not reopen:
                 self._wake.wait(time.perf_counter() + RETRY_INTERVAL)
-        self.settings.unbind(OakCameraSettings.straighten, self._on_straighten)
+        if self.warp is not None:
+            self.warp.unbind(WarpSettings.straighten, self._on_straighten)
         self._frame_callbacks.clear()
         self._tracklet_callbacks.clear()
         self._wake.close()
@@ -320,7 +325,7 @@ class Camera(Thread):
             self.mount_config = replace(self.mount_config, tilt=self.mount_config.view_tilt, roll=0.0)
             self.settings.readings.tilt_corrected = self.settings.readings.roll_corrected = math.nan
             return
-        self.mount_config = device_warp_orientation(self.settings, self.mount_config, self.device_id)
+        self.mount_config = device_warp_orientation(self.settings, self.warp, self.mount_config, self.device_id)
 
     def _set_clip_orientation(self) -> None:
         """The tilt and roll a raw clip's warp undoes: its first frame's recorded reading, the roll less the mount;
@@ -351,10 +356,8 @@ class Camera(Thread):
         if not self.tilt_correction:
             logger.info(f'{self.device_id} Straighten does nothing with tilt_correction off')
             return False
-        if not self.on_device:
-            logger.info(f'{self.device_id} Straighten does nothing: straightened on the PC (HOST), as the IMU reads')
-            return False
-        return calibrate(self.settings, self.mount_readout, self.device_id)
+        assert self.warp is not None                # Straighten is bound only with the warp's group
+        return calibrate(self.warp, self.mount_readout, self.device_id)
 
     def _log_frame_geometry(self) -> None:
         """Log at each open the window this camera's warp delivers and the rows the sensor covers."""

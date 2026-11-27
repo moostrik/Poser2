@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from modules.camera import CameraResolution, ClipInfo, FrameReadings, ModelChain, ReprojectionPlacement
-from modules.camera.oakd import Camera, OakCameraSettings
+from modules.camera.oakd import Camera, OakCameraSettings, WarpSettings
 from modules.camera.oakd import camera as oak_camera
 from modules.camera.oakd import warp_mesh as oak_warp_mesh
 
@@ -119,10 +119,6 @@ class HostTest(unittest.TestCase):
         self.camera._follow_imu(10.5, 0.0)
         self.assertIsNot(self.camera._reprojection, first)
 
-    def test_straighten_does_nothing_at_host(self) -> None:
-        self.camera.mount_readout.tilt, self.camera.mount_readout.roll = 12.0, 1.0
-        self.assertFalse(self.camera._calibrate())
-
 
 class RefusalTest(unittest.TestCase):
     """A camera refuses a sensor mode its sensor does not have; a group its device cannot run is left alone."""
@@ -186,9 +182,7 @@ class OrientationAtOpenTest(unittest.TestCase):
         camera_settings.mount = mount
         camera_settings.view_tilt = 16.0
         camera_settings.readings.roll_offset = 0.5
-        camera_settings.tilt_calibrated = tilt
-        camera_settings.roll_calibrated = roll
-        camera = Camera(camera_settings, clips=clips)
+        camera = Camera(camera_settings, clips=clips, warp=WarpSettings(tilt_calibrated=tilt, roll_calibrated=roll))
         self.assertTrue(camera._open())
         self.addCleanup(camera._close)
         return camera
@@ -238,40 +232,48 @@ class OrientationAtOpenTest(unittest.TestCase):
 
 
 class StraightenTest(unittest.TestCase):
-    """Straighten writes the IMU's raw reading into the calibration, on the button only, and only where a device warp
-    can take it."""
+    """Straighten writes the IMU's raw reading into the warp's calibration, on the button only; a camera without the
+    warp's group has no Straighten."""
 
     def setUp(self) -> None:
-        self.settings = settings('A', False)
-        self.camera = Camera(self.settings)
+        self.warp = WarpSettings()
+        self.camera = Camera(settings('A', False), warp=self.warp)
         self.camera.mount_readout.tilt, self.camera.mount_readout.roll = 12.0, 91.0
 
     def test_the_reading_is_written_on_the_button_only(self) -> None:
-        self.assertEqual((self.settings.tilt_calibrated, self.settings.roll_calibrated), (0.0, 0.0))
-        self.settings.bind(OakCameraSettings.straighten, self.camera._on_straighten)     # as `start()` binds it
-        self.addCleanup(self.settings.unbind, OakCameraSettings.straighten, self.camera._on_straighten)
-        OakCameraSettings.straighten.fire(self.settings)
+        self.assertEqual((self.warp.tilt_calibrated, self.warp.roll_calibrated), (0.0, 0.0))
+        self.warp.bind(WarpSettings.straighten, self.camera._on_straighten)     # as `start()` binds it
+        self.addCleanup(self.warp.unbind, WarpSettings.straighten, self.camera._on_straighten)
+        WarpSettings.straighten.fire(self.warp)
         self.assertTrue(self.camera._straighten.is_set())
-        self.assertEqual(self.settings.tilt_calibrated, 0.0)      # the callback only sets the event
+        self.assertEqual(self.warp.tilt_calibrated, 0.0)          # the callback only sets the event
         self.assertTrue(self.camera._calibrate())
-        self.assertEqual((self.settings.tilt_calibrated, self.settings.roll_calibrated), (12.0, 91.0))
+        self.assertEqual((self.warp.tilt_calibrated, self.warp.roll_calibrated), (12.0, 91.0))
 
     def test_without_an_imu_reading_nothing_is_written(self) -> None:
         self.camera.mount_readout.tilt = float('nan')
         with self.assertLogs('modules.camera.oak_device.straighten', 'WARNING'):
             self.assertFalse(self.camera._calibrate())
-        self.assertEqual(self.settings.tilt_calibrated, 0.0)
+        self.assertEqual(self.warp.tilt_calibrated, 0.0)
 
     def test_clips_and_tilt_correction_off_do_nothing(self) -> None:
-        clip_camera = Camera(settings('A', False), clips=MagicMock())
+        clip_camera = Camera(settings('A', False), clips=MagicMock(), warp=WarpSettings())
         clip_camera.mount_readout.tilt, clip_camera.mount_readout.roll = 12.0, 91.0
         self.assertFalse(clip_camera._calibrate())
         off = settings('A', False)
         off.tilt_correction = False
-        off_camera = Camera(off)
+        off_warp = WarpSettings()
+        off_camera = Camera(off, warp=off_warp)
         off_camera.mount_readout.tilt, off_camera.mount_readout.roll = 12.0, 91.0
         self.assertFalse(off_camera._calibrate())
-        self.assertEqual(off.tilt_calibrated, 0.0)
+        self.assertEqual(off_warp.tilt_calibrated, 0.0)
+
+    def test_a_camera_without_the_warp_s_group_binds_no_straighten(self) -> None:
+        camera = Camera(settings('A', False))
+        camera.start()
+        camera.stop()
+        camera.join(timeout=5)
+        self.assertIsNone(camera.warp)
 
 
 if __name__ == '__main__':

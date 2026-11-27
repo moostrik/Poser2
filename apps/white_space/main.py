@@ -7,8 +7,8 @@ from functools import partial
 
 import glfw
 
-from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, ModelChain, RigCameraSettings
-from modules.camera.oakd import Camera
+from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, ModelChain
+from modules.camera.oakd import Camera, WarpSettings
 from modules.recording import ChunkTimer, Player, Recorder as VideoRecorder, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
@@ -94,10 +94,12 @@ class WhiteSpaceMain:
                     self.cameras.append(replay.Camera(self.player, self.settings.setup.camera.cameras[i].readings, i))
             else:
                 for i in range(num_cams):
-                    self.cameras.append(Camera(self.settings.setup.camera.cameras[i], i, clips=self.player))
+                    cam = self.settings.setup.camera.cameras[i]
+                    self.cameras.append(Camera(cam, i, clips=self.player, warp=cam.warp))
         else:
             for i in range(num_cams):
-                self.cameras.append(Camera(self.settings.setup.camera.cameras[i], i))
+                cam = self.settings.setup.camera.cameras[i]
+                self.cameras.append(Camera(cam, i, warp=cam.warp))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
         self.uploader = BatchUploader()          # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
         self.tracker = PanoramicTracker(self.settings.setup.tracker, max_players, num_cams)
@@ -335,7 +337,7 @@ class WhiteSpaceMain:
     def _on_straighten(self, value=None) -> None:
         """The camera group's Straighten: each camera's pressed in turn."""
         for camera in self.settings.setup.camera.cameras:
-            RigCameraSettings.straighten.fire(camera)
+            WarpSettings.straighten.fire(camera.warp)
 
     def stop(self) -> None:
         if not self.is_running:

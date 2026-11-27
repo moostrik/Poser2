@@ -361,13 +361,16 @@ sensor.
 
 **Straighten.** A device warp's mesh is fixed per open in both depthai versions **(seen in Luxonis's docs)**, and a
 tilt change on a cylinder is no homography, so ImageManip's live homography cannot follow it **(deduction)**. So the
-warp is calibrated explicitly: `straighten` (`RigCameraSettings`, a button per camera) writes the IMU's raw reading,
-the roll before `roll_offset` and holding the mount, into `tilt_calibrated` and `roll_calibrated`, and reopens that
-camera only, the others running on; the settings file keeps them when saved. Every open builds its mesh from them,
-`roll_offset` and the mount applied (`calibrated_orientation`): the OAK-D's warp and the OAK4's grey one. A camera
-never straightened opens at 0 and 0. The callback only sets an event; the camera's thread writes the fields, closes
-and opens (about 8 s on the OAK-D). With no IMU reading, with clips, with `tilt_correction` off or where the frame is
-straightened on the PC (the OAK4's color) it logs and does nothing. Each camera's button is its own, as a shared one
+warp is calibrated explicitly, in the warp's own group (`WarpSettings`, `warp`), which an app's camera class adds
+when its warp runs on the device (white_space's and hd_trio's OAK-Ds at `DEVICE`; a grey OAK4) and passes to the
+camera: `straighten`, a button per camera, writes the IMU's raw reading, the roll before `roll_offset` and holding the
+mount, into `tilt_calibrated` and `roll_calibrated`, and reopens that camera only, the others running on; the
+settings file keeps them when saved. Every open builds its mesh from them, `roll_offset` and the mount applied
+(`calibrated_orientation`): the OAK-D's warp and the OAK4's grey one. A camera never straightened, or without the
+group, opens at 0 and 0. The callback only sets an event; the camera's thread writes the fields, closes and opens
+(about 8 s on the OAK-D). With no IMU reading, with clips or with `tilt_correction` off it logs and does nothing.
+A camera whose frame is straightened on the PC (at HOST, the OAK4's color) has no warp group and no button. Each
+camera's button is its own, as a shared one
 fires every camera (`Field.fire`); white_space's and hd_trio's camera group has one that presses each camera's in
 turn. The IMU keeps being read while running, and the health's `mount` warns when the tripod moved since the
 calibration.
@@ -389,7 +392,7 @@ warns.
 **At HOST.** The pipeline has no warp: the sensor's frame goes to the video output and the detector as it comes,
 and carries the warp's reprojection (`warp_reprojection_of`) and the mirror, for the uploader to straighten. It looks
 at `view_tilt`, roll 0, until the IMU reads, and is made anew when the IMU's tilt or roll moves `TILT_STEP`, as the
-OAK4's color frame; Straighten does nothing there. The exposure region is in the sensor's own frame.
+OAK4's color frame; it has no Straighten. The exposure region is in the sensor's own frame.
 
 **The detector.** `model_chain` is a rig camera's setting, the same on both OAKs (`ModelChain`): the OAK-D runs
 `OFF` or `DETECTOR`, its YOLO and the device's tracker, `square` picking the blob, and refuses a pose chain at construction

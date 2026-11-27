@@ -6,7 +6,7 @@ from typing import Any
 from modules.settings import BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, ModelChain
-from modules.camera.oakd import ColorSensorSettings, OakCameraSettings
+from modules.camera.oakd import ColorSensorSettings, OakCameraSettings, WarpSettings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -135,8 +135,9 @@ class LayerSettings(BaseSettings):
 # ---------------------------------------------------------------------------
 
 class HdTrioCameraSettings(OakCameraSettings):
-    """One of hd_trio's color OAK-Ds: an OAK-D's settings and its color controls."""
+    """One of hd_trio's color OAK-Ds: an OAK-D's settings, its color controls and its device warp's calibration."""
     color_sensor: Group[ColorSensorSettings] = Group(ColorSensorSettings)
+    warp:         Group[WarpSettings]        = Group(WarpSettings)
 
 
 class OakGroup(BaseSettings):
