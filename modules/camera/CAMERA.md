@@ -32,7 +32,8 @@ One job: hand an app a camera. That is three things.
   turn of the pixels, `bgr_frame` converts an NV12 frame (the OAK4's color) to BGR, and `straight_corners` gives a
   drawing the same reprojection and mirror. One
   `reprojection` object stands for one correction, so a consumer keeps what it derives from it until the object
-  changes. A frame's `readings` and `intrinsics` are what a recording needs to redo the correction.
+  changes. A frame's `readings` and `intrinsics` are what a recording needs to redo the correction. Both OAKs'
+  frames carry their readings: the IMU's latest tilt and roll, `roll_offset` off, and the exposure and ISO.
 - The tracklet callback gets every message, an empty one too: no player is a tick as well; a camera without a
   detector never calls it. A consumer reads the tracklets as the latest value. An OAK's detector skips the
   frames it has no time for; they show as `video_fps` against `tracker_fps`.
@@ -232,8 +233,10 @@ two land on one pixel; the background a near object uncovers stays empty, becaus
 
 `oakd.Camera` given the player as its `clips` sends recorded clips through the OAK-D's own pipeline, so the device's
 detector and tracker run on them as on the rig. Its `ClipInput` takes the open device's clip queue in place of the
-IMU and the sensor controls; the camera registers its one clip callback with the player at its start, and hands each
-of its own video frames to the open clip input, none while the device is closed. The callback makes the device's
+IMU and the sensor controls; the camera registers its one clip callback and its info callback with the player at its
+start, and hands each of its own video frames to the open clip input, none while the device is closed. The player
+hands each camera's `ClipInfo` once, before the first frame: whether the recording was straightened by its camera
+and its first frame's readings. The camera's first open waits for it, as the warp a raw clip needs is built from it. The callback makes the device's
 message (planar BGR, or grey) and sends it into the non-blocking queue: that send is the hand-over, as a thread of its
 own would add a hop and a copy to every frame. A fed frame is stamped with its recorded capture (`ClipFrame.timestamp`,
 on the play's clock), so the device's tracklets come back stamped with it through `capture_time` **(deduction: the
@@ -330,8 +333,8 @@ new reading.
 **Raw clips.** A clip comes off the video output, after the warp, so it carries the mount, the mirror and the
 square crop it was shot with. A raw clip (`clip_warp`: equidistant, before the warp reprojected) is the sensor
 through the mount and the mirror it was shot with, so its mesh is the live one read through those
-(`clip_warp_mesh`): one rule for the live and the clip warp. It is warped at `view_tilt` and roll 0, as a first
-open: the mesh is built before the player hands a frame, and the OAK-D's frames carry no readings to record. A raw clip at a quarter-turn mount is not built, as the
+(`clip_warp_mesh`): one rule for the live and the clip warp. It is warped at the tilt and roll its first frame
+recorded (`ClipInfo.readings`, the roll less the mount), and at `view_tilt` and roll 0 where none was recorded. A raw clip at a quarter-turn mount is not built, as the
 clip has the sensor's size. A clip recorded since the warp is reprojected already and would be reprojected twice;
 the geometry a clip was shot with is not stored with it.
 

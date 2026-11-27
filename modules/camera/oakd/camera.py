@@ -11,7 +11,7 @@ import depthai as dai
 from numpy import ndarray
 
 from .. import CameraResolution, ReprojectionPlacement, require_placement, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
-    TrackletCallback, ClipFrame, ClipSource
+    TrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import TILT_STEP, MountConfig, MountReadout, mode_size, frame_size, delivered_height, frame_summary, \
     lens_report, correction_roll, wrapped_angle
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
@@ -56,6 +56,8 @@ class Camera(Thread):
         self.resolution: CameraResolution = settings.resolution
         self.clip_warp: bool =          settings.clip_warp
         self.clips: ClipSource | None = clips
+        self.clip_info: ClipInfo | None = None      # with clips, the recording's, before the first open
+        self._wake: Event = Event()                 # set by `stop()` and by the clip info
 
         require_placement(settings.reprojection_placement, ReprojectionPlacement.DEVICE, f'OAK-D {self.device_id}')
 
@@ -104,13 +106,18 @@ class Camera(Thread):
     def start(self) -> None:
         if self.clips is not None:
             self.clips.add_frame_callback(self._clip_callback)      # once: the player has no way to take it back
+            self.clips.add_info_callback(self._info_callback)
         super().start()
 
     def stop(self) -> None:
         self.running = False
         self.stop_event.set()
+        self._wake.set()
 
     def run(self) -> None:
+        if self.clips is not None:
+            logger.info(f'{self.device_id} waits for the recording to open')
+            self._wake.wait()                       # the clip info, or a stop
         while not self.stop_event.is_set():
             try:
                 if not self._open():
@@ -222,18 +229,36 @@ class Camera(Thread):
 
     def _set_orientation(self) -> None:
         """The tilt and roll the warp undoes, for this open: the IMU's reading of the last run, stored per device,
-        the roll less `roll_offset` and the mount (`correction_roll`); without one, or with clips (a bench, no IMU),
-        `view_tilt` and roll 0. Into the readings as what the straight image is corrected for."""
-        self._stored = None if self.clips is not None else load_orientation(self.device_id, self.orientation_folder)
+        the roll less `roll_offset` and the mount (`correction_roll`); with raw clips (`clip_warp`), the reading of
+        the recording's first frame; without one, `view_tilt` and roll 0. Into the readings as what the straight image
+        is corrected for."""
+        if self.clips is not None:
+            self._set_clip_orientation()
+            return
+        self._stored = load_orientation(self.device_id, self.orientation_folder)
         view_tilt: float = self.mount.view_tilt
         if self._stored is None:
             tilt, roll = view_tilt, 0.0
-            if self.clips is None:
-                logger.info(f'{self.device_id} no IMU reading stored: warp at view tilt {view_tilt:+.2f}, roll 0')
+            logger.info(f'{self.device_id} no IMU reading stored: warp at view tilt {view_tilt:+.2f}, roll 0')
         else:
             tilt = self._stored.tilt
             roll = correction_roll(self._stored.roll - self.settings.readings.roll_offset, self.mount.mount)
             logger.info(f"{self.device_id} warp from the last run's IMU reading: tilt {tilt:+.2f}, roll {roll:+.2f}")
+        self.mount = replace(self.mount, tilt=tilt, roll=roll)
+        self.settings.readings.tilt_corrected = tilt
+        self.settings.readings.roll_corrected = roll
+
+    def _set_clip_orientation(self) -> None:
+        """The tilt and roll a raw clip's warp undoes: its first frame's recorded reading, the roll less the mount;
+        without one `view_tilt` and roll 0."""
+        info: ClipInfo | None = self.clip_info
+        readings: FrameReadings | None = info.readings if info is not None else None
+        tilt, roll = self.mount.view_tilt, 0.0
+        if self.clip_warp and readings is not None and not math.isnan(readings.tilt):
+            tilt, roll = readings.tilt, correction_roll(readings.roll, self.mount.mount)
+            logger.info(f"{self.device_id} raw clips warped from the recording's IMU reading: tilt {tilt:+.2f}, roll {roll:+.2f}")
+        elif self.clip_warp:
+            logger.info(f'{self.device_id} no IMU reading recorded: raw clips warped at view tilt {tilt:+.2f}, roll 0')
         self.mount = replace(self.mount, tilt=tilt, roll=roll)
         self.settings.readings.tilt_corrected = tilt
         self.settings.readings.roll_corrected = roll
@@ -276,6 +301,13 @@ class Camera(Thread):
             return
         clip_input.send(clip)
 
+    def _info_callback(self, info: ClipInfo) -> None:
+        """The recording's clip info, on the player's thread, before its first frame: the first open waits for it."""
+        if info.cam_id != self.cam_id:
+            return
+        self.clip_info = info
+        self._wake.set()
+
     def _video_callback(self, msg: dai.ImgFrame) -> None:
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg)
@@ -289,7 +321,9 @@ class Camera(Thread):
             readings.dropped_clips += clip_input.returned.count(msg.getSequenceNum())
         if self.control is not None:
             self.control.readback(msg)
-        self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival)
+        frame_readings = FrameReadings(readings.tilt_measured, readings.roll_measured,
+                                       int(msg.getExposureTime().total_seconds() * 1000000), msg.getSensitivity())
+        self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival, frame_readings)
 
     def _tracker_callback(self, msg: dai.Tracklets) -> None:
         """The output queue's callback: the hand-over, where depthai's tracklets become the contract's, stamped with
@@ -310,13 +344,14 @@ class Camera(Thread):
         self.mount_readout.update([(p.acceleroMeter.x, p.acceleroMeter.y, p.acceleroMeter.z) for p in msg.packets])
         self._store_orientation()
 
-    def _emit_frame(self, kind: FrameType, image: ndarray, timestamp: float, arrival: float) -> None:
-        """The hand-over: the frame, with its capture time (`capture_time`) and its arrival, goes to every callback;
-        none after `stop()`."""
+    def _emit_frame(self, kind: FrameType, image: ndarray, timestamp: float, arrival: float,
+                    readings: FrameReadings | None = None) -> None:
+        """The hand-over: the frame, with its capture time (`capture_time`), its arrival and its readings, goes to every
+        callback; none after `stop()`."""
         if not self.running:
             return
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=kind, image=image, timestamp=timestamp,
-                                         arrival=arrival))
+                                         readings=readings, arrival=arrival))
 
     def _emit_tracklets(self, tracklets: list[CameraTracklet], timestamp: float, arrival: float) -> None:
         if not self.running:

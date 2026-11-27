@@ -22,12 +22,12 @@ from enum import Enum, auto
 from queue import Queue, Empty
 from time import perf_counter
 
-from modules.camera import ClipFrameCallback
+from modules.camera import ClipFrameCallback, ClipInfo, ClipInfoCallback
 from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Broadcast, DropWarning, Waker
 from modules.video import Hardware
 
-from ..chunk import IMAGE_TRACKS, ChunkInfo, Track, Container, chunk_tracks
+from ..chunk import IMAGE_TRACKS, ChunkInfo, FrameMetadata, Track, Container, chunk_tracks
 from .chunk_readers import ChunkReaders, Decoding
 from .recording_folder import FolderProbe, RecordingFolder, Timeline, locate
 from .frame_hand_over import FrameHandOver
@@ -143,6 +143,8 @@ class Player(Thread):
         self.playback_lock: Lock = Lock()
         self._loop_callbacks: Broadcast[[]] = Broadcast(name='Player loop')
         self._jump_callbacks: Broadcast[[]] = Broadcast(name='Player jump')
+        self._info_callbacks: Broadcast[[ClipInfo]] = Broadcast(name='Player info')
+        self._info_handed: bool = False     # the clip info goes out once, before the first chunk plays
         self._gui_update_time: float = 0.0
 
         # Bind player settings callbacks
@@ -304,10 +306,22 @@ class Player(Thread):
             self._jump_callbacks()
 
         if readers is not None:
+            self._hand_info(readers)
             readers.play()
 
         if readers is not None and readers.chunk == self._timeline().start_chunk and loop:
             self._loop_callbacks()
+
+    def _hand_info(self, readers: ChunkReaders) -> None:
+        """Each camera's clip info, from the first chunk played, before its first frame; once a run."""
+        if self._info_handed:
+            return
+        self._info_handed = True
+        for c in range(self.num_cams):
+            info: ChunkInfo | None = readers.info(c)
+            first: FrameMetadata | None = readers.frame(c, readers.first.get(c, 0))
+            self._info_callbacks(ClipInfo(c, info.straightened if info is not None else None,
+                                          first.readings if first is not None else None))
 
     def _follows(self) -> bool:
         """The one loading is the next chunk in the recording after the one playing: it starts as soon as it is
@@ -504,6 +518,13 @@ class Player(Thread):
             logger.warning('Player: cannot add callback while it is running')
             return
         self.hand_over.add_frame_callback(callback)
+
+    def add_info_callback(self, callback: ClipInfoCallback) -> None:
+        """Called on the player thread with each camera's clip info, once, before the first frame goes out."""
+        if self.running:
+            logger.warning('Player: cannot add callback while it is running')
+            return
+        self._info_callbacks.add_callback(callback)
 
     def add_loop_callback(self, callback: LoopCallback) -> None:
         """Called on the player thread when playback starts at the in marker: keep it short."""

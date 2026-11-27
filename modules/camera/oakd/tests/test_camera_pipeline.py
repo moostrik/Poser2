@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
-from modules.camera import ReprojectionPlacement
+from modules.camera import ClipInfo, FrameReadings, ReprojectionPlacement
 from modules.camera.oakd import Camera, OakCameraSettings
 from modules.camera.oakd import camera as oak_camera
 from modules.camera.oakd import warp_mesh as oak_warp_mesh
@@ -118,6 +118,27 @@ class OrientationAtOpenTest(unittest.TestCase):
         save_orientation('A', StoredOrientation(14.0, 2.0), self.folder)
         camera = self.camera(clips=MagicMock())
         self.assertEqual((camera.mount.tilt, camera.mount.roll), (16.0, 0.0))
+
+    def test_raw_clips_are_warped_at_the_recording_s_first_reading(self) -> None:
+        camera = self.clip_camera(ClipInfo(0, None, FrameReadings(14.0, 181.0, 1000, 100)), mount=180)
+        self.assertEqual(camera.mount.tilt, 14.0)
+        self.assertAlmostEqual(camera.mount.roll, 1.0)          # the recorded roll has roll_offset off; less the mount
+
+    def test_raw_clips_without_a_recorded_reading_are_warped_at_the_view_tilt_level(self) -> None:
+        camera = self.clip_camera(ClipInfo(0, None, None))
+        self.assertEqual((camera.mount.tilt, camera.mount.roll), (16.0, 0.0))
+
+    def clip_camera(self, info: ClipInfo, mount: int = 0) -> Camera:
+        camera_settings = settings('A', False)
+        camera_settings.mount = mount
+        camera_settings.view_tilt = 16.0
+        camera_settings.clip_warp = True
+        camera = Camera(camera_settings, clips=MagicMock(), orientation_folder=self.folder)
+        camera._info_callback(info)
+        self.assertTrue(camera._wake.is_set())
+        self.assertTrue(camera._open())
+        self.addCleanup(camera._close)
+        return camera
 
     def test_the_reading_is_stored_when_it_moves_the_tilt_step(self) -> None:
         camera = self.camera()

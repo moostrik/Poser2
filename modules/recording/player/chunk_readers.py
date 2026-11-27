@@ -80,8 +80,9 @@ class ChunkReaders:
                 if beside.info is not None:         # an mp4 chunk with its metadata beside; an old clip has none
                     self.metadata[c] = beside
         ranges: dict[int, tuple[int, int | None]] = {c: self._range(c, lo, hi) for c in range(num_cams)}
+        self.first: dict[int, int] = {c: first for c, (first, _) in ranges.items()}    # each camera's first frame played
         frames: dict[int, Sequence[FrameMetadata]] = {c: metadata.frames for c, metadata in self.metadata.items()}
-        self.clock: PlayClock = PlayClock(frames, {c: first for c, (first, _) in ranges.items()}, decoding.fps)
+        self.clock: PlayClock = PlayClock(frames, self.first, decoding.fps)
         self._readers: list[StreamReader] = []
         for c in range(num_cams):
             first, end = ranges[c]

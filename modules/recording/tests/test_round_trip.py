@@ -11,7 +11,8 @@ from unittest.mock import patch
 import numpy as np
 
 from modules import video
-from modules.camera import CameraFrame, CameraTracklets, FrameReadings, FrameType, RigCameraReadings, TiltCorrectionSettings
+from modules.camera import CameraFrame, CameraTracklets, ClipFrame, ClipInfo, FrameReadings, FrameType, RigCameraReadings, \
+    TiltCorrectionSettings
 from modules.recording import Container, Track, Player, PlayerSettings, Recorder, RecorderSettings, read_metadata, replay
 from modules.recording.chunk import ChunkInfo, make_chunk_name, make_file_name
 from modules.recording.player.recording_folder import RecordingFolder
@@ -389,6 +390,42 @@ class StraightImageTest(unittest.TestCase):
                 self.assertTrue(all(r is None for r in reprojections))
             else:
                 self.assertTrue(any(r is not None for r in reprojections))
+
+
+    def test_an_oak_d_chunk_keeps_its_readings_and_its_info_comes_before_its_first_frame(self) -> None:
+        """An OAK-D's frames, straightened when delivered and without a lens, keep their readings; the player hands
+        the chunk's clip info, with the first frame's readings, before that frame."""
+        def oak_d(rec: Recorder) -> None:
+            for i in range(10):
+                t: float = 100.0 + i / FPS
+                rec.submit_frame(CameraFrame(0, FrameType.VIDEO, np.full((240, 320, 3), 40, np.uint8), t,
+                                             readings=FrameReadings(15.0 + i, -1.0, 8000, 400), arrival=t + 0.01))
+                time.sleep(0.003)
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            root = Path(folder)
+            recording = record(root, [Track.VIDEO], 1, oak_d, straightened=True)
+            metadata = read_metadata(recording / make_chunk_name(0, 0))
+            play = player(root, 1)
+            play.settings.folder = recording.name
+            events: list[object] = []
+            play.add_info_callback(events.append)
+            play.add_frame_callback(events.append)
+            play.start()
+            try:
+                deadline = time.perf_counter() + 10.0
+                while len(events) < 3 and time.perf_counter() < deadline:
+                    time.sleep(0.01)
+            finally:
+                play.settings.stop = True
+                play.stop()
+
+        assert metadata.info is not None
+        self.assertEqual((metadata.info.straightened, metadata.info.intrinsics), (True, None))
+        self.assertEqual([frame.readings for frame in metadata.frames],
+                         [FrameReadings(15.0 + i, -1.0, 8000, 400) for i in range(10)])
+        self.assertEqual(events[0], ClipInfo(0, True, FrameReadings(15.0, -1.0, 8000, 400)))
+        self.assertTrue(all(isinstance(event, ClipFrame) for event in events[1:]))
 
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')

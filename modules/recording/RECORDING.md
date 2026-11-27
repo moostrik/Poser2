@@ -254,7 +254,8 @@ stage's features for the show to play, on the wall clock, apart from the video.
 
 `modules/recording` uses a camera and is not one: it depends on `modules/camera`, never the other way. A camera
 that feeds recorded clips through its device (`oakd.Camera` with `clips`) takes them by the camera's `ClipSource` protocol, each
-a `ClipFrame` whose metadata the recording's `FrameMetadata` is.
+a `ClipFrame` whose metadata the recording's `FrameMetadata` is. Before the first frame the player hands each camera's
+`ClipInfo` once (`add_info_callback`): its first chunk's `straightened` and the readings of the first frame it plays.
 
 | Folder      | Role                                          | Holds                                                                          |
 |-------------|-----------------------------------------------|--------------------------------------------------------------------------------|

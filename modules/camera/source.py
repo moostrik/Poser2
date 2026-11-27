@@ -5,7 +5,7 @@ from typing import Callable, Protocol, TypeAlias
 
 import numpy as np
 
-from .frame import CameraFrame, FrameType
+from .frame import CameraFrame, FrameReadings, FrameType
 from .settings import CameraReadings
 from .tracklet import CameraTracklets
 
@@ -29,10 +29,23 @@ class ClipFrame:
 ClipFrameCallback: TypeAlias = Callable[[ClipFrame], None]
 
 
+@dataclass(frozen=True)
+class ClipInfo:
+    """What a camera's recorded frames were as recorded, handed once before the first of them: whether the camera
+    straightened them itself (None: not recorded) and the first frame's readings (None: none recorded)."""
+    cam_id: int
+    straightened: bool | None
+    readings: FrameReadings | None
+
+
+ClipInfoCallback: TypeAlias = Callable[[ClipInfo], None]
+
+
 class ClipSource(Protocol):
     """Recorded frames for a camera to feed through its device: the recording's player."""
 
     def add_frame_callback(self, callback: ClipFrameCallback) -> None: ...
+    def add_info_callback(self, callback: ClipInfoCallback) -> None: ...
 
 
 class CameraSource(Protocol):
