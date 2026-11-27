@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 FRAME_TIMEOUT: float = 5.0      # s without a complete frame while streaming: the camera is opened again
 RETRY_INTERVAL: float = 5.0     # s between two tries to find and open the camera
 STREAM_PAUSE: float = 1.0       # s after a stream that ended, before the camera is opened again
+COMMAND_TIMEOUT: float = 5.0    # s a camera command may take before the setup gives up
+COMMAND_POLL: float = 0.001     # s between two looks at whether a command is done
 CONTROL_INTERVAL: float = 0.1   # s between two sends of the settings to the camera while streaming
 GRAB_LOG_INTERVAL: float = 10.0 # s between the log lines of a frame grab that keeps failing
 SMALL_PACKET: int = 1500        # bytes: the packet size without jumbo frames on the path
@@ -69,34 +71,37 @@ def get_camera(serial: str | None) -> Any:
         return cams[0]
 
 
-def setup_camera(camera: Any, user_set: str | None) -> CameraSetup:
+def wait_done(command: Any, waker: Waker, name: str) -> None:
+    """Until the camera has run `command`; NoCamera at a stop (the waker set) or after COMMAND_TIMEOUT."""
+    deadline: float = time.perf_counter() + COMMAND_TIMEOUT
+    while not command.is_done():
+        if time.perf_counter() > deadline:
+            raise NoCamera(f'{name} not done after {COMMAND_TIMEOUT:.0f} s')
+        if waker.wait(time.perf_counter() + COMMAND_POLL):
+            raise NoCamera(f'stopped during {name}')
+
+
+def setup_camera(camera: Any, user_set: str | None, waker: Waker) -> CameraSetup:
     """Load the user set and let the camera take the largest packet the path accepts; returns that
     packet size with the region of interest the set holds. Raises NoCamera when the camera can't be
-    opened or set up."""
+    opened or set up, or the waker is set during it."""
     with Vimba.get_instance():
         try:
             with camera:
                 if user_set:
                     try:
-
                         feature = camera.get_feature_by_name('UserSetSelector')
                         feature.set(user_set)
                         cmd = camera.get_feature_by_name('UserSetLoad')
                         cmd.run()
-
-                        while not cmd.is_done():
-                            time.sleep(0.001)
-
+                        wait_done(cmd, waker, 'UserSetLoad')
                     except VimbaFeatureError:
                         raise NoCamera(f'camera [{camera.get_id()}] failed to load {user_set} from flash')
 
                 # after the user set: it holds a packet size of its own and would put that back
                 try:
                     camera.GVSPAdjustPacketSize.run()
-
-                    while not camera.GVSPAdjustPacketSize.is_done():
-                        time.sleep(0.001)
-
+                    wait_done(camera.GVSPAdjustPacketSize, waker, 'GVSPAdjustPacketSize')
                 except (AttributeError, VimbaFeatureError):
                     raise NoCamera(f'camera [{camera.get_id()}] could not set its packet size')
 
@@ -225,7 +230,7 @@ class Camera(Thread):
         the reason in the log once."""
         try:
             camera: Any = get_camera(self.serial)
-            setup: CameraSetup = setup_camera(camera, self.settings.user_set or None)
+            setup: CameraSetup = setup_camera(camera, self.settings.user_set or None, self._waker)
         except NoCamera as e:
             self._warn(str(e))
             return None

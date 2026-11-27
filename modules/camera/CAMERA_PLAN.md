@@ -29,9 +29,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## E. The backends' threads and what they hand over
 
-- E4. Problem: Vimba's `setup_camera` waits for `UserSetLoad` and `GVSPAdjustPacketSize` in a `time.sleep(0.001)`
-  loop that `stop()` cannot end **(seen)**; a shutdown hangs if a command never finishes **(deduction)**. Do: wait on
-  the Waker with a timeout. Checked by `vimba/tests` (a command that never finishes, then `stop()`).
 - E5. Problem: the OAK4's frame carries the panel's exposure and ISO (`settings.sensor.exposure`/`iso`,
   `oak4.Camera._frame_readings`), not the frame's **(seen)**; a recording's readings hold the request, not what the
   sensor used. Do: `msg.getExposureTime()` and `getSensitivity()`, as the OAK-D; depthai 3's `ImgFrame` having both is

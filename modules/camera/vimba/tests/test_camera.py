@@ -11,7 +11,8 @@ import numpy as np
 
 from modules.camera import CameraFrame, straight_image
 from modules.camera.vimba import Camera, VimbaCameraSettings
-from modules.camera.vimba.camera import CameraSetup, NoCamera, VIMBA_ERROR
+from modules.camera.vimba.camera import CameraSetup, NoCamera, VIMBA_ERROR, wait_done
+from modules.utils import Waker
 
 if VIMBA_ERROR is None:
     from modules.camera.vimba.vimbapython import FrameStatus
@@ -202,7 +203,7 @@ class TestVimbaCamReopen(unittest.TestCase):
         vimba.get_instance.return_value = contextlib.nullcontext()
         setup = CameraSetup(1500, 1200, 960, 46, 2)
 
-        def setup_camera(camera, user_set):
+        def setup_camera(camera, user_set, waker):
             self.user_sets.append(user_set)
             return setup
         for name, value in (('Vimba', vimba), ('get_camera', get_camera), ('setup_camera', setup_camera),
@@ -257,6 +258,30 @@ class TestVimbaCamReopen(unittest.TestCase):
             self.push()
             time.sleep(0.01)
         self.assertEqual((self.searches, self.camera.streams), (1, 1))
+
+
+class NeverDone:
+    """A camera command that never finishes."""
+
+    def is_done(self) -> bool:
+        return False
+
+
+class TestCommandWait(unittest.TestCase):
+    def test_a_stop_ends_a_command_that_never_finishes(self):
+        waker = Waker()
+        self.addCleanup(waker.close)
+        waker.set()                                     # stop() set it
+        started = time.perf_counter()
+        with self.assertRaises(NoCamera):
+            wait_done(NeverDone(), waker, 'UserSetLoad')
+        self.assertLess(time.perf_counter() - started, 0.5)
+
+    def test_a_command_that_never_finishes_times_out(self):
+        waker = Waker()
+        self.addCleanup(waker.close)
+        with mock.patch('modules.camera.vimba.camera.COMMAND_TIMEOUT', 0.05), self.assertRaises(NoCamera):
+            wait_done(NeverDone(), waker, 'GVSPAdjustPacketSize')
 
 
 if __name__ == '__main__':
