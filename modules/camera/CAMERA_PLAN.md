@@ -29,13 +29,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## E. The backends' threads and what they hand over
 
-- E3. Problem: the webcam's thread dies on its first error (`webcam.Camera.run` has no `except`), and its `fps`
-  setting does nothing (`CameraSettings.fps`, read only by `oakd.Camera` and `oak4.Camera`) **(seen)**; in smile -wc
-  Matthias sees no frames and a control that does nothing. Do: catch per frame; the webcam asks its driver for the
-  highest frame rate it offers at its size, with no refusal and no warning (Matthias, 2026-11-27), its measured rate
-  staying in the readings (`video_fps`, `video_min_fps`); `fps` moves to `RigCameraSettings`, the Vimba keeping its
-  own live `fps`, and smile's Smile.json loses `camera.webcam.fps` (30) **(seen)**. Checked by
-  `webcam/tests/test_camera.py` and smile's settings file loading.
 - E4. Problem: Vimba's `setup_camera` waits for `UserSetLoad` and `GVSPAdjustPacketSize` in a `time.sleep(0.001)`
   loop that `stop()` cannot end **(seen)**; a shutdown hangs if a command never finishes **(deduction)**. Do: wait on
   the Waker with a timeout. Checked by `vimba/tests` (a command that never finishes, then `stop()`).

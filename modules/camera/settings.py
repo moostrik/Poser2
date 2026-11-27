@@ -76,10 +76,8 @@ class RigCameraReadings(CameraReadings):
 
 
 class CameraSettings(BaseSettings):
-    """The camera as every app knows it: its rate, its mount, its mirror and its readings; a backend's settings extend
-    it."""
-    fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera FPS")
-    mount:          Field[int]   = Field(0, min=0, max=270, step=90, access=Field.INIT,
+    """The camera as every app knows it: its mount, its mirror and its readings; a backend's settings extend it."""
+    mount:         Field[int]   = Field(0, min=0, max=270, step=90, access=Field.INIT,
                                          description="Camera turned about its lens axis (°): 0, 90, 180 or 270")
     mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
     projection:     Field[Projection] = Field(Projection.PERSPECTIVE, access=Field.INIT,
@@ -91,9 +89,11 @@ class CameraSettings(BaseSettings):
 
 
 class RigCameraSettings(CameraSettings):
-    """A camera of a tracking rig, as the tracker and the render know it: its mount, its lens and its readings."""
+    """A camera of a tracking rig, as the tracker and the render know it: its rate, its mount, its lens and its
+    readings."""
+    fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera FPS")
     # Relayed down from the camera group so the warp can turn a tilt into pixels.
-    fov:           Field[float] = Field(127.0, access=Field.INIT,
+    fov:          Field[float] = Field(127.0, access=Field.INIT,
                                          description="Azimuth span (°) of the delivered frame, quoted for the full sensor width")
     # The lens itself (CAMERA.md, the lens), shared by an installation's cameras; 0 / 0 / 0 takes the lens as `fov`.
     lens_fov:       Field[float] = Field(0.0, access=Field.INIT, step=0.1,

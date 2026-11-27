@@ -89,7 +89,6 @@
         }
       },
       "webcam": {
-        "fps": 30.0,
         "mount": 0,
         "mirror": false,
         "projection": "PERSPECTIVE",

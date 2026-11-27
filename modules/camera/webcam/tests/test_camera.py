@@ -4,10 +4,12 @@ import time
 import unittest
 from unittest import mock
 
+import cv2
 import numpy as np
 
 from modules.camera import CameraFrame, CameraSettings
 from modules.camera.webcam import Camera
+from modules.camera.webcam.camera import ASKED_FPS
 
 
 class FakeCapture:
@@ -17,12 +19,20 @@ class FakeCapture:
         self.opens = opens
         self.released = False
         self.reads = 0
+        self.raise_at: int = 0          # the read that raises, 0 for none
+        self.asked: dict[int, float] = {}
 
     def isOpened(self) -> bool:
         return self.opens
 
+    def set(self, prop: int, value: float) -> bool:
+        self.asked[prop] = value
+        return True
+
     def read(self):
         self.reads += 1
+        if self.reads == self.raise_at:
+            raise RuntimeError('driver')
         image = np.zeros((4, 6, 3), dtype=np.uint8)
         image[0] = 255
         time.sleep(0.005)
@@ -85,6 +95,20 @@ class TestWebCamera(unittest.TestCase):
         assert reprojection is not None
         self.assertEqual((reprojection.mount, reprojection.size), (270, (4, 6)))
         self.assertTrue(frame.mirror)
+
+    def test_it_asks_the_driver_for_its_highest_rate(self):
+        self.camera = Camera(self.settings)
+        self.camera.start()
+        self.assertEqual(self.capture.asked, {cv2.CAP_PROP_FPS: ASKED_FPS})
+
+    def test_a_frame_that_fails_is_logged_and_the_next_comes(self):
+        self.capture.raise_at = 1
+        self.camera = Camera(self.settings)
+        self.camera.add_frame_callback(self.frames.append)
+        with self.assertLogs('modules.camera.webcam.camera', 'ERROR'):
+            self.camera.start()
+            self.assertTrue(wait_for(lambda: len(self.frames) > 1))
+        self.assertTrue(self.camera.is_alive())
 
     def test_stop_releases_the_device(self):
         self.camera = Camera(self.settings)

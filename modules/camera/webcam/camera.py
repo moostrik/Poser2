@@ -1,6 +1,7 @@
 """The webcam backend: the PC's own camera through OpenCV (`cv2.VideoCapture`) on the camera
-contract, for development without the installation's camera. `start()` opens the device; one that
-cannot be opened is a warning and the camera stays unconnected: a webcam is not searched for again."""
+contract, for development without the installation's camera, at the highest rate its driver gives. `start()` opens
+the device; one that cannot be opened is a warning and the camera stays unconnected: a webcam is not searched for
+again."""
 
 import logging
 import time
@@ -16,6 +17,7 @@ from modules.utils import Broadcast, FPS, Waker
 logger = logging.getLogger(__name__)
 
 READ_RETRY: float = 0.01        # s after a failed read before the next
+ASKED_FPS: float = 1000.0       # the rate asked of the driver, above any webcam's: it gives its highest
 
 
 class Camera(Thread):
@@ -60,6 +62,7 @@ class Camera(Thread):
             logger.warning('Webcam %d cannot be opened', self.index)
             capture.release()
             return
+        capture.set(cv2.CAP_PROP_FPS, ASKED_FPS)
         self._capture = capture
         self.running = True
         super().start()
@@ -79,11 +82,14 @@ class Camera(Thread):
         assert capture is not None
         try:
             while self.running:
-                ok, image = capture.read()
-                if ok:
-                    self._emit(image)
-                else:
-                    self._waker.wait(time.perf_counter() + READ_RETRY)
+                try:
+                    ok, image = capture.read()
+                    if ok:
+                        self._emit(image)
+                        continue
+                except Exception:
+                    logger.exception('Webcam %d: a frame failed', self.index)
+                self._waker.wait(time.perf_counter() + READ_RETRY)
         finally:
             # the thread first: it was reading from the device
             self._capture = None
