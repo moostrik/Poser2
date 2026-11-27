@@ -16,5 +16,5 @@ paths:
 - A setting that several cameras have is written once
 - A camera's pipeline holds only the stages its settings ask for
 - Prefer a PC stage for every stage a camera runs on its device, depth aside
-- A camera refuses at open a setting its device cannot run
+- A camera refuses a sensor mode its sensor does not have
 - A camera is agnostic of the stages before and after it

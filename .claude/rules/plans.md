@@ -5,7 +5,7 @@ paths:
 ---
 # Plans
 
-- A plan states what is to do, the how and the why
+- A step states the problem it solves in the code or in use, then what is to do and how
 - A plan is short and concise
 - Avoid repetition and essays
 - A plan has main topics, lettered (A, B), each with its steps, numbered (A1, A2)
