@@ -11,7 +11,7 @@ import depthai as dai
 from numpy import ndarray
 
 from .. import CameraResolution, ReprojectionPlacement, Reprojection, ModelChain, require_model_chain, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
-    TrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
+    CameraTrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import MountConfig, mode_size, frame_size, delivered_height, frame_summary, lens_report, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
@@ -454,5 +454,5 @@ class Camera(Thread):
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
         self._frame_callbacks.add_callback(callback)
 
-    def add_tracklet_callback(self, callback: TrackletCallback) -> None:
+    def add_tracklet_callback(self, callback: CameraTrackletCallback) -> None:
         self._tracklet_callbacks.add_callback(callback)

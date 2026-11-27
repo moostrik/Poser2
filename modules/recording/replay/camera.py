@@ -25,7 +25,7 @@ from threading import Lock, Thread
 from typing import Callable, Protocol
 
 from modules.camera import CameraFrame, CameraTracklet, ClipFrame, ClipFrameCallback, CameraTracklets, CameraFrameCallback, DepthAlignment, FrameReadings, FrameType, \
-    RigCameraReadings, TiltCorrection, TrackletCallback, Reprojection, mount_reprojection
+    RigCameraReadings, TiltCorrection, CameraTrackletCallback, Reprojection, mount_reprojection
 from modules.utils import FPS, Broadcast, Waker
 
 from ..chunk import ChunkInfo, FrameMetadata
@@ -101,7 +101,7 @@ class Camera:
             return
         self._frame_callbacks.add_callback(callback)
 
-    def add_tracklet_callback(self, callback: TrackletCallback) -> None:
+    def add_tracklet_callback(self, callback: CameraTrackletCallback) -> None:
         if self.running:
             logger.warning('cannot add callback while camera is running')
             return

@@ -10,7 +10,7 @@ from threading import Thread
 import cv2
 import numpy as np
 
-from .. import CameraFrame, CameraReadings, CameraSettings, FrameType, CameraFrameCallback, TrackletCallback, \
+from .. import CameraFrame, CameraReadings, CameraSettings, FrameType, CameraFrameCallback, CameraTrackletCallback, \
     ReprojectionPlacement, mount_reprojection, require_placement
 from modules.utils import Broadcast, FPS, Waker
 
@@ -50,7 +50,7 @@ class Camera(Thread):
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
         self._frame_callbacks.add_callback(callback)
 
-    def add_tracklet_callback(self, callback: TrackletCallback) -> None:
+    def add_tracklet_callback(self, callback: CameraTrackletCallback) -> None:
         pass    # no detector on this camera: nothing to deliver
 
     # LIFECYCLE

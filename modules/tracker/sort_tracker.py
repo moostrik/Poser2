@@ -19,7 +19,7 @@ from typing import Protocol
 
 import numpy as np
 
-from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus, TrackletCallback
+from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus, CameraTrackletCallback
 from modules.utils import BoxKalmanFilter, Broadcast, Rect
 
 LOST_TIME: float = 2.0      # s; the device's count is in its firmware, in frames (v3 documents 120)
@@ -140,7 +140,7 @@ class SortTracker:
         self._tracks: list[_Tracked] = []
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='SORT tracklets')
 
-    def add_tracklet_callback(self, callback: TrackletCallback) -> None:
+    def add_tracklet_callback(self, callback: CameraTrackletCallback) -> None:
         """Each run's tracklets of this camera, from the thread that submitted the detection."""
         self._tracklet_callbacks.add_callback(callback)
 

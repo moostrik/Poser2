@@ -36,8 +36,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## G. Names, docstrings, tests and documents
 
-- G1. Problem: `source.TrackletCallback` and the tracker's `TrackletCallback[A]` meet in `sort_tracker.py` under one
-  name **(seen)**. Do: `CameraTrackletCallback`. Checked by pyright and the guard tests.
 - G2. Problem: one thing has two names: the geometry's `fov_h` and `MountConfig.fov_h` for the setting `fov`, the
   attribute `tracklet_fps` for the reading `tracker_fps`, and `self.mount.mount` for a config and an angle
   **(seen)**. Do: `fov`, `tracker_fps`, the attribute `mount_config`. Checked by pyright and the camera tests.

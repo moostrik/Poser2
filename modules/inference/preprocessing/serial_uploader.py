@@ -8,7 +8,7 @@ import logging
 import numpy as np
 import torch
 
-from modules.camera import CameraFrame, CameraTracklets, DepthAlignment, FrameType, TrackletCallback, \
+from modules.camera import CameraFrame, CameraTracklets, DepthAlignment, FrameType, CameraTrackletCallback, \
     aligned_depth_size, depth_projection, straight_depth_size
 from modules.settings import BaseSettings, Field
 from modules.utils import Broadcast, PerformanceTimer, Stage
@@ -104,7 +104,7 @@ class SerialUploader:
         """A camera's tracklet callback, on its thread: queues the message and returns."""
         self._stage.submit((cam_tracklets, time.perf_counter()))
 
-    def add_tracklet_callback(self, callback: TrackletCallback) -> None:
+    def add_tracklet_callback(self, callback: CameraTrackletCallback) -> None:
         """The camera's tracklets, straightened and mirrored as the images are, on this thread."""
         self._tracklet_callbacks.add_callback(callback)
 

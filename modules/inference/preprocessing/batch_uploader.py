@@ -23,7 +23,7 @@ from dataclasses import replace
 
 import torch
 
-from modules.camera import CameraFrame, CameraTracklets, TrackletCallback
+from modules.camera import CameraFrame, CameraTracklets, CameraTrackletCallback
 from modules.utils import Broadcast, PerformanceTimer, Stage
 
 from .image_upload import ImageUpload, straight_size
@@ -80,7 +80,7 @@ class BatchUploader:
         """Every uploaded image, written, on this thread, last."""
         self._finished_image_callbacks.add_callback(callback)
 
-    def add_tracklet_callback(self, callback: TrackletCallback) -> None:
+    def add_tracklet_callback(self, callback: CameraTrackletCallback) -> None:
         """The cameras' tracklets, straightened and mirrored as the images are, on this thread."""
         self._tracklet_callbacks.add_callback(callback)
 

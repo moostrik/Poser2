@@ -10,7 +10,7 @@ import numpy as np
 
 from modules.utils import Broadcast, Waker
 
-from .. import CameraFrame, CameraReadings, FrameType, CameraFrameCallback, TrackletCallback, ReprojectionPlacement, \
+from .. import CameraFrame, CameraReadings, FrameType, CameraFrameCallback, CameraTrackletCallback, ReprojectionPlacement, \
     mount_reprojection, require_placement
 
 from . import device
@@ -66,7 +66,7 @@ class Camera(Thread):
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
         self._frame_callbacks.add_callback(callback)
 
-    def add_tracklet_callback(self, callback: TrackletCallback) -> None:
+    def add_tracklet_callback(self, callback: CameraTrackletCallback) -> None:
         pass    # no detector on this camera: nothing to deliver
 
     # LIFECYCLE

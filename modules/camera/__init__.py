@@ -1,4 +1,4 @@
-from .source import         CameraSource, CameraFrameCallback, TrackletCallback, ClipSource, ClipFrame, ClipFrameCallback, \
+from .source import         CameraSource, CameraFrameCallback, CameraTrackletCallback, ClipSource, ClipFrame, ClipFrameCallback, \
                             ClipInfo, ClipInfoCallback
 from .frame import          CAPTURE_TOLERANCE, FrameType, FrameReadings, DepthAlignment, CameraFrame, \
                             bgr_frame, straight_image, straight_corners
