@@ -88,11 +88,16 @@ white_space live, one camera straightened, the others running on.
 
 C7. The OAK-D straightened on the PC (Matthias, 2026-11-27). It refuses `reprojection_placement` HOST today
 (`oakd/camera.py`) **(seen)**. Becomes: at HOST its pipeline has no warp (`oakd/pipeline.py`); its raw frame goes
-with its `FrameReadings` (C1) to the uploader, which straightens it as the OAK4's color, and its tracklets are
-straightened on the PC through `corrected_roi`, as the OAK4's **(seen**, the OAK4's path**)**. No settings file
-changes. Tests: `oakd/tests/test_pipeline.py` a HOST pipeline without the warp, `test_camera_pipeline.py` its
-tracklets straightened. Docs: CAMERA.md. Check: on his go, hd_trio live, one OAK-D at HOST, straight lines straight,
-then back.
+with its `FrameReadings` (C1) and its reprojection to the uploader, which straightens it as the OAK4's color. The
+`Reprojection` carries its source size, as the OAK-D's raw frame is not the straight image's size through the mount
+**(seen)**: `corrected_roi`, `straight_image`, `straight_corners` and the depth alignment read it. Tracklets are
+straightened in the upload, by their frame's reprojection and mirror: the SerialUploader does it today **(seen)**,
+and the BatchUploader (white_space, hd_trio) does the same for HOST cameras, written once; tracklets at DEVICE pass
+through unchanged. An app at HOST runs no camera YOLO on the unstraightened image: it uses the PC detector on the
+straight one, a settings choice (Matthias, 2026-11-27). No settings file changes. Tests:
+`oakd/tests/test_pipeline.py` a HOST pipeline without the warp, `camera/tests` the source size, `preprocessing/tests`
+the BatchUploader's tracklets straightened. Docs: CAMERA.md. Check: white_space -sim on ICK as before; on his go,
+hd_trio live, one OAK-D at HOST, straight lines straight, then back.
 
 C8. The Vimba's settings named as the OAKs' (Matthias, 2026-11-27). The Vimba keeps a set value beside a READ one
 (`manual_exposure` and `exposure`, `manual_gain` and `gain`, `manual_balance_red`/`_blue` and `balance_red`/`_blue`)
