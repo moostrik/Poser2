@@ -36,9 +36,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## G. Names, docstrings, tests and documents
 
-- G6. Problem: `modules.camera` exports `horizon_row`, `coverage_summary`, `CylindricalReprojection`, `mounted_size`
-  and `oak_backend`, which only the package uses **(seen)**. Do: the exports go; `tests/test_depthai_backend.py`
-  takes `oak_backend` from its file. Checked by the camera tests and pyright.
 - G7. Problem: the documents say what the code does not **(seen)**: CAMERA.md's parts table misses `ClipInfo`,
   `CAPTURE_TOLERANCE`, `straight_image`, `TrackingStatus`, `Projection`, `require_placement` and oak4's
   `depth_match`; it says an OAK-D's frames are straight as delivered and a raw clip warped on the device, both true at

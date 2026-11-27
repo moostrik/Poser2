@@ -1,6 +1,6 @@
 import unittest
 
-from modules.camera import oak_backend
+from modules.camera.depthai_backend import oak_backend
 
 
 class TestOakBackend(unittest.TestCase):
