@@ -18,11 +18,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   White Space units, not on an OAK-1 W **(deduction)**; whoever frames hd_trio's players notices. To do: one hd_trio
   live open, about 30 s, on Matthias's go: read each unit's `lens:` line in the open log and look at the frames. A
   lens that is not equidistant becomes a question then.
-- **J3. Small leftovers.** Problem: three spots a reader stumbles on, none changes a run **(seen)**:
-  `WhiteSpaceRender._track_row` calls `frame_size` twice where the first call already gives the frame (left from
-  `delivered_height`); `camera/settings.py` imports `Widget` and uses none; `DepthMatch`'s docstring is "See the
-  module docstring". To do: one call, the import out, the class says what it is. Rules: "Remove obsolete pathways
-  instead of leaving parallel legacy ones", "A docstring says what the thing is".
 - **J4. CAMERA.md after the build.** Problem: the frame-size section marks one sentence both seen and a deduction
   ("the two units at 1168 lose at most 16 rows"), and the parts table names `device_settings` without
   `WarpSettings` **(seen)**; a reader cannot tell what was measured. To do: mark it **(deduction)**, name

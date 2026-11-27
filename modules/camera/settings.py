@@ -2,7 +2,7 @@
 
 from enum import IntEnum
 
-from modules.settings import BaseSettings, Field, Group, Widget
+from modules.settings import BaseSettings, Field, Group
 
 
 class Projection(IntEnum):

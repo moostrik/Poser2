@@ -167,8 +167,7 @@ class WhiteSpaceRender(Render):
         camera derives it, so a change of sensor mode or view tilt reshapes the row with it.
         """
         T = self.tracker_settings
-        rows = frame_size(T.resolution, height=T.frame_height)[1]
-        frame_w, frame_h = frame_size(T.resolution, height=rows)
+        frame_w, frame_h = frame_size(T.resolution, height=T.frame_height)
         return render.SubdivisionRow(name='track', columns=self.num_cams, rows=1,
                               src_aspect_ratio=frame_w / frame_h, padding=Point2f(1.0, 1.0))
 

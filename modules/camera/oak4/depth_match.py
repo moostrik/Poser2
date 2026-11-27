@@ -11,7 +11,7 @@ WAITING: int = 2        # newer video frames after which a frame's depth is take
 
 
 class DepthMatch:
-    """See the module docstring."""
+    """The OAK4's depth paired by capture time with the video frame captured with it."""
 
     def __init__(self) -> None:
         self._lock: Lock = Lock()
