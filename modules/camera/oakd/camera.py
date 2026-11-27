@@ -22,7 +22,8 @@ from .clip_input import ClipInput
 from .control import MonoSensorControl
 from .device import get_device_list
 from .imu import IMU_BOARD_ROLL
-from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, CONTROL_STREAM, CLIPS_STREAM
+from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, CONTROL_STREAM, CLIPS_STREAM, \
+    SYSTEM_STREAM
 from .settings import OakCameraSettings
 from .stored_orientation import ORIENTATION_FOLDER, StoredOrientation, load_orientation, save_orientation
 
@@ -151,6 +152,7 @@ class Camera(Thread):
         self._setup_queues()
 
         logger.info(f'{self.device_id} OPEN')
+        self._read_link()
         log_connected_sensors(self.device, self.device_id)
         self._read_mount_calibration()
         self.running = True
@@ -172,7 +174,19 @@ class Camera(Thread):
         self._frame_callbacks.clear()
         self._tracklet_callbacks.clear()
 
+        readings: RigCameraReadings = self.settings.readings       # they update on a message, and none come now
+        readings.cpu = readings.memory = readings.temperature = 0.0
+        readings.link = ''
+
         logger.info(f'{self.device_id} CLOSED')
+
+    def _read_link(self) -> None:
+        """The USB speed the device opened at, into the readings."""
+        assert self.device is not None
+        try:
+            self.settings.readings.link = f'USB {self.device.getUsbSpeed().name}'
+        except Exception as exc:                    # never let diagnostics break an open
+            logger.debug(f'{self.device_id} could not read its USB speed: {exc}')
 
     def _setup_pipeline(self, pipeline: dai.Pipeline) -> None:
         build_pipeline(pipeline, self.model_path, self.fps, self.color, self.square, self.yolo, self.resolution,
@@ -202,6 +216,9 @@ class Camera(Thread):
         video: dai.DataOutputQueue = self.device.getOutputQueue(name=VIDEO_STREAM, maxSize=1, blocking=False)  # pyright: ignore[reportCallIssue]
         video.addCallback(self._video_callback)
         self.queues.append(video)
+        system: dai.DataOutputQueue = self.device.getOutputQueue(name=SYSTEM_STREAM, maxSize=1, blocking=False)  # pyright: ignore[reportCallIssue]
+        system.addCallback(self._system_callback)
+        self.queues.append(system)
         if self.yolo:
             tracklets: dai.DataOutputQueue = self.device.getOutputQueue(name=TRACKLETS_STREAM, maxSize=1, blocking=False)  # pyright: ignore[reportCallIssue]
             tracklets.addCallback(self._tracker_callback)
@@ -339,6 +356,13 @@ class Camera(Thread):
             for t in msg.tracklets]
         self.settings.readings.tracklets = len(tracklets)
         self._emit_tracklets(tracklets, timestamp, arrival)
+
+    def _system_callback(self, msg: dai.SystemInformation) -> None:
+        """The device's report of its load: the two Leon CPUs' average, the DDR memory in use, the chip's temperature."""
+        readings: RigCameraReadings = self.settings.readings
+        readings.cpu = (msg.leonCssCpuUsage.average + msg.leonMssCpuUsage.average) / 2.0 * 100.0
+        readings.memory = msg.ddrMemoryUsage.used / msg.ddrMemoryUsage.total * 100.0
+        readings.temperature = msg.chipTemperature.average
 
     def _imu_callback(self, msg) -> None:
         self.mount_readout.update([(p.acceleroMeter.x, p.acceleroMeter.y, p.acceleroMeter.z) for p in msg.packets])

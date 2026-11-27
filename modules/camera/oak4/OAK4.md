@@ -281,7 +281,7 @@ One sample each of `oakctl device stats`: idle, and with Deep Flow running on th
 | NPU temperature    | 28 to 31 °C | 51 to 57 °C |
 | Hottest zone       | 37.5 °C     | 62.2 °C     |
 
-The panel's `cpu`, `memory` and `temperature` come from depthai's `SystemLogger` node, which runs in the pipeline. It reports no power, no NPU load, and no NPU temperature; those need `oakctl`.
+The panel's `cpu`, `memory` and `temperature` come from depthai's `SystemLogger` node ([CAMERA.md](../CAMERA.md#the-contract)). It reports no power, no NPU load, and no NPU temperature; those need `oakctl`.
 
 ## Player distance
 

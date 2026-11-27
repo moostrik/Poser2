@@ -14,7 +14,7 @@ from modules.camera import CameraResolution
 from modules.camera.geometry import MountConfig
 from modules.camera.oakd import pipeline as oak_pipeline
 from modules.camera.oakd.pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, \
-    CONTROL_STREAM, CLIPS_STREAM
+    CONTROL_STREAM, CLIPS_STREAM, SYSTEM_STREAM
 
 
 MOUNT = MountConfig(mount=0, mirror=True, tilt=0.0, fov_h=127.0)
@@ -55,8 +55,8 @@ class DevicePipelineTest(unittest.TestCase):
         # White Space: mono, square, YOLO.
         p = build(color=False)
         self.assertEqual(node_names(p), {'MonoCamera', 'XLinkIn', 'Warp', 'XLinkOut', 'ImageManip',
-                                         'YoloDetectionNetwork', 'ObjectTracker', 'IMU'})
-        self.assertEqual(streams(p, dai.node.XLinkOut), {VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM})
+                                         'YoloDetectionNetwork', 'ObjectTracker', 'IMU', 'SystemLogger'})
+        self.assertEqual(streams(p, dai.node.XLinkOut), {VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, SYSTEM_STREAM})
         self.assertEqual(streams(p, dai.node.XLinkIn), {CONTROL_STREAM})
         self.assertEqual(links(p), {
             ('XLinkIn', 'out', 'MonoCamera', 'inputControl'),
@@ -69,6 +69,7 @@ class DevicePipelineTest(unittest.TestCase):
             ('YoloDetectionNetwork', 'out', 'ObjectTracker', 'inputDetections'),
             ('ObjectTracker', 'out', 'XLinkOut', 'in'),
             ('IMU', 'out', 'XLinkOut', 'in'),
+            ('SystemLogger', 'out', 'XLinkOut', 'in'),
         })
 
     def test_color_takes_the_preview_through_the_same_graph(self) -> None:
@@ -81,8 +82,8 @@ class DevicePipelineTest(unittest.TestCase):
 
     def test_without_yolo_there_is_no_detector_branch(self) -> None:
         p = build(yolo=False)
-        self.assertEqual(node_names(p), {'MonoCamera', 'XLinkIn', 'Warp', 'XLinkOut', 'IMU'})
-        self.assertEqual(streams(p, dai.node.XLinkOut), {VIDEO_STREAM, IMU_STREAM})
+        self.assertEqual(node_names(p), {'MonoCamera', 'XLinkIn', 'Warp', 'XLinkOut', 'IMU', 'SystemLogger'})
+        self.assertEqual(streams(p, dai.node.XLinkOut), {VIDEO_STREAM, IMU_STREAM, SYSTEM_STREAM})
 
     def test_wide_stretches_the_frame_into_the_blob(self) -> None:
         manips = [n for n in build(square=False).getAllNodes() if isinstance(n, dai.node.ImageManip)]
@@ -95,11 +96,13 @@ class ClipPipelineTest(unittest.TestCase):
 
     def test_clips_replace_the_sensor_and_skip_the_warp(self) -> None:
         # -sim: the clip is the delivered frame, so it goes straight to the video output and the
-        # detector; no sensor, no controls, no IMU. One link to the video output (the 4.1 bug).
+        # detector; no sensor, no controls, no IMU, the device's load as on the rig. One link to the video output (the
+        # 4.1 bug).
         p = build(clips=True)
-        self.assertEqual(node_names(p), {'XLinkIn', 'XLinkOut', 'ImageManip', 'YoloDetectionNetwork', 'ObjectTracker'})
+        self.assertEqual(node_names(p), {'XLinkIn', 'XLinkOut', 'ImageManip', 'YoloDetectionNetwork', 'ObjectTracker',
+                                         'SystemLogger'})
         self.assertEqual(streams(p, dai.node.XLinkIn), {CLIPS_STREAM})
-        self.assertEqual(streams(p, dai.node.XLinkOut), {VIDEO_STREAM, TRACKLETS_STREAM})
+        self.assertEqual(streams(p, dai.node.XLinkOut), {VIDEO_STREAM, TRACKLETS_STREAM, SYSTEM_STREAM})
         graph = links(p)
         self.assertIn(('XLinkIn', 'out', 'XLinkOut', 'in'), graph)
         self.assertIn(('XLinkIn', 'out', 'ImageManip', 'inputImage'), graph)

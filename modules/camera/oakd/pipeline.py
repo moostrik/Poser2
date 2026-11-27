@@ -1,5 +1,5 @@
 """The depthai pipeline of one OAK-D camera: its source (the sensor or clips), the warp, the video output, the
-detector and tracker, and the IMU."""
+detector and tracker, the IMU and the system logger."""
 
 from pathlib import Path
 import logging
@@ -7,6 +7,7 @@ import logging
 import depthai as dai
 
 from ..geometry import CameraResolution, IMU_RATE_HZ, MountConfig, mode_size, frame_size
+from ..oak_device import add_system_logger
 
 from .models import YOLOV8_WIDE_6S, YOLOV8_WIDE_7S, YOLOV8_SQUARE_6S, YOLOV8_SQUARE_7S, \
     DETECTOR_CONFIDENCE_THRESHOLD, DETECTOR_OVERLAP_THRESHOLD, detector_input_size, TRACKER_PERSON_LABEL, TRACKER_TYPE
@@ -22,6 +23,7 @@ TRACKLETS_STREAM: str = 'tracklets'     # the object tracker's output
 IMU_STREAM: str = 'imu'                 # the accelerometer, on a device
 CONTROL_STREAM: str = 'control'         # the sensor controls, on a device
 CLIPS_STREAM: str = 'clips'             # the clip camera's frames, in
+SYSTEM_STREAM: str = 'system'           # the device's CPU, memory and temperature
 
 
 def model_path(models: str, square: bool, clips: bool) -> Path:
@@ -67,6 +69,7 @@ def build_pipeline(
         add_detector(pipeline, frames, square, model_path(models, square, clips))
     if not clips:
         add_imu(pipeline)
+    add_system_output(pipeline)
 
 
 def add_sensor(pipeline: dai.Pipeline, color: bool, resolution: CameraResolution, fps: float) -> dai.Node.Output:
@@ -167,3 +170,10 @@ def add_imu(pipeline: dai.Pipeline) -> None:
     imu_out: dai.node.XLinkOut = pipeline.create(dai.node.XLinkOut)
     imu_out.setStreamName(IMU_STREAM)
     imu.out.link(imu_out.input)
+
+
+def add_system_output(pipeline: dai.Pipeline) -> None:
+    """The device's report of its load, on a device and with clips alike."""
+    system: dai.node.XLinkOut = pipeline.create(dai.node.XLinkOut)
+    system.setStreamName(SYSTEM_STREAM)
+    add_system_logger(pipeline).link(system.input)

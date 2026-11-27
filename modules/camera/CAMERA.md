@@ -62,7 +62,10 @@ One job: hand an app a camera. That is three things.
   its projection.
 - Nothing in the show reads a rig camera's readings: they are for setting the rig up. A backend fills what its
   device measures and leaves the rest at its default, NaN for the angles. `roll_offset` sits with the readings,
-  beside the roll it corrects.
+  beside the roll it corrects. Both OAKs report their `cpu`, `memory` and `temperature` from depthai's
+  `SystemLogger` node, once a second (`oak_device.add_system_logger`): the OAK-D its two Leon CPUs' average and its
+  DDR memory, the OAK4 its CPU and DDR memory. `link` is the OAK4's USB or Ethernet, the OAK-D's USB speed
+  (`getUsbSpeed`). All four go back to 0 and empty when the camera closes.
 
 ## The sensor mode and the frame's size
 
@@ -384,8 +387,8 @@ frames queue on it, so the latency grows over the first seconds to the queues' d
 |                      | and lens lines)                                                                              |
 | `oak_device/`        | what an OAK reports through depthai, for both OAKs: `capture_clock` (a message's capture and |
 |                      | latency), `calibration` (lens, IMU extrinsics), `sensors`, `tracklets` (`TRACKING_STATUS`),  |
-|                      | `sequence_gaps` (the numbers a stream skipped), `color_sensor_control` (the color sensor's   |
-|                      | controls, which the OAK4's extend)                                                           |
+|                      | `sequence_gaps` (the numbers a stream skipped), `system_logger` (the device's load),         |
+|                      | `color_sensor_control` (the color sensor's controls, which the OAK4's extend)                |
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `control`, `pipeline`, `warp_mesh`, `settings`, `sensor`, |
 |                      | `device`, `imu`, `stored_orientation`, `models`                                              |
 | `oak4/`              | the OAK4: `camera`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,            |
