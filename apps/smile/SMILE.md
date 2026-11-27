@@ -56,8 +56,8 @@ are the Vimba backend's `VimbaCameraSettings` with the app's source fields and t
 (`camera.face`). Exposure, gain, white balance and color (saturation, hue, gamma) are panel settings that
 the backend's `SensorControl` writes to the Vimba camera (Mako G-125C) when they change, over what the camera's `UserSet2`
 loaded; a feature the camera model lacks is a warning, and so is a write the camera refuses, which is
-tried again (it does not switch the feature off). Exposure and gain each have auto, a manual
-value (sent while auto is off), a limit for auto and a readout of what the camera uses now; both
+tried again (it does not switch the feature off). Exposure and gain each have auto, one value (sent while auto is
+off, what the camera uses while it is on) and a limit for auto; both
 autos aim for `target_brightness`, the exposure going up first and the gain after it. "Set WB" (white balance) lets the camera measure
 once and takes the ratios it found into the panel.
 The camera is a GigE camera on the PC's Ethernet adapter. Its `UserSet2` holds the region of interest, 1200x960 of the

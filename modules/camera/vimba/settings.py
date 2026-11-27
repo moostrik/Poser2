@@ -12,26 +12,22 @@ class VimbaCameraSettings(CameraSettings):
     mirror:         Field[bool]  = Field(False, description="Mirror the straight image left to right")
     fps:            Field[float] = Field(30.0, min=1.0, max=30.0, step=1.0, description="Frames per second asked of the camera; an exposure longer than a frame lowers it")
 
-    # what the camera does now, whether auto or manual set it (the frame rate is `readings.video_fps`)
     dropped_frames:    Field[int]   = Field(0, access=Field.READ, newline=True, description="Frames that arrived incomplete and were skipped, since the start")
-    exposure:          Field[float] = Field(0.0, access=Field.READ, description="Exposure time the camera uses now, in µs")
-    gain:              Field[float] = Field(0.0, access=Field.READ, description="Gain the camera uses now, in dB")
-    balance_red:       Field[float] = Field(0.0, access=Field.READ, description="White balance red ratio the camera uses now")
-    balance_blue:      Field[float] = Field(0.0, access=Field.READ, description="White balance blue ratio the camera uses now")
 
-    # exposure and gain: auto lengthens the exposure first (up to its max), then adds gain
+    # exposure and gain: auto lengthens the exposure first (up to its max), then adds gain; under auto each holds what
+    # the camera uses
     target_brightness: Field[int]   = Field(40, min=0, max=100, step=1, newline=True, description="Brightness that auto exposure and auto gain aim for (0-100)")
 
-    manual_exposure:   Field[float] = Field(33000.0, min=12.0, max=50000.0, step=100.0, newline=True, description="Exposure time in µs (auto off)")
+    exposure:          Field[float] = Field(33000.0, min=12.0, max=50000.0, step=100.0, access=Field.READWRITE, newline=True, description="Exposure time (µs)")
     auto_exposure:     Field[bool]  = Field(False, widget=Widget.switch, description="Automatic exposure time")
     exposure_max:      Field[float] = Field(33000.0, min=12.0, max=50000.0, step=100.0, description="Longest exposure time auto may use, in µs")
 
-    manual_gain:       Field[float] = Field(0.0, min=0.0, max=30.0, step=0.1, newline=True, description="Gain in dB (auto off)")
+    gain:              Field[float] = Field(0.0, min=0.0, max=30.0, step=0.1, access=Field.READWRITE, newline=True, description="Gain (dB)")
     auto_gain:         Field[bool]  = Field(False, widget=Widget.switch, description="Automatic gain")
     gain_max:          Field[float] = Field(15.0, min=0.0, max=30.0, step=0.1, description="Most gain auto may add, in dB")
 
-    manual_balance_red:  Field[float] = Field(1.0, min=0.5, max=4.0, step=0.01, newline=True, description="White balance red ratio (auto off)", access=Field.READWRITE)
-    manual_balance_blue: Field[float] = Field(1.0, min=0.5, max=4.0, step=0.01, description="White balance blue ratio (auto off)", access=Field.READWRITE)
+    balance_red:       Field[float] = Field(1.0, min=0.5, max=4.0, step=0.01, access=Field.READWRITE, newline=True, description="White balance red ratio")
+    balance_blue:      Field[float] = Field(1.0, min=0.5, max=4.0, step=0.01, access=Field.READWRITE, description="White balance blue ratio")
     auto_balance:      Field[bool]  = Field(False, widget=Widget.switch, description="Continuous automatic white balance")
     measure_balance:   Field[bool]  = Field(False, widget=Widget.button, description="Measure the white balance once and keep it (auto off)")
 

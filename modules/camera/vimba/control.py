@@ -72,8 +72,8 @@ class SensorControl:
         self._sync('auto_target', int(s.target_brightness), lambda v: all([self._set(camera, 'ExposureAutoTarget', v), self._set(camera, 'GainAutoTarget', v)]))
         self._sync('exposure_max', float(s.exposure_max), lambda v: self._set(camera, 'ExposureAutoMax', v))
         self._sync('gain_max', float(s.gain_max), lambda v: self._set(camera, 'GainAutoMax', v))
-        self._auto_or_manual(camera, 'exposure', s.auto_exposure, float(s.manual_exposure), 'ExposureAuto', 'ExposureTimeAbs')
-        self._auto_or_manual(camera, 'gain', s.auto_gain, float(s.manual_gain), 'GainAuto', 'Gain')
+        self._auto_or_manual(camera, 'exposure', s.auto_exposure, float(s.exposure), 'ExposureAuto', 'ExposureTimeAbs')
+        self._auto_or_manual(camera, 'gain', s.auto_gain, float(s.gain), 'GainAuto', 'Gain')
         self._read_actual(camera)
         self._sync('saturation', float(s.saturation), lambda v: self._set(camera, 'Saturation', v))
         self._sync('hue', float(s.hue), lambda v: self._set(camera, 'Hue', v))
@@ -83,13 +83,13 @@ class SensorControl:
     def _auto_or_manual(self, camera: Any, key: str, auto: bool, value: float, auto_feature: str, feature: str) -> None:
         self._sync(key + '_auto', auto, lambda v: self._set(camera, auto_feature, 'Continuous' if v else 'Off'))
         if auto:
-            # the camera owns the value: the panel's is sent again when auto goes off
+            # the camera owns the value, read back into the field: the field's is sent when auto goes off
             self._applied.pop(key, None)
         else:
             self._sync(key, value, lambda v: self._set(camera, feature, v))
 
     def _read_actual(self, camera: Any) -> None:
-        """The frame rate, and the exposure, gain and white balance the camera uses now, for the panel."""
+        """The frame rate, and under auto the exposure, gain and white balance the camera uses now, into their fields."""
         now: float = perf_counter()
         if now < self._read_next:
             return
@@ -109,25 +109,28 @@ class SensorControl:
             s.readings.video_min_fps = round(1.0 / worst_gap, 1) if worst_gap > 0.0 else 0.0
         self._frames_time = now
 
-        exposure: float | None = self._read(camera, 'ExposureTimeAbs')
-        if exposure is not None:
-            s.exposure = round(exposure)
-        gain: float | None = self._read(camera, 'Gain')
-        if gain is not None:
-            s.gain = round(gain, 1)
-        red: float | None = self._get_ratio(camera, 'Red')
-        blue: float | None = self._get_ratio(camera, 'Blue')
-        if red is not None:
-            s.balance_red = round(red, 2)
-        if blue is not None:
-            s.balance_blue = round(blue, 2)
+        if s.auto_exposure:
+            exposure: float | None = self._read(camera, 'ExposureTimeAbs')
+            if exposure is not None:
+                s.exposure = round(exposure)
+        if s.auto_gain:
+            gain: float | None = self._read(camera, 'Gain')
+            if gain is not None:
+                s.gain = round(gain, 1)
+        if s.auto_balance:
+            red: float | None = self._get_ratio(camera, 'Red')
+            blue: float | None = self._get_ratio(camera, 'Blue')
+            if red is not None:
+                s.balance_red = round(red, 2)
+            if blue is not None:
+                s.balance_blue = round(blue, 2)
 
     def _white_balance(self, camera: Any) -> None:
         s: VimbaCameraSettings = self.settings
         balance_auto: bool = s.auto_balance
         self._sync('balance_auto', balance_auto, lambda v: self._set(camera, 'BalanceWhiteAuto', 'Continuous' if v else 'Off'))
         if balance_auto:
-            # the camera owns the ratios: the panel's are sent again when auto goes off
+            # the camera owns the ratios, read back into the fields: the fields' are sent when auto goes off
             self._measure.clear()
             self._measure_end = None
             self._applied.pop('balance_red', None)
@@ -142,8 +145,8 @@ class SensorControl:
             self._measuring(camera)
             return
 
-        self._sync('balance_red', float(s.manual_balance_red), lambda v: self._set_ratio(camera, 'Red', v))
-        self._sync('balance_blue', float(s.manual_balance_blue), lambda v: self._set_ratio(camera, 'Blue', v))
+        self._sync('balance_red', float(s.balance_red), lambda v: self._set_ratio(camera, 'Red', v))
+        self._sync('balance_blue', float(s.balance_blue), lambda v: self._set_ratio(camera, 'Blue', v))
 
     def _measuring(self, camera: Any) -> None:
         """Wait for the camera to finish its measurement, then take its ratios into the panel."""
@@ -164,11 +167,11 @@ class SensorControl:
         red: float | None = self._get_ratio(camera, 'Red')
         blue: float | None = self._get_ratio(camera, 'Blue')
         if red is not None:
-            s.manual_balance_red = round(red, 2)
-            self._applied['balance_red'] = float(s.manual_balance_red)
+            s.balance_red = round(red, 2)
+            self._applied['balance_red'] = float(s.balance_red)
         if blue is not None:
-            s.manual_balance_blue = round(blue, 2)
-            self._applied['balance_blue'] = float(s.manual_balance_blue)
+            s.balance_blue = round(blue, 2)
+            self._applied['balance_blue'] = float(s.balance_blue)
 
     def _sync(self, key: str, value: Any, write: Callable[[Any], Any]) -> None:
         """Write the value when it is not the one the camera has. A write that did not get through is

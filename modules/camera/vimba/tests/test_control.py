@@ -74,7 +74,7 @@ class TestSensorControl(unittest.TestCase):
         self.control.close()
 
     def test_sends_everything_once_then_only_what_changed(self):
-        self.settings.manual_balance_red = 1.5
+        self.settings.balance_red = 1.5
         self.control.update(self.camera)
         self.assertEqual(self.camera.written('GainAuto'), ['Off'])
         self.assertEqual(self.camera.written('AcquisitionFrameRateAbs'), [30.0])     # `fps`
@@ -100,25 +100,49 @@ class TestSensorControl(unittest.TestCase):
         self.assertEqual(written, [20000])
         self.assertIsInstance(written[0], int)      # the feature's own number type
 
-    def test_manual_gain_and_exposure_are_the_cameras_while_auto_is_on(self):
+    def test_gain_and_exposure_are_the_cameras_while_auto_is_on(self):
         self.settings.auto_gain = True
         self.settings.auto_exposure = True
-        self.settings.manual_gain = 6.0
-        self.settings.manual_exposure = 10000.0
+        self.settings.gain = 6.0
+        self.settings.exposure = 10000.0
         self.control.update(self.camera)
         self.assertEqual(self.camera.written('GainAuto'), ['Continuous'])
         self.assertEqual(self.camera.written('ExposureAuto'), ['Continuous'])
         self.assertEqual(self.camera.written('Gain'), [])
         self.assertEqual(self.camera.written('ExposureTimeAbs'), [])
 
+        self.assertEqual((self.settings.gain, self.settings.exposure), (0.0, 33000.0))   # what the camera uses
+
         self.settings.auto_gain = False
         self.settings.auto_exposure = False
+        self.settings.gain = 6.0
+        self.settings.exposure = 10000.0
         self.control.update(self.camera)
         self.assertEqual(self.camera.written('Gain'), [6.0])
         self.assertEqual(self.camera.written('ExposureTimeAbs'), [10000.0])
 
-    def test_the_actual_values_follow_the_camera(self):
+    def test_auto_off_sends_what_auto_left(self):
         self.settings.auto_gain = True
+        self.control.update(self.camera)
+        self.camera.features['Gain'].value = 7.26
+        self.control._read_next = 0.0
+        self.control.update(self.camera)
+        self.settings.auto_gain = False
+        self.control.update(self.camera)
+        self.assertEqual(self.camera.written('Gain'), [7.3])
+
+    def test_without_auto_the_fields_keep_what_was_set(self):
+        self.settings.gain = 6.0
+        self.control.update(self.camera)
+        self.camera.features['Gain'].value = 5.5          # the camera rounds it, say
+        self.control._read_next = 0.0
+        self.control.update(self.camera)
+        self.assertEqual(self.settings.gain, 6.0)
+
+    def test_the_actual_values_follow_the_camera_under_auto(self):
+        self.settings.auto_gain = True
+        self.settings.auto_exposure = True
+        self.settings.auto_balance = True
         self.control.update(self.camera)
         self.assertEqual(self.settings.exposure, 33000.0)
         self.camera.features['Gain'].value = 7.26
@@ -159,7 +183,7 @@ class TestSensorControl(unittest.TestCase):
 
     def test_clamps_to_the_range_of_the_feature(self):
         self.settings.gamma = 3.0
-        self.settings.manual_balance_blue = 0.5
+        self.settings.balance_blue = 0.5
         self.control.update(self.camera)
         self.assertEqual(self.camera.written('Gamma'), [1.5])
         self.assertEqual(self.camera.ratios['Blue'], 0.8)
@@ -170,7 +194,7 @@ class TestSensorControl(unittest.TestCase):
         self.control.update(camera)
         self.assertEqual(camera.written('Saturation'), [1.0])
         self.settings.hue = 20.0
-        self.settings.manual_balance_red = 2.0
+        self.settings.balance_red = 2.0
         self.control.update(camera)
         self.assertEqual(camera.written('Hue'), [])
         self.assertEqual(camera.ratios['Red'], 1.0)
@@ -189,11 +213,12 @@ class TestSensorControl(unittest.TestCase):
         self.control._retry = {key: 0.0 for key in self.control._retry}
         self.control.update(self.camera)
         self.assertEqual(self.camera.written('Hue'), [10.0])
-        self.settings.manual_balance_red = 2.0
+        self.settings.balance_red = 2.0
         self.control.update(self.camera)
         self.assertEqual(self.camera.ratios['Red'], 2.0)
 
     def test_a_read_that_keeps_failing_is_logged_once(self):
+        self.settings.auto_balance = True                   # the ratios are read back
         self.control.update(self.camera)
         self.camera.unreadable = {'BalanceRatioAbs'}
         with self.assertLogs('modules.camera.vimba.control', 'WARNING') as logs:
@@ -214,12 +239,14 @@ class TestSensorControl(unittest.TestCase):
 
     def test_auto_owns_the_ratios_and_the_panel_takes_them_back(self):
         self.settings.auto_balance = True
-        self.settings.manual_balance_red = 2.0
+        self.camera.ratios = {'Red': 1.7, 'Blue': 2.1}
         self.control.update(self.camera)
         self.assertEqual(self.camera.written('BalanceWhiteAuto'), ['Continuous'])
         self.assertEqual(self.camera.written('BalanceRatioAbs'), [])
+        self.assertEqual((self.settings.balance_red, self.settings.balance_blue), (1.7, 2.1))
 
         self.settings.auto_balance = False
+        self.settings.balance_red = 2.0
         self.control.update(self.camera)
         self.assertEqual(self.camera.written('BalanceWhiteAuto'), ['Continuous', 'Off'])
         self.assertEqual(self.camera.ratios['Red'], 2.0)
@@ -231,7 +258,7 @@ class TestSensorControl(unittest.TestCase):
         self.assertEqual(self.camera.features['BalanceWhiteAuto'].value, 'Once')
 
         # still measuring: the panel's ratios are not sent
-        self.settings.manual_balance_red = 2.5
+        self.settings.balance_red = 2.5
         self.control.update(self.camera)
         self.assertEqual(self.camera.ratios['Red'], 1.0)
 
@@ -239,8 +266,8 @@ class TestSensorControl(unittest.TestCase):
         self.camera.ratios = {'Red': 1.83, 'Blue': 2.41}
         self.camera.features['BalanceWhiteAuto'].value = 'Off'
         self.control.update(self.camera)
-        self.assertEqual(self.settings.manual_balance_red, 1.83)
-        self.assertEqual(self.settings.manual_balance_blue, 2.41)
+        self.assertEqual(self.settings.balance_red, 1.83)
+        self.assertEqual(self.settings.balance_blue, 2.41)
 
         self.camera.writes.clear()
         self.control.update(self.camera)
