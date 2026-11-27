@@ -10,14 +10,22 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## J. After the build
 
-- **J1. hd_trio's picture with each unit's own lens.** Problem: since each OAK's warp takes its factory lens,
-  hd_trio's warp no longer takes the lens its settings gave (the nominal one of `fov` 95 unless one was typed),
-  and that change was run on white_space only
-  **(seen: the plan's check)**. CAMERA.md gives the IMX378's field from its `fx` as about 97°, so hd_trio's frame
-  scales by about 2 % and moves by the unit's center offset, and "equidistant to 0.5 %" is measured on the four
-  White Space units, not on an OAK-1 W **(deduction)**; whoever frames hd_trio's players notices. To do: one hd_trio
-  live open, about 30 s, on Matthias's go: read each unit's `lens:` line in the open log and look at the frames. A
-  lens that is not equidistant becomes a question then.
+- **J1. The IMX378's lens in its 1080 and 4K modes.** Problem: `read_lens_calibration` asks the factory
+  intrinsics at the mode's size (`getCameraIntrinsics(socket, 1920, 1072)`), which scales the full sensor's width
+  to the frame **(seen)**. The IMX378's 1080 and 4K modes read the middle 3840 of its 4056 columns, so the focal
+  the warp takes is about 5 % short: the frame spans about 92° where the open log says 97°, players are about
+  5 % larger than `fov` says, and straight lines bow slightly toward the edges **(deduction; no IMX378 was
+  attached)**. hd_trio on location runs this mode (umu.json: color, `P1080`, square, `fov` 95; its OAK-1 W units
+  are deployed there) **(seen)**; with the nominal lens before, the same error was about 3 %. To do: each sensor
+  mode names the part of the sensor it reads, and the intrinsics are asked for that part (the call's crop
+  corners), so the focal and center are the mode's own. Checked at hd_trio's first open on location with this
+  code: each unit's `lens:` line reads about 92°, and a straight edge stays straight from side to side; `fov` is
+  then set once for the framing wanted. Rule: "Fix a problem where it is made, not where it shows".
+- **J2. hd_trio's studio settings.** Problem: studio.json runs the White Space OAK-Ds' color sensor, an OV9782
+  whose lens spans about 129° (open log, 2026-11-28: 129.0, 129.2, 129.6) under `fov` 95 **(seen)**. Since each
+  unit's warp takes its own lens, the 720 square shows about 50° where it showed about 73°, so a test on the desk
+  frames players about 1.36 times larger **(deduction from the log's focal)**. To do: `fov` in studio.json is set
+  for the framing wanted, about 105 for the earlier one; Matthias's choice.
 
 ## Open
 
