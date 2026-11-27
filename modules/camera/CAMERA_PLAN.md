@@ -18,12 +18,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   White Space units, not on an OAK-1 W **(deduction)**; whoever frames hd_trio's players notices. To do: one hd_trio
   live open, about 30 s, on Matthias's go: read each unit's `lens:` line in the open log and look at the frames. A
   lens that is not equidistant becomes a question then.
-- **J2. `roll_offset`'s panel text.** Problem: the text says "Corrects the reading, not the image"
-  (`RigCameraReadings.roll_offset`), but a device warp's roll is the calibration less `roll_offset`
-  (`calibrated_orientation`), and at HOST the correction follows `roll_measured`, which has it off
-  (`MountReadout.update`) **(seen)**; whoever types it on site sees the image turn against the text. To do: the
-  text says what it is and that the straight image follows it, on the device at the next open. Rule: "Keep
-  `Field` descriptions to one short line of panel text: what the value is and its unit".
 - **J3. Small leftovers.** Problem: three spots a reader stumbles on, none changes a run **(seen)**:
   `WhiteSpaceRender._track_row` calls `frame_size` twice where the first call already gives the frame (left from
   `delivered_height`); `camera/settings.py` imports `Widget` and uses none; `DepthMatch`'s docstring is "See the

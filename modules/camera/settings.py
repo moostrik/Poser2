@@ -70,7 +70,7 @@ class RigCameraReadings(CameraReadings):
     tilt_corrected: Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) the straight image is corrected for")
     roll_corrected: Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) past the mount the straight image is corrected for")
     # No min/max, so the panel shows a number box: it is typed in or zeroed, never dragged.
-    roll_offset:    Field[float] = Field(0.0, description="What this camera reads when level (°). Corrects the reading, not the image")
+    roll_offset:    Field[float] = Field(0.0, description="What this camera reads when level (°); the straight image follows, on the device at the next open")
     fov_factory:    Field[float] = Field(float('nan'), access=Field.READ, description="Horizontal field (°) this unit's own calibration spans across the frame")
 
 
