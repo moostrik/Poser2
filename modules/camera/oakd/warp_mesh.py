@@ -6,7 +6,7 @@ import logging
 import depthai as dai
 import numpy as np
 
-from ..geometry import MountConfig, Reprojection, WARP_MESH, warp_reprojection, warp_mesh, lens_reach_report
+from ..geometry import MountConfig, Reprojection, WARP_MESH, warp_reprojection_of, warp_mesh, lens_reach_report
 from ..oak_device import ToSensor
 
 logger = logging.getLogger(__name__)
@@ -37,13 +37,6 @@ def frame_to_sensor(src_size: tuple[int, int], out_size: tuple[int, int], mode_w
         point: np.ndarray = reprojection.source_points(np.array([[column, y * last_y]]))[0]
         return float(point[0]), float(point[1])
     return to_sensor
-
-
-def warp_reprojection_of(src_size: tuple[int, int], out_size: tuple[int, int], mode_width: int,
-                         mount: MountConfig) -> Reprojection:
-    """The warp's reprojection for this mount, on the device as its mesh or on the PC (HOST)."""
-    return warp_reprojection(src_size, out_size, mode_width, mount.fov_h, mount.view_tilt, mount.lens_fov,
-                             mount.lens_center, mount.mount, mount.tilt, mount.roll, mount.projection)
 
 
 def clip_warp_mesh(

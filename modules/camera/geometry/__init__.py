@@ -12,4 +12,4 @@ from .reprojection import   Lens, EquidistantLens, FlatLens, camera_rotation, Re
                             CylindricalReprojection, PerspectiveReprojection, mounted_size, mounted_sensor, \
                             mount_reprojection
 from .depth_projection import depth_projection, aligned_depth_size, straight_depth_size
-from .mount import          MountConfig, frame_summary, lens_report, lens_reach_report
+from .mount import          MountConfig, warp_reprojection_of, frame_summary, lens_report, lens_reach_report

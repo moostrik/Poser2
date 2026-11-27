@@ -13,7 +13,7 @@ from numpy import ndarray
 from .. import CameraResolution, ReprojectionPlacement, Reprojection, ModelChain, require_model_chain, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     TrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import MountConfig, mode_size, frame_size, delivered_height, frame_summary, lens_report, \
-    correction_roll, require_resolution, moved_a_step
+    correction_roll, require_resolution, moved_a_step, warp_reprojection_of
 from ..oak_device import capture_time, smoothed_latency, read_lens_calibration, imu_rotation_to_camera, \
     log_connected_sensors, SensorControl, ColorSensorControl, IrLightControl, has_ir_lights, MountReadout, \
     accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, calibrate
@@ -25,7 +25,7 @@ from .imu import IMU_BOARD_ROLL
 from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, CONTROL_STREAM, CLIPS_STREAM, \
     SYSTEM_STREAM
 from .settings import OakCameraSettings
-from .warp_mesh import frame_to_sensor, warp_reprojection_of
+from .warp_mesh import frame_to_sensor
 
 logger = logging.getLogger(__name__)
 

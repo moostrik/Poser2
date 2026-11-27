@@ -31,14 +31,15 @@ class GreyWarpTest(unittest.TestCase):
         camera._set_orientation()
         self.assertEqual((camera.mount.tilt, camera.mount.roll), (10.0, 2.5))
         built: list[tuple] = []
-        real = oak4_pipeline.warp_reprojection
+        real = oak4_pipeline.warp_reprojection_of
 
         def recorded(*args, **kwargs):
             built.append(args)
             return real(*args, **kwargs)
-        with patch.object(oak4_pipeline, 'warp_reprojection', recorded):
+        with patch.object(oak4_pipeline, 'warp_reprojection_of', recorded):
             oak4_pipeline.add_warp(MagicMock(), MagicMock(), (1280, 800), (1280, 800), camera.mount)
-        self.assertEqual(built[0][8:10], (10.0, 2.5))            # the tilt and roll the warp undoes
+        mount = built[0][3]
+        self.assertEqual((mount.tilt, mount.roll), (10.0, 2.5))   # the tilt and roll the warp undoes
 
     def test_tilt_correction_off_looks_at_the_view_tilt_level(self) -> None:
         settings = grey(tilt=10.0, roll=3.0)

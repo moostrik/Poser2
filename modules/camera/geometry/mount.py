@@ -7,7 +7,7 @@ from ..settings import Projection, RigCameraReadings
 from .lens import lens_deviation, lens_field, source_lens
 from .warp import coverage_summary, frame_coverage, warp_reprojection
 from .frame_window import frame_window
-from .reprojection import mounted_sensor
+from .reprojection import Reprojection, mounted_sensor
 
 
 @dataclass
@@ -29,11 +29,17 @@ class MountConfig:
         return (self.lens_center_x, self.lens_center_y)
 
 
+def warp_reprojection_of(src_size: tuple[int, int], out_size: tuple[int, int], mode_width: int,
+                         mount: MountConfig) -> Reprojection:
+    """The warp's reprojection for this mount, on the device as its mesh or on the PC (HOST)."""
+    return warp_reprojection(src_size, out_size, mode_width, mount.fov_h, mount.view_tilt, mount.lens_fov,
+                             mount.lens_center, mount.mount, mount.tilt, mount.roll, mount.projection)
+
+
 def frame_summary(src_size: tuple[int, int], out_size: tuple[int, int], mount: MountConfig) -> str:
     """One line for the open log: the window the warp delivers at the mount's view tilt, the tilt and roll it undoes
     and the rows the sensor covers."""
-    reprojection = warp_reprojection(src_size, out_size, src_size[0], mount.fov_h, mount.view_tilt, mount.lens_fov,
-                                     mount.lens_center, mount.mount, mount.tilt, mount.roll, mount.projection)
+    reprojection = warp_reprojection_of(src_size, out_size, src_size[0], mount)
     sensor, center = mounted_sensor(src_size, mount.lens_center, mount.mount)
     window = frame_window(sensor, out_size, src_size[0], mount.fov_h, mount.view_tilt, mount.lens_fov, center)
     coverage = frame_coverage(reprojection, src_size, mount.mirror)

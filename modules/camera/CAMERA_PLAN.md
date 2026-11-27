@@ -36,9 +36,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## F. Written once
 
-- F3. Problem: the warp's reprojection from a `MountConfig` is built in `oakd.warp_mesh.warp_reprojection_of` and
-  again inline in `oak4.pipeline.add_warp` **(seen)**; a thread fixing the warp fixes one. Do: once, in `geometry`.
-  Checked by `geometry/tests` and `oakd/tests/test_warp_mesh`.
 - F4. Problem: `MissedItems` repeats `utils.DropWarning` and reads its own `perf_counter` (its one user is
   `inference.pose.recorded_poses`) **(seen)**; two drop warnings to keep. Do: `DropWarning`, with the tick's time.
   Checked by `modules/inference/pose/tests/test_recorded_poses`.

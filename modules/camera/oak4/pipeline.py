@@ -13,7 +13,7 @@ import depthai as dai
 from .. import CAPTURE_TOLERANCE, ReprojectionPlacement, require_placement
 from ..oak_device import add_system_logger, IMU_RATE_HZ, DETECTOR_CONFIDENCE_THRESHOLD, DETECTOR_OVERLAP_THRESHOLD, \
     TRACKER_PERSON_LABEL
-from ..geometry import CameraResolution, MountConfig, frame_size, WARP_MESH, warp_mesh, warp_reprojection
+from ..geometry import CameraResolution, MountConfig, frame_size, WARP_MESH, warp_mesh, warp_reprojection_of
 
 from .models import nn_frame_type, POSE_CROP_PADDING, TRACKER_TYPE
 from .sensor import SENSOR_SOCKET, STEREO_SOCKETS, STEREO_SIZE, DEPTH_MODELS, DepthModel, requested_size, direct_size
@@ -109,10 +109,8 @@ def add_warp(pipeline: dai.Pipeline, source: dai.Node.Output, src_size: tuple[in
              out_size: tuple[int, int], mount: MountConfig) -> dai.Node.Output:
     """The warp from the sensor's frame to the delivered one, undoing the mount's tilt and roll, the mesh from the
     shared geometry."""
-    mesh: list[tuple[float, float]] = warp_mesh(
-        warp_reprojection(src_size, out_size, src_size[0], mount.fov_h, mount.view_tilt, mount.lens_fov,
-                          mount.lens_center, mount.mount, mount.tilt, mount.roll, mount.projection),
-        mount.mirror)
+    mesh: list[tuple[float, float]] = warp_mesh(warp_reprojection_of(src_size, out_size, src_size[0], mount),
+                                                mount.mirror)
     warp: dai.node.Warp = pipeline.create(dai.node.Warp)
     warp.setMaxOutputFrameSize(out_size[0] * out_size[1])
     warp.setOutputSize(*out_size)
