@@ -4,7 +4,7 @@ What is not built in `modules/pose`. **(seen)** marks what is read in the code, 
 
 The order of the build, each step one commit:
 1. A9's missing point once it is decided, and the check, in deep_flow and low_flow.
-2. B2, A10, C2.
+2. A10, C2.
 3. E1, E2, for what is left standing.
 D1 with D2 fits anywhere. A11 to A14 come when hd_trio and white_space move. B3 comes when an app first takes an Ema node.
 
@@ -34,7 +34,7 @@ Both are read-outs of one state per point (position, velocity, the time it holds
 - A14. `AngleVelocityFromPointsExtractor` gives the velocity of the geometric angle; `AngleCalibrator` scales the shoulder and slides the elbow's zero, which its defaults (scale 1, slide 0) leave out, as deep_flow and low_flow run it **(seen)**. white_space sets its own calibration, so there the calibrated angle's velocity differs **(deduction)**. To do, when white_space moves: where `AngleCalibrator` scales, its scale enters the chain-rule velocity.
 - Check: deep_flow -sim on `20261124-102304_Test`, the pipeline before the estimator (up to 0d8813ad) against the one built, where `rest_speed` (0.1 to start) and `jitter` get their values, with `adaptation` `OFF`, `NIS` and `BIAS`, baseline / change / baseline, by eye for jitter, jumps and overshoot, not by an error number (Nancel 2016), and by latency, with today's pipeline as the baseline since no paper compares an estimator with One Euro on poses, and the angle velocity and the motion at rest read from the SMOOTH window against today's; Matthias decides. Before it, one recording of a still player at a few distances gives `r` and shows whether the jitter grows with the box. The settings files of deep_flow and low_flow follow in the same commits. It is also the check of what Matthias saw: with poses on every other frame the interpolation looked less smooth than before in deep_flow -sim on `20261124-102304_Test`, and live not very smooth, the points sitting well **(site fact, 2026-11-24)**; never tested with the one-frame skip. So check live too. low_flow moves in the same commits and gets one start.
 
-The order (Matthias, 2026-11-27): deep_flow and low_flow move first; hd_trio at its rebuild; white_space after the check. The predictors, the PREDICT stage and the chase interpolators stay until the last app has moved. B2 touches the smoothers, predictors and interpolators; it is built after A1 to A9, on the nodes as they are then. The predictors, with their fixed `lead` of 1/30 s past the frame's stamp (`nodes/filters/predictors.py`), leave with the last app's PREDICT stage **(seen)**.
+The order (Matthias, 2026-11-27): deep_flow and low_flow move first; hd_trio at its rebuild; white_space after the check. The predictors, the PREDICT stage and the chase interpolators stay until the last app has moved. The predictors, with their fixed `lead` of 1/30 s past the frame's stamp (`nodes/filters/predictors.py`), leave with the last app's PREDICT stage **(seen)**.
 
 Deductions to measure in the check, not to build:
 - Poses on every other frame: the display then runs 40 ms and more ahead of the newest pose, and the error of any extrapolation grows with the acceleration times the horizon squared. No estimator removes that; the `horizon` readout shows the distance.
@@ -44,7 +44,6 @@ Sources: the research of 2026-11-27, [POSE_ESTIMATOR_RESEARCH.md](POSE_ESTIMATOR
 
 ## B. The nodes and the pipeline's steps
 
-- B2. Six nodes never stop following their settings: they unbind only in `__del__`, which never runs, because the settings' callback lists (`utils.Broadcast`) hold the bound methods and so keep the node alive (seen for `ArtNetBars` in the inout scan; for these six a **(deduction)** from the same mechanism): `nodes/filters/ema_smoothers.py`, `euro_smoothers.py`, `moving_average_smoothers.py`, `predictors.py`, `rate_limiters.py` and `nodes/interpolators/base_interpolator.py`. They bind only to copy fields into their array filter **(seen)**. To do (Matthias, 2026-11-27): each node reads its settings when it processes a pose and passes the values to its filter; the bind and `__del__` go, and no close is needed. Check: the pose unit tests.
 - B3. The Ema smoother node (`nodes/filters/ema_smoothers.py`) hands one `EmaSmootherSettings` pair, attack 0.95 and release 0.8 by default, to every feature it smooths **(seen)**. For a joint angle, a point or a box that pair is only a direction: a turn or a move one way follows faster than the other way, and with left and right angles mirrored (`angle_utils.py`, `_SIGN`) the left and right elbow would follow at different speeds **(deduction**, not measured**)**. To do (Matthias, 2026-11-27, the textbook form): two smoothers, each named for what it is. The Ema smoother is plain exponential smoothing with one rate, for angles, points and boxes. The envelope follower has attack and release, for the levels (angle velocity, motion, symmetry, similarity), where rise and fall mean something. The array filter stays one: the Ema is the follower with attack equal to release. No app uses these nodes and no settings file holds an `EmaSmootherSettings` **(seen)**, so no app or settings file changes, and nobody notices today: it is built when an app first takes an Ema node. Check: the pose unit tests, with one new test that a positive and a negative step follow alike in the Ema.
 
 The array filters in `nodes/_utils` stay in pose, so pose can stand on its own; utils keeps its own single-value
@@ -82,12 +81,10 @@ Nothing shows in use, so none is a build of its own: each is fixed in passing wh
 
 - `CLAUDE.md` Composition and wiring, fix a problem where it is made, not where it shows: A
 - `CLAUDE.md` Data pipeline, a stage treats a missing value the same whatever its cause: A9
-- `CLAUDE.md` Settings, read a field when it is used: B2
 - `CLAUDE.md` Settings, a setting follows the quantity it controls, in a form that is easy to set: A12, A13
 - `CLAUDE.md` Naming, one term everywhere it appears: A12, F2, F3
 - `CLAUDE.md` Composition, a value derived from pose data is the pipeline's, and so are its settings: the SimCC width, and how much the filter follows it
-- `CLAUDE.md` Settings, components that bind() must unbind() the same callbacks on teardown: B2, D2
-- `CLAUDE.md` Composition and wiring, clean up in an explicit stop or teardown, never in `__del__`: B2
+- `CLAUDE.md` Settings, components that bind() must unbind() the same callbacks on teardown: D2
 - `CLAUDE.md` Packages, code that does the same is written once: C2
 - `CLAUDE.md` Naming, similar things share the noun and differ by a qualifier: D1
 - `glossary.md`, a settings class is `<ClassName>Settings`, after the class it configures: D1

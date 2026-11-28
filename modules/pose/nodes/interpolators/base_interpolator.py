@@ -3,7 +3,7 @@
 Provides shared functionality for both chase and lerp interpolators:
 - Feature class registry and validation
 - Thread-safe pose management
-- Settings listener management
+- The settings read at each frame and tick
 - Interpolated data creation
 
 Thread Safety:
@@ -78,31 +78,18 @@ class FeatureInterpolatorBase(InterpolatorNode, ABC, Generic[SettingsType]):
         self._last_pose: Frame | None = None
         self._last_now: float | None = None                           # the previous tick's stamp; None before the first
         self._max_dt: float = 1.0 / settings.input_frequency          # one input frame: the cap of a CAPPED step
-        self._step: TickStep = TickStep.FIXED
+        self._step: TickStep = TickStep(int(settings.step))
         self._output_interval: float = 1.0 / settings.output_frequency
-        self._read_step()
         self._interpolator: InterpolatorProtocol = self._create_interpolator()
-        self.settings.bind_all(self._on_settings_changed)
-
-    def __del__(self):
-        """Cleanup settings listener to prevent memory leaks."""
-        try:
-            self.settings.unbind_all(self._on_settings_changed)
-        except (AttributeError, ValueError):
-            pass
 
     @abstractmethod
     def _create_interpolator(self) -> InterpolatorProtocol:
         """Create the underlying interpolator instance."""
         pass
 
-    def _on_settings_changed(self, _=None) -> None:
-        """Handle configuration changes by updating interpolator parameters; subclasses extend it."""
-        with self._lock:
-            self._read_step()
-
-    def _read_step(self) -> None:
-        """Cache the step mode and the fixed step's interval; called under the lock after construction."""
+    def _read_settings(self) -> None:
+        """Read the settings a frame or a tick uses, under the lock, at each ``set`` and ``update``; subclasses
+        extend it with their interpolator's."""
         self._step = TickStep(int(self.settings.step))
         self._output_interval = 1.0 / self.settings.output_frequency
 
@@ -126,6 +113,7 @@ class FeatureInterpolatorBase(InterpolatorNode, ABC, Generic[SettingsType]):
         feature_data = pose[self._feature_type]
 
         with self._lock:
+            self._read_settings()
             self._interpolator.set_target(feature_data.values)
             self._last_pose = pose
 
@@ -142,6 +130,7 @@ class FeatureInterpolatorBase(InterpolatorNode, ABC, Generic[SettingsType]):
                 return None
             last_pose = self._last_pose
 
+            self._read_settings()
             self._interpolator.update(self._dt(now))
             interpolated_values: np.ndarray = self._interpolator.value
 

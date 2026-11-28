@@ -54,22 +54,12 @@ class EuroSmoother(FilterNode):
             d_cutoff=settings.d_cutoff,
             clamp_range=feature_type.range()
         )
-        self.settings.bind_all(self._on_settings_changed)
-
-    def __del__(self):
-        """Cleanup settings listener to prevent memory leaks."""
-        try:
-            self.settings.unbind_all(self._on_settings_changed)
-        except (AttributeError, ValueError):
-            pass  # Settings already cleaned up or listener not found
-
-    def _on_settings_changed(self, _=None) -> None:
-        self._smoother.min_cutoff = self.settings.min_cutoff
-        self._smoother.cutoff_rise = self.settings.cutoff_rise
-        self._smoother.d_cutoff = self.settings.d_cutoff
 
     def process(self, pose: Frame) -> Frame:
         feature_data = pose[self._feature_type]
+        self._smoother.min_cutoff = self.settings.min_cutoff
+        self._smoother.cutoff_rise = self.settings.cutoff_rise
+        self._smoother.d_cutoff = self.settings.d_cutoff
         self._smoother.add_sample(feature_data.values, pose.timestamp)
         smoothed_values: np.ndarray = self._smoother.value
         smoothed_data = type(feature_data)(values=smoothed_values, scores=feature_data.scores)

@@ -1,7 +1,9 @@
 """Tests for the points' crossing by dead reckoning: the state blend, the interpolator and the tick's box."""
 
+import gc
 import math
 import unittest
+import weakref
 
 import numpy as np
 
@@ -168,6 +170,14 @@ class DeadReckoningInterpolatorTest(unittest.TestCase):
             node.set(_pose(10.0 + i * FRAME, 0.5, 1.0))
             self.assertAlmostEqual(_nose_x(node.update(10.0 + i * FRAME + 0.09)), 0.565, places=6)
         self.assertAlmostEqual(settings.horizon, 90.0, places=3)
+
+    def test_an_interpolator_does_not_follow_its_settings(self) -> None:
+        # It reads them at each frame and tick and holds no callback on them, so nothing keeps it alive.
+        settings = _settings()
+        for build in (lambda: DeadReckoningInterpolator(settings), lambda: PredictInterpolator(PredictInterpolatorSettings(), BBox)):
+            reference = weakref.ref(build())
+            gc.collect()
+            self.assertIsNone(reference())
 
     def test_reset_forgets_the_state(self) -> None:
         node = DeadReckoningInterpolator(_settings())

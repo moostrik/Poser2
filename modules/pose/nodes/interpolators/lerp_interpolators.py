@@ -18,7 +18,6 @@ from ...features import BaseFeature
 from .._utils.array_class import array_class
 from .._utils.array_lerp import AngleLerp, PointLerp, Lerp
 from .base_interpolator import FeatureInterpolatorBase, InterpolatorSettingsBase
-from typing import cast
 
 
 class LerpInterpolatorSettings(InterpolatorSettingsBase):
@@ -42,10 +41,3 @@ class LerpInterpolator(FeatureInterpolatorBase[LerpInterpolatorSettings]):
             input_frequency=self.settings.input_frequency,
             clamp_range=clamp_range
         )
-
-    def _on_settings_changed(self, _=None) -> None:
-        """Handle configuration changes by updating interpolator parameters."""
-        super()._on_settings_changed()
-        with self._lock:
-            # Cast to VectorLerp to access input_frequency property
-            cast(Lerp, self._interpolator).input_frequency = self.settings.input_frequency

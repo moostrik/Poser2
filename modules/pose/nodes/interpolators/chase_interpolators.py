@@ -48,10 +48,8 @@ class ChaseInterpolator(FeatureInterpolatorBase[ChaseInterpolatorSettings]):
         )
 
 
-    def _on_settings_changed(self, _=None) -> None:
-        """Handle configuration changes by updating interpolator parameters."""
-        super()._on_settings_changed()
-        with self._lock:
-            cast(Chase, self._interpolator).input_frequency = self.settings.input_frequency
-            cast(Chase, self._interpolator).responsiveness = self.settings.responsiveness
-            cast(Chase, self._interpolator).friction = self.settings.friction
+    def _read_settings(self) -> None:
+        super()._read_settings()
+        chase = cast(Chase, self._interpolator)
+        chase.responsiveness = self.settings.responsiveness
+        chase.friction = self.settings.friction

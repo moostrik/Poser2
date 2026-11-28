@@ -61,23 +61,23 @@ class PredictInterpolator(FeatureInterpolatorBase[PredictInterpolatorSettings]):
             clamp_range=self._feature_type.range()
         )
 
-    def _on_settings_changed(self, _=None) -> None:
+    def _read_settings(self) -> None:
         previous_interval = self._output_interval
-        super()._on_settings_changed()
-        with self._lock:
-            blend = cast(PredictBlend, self._interpolator)
-            blend.fit.method = self.settings.method
-            blend.fit.fit_frames = self.settings.fit_frames
-            blend.blend_mode = self.settings.blend_mode
-            blend.blend = self.settings.blend
-            blend.max_horizon = self.settings.max_horizon
-            if self._output_interval != previous_interval:
-                self._grid.rescale(previous_interval)
+        super()._read_settings()
+        blend = cast(PredictBlend, self._interpolator)
+        blend.fit.method = self.settings.method
+        blend.fit.fit_frames = self.settings.fit_frames
+        blend.blend_mode = self.settings.blend_mode
+        blend.blend = self.settings.blend
+        blend.max_horizon = self.settings.max_horizon
+        if self._output_interval != previous_interval:
+            self._grid.rescale(previous_interval)
 
     def set(self, pose: Frame) -> None:
         """Add the frame's feature and stamp to the fit. Call at the input rate."""
         feature_data = pose[self._feature_type]
         with self._lock:
+            self._read_settings()
             cast(PredictBlend, self._interpolator).set_target(feature_data.values, pose.timestamp)
             self._last_pose = pose
 
@@ -87,6 +87,7 @@ class PredictInterpolator(FeatureInterpolatorBase[PredictInterpolatorSettings]):
             if self._last_pose is None:
                 return None
             last_pose = self._last_pose
+            self._read_settings()
             blend = cast(PredictBlend, self._interpolator)
             time = self._tick_time(now) + self.settings.output_delay
             values: np.ndarray = blend.at(time)

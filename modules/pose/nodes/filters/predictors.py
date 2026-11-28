@@ -36,14 +36,6 @@ class Predictor(FilterNode):
             fit_frames=settings.fit_frames,
             clamp_range=feature_type.range()
         )
-        self.settings.bind_all(self._on_settings_changed)
-
-    def __del__(self):
-        """Cleanup settings listener to prevent memory leaks."""
-        try:
-            self.settings.unbind_all(self._on_settings_changed)
-        except (AttributeError, ValueError):
-            pass
 
     def _create_predicted_data(self, original_data, predicted_values: np.ndarray):
         """Create feature data with predicted values and adjusted scores.
@@ -63,6 +55,8 @@ class Predictor(FilterNode):
     def process(self, pose: Frame) -> Frame:
         """Add the frame's feature to the fit and return the pose with the feature ``lead`` seconds ahead."""
         feature_data = pose[self._feature_type]
+        self._predictor.method = self.settings.method
+        self._predictor.fit_frames = self.settings.fit_frames
 
         self._predictor.add_sample(feature_data.values, pose.timestamp)
         predicted_values: np.ndarray = self._predictor.at(pose.timestamp + self.settings.lead)
@@ -76,8 +70,3 @@ class Predictor(FilterNode):
     def reset(self) -> None:
         """Reset the predictor's internal state (clear sample history)."""
         self._predictor.reset()
-
-    def _on_settings_changed(self, _=None) -> None:
-        """Handle configuration changes by updating predictor parameters."""
-        self._predictor.method = self.settings.method
-        self._predictor.fit_frames = self.settings.fit_frames

@@ -3,7 +3,9 @@ feature may move (wired on the angles at white_space's LERP stage). The capping 
 node's limiter with explicit times, since the node times itself by the wall clock; the node-level
 tests cover the frame contract and the live settings."""
 
+import gc
 import unittest
+import weakref
 
 import numpy as np
 
@@ -119,11 +121,20 @@ class RateLimiterTest(unittest.TestCase):
         # The node takes its time from the frames, never from a clock: 0.1 s at 1 rad/s lets 0.1 rad through.
         self.assertAlmostEqual(float(out[Angles].values[A.left_elbow]), 0.1, places=5)
 
-    def test_a_settings_change_takes_effect_live(self) -> None:
+    def test_a_settings_change_takes_effect_on_the_next_frame(self) -> None:
         settings = _settings(1.0, 1.0)
         node = RateLimiter(settings, Angles)
-        settings.max_increase = 5.0                                   # the panel's path: bind_all
-        self.assertEqual(node._limiter.max_increase, 5.0)
+        node.process(frame(t=0.0, features={Angles: scalar(Angles, {A.left_elbow: 0.0})}))
+        settings.max_increase = 5.0                                   # read when the next pose is processed
+        out = node.process(frame(t=0.1, features={Angles: scalar(Angles, {A.left_elbow: 3.0})}))
+        self.assertAlmostEqual(float(out[Angles].values[A.left_elbow]), 0.5, places=5)
+
+    def test_a_node_does_not_follow_its_settings(self) -> None:
+        # It reads them when it processes a pose and holds no callback on them, so nothing keeps it alive.
+        settings = _settings(1.0, 1.0)
+        reference = weakref.ref(RateLimiter(settings, Angles))
+        gc.collect()
+        self.assertIsNone(reference())
 
 
 if __name__ == "__main__":

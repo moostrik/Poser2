@@ -55,16 +55,15 @@ class DeadReckoningInterpolator(FeatureInterpolatorBase[DeadReckoningInterpolato
             clamp_range=ImagePoints2D.range()
         )
 
-    def _on_settings_changed(self, _=None) -> None:
+    def _read_settings(self) -> None:
         previous_interval = self._output_interval
-        super()._on_settings_changed()
-        with self._lock:
-            blend = cast(PointStateBlend, self._interpolator)
-            blend.blend_mode = self.settings.blend_mode
-            blend.blend = self.settings.blend
-            blend.max_horizon = self.settings.max_horizon
-            if self._output_interval != previous_interval:
-                self._grid.rescale(previous_interval)
+        super()._read_settings()
+        blend = cast(PointStateBlend, self._interpolator)
+        blend.blend_mode = self.settings.blend_mode
+        blend.blend = self.settings.blend
+        blend.max_horizon = self.settings.max_horizon
+        if self._output_interval != previous_interval:
+            self._grid.rescale(previous_interval)
 
     def set(self, pose: Frame) -> None:
         """Take the frame's state: its points and their velocity in the image. Call at the input rate."""
@@ -75,6 +74,7 @@ class DeadReckoningInterpolator(FeatureInterpolatorBase[DeadReckoningInterpolato
             speed = np.linalg.norm(velocity, axis=1) / float(pose[BBox][BBoxElement.height])     # box heights per second
             carried = np.clip((speed - rest) / rest, 0.0, 1.0) if rest > 0.0 else np.ones_like(speed)
         with self._lock:
+            self._read_settings()
             cast(PointStateBlend, self._interpolator).set_state(points, velocity * carried[:, np.newaxis], pose.timestamp)
             self._last_pose = pose
 
@@ -84,6 +84,7 @@ class DeadReckoningInterpolator(FeatureInterpolatorBase[DeadReckoningInterpolato
             if self._last_pose is None:
                 return None
             last_pose = self._last_pose
+            self._read_settings()
             blend = cast(PointStateBlend, self._interpolator)
             tick_time = self._grid.time(now, self._output_interval) if self._step == TickStep.FIXED else now
             shown_time: float = tick_time + self.settings.output_delay

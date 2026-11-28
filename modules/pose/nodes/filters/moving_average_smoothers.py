@@ -33,21 +33,11 @@ class MovingAverageSmoother(FilterNode):
             window_type=settings.window_type,
             clamp_range=feature_type.range()
         )
-        self.settings.bind_all(self._on_settings_changed)
-
-    def __del__(self):
-        """Cleanup settings listener to prevent memory leaks."""
-        try:
-            self.settings.unbind_all(self._on_settings_changed)
-        except (AttributeError, ValueError):
-            pass  # Settings already cleaned up or listener not found
-
-    def _on_settings_changed(self, _=None) -> None:
-        self._smoother.window_size = self.settings.window_size
-        self._smoother.window_type = self.settings.window_type
 
     def process(self, pose: Frame) -> Frame:
         feature_data = pose[self._feature_type]
+        self._smoother.window_size = self.settings.window_size        # a new size starts the window again
+        self._smoother.window_type = self.settings.window_type
         self._smoother.update(feature_data.values)
         smoothed_values: np.ndarray = self._smoother.value
         smoothed_data = type(feature_data)(values=smoothed_values, scores=feature_data.scores)

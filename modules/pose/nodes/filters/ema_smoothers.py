@@ -35,21 +35,11 @@ class EmaSmoother(FilterNode):
             release=settings.release,
             clamp_range=feature_type.range()
         )
-        self.settings.bind_all(self._on_settings_changed)
-
-    def __del__(self):
-        """Cleanup settings listener to prevent memory leaks."""
-        try:
-            self.settings.unbind_all(self._on_settings_changed)
-        except (AttributeError, ValueError):
-            pass  # Settings already cleaned up or listener not found
-
-    def _on_settings_changed(self, _=None) -> None:
-        self._smoother.attack = self.settings.attack
-        self._smoother.release = self.settings.release
 
     def process(self, pose: Frame) -> Frame:
         feature_data = pose[self._feature_type]
+        self._smoother.attack = self.settings.attack
+        self._smoother.release = self.settings.release
         self._smoother.update(feature_data.values, pose.timestamp)
         smoothed_values: np.ndarray = self._smoother.value
         smoothed_data = type(feature_data)(values=smoothed_values, scores=feature_data.scores)
