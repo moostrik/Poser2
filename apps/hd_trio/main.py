@@ -6,12 +6,12 @@ from functools import partial
 
 from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, ModelChain
 from modules.camera.oakd import Camera, WarpSettings
-from modules.recording import ChunkTimer, ChunkTimerSettings, Player, Recorder as VideoRecorder, replay
+from modules.recording import ChunkTimer, ChunkTimerSettings, Player, Recorder, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
 from modules.tracker import OnePerCamTracker, SortTracker
-from modules.pose import nodes, features, analytics, pipeline, FrameDict, has_points, Recorder as PoseRecorder, RecorderSettings as PoseRecorderSettings
+from modules.pose import nodes, features, analytics, pipeline, FrameDict, has_points, PoseRecorder, PoseRecorderSettings
 from modules.inference import pose, segmentation, person, crop, BatchUploader, CameraSync, CropExtractor, Crops, Inference, InferenceFrameJoin, Masks, Poses
 from modules.sequencer import SequencerState
 from modules.window import WindowManagerSettings
@@ -65,7 +65,7 @@ class HDTrioMain:
         self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, extras=SoundExtras(self.sequencer))
         self.sequencer.add_state_callback(self.board.set_sequencer_state)
         self.sequencer.add_state_callback(self.osc_sound.set_sequencer_state)
-        self.video_recorder = VideoRecorder(self.settings.setup.session.video, straightened=True, data_path=DATA_PATH)  # the OAK-D's warp straightens
+        self.video_recorder = Recorder(self.settings.setup.session.video, straightened=True, data_path=DATA_PATH)  # the OAK-D's warp straightens
         self.pose_recorder = PoseRecorder(self.settings.setup.session.pose, data_path=DATA_PATH)
 
         # The intro figure's recorder, outside the session's shared start and stop (HD_TRIO.md, The intro figure)
@@ -321,9 +321,8 @@ class HDTrioMain:
         self.inference_frame_join.stop()
         self.chunk_timer.stop()
         self.video_recorder.stop()
-        # a pose recorder writes its chunk on its stop button only
-        if self.settings.setup.render.intro_sequence.recorder.recording:
-            PoseRecorderSettings.stop.fire(self.settings.setup.render.intro_sequence.recorder)
+        self.pose_recorder.stop()         # each writes the chunk it is on and lets go of its settings
+        self.intro_recorder.stop()
 
         self.tracker.stop()
         self.osc_sound.stop()

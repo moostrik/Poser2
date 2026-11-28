@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from modules.pose.features import Age, AngleLandmark, Angles, Points2D
-from modules.pose.recorder import Recorder, RecorderSettings, read_chunk, write_chunk
+from modules.pose.recorder import PoseRecorder, PoseRecorderSettings, read_chunk, write_chunk
 
 from ._builders import frame, scalar, skeleton
 
@@ -66,8 +66,8 @@ class FrameIoTest(unittest.TestCase):
         self.assertEqual(set(read_chunk(self.path)['tracks'][0]['features']), {'Age'})
 
     def test_a_recording_stamps_its_start_and_its_chunks_on_perf_counter(self) -> None:
-        settings = RecorderSettings()
-        recorder = Recorder(settings, data_path=self._tmp.name)
+        settings = PoseRecorderSettings()
+        recorder = PoseRecorder(settings, data_path=self._tmp.name)
         before = time.perf_counter()
         settings.start = True
         recorder.submit_frames(0, {0: frame(0, before, features={Points2D: skeleton()})})
@@ -82,6 +82,18 @@ class FrameIoTest(unittest.TestCase):
         self.assertEqual(chunks[0]['chunk_start'], start)
         self.assertEqual(chunks[1]['recording_start'], start)
         self.assertTrue(start <= chunks[1]['chunk_start'] <= after)
+
+    def test_stop_writes_the_running_chunk_and_lets_go_of_the_settings(self) -> None:
+        settings = PoseRecorderSettings()
+        recorder = PoseRecorder(settings, data_path=self._tmp.name)
+        settings.start = True
+        recorder.submit_frames(0, {0: frame(0, 1.0, features={Points2D: skeleton()})})
+        recorder.stop()
+        self.assertFalse(settings.recording)
+        self.assertEqual(len(list(Path(self._tmp.name).rglob('pose_*.h5'))), 1)
+        settings.start = True                               # nobody listens any more
+        self.assertFalse(settings.recording)
+        self.assertEqual(len(list((Path(self._tmp.name) / settings.output_path).iterdir())), 1)   # no second recording's folder
 
     def test_no_entries_writes_nothing(self) -> None:
         write_chunk(self.path, [], 0.0, 0.0, 0, feature_types=[Points2D])

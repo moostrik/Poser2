@@ -8,4 +8,4 @@ from .features import BaseFeature, BaseScalarFeature, BaseVectorFeature, Normali
                       Similarity, LeaderScore, MotionGate, MotionTime, Age, Azimuth, BBoxAzimuth, Distance, \
                       LegDeviation, TorsoTilt, GroupSimilarity, GroupSync, FEATURES, Feature, FEATURE_CLASS, SCALAR_FEATURES, TRACK_FEATURES, \
                       configure_features
-from .recorder import Recorder, RecorderSettings, Player, write_chunk, read_chunk
+from .recorder import PoseRecorder, PoseRecorderSettings, Player, write_chunk, read_chunk

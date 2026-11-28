@@ -1,4 +1,4 @@
-"""Recorder — records FrameDict updates to chunked HDF5 files.
+"""PoseRecorder — records FrameDict updates to chunked HDF5 files.
 
 Chunking is driven externally by firing the shared ``split`` button
 (e.g. from a Session timer or manually).  The recorder reacts to:
@@ -6,6 +6,7 @@ Chunking is driven externally by firing the shared ``split`` button
   - ``stop`` (button) — stop recording
   - ``split`` (button) — flush current chunk and start a new one
   - ``name`` — appended to the timestamped folder name
+``stop()`` ends a running recording and lets go of the settings.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .frame_io import write_chunk
-from .settings import RecorderSettings
+from .settings import PoseRecorderSettings
 
 if TYPE_CHECKING:
     from ..frame import FrameDict
@@ -50,17 +51,17 @@ _STOP  = _Stop()
 _MAX_BUFFER_FRAMES = 50_000
 
 
-class Recorder:
+class PoseRecorder:
     """Records FrameDict updates to chunked HDF5 files.
 
-    Controlled entirely through settings fields:
+    Controlled through settings fields:
       - ``start`` (button) — start recording
       - ``stop`` (button) — stop recording
       - ``split`` (button) — chunk boundary
       - ``name`` — appended to folder timestamp
     """
 
-    def __init__(self, settings: RecorderSettings, data_path: str = "") -> None:
+    def __init__(self, settings: PoseRecorderSettings, data_path: str = "") -> None:
         self.settings = settings
         self.data_path: str = data_path
         self._queue: queue.Queue = queue.Queue()
@@ -69,10 +70,18 @@ class Recorder:
         self._folder: Path | None = None
         self._recording_start: float = 0.0
 
-        settings.bind(RecorderSettings.start, self._on_start)
-        settings.bind(RecorderSettings.stop, self._on_stop)
-        settings.bind(RecorderSettings.split, self._on_split)
-        settings.bind(RecorderSettings.enabled, self._on_enabled)
+        settings.bind(PoseRecorderSettings.start, self._on_start)
+        settings.bind(PoseRecorderSettings.stop, self._on_stop)
+        settings.bind(PoseRecorderSettings.split, self._on_split)
+        settings.bind(PoseRecorderSettings.enabled, self._on_enabled)
+
+    def stop(self) -> None:
+        """End a running recording, writing its chunk, and stop following the settings."""
+        self.settings.unbind(PoseRecorderSettings.start, self._on_start)
+        self.settings.unbind(PoseRecorderSettings.stop, self._on_stop)
+        self.settings.unbind(PoseRecorderSettings.split, self._on_split)
+        self.settings.unbind(PoseRecorderSettings.enabled, self._on_enabled)
+        self._on_stop()
 
     # ── Settings callbacks ───────────────────────────────────────────────
 

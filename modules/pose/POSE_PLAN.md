@@ -5,7 +5,7 @@ What is not built in `modules/pose`. **(seen)** marks what is read in the code, 
 The order of the build, each step one commit:
 1. A9's missing point once it is decided, and the check, in deep_flow and low_flow.
 2. E1, E2, for what is left standing.
-D1 with D2 fits anywhere. A11 to A14 come when hd_trio and white_space move. B3 comes when an app first takes an Ema node.
+A11 to A14 come when hd_trio and white_space move. B3 comes when an app first takes an Ema node.
 
 ## A. One estimator, two readers: the analysis and the display
 
@@ -52,8 +52,6 @@ filters for the other packages (his word 2026-11-22).
 
 ## D. The recorder
 
-- D1. Two classes are named `Recorder`, the pose package's and `modules/recording`'s, so hd_trio needs three aliases to tell them apart and white_space one **(seen)**. To do: the package's `Recorder` (HDF5 per stage, `recorder/recorder.py`) becomes `PoseRecorder`, and its `RecorderSettings` becomes `PoseRecorderSettings`; `recorder/recorder.py` becomes `recorder/pose_recorder.py`. `recorder/__init__.py`, the package's `__init__.py` and `tests/test_frame_io.py` follow **(seen)**. hd_trio's `main.py` drops its aliases `Recorder as PoseRecorder`, `RecorderSettings as PoseRecorderSettings` and `Recorder as VideoRecorder` for `modules/recording`'s `Recorder`, and white_space's `main.py` drops `Recorder as VideoRecorder` **(seen)**. hd_trio's `settings.py` drops its alias too; its subclass `_PoseRecorderSettings` then differs from its base by an underscore only and takes a name of its own **(seen)**. The log text already says `PoseRecorder` **(seen)**. Why: "Similar things share the noun and differ by a qualifier"; the user chose this on 2026-11-22. Tests: the pose tests, the recording tests, pyright.
-- D2. The pose `Recorder` binds four settings callbacks and never unbinds them; it has no stop (`recorder/recorder.py`) **(seen)**. A recorder built a second time on the same settings would start and stop twice **(deduction)**; no app does so today. To do, in passing with D1 and not as a build of its own: an explicit `stop` that unbinds, called from the app's stop.
 
 ## E. Panel text and the document
 
@@ -81,9 +79,6 @@ Nothing shows in use, so none is a build of its own: each is fixed in passing wh
 - `CLAUDE.md` Settings, a setting follows the quantity it controls, in a form that is easy to set: A12, A13
 - `CLAUDE.md` Naming, one term everywhere it appears: A12, F2, F3
 - `CLAUDE.md` Composition, a value derived from pose data is the pipeline's, and so are its settings: the SimCC width, and how much the filter follows it
-- `CLAUDE.md` Settings, components that bind() must unbind() the same callbacks on teardown: D2
-- `CLAUDE.md` Naming, similar things share the noun and differ by a qualifier: D1
-- `glossary.md`, a settings class is `<ClassName>Settings`, after the class it configures: D1
 - `CLAUDE.md` Settings, prefer a description for every field and panel shown to the user: E1
 - `CLAUDE.md` Docstrings, reasons sit in the package's document: E2
 - `docs.md`, a document is short and states what is built: `POSE_ESTIMATOR_RESEARCH.md` is a source, not a document; where sources live is for the Rules thread

@@ -9,7 +9,7 @@ import glfw
 
 from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, ModelChain
 from modules.camera.oakd import Camera, WarpSettings
-from modules.recording import ChunkTimer, Player, Recorder as VideoRecorder, replay
+from modules.recording import ChunkTimer, Player, Recorder, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
@@ -71,7 +71,7 @@ class WhiteSpaceMain:
         # tick, so it is a pose like any other from there.
         self.dummy = Dummy(self.settings.setup.pose_instrument.dummy, ps.angle_extractor, ps.angle_calibrator, dummy_id(max_players),
                            Path(DATA_PATH) / "poses.json")
-        self.video_recorder = VideoRecorder(self.settings.setup.session.video, straightened=True, data_path=DATA_PATH)  # the OAK-D's warp straightens
+        self.video_recorder = Recorder(self.settings.setup.session.video, straightened=True, data_path=DATA_PATH)  # the OAK-D's warp straightens
 
         # CAMERA
         self.cameras: list[CameraSource] = []

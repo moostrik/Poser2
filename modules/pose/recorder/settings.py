@@ -2,7 +2,8 @@ from modules.settings import BaseSettings, Field, Widget
 from ..features import Feature
 
 
-class RecorderSettings(BaseSettings):
+class PoseRecorderSettings(BaseSettings):
+    """Configuration for the pose recorder."""
 
     # ── Recording options ─────────────────────────────────────────────
     stage:          Field[int]  = Field(0, description="Pipeline stage to record")

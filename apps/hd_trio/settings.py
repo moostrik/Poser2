@@ -12,7 +12,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
 from modules.tracker import OnePerCamTrackerSettings
-from modules.pose import nodes, trackers, window, analytics, RecorderSettings as PoseRecorderSettings
+from modules.pose import nodes, trackers, window, analytics, PoseRecorderSettings
 from modules.inference import CameraSyncSettings, CropExtractorSettings, InferenceFrameJoinSettings, InferenceSettings, ModelType, \
     PersonDetectorSettings, PoseEstimatorSettings, SegmenterSettings
 from modules.gl import BlendState
@@ -281,11 +281,12 @@ class PoseGroup(BaseSettings):
     window_lerp     : Group[window.WindowNodeSettings]        = Group(window.WindowNodeSettings)
 
 
-class _PoseRecorderSettings(PoseRecorderSettings):
+class _StagePoseRecorderSettings(PoseRecorderSettings):
+    """The pose recorder's settings with the stage as this app's ``Stage``."""
     stage: Field[Stage] = Field(Stage.RAW)
 
 
-class _IntroRecorderSettings(_PoseRecorderSettings):
+class _IntroRecorderSettings(_StagePoseRecorderSettings):
     """Dedicated recorder for authoring the white example figure.
 
     Kept unshared from SessionGroup on purpose — its start/stop must not
@@ -319,7 +320,7 @@ class SessionGroup(BaseSettings):
     control:    Group[ChunkTimerSettings]      = Group(ChunkTimerSettings, share=_session_share)
     sequencer:  Group[ShowSequencerSettings]   = Group(ShowSequencerSettings, share=[start, stop])
     video:      Group[RecorderSettings]        = Group(RecorderSettings, share=_recorder_share + [num_cams, fps])
-    pose:       Group[_PoseRecorderSettings]   = Group(_PoseRecorderSettings, share=_recorder_share)
+    pose:       Group[_StagePoseRecorderSettings] = Group(_StagePoseRecorderSettings, share=_recorder_share)
 
 
 # ---------------------------------------------------------------------------
