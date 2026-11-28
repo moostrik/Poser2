@@ -39,7 +39,7 @@ EASING_FUNCTIONS: dict[str, Callable[[float], float]] = {
 
 class EasingNodeSettings(BaseSettings):
     """Configuration for easing with selectable function."""
-    easing_name: Field[str] = Field('easeInOutSine')
+    easing_name: Field[str] = Field('easeInOutSine', description="Easing curve applied to the value")
 
     @property
     def easing_function(self) -> Callable[[float], float]:

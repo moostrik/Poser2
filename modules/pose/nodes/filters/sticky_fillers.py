@@ -17,9 +17,9 @@ from modules.settings import BaseSettings, Field
 
 class StickyFillerSettings(BaseSettings):
     """Configuration for pose hold filter."""
-    enabled:      Field[bool] = Field(True)
-    init_to_zero: Field[bool] = Field(False)
-    hold_scores:  Field[bool] = Field(False)
+    enabled:      Field[bool] = Field(True,  description="Hold the last value where one is missing")
+    init_to_zero: Field[bool] = Field(False, description="Start at 0 with score 1 before the first value comes")
+    hold_scores:  Field[bool] = Field(False, description="Give a held value its last score; off gives it score 0")
 
 
 class StickyFiller(FilterNode):

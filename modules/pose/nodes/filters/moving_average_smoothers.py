@@ -17,8 +17,8 @@ from modules.settings import BaseSettings, Field
 
 class MovingAverageSmootherSettings(BaseSettings):
     """Configuration for moving average smoothing."""
-    window_size: Field[int]        = Field(30)
-    window_type: Field[WindowType] = Field(WindowType.TRIANGULAR)
+    window_size: Field[int]        = Field(30, description="Frames the average spans")
+    window_type: Field[WindowType] = Field(WindowType.TRIANGULAR, description="How the frames in the window are weighted")
 
 
 class MovingAverageSmoother(FilterNode):

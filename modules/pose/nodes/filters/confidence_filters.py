@@ -16,8 +16,8 @@ from modules.settings import BaseSettings, Field
 
 class ConfidenceFilterSettings(BaseSettings):
     """Configuration for confidence filtering."""
-    confidence_threshold: Field[float] = Field(0.5)
-    rescale_scores:       Field[bool]  = Field(True)
+    confidence_threshold: Field[float] = Field(0.5,  description="Score below which a value is dropped (0 to 1)")
+    rescale_scores:       Field[bool]  = Field(True, description="Stretch the scores that are left to 0 to 1")
 
 
 class ConfidenceFilter(FilterNode):

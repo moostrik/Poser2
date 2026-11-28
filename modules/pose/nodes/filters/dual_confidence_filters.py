@@ -10,9 +10,9 @@ from modules.settings import BaseSettings, Field
 
 class DualConfidenceFilterSettings(BaseSettings):
     """Configuration for hysteresis confidence filtering."""
-    threshold_low:  Field[float] = Field(0.3)
-    threshold_high: Field[float] = Field(0.5)
-    rescale_scores: Field[bool]  = Field(True)
+    threshold_low:  Field[float] = Field(0.3,  description="Score below which a shown value is dropped (0 to 1)")
+    threshold_high: Field[float] = Field(0.5,  description="Score from which a dropped value is shown again (0 to 1)")
+    rescale_scores: Field[bool]  = Field(True, description="Stretch the scores above the low threshold to 0 to 1")
     reset_gap:      Field[float] = Field(0.0, min=0.0, max=2.0, step=0.01, description="Time without points through which a point stays on or off (s); 0 starts again at once")
 
 

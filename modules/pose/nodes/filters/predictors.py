@@ -19,7 +19,7 @@ from modules.settings import BaseSettings, Field
 
 class PredictorSettings(BaseSettings):
     """Configuration for pose prediction."""
-    method:     Field[PredictionMethod] = Field(PredictionMethod.QUADRATIC)
+    method:     Field[PredictionMethod] = Field(PredictionMethod.QUADRATIC, description="The fit: none, linear or quadratic")
     fit_frames: Field[int]   = Field(3, min=2, max=10, description="Frames the fit spans")
     lead:       Field[float] = Field(1.0 / 30.0, min=0.0, max=0.5, step=0.001, description="Seconds past the frame's stamp the pose is extrapolated to")
 

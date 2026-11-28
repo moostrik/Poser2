@@ -8,7 +8,7 @@ from modules.settings import BaseSettings, Field
 
 class AngleExtractorSettings(BaseSettings):
     """Configuration for AngleExtractor."""
-    aspect_ratio: Field[float] = Field(0.75, access=Field.INIT)
+    aspect_ratio: Field[float] = Field(0.75, access=Field.INIT, description="Width over height of the box the points are counted in")
 
 
 class AngleExtractor(FilterNode):

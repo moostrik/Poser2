@@ -4,7 +4,7 @@ What is not built in `modules/pose`. **(seen)** marks what is read in the code, 
 
 The order of the build, each step one commit:
 1. A9's missing point once it is decided, and the check, in deep_flow and low_flow.
-2. E1, E2, for what is left standing.
+2. E2, for what is left standing.
 A11 to A14 come when hd_trio and white_space move. B3 comes when an app first takes an Ema node.
 
 ## A. One estimator, two readers: the analysis and the display
@@ -55,7 +55,6 @@ filters for the other packages (his word 2026-11-22).
 
 ## E. Panel text and the document
 
-- E1. 33 of the package's 116 settings fields have no description, so their sliders have no panel text: the chase's `responsiveness` and `friction`, the Ema `attack` and `release`, the dual confidence thresholds, the sticky fillers, the window size **(seen)**. To do: after A, for the fields that stay.
 - E2. The package has no document. The reasons sit in docstrings: the chase's tuning table, the One Euro tuning order, why the window is built on demand; `frame/frame.py`'s authoring guide names a `FilterTracker` in `main.py` that is gone, `WindowSimilarity`'s docstring a `FrameSimilarity` and DTW that do not exist **(seen)**. To do: `POSE.md` after A (the stages, the nodes, the missing-value contract, the similarity, and the reasons from `POSE_ESTIMATOR_RESEARCH.md` that hold the design; the research file stays as their source), the docstrings cut to what the thing is. Rule: `CLAUDE.md` Docstrings, `docs.md`.
 
 ## F. Small findings
@@ -79,6 +78,5 @@ Nothing shows in use, so none is a build of its own: each is fixed in passing wh
 - `CLAUDE.md` Settings, a setting follows the quantity it controls, in a form that is easy to set: A12, A13
 - `CLAUDE.md` Naming, one term everywhere it appears: A12, F2, F3
 - `CLAUDE.md` Composition, a value derived from pose data is the pipeline's, and so are its settings: the SimCC width, and how much the filter follows it
-- `CLAUDE.md` Settings, prefer a description for every field and panel shown to the user: E1
 - `CLAUDE.md` Docstrings, reasons sit in the package's document: E2
 - `docs.md`, a document is short and states what is built: `POSE_ESTIMATOR_RESEARCH.md` is a source, not a document; where sources live is for the Rules thread

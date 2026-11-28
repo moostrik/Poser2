@@ -37,8 +37,8 @@ class TickStep(IntEnum):
 class InterpolatorSettingsBase(BaseSettings):
     """Base config for interpolators: the input rate (the horizon the chase aims at), the output rate of a fixed
     step and the step mode."""
-    input_frequency:  Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency: Field[float] = Field(60.0)
+    input_frequency:  Field[float] = Field(30.0, access=Field.INIT, description="Rate of the poses coming in (Hz)")
+    output_frequency: Field[float] = Field(60.0, description="Rate of the ticks going out (Hz)")
     step: Field[TickStep] = Field(TickStep.FIXED, description="A tick's step: one output interval, the time since the previous tick, or that capped at one input frame")
 
 

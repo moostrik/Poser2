@@ -18,8 +18,8 @@ from modules.settings import BaseSettings, Field
 
 class EmaSmootherSettings(BaseSettings):
     """Configuration for EMA smoothing with automatic change notification."""
-    attack:  Field[float] = Field(0.95)
-    release: Field[float] = Field(0.8)
+    attack:  Field[float] = Field(0.95, description="Share of the way a rising value is followed in a second (0 to 1)")
+    release: Field[float] = Field(0.8,  description="Share of the way a falling value is followed in a second (0 to 1)")
 
 
 class EmaSmoother(FilterNode):

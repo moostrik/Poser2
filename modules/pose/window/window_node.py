@@ -11,8 +11,8 @@ from modules.settings import BaseSettings, Field
 
 class WindowNodeSettings(BaseSettings):
     """Configuration for window nodes."""
-    window_size:  Field[int]  = Field(30)
-    emit_partial: Field[bool] = Field(True)
+    window_size:  Field[int]  = Field(30,   description="Frames the window holds")
+    emit_partial: Field[bool] = Field(True, description="Hand the window on before it is full")
 
 
 class WindowNode:

@@ -27,8 +27,8 @@ from modules.settings import Field
 
 class ChaseInterpolatorSettings(InterpolatorSettingsBase):
     """Configuration for pose chase interpolation."""
-    responsiveness: Field[float] = Field(0.2)
-    friction:       Field[float] = Field(0.03)
+    responsiveness: Field[float] = Field(0.2,  description="How fast the speed turns toward the target, per tick (0 to 1)")
+    friction:       Field[float] = Field(0.03, description="How much the speed is damped, per tick (0 to 1)")
 
 
 class ChaseInterpolator(FeatureInterpolatorBase[ChaseInterpolatorSettings]):

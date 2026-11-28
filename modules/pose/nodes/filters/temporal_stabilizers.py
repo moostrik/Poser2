@@ -17,8 +17,8 @@ from modules.settings import BaseSettings, Field
 
 class TemporalStabilizerSettings(BaseSettings):
     """Configuration for temporal stability filtering."""
-    min_consecutive_frames: Field[int] = Field(3)
-    max_gap_frames:         Field[int] = Field(0)
+    min_consecutive_frames: Field[int] = Field(3, description="Frames in a row a value must be there before it is shown")
+    max_gap_frames:         Field[int] = Field(0, description="Missing frames a shown value is kept through")
 
 
 class TemporalStabilizer(FilterNode):
