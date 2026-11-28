@@ -15,7 +15,9 @@ The settings are `PointEstimatorSettings` (an app's `pose.point.estimator`) and
    setting is twice too high and 4 twice too low.
 2. `rest_level`, still with `adaptation` `OFF`: lower it until a still player is calm.
 3. `adaptation` `NIS` or `BIAS`, then `motion_level`: raise it until a fast move stops trailing.
-4. `max_horizon` and `rest_speed` on the tick: the `horizon` readout shows the distance from the newest pose
+4. `max_deviation`: how unsure a point's position may get before it is lost. Lower it and a point that is
+   no longer measured goes sooner; see [The score](#the-score).
+5. `max_horizon` and `rest_speed` on the tick: the `horizon` readout shows the distance from the newest pose
    to the tick before the cap. Where it is above `max_horizon`, the points are held at the cap and shown late
    by the rest.
 
@@ -87,7 +89,7 @@ be freed and would need an explicit close.
 ### A dropped pose
 
 The data pipeline hands a dropped moment on as the players' poses with NaN points. Every step treats that as
-any other missing value: the estimator predicts without an update, and `DualConfidenceFilter` keeps its
+any other missing value: the estimator predicts without an update and the tick shows the prediction, and `DualConfidenceFilter` keeps its
 hysteresis through a gap shorter than its `reset_gap`.
 
 ## The point estimator
@@ -96,14 +98,46 @@ hysteresis through a gap shorter than its `reset_gap`.
 of every point (`nodes/_utils/array_kalman.py`), vectorized over the points. It does in one model what the
 pipeline before it did in three places: smoothing, the velocity, and a missing measurement.
 
-- A valid point updates its filter; a missing one is only predicted; after `reset_gap` without one the point
-  starts again, at rest.
+- A valid point updates its filter; a missing one is only predicted, until it is lost
+  ([The score](#the-score)); then it starts again at its next measurement, at rest.
 - The filter steps with the true time between the frames' stamps, so it behaves alike at 25 and at 50 poses
   a second, to first order.
 - It works in the image. In the box a walking player's joints stand still and a jittering box moves every
   point; in the image neither happens.
-- A point missing on a frame is NaN with score 0.0 on that frame, so the analysis leaves it out. Its state
-  lives on inside the filter.
+- A point not measured on a frame is NaN with score 0.0 in that frame's `Points2D`, so the analysis leaves it
+  out and gets no prediction. Its state goes on in `ImagePoints2D` and `ImagePointVelocity2D`, predicted, with
+  its score, until the point is lost; the crossing reads it there.
+
+### The score
+
+A point has two doubts: whether it is there, which the detector's confidence says, and where it is, which the
+filter's uncertainty says. Its score is the two multiplied:
+
+    presence  = the detector's confidence, low-passed over 0.2 s; held while the point is not measured
+    certainty = 1 - (deviation / max_deviation)^2, 0 to 1
+    score     = presence * certainty
+
+The deviation is the larger of the position's standard deviations in x and y, each as a fraction of the box.
+The certainty alone is 0.98 or more for every measured point, at any confidence, which is why the presence is
+in it. A point whose certainty reaches 0.0 is lost: its state is cleared. So how long a point that is not
+measured is kept follows from how it moved: its uncertainty grows with its level.
+
+The detector's confidence itself still weights each measurement, and the confidence gate in CLEAN reads it; it
+is seen by drawing the RAW stage. The pipeline fades nothing for the eye: the pose lines draw their opacity
+from the score (`use_scores`) and deep_flow's view layer reads the points' scores.
+
+A synthetic point measured for 3 s and then not, default settings, `adaptation` `NIS`, `max_deviation` 0.05;
+moving is 1.5 box heights a second from 0.5 s before the gap:
+
+| Poses a second | Before the gap | Score halved after (s) | Lost after (s) |
+|----------------|----------------|------------------------|----------------|
+| 25             | still          | 1.8                    | 2.3            |
+| 25             | moving         | 0.16                   | 0.20           |
+| 12.5           | still          | 1.4                    | 1.8            |
+| 12.5           | moving         | 0.16                   | 0.16           |
+
+The times change with the pose rate, since the noise is added per step. A point measured only once is lost at
+the next pose without it: its speed is still unknown.
 
 ### Noise counted in the box
 
@@ -162,7 +196,10 @@ A new frame's correction is eased in, so a frame never jumps. The box crosses by
   dropped for the cap. A prediction holds to about 50 ms and overshoots from about 65 ms (Nancel 2016, 2018).
 - `rest_speed` fades the prediction out on a slow point, where it would show as jitter: none below it, full
   from twice it, linear between. The speed is the point's in the image over the height of the pose's box.
-- A point missing on the newest pose is NaN with score 0.0 on the tick.
+- A point's score on the tick is the pose's, with the score shown before that pose eased out by the same
+  blend as the position, so it does not step at a pose.
+- A point the estimator carries without a measurement is shown, with its falling score; a lost one is NaN
+  with score 0.0.
 - `ImagePointVelocity2D` crosses as the newest frame has it: the state's velocity, not the displayed point's.
 
 On the tick, `PointsFromImagePointsExtractor` sets the tick's image points in the tick's box, so

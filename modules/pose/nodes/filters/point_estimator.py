@@ -17,19 +17,23 @@ class PointEstimatorSettings(BaseSettings):
     jitter:      Field[float] = Field(0.005, min=0.0001, max=0.1,  widget=Widget.log_slider, description="Jitter of a still player's points (fraction of the box)")
     rest_level:   Field[float] = Field(0.1,   min=0.001,  max=10.0, widget=Widget.log_slider, description="Acceleration the filter expects at rest (box sizes per second squared)")
     motion_level: Field[float] = Field(5.0,   min=0.1,    max=100.0, widget=Widget.log_slider, description="Acceleration the filter expects in motion (box sizes per second squared)")
-    reset_gap:    Field[float] = Field(0.25,  min=0.0,    max=2.0,  step=0.01,                description="Time without a point after which it starts again (s)")
-    nis:          Field[float] = Field(0.0,   access=Field.READ, description="Mean normalized innovation squared over the last second; 1.0 on a still player when jitter is set right")
+    max_deviation: Field[float] = Field(0.05, min=0.001,  max=0.5,  widget=Widget.log_slider, description="Uncertainty of a point's position at which it is lost (fraction of the box)")
+    nis:         Field[float] = Field(0.0,   access=Field.READ, description="Mean normalized innovation squared over the last second; 1.0 on a still player when jitter is set right")
 
 
 class PointEstimator(FilterNode):
     """Estimates each point's position and velocity in the image from the frames' points and box: an update on
-    a valid point, a prediction only on a missing one, a fresh start after ``reset_gap`` without one. Each
-    point's expected acceleration moves between the rest level and the motion level by the ``adaptation``.
+    a valid point, a prediction only on a missing one. Each point's expected acceleration moves between the
+    rest level and the motion level by the ``adaptation``.
 
-    The pose leaves with ``Points2D`` as the estimated positions set back in the frame's own box, and with the
-    state in the image as ``ImagePoints2D`` and ``ImagePointVelocity2D``. A point missing on a frame is NaN with
-    score 0.0 in all three; its state lives on inside the filter. A pose without a valid box has every point
-    missing."""
+    A point's score is its presence, the detector's confidence low-passed, times its certainty, which falls
+    from 1.0 to 0.0 as its position's standard deviation grows to ``max_deviation``. At 0.0 the point is lost
+    and starts again at its next measurement.
+
+    The pose leaves with the state in the image as ``ImagePoints2D`` and ``ImagePointVelocity2D``, a point not
+    measured on this pose predicted, with its score, until it is lost; and with ``Points2D`` as the estimated
+    positions set back in the frame's own box, NaN with score 0.0 for a point not measured on this pose. A pose
+    without a valid box measures no point."""
 
     def __init__(self, settings: PointEstimatorSettings) -> None:
         self.settings: PointEstimatorSettings = settings
@@ -55,18 +59,25 @@ class PointEstimator(FilterNode):
         estimator.jitter = settings.jitter
         estimator.rest_level = settings.rest_level
         estimator.motion_level = settings.motion_level
-        estimator.reset_gap = settings.reset_gap
+        estimator.max_deviation = settings.max_deviation
         estimator.update(image, points.scores, size, pose.timestamp)
         self._record_nis(estimator.innovation_nis, pose.timestamp)
 
-        shown = measured[:, np.newaxis]
-        scores = np.where(measured, points.scores, 0.0).astype(np.float32)
         low, high = ImagePoints2D.range()
-        position = np.clip(np.where(shown, estimator.position, np.nan), low, high).astype(np.float32)
-        velocity = np.where(shown, estimator.velocity, np.nan).astype(np.float32)
+        position = np.clip(estimator.position, low, high).astype(np.float32)
+        velocity = estimator.velocity.astype(np.float32)
+        has_state = np.all(np.isfinite(position), axis=1)
+        scores = np.where(has_state, estimator.score, 0.0).astype(np.float32)
         in_image = ImagePoints2D(position, scores)
+
+        in_box = Points2D.create_dummy()
+        if rect is not None:
+            estimated = in_image.to_box(rect)
+            measured &= has_state
+            in_box = Points2D(np.where(measured[:, np.newaxis], estimated.values, np.nan).astype(np.float32),
+                              np.where(measured, scores, 0.0).astype(np.float32))
         return replace(pose, {
-            Points2D:             in_image.to_box(rect) if rect is not None else Points2D.create_dummy(),
+            Points2D:             in_box,
             ImagePoints2D:        in_image,
             ImagePointVelocity2D: ImagePointVelocity2D(velocity, scores.copy()),
         })

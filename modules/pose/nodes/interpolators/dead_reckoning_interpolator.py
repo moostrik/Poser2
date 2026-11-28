@@ -5,7 +5,9 @@ and keeps the state it replaces; ``update(now)`` carries the points on at consta
 plus ``output_delay``, at most ``max_horizon`` past the frame's stamp and held there, with the previous state
 eased out by the ``blend_mode`` so a frame never jumps. A point slower than ``rest_speed`` is not carried on,
 one from twice that speed fully, linear between: the speed is the point's in the image over the height of the
-frame's box. A point missing on the newest frame is NaN with score 0.0. The tick's time and the ``horizon``
+frame's box. A point's score is the frame's, with the score shown before the frame eased out by the same blend,
+so a score does not step at a frame either. A point without a state on the newest frame is NaN with score 0.0;
+one the estimator carries without a measurement is shown, with its score. The tick's time and the ``horizon``
 readout are the predict interpolator's (``tick_time``); the readout is the distance before the clamp, so it
 shows when ``max_horizon`` is hit.
 
@@ -21,7 +23,6 @@ import numpy as np
 
 from ...features import BBox, BBoxElement, ImagePoints2D, ImagePointVelocity2D
 from .._utils.array_predict_blend import BlendMode, PointStateBlend
-from .._utils.feature_values import with_values
 from .base_interpolator import FeatureInterpolatorBase, InterpolatorSettingsBase, TickStep
 from .tick_time import HorizonReadout, TickGrid
 from ...frame import Frame, replace
@@ -44,6 +45,8 @@ class DeadReckoningInterpolator(FeatureInterpolatorBase[DeadReckoningInterpolato
     def __init__(self, settings: DeadReckoningInterpolatorSettings) -> None:
         self._grid: TickGrid = TickGrid()
         self._horizon: HorizonReadout = HorizonReadout()
+        self._shown_scores: np.ndarray | None = None          # the scores of the last tick
+        self._previous_scores: np.ndarray | None = None       # the scores shown before the newest frame
         super().__init__(settings, ImagePoints2D)
 
     def _create_interpolator(self):
@@ -77,6 +80,7 @@ class DeadReckoningInterpolator(FeatureInterpolatorBase[DeadReckoningInterpolato
         with self._lock:
             self._read_settings()
             cast(PointStateBlend, self._interpolator).set_state(points, velocity * carried[:, np.newaxis], pose.timestamp)
+            self._previous_scores = self._shown_scores
             self._last_pose = pose
 
     def update(self, now: float) -> Frame | None:
@@ -91,13 +95,19 @@ class DeadReckoningInterpolator(FeatureInterpolatorBase[DeadReckoningInterpolato
             shown_time: float = tick_time + self.settings.output_delay
             values: np.ndarray = blend.at(shown_time)
             horizon = self._horizon.record(shown_time - blend.fit.timestamp, now)     # before the clamp
+            scores = last_pose[ImagePoints2D].scores
+            if self._previous_scores is not None and blend.weight > 0.0:
+                scores = scores + (self._previous_scores - scores) * blend.weight
+            scores = np.where(np.any(np.isnan(values), axis=1), 0.0, scores).astype(np.float32)
+            self._shown_scores = scores
         if horizon is not None:
             self.settings.horizon = horizon          # outside the lock: the write calls the settings listeners
 
-        points = with_values(last_pose[ImagePoints2D], values.astype(np.float32))
-        return replace(last_pose, {ImagePoints2D: points})
+        return replace(last_pose, {ImagePoints2D: ImagePoints2D(values.astype(np.float32), scores.copy())})
 
     def reset(self) -> None:
         super().reset()
         with self._lock:
             self._grid.reset()
+            self._shown_scores = None
+            self._previous_scores = None

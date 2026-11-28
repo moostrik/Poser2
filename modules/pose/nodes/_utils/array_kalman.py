@@ -5,7 +5,8 @@ from enum import IntEnum
 
 import numpy as np
 
-BOX_SIZE_TIME: float = 0.5          # s; time constant of the low-pass on the box's size, so its jitter stays out
+PRESENCE_TIME: float = 0.2          # s; time constant of the low-pass on the detector's confidence: a point's presence
+BOX_SIZE_TIME: float = 0.5         # s; time constant of the low-pass on the box's size, so its jitter stays out
 START_SPEED_TIME: float = 0.5       # s; a new point's speed is unknown up to the motion level times this
 RISE_TIME: float = 0.05             # s; time constant of the level's rise toward the motion level
 FALL_TIME: float = 0.3              # s; time constant of the level's fall toward the rest level
@@ -33,28 +34,26 @@ class Kalman:
 
     with ``dt`` the true time between the samples' stamps and ``var_a`` the variance of a white-noise
     acceleration. A NaN in ``z`` is a missing measurement: that value is only predicted. A value seen for the
-    first time, or first after a reset, starts at the measurement with velocity 0. A value with no valid
-    measurement for longer than ``reset_gap`` seconds loses its state (NaN) and starts again.
+    first time, or first after ``clear``, starts at the measurement with velocity 0. A state lives until
+    ``clear`` takes it: the filter forgets none by itself.
     """
 
-    def __init__(self, size: int, reset_gap: float = 0.25) -> None:
+    def __init__(self, size: int) -> None:
         if size <= 0:
             raise ValueError("size must be positive.")
         self._size: int = size
-        self.reset_gap: float = reset_gap                            # s
         self._p: np.ndarray = np.full(size, np.nan)                  # position; NaN = no state
         self._v: np.ndarray = np.zeros(size)                         # velocity (units per second)
         self._p00: np.ndarray = np.zeros(size)
         self._p01: np.ndarray = np.zeros(size)
         self._p11: np.ndarray = np.zeros(size)
-        self._gap: np.ndarray = np.zeros(size)                       # s since the last valid measurement
         self._innovation: np.ndarray = np.full(size, np.nan)
         self._innovation_variance: np.ndarray = np.full(size, np.nan)
         self._gain: np.ndarray = np.full(size, np.nan)
 
     def predict(self, dt: float, sigma_a: float | np.ndarray) -> None:
         """Carry every state ``dt`` seconds on; ``sigma_a`` is the acceleration's standard deviation, one for
-        all values or one per value. A value past ``reset_gap`` without a measurement loses its state."""
+        all values or one per value."""
         if dt <= 0.0:
             return
         var_a = np.square(sigma_a)
@@ -63,8 +62,6 @@ class Kalman:
         self._p00 = self._p00 + 2.0 * dt * self._p01 + dt2 * self._p11 + var_a * (dt2 * dt2 / 4.0)
         self._p01 = self._p01 + dt * self._p11 + var_a * (dt2 * dt / 2.0)
         self._p11 = self._p11 + var_a * dt2
-        self._gap = self._gap + dt
-        self._clear(np.isfinite(self._p) & (self._gap > self.reset_gap))
 
     def update(self, z: np.ndarray, r: float | np.ndarray, start_velocity_variance: float | np.ndarray) -> None:
         """Correct every state with its measurement ``z`` of variance ``r``; NaN in ``z`` (or no finite ``r``)
@@ -91,22 +88,21 @@ class Kalman:
         self._p00 = np.where(both, p00, np.where(fresh, r, self._p00))
         self._p01 = np.where(both, p01, np.where(fresh, 0.0, self._p01))
         self._p11 = np.where(both, p11, np.where(fresh, start_velocity_variance, self._p11))
-        self._gap = np.where(valid, 0.0, self._gap)
         self._innovation = np.where(both, y, np.nan)
         self._innovation_variance = np.where(both, s, np.nan)
         self._gain = np.where(both, k0, np.nan)
 
     def reset(self) -> None:
         """Forget every state."""
-        self._clear(np.ones(self._size, dtype=bool))
+        self.clear(np.ones(self._size, dtype=bool))
 
-    def _clear(self, lanes: np.ndarray) -> None:
+    def clear(self, lanes: np.ndarray) -> None:
+        """Forget the state of the values ``lanes`` marks."""
         self._p = np.where(lanes, np.nan, self._p)
         self._v = np.where(lanes, 0.0, self._v)
         self._p00 = np.where(lanes, 0.0, self._p00)
         self._p01 = np.where(lanes, 0.0, self._p01)
         self._p11 = np.where(lanes, 0.0, self._p11)
-        self._gap = np.where(lanes, 0.0, self._gap)
 
     @property
     def position(self) -> np.ndarray:
@@ -117,6 +113,11 @@ class Kalman:
     def velocity(self) -> np.ndarray:
         """The estimated velocities, units per second (a copy); NaN where a value has no state."""
         return np.where(np.isfinite(self._p), self._v, np.nan)
+
+    @property
+    def position_variance(self) -> np.ndarray:
+        """The variance of the estimated positions; NaN where a value has no state."""
+        return np.where(np.isfinite(self._p), self._p00, np.nan)
 
     @property
     def innovation(self) -> np.ndarray:
@@ -145,6 +146,14 @@ class PointKalman:
     with ``jitter`` the jitter of a still player as a fraction of the box and the level in box sizes per second
     squared. A point that is NaN or has no score is missing, and so is every point of a frame without a box.
 
+    A point's score is its presence times its certainty:
+
+        presence  = the measurements' scores, low-passed over ``PRESENCE_TIME``; held while the point is missing
+        certainty = 1 - (deviation / max_deviation)^2, 0 to 1
+
+    with the deviation the larger of the position's standard deviations in x and y, each as a fraction of ``s``.
+    A point whose certainty reaches 0 is lost: its state is cleared and it starts again at its next measurement.
+
     The level is kept per point, for its x and y together, between ``rest_level`` and ``motion_level``. Every
     frame it moves in the log domain toward a target, over ``RISE_TIME`` when the target is above it and over
     ``FALL_TIME`` when below:
@@ -164,26 +173,20 @@ class PointKalman:
     """
 
     def __init__(self, num_points: int, jitter: float = 0.005, rest_level: float = 0.1, motion_level: float = 5.0,
-                 reset_gap: float = 0.25, adaptation: Adaptation = Adaptation.OFF) -> None:
+                 max_deviation: float = 0.05, adaptation: Adaptation = Adaptation.OFF) -> None:
         self._num_points: int = num_points
         self.adaptation: Adaptation = adaptation
         self.jitter: float = jitter                                  # fraction of the box
         self.rest_level: float = rest_level                          # box sizes per second squared
         self.motion_level: float = motion_level                      # box sizes per second squared
-        self._filter: Kalman = Kalman(num_points * 2, reset_gap)
+        self.max_deviation: float = max_deviation                    # fraction of the box
+        self._filter: Kalman = Kalman(num_points * 2)
+        self._presence: np.ndarray = np.zeros(num_points)            # the low-passed scores
         self._size: np.ndarray | None = None                         # the low-passed box size [width, height]
         self._timestamp: float | None = None
         self._level: np.ndarray = np.full(num_points, rest_level)    # per point, box sizes per second squared
         self._nis: np.ndarray = np.ones(num_points)                  # the averaged NIS per degree of freedom
         self._bias: np.ndarray = np.zeros((num_points, 2))           # the low-passed normalized innovation
-
-    @property
-    def reset_gap(self) -> float:
-        return self._filter.reset_gap
-
-    @reset_gap.setter
-    def reset_gap(self, value: float) -> None:
-        self._filter.reset_gap = value
 
     def update(self, points: np.ndarray, scores: np.ndarray, size: np.ndarray, timestamp: float) -> None:
         """Add a frame's points (n, 2) in image coordinates with their scores (n,), the box's ``size``
@@ -206,6 +209,7 @@ class PointKalman:
         self._level = np.full(self._num_points, low) if self.adaptation == Adaptation.OFF else np.clip(self._level, low, high)
 
         s = np.tile(self._size, self._num_points)                        # per value: x by the width, y by the height
+        had_state = self._has_state()
         self._filter.predict(dt, np.repeat(self._level, 2) * s)
 
         with np.errstate(invalid='ignore', divide='ignore'):
@@ -213,11 +217,21 @@ class PointKalman:
             z = np.where(measured[:, np.newaxis], points, np.nan).reshape(-1)
             r = np.square(self.jitter * s) / np.repeat(np.where(measured, scores, np.nan), 2)
         self._filter.update(z, r, np.square(self.motion_level * START_SPEED_TIME * s))
+
+        keep: float = math.exp(-dt / PRESENCE_TIME) if dt > 0.0 else 1.0
+        followed = scores + keep * (self._presence - scores)
+        self._presence = np.where(measured, np.where(had_state, followed, scores), self._presence)
+        lost = self._has_state() & (self.certainty <= 0.0)
+        self._filter.clear(np.repeat(lost, 2))
+        self._presence = np.where(lost, 0.0, self._presence)
         self._adapt(dt, low, high)
+
+    def _has_state(self) -> np.ndarray:
+        return np.all(np.isfinite(self._filter.position.reshape(self._num_points, 2)), axis=1)
 
     def _adapt(self, dt: float, low: float, high: float) -> None:
         """Both statistics from the update's innovations, and the level moved by the one the adaptation names."""
-        stateless = ~np.all(np.isfinite(self._filter.position.reshape(self._num_points, 2)), axis=1)
+        stateless = ~self._has_state()
         self._level = np.where(stateless, low, self._level)              # a point that starts again starts at rest
         self._nis = np.where(stateless, 1.0, self._nis)
         self._bias = np.where(stateless[:, np.newaxis], 0.0, self._bias)
@@ -254,6 +268,29 @@ class PointKalman:
         self._level = np.full(self._num_points, self.rest_level)
         self._nis = np.ones(self._num_points)
         self._bias = np.zeros((self._num_points, 2))
+        self._presence = np.zeros(self._num_points)
+
+    @property
+    def presence(self) -> np.ndarray:
+        """Each point's low-passed score (n,), 0 to 1; 0.0 where a point has no state."""
+        return np.where(self._has_state(), self._presence, 0.0)
+
+    @property
+    def certainty(self) -> np.ndarray:
+        """How sharp each point's position is (n,): 1.0 with no deviation, 0.0 from ``max_deviation`` on and
+        where a point has no state."""
+        if self._size is None or self.max_deviation <= 0.0:
+            return np.zeros(self._num_points)
+        with np.errstate(invalid='ignore'):
+            variance = self._filter.position_variance.reshape(self._num_points, 2)
+            deviation = np.max(np.sqrt(variance) / self._size, axis=1)
+            certainty = 1.0 - np.square(deviation / self.max_deviation)
+        return np.where(np.isfinite(certainty), np.clip(certainty, 0.0, 1.0), 0.0)
+
+    @property
+    def score(self) -> np.ndarray:
+        """Each point's score (n,): its presence times its certainty."""
+        return self.presence * self.certainty
 
     @property
     def level(self) -> np.ndarray:

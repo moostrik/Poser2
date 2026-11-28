@@ -40,7 +40,7 @@ class KalmanTest(unittest.TestCase):
 
     def test_predicts_through_missing_values_and_comes_back_without_a_jump(self) -> None:
         rate, speed = 25.0, 0.4
-        kalman = Kalman(1, reset_gap=0.25)
+        kalman = Kalman(1)
         ramp = [speed * i / rate for i in range(120)]
         gap = range(100, 104)                                            # 0.16 s without a measurement
         out = _run(kalman, [np.nan if i in gap else z for i, z in enumerate(ramp)], rate)
@@ -54,15 +54,23 @@ class KalmanTest(unittest.TestCase):
         self.assertTrue(np.isnan(kalman.innovation_variance[0]))
         self.assertTrue(np.isnan(kalman.gain[0]))
 
-    def test_resets_after_the_gap(self) -> None:
+    def test_a_state_lives_until_it_is_cleared_and_its_variance_grows_meanwhile(self) -> None:
         rate = 25.0
-        kalman = Kalman(1, reset_gap=0.25)
-        moving = [0.4 * i / rate for i in range(50)]
-        out = _run(kalman, moving + [np.nan] * 6, rate)                  # 0.24 s: still predicting
-        self.assertFalse(np.isnan(out[-1]))
-        kalman.predict(1.0 / rate, SIGMA_A)                              # 0.28 s: past the gap
+        kalman = Kalman(2)
+        for i in range(50):
+            if i > 0:
+                kalman.predict(1.0 / rate, SIGMA_A)
+            kalman.update(np.array([0.4 * i / rate, 0.1]), R, START)
+        settled = kalman.position_variance.copy()
+        for _ in range(250):                                             # 10 s without a measurement
+            kalman.predict(1.0 / rate, SIGMA_A)
+        self.assertFalse(np.any(np.isnan(kalman.position)))              # still predicting
+        self.assertTrue(np.all(kalman.position_variance > settled))
+        kalman.clear(np.array([True, False]))
         self.assertTrue(np.isnan(kalman.position[0]))
-        kalman.update(np.array([5.0]), R, START)                         # starts again where it is seen, at rest
+        self.assertTrue(np.isnan(kalman.position_variance[0]))
+        self.assertFalse(np.isnan(kalman.position[1]))
+        kalman.update(np.array([5.0, 0.1]), R, START)                    # starts again where it is seen, at rest
         self.assertEqual(float(kalman.position[0]), 5.0)
         self.assertEqual(float(kalman.velocity[0]), 0.0)
 
@@ -168,6 +176,81 @@ class PointKalmanTest(unittest.TestCase):
         points.update(z, np.array([1.0, 1.0]), np.array([np.nan, np.nan]), 0.04)
         self.assertTrue(np.all(np.isnan(points.gain)))                   # nothing was measured
         self.assertTrue(np.all(np.isnan(points.position[1])))
+
+
+def _gap_until_lost(points: PointKalman, start: int, rate: float = 25.0) -> tuple[float, list[float]]:
+    """Frames without a measurement from frame ``start`` on, until the point is lost: the seconds it took and
+    its score on every frame of the gap."""
+    scores: list[float] = []
+    for i in range(start, start + int(20 * rate)):
+        points.update(np.array([[np.nan, np.nan]]), np.array([0.0]), BOX, i / rate)
+        scores.append(float(points.score[0]))
+        if np.isnan(points.position[0, 0]):
+            return (i - start + 1) / rate, scores
+    raise AssertionError("the point was never lost")
+
+
+class PointScoreTest(unittest.TestCase):
+    """A point's score: its presence, the low-passed confidence, times its certainty, 0.0 at the limit."""
+
+    def test_full_confidence_gives_a_high_steady_score_and_a_low_one_a_lower(self) -> None:
+        rng = np.random.default_rng(11)
+        settled: dict[float, list[float]] = {}
+        for confidence in (1.0, 0.4):
+            points = PointKalman(1)
+            scores: list[float] = []
+            for i in range(100):
+                z = np.array([[0.5, 0.5]]) + rng.normal(0.0, JITTER, (1, 2)) * BOX
+                points.update(z, np.array([confidence]), BOX, i / 25.0)
+                scores.append(float(points.score[0]))
+            settled[confidence] = scores[25:]
+        self.assertGreater(min(settled[1.0]), 0.95)
+        self.assertLess(max(settled[1.0]) - min(settled[1.0]), 0.01)     # steady
+        self.assertLess(max(settled[0.4]), 0.45)
+        self.assertGreater(min(settled[0.4]), 0.35)
+
+    def test_presence_is_the_confidence_low_passed(self) -> None:
+        # A confidence that flutters between 0.5 and 1.0 every frame: the score stays near its mean.
+        points = PointKalman(1)
+        scores: list[float] = []
+        for i in range(100):
+            points.update(np.array([[0.5, 0.5]]), np.array([1.0 if i % 2 else 0.5]), BOX, i / 25.0)
+            scores.append(float(points.presence[0]))
+        self.assertLess(max(scores[50:]) - min(scores[50:]), 0.12)       # the confidence itself steps 0.5
+        self.assertAlmostEqual(float(np.mean(scores[50:])), 0.75, delta=0.03)
+
+    def test_score_falls_through_a_gap_to_zero_at_the_limit(self) -> None:
+        points = PointKalman(1)
+        _still(points, 50)
+        before = float(points.score[0])
+        seconds, scores = _gap_until_lost(points, 50)
+        self.assertTrue(all(b <= a for a, b in zip([before] + scores, scores)))      # never rises
+        self.assertLess(scores[-2], 0.5 * before)                        # low before it goes
+        self.assertEqual(scores[-1], 0.0)
+        self.assertEqual(float(points.certainty[0]), 0.0)
+        self.assertEqual(float(points.presence[0]), 0.0)
+        self.assertGreater(seconds, 1.0)                                 # a still point is kept for seconds
+        points.update(np.array([[0.3, 0.3]]), np.array([1.0]), BOX, 100.0)
+        np.testing.assert_allclose(points.position[0], [0.3, 0.3])       # starts again where it is seen
+
+    def test_a_point_that_moved_is_lost_sooner(self) -> None:
+        lost: dict[str, float] = {}
+        for name, speed in (("still", 0.0), ("moved", 1.5)):             # box heights a second
+            points = PointKalman(1, adaptation=Adaptation.NIS)
+            for i in range(75):
+                t = i / 25.0
+                y = 0.2 + speed * BOX[1] * max(t - 2.6, 0.0)             # starts to move 0.4 s before the gap
+                points.update(np.array([[0.5, y]]), np.array([1.0]), BOX, t)
+            lost[name], _ = _gap_until_lost(points, 75)
+        self.assertLess(lost["moved"], 0.5 * lost["still"])
+
+    def test_a_smaller_limit_loses_a_point_sooner(self) -> None:
+        lost: list[float] = []
+        for limit in (0.05, 0.02):
+            points = PointKalman(1, max_deviation=limit)
+            _still(points, 50)
+            lost.append(_gap_until_lost(points, 50)[0])
+        self.assertLess(lost[1], lost[0])
 
 
 JITTER = 0.005                      # the default: a still player's jitter as a fraction of the box

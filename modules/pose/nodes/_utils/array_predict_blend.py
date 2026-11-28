@@ -43,6 +43,7 @@ class PredictBlend:
         self._blend_from: float | None = None
         self._interval: float = DEFAULT_INTERVAL
         self.horizon: float = 0.0                      # the last evaluation's distance past the newest stamp (s)
+        self.weight: float = 0.0                       # the previous fit's share in the last evaluation, 0 to 1
 
     @staticmethod
     def _make_fit(vector_size: int, method: PredictionMethod, fit_frames: int,
@@ -68,6 +69,7 @@ class PredictBlend:
     def at(self, time: float) -> np.ndarray:
         """The value shown at ``time``."""
         value = self._evaluate(self._fit.coefficients(), time)
+        self.weight = 0.0
         if self._previous is None or self.blend_mode == BlendMode.NONE:
             return self._constrain(value)
         if self._blend_from is None:
@@ -76,6 +78,7 @@ class PredictBlend:
         if weight <= 0.0:
             self._previous = None
             return self._constrain(value)
+        self.weight = weight
         old = self._evaluate(self._previous, time)
         # Where the previous fit has no value, the new one stands alone
         blended = np.where(np.isfinite(old), value + self._difference(old, value) * weight, value)
@@ -87,6 +90,7 @@ class PredictBlend:
         self._blend_from = None
         self._interval = DEFAULT_INTERVAL
         self.horizon = 0.0
+        self.weight = 0.0
 
     # -- Internals -----------------------------------------------------------------------
 
