@@ -27,6 +27,7 @@ from .filters.dual_confidence_filters import    DualConfidenceFilterSettings, Du
 from .filters.predictors import                 PredictorSettings,    PredictionMethod,   Predictor
 from .filters.ema_smoothers import              EmaSmootherSettings,  EmaSmoother
 from .filters.euro_smoothers import             EuroSmootherSettings, EuroSmoother
+from .filters.point_estimator import            PointEstimatorSettings, PointEstimator
 from .filters.moving_average_smoothers import   MovingAverageSmootherSettings, WindowType, MovingAverageSmoother
 from .filters.sticky_fillers import             StickyFillerSettings, StickyFiller
 from .filters.rate_limiters import              RateLimiterSettings,  RateLimiter
