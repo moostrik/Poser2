@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from modules.pose.nodes._utils.array_kalman import BOX_SIZE_TIME, Kalman, PointKalman
+from modules.pose.nodes._utils.array_kalman import BOX_SIZE_TIME, Adaptation, Kalman, PointKalman
 
 R = 0.005 ** 2              # measurement variance
 SIGMA_A = 0.1               # acceleration's standard deviation
@@ -168,6 +168,128 @@ class PointKalmanTest(unittest.TestCase):
         points.update(z, np.array([1.0, 1.0]), np.array([np.nan, np.nan]), 0.04)
         self.assertTrue(np.all(np.isnan(points.gain)))                   # nothing was measured
         self.assertTrue(np.all(np.isnan(points.position[1])))
+
+
+JITTER = 0.005                      # the default: a still player's jitter as a fraction of the box
+REST, MOTION = 0.1, 5.0             # the default levels
+RATE = 25.0
+
+
+class Move:
+    """One point, still with jitter of the expected size, that moves 0.3 of the box's height in 0.2 s from
+    ``START`` on and stands still again; what the filter made of it, per frame."""
+    START, SECONDS = 2.0, 0.2
+
+    def __init__(self, adaptation: Adaptation, rate: float = RATE, seconds: float = 6.0) -> None:
+        rng = np.random.default_rng(7)
+        self.rate = rate
+        self.kalman = PointKalman(1, adaptation=adaptation)
+        self.level: list[float] = []
+        self.error: list[float] = []                # in box heights
+        for i in range(int(seconds * rate)):
+            t = i / rate
+            truth = 0.5 + 0.3 * BOX[1] * float(np.clip((t - self.START) / self.SECONDS, 0.0, 1.0))
+            z = np.array([[0.5, truth]]) + rng.normal(0.0, JITTER, (1, 2)) * BOX
+            self.kalman.update(z, np.ones(1), BOX, t)
+            self.level.append(float(self.kalman.level[0]))
+            self.error.append(abs(float(self.kalman.position[0, 1]) - truth) / float(BOX[1]))
+
+    def at(self, seconds: float) -> int:
+        return int(seconds * self.rate)
+
+
+def _jitter_levels(adaptation: Adaptation, seed: int, seconds: float = 10.0, points: int = 17) -> np.ndarray:
+    """The levels (frames, points) of still points with zero-mean jitter of the expected size, after 2 s."""
+    rng = np.random.default_rng(seed)
+    kalman = PointKalman(points, adaptation=adaptation)
+    levels: list[np.ndarray] = []
+    for i in range(int(seconds * RATE)):
+        z = 0.5 + rng.normal(0.0, JITTER, (points, 2)) * BOX
+        kalman.update(z, np.ones(points), BOX, i / RATE)
+        levels.append(kalman.level)
+    return np.array(levels)[int(2.0 * RATE):]
+
+
+class AdaptationTest(unittest.TestCase):
+    def test_off_holds_the_rest_level(self) -> None:
+        move = Move(Adaptation.OFF)
+        self.assertEqual(set(move.level), {REST})
+
+    def test_nis_and_bias_rise_on_a_sudden_move(self) -> None:
+        plain = Move(Adaptation.OFF)
+        for adaptation in (Adaptation.NIS, Adaptation.BIAS):
+            with self.subTest(adaptation=adaptation.name):
+                move = Move(adaptation)
+                self.assertAlmostEqual(move.level[move.at(1.9)], REST, places=6)
+                self.assertGreater(max(move.level[move.at(2.0):move.at(2.4)]), 0.9 * MOTION)
+                # and the filter is back on the point sooner: 0.4 s after the move, a tenth of the plain filter's error
+                self.assertLess(move.error[move.at(2.6)], 0.1 * plain.error[plain.at(2.6)])
+
+    def test_bias_falls_back_to_the_rest_level_at_rest(self) -> None:
+        move = Move(Adaptation.BIAS)
+        self.assertLess(move.level[move.at(4.0)], 1.1 * REST)
+
+    def test_nis_falls_back_at_rest_but_not_to_the_rest_level(self) -> None:
+        # Between its two thresholds the level holds, and a raised level lowers the NIS into that band: the
+        # level comes down from the motion level and stays where the NIS no longer says fall (0.28 here).
+        move = Move(Adaptation.NIS)
+        self.assertGreater(move.level[move.at(3.0)], 0.9 * MOTION)
+        self.assertLess(move.level[move.at(4.0)], 0.1 * MOTION)
+        self.assertGreater(move.level[-1], 2.0 * REST)
+
+    def test_jitter_of_the_expected_size_does_not_raise_bias(self) -> None:
+        levels = np.concatenate([_jitter_levels(Adaptation.BIAS, seed) for seed in range(5)])
+        self.assertLess(float(np.mean(levels > 2.0 * REST)), 0.05)       # measured: 1.7 % of the time
+        self.assertLess(float(np.exp(np.mean(np.log(levels)))), 1.1 * REST)
+
+    def test_jitter_of_the_expected_size_does_not_hold_nis_at_the_motion_level(self) -> None:
+        # It does raise it now and then, and a raised level holds (the test above): over 20 seeds the level is
+        # above twice the rest level 41 % of the time, with a geometric mean of 0.22. It stays far from the
+        # motion level.
+        levels = np.concatenate([_jitter_levels(Adaptation.NIS, seed) for seed in range(5)])
+        self.assertLess(float(np.exp(np.mean(np.log(levels)))), 0.1 * MOTION)
+        self.assertLess(float(np.mean(levels > 0.5 * MOTION)), 0.05)
+
+    def test_level_is_kept_per_point(self) -> None:
+        kalman = PointKalman(2, adaptation=Adaptation.BIAS)
+        for i in range(int(3.0 * RATE)):
+            t = i / RATE
+            moved = 0.5 + 0.3 * BOX[1] * float(np.clip((t - 2.0) / 0.2, 0.0, 1.0))
+            kalman.update(np.array([[0.5, moved], [0.3, 0.3]]), np.ones(2), BOX, t)
+            if t == 2.2:
+                self.assertGreater(kalman.level[0], 10.0 * REST)
+                self.assertAlmostEqual(float(kalman.level[1]), REST, places=6)
+
+    def test_missing_measurement_holds_the_level(self) -> None:
+        kalman = PointKalman(1, adaptation=Adaptation.BIAS)
+        t = 0.0
+        for i in range(int(2.2 * RATE)):
+            t = i / RATE
+            moved = 0.5 + 0.3 * BOX[1] * float(np.clip((t - 2.0) / 0.2, 0.0, 1.0))
+            kalman.update(np.array([[0.5, moved]]), np.ones(1), BOX, t)
+        raised = float(kalman.level[0])
+        self.assertGreater(raised, 10.0 * REST)
+        for i in range(1, 4):                                            # 0.12 s, inside the reset gap
+            kalman.update(np.array([[np.nan, np.nan]]), np.zeros(1), BOX, t + i / RATE)
+            self.assertEqual(float(kalman.level[0]), raised)
+
+    def test_a_point_that_starts_again_starts_at_the_rest_level(self) -> None:
+        kalman = PointKalman(1, adaptation=Adaptation.BIAS)
+        t = 0.0
+        for i in range(int(2.2 * RATE)):
+            t = i / RATE
+            moved = 0.5 + 0.3 * BOX[1] * float(np.clip((t - 2.0) / 0.2, 0.0, 1.0))
+            kalman.update(np.array([[0.5, moved]]), np.ones(1), BOX, t)
+        for i in range(1, 10):                                           # 0.36 s: past the reset gap
+            kalman.update(np.array([[np.nan, np.nan]]), np.zeros(1), BOX, t + i / RATE)
+        self.assertAlmostEqual(float(kalman.level[0]), REST, places=9)
+
+    def test_level_stays_between_the_settings(self) -> None:
+        move = Move(Adaptation.BIAS, seconds=2.3)
+        self.assertGreater(float(move.kalman.level[0]), 1.0)
+        move.kalman.motion_level = 1.0
+        move.kalman.update(np.array([[0.5, 0.5 + 0.3 * BOX[1]]]), np.ones(1), BOX, 2.3)
+        self.assertLessEqual(float(move.kalman.level[0]), 1.0)
 
 
 if __name__ == "__main__":

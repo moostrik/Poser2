@@ -1,11 +1,27 @@
 """Constant-velocity Kalman filters over an array of values, vectorized in numpy."""
 
 import math
+from enum import IntEnum
 
 import numpy as np
 
 BOX_SIZE_TIME: float = 0.5          # s; time constant of the low-pass on the box's size, so its jitter stays out
 START_SPEED_TIME: float = 0.5       # s; a new point's speed is unknown up to the motion level times this
+RISE_TIME: float = 0.05             # s; time constant of the level's rise toward the motion level
+FALL_TIME: float = 0.3              # s; time constant of the level's fall toward the rest level
+NIS_TIME: float = 0.15              # s; fading memory of the averaged normalized innovation squared
+NIS_RISE: float = 2.0               # averaged NIS per degree of freedom (expected 1) above which the level rises
+NIS_FALL: float = 0.5               # averaged NIS per degree of freedom below which the level falls
+BIAS_TIME: float = 1.0 / (2.0 * math.pi * 1.0)    # s; low-pass on the normalized innovation: a 1 Hz cutoff
+BIAS_RISE: float = 2.6              # standard deviations of the low-passed innovation above which the level rises
+BIAS_FALL: float = 1.3              # standard deviations of the low-passed innovation below which the level falls
+
+
+class Adaptation(IntEnum):
+    """What moves a point's expected acceleration between the rest level and the motion level."""
+    OFF  = 0        # nothing: the rest level always, the plain filter
+    NIS  = 1        # how far the filter misses against how far it expects to: the normalized innovation squared
+    BIAS = 2        # whether its misses keep pointing one way: the low-passed normalized innovation
 
 
 class Kalman:
@@ -124,21 +140,38 @@ class PointKalman:
     ``s`` is the box's width for x and its height for y, each low-passed over ``BOX_SIZE_TIME``:
 
         measurement variance   r       = (jitter * s)^2 / score
-        acceleration           sigma_a = rest_level * s
+        acceleration           sigma_a = level * s
 
     with ``jitter`` the jitter of a still player as a fraction of the box and the level in box sizes per second
     squared. A point that is NaN or has no score is missing, and so is every point of a frame without a box.
+
+    The level is kept per point, for its x and y together, between ``rest_level`` and ``motion_level``. It
+    moves in the log domain, toward the motion level over ``RISE_TIME`` and toward the rest level over
+    ``FALL_TIME``, by the ``adaptation``, on the innovation ``y`` and its variance ``S`` of each update:
+
+        OFF     the rest level always
+        NIS     (y_x^2 / S_x + y_y^2 / S_y) / 2, averaged with a fading memory of ``NIS_TIME``: above
+                ``NIS_RISE`` the level rises, below ``NIS_FALL`` it falls
+        BIAS    y / sqrt(S) per coordinate, low-passed over ``BIAS_TIME``; for white innovations that has the
+                standard deviation sqrt(w / (2 - w)), w the weight of a new sample: with the larger of |x| and
+                |y| above ``BIAS_RISE`` of those the level rises, below ``BIAS_FALL`` it falls
+
+    Between the two thresholds the level holds, and on a missing measurement the statistic and the level hold.
     """
 
     def __init__(self, num_points: int, jitter: float = 0.005, rest_level: float = 0.1, motion_level: float = 5.0,
-                 reset_gap: float = 0.25) -> None:
+                 reset_gap: float = 0.25, adaptation: Adaptation = Adaptation.OFF) -> None:
         self._num_points: int = num_points
+        self.adaptation: Adaptation = adaptation
         self.jitter: float = jitter                                  # fraction of the box
         self.rest_level: float = rest_level                          # box sizes per second squared
         self.motion_level: float = motion_level                      # box sizes per second squared
         self._filter: Kalman = Kalman(num_points * 2, reset_gap)
         self._size: np.ndarray | None = None                         # the low-passed box size [width, height]
         self._timestamp: float | None = None
+        self._level: np.ndarray = np.full(num_points, rest_level)    # per point, box sizes per second squared
+        self._nis: np.ndarray = np.ones(num_points)                  # the averaged NIS per degree of freedom
+        self._bias: np.ndarray = np.zeros((num_points, 2))           # the low-passed normalized innovation
 
     @property
     def reset_gap(self) -> float:
@@ -165,20 +198,65 @@ class PointKalman:
         if self._size is None:
             return                                                       # no box yet: no state to carry on
 
+        low, high = self.rest_level, max(self.rest_level, self.motion_level)
+        self._level = np.full(self._num_points, low) if self.adaptation == Adaptation.OFF else np.clip(self._level, low, high)
+
         s = np.tile(self._size, self._num_points)                        # per value: x by the width, y by the height
-        self._filter.predict(dt, self.rest_level * s)
+        self._filter.predict(dt, np.repeat(self._level, 2) * s)
 
         with np.errstate(invalid='ignore', divide='ignore'):
             measured = has_box & np.all(np.isfinite(points), axis=1) & (scores > 0.0)
             z = np.where(measured[:, np.newaxis], points, np.nan).reshape(-1)
             r = np.square(self.jitter * s) / np.repeat(np.where(measured, scores, np.nan), 2)
         self._filter.update(z, r, np.square(self.motion_level * START_SPEED_TIME * s))
+        self._adapt(dt, low, high)
+
+    def _adapt(self, dt: float, low: float, high: float) -> None:
+        """Both statistics from the update's innovations, and the level moved by the one the adaptation names."""
+        stateless = ~np.all(np.isfinite(self._filter.position.reshape(self._num_points, 2)), axis=1)
+        self._level = np.where(stateless, low, self._level)              # a point that starts again starts at rest
+        self._nis = np.where(stateless, 1.0, self._nis)
+        self._bias = np.where(stateless[:, np.newaxis], 0.0, self._bias)
+        if dt <= 0.0:
+            return
+        with np.errstate(invalid='ignore', divide='ignore'):
+            normalized = (self._filter.innovation / np.sqrt(self._filter.innovation_variance)).reshape(self._num_points, 2)
+        seen = np.all(np.isfinite(normalized), axis=1)                   # a missing measurement holds everything
+        normalized = np.where(seen[:, np.newaxis], normalized, 0.0)
+
+        keep: float = math.exp(-dt / NIS_TIME)
+        self._nis = np.where(seen, keep * self._nis + (1.0 - keep) * np.mean(np.square(normalized), axis=1), self._nis)
+        weight: float = 1.0 - math.exp(-dt / BIAS_TIME)
+        self._bias = np.where(seen[:, np.newaxis], self._bias + weight * (normalized - self._bias), self._bias)
+
+        if self.adaptation == Adaptation.NIS:
+            rise = seen & (self._nis > NIS_RISE)
+            fall = seen & (self._nis < NIS_FALL)
+        elif self.adaptation == Adaptation.BIAS:
+            deviation: float = math.sqrt(weight / (2.0 - weight))        # of the low-passed value, for white innovations
+            peak = np.max(np.abs(self._bias), axis=1)
+            rise = seen & (peak > BIAS_RISE * deviation)
+            fall = seen & (peak < BIAS_FALL * deviation)
+        else:
+            return
+        log_level = np.log(self._level)
+        risen = log_level + (math.log(high) - log_level) * (1.0 - math.exp(-dt / RISE_TIME))
+        fallen = log_level + (math.log(low) - log_level) * (1.0 - math.exp(-dt / FALL_TIME))
+        self._level = np.exp(np.where(rise, risen, np.where(fall, fallen, log_level)))
 
     def reset(self) -> None:
         """Forget every state and the box's size."""
         self._filter.reset()
         self._size = None
         self._timestamp = None
+        self._level = np.full(self._num_points, self.rest_level)
+        self._nis = np.ones(self._num_points)
+        self._bias = np.zeros((self._num_points, 2))
+
+    @property
+    def level(self) -> np.ndarray:
+        """Each point's expected acceleration (n,), box sizes per second squared (a copy)."""
+        return self._level.copy()
 
     @property
     def position(self) -> np.ndarray:

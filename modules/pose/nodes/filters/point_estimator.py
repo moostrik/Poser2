@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from .._utils.array_kalman import PointKalman
+from .._utils.array_kalman import Adaptation, PointKalman
 from ...features import BBox, ImagePoints2D, ImagePointVelocity2D, Points2D
 from ..nodes import FilterNode
 from ...frame import Frame, replace
@@ -11,7 +11,8 @@ from modules.settings import BaseSettings, Field, Widget
 
 class PointEstimatorSettings(BaseSettings):
     """Configuration for the point estimator."""
-    jitter:       Field[float] = Field(0.005, min=0.0001, max=0.1,  widget=Widget.log_slider, description="Jitter of a still player's points (fraction of the box)")
+    adaptation:   Field[Adaptation] = Field(Adaptation.NIS, description="What moves a point between the rest and the motion level: nothing, how far the filter misses, or misses that lean one way")
+    jitter:      Field[float] = Field(0.005, min=0.0001, max=0.1,  widget=Widget.log_slider, description="Jitter of a still player's points (fraction of the box)")
     rest_level:   Field[float] = Field(0.1,   min=0.001,  max=10.0, widget=Widget.log_slider, description="Acceleration the filter expects at rest (box sizes per second squared)")
     motion_level: Field[float] = Field(5.0,   min=0.1,    max=100.0, widget=Widget.log_slider, description="Acceleration the filter expects in motion (box sizes per second squared)")
     reset_gap:    Field[float] = Field(0.25,  min=0.0,    max=2.0,  step=0.01,                description="Time without a point after which it starts again (s)")
@@ -19,7 +20,8 @@ class PointEstimatorSettings(BaseSettings):
 
 class PointEstimator(FilterNode):
     """Estimates each point's position and velocity in the image from the frames' points and box: an update on
-    a valid point, a prediction only on a missing one, a fresh start after ``reset_gap`` without one.
+    a valid point, a prediction only on a missing one, a fresh start after ``reset_gap`` without one. Each
+    point's expected acceleration moves between the rest level and the motion level by the ``adaptation``.
 
     The pose leaves with ``Points2D`` as the estimated positions set back in the frame's own box, and with the
     state in the image as ``ImagePoints2D`` and ``ImagePointVelocity2D``. A point missing on a frame is NaN with
@@ -46,6 +48,7 @@ class PointEstimator(FilterNode):
 
         settings = self.settings
         estimator = self._filter
+        estimator.adaptation = Adaptation(int(settings.adaptation))
         estimator.jitter = settings.jitter
         estimator.rest_level = settings.rest_level
         estimator.motion_level = settings.motion_level

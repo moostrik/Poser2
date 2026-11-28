@@ -7,7 +7,7 @@ import numpy as np
 
 from modules.pose.features import BBox, ImagePoints2D, ImagePointVelocity2D, PointLandmark, Points2D
 from modules.pose.frame import Frame
-from modules.pose.nodes import PointEstimator, PointEstimatorSettings
+from modules.pose.nodes import Adaptation, PointEstimator, PointEstimatorSettings
 from modules.utils import Rect
 
 from ._builders import frame, points
@@ -117,6 +117,26 @@ class PointEstimatorTest(unittest.TestCase):
         step = _pose(50, {P.nose: (0.6, 0.5)})
         a, b = node.process(step), reference.process(step)
         self.assertLess(a[Points2D].get_x(P.nose), b[Points2D].get_x(P.nose))
+
+    def test_adaptation_follows_a_sudden_move_sooner(self) -> None:
+        # Still, then 0.2 of the image in 0.2 s, then still: 0.4 s later the adapting filters are on the point,
+        # the plain one is still catching up. Switched on a frame, the adaptation is read on the next.
+        error: dict[Adaptation, float] = {}
+        for adaptation in Adaptation:
+            settings = PointEstimatorSettings()
+            settings.adaptation = Adaptation.OFF
+            node = PointEstimator(settings)
+            out = None
+            for i in range(int(2.6 * RATE) + 1):
+                if i == 10:
+                    settings.adaptation = adaptation
+                t = i / RATE
+                y = 0.3 + 0.2 * min(max((t - 2.0) / 0.2, 0.0), 1.0)
+                out = node.process(_pose(i, {P.nose: (0.5, y)}))
+            assert out is not None
+            error[adaptation] = abs(float(out[ImagePoints2D][P.nose][1]) - 0.5)
+        self.assertLess(error[Adaptation.NIS], 0.2 * error[Adaptation.OFF])
+        self.assertLess(error[Adaptation.BIAS], 0.2 * error[Adaptation.OFF])
 
     def test_reset_starts_again(self) -> None:
         node = PointEstimator(PointEstimatorSettings())
