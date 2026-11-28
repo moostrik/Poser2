@@ -26,6 +26,19 @@ works is in [RECORDING.md](../../modules/recording/RECORDING.md):
   1.0, `beam_blue_sound` 1.0) and differs only in sound **(seen**: `IdleIntroState` in `statemachine/states.py`,
   `docs/STATES.md` S3**)**. What it moves toward, over how long, and what it does when done and no one is hit yet?
 
+- The panorama's rows and the tracker's reach read-outs come from a lens made from `fov`, the same for all four
+  cameras (`source_lens`, `frame_window`, `RigSync._coverage`), while each camera's warp takes its own factory
+  lens **(seen)**. So the full height is 1104 rows for the made lens against 1136 to 1168 for the units, and the
+  read-outs (`feet_from`, `hands_from`) do not show a unit's own edge, such as the 22.5 px black at unit F124's
+  left **(seen**: open log, 2026-11-27**)**. Should the read-outs take each camera's real picture edges at open?
+  Found by the camera thread, 2026-11-28; nothing is wrong in the show's picture.
+
+- `fov` is the panorama's scale, degrees per column, set once for the ring, and sits as a setting of each camera
+  **(seen)**. Does it move to a group of the ring's own, or stay while it is in nobody's way?
+
+- A camera without factory lens data cannot make its strip of the panorama; today it warps with the lens made
+  from `fov` **(seen)**. Should it refuse to open, with an error that names it?
+
 ## The rules it touches
 
 - `CLAUDE.md` Testing, rely on running the real-time system for integration: A1
