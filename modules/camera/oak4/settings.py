@@ -32,8 +32,8 @@ class DepthSettings(BaseSettings):
 
 
 class Oak4CameraSettings(OakDeviceSettings):
-    """One OAK4 camera: an OAK's settings and what shapes its pipeline; `fov` and the lens shape only the grey frame's
-    warp, a color frame brings its own lens."""
+    """One OAK4 camera: an OAK's settings and what shapes its pipeline; the lens, and `fov` for a CYLINDRICAL strip,
+    shape only the grey frame's warp, a color frame brings its own lens."""
     link:          Field[CameraLink] = Field(CameraLink.USB, access=Field.INIT, description="Link to the PC; the other one is used when this one is missing")
     color:          Field[bool]  = Field(True, access=Field.INIT, newline=True, description="Color frames (False = grey off the same sensor)")
     resolution:    Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")

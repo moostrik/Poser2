@@ -2,6 +2,7 @@
 install (`.venv-oakd`)."""
 
 import unittest
+from dataclasses import replace
 
 import numpy as np
 
@@ -28,8 +29,8 @@ class BuildWarpMeshTest(unittest.TestCase):
         self.assertEqual(len(mesh), WARP_MESH * WARP_MESH)
 
     def test_the_perspective_square_is_hd_trio_s_dense_mesh(self) -> None:
-        mesh, mw, mh = build_warp_mesh((1280, 720), (720, 720), 1280,
-                                       self._mount(0.0, projection=Projection.PERSPECTIVE))
+        mount = replace(self._mount(0.0, projection=Projection.PERSPECTIVE), lens=(567.0, 634.5, 362.3))
+        mesh, mw, mh = build_warp_mesh((1280, 720), (720, 720), 1280, mount)
         self.assertEqual((mw, mh), (WARP_MESH, WARP_MESH))
         pts = as_tuples(mesh).reshape(mh, mw, 2)
         self.assertTrue(np.all((pts[..., 0] > 0.0) & (pts[..., 0] < 1279.0)))     # the square reads the sensor

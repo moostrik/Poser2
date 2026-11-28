@@ -13,7 +13,8 @@ logger = logging.getLogger(__name__)
 def read_lens_calibration(device: dai.Device, socket: dai.CameraBoardSocket, size: tuple[int, int],
                           device_id: str = '') -> tuple[float, float, float] | None:
     """This unit's lens from its factory calibration: (focal px/rad, cx, cy) at `size`, the lens its device warp is
-    built from; None when the device carries none, which is not an error: the warp then takes the nominal lens."""
+    built from; None when the device carries none: a CYLINDRICAL warp then takes the nominal lens, and a PERSPECTIVE
+    frame is handed on as it is."""
     try:
         calibration = device.readCalibration()
         matrix = calibration.getCameraIntrinsics(socket, size[0], size[1])

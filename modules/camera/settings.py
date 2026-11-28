@@ -93,7 +93,7 @@ class RigCameraSettings(CameraSettings):
     fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera FPS")
     # Relayed down from the camera group so the warp can turn a tilt into pixels.
     fov:          Field[float] = Field(127.0, access=Field.INIT,
-                                         description="Azimuth span (°) of the delivered frame, quoted for the full sensor width")
+                                         description="Azimuth span (°) of a CYLINDRICAL strip, quoted for the full sensor width; PERSPECTIVE takes the lens")
     view_tilt:     Field[float] = Field(0.0, access=Field.INIT,
                                          description="Where the straight image looks (°), positive = up")
     frame_height:  Field[int]   = Field(0, min=0, step=16, access=Field.INIT,

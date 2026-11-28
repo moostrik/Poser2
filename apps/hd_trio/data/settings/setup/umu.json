@@ -12,7 +12,6 @@
       "sim_enabled": false,
       "replay": true,
       "model_path": "data/models",
-      "fov": 95.0,
       "cam_0": {
         "device_id": "19443010D153874800",
         "mount": 180,

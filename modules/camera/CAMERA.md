@@ -95,7 +95,11 @@ Both sensors have `THE_720_P` and `THE_800_P` in depthai 2.30, which lets one la
 480 and 1200 rows (the last for AR0234-class sensors) and color modes above 4K, none offered until something needs
 them. A mono camera refuses `P1080` and `P2160` at open, naming them (`require_resolution`).
 
-The delivered frame is a virtual camera of its own: its field (`fov`), where it looks (`view_tilt`) and its rows
+A `PERSPECTIVE` frame is the unit's own lens with its distortion out: at the lens's focal, its center looking at
+`view_tilt` (`centered_window`), so at `view_tilt` 0 the horizon is the center row; `fov` is not in it. A unit
+without a factory lens hands its frame on as it is, and its open logs an error (`missing_lens_report`).
+
+A `CYLINDRICAL` frame is a virtual camera of its own: its field (`fov`), where it looks (`view_tilt`) and its rows
 (`frame_height`, shared from an app's camera group; 0 the sensor mode's rows) are set, and each unit's own lens
 only says where an output pixel reads the sensor ([the lens](#the-lens)). Its rows are tangents of elevation
 ([the rows](#the-rows)), which spend rows at the top, so a tilted camera's full reach needs more rows than the
@@ -126,7 +130,7 @@ From [OAK-D Pro W](https://docs.luxonis.com/hardware/products/OAK-D%20Pro%20W) a
 [OAK-1 W](https://docs.luxonis.com/hardware/products/OAK-1%20W); `log_connected_sensors` logs the sensor behind each
 socket at open.
 
-`fov` is the field the delivered frame spans, a contract the tracker builds on (`cam_fov`, the overlaps, a column's
+`fov` is the field a cylindrical frame spans, a contract the tracker builds on (`cam_fov`, the overlaps, a column's
 azimuth). The lens is what the sensor sees, and it is not `fov`. The four White Space units' factory calibrations
 (mono CAM_B, 1280 x 800) are equidistant to 0.5 % out to 75° off axis, at 565 to 575 px/rad where `fov = 127`
 implies 577.5, with the optical center 5 to 24 px left of and about 10 px below the frame's center:
@@ -142,10 +146,10 @@ The lens taken as `fov` reads bearings about 1° short toward the seams and puts
 meter of distance at 5 m, and one mean lens for all units leaves the outlier 1.4° off at its azimuth zero. So each
 OAK's warp takes its own lens (focal, cx, cy) from its factory calibration at each open (`read_lens_calibration`,
 `MountConfig.lens`), before its pipeline is built: the OAK-D opens its device first, then builds and starts its
-pipeline on it. The open log shows the unit's field and center offset (`lens_report`); without a calibration the
-warp takes the nominal lens, `fov` across the sensor from its center. A raw clip is warped with the playing
-device's lens, as no clip stores its own. `fov` must not exceed the lens's field, or the edge columns read outside
-the sensor and go black; `build_warp_mesh` warns.
+pipeline on it. The open log shows the unit's field and center offset (`lens_report`); without a calibration a
+cylindrical warp takes the nominal lens, `fov` across the sensor from its center. A raw clip is warped with the
+playing device's lens, as no clip stores its own. A strip's `fov` must not exceed the lens's field, or the edge
+columns read outside the sensor and go black; `build_warp_mesh` warns.
 
 `degrees_per_pixel` takes the width of the un-cropped frame, because `fov` is quoted for it: a later crop (the
 square crop, the 1080 to 1072 trim) removes pixels without changing the scale.
@@ -185,8 +189,8 @@ from the camera; or `PerspectiveReprojection`, one level view with straight line
 along the level forward axis. A `Reprojection` gives the map, the source pixel each straight pixel reads, at any
 grid, a mesh or every pixel; the depth scale, a straight pixel's depth over the source's z-depth of the same point;
 and points both ways. `warp_reprojection` is the OAK's warp as one, from equidistant in the camera's `projection`:
-cylindrical, or perspective at the columns' focal with the cylinder's center column and window, so its rows on the
-center column are the same; `warp_mesh` is its mesh, the mirror on the output.
+cylindrical, or perspective at the lens's focal centered on `view_tilt`; `warp_mesh` is its mesh, the mirror on the
+output.
 
 It is not a homography: a pinhole lens uses the tangent on both axes, which makes a tilted view a trapezoid with
 straight edges, but on an equidistant lens a tilt bends straight lines: at 15° on a 127° frame the center of a row
@@ -200,7 +204,7 @@ bearing and elevation. With the window pinned at the bottom, the center column i
 top goes black toward the sides in an arch, because a sideways ray turned about the horizontal axis rises by less
 than the tilt. `frame_coverage` gives the covered rows per column, what the tracker and the panorama judge a raised
 arm near a seam against; a column at the very edge of the field can lose a pixel near the horizon where the lens's
-reach falls short of `fov`, which `lens_reach_report` gives the open log. A roll turns the sensor's rectangle, so a
+reach falls short of a strip's `fov`, which `lens_reach_report` gives the open log. A roll turns the sensor's rectangle, so a
 rolled camera's corners can fall outside the sensor: small wedges without picture **(deduction, not measured)**,
 which the open log's covered rows show. The fixed point is the lens's center: the center column at the row of
 elevation `tilt` reads `(cx, cy)`, so at tilt 0 the warp is not the identity but the equidistant to cylindrical
@@ -390,7 +394,7 @@ shot with, so its mesh is the live one read through those
 recorded (`ClipInfo.readings`, the roll less the mount), and at `view_tilt` and roll 0 where none was recorded. A raw clip at a quarter-turn mount is not built, as the
 clip has the sensor's size. The geometry a clip was shot with is not stored with it.
 
-**The lens's reach.** `fov` is the frame's span, and the lens must reach half of it on each side of its own center,
+**The lens's reach.** `fov` is a cylindrical frame's span, and the lens must reach half of it on each side of its own center,
 which is not the frame's; where it falls short, the edge columns near the horizon read past the sensor and go black.
 A pixel or two is logged as information; more is a settings file to fix (a smaller `fov`), and
 warns.

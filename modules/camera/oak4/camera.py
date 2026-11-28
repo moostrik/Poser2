@@ -14,7 +14,7 @@ from numpy import ndarray
 
 from .. import CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ModelChain
-from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution
+from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report
 from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
     system_readings, device_warp_orientation, calibrate, WarpSettings
@@ -353,6 +353,9 @@ class Camera(Thread):
         if lens is not None:
             logger.info(f'{self.device_id} {lens_report(self.settings.readings, lens, src)}')
         self.mount_config = replace(self.mount_config, lens=lens)
+        missing: str | None = None if self.color else missing_lens_report(self.mount_config)
+        if missing is not None:
+            logger.error(f'{self.device_id} {missing}')
         self.mount_readout.imu_rotation = imu_rotation_to_camera(self.device, SENSOR_SOCKET, self.device_id)
 
     # ── The queues' callbacks: the hand-over to the contract ───────────

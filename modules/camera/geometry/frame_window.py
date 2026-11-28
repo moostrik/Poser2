@@ -1,4 +1,5 @@
-"""The delivered frame's rows as elevations: cylindrical, pinned at the sensor's lowest reach."""
+"""The delivered frame's rows as elevations: a panorama's, pinned at the sensor's lowest reach, or one centered on
+where the camera looks."""
 
 import math
 from dataclasses import dataclass
@@ -41,6 +42,13 @@ def frame_window(src_size: tuple[int, int], out_size: tuple[int, int], mode_widt
     horizon: float = (out_h - 1) + focal * math.tan(math.radians(bottom))
     top: float = math.degrees(math.atan(horizon / focal))
     return FrameWindow(bottom, top, horizon, focal)
+
+
+def centered_window(focal: float, out_h: int, elevation: float) -> FrameWindow:
+    """The `FrameWindow` of `out_h` rows at `focal` (px/rad) whose center row looks at `elevation` (°)."""
+    horizon: float = (out_h - 1) / 2.0 + focal * math.tan(math.radians(elevation))
+    return FrameWindow(math.degrees(math.atan((horizon - (out_h - 1)) / focal)),
+                       math.degrees(math.atan(horizon / focal)), horizon, focal)
 
 
 def horizon_row(window: FrameWindow, out_h: int) -> float:

@@ -18,6 +18,7 @@ from modules.camera.geometry import (
     source_lens, lens_field, rectilinear_field,
     CameraResolution, require_resolution,
     mode_size, frame_size,
+    MountConfig, PerspectiveReprojection, lens_reach_report, missing_lens_report,
 )
 from modules.camera.geometry.frame_window import frame_fov
 from modules.camera.geometry.lens import output_focal
@@ -254,23 +255,59 @@ class WarpMeshProjectionTest(unittest.TestCase):
 
 
 class PerspectiveWarpTest(unittest.TestCase):
-    """The warp in perspective (hd_trio's square, one player per camera): a level view at the columns' focal, so
-    straight lines come out straight and verticals vertical, and its center column is the cylinder's."""
+    """The warp in perspective (hd_trio's square, one player per camera): a level view at the unit's lens focal,
+    centered on where the camera looks, so straight lines come out straight and verticals vertical; `fov` is not in
+    it, and a unit without a lens hands its frame on as it is."""
 
     SRC: tuple[int, int] = (1280, 720)
     OUT: tuple[int, int] = (720, 720)
-    FOV: float = 95.0
-    FOCAL: float = 1280 / math.radians(95.0)
-    CENTER: tuple[float, float] = (639.5, 359.5)
+    LENS: tuple[float, float, float] = (567.0, 634.5, 362.3)     # a studio OV9782 unit's own lens, off center
+
+    def reprojection(self, view_tilt: float, fov: float = 95.0,
+                     lens: tuple[float, float, float] | None = LENS) -> PerspectiveReprojection:
+        reprojection = warp_reprojection(self.SRC, self.OUT, self.SRC[0], fov, view_tilt, lens,
+                                         projection=Projection.PERSPECTIVE)
+        assert isinstance(reprojection, PerspectiveReprojection)
+        return reprojection
 
     def straight(self, view_tilt: float, points: list[tuple[float, float, float]]) -> np.ndarray:
         """Level world points (x right, y up, z ahead) as the straight image shows them, the camera aimed up by
         `view_tilt`."""
-        reprojection = warp_reprojection(self.SRC, self.OUT, self.SRC[0], self.FOV, view_tilt,
-                                         projection=Projection.PERSPECTIVE)
         sensor = [equidistant_pixel(math.degrees(math.atan2(x, z)), math.degrees(math.atan2(y, math.hypot(x, z))),
-                                    view_tilt, self.FOCAL, *self.CENTER) for x, y, z in points]
-        return reprojection.straight_points(np.array(sensor))
+                                    view_tilt, *self.LENS) for x, y, z in points]
+        return self.reprojection(view_tilt).straight_points(np.array(sensor))
+
+    def test_the_focal_is_the_lens_s_and_the_center_where_the_camera_looks(self) -> None:
+        focal = self.LENS[0]
+        for view_tilt in (0.0, 12.0):
+            with self.subTest(view_tilt=view_tilt):
+                intrinsics = self.reprojection(view_tilt).intrinsics
+                self.assertAlmostEqual(intrinsics[0, 0], focal, places=9)
+                self.assertAlmostEqual(intrinsics[1, 1], focal, places=9)
+                self.assertAlmostEqual(intrinsics[0, 2], 359.5, places=9)
+                self.assertAlmostEqual(intrinsics[1, 2], 359.5 + focal * math.tan(math.radians(view_tilt)), places=9)
+
+    def test_the_center_reads_the_lens_s_center(self) -> None:
+        for view_tilt in (0.0, 12.0):
+            with self.subTest(view_tilt=view_tilt):
+                center = self.reprojection(view_tilt).source_points(np.array([[359.5, 359.5]]))[0]
+                np.testing.assert_allclose(center, self.LENS[1:], atol=1e-6)
+
+    def test_fov_is_not_in_it(self) -> None:
+        a, b = self.reprojection(8.0, fov=95.0), self.reprojection(8.0, fov=129.0)
+        np.testing.assert_array_equal(a.intrinsics, b.intrinsics)
+
+    def test_without_a_lens_the_frame_is_handed_on(self) -> None:
+        handed_on = self.reprojection(0.0, lens=None)
+        corners = np.array([[0.0, 0.0], [719.0, 719.0]])
+        np.testing.assert_allclose(handed_on.source_points(corners), [[280.0, 0.0], [999.0, 719.0]], atol=1e-9)
+        self.assertIsNotNone(missing_lens_report(MountConfig(mount=0, mirror=False, fov=95.0,
+                                                             projection=Projection.PERSPECTIVE)))
+
+    def test_the_lens_reach_speaks_for_a_strip_only(self) -> None:
+        narrow = dict(mount=0, mirror=False, fov=140.0, lens=self.LENS)
+        self.assertIsNone(lens_reach_report(self.SRC, self.SRC[0], MountConfig(**narrow, projection=Projection.PERSPECTIVE)))
+        self.assertIsNotNone(lens_reach_report(self.SRC, self.SRC[0], MountConfig(**narrow, projection=Projection.CYLINDRICAL)))
 
     def test_a_straight_line_stays_straight(self) -> None:
         for view_tilt in (0.0, 12.0):
@@ -281,13 +318,6 @@ class PerspectiveWarpTest(unittest.TestCase):
     def test_a_vertical_stays_vertical_looking_up(self) -> None:
         pole = self.straight(12.0, [(0.5, y, 2.0) for y in np.linspace(-0.4, 1.0, 7)])
         np.testing.assert_allclose(pole[:, 0], pole[0, 0], atol=1e-6)
-
-    def test_the_center_column_is_the_cylinder_s(self) -> None:
-        kwargs = dict(projection=Projection.PERSPECTIVE)
-        perspective = warp_reprojection(self.SRC, self.OUT, self.SRC[0], self.FOV, 8.0, **kwargs)
-        cylindrical = warp_reprojection(self.SRC, self.OUT, self.SRC[0], self.FOV, 8.0)
-        column = np.array([[(self.OUT[0] - 1) / 2.0, row] for row in (0.0, 300.0, 719.0)])
-        np.testing.assert_allclose(perspective.source_points(column), cylindrical.source_points(column), atol=1e-6)
 
 
 class WarpMeshGeometryTest(unittest.TestCase):

@@ -8,7 +8,7 @@ import numpy as np
 from modules.utils import Rect
 
 from ..settings import Projection
-from .frame_window import FrameWindow
+from .frame_window import FrameWindow, centered_window
 from .orientation import correction_roll, wrapped_angle
 from .reprojection import CylindricalReprojection, FlatLens, PerspectiveReprojection, Reprojection, \
     mount_reprojection, mounted_size
@@ -107,8 +107,5 @@ def cylindrical_view(lens: FlatLens, size: tuple[int, int], mount: float = 0.0, 
     """A flat frame of `size` shown as a panorama at its lens's focal, its center row the elevation the camera looks
     at; the straight image is `size`, its sides swapped for a quarter-turn mount."""
     out_w, out_h = mounted_size(size, mount)
-    focal: float = float(lens.intrinsics[0, 0])
-    horizon: float = (out_h - 1) / 2.0 + focal * math.tan(math.radians(tilt))
-    window: FrameWindow = FrameWindow(math.degrees(math.atan((horizon - (out_h - 1)) / focal)),
-                                      math.degrees(math.atan(horizon / focal)), horizon, focal)
+    window: FrameWindow = centered_window(float(lens.intrinsics[0, 0]), out_h, tilt)
     return CylindricalReprojection(lens, (out_w, out_h), window, mount=mount, tilt=tilt, roll=roll, source_size=size)
