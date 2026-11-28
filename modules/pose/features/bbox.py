@@ -231,6 +231,13 @@ class BBox(BaseScalarFeature[BBoxElement]):
             height=h
         )
 
+    def to_rect_or_none(self) -> Rect | None:
+        """The box as a Rect, or None when it is not all there or has no positive width and height."""
+        if self.valid_count != len(self):
+            return None
+        rect = self.to_rect()
+        return rect if rect.width > 0.0 and rect.height > 0.0 else None
+
     # ========== FACTORY METHODS ==========
 
     @classmethod

@@ -14,7 +14,7 @@ import math
 # Third-party imports
 import numpy as np
 
-from .array_predict import AnglePredict, PointPredict, Predict, PredictionMethod
+from .array_predict import AnglePredict, PointPredict, Predict, PredictionMethod, StatePredict
 
 
 class BlendMode(IntEnum):
@@ -144,3 +144,27 @@ class PointPredictBlend(PredictBlend):
 
     def at(self, time: float) -> np.ndarray:
         return super().at(time).reshape(self._num_points, 2)
+
+
+class PointStateBlend(PointPredictBlend):
+    """Dead reckoning for 2D points: a frame brings each point's state, its position and velocity, and the
+    points are shown where that state puts them at constant speed, at most ``max_horizon`` past the frame
+    (held there, never dropped), with the previous state eased out by the blend. A point that is NaN on the
+    newest frame is NaN."""
+
+    def __init__(self, vector_size: int, blend_mode: BlendMode, blend: float, max_horizon: float,
+                 clamp_range: tuple[float, float] | None = None) -> None:
+        super().__init__(vector_size, PredictionMethod.LINEAR, 2, blend_mode, blend, max_horizon, clamp_range)
+
+    @staticmethod
+    def _make_fit(vector_size: int, method: PredictionMethod, fit_frames: int,
+                  clamp_range: tuple[float, float] | None) -> Predict:
+        return StatePredict(vector_size, clamp_range)
+
+    def set_state(self, points: np.ndarray, velocities: np.ndarray, timestamp: float) -> None:
+        """Add a frame's positions and velocities (n, 2 each) and its stamp."""
+        if velocities.shape != (self._num_points, 2):
+            raise ValueError(f"Expected shape ({self._num_points}, 2), got {velocities.shape}")
+        assert isinstance(self._fit, StatePredict)
+        self._fit.velocities = velocities.flatten()
+        self.set_target(points, timestamp)

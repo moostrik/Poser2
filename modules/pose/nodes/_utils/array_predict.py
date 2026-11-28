@@ -209,4 +209,19 @@ class PointPredict(Predict):
         return super().at(time).reshape(self._num_points, 2)
 
 
-ArrayPredict = Predict | AnglePredict | PointPredict
+class StatePredict(Predict):
+    """A vector carried on from a given state: the newest sample at the velocity handed in with it, constant
+    speed, in place of a fit on the samples. ``velocities`` is set before the sample is added."""
+
+    def __init__(self, vector_size: int, clamp_range: tuple[float, float] | None = None) -> None:
+        super().__init__(vector_size, PredictionMethod.LINEAR, 2, clamp_range)
+        self.velocities: np.ndarray = np.zeros(vector_size)              # units per second
+
+    def _fit(self) -> None:
+        self._t = float(self._stamps[-1])
+        self._p = self._samples[-1].copy()
+        self._v = np.nan_to_num(self.velocities, nan=0.0, posinf=0.0, neginf=0.0)
+        self._a = np.zeros(self._vector_size)
+
+
+ArrayPredict = Predict | AnglePredict | PointPredict | StatePredict

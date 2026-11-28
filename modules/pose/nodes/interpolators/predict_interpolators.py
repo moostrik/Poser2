@@ -24,10 +24,9 @@ from .._utils.array_class import array_class
 from .._utils.array_predict import PredictionMethod
 from .._utils.array_predict_blend import AnglePredictBlend, BlendMode, PointPredictBlend, PredictBlend
 from .base_interpolator import FeatureInterpolatorBase, InterpolatorSettingsBase, TickStep
+from .tick_time import HorizonReadout, TickGrid
 from ...frame import Frame, replace
 from modules.settings import Field
-
-_HORIZON_PUBLISH: float = 1.0     # seconds between writes of the horizon readout
 
 
 class PredictInterpolatorSettings(InterpolatorSettingsBase):
@@ -45,13 +44,8 @@ class PredictInterpolator(FeatureInterpolatorBase[PredictInterpolatorSettings]):
     """Pose feature predict interpolator; see the module docstring."""
 
     def __init__(self, settings: PredictInterpolatorSettings, feature_type: type[BaseFeature]) -> None:
-        # The FIXED grid: anchored at the first tick, counted per tick, re-anchored on drift
-        self._grid_anchor: float | None = None
-        self._grid_index: int = 0
-        # The horizon readout: a running sum over the last second
-        self._horizon_sum: float = 0.0
-        self._horizon_count: int = 0
-        self._horizon_published: float | None = None
+        self._grid: TickGrid = TickGrid()
+        self._horizon: HorizonReadout = HorizonReadout()
         super().__init__(settings, feature_type)
 
     def _create_interpolator(self):
@@ -77,10 +71,8 @@ class PredictInterpolator(FeatureInterpolatorBase[PredictInterpolatorSettings]):
             blend.blend_mode = self.settings.blend_mode
             blend.blend = self.settings.blend
             blend.max_horizon = self.settings.max_horizon
-            if self._output_interval != previous_interval and self._grid_anchor is not None:
-                # The grid goes on from where it is, at the new interval
-                self._grid_anchor += self._grid_index * previous_interval
-                self._grid_index = 0
+            if self._output_interval != previous_interval:
+                self._grid.rescale(previous_interval)
 
     def set(self, pose: Frame) -> None:
         """Add the frame's feature and stamp to the fit. Call at the input rate."""
@@ -98,7 +90,7 @@ class PredictInterpolator(FeatureInterpolatorBase[PredictInterpolatorSettings]):
             blend = cast(PredictBlend, self._interpolator)
             time = self._tick_time(now) + self.settings.output_delay
             values: np.ndarray = blend.at(time)
-            horizon = self._record_horizon(blend.horizon, now)
+            horizon = self._horizon.record(blend.horizon, now)
         if horizon is not None:
             self.settings.horizon = horizon          # outside the lock: the write calls the settings listeners
 
@@ -109,32 +101,8 @@ class PredictInterpolator(FeatureInterpolatorBase[PredictInterpolatorSettings]):
     def reset(self) -> None:
         super().reset()
         with self._lock:
-            self._grid_anchor = None
-            self._grid_index = 0
+            self._grid.reset()
 
     def _tick_time(self, now: float) -> float:
         """The time the tick is for: ``now`` as passed, or with FIXED its place on the grid."""
-        if self._step != TickStep.FIXED:
-            return now
-        if self._grid_anchor is None:
-            self._grid_anchor, self._grid_index = now, 0
-            return now
-        self._grid_index += 1
-        grid = self._grid_anchor + self._grid_index * self._output_interval
-        if abs(now - grid) > self._output_interval:
-            self._grid_anchor, self._grid_index = now, 0     # the clock drifted a whole interval: re-anchor
-            return now
-        return grid
-
-    def _record_horizon(self, horizon: float, now: float) -> float | None:
-        """Add a tick's horizon to the running mean; the mean in ms when a second has passed, else None."""
-        self._horizon_sum += horizon
-        self._horizon_count += 1
-        if self._horizon_published is None:
-            self._horizon_published = now
-            return None
-        if now - self._horizon_published < _HORIZON_PUBLISH:
-            return None
-        mean = 1000.0 * self._horizon_sum / self._horizon_count
-        self._horizon_sum, self._horizon_count, self._horizon_published = 0.0, 0, now
-        return mean
+        return self._grid.time(now, self._output_interval) if self._step == TickStep.FIXED else now

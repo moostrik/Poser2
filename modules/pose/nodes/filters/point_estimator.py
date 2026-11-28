@@ -41,17 +41,13 @@ class PointEstimator(FilterNode):
 
     def process(self, pose: Frame) -> Frame:
         points = pose[Points2D]
-        box = pose[BBox]
-        origin = np.full(2, np.nan)
+        rect = pose[BBox].to_rect_or_none()
         size = np.full(2, np.nan)
         image = np.full(points.values.shape, np.nan)
-        if box.valid_count == len(box):
-            rect = box.to_rect()
-            if rect.width > 0.0 and rect.height > 0.0:
-                origin = np.array([rect.x, rect.y], dtype=float)
-                size = np.array([rect.width, rect.height], dtype=float)
-                image = points.to_image(rect).values.astype(float)
-        measured = bool(np.all(np.isfinite(size))) & points.valid_mask & (points.scores > 0.0)
+        if rect is not None:
+            size = np.array([rect.width, rect.height], dtype=float)
+            image = points.to_image(rect).values.astype(float)
+        measured = (rect is not None) & points.valid_mask & (points.scores > 0.0)
 
         settings = self.settings
         estimator = self._filter
@@ -65,14 +61,14 @@ class PointEstimator(FilterNode):
 
         shown = measured[:, np.newaxis]
         scores = np.where(measured, points.scores, 0.0).astype(np.float32)
-        with np.errstate(invalid='ignore'):
-            position = np.where(shown, estimator.position, np.nan)
-            velocity = np.where(shown, estimator.velocity, np.nan)
-            in_box = (position - origin) / size
+        low, high = ImagePoints2D.range()
+        position = np.clip(np.where(shown, estimator.position, np.nan), low, high).astype(np.float32)
+        velocity = np.where(shown, estimator.velocity, np.nan).astype(np.float32)
+        in_image = ImagePoints2D(position, scores)
         return replace(pose, {
-            Points2D:             Points2D(_clipped(in_box, Points2D), scores),
-            ImagePoints2D:        ImagePoints2D(_clipped(position, ImagePoints2D), scores.copy()),
-            ImagePointVelocity2D: ImagePointVelocity2D(velocity.astype(np.float32), scores.copy()),
+            Points2D:             in_image.to_box(rect) if rect is not None else Points2D.create_dummy(),
+            ImagePoints2D:        in_image,
+            ImagePointVelocity2D: ImagePointVelocity2D(velocity, scores.copy()),
         })
 
     def _record_nis(self, nis: float, timestamp: float) -> None:
@@ -89,9 +85,3 @@ class PointEstimator(FilterNode):
     def reset(self) -> None:
         self._filter.reset()
         self._nis_sum, self._nis_count, self._nis_published = 0.0, 0, None
-
-
-def _clipped(values: np.ndarray, feature_type: type[Points2D] | type[ImagePoints2D]) -> np.ndarray:
-    """``values`` within the feature's range, as the feature stores them."""
-    low, high = feature_type.range()
-    return np.clip(values, low, high).astype(np.float32)
