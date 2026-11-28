@@ -4,7 +4,6 @@ Provides shared functionality for both chase and lerp interpolators:
 - Feature class registry and validation
 - Thread-safe pose management
 - The settings read at each frame and tick
-- Interpolated data creation
 
 Thread Safety:
 --------------
@@ -22,6 +21,7 @@ import numpy as np
 
 # Pose imports
 from ...features import BaseFeature
+from .._utils.feature_values import with_values
 from ..nodes import InterpolatorNode
 from ...frame import Frame, replace
 from modules.settings import BaseSettings, Field
@@ -135,19 +135,7 @@ class FeatureInterpolatorBase(InterpolatorNode, ABC, Generic[SettingsType]):
             interpolated_values: np.ndarray = self._interpolator.value
 
         feature_data = last_pose[self._feature_type]
-        interpolated_data = self._create_interpolated_data(feature_data, interpolated_values)
-        return replace(last_pose, {self._feature_type: interpolated_data})
-
-    def _create_interpolated_data(self, original_data: BaseFeature,
-                                 interpolated_values: np.ndarray) -> BaseFeature:
-        """Create feature data with interpolated values and adjusted scores."""
-        if interpolated_values.ndim > 1:
-            has_nan = np.any(np.isnan(interpolated_values), axis=-1)
-        else:
-            has_nan = np.isnan(interpolated_values)
-
-        interpolated_scores = np.where(has_nan, 0.0, original_data.scores).astype(np.float32)
-        return type(original_data)(values=interpolated_values, scores=interpolated_scores)
+        return replace(last_pose, {self._feature_type: with_values(feature_data, interpolated_values)})
 
     def reset(self) -> None:
         """Reset the interpolator's internal state."""

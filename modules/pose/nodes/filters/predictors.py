@@ -11,6 +11,7 @@ import numpy as np
 from ...features import BaseFeature
 from .._utils.array_class import array_class
 from .._utils.array_predict import AnglePredict, PointPredict, Predict, PredictionMethod
+from .._utils.feature_values import with_values
 from ..nodes import FilterNode
 from ...frame import Frame, replace
 from modules.settings import BaseSettings, Field
@@ -37,21 +38,6 @@ class Predictor(FilterNode):
             clamp_range=feature_type.range()
         )
 
-    def _create_predicted_data(self, original_data, predicted_values: np.ndarray):
-        """Create feature data with predicted values and adjusted scores.
-
-        Sets scores to 0 where predictions are NaN, preserves original scores otherwise.
-        For 2D data (points), checks if ANY coordinate is NaN per element.
-        """
-        # Check for NaN - handle both 1D and 2D cases
-        if predicted_values.ndim > 1:
-            has_nan = np.any(np.isnan(predicted_values), axis=-1)
-        else:
-            has_nan = np.isnan(predicted_values)
-
-        interpolated_scores = np.where(has_nan, 0.0, original_data.scores).astype(np.float32)
-        return type(original_data)(values=predicted_values, scores=interpolated_scores)
-
     def process(self, pose: Frame) -> Frame:
         """Add the frame's feature to the fit and return the pose with the feature ``lead`` seconds ahead."""
         feature_data = pose[self._feature_type]
@@ -61,11 +47,7 @@ class Predictor(FilterNode):
         self._predictor.add_sample(feature_data.values, pose.timestamp)
         predicted_values: np.ndarray = self._predictor.at(pose.timestamp + self.settings.lead)
 
-        # Create new feature data with predicted values
-        predicted_data = self._create_predicted_data(feature_data, predicted_values)
-
-        # Return new pose with predicted feature
-        return replace(pose, {self._feature_type: predicted_data})
+        return replace(pose, {self._feature_type: with_values(feature_data, predicted_values)})
 
     def reset(self) -> None:
         """Reset the predictor's internal state (clear sample history)."""

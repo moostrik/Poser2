@@ -4,8 +4,7 @@ What is not built in `modules/pose`. **(seen)** marks what is read in the code, 
 
 The order of the build, each step one commit:
 1. A9's missing point once it is decided, and the check, in deep_flow and low_flow.
-2. C2.
-3. E1, E2, for what is left standing.
+2. E1, E2, for what is left standing.
 D1 with D2 fits anywhere. A11 to A14 come when hd_trio and white_space move. B3 comes when an app first takes an Ema node.
 
 ## A. One estimator, two readers: the analysis and the display
@@ -50,7 +49,6 @@ filters for the other packages (his word 2026-11-22).
 
 ## C. The analysis
 
-- C2. The same code twice: `_JointAggregator` in `window_similarity.py` and `window_correlation.py`; the thread, `submit` and callback list of `WindowSimilarity` and `WindowCorrelation`, both plain lists where the rule asks a `utils.Broadcast`, both logging an exception without its traceback; `_create_predicted_data` (`filters/predictors.py`) and `_create_interpolated_data` (`interpolators/base_interpolator.py`) **(seen)**. To do: with A, since A decides what the correlation reads and which of these classes stay.
 
 ## D. The recorder
 
@@ -84,7 +82,6 @@ Nothing shows in use, so none is a build of its own: each is fixed in passing wh
 - `CLAUDE.md` Naming, one term everywhere it appears: A12, F2, F3
 - `CLAUDE.md` Composition, a value derived from pose data is the pipeline's, and so are its settings: the SimCC width, and how much the filter follows it
 - `CLAUDE.md` Settings, components that bind() must unbind() the same callbacks on teardown: D2
-- `CLAUDE.md` Packages, code that does the same is written once: C2
 - `CLAUDE.md` Naming, similar things share the noun and differ by a qualifier: D1
 - `glossary.md`, a settings class is `<ClassName>Settings`, after the class it configures: D1
 - `CLAUDE.md` Settings, prefer a description for every field and panel shown to the user: E1

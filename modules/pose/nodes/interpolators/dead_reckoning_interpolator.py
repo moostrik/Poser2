@@ -21,6 +21,7 @@ import numpy as np
 
 from ...features import BBox, BBoxElement, ImagePoints2D, ImagePointVelocity2D
 from .._utils.array_predict_blend import BlendMode, PointStateBlend
+from .._utils.feature_values import with_values
 from .base_interpolator import FeatureInterpolatorBase, InterpolatorSettingsBase, TickStep
 from .tick_time import HorizonReadout, TickGrid
 from ...frame import Frame, replace
@@ -93,7 +94,7 @@ class DeadReckoningInterpolator(FeatureInterpolatorBase[DeadReckoningInterpolato
         if horizon is not None:
             self.settings.horizon = horizon          # outside the lock: the write calls the settings listeners
 
-        points = self._create_interpolated_data(last_pose[ImagePoints2D], values.astype(np.float32))
+        points = with_values(last_pose[ImagePoints2D], values.astype(np.float32))
         return replace(last_pose, {ImagePoints2D: points})
 
     def reset(self) -> None:

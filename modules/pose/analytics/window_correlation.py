@@ -1,8 +1,4 @@
 # Standard library imports
-from enum import IntEnum
-import threading
-import time
-from typing import Callable, cast
 import warnings
 
 # Third-party imports
@@ -11,30 +7,12 @@ from numpy.fft import rfft, irfft
 
 # Pose imports
 from modules.settings import BaseSettings, Field
-from ..frame import FeatureWindow, FeatureWindowDict, FrameWindowDict
-from ..features import Angles, AngleMotion, AggregationMethod, NormalizedScalarFeature, Similarity, LeaderScore
-from .window_similarity import SimilarityResult
-from modules.utils import PerformanceTimer
+from ..frame import FeatureWindowDict, FrameWindowDict
+from ..features import Angles, AngleMotion, AggregationMethod, Similarity, LeaderScore
+from .window_analysis import JointAggregator, WindowAnalysis
 
 import logging
 logger = logging.getLogger(__name__)
-
-
-class _JointAggregator(NormalizedScalarFeature):
-    """Helper class for aggregating per-joint correlations into scalars."""
-    _joint_enum: type[IntEnum] | None = None
-
-    @classmethod
-    def enum(cls) -> type[IntEnum]:
-        if cls._joint_enum is None:
-            raise RuntimeError("_JointAggregator not configured")
-        return cls._joint_enum
-
-    @classmethod
-    def configure(cls, num_joints: int) -> None:
-        """Configure the aggregator with the number of joints."""
-        if cls._joint_enum is None:
-            cls._joint_enum = cast(type[IntEnum], IntEnum("JointIndex", {f"J{i}": i for i in range(num_joints)}))
 
 
 class WindowCorrelationSettings(BaseSettings):
@@ -51,90 +29,22 @@ class WindowCorrelationSettings(BaseSettings):
     verbose:                Field[bool]               = Field(False, description="Enable verbose logging")
 
 
-class WindowCorrelation:
-    """Computes pairwise window correlations in a background thread.
-
-    Uses normalized cross-correlation per joint over full windows to detect
-    synchrony and temporal offset between poses. More robust to scale differences
-    than similarity-based approaches.
+class WindowCorrelation(WindowAnalysis):
+    """The players' pairwise window correlation, on its own thread (``WindowAnalysis``): the normalized
+    cross-correlation per joint over the whole window, which gives their synchrony and who leads.
     """
 
     def __init__(self, settings: WindowCorrelationSettings | None = None) -> None:
+        self.settings: WindowCorrelationSettings
+        super().__init__(settings if settings is not None else WindowCorrelationSettings(), "correlation ", "cyan")
 
-        self.settings = settings if settings is not None else WindowCorrelationSettings()
+    def _select(self, all_windows: FrameWindowDict) -> tuple[FeatureWindowDict, ...]:
+        """The angle windows, then the angle motion's."""
+        return all_windows.get(Angles, {}), all_windows.get(AngleMotion, {})
 
-        self._correlation_thread = threading.Thread(target=self.run, daemon=True)
-        self._stop_event = threading.Event()
+    def _analyse(self, inputs: tuple[FeatureWindowDict, ...]) -> tuple[dict[int, Similarity], dict[int, LeaderScore]]:
+        return self._process(*inputs)
 
-        # INPUTS
-        self._input_lock = threading.Lock()
-        self._input_windows: FeatureWindowDict = {}
-        self._input_motion_windows: FeatureWindowDict = {}
-        self._update_event = threading.Event()
-
-        # OUTPUT
-        self._output_lock = threading.Lock()
-        self._output_data: SimilarityResult | None = None
-        self._callbacks: list[Callable[[SimilarityResult], None]] = []      # run in registration order
-
-        self.Timer: PerformanceTimer = PerformanceTimer(name="correlation ", sample_count=200, report_interval=100, color="cyan", omit_init=0)
-
-    def start(self) -> None:
-        """Start the correlation processing thread."""
-        self._correlation_thread.start()
-
-    def stop(self) -> None:
-        """Stop the correlation processing thread."""
-        self._stop_event.set()
-        self._update_event.set()
-
-    def add_similarity_callback(self, callback: Callable[[SimilarityResult], None]) -> None:
-        if callback not in self._callbacks:
-            self._callbacks.append(callback)
-
-    def submit(self, all_windows: FrameWindowDict) -> None:
-        """Submit all window types for correlation processing.
-
-        Args:
-             all_windows: Combined dict {type[BaseFeature]: {track_id: FeatureWindow}}
-        """
-        if not self.settings.enabled:
-            return
-
-        angle_windows: FeatureWindowDict = all_windows.get(Angles, {})
-        motion_windows: FeatureWindowDict = all_windows.get(AngleMotion, {})
-
-        with self._input_lock:
-            self._input_windows = angle_windows
-            self._input_motion_windows = motion_windows
-            self._update_event.set()
-
-    def run(self) -> None:
-        """Main correlation processing loop (runs in background thread)."""
-        while not self._stop_event.is_set():
-            self._update_event.wait()
-            if self._stop_event.is_set():
-                break
-            self._update_event.clear()
-
-            try:
-                with self._input_lock:
-                    windows: FeatureWindowDict = self._input_windows
-                    motion_windows: FeatureWindowDict = self._input_motion_windows
-
-                start_time: float = time.perf_counter()
-                similarity_dict, leader_dict = self._process(windows, motion_windows)
-                elapsed_time: float = (time.perf_counter() - start_time) * 1000.0
-                self.Timer.add_time(elapsed_time, self.settings.verbose)
-
-                result = SimilarityResult(similarity_dict, leader_dict)
-                with self._output_lock:
-                    self._output_data = result
-                for cb in self._callbacks:
-                    cb(result)
-
-            except Exception as e:
-                logger.error(f"Processing error: {e}")
     def _process(
         self,
         windows: FeatureWindowDict,
@@ -152,7 +62,7 @@ class WindowCorrelation:
         values = np.stack([w.masked_values()[-window_length:] for w in windows.values()], axis=0)
         N, T, F = values.shape
 
-        _JointAggregator.configure(F)
+        JointAggregator.configure(F)
 
         # Stack motion windows if enabled (N, T); missing motion stays 0 (no motion)
         motion_values: np.ndarray | None = None
@@ -305,7 +215,7 @@ class WindowCorrelation:
                 if i == j:
                     continue
 
-                temp_feature = _JointAggregator(
+                temp_feature = JointAggregator(
                     values=corr_matrix[i, j],
                     scores=confidence_matrix[i, j]
                 )

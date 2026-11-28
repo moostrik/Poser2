@@ -1,6 +1,8 @@
 """Tests for WindowSimilarity's pairwise computation on windows built the way the app builds them (WindowNode)."""
 
 import math
+import threading
+import time
 import unittest
 
 import numpy as np
@@ -185,6 +187,57 @@ class WindowSimilarityTest(unittest.TestCase):
         )
         self.assertAlmostEqual(sim[0][1], 1.0, places=5)
         self.assertAlmostEqual(sim[0].get_score(1), 1.0, places=5)
+
+
+class WindowAnalysisThreadTest(unittest.TestCase):
+    """The thread both window analytics run on: the newest windows in, a result out to every callback."""
+
+    def _run(self, analysis: WindowSimilarity, windows: dict) -> list:
+        results: list = []
+        got = threading.Event()
+
+        def failing(_result) -> None:
+            raise RuntimeError("boom")
+
+        def keep(result) -> None:
+            results.append(result)
+            got.set()
+        analysis.add_similarity_callback(failing)                       # a failing callback does not stop the next
+        analysis.add_similarity_callback(keep)
+        analysis.start()
+        self.addCleanup(analysis.stop)
+        with self.assertLogs('modules.utils', level='ERROR'):
+            analysis.submit(windows)
+            self.assertTrue(got.wait(2.0))
+        return results
+
+    def test_a_result_reaches_every_callback(self) -> None:
+        results = self._run(_similarity(), {Angles: {0: _window(_ramp()), 1: _window(_ramp())}})
+        self.assertAlmostEqual(results[0].similarity[0][1], 1.0, places=5)
+        self.assertIsInstance(results[0].leader_score[0], LeaderScore)
+
+    def test_nothing_is_taken_while_disabled(self) -> None:
+        analysis = _similarity(enabled=False)
+        analysis.submit({Angles: {0: _window(_ramp()), 1: _window(_ramp())}})
+        self.assertFalse(analysis._update_event.is_set())
+
+    def test_a_failing_round_is_logged_and_the_thread_goes_on(self) -> None:
+        analysis = _similarity()
+        results: list = []
+        got = threading.Event()
+        analysis.add_similarity_callback(lambda result: (results.append(result), got.set()))
+        analysis.start()
+        self.addCleanup(analysis.stop)
+        with self.assertLogs('modules.pose.analytics', level='ERROR') as logs:
+            analysis.submit({Angles: {0: "not a window", 1: "nor this"}})       # the round raises
+            for _ in range(200):
+                if logs.output:
+                    break
+                time.sleep(0.01)
+        self.assertIn("Traceback", logs.output[0])
+        analysis.submit({Angles: {0: _window(_ramp()), 1: _window(_ramp())}})
+        self.assertTrue(got.wait(2.0))
+        self.assertEqual(len(results), 1)
 
 
 if __name__ == "__main__":

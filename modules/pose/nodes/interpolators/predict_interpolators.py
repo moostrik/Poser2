@@ -21,6 +21,7 @@ import numpy as np
 # Pose imports
 from ...features import BaseFeature
 from .._utils.array_class import array_class
+from .._utils.feature_values import with_values
 from .._utils.array_predict import PredictionMethod
 from .._utils.array_predict_blend import AnglePredictBlend, BlendMode, PointPredictBlend, PredictBlend
 from .base_interpolator import FeatureInterpolatorBase, InterpolatorSettingsBase, TickStep
@@ -96,7 +97,7 @@ class PredictInterpolator(FeatureInterpolatorBase[PredictInterpolatorSettings]):
             self.settings.horizon = horizon          # outside the lock: the write calls the settings listeners
 
         feature_data = last_pose[self._feature_type]
-        interpolated_data = self._create_interpolated_data(feature_data, values)
+        interpolated_data = with_values(feature_data, values)
         return replace(last_pose, {self._feature_type: interpolated_data})
 
     def reset(self) -> None:

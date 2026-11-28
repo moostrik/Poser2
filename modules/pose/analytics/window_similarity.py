@@ -1,49 +1,19 @@
 # Standard library imports
-from enum import IntEnum
 import math
-import threading
-import time
-from typing import Callable, TYPE_CHECKING, cast
 import warnings
-from dataclasses import dataclass
 
 # Third-party imports
 import numpy as np
 
 # Pose imports
 from modules.settings import BaseSettings, Field, Group
-from ..frame import FeatureWindow, FeatureWindowDict, FrameWindowDict
-from ..features import Angles, AngleMotion, AngleVelocity, AggregationMethod, NormalizedScalarFeature, Similarity, LeaderScore
+from ..frame import FeatureWindowDict, FrameWindowDict
+from ..features import Angles, AngleMotion, AngleVelocity, AggregationMethod, Similarity, LeaderScore
 from .joint_select import JointSelectSettings, joint_mask
-from modules.utils import PerformanceTimer
+from .window_analysis import JointAggregator, WindowAnalysis
 
 import logging
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True, slots=True)
-class SimilarityResult:
-    """Output of WindowSimilarity / WindowCorrelation, held into the frames by SimilarityResultHold."""
-    similarity: dict[int, Similarity]
-    leader_score: dict[int, LeaderScore]
-
-
-class _JointAggregator(NormalizedScalarFeature):
-    """Per-joint similarities as a feature, so NormalizedScalarFeature's aggregation methods (mean, harmonic
-    mean, …) apply to them. Configured once with the joint count (class-level, idempotent)."""
-    _joint_enum: type[IntEnum] | None = None
-
-    @classmethod
-    def enum(cls) -> type[IntEnum]:
-        if cls._joint_enum is None:
-            raise RuntimeError("_JointAggregator not configured")
-        return cls._joint_enum
-
-    @classmethod
-    def configure(cls, num_joints: int) -> None:
-        """Configure the aggregator with the number of joints."""
-        if cls._joint_enum is None:
-            cls._joint_enum = cast(type[IntEnum], IntEnum("JointIndex", {f"J{i}": i for i in range(num_joints)}))
 
 
 def joint_similarity(diff: np.ndarray, tolerance: float) -> np.ndarray:
@@ -68,8 +38,8 @@ def aggregate_joints(joint_sims: np.ndarray, method: AggregationMethod,
     if included == 0 or not valid.any():
         return math.nan, 0.0
     coverage = float(valid.sum() / included)
-    _JointAggregator.configure(int(joint_sims.size))
-    feature = _JointAggregator(values=joint_sims.copy(), scores=valid.astype(np.float32))
+    JointAggregator.configure(int(joint_sims.size))
+    feature = JointAggregator(values=joint_sims.copy(), scores=valid.astype(np.float32))
     value = feature.aggregate(method=method, min_confidence=0.0)
     if math.isnan(value):
         return math.nan, 0.0
@@ -97,108 +67,25 @@ class WindowSimilaritySettings(BaseSettings):
     verbose:                Field[bool]               = Field(False, description="Enable verbose logging")
 
 
-class WindowSimilarity:
-    """Computes pairwise window similarities in a background thread.
-
-    Processes FeatureWindow data from active tracklets and computes similarity metrics
-    for all pairs based on temporal patterns. Results are published via callbacks.
-
-    Unlike FrameSimilarity which compares single frames, WindowSimilarity compares
-    temporal sequences (windows) using time-series similarity algorithms like DTW,
-    cross-correlation, or other sequence matching methods.
+class WindowSimilarity(WindowAnalysis):
+    """The players' pairwise window similarity, on its own thread (``WindowAnalysis``): each player's current
+    pose against every pose in the other's window, by joint angles and angle velocities.
 
     ``joints`` selects the joints compared and counted: an unchecked joint is dropped before the per-joint
-    similarities are aggregated, and the coverage is the fraction of the selected joints both people have.
+    similarities are aggregated, and the coverage is the fraction of the selected joints both players have.
     """
 
     def __init__(self, settings: WindowSimilaritySettings | None = None) -> None:
+        self.settings: WindowSimilaritySettings
+        super().__init__(settings if settings is not None else WindowSimilaritySettings(), "similarity  ", "red")
 
-        self.settings = settings if settings is not None else WindowSimilaritySettings()
+    def _select(self, all_windows: FrameWindowDict) -> tuple[FeatureWindowDict, ...]:
+        """The angle windows, then the angle motion's and the angle velocity's."""
+        return all_windows.get(Angles, {}), all_windows.get(AngleMotion, {}), all_windows.get(AngleVelocity, {})
 
-        self._correlation_thread = threading.Thread(target=self.run, daemon=True)
-        self._stop_event = threading.Event()
+    def _analyse(self, inputs: tuple[FeatureWindowDict, ...]) -> tuple[dict[int, Similarity], dict[int, LeaderScore]]:
+        return self._process(*inputs)
 
-        # INPUTS - Just store the latest data with a lock
-        self._input_lock = threading.Lock()
-        self._input_windows: FeatureWindowDict = {}  # Angle windows (required)
-        self._input_motion_windows: FeatureWindowDict = {}  # AngleMotion windows (optional)
-        self._input_velocity_windows: FeatureWindowDict = {}  # Angle velocity windows (optional)
-        self._update_event = threading.Event()
-
-        # OUTPUT
-        self._output_lock = threading.Lock()
-        self._output_data: SimilarityResult | None = None
-        self._callbacks: list[Callable[[SimilarityResult], None]] = []      # run in registration order
-
-        self.Timer: PerformanceTimer = PerformanceTimer(name="similarity  ", sample_count=200, report_interval=100, color="red", omit_init=0)
-
-    def start(self) -> None:
-        """Start the similarity processing thread."""
-        self._correlation_thread.start()
-
-    def stop(self) -> None:
-        """Stop the similarity processing thread and clear callbacks."""
-        self._stop_event.set()
-        self._update_event.set()  # Wake the thread so it can see stop_event
-
-    def add_similarity_callback(self, callback: Callable[[SimilarityResult], None]) -> None:
-        if callback not in self._callbacks:
-            self._callbacks.append(callback)
-
-    def submit(self, all_windows: FrameWindowDict) -> None:
-        """Submit all window types for similarity processing.
-
-        Extracts angle, motion, and velocity windows from the combined
-        WindowTracker output format.
-
-        Args:
-             all_windows: Combined dict {type[BaseFeature]: {track_id: FeatureWindow}}
-        """
-        if not self.settings.enabled:
-            return
-
-        # Extract per-field window dicts
-        angle_windows: FeatureWindowDict = all_windows.get(Angles, {})
-        motion_windows: FeatureWindowDict = all_windows.get(AngleMotion, {})
-        velocity_windows: FeatureWindowDict = all_windows.get(AngleVelocity, {})
-
-        with self._input_lock:
-            self._input_windows = angle_windows
-            self._input_motion_windows = motion_windows
-            self._input_velocity_windows = velocity_windows
-            self._update_event.set()
-
-    def run(self) -> None:
-        """Main similarity processing loop (runs in background thread)."""
-        while not self._stop_event.is_set():
-            self._update_event.wait()
-            if self._stop_event.is_set():
-                break
-            self._update_event.clear()
-
-            try:
-                # get input windows
-                with self._input_lock:
-                    windows: FeatureWindowDict = self._input_windows
-                    motion_windows: FeatureWindowDict = self._input_motion_windows
-                    velocity_windows: FeatureWindowDict = self._input_velocity_windows
-
-                # Process similarity and leader scores
-                start_time: float = time.perf_counter()
-                similarity_dict, leader_dict = self._process(
-                    windows, motion_windows, velocity_windows
-                )
-                elapsed_time: float = (time.perf_counter() - start_time) * 1000.0
-                self.Timer.add_time(elapsed_time, self.settings.verbose)
-
-                result = SimilarityResult(similarity_dict, leader_dict)
-                with self._output_lock:
-                    self._output_data = result
-                for cb in self._callbacks:
-                    cb(result)
-
-            except Exception as e:
-                logger.error(f"Processing error: {e}")
     def _process(
         self,
         windows: FeatureWindowDict,
@@ -225,7 +112,7 @@ class WindowSimilarity:
 
         # Configure aggregator with joint count
         _, _, F = values.shape
-        _JointAggregator.configure(F)
+        JointAggregator.configure(F)
 
         # Step 1b: Stack motion windows if enabled (N, T); missing motion stays 0 (no motion), as NaN would
         # blank the whole body at that frame
