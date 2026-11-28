@@ -25,12 +25,12 @@ def pipeline_spec(ps: PoseGroup, inference: pipeline.FrameSource) -> pipeline.Pi
         ], window=ps.window_clean),
 
         pipeline.StageSpec(Stage.SMOOTH, Stage.CLEAN, [
-            pipeline.PoseStep(nodes.EuroSmoother, ps.point.smoother, Points2D),
+            # The points are estimated once, in the image; the angles and their velocities are read from that
+            # estimate (the velocity by the chain rule, with no difference between frames) and not smoothed again.
+            pipeline.PoseStep(nodes.PointEstimator, ps.point.estimator),
             pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
             pipeline.PoseStep(nodes.AngleCalibrator),
-            pipeline.PoseStep(nodes.AngleVelocityExtractor, ps.velocity.extractor),
-            pipeline.PoseStep(nodes.EuroSmoother, ps.velocity.smoother, AngleVelocity),
-            pipeline.PoseStep(nodes.EuroSmoother, ps.angle.smoother, Angles),
+            pipeline.PoseStep(nodes.AngleVelocityFromPointsExtractor, ps.angle_extractor),
             pipeline.PoseStep(nodes.AngleMotionExtractor, ps.motion.extractor),
             pipeline.PoseStep(nodes.MovingAverageSmoother, ps.motion.moving_average, AngleMotion),
             pipeline.PoseStep(nodes.AngleSymmetryExtractor),

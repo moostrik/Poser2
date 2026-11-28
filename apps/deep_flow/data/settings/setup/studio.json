@@ -159,10 +159,12 @@
           "threshold_high": 0.5,
           "rescale_scores": true
         },
-        "smoother": {
-          "min_cutoff": 1.5,
-          "cutoff_rise": 5.0,
-          "d_cutoff": 1.0
+        "estimator": {
+          "adaptation": "NIS",
+          "jitter": 0.005,
+          "rest_level": 0.1,
+          "motion_level": 5.0,
+          "reset_gap": 0.25
         },
         "interpolator": {
           "step": "FIXED",
@@ -175,11 +177,6 @@
         }
       },
       "angle": {
-        "smoother": {
-          "min_cutoff": 0.1,
-          "cutoff_rise": 0.7,
-          "d_cutoff": 1.0
-        },
         "interpolator": {
           "step": "FIXED",
           "method": "LINEAR",

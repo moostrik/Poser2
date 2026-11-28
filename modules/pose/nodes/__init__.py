@@ -4,6 +4,7 @@ from .nodes import                              NodeBase, FilterNode, GroupNode,
 
 from .extractors.angle_extractor import         AngleExtractor, AngleExtractorSettings
 from .extractors.angle_velocity_extractor import AngleVelocityExtractor, AngleVelocityExtractorSettings
+from .extractors.angle_velocity_from_points_extractor import AngleVelocityFromPointsExtractor
 from .extractors.angle_motion_extractor import  AngleMotionExtractor, AngleMotionExtractorSettings
 from .extractors.angle_symmetry_extractor import AngleSymmetryExtractor
 from .extractors.age_extractor import           AgeExtractor
