@@ -13,6 +13,7 @@ class DualConfidenceFilterSettings(BaseSettings):
     threshold_low:  Field[float] = Field(0.3)
     threshold_high: Field[float] = Field(0.5)
     rescale_scores: Field[bool]  = Field(True)
+    reset_gap:      Field[float] = Field(0.0, min=0.0, max=2.0, step=0.01, description="Time without points through which a point stays on or off (s); 0 starts again at once")
 
 
 class DualConfidenceFilter(FilterNode):
@@ -25,6 +26,10 @@ class DualConfidenceFilter(FilterNode):
 
     This creates a "sticky" behavior that provides stability when scores
     fluctuate around a threshold boundary.
+
+    A pose without any valid value is passed on as it is. The state lives through such a gap while it is
+    shorter than ``reset_gap`` seconds, from the last pose with values to the next, by the frames' stamps;
+    after a longer one it starts again with everything off.
 
     Args:
         settings: Hysteresis filter configuration
@@ -41,20 +46,28 @@ class DualConfidenceFilter(FilterNode):
         # State: tracks which elements are currently "on" (visible)
         n_elements = feature_type.length()
         self._state_on: np.ndarray = np.zeros(n_elements, dtype=bool)
+        self._valid_at: float | None = None             # the stamp of the last pose with values
+        self._in_gap: bool = False                      # a pose without values came since
 
     def reset(self) -> None:
         """Reset filter state. Called when pose track is lost."""
         n_elements = len(self._state_on)
         self._state_on = np.zeros(n_elements, dtype=bool)
+        self._valid_at = None
+        self._in_gap = False
 
     def process(self, pose: Frame) -> Frame:
         """Filter values using hysteresis thresholds."""
         feature_data = pose[self._feature_type]
 
-        # Skip if no valid values
+        # A pose without values: the state waits for the next pose with values
         if feature_data.valid_count == 0:
-            self.reset()
+            self._in_gap = True
             return pose
+        if self._in_gap and (self._valid_at is None or pose.timestamp - self._valid_at >= self.settings.reset_gap):
+            self._state_on = np.zeros(len(self._state_on), dtype=bool)
+        self._in_gap = False
+        self._valid_at = pose.timestamp
 
         values: np.ndarray = feature_data.values
         scores: np.ndarray = feature_data.scores

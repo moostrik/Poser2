@@ -154,7 +154,8 @@
         "confidence_filter": {
           "threshold_low": 0.4,
           "threshold_high": 0.5,
-          "rescale_scores": true
+          "rescale_scores": true,
+          "reset_gap": 0.25
         },
         "estimator": {
           "adaptation": "NIS",

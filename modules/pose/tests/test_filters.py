@@ -107,10 +107,10 @@ class FilterContractTest(unittest.TestCase):
                 _assert_features_valid(self, node.process(_full_frame(1)))
 
 
-def _conf_frame(wrist_score: float) -> Frame:
+def _conf_frame(wrist_score: float, t: float = 0.0) -> Frame:
     """Points with the nose always confident and the left wrist at the given score."""
-    return frame(features={Points2D: points({P.nose: (0.5, 0.2), P.left_wrist: (0.3, 0.6)},
-                                            scores={P.left_wrist: wrist_score})})
+    return frame(t=t, features={Points2D: points({P.nose: (0.5, 0.2), P.left_wrist: (0.3, 0.6)},
+                                                 scores={P.left_wrist: wrist_score})})
 
 
 class DualConfidenceFilterTest(unittest.TestCase):
@@ -146,10 +146,29 @@ class DualConfidenceFilterTest(unittest.TestCase):
         self.assertAlmostEqual(f.process(_conf_frame(1.0))[Points2D].get_score(P.nose), 1.0, places=5)
 
     def test_frame_without_valid_points_resets_state(self) -> None:
-        f = self._filter()
+        f = self._filter()                                  # reset_gap 0: any gap starts again
         self.assertTrue(self._wrist_visible(f, 0.6))
         f.process(frame())                                  # no points at all
         self.assertFalse(self._wrist_visible(f, 0.4))
+
+    def test_state_lives_through_a_gap_shorter_than_reset_gap(self) -> None:
+        # A dropped pose comes as a pose without points. The wrist sits between the thresholds: on before the
+        # drop, it stays on after a short one and starts again, off, after a long one.
+        for gap, visible in ((0.08, True), (0.24, True), (0.25, False), (1.0, False)):
+            with self.subTest(gap=gap):
+                f = self._filter()
+                f.settings.reset_gap = 0.25
+                self.assertTrue(bool(f.process(_conf_frame(0.6, t=10.0))[Points2D].valid_mask[P.left_wrist]))
+                dropped = f.process(frame(t=10.04))         # no points: passed on as it is
+                self.assertEqual(dropped[Points2D].valid_count, 0)
+                after = f.process(_conf_frame(0.4, t=10.0 + gap))
+                self.assertEqual(bool(after[Points2D].valid_mask[P.left_wrist]), visible)
+
+    def test_poses_without_a_gap_never_reset(self) -> None:
+        f = self._filter()
+        f.settings.reset_gap = 0.25
+        self.assertTrue(bool(f.process(_conf_frame(0.6, t=10.0))[Points2D].valid_mask[P.left_wrist]))
+        self.assertTrue(bool(f.process(_conf_frame(0.4, t=12.0))[Points2D].valid_mask[P.left_wrist]))   # late, but no pose was missing
 
     def test_reset_clears_state(self) -> None:
         f = self._filter()
