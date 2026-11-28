@@ -18,8 +18,8 @@ The settings are `PointEstimatorSettings` (an app's `pose.point.estimator`) and
 4. `max_deviation`: how unsure a point's position may get before it is lost. Lower it and a point that is
    no longer measured goes sooner; see [The score](#the-score).
 5. `max_horizon` and `rest_speed` on the tick: the `horizon` readout shows the distance from the newest pose
-   to the tick before the cap. Where it is above `max_horizon`, the points are held at the cap and shown late
-   by the rest.
+   to the tick before the cap. `max_horizon` is a limit for outliers and stays above the normal reading;
+   where the readout is above it, the points are held at the cap and shown late by the rest.
 
 ## The parts
 
@@ -192,8 +192,13 @@ That is why `jitter` is set first, with the `nis` readout.
 tick from the estimator's state: the position at the pose, moved on at the state's velocity, constant speed.
 A new frame's correction is eased in, so a frame never jumps. The box crosses by its own `PredictInterpolator`.
 
-- `max_horizon` is a clamp: a point is carried at most that far past its pose and held there. It is never
-  dropped for the cap. A prediction holds to about 50 ms and overshoots from about 65 ms (Nancel 2016, 2018).
+- `max_horizon` is a limit for outliers, 0.1 s: a point is carried at most that far past its pose and held
+  there. It is never dropped for the cap. The delay from a pose to the tick swings inside every pose interval,
+  so a cap inside that swing holds the point in the last part of almost every interval and lets it go at the
+  next pose, a stutter at the pose rate **(deduction)**. Where a prediction at the normal delay looks wrong,
+  the cap is not the tool: a shorter delay (a pose on every frame), a fixed small lag on every tick, or
+  `rest_speed` are. A touch prediction holds to about 50 ms and overshoots from about 65 ms (Nancel 2016,
+  2018), at 120 inputs a second.
 - `rest_speed` fades the prediction out on a slow point, where it would show as jitter: none below it, full
   from twice it, linear between. The speed is the point's in the image over the height of the pose's box.
 - A point's score on the tick is the pose's, with the score shown before that pose eased out by the same
@@ -206,7 +211,8 @@ On the tick, `PointsFromImagePointsExtractor` sets the tick's image points in th
 `Points2D.to_image` with that box gives the image points back. The angles and their velocities are then read
 from the tick's points once, so the points drawn and the angles sent on agree within a tick.
 
-Measured in -sim on `20261112-125832_measure`, `apps/<app>/data/settings/setup/studio.json`, 20 s:
+Measured in -sim on `20261112-125832_measure`, `apps/<app>/data/settings/setup/studio.json`, 20 s, with
+`max_horizon` at 0.065 s:
 
 | Measure                                          | deep_flow | low_flow |
 |--------------------------------------------------|-----------|----------|

@@ -172,7 +172,7 @@
           "output_delay": 0.0,
           "blend_mode": "RAMP",
           "blend": 0.0,
-          "max_horizon": 0.065,
+          "max_horizon": 0.1,
           "rest_speed": 0.1
         }
       },

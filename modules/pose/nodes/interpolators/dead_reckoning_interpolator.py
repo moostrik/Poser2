@@ -2,7 +2,8 @@
 
 ``set(pose)`` takes the frame's state from the point estimator, ``ImagePoints2D`` and ``ImagePointVelocity2D``,
 and keeps the state it replaces; ``update(now)`` carries the points on at constant speed to the tick's time
-plus ``output_delay``, at most ``max_horizon`` past the frame's stamp and held there, with the previous state
+plus ``output_delay``, at most ``max_horizon`` past the frame's stamp and held there (a limit for outliers: a
+tick at the normal delay stays under it), with the previous state
 eased out by the ``blend_mode`` so a frame never jumps. A point slower than ``rest_speed`` is not carried on,
 one from twice that speed fully, linear between: the speed is the point's in the image over the height of the
 frame's box. A point's score is the frame's, with the score shown before the frame eased out by the same blend,
@@ -34,7 +35,7 @@ class DeadReckoningInterpolatorSettings(InterpolatorSettingsBase):
     output_delay: Field[float]     = Field(0.0,   min=0.0, max=0.5, step=0.001, description="Seconds from the tick to the show, aimed past the tick's time")
     blend_mode:   Field[BlendMode] = Field(BlendMode.RAMP, description="How a frame's correction is eased in")
     blend:        Field[float]     = Field(0.0,   min=0.0, max=1.0, step=0.001, description="Seconds a correction is spread over (ramp) or its time constant (dampen); 0 = one camera interval")
-    max_horizon:  Field[float]     = Field(0.065, min=0.0, max=1.0, step=0.001, description="Farthest a point is carried past the newest frame, held there (s)")
+    max_horizon:  Field[float]     = Field(0.1,   min=0.0, max=1.0, step=0.001, description="Limit for outliers: farthest a point is carried past the newest frame, held there (s)")
     rest_speed:   Field[float]     = Field(0.1,   min=0.0, max=5.0, step=0.01,  description="Speed below which a point is not carried on, fully from twice it (box heights per second)")
     horizon:      Field[float]     = Field(0.0, access=Field.READ, description="Mean distance from the newest frame to the tick over the last second, before the cap (ms)")
 
