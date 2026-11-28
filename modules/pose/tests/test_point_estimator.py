@@ -5,28 +5,72 @@ import unittest
 
 import numpy as np
 
-from modules.pose.features import PointLandmark, Points2D
+from modules.pose.features import BBox, ImagePoints2D, ImagePointVelocity2D, PointLandmark, Points2D
 from modules.pose.frame import Frame
 from modules.pose.nodes import PointEstimator, PointEstimatorSettings
+from modules.utils import Rect
 
 from ._builders import frame, points
 
 P = PointLandmark
 RATE = 25.0
+WHOLE = Rect(0.0, 0.0, 1.0, 1.0)        # a box that is the image: the points' box coordinates are the image's
+ESTIMATED = (Points2D, ImagePoints2D, ImagePointVelocity2D)
 
 
-def _pose(i: int, coords: dict[PointLandmark, tuple[float, float]], scores: dict[PointLandmark, float] | None = None) -> Frame:
-    return frame(t=i / RATE, features={Points2D: points(coords, scores)})
+def _pose(i: int, coords: dict[PointLandmark, tuple[float, float]], scores: dict[PointLandmark, float] | None = None,
+          box: Rect | None = WHOLE) -> Frame:
+    features: dict = {Points2D: points(coords, scores)}
+    if box is not None:
+        features[BBox] = BBox.from_rect(box)
+    return frame(t=i / RATE, features=features)
 
 
 class PointEstimatorTest(unittest.TestCase):
     def test_output_is_a_contract_valid_frame_with_the_scores_kept(self) -> None:
         node = PointEstimator(PointEstimatorSettings())
         out = node.process(_pose(0, {P.nose: (0.5, 0.2), P.left_wrist: (0.3, 0.7)}, {P.nose: 0.9, P.left_wrist: 0.6}))
-        ok, err = out[Points2D].validate()
-        self.assertTrue(ok, err)
-        self.assertAlmostEqual(out[Points2D].get_score(P.nose), 0.9, places=6)
+        for feature in ESTIMATED:
+            ok, err = out[feature].validate()
+            self.assertTrue(ok, err)
+            self.assertAlmostEqual(out[feature].get_score(P.nose), 0.9, places=6)
         self.assertAlmostEqual(out[Points2D].get_x(P.left_wrist), 0.3, places=6)
+
+    def test_points_are_estimated_in_the_image_and_set_back_in_the_frames_box(self) -> None:
+        # A point that stands still in the image while its box moves and grows: in the box it moves, in the
+        # image it does not. The estimate stays still, with no velocity, and Points2D in the frame's own box
+        # gives the same image point back.
+        node = PointEstimator(PointEstimatorSettings())
+        still = (0.5, 0.4)
+        out, box = None, WHOLE
+        for i in range(100):
+            box = Rect(0.2 + 0.002 * i, 0.1, 0.3 + 0.001 * i, 0.6)
+            in_box = ((still[0] - box.x) / box.width, (still[1] - box.y) / box.height)
+            out = node.process(_pose(i, {P.nose: in_box}, box=box))
+            np.testing.assert_allclose(out[ImagePoints2D][P.nose], still, atol=1e-5)
+        assert out is not None
+        np.testing.assert_allclose(out[ImagePointVelocity2D][P.nose], [0.0, 0.0], atol=1e-4)
+        np.testing.assert_allclose(out[Points2D].to_image(box)[P.nose], out[ImagePoints2D][P.nose], atol=1e-5)
+
+    def test_velocity_is_in_image_sizes_per_second(self) -> None:
+        node = PointEstimator(PointEstimatorSettings())
+        box = Rect(0.2, 0.1, 0.4, 0.8)
+        out = None
+        for i in range(150):
+            out = node.process(_pose(i, {P.nose: (0.2 + 0.004 * i, 0.5)}, box=box))
+        assert out is not None
+        # 0.004 of the box a frame, the box 0.4 of the image wide, 25 frames a second
+        np.testing.assert_allclose(out[ImagePointVelocity2D][P.nose], [0.004 * 0.4 * RATE, 0.0], atol=1e-4)
+
+    def test_pose_without_a_box_has_every_point_missing(self) -> None:
+        node = PointEstimator(PointEstimatorSettings())
+        node.process(_pose(0, {P.nose: (0.5, 0.2)}))
+        out = node.process(_pose(1, {P.nose: (0.5, 0.2)}, box=None))
+        for feature in ESTIMATED:
+            self.assertEqual(out[feature].valid_count, 0, feature.__name__)
+            self.assertTrue(np.all(out[feature].scores == 0.0))
+        back = node.process(_pose(2, {P.nose: (0.5, 0.2)}))              # the state went on
+        self.assertAlmostEqual(float(back[ImagePoints2D][P.nose][0]), 0.5, places=5)
 
     def test_follows_a_moving_point(self) -> None:
         node = PointEstimator(PointEstimatorSettings())
@@ -42,9 +86,13 @@ class PointEstimatorTest(unittest.TestCase):
         for i in range(50):
             node.process(_pose(i, {P.nose: (0.2 + 0.004 * i, 0.5), P.left_wrist: (0.3, 0.7)}))
         gone = node.process(_pose(50, {P.left_wrist: (0.3, 0.7)}))
-        self.assertTrue(math.isnan(gone[Points2D].get_x(P.nose)))
-        self.assertEqual(gone[Points2D].get_score(P.nose), 0.0)
-        self.assertFalse(math.isnan(gone[Points2D].get_x(P.left_wrist)))
+        for feature in ESTIMATED:
+            with self.subTest(feature=feature.__name__):
+                self.assertTrue(np.all(np.isnan(gone[feature][P.nose])))
+                self.assertEqual(gone[feature].get_score(P.nose), 0.0)
+                self.assertFalse(np.any(np.isnan(gone[feature][P.left_wrist])))
+                ok, err = gone[feature].validate()
+                self.assertTrue(ok, err)
         back = node.process(_pose(51, {P.nose: (0.2 + 0.004 * 51, 0.5), P.left_wrist: (0.3, 0.7)}))
         self.assertAlmostEqual(back[Points2D].get_x(P.nose), 0.2 + 0.004 * 51, places=4)     # the state went on
 

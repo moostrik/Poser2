@@ -4,6 +4,8 @@ from typing import cast
 from .base import          BaseFeature, BaseScalarFeature, BaseVectorFeature, NormalizedScalarFeature, AggregationMethod, NormalizedSingleValue, SingleValue, SingleAngle, SYMMETRIC_PI_RANGE
 from .bbox import           BBox, BBoxElement
 from .points_2d import      Points2D, PointLandmark
+from .image_points_2d import ImagePoints2D
+from .image_point_velocity_2d import ImagePointVelocity2D
 from .angles import         Angles, AngleLandmark
 from .angle_velocity import AngleVelocity
 from .angle_motion import   AngleMotion
@@ -28,7 +30,7 @@ from .group_sync import     GroupSync
 FEATURES: list[type[BaseFeature]] = [
     Age, AngleMotion, Angles, AngleSymmetry, AngleVelocity, ArmDeviation, ArmTravel,
     Azimuth, BBox, BBoxAzimuth, Distance, LeaderScore, LegDeviation, MotionGate, MotionTime, Points2D,
-    ShoulderDifference, Similarity, TorsoTilt,
+    ShoulderDifference, Similarity, TorsoTilt, ImagePoints2D, ImagePointVelocity2D,
 ]
 
 Feature: type[IntEnum] = cast(type[IntEnum], IntEnum('Feature', {cls.__name__: i for i, cls in enumerate(FEATURES, 1)}))

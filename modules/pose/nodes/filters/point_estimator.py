@@ -1,14 +1,12 @@
-"""The point estimator: a constant-velocity Kalman filter on a pose's points."""
+"""The point estimator: a constant-velocity Kalman filter on a pose's points, in the image."""
 
 import numpy as np
 
-from .._utils.array_kalman import Kalman
-from ...features import Points2D
+from .._utils.array_kalman import PointKalman
+from ...features import BBox, ImagePoints2D, ImagePointVelocity2D, Points2D
 from ..nodes import FilterNode
 from ...frame import Frame, replace
 from modules.settings import BaseSettings, Field, Widget
-
-START_SPEED_TIME: float = 0.5       # s; a new point's speed is unknown up to the motion level times this
 
 
 class PointEstimatorSettings(BaseSettings):
@@ -20,34 +18,57 @@ class PointEstimatorSettings(BaseSettings):
 
 
 class PointEstimator(FilterNode):
-    """Estimates each point's position and velocity from the frames' points: an update on a valid point, a
-    prediction only on a missing one, a fresh start after ``reset_gap`` without one. A point missing on a
-    frame is NaN with score 0.0 on that frame; its state lives on inside the filter."""
+    """Estimates each point's position and velocity in the image from the frames' points and box: an update on
+    a valid point, a prediction only on a missing one, a fresh start after ``reset_gap`` without one.
+
+    The pose leaves with ``Points2D`` as the estimated positions set back in the frame's own box, and with the
+    state in the image as ``ImagePoints2D`` and ``ImagePointVelocity2D``. A point missing on a frame is NaN with
+    score 0.0 in all three; its state lives on inside the filter. A pose without a valid box has every point
+    missing."""
 
     def __init__(self, settings: PointEstimatorSettings) -> None:
         self.settings: PointEstimatorSettings = settings
-        self._num_points: int = Points2D.length()
-        self._filter: Kalman = Kalman(self._num_points * 2, settings.reset_gap)
-        self._timestamp: float | None = None
+        self._filter: PointKalman = PointKalman(Points2D.length())
 
     def process(self, pose: Frame) -> Frame:
         points = pose[Points2D]
-        measured = points.valid_mask & (points.scores > 0.0)
-        z = np.where(measured[:, np.newaxis], points.values, np.nan).reshape(-1).astype(float)
+        box = pose[BBox]
+        origin = np.full(2, np.nan)
+        size = np.full(2, np.nan)
+        image = np.full(points.values.shape, np.nan)
+        if box.valid_count == len(box):
+            rect = box.to_rect()
+            if rect.width > 0.0 and rect.height > 0.0:
+                origin = np.array([rect.x, rect.y], dtype=float)
+                size = np.array([rect.width, rect.height], dtype=float)
+                image = points.to_image(rect).values.astype(float)
+        measured = bool(np.all(np.isfinite(size))) & points.valid_mask & (points.scores > 0.0)
 
-        dt: float = 0.0 if self._timestamp is None else pose.timestamp - self._timestamp
-        self._timestamp = pose.timestamp
         settings = self.settings
-        self._filter.reset_gap = settings.reset_gap
-        self._filter.predict(dt, settings.rest_level)
-        self._filter.update(z, settings.jitter ** 2, (settings.motion_level * START_SPEED_TIME) ** 2)
+        estimator = self._filter
+        estimator.jitter = settings.jitter
+        estimator.rest_level = settings.rest_level
+        estimator.motion_level = settings.motion_level
+        estimator.reset_gap = settings.reset_gap
+        estimator.update(image, points.scores, size, pose.timestamp)
 
-        low, high = Points2D.range()
-        position = np.clip(self._filter.position.reshape(self._num_points, 2), low, high)
-        values = np.where(measured[:, np.newaxis], position, np.nan).astype(np.float32)
+        shown = measured[:, np.newaxis]
         scores = np.where(measured, points.scores, 0.0).astype(np.float32)
-        return replace(pose, {Points2D: Points2D(values, scores)})
+        with np.errstate(invalid='ignore'):
+            position = np.where(shown, estimator.position, np.nan)
+            velocity = np.where(shown, estimator.velocity, np.nan)
+            in_box = (position - origin) / size
+        return replace(pose, {
+            Points2D:             Points2D(_clipped(in_box, Points2D), scores),
+            ImagePoints2D:        ImagePoints2D(_clipped(position, ImagePoints2D), scores.copy()),
+            ImagePointVelocity2D: ImagePointVelocity2D(velocity.astype(np.float32), scores.copy()),
+        })
 
     def reset(self) -> None:
         self._filter.reset()
-        self._timestamp = None
+
+
+def _clipped(values: np.ndarray, feature_type: type[Points2D] | type[ImagePoints2D]) -> np.ndarray:
+    """``values`` within the feature's range, as the feature stores them."""
+    low, high = feature_type.range()
+    return np.clip(values, low, high).astype(np.float32)

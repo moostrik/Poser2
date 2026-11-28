@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from modules.pose.nodes._utils.array_kalman import Kalman
+from modules.pose.nodes._utils.array_kalman import BOX_SIZE_TIME, Kalman, PointKalman
 
 R = 0.005 ** 2              # measurement variance
 SIGMA_A = 0.1               # acceleration's standard deviation
@@ -106,6 +106,68 @@ class KalmanTest(unittest.TestCase):
         kalman.update(np.array([0.3, 0.4]), R, START)
         kalman.reset()
         self.assertTrue(np.all(np.isnan(kalman.position)))
+
+
+BOX = np.array([0.2, 0.6])          # a box's width and height, in image units
+
+
+def _still(points: PointKalman, frames: int, rate: float = 25.0, score: float = 1.0, box: np.ndarray = BOX) -> None:
+    """One point standing still at the image's middle for ``frames`` frames."""
+    for i in range(frames):
+        points.update(np.array([[0.5, 0.5]]), np.array([score]), box, i / rate)
+
+
+class PointKalmanTest(unittest.TestCase):
+    def test_noise_is_counted_in_the_box(self) -> None:
+        # The same motion in a box twice the size, seen from twice as near: every length doubles, and so does
+        # what the filter makes of it. A fixed noise in image units would not scale.
+        rng = np.random.default_rng(3)
+        noise = rng.normal(0.0, 0.005, (150, 2))
+        out: list[np.ndarray] = []
+        for scale in (1.0, 2.0):
+            points = PointKalman(1)
+            for i in range(150):
+                z = (np.array([0.1 + 0.001 * i, 0.3]) + noise[i] * BOX) * scale
+                points.update(z[np.newaxis, :], np.array([1.0]), BOX * scale, i / 25.0)
+            out.append(points.position[0] / scale)
+        np.testing.assert_allclose(out[0], out[1], atol=1e-9)
+
+    def test_the_gain_does_not_depend_on_the_box(self) -> None:
+        # The measurement noise and the expected acceleration are both counted in the box, so a larger box
+        # raises both alike and the gain stays what it is, at the start and settled.
+        gains: list[list[float]] = []
+        for box in (BOX, 2.0 * BOX):
+            points = PointKalman(1)
+            _still(points, 2, box=box)
+            first = float(points.gain[0, 0])
+            _still(points, 100, box=box)
+            gains.append([first, float(points.gain[0, 0])])
+        np.testing.assert_allclose(gains[0], gains[1], rtol=1e-9)
+
+    def test_a_lower_score_lowers_the_gain(self) -> None:
+        gains: list[float] = []
+        for score in (1.0, 0.25):
+            points = PointKalman(1)
+            _still(points, 100, score=score)
+            gains.append(float(points.gain[0, 0]))
+        self.assertLess(gains[1], gains[0])
+
+    def test_box_size_is_low_passed(self) -> None:
+        points = PointKalman(1)
+        _still(points, 1)
+        np.testing.assert_allclose(points.size, BOX)                     # the first box as it is
+        points.update(np.array([[0.5, 0.5]]), np.array([1.0]), 2.0 * BOX, BOX_SIZE_TIME)
+        np.testing.assert_allclose(points.size, BOX * (1.0 + (1.0 - np.exp(-1.0))))    # one time constant on
+
+    def test_point_without_score_and_frame_without_box_are_missing(self) -> None:
+        points = PointKalman(2)
+        z = np.array([[0.5, 0.5], [0.3, 0.3]])
+        points.update(z, np.array([1.0, 0.0]), BOX, 0.0)
+        self.assertFalse(np.any(np.isnan(points.position[0])))
+        self.assertTrue(np.all(np.isnan(points.position[1])))
+        points.update(z, np.array([1.0, 1.0]), np.array([np.nan, np.nan]), 0.04)
+        self.assertTrue(np.all(np.isnan(points.gain)))                   # nothing was measured
+        self.assertTrue(np.all(np.isnan(points.position[1])))
 
 
 if __name__ == "__main__":
