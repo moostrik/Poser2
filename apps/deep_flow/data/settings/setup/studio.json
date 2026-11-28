@@ -168,24 +168,14 @@
         },
         "interpolator": {
           "step": "FIXED",
-          "method": "LINEAR",
-          "fit_frames": 5,
           "output_delay": 0.0,
           "blend_mode": "RAMP",
           "blend": 0.0,
-          "max_horizon": 0.1
+          "max_horizon": 0.065,
+          "rest_speed": 0.1
         }
       },
       "angle": {
-        "interpolator": {
-          "step": "FIXED",
-          "method": "LINEAR",
-          "fit_frames": 5,
-          "output_delay": 0.0,
-          "blend_mode": "RAMP",
-          "blend": 0.0,
-          "max_horizon": 0.1
-        },
         "sticky": {
           "enabled": true,
           "init_to_zero": false,
@@ -194,20 +184,6 @@
       },
       "velocity": {
         "extractor": {},
-        "smoother": {
-          "min_cutoff": 0.5,
-          "cutoff_rise": 2.5,
-          "d_cutoff": 1.0
-        },
-        "interpolator": {
-          "step": "FIXED",
-          "method": "LINEAR",
-          "fit_frames": 5,
-          "output_delay": 0.0,
-          "blend_mode": "RAMP",
-          "blend": 0.0,
-          "max_horizon": 0.1
-        },
         "sticky": {
           "enabled": true,
           "init_to_zero": true,

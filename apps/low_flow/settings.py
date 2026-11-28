@@ -122,22 +122,13 @@ class PointFeature(BaseSettings):
 
     confidence_filter: Group[nodes.DualConfidenceFilterSettings] = Group(nodes.DualConfidenceFilterSettings)
     estimator        : Group[nodes.PointEstimatorSettings]       = Group(nodes.PointEstimatorSettings)
-    interpolator     : Group[nodes.PredictInterpolatorSettings]  = Group(nodes.PredictInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
+    interpolator     : Group[nodes.DeadReckoningInterpolatorSettings] = Group(nodes.DeadReckoningInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
 
 class AngleFeature(BaseSettings):
-    frequency:          Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency:   Field[float] = Field(60.0)
-
-    interpolator: Group[nodes.PredictInterpolatorSettings] = Group(nodes.PredictInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
     sticky      : Group[nodes.StickyFillerSettings]        = Group(nodes.StickyFillerSettings)
 
 class VelocityFeature(BaseSettings):
-    frequency:          Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency:   Field[float] = Field(60.0)
-
     extractor   : Group[nodes.AngleVelocityExtractorSettings] = Group(nodes.AngleVelocityExtractorSettings)
-    smoother    : Group[nodes.EuroSmootherSettings]           = Group(nodes.EuroSmootherSettings)
-    interpolator: Group[nodes.PredictInterpolatorSettings]    = Group(nodes.PredictInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
     sticky      : Group[nodes.StickyFillerSettings]           = Group(nodes.StickyFillerSettings)
 
 class MotionFeature(BaseSettings):
@@ -170,8 +161,8 @@ class PoseGroup(BaseSettings):
     angle_extractor: Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     bbox           : Group[BboxFeature]                      = Group(BboxFeature, share=_feature_share)
     point          : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)
-    angle          : Group[AngleFeature]                     = Group(AngleFeature, share=_feature_share)
-    velocity       : Group[VelocityFeature]                  = Group(VelocityFeature, share=_feature_share)
+    angle          : Group[AngleFeature]                     = Group(AngleFeature)
+    velocity       : Group[VelocityFeature]                  = Group(VelocityFeature)
     motion         : Group[MotionFeature]                    = Group(MotionFeature)
     window_raw     : Group[window.WindowNodeSettings]        = Group(window.WindowNodeSettings)
     window_clean   : Group[window.WindowNodeSettings]        = Group(window.WindowNodeSettings)

@@ -1,8 +1,8 @@
 """Low Flow's pose pipeline: the stages, their steps and their clock domains.
 
 The frame domain (the inference stage's poses, one push per image) runs the RAW, CLEAN and SMOOTH stages on the
-pose pipeline's thread; the render tick drives LERP, where the predict interpolators show each feature where its fit
-puts it at the tick's time.
+pose pipeline's thread; the render tick drives LERP, where the points are shown where their estimated state puts
+them at the tick's time.
 """
 
 from __future__ import annotations
@@ -36,22 +36,25 @@ def pipeline_spec(ps: PoseGroup, inference: pipeline.FrameSource) -> pipeline.Pi
             pipeline.PoseStep(nodes.AngleSymmetryExtractor),
             pipeline.PoseStep(nodes.MotionTimeExtractor),
             pipeline.PoseStep(nodes.AgeExtractor),
-            pipeline.PoseStep(nodes.StickyFiller, ps.angle.sticky, Angles),
         ], window=ps.window_smooth),
 
+        # The tick: the box crosses by its fit, the points by dead reckoning from their state in the image. The
+        # tick's points are set in the tick's box, and the angles and their velocities are read from them once.
         pipeline.StageSpec(Stage.LERP, Stage.SMOOTH, [
+            pipeline.PoseStep(nodes.PointsFromImagePointsExtractor),
+            pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
+            pipeline.PoseStep(nodes.AngleCalibrator),
+            pipeline.PoseStep(nodes.StickyFiller, ps.angle.sticky, Angles),
+            pipeline.PoseStep(nodes.AngleVelocityFromPointsExtractor, ps.angle_extractor),
             pipeline.PoseStep(nodes.AngleSymmetryExtractor),
             pipeline.PoseStep(nodes.MotionTimeExtractor),
             pipeline.PoseStep(nodes.AgeExtractor),
             pipeline.PoseStep(nodes.StickyFiller, ps.velocity.sticky, AngleVelocity),
-            pipeline.PoseStep(nodes.EuroSmoother, ps.velocity.smoother, AngleVelocity),
             pipeline.PoseStep(nodes.AngleMotionExtractor, ps.motion.extractor),
             pipeline.PoseStep(nodes.MovingAverageSmoother, ps.motion.moving_average, AngleMotion),
             pipeline.GroupStep(nodes.MotionGateExtractor()),
         ], domain=pipeline.Domain.OUTPUT, interpolators=[
             pipeline.PoseStep(nodes.PredictInterpolator, ps.bbox.interpolator, BBox),
-            pipeline.PoseStep(nodes.PredictInterpolator, ps.point.interpolator, Points2D),
-            pipeline.PoseStep(nodes.PredictInterpolator, ps.angle.interpolator, Angles),
-            pipeline.PoseStep(nodes.PredictInterpolator, ps.velocity.interpolator, AngleVelocity),
+            pipeline.PoseStep(nodes.DeadReckoningInterpolator, ps.point.interpolator),
         ], window=ps.window_lerp),
     ])

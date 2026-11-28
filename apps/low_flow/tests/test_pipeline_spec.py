@@ -2,8 +2,10 @@
 
 import unittest
 
-from modules.pose import BBox, Frame, FrameDict, configure_features
-from modules.pose.pipeline import PosePipeline
+import numpy as np
+
+from modules.pose import Angles, AngleVelocity, BBox, Frame, FrameDict, ImagePoints2D, Points2D, configure_features
+from modules.pose.pipeline import Domain, PosePipeline
 from modules.utils import Rect
 
 from apps.low_flow.pose.pipeline import pipeline_spec
@@ -51,6 +53,33 @@ class PipelineSpecTest(unittest.TestCase):
         got = raw[0][0][BBox].to_rect()                         # no box step before or in RAW
         for a, b in zip((got.x, got.y, got.width, got.height), (box.x, box.y, box.width, box.height)):
             self.assertAlmostEqual(a, b, places=6)
+
+    def test_a_tick_shows_the_estimated_points_in_its_box_with_angles_read_from_them(self) -> None:
+        lerp: list[FrameDict] = []
+        self.pipeline.add_frames_callback(Stage.LERP, lerp.append)
+        box = Rect(0.1, 0.1, 0.3, 0.8)
+        scores = np.ones(len(_STANDING), dtype=np.float32)
+        for i in range(5):                                      # a standing player, 25 poses a second
+            features = {BBox: BBox.from_rect(box), Points2D: Points2D(_STANDING.copy(), scores.copy())}
+            self.source.emit({0: Frame(0, 0, 10.0 + 0.04 * i, features=features)})
+            self.assertTrue(self.pipeline.settle())
+        self.pipeline.update(Domain.OUTPUT, 10.19)
+        pose = lerp[-1][0]
+        self.assertEqual(pose.timestamp, 10.19)
+        self.assertEqual(pose[Points2D].valid_count, len(_STANDING))
+        np.testing.assert_allclose(pose[Points2D].values, _STANDING, atol=1e-4)
+        np.testing.assert_allclose(pose[Points2D].to_image(pose[BBox].to_rect()).values, pose[ImagePoints2D].values, atol=1e-5)
+        self.assertEqual(pose[Angles].valid_count, len(pose[Angles]))
+        self.assertEqual(pose[AngleVelocity].valid_count, len(pose[AngleVelocity]))
+        np.testing.assert_allclose(pose[AngleVelocity].values, 0.0, atol=1e-3)
+
+
+# A standing figure facing the camera, in its box: nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles
+_STANDING = np.array([
+    (0.50, 0.12), (0.47, 0.10), (0.53, 0.10), (0.44, 0.11), (0.56, 0.11), (0.40, 0.25), (0.60, 0.25),
+    (0.38, 0.40), (0.62, 0.40), (0.37, 0.53), (0.63, 0.53), (0.44, 0.55), (0.56, 0.55), (0.44, 0.72),
+    (0.56, 0.72), (0.44, 0.88), (0.56, 0.88),
+], dtype=np.float32)
 
 
 if __name__ == "__main__":
