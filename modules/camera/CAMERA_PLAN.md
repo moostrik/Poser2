@@ -23,6 +23,21 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   also shows whether this lens is equidistant as the White Space ones are (measured on those four only). Rule:
   "Fix a problem where it is made, not where it shows".
 
+- **J2. deep_flow's view metres from the shown picture's focal.** Problem: the view layer turns the frame's
+  lens into an angle and back into metres: `straight_field` gives the shown picture's horizontal field and
+  `view_span(window, field)` takes `window.width * 2 * tan(field / 2)` **(seen)**. That round trip is exact only
+  when the picture's optical center is its middle column; the tilt correction's fitted picture centers its span,
+  not its center, so a tilted camera's metres are off by the difference **(deduction, not measured)**, and
+  height has no metres of its own, it follows from the width by the aspect **(seen)**. The 1.66x change in x/y
+  metres since the frame's lens is used also shifts the motion's balance between x/y and z speeds, as the 1€
+  smoothing opens on the larger of the two (Flow Fluid3D, 2026-11-28) **(deduction)**. To do: the view's metres
+  per pixel at depth z are `z / f` along each axis, from the shown picture's focal (the frame's intrinsics
+  through its reprojection), so `view_span` and `depth_step` take the focal, not an angle; `straight_field`
+  stays for the log. MOTION.md gets the shifted x/y against z balance, for a retune by eye. Check: unit tests of
+  the metres per pixel for a centered and an off-center picture; deep_flow tests, pyright; one -sim run on
+  20261112-125832_measure, its view's metres beside 0b55b0ae's. The Flow thread is asked for feedback. Rule:
+  "Fix a problem where it is made, not where it shows".
+
 ## Open
 
 - deep_flow's view metres against a measured distance: not checked. The view takes the field of the picture it
