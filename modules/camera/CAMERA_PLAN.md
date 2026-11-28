@@ -19,8 +19,32 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   are deployed there) **(seen)**; with the nominal lens before, the same error was about 3 %. To do: each sensor
   mode names the part of the sensor it reads, and the intrinsics are asked for that part (the call's crop
   corners), so the focal and center are the mode's own. Checked at hd_trio's first open on location with this
-  code: each unit's `lens:` line reads about 92°, and a straight edge stays straight from side to side; `fov` is
-  then set once for the framing wanted. Rule: "Fix a problem where it is made, not where it shows".
+  code: each unit's `lens:` line reads about 92°, and a straight edge stays straight from side to side, which
+  also shows whether this lens is equidistant as the White Space ones are (measured on those four only). Rule:
+  "Fix a problem where it is made, not where it shows".
+
+- **J2. hd_trio's straight picture from its own lens.** Problem: hd_trio's settings type a `fov` the app does
+  not need: one camera shows one player, and nothing but the warp reads the number **(seen)**. The warp takes
+  its focal and its rows from it as if it were a panorama's (`warp_reprojection`'s PERSPECTIVE branch reads
+  `frame_window`), so the number does not mean the width it says, the horizon sits off the frame's center (studio:
+  row 302 of 720) and a wrong number zooms the picture, as on 2026-11-27 **(seen)**. To do: a PERSPECTIVE frame is
+  the unit's own lens with its distortion out: the lens's focal, centered on where the camera looks, no `fov` in
+  it; a unit without a factory lens hands its frame on as it is, with a logged error. `fov` goes from hd_trio's
+  settings and settings files; on the rig camera it stays for the panorama strip and its text says so, and
+  `lens_reach_report` speaks for a strip only. white_space is not touched, and a camera that straightens nothing
+  today (the OAK4's color frame) still straightens nothing. Check: a unit test of the perspective
+  frame's focal and center; hd_trio's and the camera's tests, pyright; one hd_trio open with the studio settings:
+  the frame line at each unit's lens focal (566 to 568 px/rad), the horizon at row 359.5, no reach warning. Rule:
+  "Fix a problem where it is made, not where it shows".
+- **J3. deep_flow's metres from the frame's lens.** Problem: deep_flow's `ViewLayer` turns a view's width into
+  metres with a typed field, the app's `fov` 80 handed down through `DeepFlowRender` (`view_span(window, fov)`),
+  while the OAK4's frames carry their lens (`CameraFrame.intrinsics`) and the camera logs the field it gives
+  (`fov_factory`) **(seen)**. Where the typed number is not the lens's, every distance in the flow is off by
+  their ratio; how far apart they are has not been read **(deduction)**. To do: the view layer takes the field
+  from the frame it shows, when it uses it; `fov` goes from deep_flow's and low_flow's settings and files. First
+  read whether a played recording carries the lens, as -sim needs it. The Flow thread is asked for feedback on
+  the view layer. Check: one deep_flow open and one -sim: the logged field against the old 80, and a view's
+  metres against a measured distance.
 
 ## Open
 
@@ -52,6 +76,10 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   lens reaches 61.3° left of its center, so at `fov` 127 its left edge near the horizon is about 22.5 px black
   (open log, 2026-11-27) **(seen)**; whether that shows at its seam, and whether `fov` or the overlap answers it,
   is open.
+
+- A camera whose device stores no lens (Vimba, webcam) hands on its frames without one **(seen)**; smile needs
+  only their picture. When an app needs geometry from such a camera, its lens is typed once in that camera's own
+  settings, from the lens's datasheet or a calibration, and travels with the frame as an OAK's does.
 
 ## Rules it touches
 
