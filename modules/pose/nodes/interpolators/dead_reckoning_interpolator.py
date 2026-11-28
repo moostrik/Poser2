@@ -6,7 +6,8 @@ plus ``output_delay``, at most ``max_horizon`` past the frame's stamp and held t
 eased out by the ``blend_mode`` so a frame never jumps. A point slower than ``rest_speed`` is not carried on,
 one from twice that speed fully, linear between: the speed is the point's in the image over the height of the
 frame's box. A point missing on the newest frame is NaN with score 0.0. The tick's time and the ``horizon``
-readout are the predict interpolator's (``tick_time``).
+readout are the predict interpolator's (``tick_time``); the readout is the distance before the clamp, so it
+shows when ``max_horizon`` is hit.
 
 The tick's pose is the newest frame's with ``ImagePoints2D`` replaced; ``ImagePointVelocity2D`` crosses as the
 frame has it, the state's velocity.
@@ -33,7 +34,7 @@ class DeadReckoningInterpolatorSettings(InterpolatorSettingsBase):
     blend:        Field[float]     = Field(0.0,   min=0.0, max=1.0, step=0.001, description="Seconds a correction is spread over (ramp) or its time constant (dampen); 0 = one camera interval")
     max_horizon:  Field[float]     = Field(0.065, min=0.0, max=1.0, step=0.001, description="Farthest a point is carried past the newest frame, held there (s)")
     rest_speed:   Field[float]     = Field(0.1,   min=0.0, max=5.0, step=0.01,  description="Speed below which a point is not carried on, fully from twice it (box heights per second)")
-    horizon:      Field[float]     = Field(0.0, access=Field.READ, description="Mean distance from the newest frame to the evaluated time over the last second (ms)")
+    horizon:      Field[float]     = Field(0.0, access=Field.READ, description="Mean distance from the newest frame to the tick over the last second, before the cap (ms)")
 
 
 class DeadReckoningInterpolator(FeatureInterpolatorBase[DeadReckoningInterpolatorSettings]):
@@ -85,8 +86,9 @@ class DeadReckoningInterpolator(FeatureInterpolatorBase[DeadReckoningInterpolato
             last_pose = self._last_pose
             blend = cast(PointStateBlend, self._interpolator)
             tick_time = self._grid.time(now, self._output_interval) if self._step == TickStep.FIXED else now
-            values: np.ndarray = blend.at(tick_time + self.settings.output_delay)
-            horizon = self._horizon.record(blend.horizon, now)
+            shown_time: float = tick_time + self.settings.output_delay
+            values: np.ndarray = blend.at(shown_time)
+            horizon = self._horizon.record(shown_time - blend.fit.timestamp, now)     # before the clamp
         if horizon is not None:
             self.settings.horizon = horizon          # outside the lock: the write calls the settings listeners
 

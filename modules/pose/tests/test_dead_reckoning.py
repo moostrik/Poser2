@@ -161,6 +161,14 @@ class DeadReckoningInterpolatorTest(unittest.TestCase):
             node.update(10.0 + i * FRAME + 0.03)
         self.assertAlmostEqual(settings.horizon, 30.0, places=3)
 
+    def test_horizon_readout_is_the_distance_before_the_clamp(self) -> None:
+        settings = _settings(max_horizon=0.065)
+        node = DeadReckoningInterpolator(settings)
+        for i in range(60):                          # each tick 90 ms past its pose: past the cap
+            node.set(_pose(10.0 + i * FRAME, 0.5, 1.0))
+            self.assertAlmostEqual(_nose_x(node.update(10.0 + i * FRAME + 0.09)), 0.565, places=6)
+        self.assertAlmostEqual(settings.horizon, 90.0, places=3)
+
     def test_reset_forgets_the_state(self) -> None:
         node = DeadReckoningInterpolator(_settings())
         node.set(_pose(10.0, 0.5, 1.0))
