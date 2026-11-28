@@ -31,7 +31,8 @@ from .filters.ema_smoothers import              EmaSmootherSettings,  EmaSmoothe
 from .filters.euro_smoothers import             EuroSmootherSettings, EuroSmoother
 from .filters.point_estimator import            PointEstimatorSettings, PointEstimator, Adaptation
 from .filters.moving_average_smoothers import   MovingAverageSmootherSettings, WindowType, MovingAverageSmoother
-from .filters.sticky_fillers import             StickyFillerSettings, StickyFiller
+from .filters.spring_followers import           SpringFollowerSettings, SpringFollower
+from .filters.sticky_fillers import            StickyFillerSettings, StickyFiller
 from .filters.rate_limiters import              RateLimiterSettings,  RateLimiter
 from .filters.easing_node import                EasingNodeSettings,   EasingNode
 from .filters.temporal_stabilizers import       TemporalStabilizerSettings,   TemporalStabilizer

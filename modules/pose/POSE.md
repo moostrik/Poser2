@@ -237,6 +237,18 @@ The second has no difference between frames, so it adds no noise of its own. It 
 the pose's box, so a box that shifts or resizes evenly turns no angle. It gives the velocity of the geometric
 angle, which is the calibrated angle's only while `AngleCalibrator` scales by 1, as its defaults do.
 
+## The spring follower
+
+`SpringFollower` (`nodes/filters/spring_followers.py`) eases a feature with a critically damped spring-damper
+per value (`nodes/_utils/array_spring_filter.py`), the model of `utils.SpringFilter` with its damping fixed at
+critical: no overshoot on a value that stands still. It has one setting, `follow_time` in ms: the time the
+value runs behind a steadily changing input. A step is covered for 59 % after the follow time and for 91 %
+after twice it.
+
+It steps with the frames' stamps, on a tick's stage the tick's time, by the spring's exact solution over the
+step, so the same setting gives the same result at 60 and at 120 ticks a second. A missing value stays missing
+and starts again at rest.
+
 ## The nodes that stayed
 
 ### One Euro
