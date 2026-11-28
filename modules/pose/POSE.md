@@ -75,7 +75,11 @@ deep_flow and low_flow run this pipeline:
 | RAW    | frame  | none: the poses as inference hands them on                                                 |
 | CLEAN  | frame  | confidence hysteresis on the points; angles; angle velocity by the frames' difference      |
 | SMOOTH | frame  | the point estimator; angles and angle velocity read from its state; motion, symmetry, age  |
-| LERP   | output | the points set in the tick's box; angles and angle velocity read from them; sticky fillers |
+| LERP   | output | the points set in the tick's box; angles and angle velocity read from them; motion, eased  |
+
+On the tick nothing is held: a joint the estimator has lost is missing in the points, the angles and the
+angle velocities. The motion level is worked out from the tick's angle velocities and eased by the spring
+follower (`pose.motion.follower`); the frame stages keep their moving average, so the stages can be compared.
 
 hd_trio and white_space still run the pipeline before the estimator: One Euro smoothers in SMOOTH, a PREDICT
 stage, and chase interpolators.
@@ -286,8 +290,7 @@ tick, so the same values follow faster at a higher tick rate.
 ### Sticky fillers
 
 A `StickyFiller` holds the last value for as long as it stays missing, with no time limit. The estimator does
-not do that. deep_flow and low_flow keep two, both in LERP: on the angles, behind the angles read from the
-tick's points, and on the angle velocities.
+not do that. hd_trio and white_space use them; deep_flow and low_flow have none.
 
 ## Windows
 

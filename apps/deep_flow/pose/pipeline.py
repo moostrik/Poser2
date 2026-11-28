@@ -7,7 +7,7 @@ them at the tick's time.
 
 from __future__ import annotations
 
-from modules.pose import nodes, pipeline, AngleMotion, AngleVelocity, Angles, BBox, Points2D
+from modules.pose import nodes, pipeline, AngleMotion, BBox, Points2D
 
 from ..settings import PoseGroup, Stage
 
@@ -40,18 +40,18 @@ def pipeline_spec(ps: PoseGroup, inference: pipeline.FrameSource) -> pipeline.Pi
 
         # The tick: the box crosses by its fit, the points by dead reckoning from their state in the image. The
         # tick's points are set in the tick's box, and the angles and their velocities are read from them once.
+        # A joint the estimator has lost is missing here too: nothing is held. The motion level is worked out
+        # from the tick's velocities and eased by the spring follower.
         pipeline.StageSpec(Stage.LERP, Stage.SMOOTH, [
             pipeline.PoseStep(nodes.PointsFromImagePointsExtractor),
             pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
             pipeline.PoseStep(nodes.AngleCalibrator),
-            pipeline.PoseStep(nodes.StickyFiller, ps.angle.sticky, Angles),
             pipeline.PoseStep(nodes.AngleVelocityFromPointsExtractor, ps.angle_extractor),
             pipeline.PoseStep(nodes.AngleSymmetryExtractor),
             pipeline.PoseStep(nodes.MotionTimeExtractor),
             pipeline.PoseStep(nodes.AgeExtractor),
-            pipeline.PoseStep(nodes.StickyFiller, ps.velocity.sticky, AngleVelocity),
             pipeline.PoseStep(nodes.AngleMotionExtractor, ps.motion.extractor),
-            pipeline.PoseStep(nodes.MovingAverageSmoother, ps.motion.moving_average, AngleMotion),
+            pipeline.PoseStep(nodes.SpringFollower, ps.motion.follower, AngleMotion),
             pipeline.GroupStep(nodes.MotionGateExtractor()),
         ], domain=pipeline.Domain.OUTPUT, interpolators=[
             pipeline.PoseStep(nodes.PredictInterpolator, ps.bbox.interpolator, BBox),

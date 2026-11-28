@@ -130,16 +130,13 @@ class PointFeature(BaseSettings):
     estimator        : Group[nodes.PointEstimatorSettings]       = Group(nodes.PointEstimatorSettings)
     interpolator     : Group[nodes.DeadReckoningInterpolatorSettings] = Group(nodes.DeadReckoningInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
 
-class AngleFeature(BaseSettings):
-    sticky      : Group[nodes.StickyFillerSettings]        = Group(nodes.StickyFillerSettings)
-
 class VelocityFeature(BaseSettings):
     extractor   : Group[nodes.AngleVelocityExtractorSettings] = Group(nodes.AngleVelocityExtractorSettings)
-    sticky      : Group[nodes.StickyFillerSettings]           = Group(nodes.StickyFillerSettings)
 
 class MotionFeature(BaseSettings):
     extractor     : Group[nodes.AngleMotionExtractorSettings]  = Group(nodes.AngleMotionExtractorSettings)
-    moving_average: Group[nodes.MovingAverageSmootherSettings] = Group(nodes.MovingAverageSmootherSettings)
+    moving_average: Group[nodes.MovingAverageSmootherSettings] = Group(nodes.MovingAverageSmootherSettings)   # on the frames
+    follower      : Group[nodes.SpringFollowerSettings]        = Group(nodes.SpringFollowerSettings)          # on the tick
 
 
 # ---------------------------------------------------------------------------
@@ -165,7 +162,6 @@ class PoseGroup(BaseSettings):
     angle_extractor: Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     bbox           : Group[BboxFeature]                      = Group(BboxFeature, share=_feature_share)
     point          : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)
-    angle          : Group[AngleFeature]                     = Group(AngleFeature)
     velocity       : Group[VelocityFeature]                  = Group(VelocityFeature)
     motion         : Group[MotionFeature]                    = Group(MotionFeature)
     window_raw     : Group[window.WindowNodeSettings]        = Group(window.WindowNodeSettings)

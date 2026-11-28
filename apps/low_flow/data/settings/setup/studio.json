@@ -173,20 +173,8 @@
           "rest_speed": 0.1
         }
       },
-      "angle": {
-        "sticky": {
-          "enabled": true,
-          "init_to_zero": false,
-          "hold_scores": true
-        }
-      },
       "velocity": {
-        "extractor": {},
-        "sticky": {
-          "enabled": true,
-          "init_to_zero": true,
-          "hold_scores": false
-        }
+        "extractor": {}
       },
       "motion": {
         "extractor": {
@@ -197,6 +185,9 @@
         "moving_average": {
           "window_size": 46,
           "window_type": "UNIFORM"
+        },
+        "follower": {
+          "follow_time": 380.0
         }
       },
       "window_raw": {

@@ -73,6 +73,34 @@ class PipelineSpecTest(unittest.TestCase):
         self.assertEqual(pose[AngleVelocity].valid_count, len(pose[AngleVelocity]))
         np.testing.assert_allclose(pose[AngleVelocity].values, 0.0, atol=1e-3)
 
+    def test_a_tick_carries_points_that_are_not_measured_and_holds_nothing_once_they_are_lost(self) -> None:
+        lerp: list[FrameDict] = []
+        self.pipeline.add_frames_callback(Stage.LERP, lerp.append)
+        box = Rect(0.1, 0.1, 0.3, 0.8)
+        scores = np.ones(len(_STANDING), dtype=np.float32)
+
+        def emit(i: int, measured: bool) -> Frame:
+            features: dict = {BBox: BBox.from_rect(box)}
+            if measured:
+                features[Points2D] = Points2D(_STANDING.copy(), scores.copy())
+            self.source.emit({0: Frame(0, 0, 10.0 + 0.04 * i, features=features)})
+            self.assertTrue(self.pipeline.settle())
+            self.pipeline.update(Domain.OUTPUT, 10.0 + 0.04 * i + 0.03)
+            return lerp[-1][0]
+
+        for i in range(25):
+            emit(i, True)
+        carried = emit(25, False)                               # not measured on this pose: the tick shows them
+        self.assertEqual(carried[Points2D].valid_count, len(_STANDING))
+        self.assertEqual(carried[Angles].valid_count, len(carried[Angles]))
+        self.assertTrue(np.all(carried[Points2D].scores > 0.0))
+        lost = carried
+        for i in range(26, 26 + 150):                           # 6 s on: the estimator has lost them
+            lost = emit(i, False)
+        for feature in (Points2D, Angles, AngleVelocity):
+            self.assertEqual(lost[feature].valid_count, 0, feature.__name__)
+            self.assertTrue(np.all(lost[feature].scores == 0.0), feature.__name__)
+
 
 # A standing figure facing the camera, in its box: nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles
 _STANDING = np.array([
