@@ -116,12 +116,6 @@ class InOutGroup(BaseSettings):
 #  Pose feature groups
 # ---------------------------------------------------------------------------
 
-class BboxFeature(BaseSettings):
-    frequency:          Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency:   Field[float] = Field(60.0)
-
-    interpolator: Group[nodes.PredictInterpolatorSettings] = Group(nodes.PredictInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
-
 class PointFeature(BaseSettings):
     frequency:          Field[float] = Field(30.0, access=Field.INIT)
     output_frequency:   Field[float] = Field(60.0)
@@ -160,7 +154,6 @@ class PoseGroup(BaseSettings):
     pose_crop      : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=[max_players])
     inference_frame_join   : Group[InferenceFrameJoinSettings]    = Group(InferenceFrameJoinSettings)
     angle_extractor: Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
-    bbox           : Group[BboxFeature]                      = Group(BboxFeature, share=_feature_share)
     point          : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)
     velocity       : Group[VelocityFeature]                  = Group(VelocityFeature)
     motion         : Group[MotionFeature]                    = Group(MotionFeature)

@@ -223,8 +223,8 @@ class DeadReckoningInterpolatorTest(unittest.TestCase):
 
 
 class TickBoxTest(unittest.TestCase):
-    """The crossing as an app wires it: the box by its own interpolator, the points by dead reckoning, and the
-    tick's points set in the tick's box."""
+    """A crossing with the box by its own interpolator and the points by dead reckoning: the tick's points are
+    set in the tick's box."""
 
     def test_points_in_the_ticks_box_give_the_ticks_image_points_back(self) -> None:
         box_settings = PredictInterpolatorSettings()

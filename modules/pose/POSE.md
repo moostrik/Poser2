@@ -194,7 +194,9 @@ That is why `jitter` is set first, with the `nis` readout.
 
 `DeadReckoningInterpolator` (`nodes/interpolators/dead_reckoning_interpolator.py`) carries the points to the
 tick from the estimator's state: the position at the pose, moved on at the state's velocity, constant speed.
-A new frame's correction is eased in, so a frame never jumps. The box crosses by its own `PredictInterpolator`.
+A new frame's correction is eased in, so a frame never jumps. The box crosses as the newest pose has it: it is
+estimated once, in inference ([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage)), and on the tick it
+is only the frame the points are counted in, so it is not carried to the tick's time.
 
 - `max_horizon` is a limit for outliers, 0.1 s: a point is carried at most that far past its pose and held
   there. It is never dropped for the cap. The delay from a pose to the tick swings inside every pose interval,

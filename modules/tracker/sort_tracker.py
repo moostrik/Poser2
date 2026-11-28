@@ -24,9 +24,8 @@ from modules.utils import BoxKalmanFilter, Broadcast, Rect
 
 LOST_TIME: float = 2.0      # s; the device's count is in its firmware, in frames (v3 documents 120)
 MIN_OVERLAP: float = 0.3    # a detection and a track overlapping less (IoU) are never matched, SORT's value
-PROCESS_NOISE: float = 30.0         # per second: SORT's per-frame figures at 30 fps
-MEASUREMENT_NOISE: float = 1.0
-_SCALE: float = 1000.0      # the filter runs in a 1000 x 1000 frame, where SORT's noise figures hold
+JITTER: float = 0.005       # the wobble of a still player's box, as a fraction of its size
+LEVEL: float = 2.0          # the acceleration the filter expects, in box sizes per second squared
 
 
 class Detection(Protocol):
@@ -127,7 +126,7 @@ class _Tracked:
     status: TrackingStatus = TrackingStatus.NEW
 
     def __post_init__(self) -> None:
-        self.filter = BoxKalmanFilter(self.box, self.timestamp, PROCESS_NOISE, MEASUREMENT_NOISE)
+        self.filter = BoxKalmanFilter(self.box, self.timestamp, JITTER, LEVEL)
 
 
 class SortTracker:
@@ -159,7 +158,7 @@ class SortTracker:
     def update(self, boxes: list[Rect], timestamp: float) -> list[Track]:
         """A run's detections in, found on the image captured at `timestamp` (s), the tracks out, in id order; a
         removed track is in the list once more, as REMOVED, and gone the run after."""
-        detections: np.ndarray = np.array([[r.x, r.y, r.x + r.width, r.y + r.height] for r in boxes], dtype=np.float64).reshape(-1, 4) * _SCALE
+        detections: np.ndarray = np.array([[r.x, r.y, r.x + r.width, r.y + r.height] for r in boxes], dtype=np.float64).reshape(-1, 4)
         self._tracks = [t for t in self._tracks if t.status != TrackingStatus.REMOVED]
         predicted: np.ndarray = np.array([t.filter.predict(timestamp) for t in self._tracks]).reshape(-1, 4)
         matched_tracks: set[int] = set()
@@ -195,5 +194,5 @@ class SortTracker:
 
 
 def _to_rect(box: np.ndarray) -> Rect:
-    x0, y0, x1, y1 = (float(v) / _SCALE for v in box)
+    x0, y0, x1, y1 = (float(v) for v in box)
     return Rect(x0, y0, x1 - x0, y1 - y0)

@@ -73,6 +73,21 @@ class PipelineSpecTest(unittest.TestCase):
         self.assertEqual(pose[AngleVelocity].valid_count, len(pose[AngleVelocity]))
         np.testing.assert_allclose(pose[AngleVelocity].values, 0.0, atol=1e-3)
 
+    def test_a_tick_carries_the_newest_poses_box(self) -> None:
+        lerp: list[FrameDict] = []
+        self.pipeline.add_frames_callback(Stage.LERP, lerp.append)
+        scores = np.ones(len(_STANDING), dtype=np.float32)
+        box = Rect(0.1, 0.1, 0.3, 0.8)
+        for i in range(5):                                      # the box walks right, 25 poses a second
+            box = Rect(0.1 + 0.02 * i, 0.1, 0.3, 0.8)
+            features = {BBox: BBox.from_rect(box), Points2D: Points2D(_STANDING.copy(), scores.copy())}
+            self.source.emit({0: Frame(0, 0, 10.0 + 0.04 * i, features=features)})
+            self.assertTrue(self.pipeline.settle())
+        self.pipeline.update(Domain.OUTPUT, 10.19)
+        got = lerp[-1][0][BBox].to_rect()                       # the box is not carried to the tick's time
+        for a, b in zip((got.x, got.y, got.width, got.height), (box.x, box.y, box.width, box.height)):
+            self.assertAlmostEqual(a, b, places=6)
+
     def test_a_tick_carries_points_that_are_not_measured_and_holds_nothing_once_they_are_lost(self) -> None:
         lerp: list[FrameDict] = []
         self.pipeline.add_frames_callback(Stage.LERP, lerp.append)

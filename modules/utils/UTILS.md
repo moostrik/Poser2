@@ -44,14 +44,21 @@ and inference imports recording.
 
 ## Box prediction
 
-A `BoxKalmanFilter` (`smoothing/`) is SORT's Kalman filter for one box: center, area and aspect ratio with the
-speeds of the first three, a constant-speed model. It is stepped by real time, not by frame, so a box measured at its
-capture time is predicted to any later moment, and a missed or slower frame moves it as far as the time passed.
+A `BoxKalmanFilter` (`smoothing/`) is a Kalman filter for one box: its center, width and height, each with a
+speed, a constant-speed model with a white-noise acceleration, the form of the joints' filter
+([POSE.md](../pose/POSE.md#noise-counted-in-the-box)). It is stepped by real time, not by frame, so a box measured
+at its capture time is predicted to any later moment, and a missed or slower frame moves it as far as the time passed.
 
 - `update(box, t)` steps to the box's capture time and corrects; `predict(t)` gives the box at `t` and changes
   nothing, so any number of readers can ask for their own moment.
-- The aspect ratio has no speed: a box changes its size, not its shape, between measurements.
-- The noises scale with the time step; SORT's figures at 30 fps are `process_noise=30`, `measurement_noise=1`.
+- The noise is counted in the box's size, the estimated width for x and the width, the height for y and the
+  height: `jitter` is the wobble of a still box as a fraction of its size, `level` the expected acceleration in
+  box sizes per second squared. Both scale with the box, so the gain is the same for a box near and far, and in
+  pixels as in fractions of the frame. They are read at each update.
+- `nis` is the last update's normalized innovation squared, 1.0 on a still box when `jitter` fits; `gain` its
+  position gains.
+- The lag behind an accelerating box is the same at any box rate to first order only, as the acceleration is
+  taken constant over a step.
 
 ## Waiting for a moment
 

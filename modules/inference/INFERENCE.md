@@ -51,9 +51,12 @@ their results (NaN points, masks and crops None) in capture order.
   detection is already some milliseconds old when its image is cropped, so at 0 nobody would be posed.
 - The tracker's boxes come late: a box is measured on an earlier image than the one it is cut from. With
   `box_prediction`, each player's box is predicted to the image's capture time by a Kalman filter on the tracker's
-  boxes, each at its own capture time (`utils.BoxKalmanFilter`, in the image's pixels, as SORT's noises are). A
+  boxes, each at its own capture time ([`utils.BoxKalmanFilter`](../utils/UTILS.md#box-prediction)), which takes
+  the box as it comes, in fractions of the frame. `jitter` and `level` are its noise, counted in the box's size;
+  the `nis` readout, the mean over the boxes of the last second, is 1.0 on a still player when `jitter` fits. A
   new player on a slot (another `created_at`) starts a new filter. Without it the tracker's latest box stands.
-  deep_flow, low_flow and hd_trio predict; white_space does not.
+  deep_flow, low_flow and hd_trio predict; white_space does not. This is the one place the box is estimated: the
+  pose pipeline hands it on as it is.
 - A camera that runs the pose model itself (OAK4) hands its keypoints over in the tracklet. The frame carries
   them in the host crop's convention, normalized to a window of `crop_aspect` around the box, padded by
   `crop_padding`, and the box becomes that window (`keypoint_window`); such a box is not predicted, as the

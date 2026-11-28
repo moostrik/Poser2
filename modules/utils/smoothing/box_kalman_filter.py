@@ -1,64 +1,103 @@
-"""BoxKalmanFilter, SORT's constant-velocity Kalman filter on a box, stepped by time (UTILS.md)."""
+"""BoxKalmanFilter, a constant-velocity Kalman filter on a box, its noise counted in the box's size (UTILS.md)."""
+
+import math
 
 import numpy as np
 
-# SORT's noise shapes per step: the measurement trusts a box's center more than its area and aspect ratio, and the
-# process lets the velocities and the aspect ratio change slowly. `process_noise` and `measurement_noise` scale them.
-_R: np.ndarray = np.diag([1.0, 1.0, 10.0, 10.0])
-_Q: np.ndarray = np.diag([1.0, 1.0, 1.0, 1.0, 0.01, 0.01, 0.0001])
-_H: np.ndarray = np.eye(4, 7)
+START_SPEED_TIME: float = 0.5       # s; a new box's speed is unknown up to the level times this
+_MIN_SIZE: float = 1e-12            # a box without a size still has a noise to divide by
 
 
 class BoxKalmanFilter:
-    """One box over time, as center, area and aspect ratio with velocities on the center and the area; a box is
-    x0, y0, x1, y1. `update` takes a measured box at its capture time; `predict` gives the box at any time t, from the
-    state at the last update, without changing it. The process noise grows with the time stepped: `process_noise` is
-    per second, so SORT's figures at 30 fps are `process_noise=30.0`, `measurement_noise=1.0`."""
+    """One box over time, as its center, width and height, each with a speed; a box is x0, y0, x1, y1. `update`
+    takes a measured box at its capture time; `predict` gives the box at any time t, from the state at the last
+    update, without changing it.
 
-    def __init__(self, box: np.ndarray, t: float, process_noise: float, measurement_noise: float) -> None:
-        self.process_noise: float = process_noise
-        self.measurement_noise: float = measurement_noise
+    Each of the four values has its own filter, state [position, velocity], with a white-noise acceleration:
+
+        step over dt:   p += v * dt;  P = F P F' + Q,  Q = var_a * [[dt^4/4, dt^3/2], [dt^3/2, dt^2]]
+        update with z:  y = z - p;  S = P00 + r;  K = [P00, P01] / S;  [p, v] += K * y;  P = (I - K H) P
+
+    The noise is counted in the box's size `s`, the estimated width for the center's x and the width, the
+    estimated height for the center's y and the height:
+
+        measurement variance   r     = (jitter * s)^2
+        acceleration           var_a = (level * s)^2
+
+    with `jitter` the wobble of a still box as a fraction of its size and `level` the expected acceleration in
+    box sizes per second squared. Both are read at each update."""
+
+    def __init__(self, box: np.ndarray, t: float, jitter: float, level: float) -> None:
+        self.jitter: float = jitter             # fraction of the box's size
+        self.level: float = level               # box sizes per second squared
         self.time: float = t                    # the capture time of the last update
-        self._x: np.ndarray = np.zeros(7)
-        self._x[:4] = to_state(box)
-        self._P: np.ndarray = np.eye(7) * 10.0
-        self._P[4:, 4:] *= 1000.0               # the velocities start unknown
+        self._p: np.ndarray = to_state(box)     # center x, center y, width, height
+        self._v: np.ndarray = np.zeros(4)       # their speeds, per second
+        s: np.ndarray = self._sizes()
+        self._p00: np.ndarray = np.square(jitter * s)
+        self._p01: np.ndarray = np.zeros(4)
+        self._p11: np.ndarray = np.square(level * START_SPEED_TIME * s)     # the speeds start unknown
+        self._gain: np.ndarray = np.full(4, np.nan)
+        self._nis: float = math.nan
 
     def predict(self, t: float) -> np.ndarray:
-        """The box at time `t` (s), the state left as it is."""
-        x, _ = self._step(t)
-        return to_box(x[:4])
+        """The box at time `t` (s), the state left as it is; a width or height never below 0."""
+        dt: float = max(t - self.time, 0.0)
+        return to_box(self._p + self._v * dt)
 
     def update(self, box: np.ndarray, t: float) -> None:
         """The state stepped to `t` and corrected by `box`, measured at `t`; a `t` before the last update steps 0."""
-        x, P = self._step(t)
-        z: np.ndarray = to_state(box)
-        y: np.ndarray = z - _H @ x
-        S: np.ndarray = _H @ P @ _H.T + _R * self.measurement_noise
-        K: np.ndarray = P @ _H.T @ np.linalg.inv(S)
-        self._x = x + K @ y
-        self._P = (np.eye(7) - K @ _H) @ P
+        dt: float = max(t - self.time, 0.0)
+        s: np.ndarray = self._sizes()
+        var_a: np.ndarray = np.square(self.level * s)
+        r: np.ndarray = np.square(self.jitter * s)
+        dt2: float = dt * dt
+        p: np.ndarray = self._p + self._v * dt
+        p00: np.ndarray = self._p00 + 2.0 * dt * self._p01 + dt2 * self._p11 + var_a * (dt2 * dt2 / 4.0)
+        p01: np.ndarray = self._p01 + dt * self._p11 + var_a * (dt2 * dt / 2.0)
+        p11: np.ndarray = self._p11 + var_a * dt2
+
+        y: np.ndarray = to_state(box) - p
+        S: np.ndarray = np.maximum(p00 + r, _MIN_SIZE ** 2)
+        k0: np.ndarray = p00 / S
+        k1: np.ndarray = p01 / S
+        self._p = p + k0 * y
+        self._v = self._v + k1 * y
+        self._p00 = (1.0 - k0) * p00
+        self._p01 = (1.0 - k0) * p01
+        self._p11 = p11 - k1 * p01
+        self._gain = k0
+        self._nis = float(np.mean(np.square(y) / S))
         self.time = max(t, self.time)
 
-    def _step(self, t: float) -> tuple[np.ndarray, np.ndarray]:
-        dt: float = max(t - self.time, 0.0)
-        x: np.ndarray = self._x.copy()
-        if x[6] * dt + x[2] <= 0:               # the area would go negative: hold it
-            x[6] = 0.0
-        F: np.ndarray = np.eye(7)
-        F[0, 4] = F[1, 5] = F[2, 6] = dt
-        return F @ x, F @ self._P @ F.T + _Q * self.process_noise * dt
+    @property
+    def gain(self) -> np.ndarray:
+        """The last update's position gains, 0 to 1, for the center's x and y, the width and the height; NaN
+        before the first update."""
+        return self._gain.copy()
+
+    @property
+    def nis(self) -> float:
+        """The last update's normalized innovation squared, the mean over the four values; NaN before the first
+        update. 1.0 is expected when `jitter` fits a still box."""
+        return self._nis
+
+    def _sizes(self) -> np.ndarray:
+        """The estimated size each value's noise is counted in: width, height, width, height."""
+        width: float = max(float(self._p[2]), _MIN_SIZE)
+        height: float = max(float(self._p[3]), _MIN_SIZE)
+        return np.array([width, height, width, height])
 
 
 def to_state(box: np.ndarray) -> np.ndarray:
-    """x0, y0, x1, y1 to center x, center y, area, aspect ratio."""
+    """x0, y0, x1, y1 to center x, center y, width, height."""
     w: float = float(box[2] - box[0])
     h: float = float(box[3] - box[1])
-    return np.array([box[0] + w / 2, box[1] + h / 2, w * h, w / h if h > 0 else 0.0])
+    return np.array([float(box[0]) + w / 2, float(box[1]) + h / 2, w, h])
 
 
 def to_box(state: np.ndarray) -> np.ndarray:
-    """Center x, center y, area, aspect ratio to x0, y0, x1, y1."""
-    w: float = float(np.sqrt(max(state[2] * state[3], 0.0)))
-    h: float = float(state[2] / w) if w > 0 else 0.0
+    """Center x, center y, width, height to x0, y0, x1, y1; a width or height below 0 is 0."""
+    w: float = max(float(state[2]), 0.0)
+    h: float = max(float(state[3]), 0.0)
     return np.array([state[0] - w / 2, state[1] - h / 2, state[0] + w / 2, state[1] + h / 2])

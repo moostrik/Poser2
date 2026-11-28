@@ -194,6 +194,22 @@ class TestBoxPrediction(InferenceCase):
         self.assertAlmostEqual(box.x, 0.1 + 0.3 * 2.1, delta=0.005)
         self.assertAlmostEqual(box.width, 0.1, delta=0.005)
 
+    def test_nis_is_written_once_a_second_from_the_boxes_the_filter_took(self) -> None:
+        self.settings.box_prediction = True
+        self.walk(0.9)
+        self.assertEqual(self.settings.nis, 0.0)             # not before a second has passed
+        self.walk(2.0)
+        self.assertGreater(self.settings.nis, 0.0)
+        self.assertLess(self.settings.nis, 0.5)              # a box at constant speed, measured without jitter
+
+    def test_jitter_and_level_are_read_at_each_box(self) -> None:
+        self.settings.box_prediction = True
+        self.walk(1.0)
+        self.settings.jitter = 0.1                           # the boxes are doubted: the filter barely follows a jump
+        self.inference.set_tracklets({0: tracklet(0, 1.04, roi=Rect(0.5, 0.2, 0.1, 0.6), created_at=0.0)})
+        box = self.frames({0: 1.04})[0][BBox].to_rect()
+        self.assertLess(box.x, 0.45)
+
     def test_without_it_the_trackers_box_stands(self) -> None:
         self.walk(2.0)
         box = self.frames({0: 2.1})[0][BBox].to_rect()

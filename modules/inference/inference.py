@@ -6,8 +6,8 @@ step to the models (INFERENCE.md).
 place with its images None, as an uploader hands on an upload it dropped. The thread makes a Frame per player
 (`frames`): a player whose camera is in the set, with its box at that camera's capture time, or NaN once its last
 detection is past `detection_timeout`, so it goes on with NaN points until the tracker ends it. With `box_prediction`, each player's box is predicted to it
-by a Kalman filter on the tracker's boxes, each at its own capture time (`utils.BoxKalmanFilter`, in the image's
-pixels, the last known size for an image that is None); without, the tracker's latest box stands. It hands the frames
+by a Kalman filter on the tracker's boxes, each at its own capture time (`utils.BoxKalmanFilter`, its noise counted
+in the box's size); without, the tracker's latest box stands. It hands the frames
 and the set to the crop step, which cuts them, a None image's players with crops None, and hands each size's crops to
 its models, which hand those players on without results in order. A host person detector, when one is given, is the
 last model: it gets each image of the set after the crops, and its boxes serve the images after it (through the SORT
@@ -24,7 +24,7 @@ from typing import Protocol
 import numpy as np
 
 from modules.pose import BBox, BBoxAzimuth, Distance, Frame, FrameDict, FrameDictCallback, Points2D
-from modules.settings import BaseSettings, Field
+from modules.settings import BaseSettings, Field, Widget
 from modules.tracker import TrackerAnnotation, Tracklet
 from modules.utils import Broadcast, BoxKalmanFilter, Rect, Stage
 
@@ -33,6 +33,7 @@ from .preprocessing import GpuImage, ImageSnapshot
 logger = logging.getLogger(__name__)
 
 WAITING: int = 2        # image sets waiting for the thread; a newer image makes an older one's poses late
+NIS_PUBLISH: float = 1.0    # s between writes of the nis readout, and the time it is the mean over
 
 
 class InferenceSettings(BaseSettings):
@@ -40,15 +41,16 @@ class InferenceSettings(BaseSettings):
     detection_timeout: Field[float] = Field(2.0, min=0.1, max=5.0, step=0.05,
                                             description="Seconds after the last detection a player's box is still cropped")
     box_prediction:    Field[bool]  = Field(False, description="Predict each player's box to its image's capture time")
-    process_noise:     Field[float] = Field(30.0, min=0.0, max=1000.0, step=1.0,
-                                            description="How freely the predicted box moves (per second); taken by a new player")
-    measurement_noise: Field[float] = Field(1.0, min=0.01, max=100.0, step=0.01,
-                                            description="How much the tracker's boxes are doubted; taken by a new player")
+    jitter:            Field[float] = Field(0.005, min=0.0001, max=0.1, widget=Widget.log_slider,
+                                            description="Jitter of a still player's box (fraction of the box)")
+    level:             Field[float] = Field(2.0, min=0.01, max=100.0, widget=Widget.log_slider,
+                                            description="Acceleration the box filter expects (box sizes per second squared)")
     crop_aspect:       Field[float] = Field(0.75, min=0.25, max=4.0, step=0.05,
                                             description="Width over height of the window the camera's keypoints are normalized to (the host crop's 384/512)")
     crop_padding:      Field[float] = Field(0.0, min=0.0, max=1.0, step=0.05,
                                             description="Margin around the box before the window is fitted (fraction; the host crop's padding)")
     dropped:           Field[int]   = Field(0, access=Field.READ, description="Image sets dropped while inference fell behind")
+    nis:               Field[float] = Field(0.0, access=Field.READ, description="Mean normalized innovation squared of the boxes over the last second; 1.0 on a still player when jitter is set right")
 
 
 class PoseOutput(Protocol):
@@ -86,6 +88,10 @@ class Inference:
         # per player, on the thread: the filter and the birth of the tracklet it follows
         self._filters: dict[int, tuple[float, BoxKalmanFilter]] = {}
         self._sizes: dict[int, tuple[int, int]] = {}         # each camera's image width and height, on the thread
+        # The nis readout, on the thread: a running sum over the boxes since the last write
+        self._nis_sum: float = 0.0
+        self._nis_count: int = 0
+        self._nis_published: float | None = None
         self._frames_callbacks: Broadcast[[FrameDict]] = Broadcast(name='Inference poses')
         poses.add_frames_callback(self._frames_callbacks)
         self._stage: Stage[ImageSnapshot] = Stage('Inference', job=self._run, drop=self._dropped, size=WAITING,
@@ -169,14 +175,12 @@ class Inference:
                 continue                    # its camera has no image in this set to crop it from
             timestamp: float = timestamps[tracklet.cam_id]
             try:
-                frames[track_id] = self._frame(track_id, tracklet, timestamp, sizes[tracklet.cam_id],
-                                               tracklet.is_expired(timestamp, detection_timeout))
+                frames[track_id] = self._frame(track_id, tracklet, timestamp, tracklet.is_expired(timestamp, detection_timeout))
             except Exception:
                 logger.exception("Inference: player %d's frame failed", track_id)
         return frames
 
-    def _frame(self, track_id: int, tracklet: Tracklet[TrackerAnnotation | None], timestamp: float, size: tuple[int, int],
-               expired: bool) -> Frame:
+    def _frame(self, track_id: int, tracklet: Tracklet[TrackerAnnotation | None], timestamp: float, expired: bool) -> Frame:
         """The player's Frame at `timestamp`; `expired`, its last detection past `detection_timeout`: its box and points
         NaN, so it is cut from nothing and goes on with NaN points until the tracker ends it."""
         features: dict = {}
@@ -188,7 +192,7 @@ class Inference:
             features[BBox] = BBox.from_rect(window)
             features[Points2D] = points
         else:
-            features[BBox] = BBox.from_rect(self._box(track_id, tracklet, timestamp, size))
+            features[BBox] = BBox.from_rect(self._box(track_id, tracklet, timestamp))
         annotation: TrackerAnnotation | None = tracklet.annotation
         if annotation is not None:
             # SingleAngle.from_value wraps degrees-as-radians to [-π, π).
@@ -198,23 +202,35 @@ class Inference:
                 features[Distance] = Distance.from_value(annotation.zone_distance)
         return Frame(track_id=track_id, cam_id=tracklet.cam_id, timestamp=timestamp, features=features)
 
-    def _box(self, track_id: int, tracklet: Tracklet[TrackerAnnotation | None], timestamp: float, size: tuple[int, int]) -> Rect:
+    def _box(self, track_id: int, tracklet: Tracklet[TrackerAnnotation | None], timestamp: float) -> Rect:
         """The player's box at `timestamp`: predicted by its filter with `box_prediction`, else the tracker's."""
         roi: Rect = tracklet.roi
         if not self.settings.box_prediction:
             self._filters.pop(track_id, None)
             return roi
-        width, height = size
-        measured = np.array([roi.x * width, roi.y * height, (roi.x + roi.width) * width, (roi.y + roi.height) * height])
+        measured = np.array([roi.x, roi.y, roi.x + roi.width, roi.y + roi.height])
         followed: tuple[float, BoxKalmanFilter] | None = self._filters.get(track_id)
         if followed is None or followed[0] != tracklet.created_at:      # a new player on this slot
-            followed = (tracklet.created_at, BoxKalmanFilter(measured, tracklet.last_active, self.settings.process_noise,
-                                                             self.settings.measurement_noise))
+            followed = (tracklet.created_at, BoxKalmanFilter(measured, tracklet.last_active, self.settings.jitter,
+                                                             self.settings.level))
             self._filters[track_id] = followed
         elif tracklet.last_active > followed[1].time:                   # a new detection
+            followed[1].jitter = self.settings.jitter
+            followed[1].level = self.settings.level
             followed[1].update(measured, tracklet.last_active)
+            self._record_nis(followed[1].nis, timestamp)
         x0, y0, x1, y1 = (float(v) for v in followed[1].predict(timestamp))
-        return Rect(x0 / width, y0 / height, (x1 - x0) / width, (y1 - y0) / height)
+        return Rect(x0, y0, x1 - x0, y1 - y0)
+
+    def _record_nis(self, nis: float, timestamp: float) -> None:
+        """Add a box's NIS to the running mean and write the mean to the settings when a second has passed."""
+        self._nis_sum += nis
+        self._nis_count += 1
+        if self._nis_published is None:
+            self._nis_published = timestamp
+        elif timestamp - self._nis_published >= NIS_PUBLISH:
+            self.settings.nis = self._nis_sum / self._nis_count
+            self._nis_sum, self._nis_count, self._nis_published = 0.0, 0, timestamp
 
     def keypoint_window(self, roi: Rect, keypoints: np.ndarray) -> tuple[Rect, Points2D]:
         """The window the host crop would cut for this box, normalized to the frame, and the camera's

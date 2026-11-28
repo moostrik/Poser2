@@ -7,7 +7,7 @@ them at the tick's time.
 
 from __future__ import annotations
 
-from modules.pose import nodes, pipeline, AngleMotion, BBox, Points2D
+from modules.pose import nodes, pipeline, AngleMotion, Points2D
 
 from ..settings import PoseGroup, Stage
 
@@ -38,8 +38,8 @@ def pipeline_spec(ps: PoseGroup, inference: pipeline.FrameSource) -> pipeline.Pi
             pipeline.PoseStep(nodes.AgeExtractor),
         ], window=ps.window_smooth),
 
-        # The tick: the box crosses by its fit, the points by dead reckoning from their state in the image. The
-        # tick's points are set in the tick's box, and the angles and their velocities are read from them once.
+        # The tick: the points cross by dead reckoning from their state in the image, the box as the newest pose
+        # has it. The tick's points are set in that box, and the angles and their velocities are read from them once.
         # A joint the estimator has lost is missing here too: nothing is held. The motion level is worked out
         # from the tick's velocities and eased by the spring follower.
         pipeline.StageSpec(Stage.LERP, Stage.SMOOTH, [
@@ -54,7 +54,6 @@ def pipeline_spec(ps: PoseGroup, inference: pipeline.FrameSource) -> pipeline.Pi
             pipeline.PoseStep(nodes.SpringFollower, ps.motion.follower, AngleMotion),
             pipeline.GroupStep(nodes.MotionGateExtractor()),
         ], domain=pipeline.Domain.OUTPUT, interpolators=[
-            pipeline.PoseStep(nodes.PredictInterpolator, ps.bbox.interpolator, BBox),
             pipeline.PoseStep(nodes.DeadReckoningInterpolator, ps.point.interpolator),
         ], window=ps.window_lerp),
     ])

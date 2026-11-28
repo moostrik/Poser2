@@ -66,7 +66,8 @@ camera's view is ignored while the camera has a player.
 fed the person detector's detections, the last model of inference
 ([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage)). Like the device (`ZERO_TERM_IMAGELESS`) it
 matches each run's boxes to its tracks with a Hungarian assignment on their overlap (at least `MIN_OVERLAP`, SORT's
-0.3), with a Kalman filter per track (`utils.BoxKalmanFilter`) stepped by each detection's capture time and used only
+0.3), with a Kalman filter per track ([`utils.BoxKalmanFilter`](../utils/UTILS.md#box-prediction), its noise the
+constants `JITTER` and `LEVEL`, counted in the box's size) stepped by each detection's capture time and used only
 to associate: a track hands on its detected box, and a LOST one its last. Ids are the smallest free ones, as the
 device's `SMALLEST_ID`.
 

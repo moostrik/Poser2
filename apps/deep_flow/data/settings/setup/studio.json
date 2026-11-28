@@ -142,17 +142,6 @@
       "angle_extractor": {
         "aspect_ratio": 0.75
       },
-      "bbox": {
-        "interpolator": {
-          "step": "FIXED",
-          "method": "NONE",
-          "fit_frames": 5,
-          "output_delay": 0.0,
-          "blend_mode": "RAMP",
-          "blend": 0.0,
-          "max_horizon": 0.1
-        }
-      },
       "point": {
         "confidence_filter": {
           "threshold_low": 0.4,
