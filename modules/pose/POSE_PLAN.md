@@ -1,114 +1,111 @@
 # The pose package's plan
 
-What is not built in `modules/pose`. **(seen)** marks what is read in the code, **(deduction)** what is inferred.
+What is not built in `modules/pose`. **(seen)** marks what is read in the code, **(deduction)** what is inferred. None is built without a go. The scan of 2026-11-27 ran on the PC's files of that day: 344 pose tests pass, pyright reports 0 errors.
 
-## A. Names
+The order of the build, each step one commit:
+1. B1, B4, then C1: the estimator is written in the new step form, and the correlation's fix stands on its own.
+2. A1 to A9 in deep_flow and low_flow, with the check.
+3. B2, A10, C2.
+4. E1, E2, for what is left standing.
+D1 with D2 fits anywhere. A11 to A13 come when hd_trio and white_space move. B3 comes when an app first takes an Ema node.
 
-- A1. `nodes/_utils/array_moving_average.py` says "ring buffer" in place of "circular buffer" (its docstring
-  and two comments). Why: the buffer is one, written at `_buffer_index = (_buffer_index + 1) % _window_size`, and
-  "ring buffer" is the repo's one term for it (`LogRingBuffer`, `WindowNode`) **(seen)**. Check: the pose unit tests.
+## A. One estimator, two readers: the analysis and the display
 
-Questions:
-- Each keypoint's uncertainty for the One Euro filter (noted 2026-11-18): RTMPose gives per keypoint a distribution
-  over its SimCC bins, a narrow peak where the model is sure and a wide or double one where it is not; today only the
-  peak's height reaches the pipeline, as the score (`modules/inference/pose/decode.py`). The distribution's width
-  could set how strongly the One Euro filter smooths each point: harder where the model is unsure, lighter where it is
-  sure. Cheap to compute next to the decode **(deduction)**; no paper tests it for human pose (the pose model's
-  research, 2026-11-18, [INFERENCE.md](../inference/INFERENCE.md#the-models-and-their-files)). Built, it would be the width carried as a
-  feature beside the score and the filter's cutoff scaled by it; whether it steadies the points more than the
-  filter's own settings is to be measured
-- `_AsyncSplit.submit` → `process`? (noted 2026-11-20) It stores the group and hands the frames to the async step's
-  `AsyncInput.process` on the caller's thread (`pipeline/pose_pipeline.py`) **(seen)**, which the naming rule calls
-  `process`; `AsyncInput.submit` became `process` in d277fa2e. It is internal: the stage's segment before the split
-  calls it (`segment(functions, split.submit)`) **(seen)**
-- Feedback on two changes made from the inference package (2026-11-20): `AsyncInput.process` (d277fa2e), and
-  `has_points` moved beside `Frame` in `frame/frame.py` (fd65fde4), with `modules/recording` now importing
-  `modules.pose` for its pose packing
+Today a NaN point resets every stateful step it meets: the One Euro and Ema smoothers, Chase, Lerp and the rate limiter pass the next valid value raw and restart from it (`nodes/_utils/array_euro_smooth.py:66-87`, `array_ema_smooth.py:44-50`, `array_chase.py:176`, `array_lerp.py:117`, `array_rate_limit.py:42-46`), and `PointDualConfidenceFilter` resets its hysteresis on a pose with no points (`dual_confidence_filters.py:55-57`) **(seen)**. Since the data pipeline hands a drop on as NaN points, each drop makes deep_flow's and hd_trio's points jump; white_space bridges it with `PointStickyFiller` in CLEAN, which holds with no time limit **(seen)**. SMOOTH smooths the points, derives the angles and velocities from them and smooths those again **(seen)**: double smoothing, more lag for the same noise (Matthias, 2026-11-25). In hd_trio and white_space PREDICT then fits the already smoothed, lagging window and the chase follows it; deep_flow and low_flow have no PREDICT stage, and cross with the predict interpolators, a fit on the last three smoothed frames evaluated at the tick's time (`apps/deep_flow/pose/pipeline.py`) **(seen)**. In the textbook a state estimator (Kalman) does filtering, prediction to any time and a missing measurement in one model: update on a measurement, predict only when it is missing (Matthias, 2026-11-25). A Kalman alone steps at each correction between poses, where the chase is smooth because it never jumps; the textbook combination is the estimator with a follower that blends the display toward it (dead reckoning) **(deduction)**.
 
-## B. Teardown
+The similarity and the correlation read poses on the frames; the render, the lights and the sound read them on a tick. What each needs:
 
-- B1. The six nodes that unbind their settings only in `__del__` get an explicit close that their owner calls:
-  `nodes/filters/ema_smoothers.py`, `euro_smoothers.py`, `moving_average_smoothers.py`, `predictors.py`,
-  `rate_limiters.py` and `nodes/interpolators/base_interpolator.py`; `__del__` goes. Why: their settings' callback
-  lists (`utils.Broadcast`, a plain list) hold the bound methods, so the object is never collected while its
-  settings live and `__del__` never runs (seen for `ArtNetBars` in the inout scan; for these six a **(deduction)**
-  from the same mechanism). Check: the pose unit tests.
+| | Analysis (similarity, correlation) | Display (render, light, sound) |
+|---|---|---|
+| Clock    | the frames' capture times, evenly spaced | the tick's time plus the output delay   |
+| Value    | the estimate at the capture time         | the estimate carried on to the show time |
+| Smoothed | once, the same for every player          | may adapt: calm at rest, quick in motion |
+| Lag      | allowed when equal for the players       | as low as it gets                        |
+| Missing  | stays missing, so it is left out         | bridged for a short time, then gone      |
+| History  | a window of seconds, with its stamps     | the last state only                      |
+| Quantity | angles and angle velocities              | points, and the angles from them         |
 
-## C. Smoothing
+Both are read-outs of one state per point (position, velocity, the time it holds for): the analysis reads it at the capture time, the display evaluates it at the tick. So one estimator feeds both, with two outputs and no second smoothing **(deduction)**. hd_trio's window analytics and white_space's posture similarity already read the SMOOTH stage, on the frames **(seen)**.
 
-Questions:
-- One rate for the angle, point and box smoothers (noted 2026-11-24)? The Ema smoother node
-  (`nodes/filters/ema_smoothers.py`) hands one `EmaSmootherSettings` pair, attack 0.95 and release 0.8 by default, to
-  every feature it smooths **(seen)**. The filters keep one meaning, rise against fall (a positive against a negative
-  turn for an angle, on the shortest path), and are right as they are **(seen)**. For angle velocity, motion,
-  symmetry and similarity, which are levels, rise and fall mean something; for joint angles, point and box positions
-  they are only a direction, so a turn or a move one way follows faster than the other way, and with left and right
-  angles mirrored (`angle_utils.py`, `_SIGN`) the left and right elbow would follow at different speeds
-  **(deduction**, not measured**)**. Which rates suit a feature is the node's choice: should these features get one
-  rate, attack equal to release? A box's width and height are levels, its x and y are not.
+- A1. The display's motion is estimated twice today: the One Euro smoother holds a low-passed derivative, and the crossing fits its own velocity on the last three smoothed frames (`array_predict.Predict`), or in hd_trio and white_space a PREDICT stage fits it and the chase follows **(seen)**. To do: a time-stepped constant-velocity Kalman per joint point, vectorized over the joints, as `utils.BoxKalmanFilter` is for the box **(seen)**: update on a valid point, predict only on a NaN, reset after a gap longer than `reset_gap` seconds. Its node reads its settings when it processes a pose (B2). Check: unit tests of the array filter: it follows a constant speed without lag, predicts through a missing value, resets after the gap, and gives the same result at 25 and at 50 poses a second.
+- A2. The points are counted in their box, 0 to 1 (`Points2D.to_image`) **(seen)**, so in the box a walking player's joints stand still and a box that jitters or resizes reads as motion of every point **(deduction)**. To do (Matthias, 2026-11-27): the estimator works in image coordinates; the points are converted with the frame's box going in. `Points2D` stays what it is, in the box, with the estimated values, so the render, the recorder and OSC do not change; the state in the image travels to the crossing as two new features, the points and their velocity (`ImagePoints2D`, `ImagePointVelocity2D`), with the frame's stamp as the time it holds for.
+- A3. One fixed noise fits no player: the model's error is constant in its crop, so in the image it grows with the box **(deduction**; MediaPipe scales by the box in its code, no paper measures it**)**, and a point with a low score is less sure than one with a high score. The scores are poorly calibrated (Gu et al.), so they serve as a gate, which `PointDualConfidenceFilter` is, and as a rough weight. To do: the measurement noise is `(r * box)^2 / score`, with the box's width for x and its height for y, the box size low-passed over about 0.5 s so its own jitter stays out, and `r` the jitter of a still player as a fraction of the box, measured once for the pose model; the process noise scales with the box the same way. The SimCC width (open question below) would be that noise.
+- A4. A fixed process noise is calm at rest or quick in motion, not both, which the One Euro filter is today **(seen)**; a plain Kalman on pose data was measured worse than no filter (the research, 2026-11-27). To do (Matthias, 2026-11-27): the textbook rule, adjustable-level process noise (Bar-Shalom): the filter watches how far it misses against how far it expects to miss (the normalized innovation squared, averaged over about 0.15 s), and moves its process noise between a rest level and a motion level, up fast (about 0.05 s) and down slowly (about 0.3 s). Two settings, the rest level and the motion level, tuned as One Euro is: still first, then moving. The times and thresholds are starting values from the research, to confirm in the check. A second rule, from the One Euro idea, stands beside it to compare (Matthias, 2026-11-28): it watches whether the misses keep pointing one way (the signed innovation, divided by its expected size, low-passed at 1 Hz, then squared against a threshold of about 0.8; input estimation with a first-order window) and moves the same two levels. Plain jitter cannot set it off, even with `r` wrong; it does not see shaking faster than about 1 Hz **(deduction**, from the research**)**. One setting, `adaptation`, chooses: `OFF` holds the rest level and leaves the plain filter, `NIS` is the textbook rule (the books' name for what it watches), `BIAS` the second (a miss that leans one way is a bias in the books).
+- A5. A window's angles pass three smoothers in a row (the points', the angle velocity's, the angles') before the correlation reads them **(seen)**; each adds lag. To do: in SMOOTH the estimator replaces `PointEuroSmoother`; the angles come from the estimated `Points2D` as today (`AngleExtractor`), and the angle velocities from the points' positions and velocities by the chain rule (`AngleVelocityFromPointsExtractor`, A8), the image velocities divided by the box's size, with no difference between frames; a box that shifts or resizes evenly turns no angle **(deduction)**. `AngleVelocityEuroSmoother` and `AngleEuroSmoother` leave SMOOTH.
+- A6. The four interpolators of a crossing each carry their own fit of the motion (box, points, angles, angle velocity), so the points drawn and the angles sent to the sound can disagree within a tick **(deduction)**. To do: the points cross by dead reckoning in the image, the state evaluated at the tick's time with a frame's correction eased in. That is deep_flow's predict interpolator with its three-frame fit replaced by the estimator's state (Murphy 2011, projective velocity blending). The box keeps its predict interpolator. The tick's `Points2D` are the tick's image points set in the tick's box, so `to_image` in the render gives back the estimated point exactly (`modules/render/modules/pose/lines/pose_draw.py`) **(seen)**. An app's PREDICT stage goes when the app moves.
+- A7. A prediction holds to about 50 ms and overshoots from about 65 ms, and on a slow joint it shows as jitter (Nancel 2016, 2018). To do: the crossing predicts with a constant speed, a constant acceleration being worse on noisy points (LaViola 2002, Nancel 2018); `max_horizon` starts at 65 ms, and a new setting `rest_speed`, in box heights a second, sets where the prediction fades out: none below it, full from twice it; its value is found in the check. With poses on every other frame deep_flow sits at 40 ms and more **(deduction)**. Before the build, one reading of the `horizon` readout in a run of deep_flow shows whether the cap is active all the time, which would make the display late by design.
+- A8. The angles and angle velocities each cross with their own interpolator and are smoothed again on the tick **(seen)**. To do: the LERP stage derives the angles from the tick's points once (`AngleExtractor`), and their velocities with a new extractor, `AngleVelocityFromPointsExtractor`, from the points and their velocity by the chain rule; `AngleVelocityExtractor` keeps the difference between frames, for CLEAN. The angle and angle velocity interpolators and LERP's second velocity smoothing go. The values a stage computes in SMOOTH and again in LERP (angle motion, symmetry, motion time, age) both stay: they are the two read-outs, the analysis' on the frames and the display's on the tick.
+- A9. A missing point is NaN at once on the display, or held with no time limit by a sticky filler: the points in white_space, the angles and angle velocities in deep_flow, low_flow and hd_trio (`AngleStickyFiller` in SMOOTH, `AngleVelocityStickyFiller` in LERP) **(seen)**. To do: on the frames a missing point stays NaN, so the analysis masks it; the crossing goes on evaluating the last state up to `max_horizon`, then gives NaN. That bridges a short gap. A sticky filler does something else: it holds the last value for as long as the joint stays hidden, which the estimator does not do. The fillers stay in the package, and deep_flow's and low_flow's two stay in the first build: the angle velocity filler where it is, in LERP, and the angle filler moved from SMOOTH to LERP, behind the angles derived on the tick, since SMOOTH's angles no longer cross; a pipeline drops one only where the check shows the short bridge is all it needed (Matthias, 2026-11-27).
+- A10. `PointDualConfidenceFilter` resets its hysteresis on a pose with no points **(seen)**, so a joint near the threshold flickers after each drop **(deduction)**. To do: it keeps its hysteresis through a gap shorter than `reset_gap`.
+- A11. `WindowCorrelation` reads what C1 says; with A5 its windows hold the once-smoothed angles and their mask.
+- A12. The chase that carries the levels to the tick (the similarity in hd_trio and white_space, white_space's azimuth and distance) counts its responsiveness and friction per tick (`nodes/_utils/array_chase.py`) **(seen)**, so the same settings follow faster at a higher tick rate and have no unit **(deduction)**. To do (Matthias, 2026-11-27, the textbook form): a spring follower for arrays, the same model and name as `utils.SpringFilter` for one value **(seen)**, its damping fixed at critical, with one setting, its follow time in ms, stepped with the tick's time. It takes the chase's place for the levels when each app moves; both apps are tuned again then. Check: a unit test that the follower reaches the same value after the same time at 60 and at 120 ticks a second.
+- A13. The window analytics count their window and their largest lag in frames (`window_length` 30, `max_lag` 15) **(seen)**; only hd_trio uses them **(seen)**. A frame is not a fixed time, so one settings file means another duration at another pose rate **(deduction)**. To do (Matthias, 2026-11-27), at hd_trio's rebuild: the window and the lag are set in seconds and converted to a count with the pose rate. The window holds a slot for every frame, a missing one too (`window/window_node.py`) **(seen)**, so it needs no stamp per value. hd_trio's settings file follows. Check: the pose unit tests, with one test that a window of 1 s holds 25 slots at 25 poses a second and 30 at 30.
+- Check: deep_flow -sim on `20261124-102304_Test`, current against A1 to A9, with `adaptation` `OFF`, `NIS` and `BIAS`, baseline / change / baseline, by eye for jitter, jumps and overshoot, not by an error number (Nancel 2016), and by latency, with today's pipeline as the baseline since no paper compares an estimator with One Euro on poses, and the angle velocity and the motion at rest read from the SMOOTH window against today's; Matthias decides. Before it, one recording of a still player at a few distances gives `r` and shows whether the jitter grows with the box. The settings files of deep_flow and low_flow follow in the same commits. It is also the check of what Matthias saw: with poses on every other frame the interpolation looked less smooth than before in deep_flow -sim on `20261124-102304_Test`, and live not very smooth, the points sitting well **(site fact, 2026-11-24)**; never tested with the one-frame skip. So check live too. low_flow moves in the same commits and gets one start.
 
-- C1. Interpolation smoothness with poses on every other frame: the user saw it less smooth than before in deep_flow
-  -sim on `20261124-102304_Test`, and live not very smooth, the points sitting well **(site fact, 2026-11-24)**;
-  never tested with the one-frame skip. Check live and in -sim.
+The order (Matthias, 2026-11-27): deep_flow and low_flow move first; hd_trio at its rebuild; white_space after the check. The predictors, the PREDICT stage and the chase interpolators stay until the last app has moved. B2 touches the smoothers, predictors and interpolators; it is built after A1 to A9, on the nodes as they are then. The predictors, with their fixed `lead` of 1/30 s past the frame's stamp (`nodes/filters/predictors.py`), and the unused `BBoxPredictor` leave with the last app's PREDICT stage **(seen)**.
+
+Deductions to measure in the check, not to build:
+- Poses on every other frame: the display then runs 40 ms and more ahead of the newest pose, and the error of any extrapolation grows with the acceleration times the horizon squared. No estimator removes that; the `horizon` readout shows the distance.
+- An adapting filter lags a slow player more than a fast one. Its error in value stays bounded, so the correlation should barely move; compare the correlation on the CLEAN and the SMOOTH window of one recording.
+
+Sources: the research of 2026-11-27, [POSE_ESTIMATOR_RESEARCH.md](POSE_ESTIMATOR_RESEARCH.md), with every paper linked: Bar-Shalom, Li, Kirubarajan, "Estimation with Applications to Tracking and Navigation" (the adaptive rule); Casiez, Roussel, Vogel, "1€ Filter", CHI 2012; LaViola 2002 and 2003 (predictive tracking); Nancel et al., UIST 2016 and 2018 (what prediction looks like); Murphy, "Believable Dead Reckoning for Networked Games", 2011; Malaguti et al. 2019 (noise from the score); Gu et al. (score calibration); MediaPipe's landmark smoothing code (scaling by the box).
+
+## B. The nodes and the pipeline's steps
+
+- B1. 70 three-line classes fix one argument of a node (`PointEuroSmoother` is `FeatureEuroSmoother` with `Points2D`), and seven nodes each hold their own table of which feature is an angle and which a point (`_SMOOTH_MAP`, `_INTERP_MAP`, `_PREDICT_MAP`) **(seen)**. Whoever adds a filter or a feature writes a row of classes and edits seven tables. To do (Matthias, 2026-11-27, the textbook form): a step names its node and its feature, `PoseStep(nodes.EuroSmoother, settings, Points2D)`; the feature says what kind it is (circular, 2D), and the node asks it; the 70 classes and the tables go, the four apps' pipeline files follow; their settings name settings classes, not node classes, and do not change **(seen)**. No behaviour changes. Check: the pose tests, the pipeline spec tests of deep_flow, low_flow and hd_trio, and one start of each of the four apps; white_space has no pipeline spec test **(seen)**.
+- B2. Six nodes never stop following their settings: they unbind only in `__del__`, which never runs, because the settings' callback lists (`utils.Broadcast`) hold the bound methods and so keep the node alive (seen for `ArtNetBars` in the inout scan; for these six a **(deduction)** from the same mechanism): `nodes/filters/ema_smoothers.py`, `euro_smoothers.py`, `moving_average_smoothers.py`, `predictors.py`, `rate_limiters.py` and `nodes/interpolators/base_interpolator.py`. They bind only to copy fields into their array filter **(seen)**. To do (Matthias, 2026-11-27): each node reads its settings when it processes a pose and passes the values to its filter; the bind and `__del__` go, and no close is needed. Check: the pose unit tests.
+- B3. The Ema smoother node (`nodes/filters/ema_smoothers.py`) hands one `EmaSmootherSettings` pair, attack 0.95 and release 0.8 by default, to every feature it smooths **(seen)**. For a joint angle, a point or a box that pair is only a direction: a turn or a move one way follows faster than the other way, and with left and right angles mirrored (`angle_utils.py`, `_SIGN`) the left and right elbow would follow at different speeds **(deduction**, not measured**)**. To do (Matthias, 2026-11-27, the textbook form): two smoothers, each named for what it is. The Ema smoother is plain exponential smoothing with one rate, for angles, points and boxes. The envelope follower has attack and release, for the levels (angle velocity, motion, symmetry, similarity), where rise and fall mean something. The array filter stays one: the Ema is the follower with attack equal to release. No app uses these nodes and no settings file holds an `EmaSmootherSettings` **(seen)**, so no app or settings file changes, and nobody notices today: it is built when an app first takes an Ema node. Check: the pose unit tests, with one new test that a positive and a negative step follow alike in the Ema.
+- B4. Leftovers of the pipeline builder: `FilterTracker`, `InterpolatorTracker` and `DebugTracker` still fan out through `FrameDictCallbackMixin`, which nothing subscribes to since `PosePipeline` emits through its own `Broadcast`; `TrackerBase` only carries that mixin; `NodeBase.is_ready` is implemented by every node and called by none **(seen)**. Who notices: whoever writes a node implements a method nothing reads. To do: the trackers lose the fan-out and `TrackerBase`, the nodes lose `is_ready`. Rule: `CLAUDE.md` API evolution.
 
 The array filters in `nodes/_utils` stay in pose, so pose can stand on its own; utils keeps its own single-value
 filters for the other packages (his word 2026-11-22).
 
-## D. The recorder's name
+## C. The analysis
 
-- D1. The package's `Recorder` (HDF5 per stage, `recorder/recorder.py`) becomes `PoseRecorder`, and its
-  `RecorderSettings` becomes `PoseRecorderSettings`; `recorder/recorder.py` becomes `recorder/pose_recorder.py`.
-  `recorder/__init__.py`, the package's `__init__.py` and `tests/test_frame_io.py` follow **(seen)**. hd_trio's
-  `main.py` drops its aliases `Recorder as PoseRecorder`, `RecorderSettings as PoseRecorderSettings` and
-  `Recorder as VideoRecorder` for `modules/recording`'s `Recorder`, and white_space's `main.py` drops
-  `Recorder as VideoRecorder` **(seen)**. hd_trio's `settings.py` drops its alias too; its subclass
-  `_PoseRecorderSettings` then differs from its base by an underscore only and takes a name of its own
-  **(seen)**. The log text already says `PoseRecorder` **(seen)**. Why: "Similar things share the noun and differ
-  by a qualifier"; the user chose this on 2026-11-22. Tests: the pose tests, the recording tests, pyright.
+- C1. `WindowCorrelation` reads a missing joint as a still one. It stacks `window.values`, where `WindowNode` stores a missing sample as 0, so its own NaN check never fires; a pair it cannot read gets similarity 0.0 and not NaN (`analytics/window_correlation.py`, `_process` and `_build_similarity_dict`) **(seen)**. hd_trio notices when the correlation is on: a hidden joint or an absent player lowers the similarity instead of leaving it out **(deduction)**. To do: stack `masked_values()` as `WindowSimilarity` does, write an unread pair as NaN with score 0.0, and add the unit test the class lacks. Rule: `CLAUDE.md` Pose Frame contract.
+- C2. The same code twice: `_JointAggregator` in `window_similarity.py` and `window_correlation.py`; the thread, `submit` and callback list of `WindowSimilarity` and `WindowCorrelation`, both plain lists where the rule asks a `utils.Broadcast`, both logging an exception without its traceback; `_create_predicted_data` (`filters/predictors.py`) and `_create_interpolated_data` (`interpolators/base_interpolator.py`) **(seen)**. To do: with A, since A decides what the correlation reads and which of these classes stay.
 
-## E. One estimator from CLEAN to LERP
+## D. The recorder
 
-Today a NaN point resets every stateful step it meets: the One Euro and Ema smoothers, Chase, Lerp and the rate
-limiter pass the next valid value raw and restart from it (`nodes/_utils/array_euro_smooth.py:66-87`,
-`array_ema_smooth.py:44-50`, `array_chase.py:176`, `array_lerp.py:117`, `array_rate_limit.py:42-46`), and
-`PointDualConfidenceFilter` resets its hysteresis on a pose with no points (`dual_confidence_filters.py:55-57`)
-**(seen)**. Since the data pipeline hands a drop on as NaN points, each drop makes deep_flow's and hd_trio's points
-jump; white_space bridges it with `PointStickyFiller` in CLEAN, which holds with no time limit **(seen)**. SMOOTH
-smooths the points, derives the angles and velocities from them and smooths those again **(seen)**: double
-smoothing, more lag for the same noise (Matthias, 2026-11-25). PREDICT then fits the already smoothed, lagging window
-**(seen)**. In the textbook a state estimator (Kalman) does filtering, prediction to any time and a missing
-measurement in one model: update on a measurement, predict only when it is missing (Matthias, 2026-11-25). A Kalman
-alone steps at each correction between poses, where the chase is smooth because it never jumps; the textbook
-combination is the estimator with a follower that blends the display toward it (dead reckoning) **(deduction)**.
+- D1. Two classes are named `Recorder`, the pose package's and `modules/recording`'s, so hd_trio needs three aliases to tell them apart and white_space one **(seen)**. To do: the package's `Recorder` (HDF5 per stage, `recorder/recorder.py`) becomes `PoseRecorder`, and its `RecorderSettings` becomes `PoseRecorderSettings`; `recorder/recorder.py` becomes `recorder/pose_recorder.py`. `recorder/__init__.py`, the package's `__init__.py` and `tests/test_frame_io.py` follow **(seen)**. hd_trio's `main.py` drops its aliases `Recorder as PoseRecorder`, `RecorderSettings as PoseRecorderSettings` and `Recorder as VideoRecorder` for `modules/recording`'s `Recorder`, and white_space's `main.py` drops `Recorder as VideoRecorder` **(seen)**. hd_trio's `settings.py` drops its alias too; its subclass `_PoseRecorderSettings` then differs from its base by an underscore only and takes a name of its own **(seen)**. The log text already says `PoseRecorder` **(seen)**. Why: "Similar things share the noun and differ by a qualifier"; the user chose this on 2026-11-22. Tests: the pose tests, the recording tests, pyright.
+- D2. The pose `Recorder` binds four settings callbacks and never unbinds them; it has no stop (`recorder/recorder.py`) **(seen)**. A recorder built a second time on the same settings would start and stop twice **(deduction)**; no app does so today. To do, in passing with D1 and not as a build of its own: an explicit `stop` that unbinds, called from the app's stop.
 
-- E1. A time-stepped constant-velocity Kalman per joint point, vectorized over the joints: update on a valid point,
-  predict only on a NaN (its output stays NaN, so a drop stays a value), reset after a gap longer than `reset_gap`
-  seconds. Each point's measurement noise comes from its score; the SimCC width (question in A) would be that noise.
-  `utils.BoxKalmanFilter` is the box version **(seen)**.
-- E2. In SMOOTH it replaces `PointEuroSmoother`; the angles and velocities are derived once from its state, and their
-  second smoothing goes.
-- E3. The PREDICT stage goes. The estimator's state (position, velocity, the time it holds for) crosses to the output
-  domain as a copy, and LERP's chase follows the estimate at the tick's time.
-- E4. `PointDualConfidenceFilter` keeps its hysteresis through a gap shorter than `reset_gap`.
-- Check: deep_flow -sim on `20261124-102304_Test`, current against E, baseline / change / baseline, by eye and by
-  latency; Matthias decides. It is also C1's check.
+## E. Panel text and the document
 
-Questions:
-- One Euro adapts to speed, a plain Kalman has fixed noise; is an adaptive variant needed to match today's calm at
-  rest and quickness in motion?
-- Are the angle and velocity sticky fillers still needed once the estimator bridges a gap?
-- The levels (angle velocity, motion, symmetry, similarity) keep their own smoothers; the Ema rates question in C then
-  only concerns them.
-- B1 touches the smoothers, predictors and interpolators E replaces; settle E first.
+- E1. 33 of the package's 116 settings fields have no description, so their sliders have no panel text: the chase's `responsiveness` and `friction`, the Ema `attack` and `release`, the dual confidence thresholds, the sticky fillers, the window size **(seen)**. To do: after A, for the fields that stay.
+- E2. The package has no document. The reasons sit in docstrings: the chase's tuning table, the One Euro tuning order, why the window is built on demand; `frame/frame.py`'s authoring guide names a `FilterTracker` in `main.py` that is gone, `WindowSimilarity`'s docstring a `FrameSimilarity` and DTW that do not exist **(seen)**. To do: `POSE.md` after A (the stages, the nodes, the missing-value contract, the similarity, and the reasons from `POSE_ESTIMATOR_RESEARCH.md` that hold the design; the research file stays as their source), the docstrings cut to what the thing is. Rule: `CLAUDE.md` Docstrings, `docs.md`.
+
+## F. Small findings
+
+Nothing shows in use, so none is a build of its own: each is fixed in passing when its file is touched anyway (Matthias, 2026-11-27).
+
+- F1. The apps reach past the package's `__init__.py` for the pipeline: eight files import `modules.pose.pipeline` (the four apps' `main.py` and `pose/pipeline.py`) **(seen)**. To do: the package's `__init__.py` holds `pipeline` as it does `nodes`, `features` and `analytics`, and the eight imports follow. Rule: `CLAUDE.md` Imports.
+- F2. Names: `pose_id_j` for a `track_id` (12 places, `window_similarity.py` and `window_correlation.py`), `ANGLE_MOTION_NORMALISATION` and "normalised" for the American spelling (7), "person" for "player" in docstrings (8) **(seen)**. Rule: `glossary.md`.
+- F3. `nodes/_utils/array_moving_average.py` says "ring buffer" in place of "circular buffer" (its docstring and two comments). Why: the buffer is one, written at `_buffer_index = (_buffer_index + 1) % _window_size`, and "ring buffer" is the repo's one term for it (`LogRingBuffer`, `WindowNode`) **(seen)**. Check: the pose unit tests.
+
+## Open questions
+
+- Each keypoint's uncertainty for the One Euro filter (noted 2026-11-18): RTMPose gives per keypoint a distribution over its SimCC bins, a narrow peak where the model is sure and a wide or double one where it is not; today only the peak's height reaches the pipeline, as the score (`modules/inference/pose/decode.py`). The distribution's width could set how strongly the One Euro filter smooths each point: harder where the model is unsure, lighter where it is sure. Cheap to compute next to the decode **(deduction)**; no paper tests it for human pose (the pose model's research, 2026-11-18, [INFERENCE.md](../inference/INFERENCE.md#the-models-and-their-files)). Built, it would be the width carried as a feature beside the score and the filter's cutoff scaled by it; whether it steadies the points more than the filter's own settings is to be measured
+- Feedback on a change made from the inference package (2026-11-20): `has_points` moved beside `Frame` in `frame/frame.py` (fd65fde4), with `modules/recording` now importing `modules.pose` for its pose packing
+- What the steps cost per frame (scan 2026-11-27, from the Rules thread): a stage runs one node object per player per step, each making a new `Frame` (`trackers/filter_pipeline.py`), about 20 steps a pose in deep_flow and about 45 in white_space, and `WindowTracker.process` writes 18 features times the players under a lock in every stage with a window **(seen)**. Each is small; together they hold the GIL every frame **(deduction)**. Before any fix: the cost of one step and of one window write per frame, from the stages' `Pose <stage>` timers in a run of each app. If the new `Frame` per step is the cost, `pose-data.md` "produce enriched output frames instead" is a rule finding.
 
 ## The rules it touches
 
-- `CLAUDE.md` Naming: use no synonyms for one concept across modules
-- `CLAUDE.md` Settings, components that bind() must unbind() the same callbacks on teardown: B1
-- `CLAUDE.md` Composition and wiring, clean up in an explicit stop or teardown, never in `__del__`: B1
-- `CLAUDE.md` Composition, a value derived from pose data is the pipeline's, and so are its settings: the width, and
-  how much the filter follows it
+- `CLAUDE.md` Composition and wiring, fix a problem where it is made, not where it shows: A
+- `CLAUDE.md` Data pipeline, a stage treats a missing value the same whatever its cause: A1, A9
+- `CLAUDE.md` Settings, read a field when it is used: A1, B2
+- `CLAUDE.md` Settings, a setting follows the quantity it controls, in a form that is easy to set: A7, A12, A13
+- `CLAUDE.md` Naming, one term everywhere it appears: A12, F2, F3
+- `CLAUDE.md` Composition, a value derived from pose data is the pipeline's, and so are its settings: the SimCC width, and how much the filter follows it
+- `pose-processing.md`, a step entry is a node class with its settings object: B1; its wording follows, for the Rules thread
+- `CLAUDE.md` Settings, components that bind() must unbind() the same callbacks on teardown: B2, D2
+- `CLAUDE.md` Composition and wiring, clean up in an explicit stop or teardown, never in `__del__`: B2
+- `CLAUDE.md` API evolution, remove obsolete pathways: B4
+- `CLAUDE.md` Pose Frame contract, missing data is NaN with score 0.0: C1
+- `CLAUDE.md` Packages, code that does the same is written once: C2
 - `CLAUDE.md` Naming, similar things share the noun and differ by a qualifier: D1
 - `glossary.md`, a settings class is `<ClassName>Settings`, after the class it configures: D1
-- `CLAUDE.md` Data pipeline, a stage treats a missing value the same whatever its cause: E1
-- `CLAUDE.md` Composition and wiring, fix a problem where it is made, not where it shows: E
+- `CLAUDE.md` Settings, prefer a description for every field and panel shown to the user: E1
+- `CLAUDE.md` Docstrings, reasons sit in the package's document: E2
+- `docs.md`, a document is short and states what is built: `POSE_ESTIMATOR_RESEARCH.md` is a source, not a document; where sources live is for the Rules thread
+- `CLAUDE.md` Imports, another package is imported from its `__init__.py`: F1
