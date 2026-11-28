@@ -8,7 +8,7 @@ import pytweening
 
 # Pose imports
 from ..nodes import FilterNode
-from ...features import AngleMotion, BaseFeature, NormalizedSingleValue
+from ...features import NormalizedSingleValue
 from ...frame import Frame, replace
 from modules.settings import BaseSettings, Field
 
@@ -83,10 +83,3 @@ class EasingNode(FilterNode):
             )
 
         return replace(pose, {self._feature_type: new_feature})
-
-
-class AngleMotionEasingNode(EasingNode):
-    """Convenience class for easing angle_motion."""
-
-    def __init__(self, settings: EasingNodeSettings) -> None:
-        super().__init__(settings, AngleMotion)

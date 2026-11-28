@@ -2,7 +2,7 @@
 import numpy as np
 
 # Pose imports
-from ...features import Angles, AngleVelocity, AngleSymmetry, BBox, Points2D, BaseFeature
+from ...features import BaseFeature
 from ..nodes import FilterNode
 from ...frame import Frame, replace
 from modules.settings import BaseSettings, Field
@@ -96,29 +96,3 @@ class DualConfidenceFilter(FilterNode):
 
         # Return new pose with filtered feature
         return replace(pose, {self._feature_type: filtered_data})
-
-
-# Convenience classes for hysteresis filtering
-class BBoxDualConfidenceFilter(DualConfidenceFilter):
-    def __init__(self, settings:DualConfidenceFilterSettings) -> None:
-        super().__init__(settings,BBox)
-
-
-class PointDualConfidenceFilter(DualConfidenceFilter):
-    def __init__(self, settings:DualConfidenceFilterSettings) -> None:
-        super().__init__(settings,Points2D)
-
-
-class AngleDualConfidenceFilter(DualConfidenceFilter):
-    def __init__(self, settings:DualConfidenceFilterSettings) -> None:
-        super().__init__(settings,Angles)
-
-
-class AngleVelocityDualConfidenceFilter(DualConfidenceFilter):
-    def __init__(self, settings:DualConfidenceFilterSettings) -> None:
-        super().__init__(settings,AngleVelocity)
-
-
-class AngleSymmetryDualConfidenceFilter(DualConfidenceFilter):
-    def __init__(self, settings:DualConfidenceFilterSettings) -> None:
-        super().__init__(settings,AngleSymmetry)

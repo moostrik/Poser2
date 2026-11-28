@@ -4,15 +4,13 @@ Provides asymmetric smoothing for angles, points, and deltas with different
 response rates for increasing vs decreasing values.
 """
 
-# Standard library imports
-from collections import defaultdict
-
 # Third-party imports
 import numpy as np
 
 # Pose imports
+from .._utils.array_class import array_class
 from .._utils.array_ema_smooth import EmaSmooth, AngleEmaSmooth, PointEmaSmooth
-from ...features import Angles, Points2D, AngleVelocity, AngleMotion, AngleSymmetry, BBox, Similarity, BaseFeature
+from ...features import BaseFeature
 from ..nodes import FilterNode
 from ...frame import Frame, replace
 from modules.settings import BaseSettings, Field
@@ -24,22 +22,13 @@ class EmaSmootherSettings(BaseSettings):
     release: Field[float] = Field(0.8)
 
 
-class FeatureEmaSmoother(FilterNode):
-    """Generic pose feature smoother using EMA with attack/release."""
-
-    # Registry mapping feature types to smoother classes
-    _SMOOTH_MAP: dict[type[BaseFeature], type] = defaultdict(
-        lambda: EmaSmooth,
-        {
-            Angles: AngleEmaSmooth,
-            Points2D: PointEmaSmooth,
-        }
-    )
+class EmaSmoother(FilterNode):
+    """Pose feature smoother using EMA with attack/release."""
 
     def __init__(self, settings: EmaSmootherSettings, feature_type: type[BaseFeature]) -> None:
         self.settings: EmaSmootherSettings = settings
         self._feature_type: type[BaseFeature] = feature_type
-        smoother_cls = self._SMOOTH_MAP[feature_type]
+        smoother_cls = array_class(feature_type, EmaSmooth, AngleEmaSmooth, PointEmaSmooth)
         self._smoother = smoother_cls(
             vector_size=feature_type.length(),
             attack=settings.attack,
@@ -68,39 +57,3 @@ class FeatureEmaSmoother(FilterNode):
 
     def reset(self) -> None:
         self._smoother.reset()
-
-
-# Convenience classes
-class BBoxEmaSmoother(FeatureEmaSmoother):
-    def __init__(self, settings:EmaSmootherSettings) -> None:
-        super().__init__(settings,BBox)
-
-
-class PointEmaSmoother(FeatureEmaSmoother):
-    def __init__(self, settings:EmaSmootherSettings) -> None:
-        super().__init__(settings,Points2D)
-
-
-class AngleEmaSmoother(FeatureEmaSmoother):
-    def __init__(self, settings:EmaSmootherSettings) -> None:
-        super().__init__(settings,Angles)
-
-
-class AngleVelocityEmaSmoother(FeatureEmaSmoother):
-    def __init__(self, settings:EmaSmootherSettings) -> None:
-        super().__init__(settings,AngleVelocity)
-
-
-class AngleSymmetryEmaSmoother(FeatureEmaSmoother):
-    def __init__(self, settings:EmaSmootherSettings) -> None:
-        super().__init__(settings,AngleSymmetry)
-
-
-class SimilarityEmaSmoother(FeatureEmaSmoother):
-    def __init__(self, settings:EmaSmootherSettings) -> None:
-        super().__init__(settings,Similarity)
-
-
-class AngleMotionEmaSmoother(FeatureEmaSmoother):
-    def __init__(self, settings:EmaSmootherSettings) -> None:
-        super().__init__(settings,AngleMotion)

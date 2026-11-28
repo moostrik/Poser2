@@ -8,7 +8,7 @@ below threshold are set to NaN and scores are rescaled to [0, 1] range.
 import numpy as np
 
 # Pose imports
-from ...features import Angles, AngleVelocity, AngleSymmetry, BBox, Points2D, BaseFeature
+from ...features import BaseFeature
 from ..nodes import FilterNode
 from ...frame import Frame, replace
 from modules.settings import BaseSettings, Field
@@ -82,29 +82,3 @@ class ConfidenceFilter(FilterNode):
 
         # Return new pose with filtered feature
         return replace(pose, {self._feature_type: filtered_data})
-
-
-# Convenience classes
-class BBoxConfidenceFilter(ConfidenceFilter):
-    def __init__(self, settings:ConfidenceFilterSettings) -> None:
-        super().__init__(settings,BBox)
-
-
-class PointConfidenceFilter(ConfidenceFilter):
-    def __init__(self, settings:ConfidenceFilterSettings) -> None:
-        super().__init__(settings,Points2D)
-
-
-class AngleConfidenceFilter(ConfidenceFilter):
-    def __init__(self, settings:ConfidenceFilterSettings) -> None:
-        super().__init__(settings,Angles)
-
-
-class AngleVelocityConfidenceFilter(ConfidenceFilter):
-    def __init__(self, settings:ConfidenceFilterSettings) -> None:
-        super().__init__(settings,AngleVelocity)
-
-
-class AngleSymmetryConfidenceFilter(ConfidenceFilter):
-    def __init__(self, settings:ConfidenceFilterSettings) -> None:
-        super().__init__(settings,AngleSymmetry)

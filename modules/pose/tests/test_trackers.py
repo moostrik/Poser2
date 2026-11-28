@@ -8,7 +8,7 @@ import numpy as np
 
 from modules.pose.features import Age, Angles, BaseFeature
 from modules.pose.frame import Frame, FrameDict
-from modules.pose.nodes import AgeExtractor, AngleLerpInterpolator, FilterNode, InterpolatorNode, LerpInterpolatorSettings
+from modules.pose.nodes import AgeExtractor, LerpInterpolator, FilterNode, InterpolatorNode, LerpInterpolatorSettings
 from modules.pose.trackers import FilterPipeline, FilterTracker, InterpolatorPipeline, InterpolatorTracker
 from modules.pose.window import WindowNode, WindowNodeSettings, WindowTracker
 
@@ -149,7 +149,7 @@ def _angle(track_id: int, head: float) -> Frame:
 
 class InterpolatorTrackerTest(unittest.TestCase):
     def _tracker(self) -> InterpolatorTracker:
-        return InterpolatorTracker({i: InterpolatorPipeline([AngleLerpInterpolator(LerpInterpolatorSettings())]) for i in range(2)})
+        return InterpolatorTracker({i: InterpolatorPipeline([LerpInterpolator(LerpInterpolatorSettings(), Angles)]) for i in range(2)})
 
     def test_interpolates_each_present_track(self) -> None:
         tracker = self._tracker()
@@ -183,7 +183,7 @@ class InterpolatorTrackerTest(unittest.TestCase):
         # The lerp node takes the new target before the second node raises; the failed track is reset so it
         # doesn't emit a frame built from only part of its pipeline.
         tracker = InterpolatorTracker({i: InterpolatorPipeline([
-            AngleLerpInterpolator(LerpInterpolatorSettings()), _RaisingInterpolator(0, 'set'),
+            LerpInterpolator(LerpInterpolatorSettings(), Angles), _RaisingInterpolator(0, 'set'),
         ]) for i in range(2)})
         with self.assertLogs('modules.pose.trackers', level='ERROR'):
             tracker.set({0: _angle(0, 0.1), 1: _angle(1, 0.2)})

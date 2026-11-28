@@ -22,20 +22,20 @@ from .group.similarity_result_hold import       SimilarityResultHold
 from .group.group_sync_gate import              GroupSyncGate, GroupSyncSettings
 
 from .filters.angle_calibrator import           AngleCalibrator, AngleCalibratorSettings
-from .filters.confidence_filters import         ConfidenceFilterSettings,     BBoxConfidenceFilter,   PointConfidenceFilter,  AngleConfidenceFilter,  AngleVelocityConfidenceFilter,   AngleSymmetryConfidenceFilter
-from .filters.dual_confidence_filters import    DualConfidenceFilterSettings, BBoxDualConfidenceFilter, PointDualConfidenceFilter, AngleDualConfidenceFilter, AngleVelocityDualConfidenceFilter, AngleSymmetryDualConfidenceFilter
-from .filters.predictors import                 PredictorSettings,    PredictionMethod,   BBoxPredictor,     PointPredictor,     AnglePredictor,     AngleVelocityPredictor,      AngleSymmetryPredictor,      AzimuthPredictor
-from .filters.ema_smoothers import              EmaSmootherSettings,  BBoxEmaSmoother,    PointEmaSmoother,   AngleEmaSmoother,   AngleVelocityEmaSmoother,    AngleSymmetryEmaSmoother,    SimilarityEmaSmoother,  AngleMotionEmaSmoother
-from .filters.euro_smoothers import             EuroSmootherSettings, BBoxEuroSmoother,   PointEuroSmoother,  AngleEuroSmoother,  AngleVelocityEuroSmoother,   AngleSymmetryEuroSmoother,   SimilarityEuroSmoother, AzimuthEuroSmoother,    DistanceEuroSmoother
-from .filters.moving_average_smoothers import   MovingAverageSmootherSettings, WindowType, AngleMotionMovingAverageSmoother, SimilarityMovingAverageSmoother
-from .filters.sticky_fillers import             StickyFillerSettings, BBoxStickyFiller,   PointStickyFiller,  AngleStickyFiller,  AngleVelocityStickyFiller,   AngleSymmetryStickyFiller
-from .filters.rate_limiters import              RateLimiterSettings,  BBoxRateLimiter,    PointRateLimiter,   AngleRateLimiter,   AngleVelocityRateLimiter,    AngleSymmetryRateLimiter,    SimilarityRateLimiter,  AngleMotionRateLimiter
-from .filters.easing_node import                EasingNodeSettings,   EasingNode,         AngleMotionEasingNode
-from .filters.temporal_stabilizers import       TemporalStabilizerSettings,   BBoxTemporalStabilizer, PointTemporalStabilizer,    AngleTemporalStabilizer,    AngleVelocityTemporalStabilizer, AngleSymmetryTemporalStabilizer
+from .filters.confidence_filters import         ConfidenceFilterSettings,     ConfidenceFilter
+from .filters.dual_confidence_filters import    DualConfidenceFilterSettings, DualConfidenceFilter
+from .filters.predictors import                 PredictorSettings,    PredictionMethod,   Predictor
+from .filters.ema_smoothers import              EmaSmootherSettings,  EmaSmoother
+from .filters.euro_smoothers import             EuroSmootherSettings, EuroSmoother
+from .filters.moving_average_smoothers import   MovingAverageSmootherSettings, WindowType, MovingAverageSmoother
+from .filters.sticky_fillers import             StickyFillerSettings, StickyFiller
+from .filters.rate_limiters import              RateLimiterSettings,  RateLimiter
+from .filters.easing_node import                EasingNodeSettings,   EasingNode
+from .filters.temporal_stabilizers import       TemporalStabilizerSettings,   TemporalStabilizer
 
 from .interpolators.base_interpolator import    TickStep
-from .interpolators.chase_interpolators import  ChaseInterpolatorSettings,    BBoxChaseInterpolator,  PointChaseInterpolator, AngleChaseInterpolator, AngleVelocityChaseInterpolator,  AngleSymmetryChaseInterpolator,  SimilarityChaseInterpolator,    AzimuthChaseInterpolator,   DistanceChaseInterpolator
-from .interpolators.lerp_interpolators import   LerpInterpolatorSettings,     BBoxLerpInterpolator,   PointLerpInterpolator,  AngleLerpInterpolator,  AngleVelocityLerpInterpolator,   AngleSymmetryLerpInterpolator
-from .interpolators.predict_interpolators import PredictInterpolatorSettings, BlendMode, BBoxPredictInterpolator, PointPredictInterpolator, AnglePredictInterpolator, AngleVelocityPredictInterpolator, AngleSymmetryPredictInterpolator, SimilarityPredictInterpolator, AzimuthPredictInterpolator, DistancePredictInterpolator
+from .interpolators.chase_interpolators import  ChaseInterpolatorSettings,    ChaseInterpolator
+from .interpolators.lerp_interpolators import   LerpInterpolatorSettings,     LerpInterpolator
+from .interpolators.predict_interpolators import PredictInterpolatorSettings, BlendMode, PredictInterpolator
 
 from ..frame import                             FeatureWindow

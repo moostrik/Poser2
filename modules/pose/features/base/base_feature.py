@@ -213,6 +213,16 @@ class BaseFeature(ABC, Generic[FeatureEnum]):
         ...
 
     @classmethod
+    def circular(cls) -> bool:
+        """Whether the values wrap around, as an angle does at ±π."""
+        return False
+
+    @classmethod
+    def dimensions(cls) -> int:
+        """Values per element: 1 for a scalar feature, 2 for 2D points."""
+        return 1
+
+    @classmethod
     def display_range(cls) -> tuple[float, float]:
         """Display range for visualization. Defaults to range().
 

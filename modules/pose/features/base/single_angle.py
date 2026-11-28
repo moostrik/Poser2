@@ -33,6 +33,10 @@ class SingleAngle(SingleValue):
         return SYMMETRIC_PI_RANGE
 
     @classmethod
+    def circular(cls) -> bool:
+        return True
+
+    @classmethod
     def from_value(cls, value: float, score: float = 1.0) -> Self:
         """Create from a single radian value, wrapped to [-π, π). NaN preserved.
 

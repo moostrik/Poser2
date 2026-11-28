@@ -4,15 +4,13 @@ Provides smoothing for angles, points, and deltas with proper handling
 of circular values and coordinate clamping.
 """
 
-# Standard library imports
-from collections import defaultdict
-
 # Third-party imports
 import numpy as np
 
 # Pose imports
+from .._utils.array_class import array_class
 from .._utils.array_euro_smooth import EuroSmooth, AngleEuroSmooth, PointEuroSmooth
-from ...features import Angles, Points2D, AngleVelocity, AngleSymmetry, Azimuth, BBox, Distance, Similarity, BaseFeature
+from ...features import BaseFeature
 from ..nodes import FilterNode
 from ...frame import Frame, replace
 from modules.settings import BaseSettings, Field, Widget
@@ -42,23 +40,13 @@ class EuroSmootherSettings(BaseSettings):
     d_cutoff:    Field[float] = Field(1.0,   min=0.1,   max=10.0,  visible=False,            description="Low-pass on the raw-smoothed difference (Hz); lower = smoother when still")
 
 
-class FeatureEuroSmoother(FilterNode):
-    """Generic pose feature smoother using OneEuroFilter."""
-
-    # Registry mapping feature types to smoother classes
-    _SMOOTH_MAP: dict[type[BaseFeature], type] = defaultdict(
-        lambda: EuroSmooth,
-        {
-            Angles: AngleEuroSmooth,
-            Azimuth: AngleEuroSmooth,
-            Points2D: PointEuroSmooth,
-        }
-    )
+class EuroSmoother(FilterNode):
+    """Pose feature smoother using OneEuroFilter."""
 
     def __init__(self, settings: EuroSmootherSettings, feature_type: type[BaseFeature]) -> None:
         self.settings: EuroSmootherSettings = settings
         self._feature_type: type[BaseFeature] = feature_type
-        smoother_cls = self._SMOOTH_MAP[feature_type]
+        smoother_cls = array_class(feature_type, EuroSmooth, AngleEuroSmooth, PointEuroSmooth)
         self._smoother = smoother_cls(
             vector_size=feature_type.length(),
             min_cutoff=settings.min_cutoff,
@@ -89,44 +77,3 @@ class FeatureEuroSmoother(FilterNode):
 
     def reset(self) -> None:
         self._smoother.reset()
-
-
-# Convenience classes
-class BBoxEuroSmoother(FeatureEuroSmoother):
-    def __init__(self, settings:EuroSmootherSettings) -> None:
-        super().__init__(settings,BBox)
-
-
-class PointEuroSmoother(FeatureEuroSmoother):
-    def __init__(self, settings:EuroSmootherSettings) -> None:
-        super().__init__(settings,Points2D)
-
-
-class AngleEuroSmoother(FeatureEuroSmoother):
-    def __init__(self, settings:EuroSmootherSettings) -> None:
-        super().__init__(settings,Angles)
-
-
-class AngleVelocityEuroSmoother(FeatureEuroSmoother):
-    def __init__(self, settings:EuroSmootherSettings) -> None:
-        super().__init__(settings,AngleVelocity)
-
-
-class AngleSymmetryEuroSmoother(FeatureEuroSmoother):
-    def __init__(self, settings:EuroSmootherSettings) -> None:
-        super().__init__(settings,AngleSymmetry)
-
-
-class SimilarityEuroSmoother(FeatureEuroSmoother):
-    def __init__(self, settings:EuroSmootherSettings) -> None:
-        super().__init__(settings,Similarity)
-
-
-class AzimuthEuroSmoother(FeatureEuroSmoother):
-    def __init__(self, settings:EuroSmootherSettings) -> None:
-        super().__init__(settings,Azimuth)
-
-
-class DistanceEuroSmoother(FeatureEuroSmoother):
-    def __init__(self, settings:EuroSmootherSettings) -> None:
-        super().__init__(settings,Distance)

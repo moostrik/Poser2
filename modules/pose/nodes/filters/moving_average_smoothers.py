@@ -4,15 +4,12 @@ Provides predictable smoothing with bounded history window and multiple
 weighting options: uniform, triangular, gaussian, exponential.
 """
 
-# Standard library imports
-from collections import defaultdict
-
 # Third-party imports
 import numpy as np
 
 # Pose imports
 from .._utils.array_moving_average import MovingAverage, WindowType
-from ...features import Angles, AngleVelocity, AngleMotion, BBox, Points2D, Similarity, BaseFeature
+from ...features import BaseFeature
 from ..nodes import FilterNode
 from ...frame import Frame, replace
 from modules.settings import BaseSettings, Field
@@ -24,8 +21,8 @@ class MovingAverageSmootherSettings(BaseSettings):
     window_type: Field[WindowType] = Field(WindowType.TRIANGULAR)
 
 
-class FeatureMovingAverageSmoother(FilterNode):
-    """Generic pose feature smoother using weighted moving average."""
+class MovingAverageSmoother(FilterNode):
+    """Pose feature smoother using weighted moving average."""
 
     def __init__(self, settings: MovingAverageSmootherSettings, feature_type: type[BaseFeature]) -> None:
         self.settings: MovingAverageSmootherSettings = settings
@@ -58,40 +55,3 @@ class FeatureMovingAverageSmoother(FilterNode):
 
     def reset(self) -> None:
         self._smoother.reset()
-
-
-# Convenience classes for specific features
-class AngleMotionMovingAverageSmoother(FeatureMovingAverageSmoother):
-    """Moving average smoother for angle motion feature."""
-    def __init__(self, settings:MovingAverageSmootherSettings) -> None:
-        super().__init__(settings,AngleMotion)
-
-
-class SimilarityMovingAverageSmoother(FeatureMovingAverageSmoother):
-    """Moving average smoother for similarity feature."""
-    def __init__(self, settings:MovingAverageSmootherSettings) -> None:
-        super().__init__(settings,Similarity)
-
-
-class BBoxMovingAverageSmoother(FeatureMovingAverageSmoother):
-    """Moving average smoother for bounding box."""
-    def __init__(self, settings:MovingAverageSmootherSettings) -> None:
-        super().__init__(settings,BBox)
-
-
-class PointMovingAverageSmoother(FeatureMovingAverageSmoother):
-    """Moving average smoother for points."""
-    def __init__(self, settings:MovingAverageSmootherSettings) -> None:
-        super().__init__(settings,Points2D)
-
-
-class AngleMovingAverageSmoother(FeatureMovingAverageSmoother):
-    """Moving average smoother for angles."""
-    def __init__(self, settings:MovingAverageSmootherSettings) -> None:
-        super().__init__(settings,Angles)
-
-
-class AngleVelocityMovingAverageSmoother(FeatureMovingAverageSmoother):
-    """Moving average smoother for angle velocity."""
-    def __init__(self, settings:MovingAverageSmootherSettings) -> None:
-        super().__init__(settings,AngleVelocity)

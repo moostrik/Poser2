@@ -12,13 +12,11 @@ from modules.pose.features import (
 )
 from modules.pose.frame import Frame
 from modules.pose.nodes import (
-    AgeExtractor, AngleCalibrator, AngleEuroSmoother, AngleExtractor, AngleMotionExtractor, AngleMotionMovingAverageSmoother,
-    AnglePredictor, AngleRateLimiter, AngleStickyFiller, AngleSymmetryExtractor, AngleVelocityEuroSmoother, AngleVelocityExtractor,
-    AngleVelocityPredictor, AngleVelocityStickyFiller, AzimuthEuroSmoother, AzimuthExtractor, AzimuthPredictor,
-    DualConfidenceFilterSettings, EuroSmootherSettings, FilterNode, LegDeviationExtractor, MotionGateExtractor, MotionTimeExtractor,
-    MovingAverageSmootherSettings, PointDualConfidenceFilter, PointEuroSmoother, PointPredictor, PointStickyFiller,
-    PredictionMethod, PredictorSettings, RateLimiterSettings, SimilarityEuroSmoother, SimilarityResultHold,
-    StickyFillerSettings, TorsoTiltExtractor, WindowType,
+    AgeExtractor, AngleCalibrator, AngleExtractor, AngleMotionExtractor, AngleSymmetryExtractor, AngleVelocityExtractor,
+    AzimuthExtractor, DualConfidenceFilter, DualConfidenceFilterSettings, EuroSmoother, EuroSmootherSettings, FilterNode,
+    LegDeviationExtractor, MotionGateExtractor, MotionTimeExtractor, MovingAverageSmoother, MovingAverageSmootherSettings,
+    PredictionMethod, Predictor, PredictorSettings, RateLimiter, RateLimiterSettings, SimilarityResultHold,
+    StickyFiller, StickyFillerSettings, TorsoTiltExtractor, WindowType,
 )
 from modules.utils import Rect
 
@@ -31,31 +29,31 @@ P = PointLandmark
 def _stage_nodes() -> list[FilterNode]:
     """Every FilterNode the app's stage pipelines use, with default settings."""
     return [
-        PointDualConfidenceFilter(DualConfidenceFilterSettings()),
-        PointStickyFiller(StickyFillerSettings()),
+        DualConfidenceFilter(DualConfidenceFilterSettings(), Points2D),
+        StickyFiller(StickyFillerSettings(), Points2D),
         AzimuthExtractor(lambda _cam, x: x),
         AngleExtractor(),
         AngleCalibrator(),
         AngleVelocityExtractor(),
-        PointEuroSmoother(EuroSmootherSettings()),
-        AngleVelocityEuroSmoother(EuroSmootherSettings()),
-        AngleEuroSmoother(EuroSmootherSettings()),
-        AzimuthEuroSmoother(EuroSmootherSettings()),
+        EuroSmoother(EuroSmootherSettings(), Points2D),
+        EuroSmoother(EuroSmootherSettings(), AngleVelocity),
+        EuroSmoother(EuroSmootherSettings(), Angles),
+        EuroSmoother(EuroSmootherSettings(), Azimuth),
         AngleMotionExtractor(),
-        AngleMotionMovingAverageSmoother(MovingAverageSmootherSettings()),
+        MovingAverageSmoother(MovingAverageSmootherSettings(), AngleMotion),
         AngleSymmetryExtractor(),
         LegDeviationExtractor(),
         TorsoTiltExtractor(),
         MotionTimeExtractor(),
         AgeExtractor(),
-        SimilarityEuroSmoother(EuroSmootherSettings()),
-        PointPredictor(PredictorSettings()),
-        AnglePredictor(PredictorSettings()),
-        AngleVelocityPredictor(PredictorSettings()),
-        AzimuthPredictor(PredictorSettings()),
-        AngleRateLimiter(RateLimiterSettings()),
-        AngleStickyFiller(StickyFillerSettings()),
-        AngleVelocityStickyFiller(StickyFillerSettings()),
+        EuroSmoother(EuroSmootherSettings(), Similarity),
+        Predictor(PredictorSettings(), Points2D),
+        Predictor(PredictorSettings(), Angles),
+        Predictor(PredictorSettings(), AngleVelocity),
+        Predictor(PredictorSettings(), Azimuth),
+        RateLimiter(RateLimiterSettings(), Angles),
+        StickyFiller(StickyFillerSettings(), Angles),
+        StickyFiller(StickyFillerSettings(), AngleVelocity),
     ]
 
 
@@ -116,14 +114,14 @@ def _conf_frame(wrist_score: float) -> Frame:
 
 
 class DualConfidenceFilterTest(unittest.TestCase):
-    def _filter(self, rescale: bool = False) -> PointDualConfidenceFilter:
+    def _filter(self, rescale: bool = False) -> DualConfidenceFilter:
         settings = DualConfidenceFilterSettings()
         settings.threshold_low = 0.3
         settings.threshold_high = 0.5
         settings.rescale_scores = rescale
-        return PointDualConfidenceFilter(settings)
+        return DualConfidenceFilter(settings, Points2D)
 
-    def _wrist_visible(self, f: PointDualConfidenceFilter, score: float) -> bool:
+    def _wrist_visible(self, f: DualConfidenceFilter, score: float) -> bool:
         return bool(f.process(_conf_frame(score))[Points2D].valid_mask[P.left_wrist])
 
     def test_hysteresis(self) -> None:
@@ -165,11 +163,11 @@ def _angle_frame(t: float = 0.0, score: float = 1.0, **joints: float) -> Frame:
 
 
 class StickyFillerTest(unittest.TestCase):
-    def _filler(self, **fields: bool) -> AngleStickyFiller:
+    def _filler(self, **fields: bool) -> StickyFiller:
         settings = StickyFillerSettings()
         for name, value in fields.items():
             setattr(settings, name, value)
-        return AngleStickyFiller(settings)
+        return StickyFiller(settings, Angles)
 
     def test_holds_last_valid_value_with_zero_score(self) -> None:
         f = self._filler()
@@ -213,13 +211,13 @@ class StickyFillerTest(unittest.TestCase):
 
 class EuroSmootherTest(unittest.TestCase):
     def test_constant_input_is_a_fixed_point(self) -> None:
-        f = AngleEuroSmoother(EuroSmootherSettings())
+        f = EuroSmoother(EuroSmootherSettings(), Angles)
         for i in range(10):
             out = f.process(_angle_frame(i / FPS, head=1.0))
         self.assertAlmostEqual(out[Angles][A.head], 1.0, places=5)
 
     def test_smooths_a_step(self) -> None:
-        f = AngleEuroSmoother(EuroSmootherSettings())
+        f = EuroSmoother(EuroSmootherSettings(), Angles)
         for i in range(10):
             f.process(_angle_frame(i / FPS, head=0.0))
         stepped = f.process(_angle_frame(10 / FPS, head=1.0))[Angles][A.head]
@@ -227,7 +225,7 @@ class EuroSmootherTest(unittest.TestCase):
         self.assertLess(stepped, 1.0)
 
     def test_angle_step_across_pi_goes_the_short_way(self) -> None:
-        f = AngleEuroSmoother(EuroSmootherSettings())
+        f = EuroSmoother(EuroSmootherSettings(), Angles)
         for i in range(10):
             f.process(_angle_frame(i / FPS, head=math.pi - 0.1))
         for i in range(10, 20):
@@ -235,37 +233,37 @@ class EuroSmootherTest(unittest.TestCase):
             self.assertGreater(abs(head), math.pi - 0.15, f"frame {i} swung through 0: {head}")
 
     def test_nan_passes_through_with_zero_score(self) -> None:
-        f = AngleEuroSmoother(EuroSmootherSettings())
+        f = EuroSmoother(EuroSmootherSettings(), Angles)
         f.process(_angle_frame(0.0, head=0.3))
         out = f.process(_angle_frame(1 / FPS, left_knee=0.3))[Angles]
         self.assertTrue(math.isnan(out[A.head]))
         self.assertEqual(out.get_score(A.head), 0.0)
 
     def test_reappearing_value_starts_fresh(self) -> None:
-        f = AngleEuroSmoother(EuroSmootherSettings())
+        f = EuroSmoother(EuroSmootherSettings(), Angles)
         for i in range(5):
             f.process(_angle_frame(i / FPS, head=0.0))
         f.process(_angle_frame(5 / FPS))
         self.assertAlmostEqual(f.process(_angle_frame(6 / FPS, head=1.0))[Angles][A.head], 1.0, places=5)
 
     def test_reset_forgets_history(self) -> None:
-        f = AngleEuroSmoother(EuroSmootherSettings())
+        f = EuroSmoother(EuroSmootherSettings(), Angles)
         for i in range(10):
             f.process(_angle_frame(i / FPS, head=0.0))
         f.reset()
         self.assertAlmostEqual(f.process(_angle_frame(10 / FPS, head=1.0))[Angles][A.head], 1.0, places=5)
 
     def test_points_are_clamped_to_range(self) -> None:
-        f = PointEuroSmoother(EuroSmootherSettings())
+        f = EuroSmoother(EuroSmootherSettings(), Points2D)
         out = f.process(frame(features={Points2D: points({P.nose: (2.5, -1.5)})}))[Points2D]
         np.testing.assert_allclose(out[P.nose], (2.0, -1.0))
 
 
 class PredictorTest(unittest.TestCase):
-    def _predictor(self, method: PredictionMethod) -> AnglePredictor:
+    def _predictor(self, method: PredictionMethod) -> Predictor:
         settings = PredictorSettings()
         settings.method = method
-        return AnglePredictor(settings)
+        return Predictor(settings, Angles)
 
     def test_first_sample_predicts_itself(self) -> None:
         out = self._predictor(PredictionMethod.LINEAR).process(_angle_frame(head=0.4))
@@ -316,13 +314,13 @@ class PredictorTest(unittest.TestCase):
 
 
 class MovingAverageSmootherTest(unittest.TestCase):
-    def _smoother(self, size: int, kind: WindowType) -> AngleMotionMovingAverageSmoother:
+    def _smoother(self, size: int, kind: WindowType) -> MovingAverageSmoother:
         settings = MovingAverageSmootherSettings()
         settings.window_size = size
         settings.window_type = kind
-        return AngleMotionMovingAverageSmoother(settings)
+        return MovingAverageSmoother(settings, AngleMotion)
 
-    def _feed(self, s: AngleMotionMovingAverageSmoother, value: float) -> float:
+    def _feed(self, s: MovingAverageSmoother, value: float) -> float:
         return s.process(frame(features={AngleMotion: AngleMotion.from_value(value)}))[AngleMotion].value
 
     def test_uniform_window_mean(self) -> None:
@@ -405,7 +403,7 @@ class GroupNodeTest(unittest.TestCase):
 
 class AngleVelocityChainTest(unittest.TestCase):
     def test_velocity_sticky_holds_and_zeroes_score(self) -> None:
-        f = AngleVelocityStickyFiller(StickyFillerSettings())
+        f = StickyFiller(StickyFillerSettings(), AngleVelocity)
         f.process(frame(features={AngleVelocity: scalar(AngleVelocity, {A.head: 2.0})}))
         out = f.process(frame())[AngleVelocity]
         self.assertAlmostEqual(out[A.head], 2.0, places=6)

@@ -11,8 +11,7 @@ from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
 from modules.tracker import OnePerCamTracker, SortTracker
-from modules.pose import nodes, features, analytics, FrameDict, has_points, Recorder as PoseRecorder, RecorderSettings as PoseRecorderSettings
-from modules.pose.pipeline import Domain, PosePipeline
+from modules.pose import nodes, features, analytics, pipeline, FrameDict, has_points, Recorder as PoseRecorder, RecorderSettings as PoseRecorderSettings
 from modules.inference import pose, segmentation, person, crop, BatchUploader, CameraSync, CropExtractor, Crops, Inference, InferenceFrameJoin, Masks, Poses
 from modules.sequencer import SequencerState
 from modules.window import WindowManagerSettings
@@ -162,7 +161,7 @@ class HDTrioMain:
         # frames go to the board, the pose recorders and the sound; the board also reads each stage's window; the RAW
         # stage's poses go to the video recorder with their frames.
         self.similarity_hold = nodes.SimilarityResultHold()              # the threaded analytics' way back into SMOOTH
-        self.pipeline = PosePipeline(pipeline_spec(ps, self.inference, self.similarity_hold))
+        self.pipeline = pipeline.PosePipeline(pipeline_spec(ps, self.inference, self.similarity_hold))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
             self.pipeline.add_frames_callback(stage, partial(self.pose_recorder.submit_frames, stage))
@@ -290,7 +289,7 @@ class HDTrioMain:
 
     def _update_poses(self, now: float) -> None:
         """The render tick drives the pipeline's output domain (LERP) at the frame's time."""
-        self.pipeline.update(Domain.OUTPUT, now)
+        self.pipeline.update(pipeline.Domain.OUTPUT, now)
 
     def _on_straighten(self, value=None) -> None:
         """The camera group's Straighten: each camera's pressed in turn."""

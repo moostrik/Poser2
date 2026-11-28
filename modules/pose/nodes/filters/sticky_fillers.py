@@ -9,7 +9,7 @@ when pose detection temporarily fails.
 import numpy as np
 
 # Pose imports
-from ...features import Angles, AngleVelocity, AngleSymmetry, BBox, Points2D, BaseFeature
+from ...features import BaseFeature
 from ..nodes import FilterNode
 from ...frame import Frame, replace
 from modules.settings import BaseSettings, Field
@@ -22,8 +22,8 @@ class StickyFillerSettings(BaseSettings):
     hold_scores:  Field[bool] = Field(False)
 
 
-class FeatureStickyFiller(FilterNode):
-    """Generic sticky filler for pose features."""
+class StickyFiller(FilterNode):
+    """Sticky filler for pose features."""
 
     def __init__(self, settings:StickyFillerSettings, feature_type: type[BaseFeature]) -> None:
 
@@ -75,29 +75,3 @@ class FeatureStickyFiller(FilterNode):
     def reset(self) -> None:
         """Reset to initial state."""
         self._last_valid = self._initialize_last_valid()
-
-
-# Convenience classes
-class BBoxStickyFiller(FeatureStickyFiller):
-    def __init__(self, settings:StickyFillerSettings) -> None:
-        super().__init__(settings,BBox)
-
-
-class PointStickyFiller(FeatureStickyFiller):
-    def __init__(self, settings:StickyFillerSettings) -> None:
-        super().__init__(settings,Points2D)
-
-
-class AngleStickyFiller(FeatureStickyFiller):
-    def __init__(self, settings:StickyFillerSettings) -> None:
-        super().__init__(settings,Angles)
-
-
-class AngleVelocityStickyFiller(FeatureStickyFiller):
-    def __init__(self, settings:StickyFillerSettings) -> None:
-        super().__init__(settings,AngleVelocity)
-
-
-class AngleSymmetryStickyFiller(FeatureStickyFiller):
-    def __init__(self, settings:StickyFillerSettings) -> None:
-        super().__init__(settings,AngleSymmetry)

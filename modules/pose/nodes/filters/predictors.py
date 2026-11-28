@@ -4,14 +4,12 @@ The fit (linear or quadratic) is on the last ``fit_frames`` frames and their sta
 leaves the velocity as it is; angles wrap and points clamp.
 """
 
-# Standard library imports
-from collections import defaultdict
-
 # Third-party imports
 import numpy as np
 
 # Pose imports
-from ...features import Angles, Azimuth, BBox, Points2D, AngleVelocity, AngleSymmetry, BaseFeature
+from ...features import BaseFeature
+from .._utils.array_class import array_class
 from .._utils.array_predict import AnglePredict, PointPredict, Predict, PredictionMethod
 from ..nodes import FilterNode
 from ...frame import Frame, replace
@@ -25,22 +23,13 @@ class PredictorSettings(BaseSettings):
     lead:       Field[float] = Field(1.0 / 30.0, min=0.0, max=0.5, step=0.001, description="Seconds past the frame's stamp the pose is extrapolated to")
 
 
-class FeaturePredictor(FilterNode):
-    """Generic pose feature predictor."""
-
-    _PREDICT_MAP: dict[type[BaseFeature], type] = defaultdict(
-        lambda: Predict,
-        {
-            Angles: AnglePredict,
-            Azimuth: AnglePredict,
-            Points2D: PointPredict,
-        }
-    )
+class Predictor(FilterNode):
+    """Pose feature predictor."""
 
     def __init__(self, settings: PredictorSettings, feature_type: type[BaseFeature]) -> None:
         self.settings = settings
         self._feature_type = feature_type
-        predictor_cls = self._PREDICT_MAP[feature_type]
+        predictor_cls = array_class(feature_type, Predict, AnglePredict, PointPredict)
         self._predictor = predictor_cls(
             vector_size=feature_type.length(),
             method=settings.method,
@@ -92,35 +81,3 @@ class FeaturePredictor(FilterNode):
         """Handle configuration changes by updating predictor parameters."""
         self._predictor.method = self.settings.method
         self._predictor.fit_frames = self.settings.fit_frames
-
-
-# Convenience classes
-
-class BBoxPredictor(FeaturePredictor):
-    def __init__(self, settings:PredictorSettings) -> None:
-        super().__init__(settings,BBox)
-
-
-class PointPredictor(FeaturePredictor):
-    def __init__(self, settings:PredictorSettings) -> None:
-        super().__init__(settings,Points2D)
-
-
-class AnglePredictor(FeaturePredictor):
-    def __init__(self, settings:PredictorSettings) -> None:
-        super().__init__(settings,Angles)
-
-
-class AngleVelocityPredictor(FeaturePredictor):
-    def __init__(self, settings:PredictorSettings) -> None:
-        super().__init__(settings,AngleVelocity)
-
-
-class AngleSymmetryPredictor(FeaturePredictor):
-    def __init__(self, settings:PredictorSettings) -> None:
-        super().__init__(settings,AngleSymmetry)
-
-
-class AzimuthPredictor(FeaturePredictor):
-    def __init__(self, settings:PredictorSettings) -> None:
-        super().__init__(settings,Azimuth)

@@ -8,9 +8,8 @@ import numpy as np
 from modules.pose.features import AngleLandmark, Angles, AngleVelocity, Points2D, PointLandmark, Similarity
 from modules.pose.frame import Frame
 from modules.pose.nodes import (
-    AngleChaseInterpolator, AngleLerpInterpolator, AnglePredictInterpolator, AngleVelocityLerpInterpolator, BlendMode,
-    ChaseInterpolatorSettings, LerpInterpolatorSettings, PointChaseInterpolator, PredictInterpolatorSettings,
-    PredictionMethod, SimilarityChaseInterpolator, TickStep,
+    BlendMode, ChaseInterpolator, ChaseInterpolatorSettings, LerpInterpolator, LerpInterpolatorSettings,
+    PredictInterpolator, PredictInterpolatorSettings, PredictionMethod, TickStep,
 )
 from modules.pose.trackers import InterpolatorPipeline
 
@@ -50,7 +49,7 @@ class Ticker:
 
 
 def _chase(settings: ChaseInterpolatorSettings | None = None) -> Ticker:
-    return Ticker(AngleChaseInterpolator(settings or ChaseInterpolatorSettings()))
+    return Ticker(ChaseInterpolator(settings or ChaseInterpolatorSettings(), Angles))
 
 
 class ChaseInterpolatorTest(unittest.TestCase):
@@ -104,7 +103,7 @@ class ChaseInterpolatorTest(unittest.TestCase):
         settings = ChaseInterpolatorSettings()
         settings.responsiveness = 0.9
         settings.friction = 0.0
-        node = Ticker(SimilarityChaseInterpolator(settings))
+        node = Ticker(ChaseInterpolator(settings, Similarity))
         node.set(frame(features={Similarity: scalar(Similarity, {0: 0.0})}))
         node.update()
         node.set(frame(features={Similarity: scalar(Similarity, {0: 1.0})}))
@@ -124,7 +123,7 @@ class ChaseInterpolatorTest(unittest.TestCase):
         self.assertTrue(out.validate()[0])
 
     def test_points_chase_per_coordinate(self) -> None:
-        node = Ticker(PointChaseInterpolator(ChaseInterpolatorSettings()))
+        node = Ticker(ChaseInterpolator(ChaseInterpolatorSettings(), Points2D))
         node.set(frame(features={Points2D: points({PointLandmark.nose: (0.2, 0.4)})}))
         node.update()
         node.set(frame(features={Points2D: points({PointLandmark.nose: (0.6, 0.4)})}))
@@ -149,7 +148,7 @@ class ChaseInterpolatorTest(unittest.TestCase):
 
 class LerpInterpolatorTest(unittest.TestCase):
     def test_reaches_target_in_one_input_interval(self) -> None:
-        node = Ticker(AngleLerpInterpolator(LerpInterpolatorSettings()))      # 30 Hz in, 60 Hz ticks
+        node = Ticker(LerpInterpolator(LerpInterpolatorSettings(), Angles))      # 30 Hz in, 60 Hz ticks
         node.set(_angles(head=0.0))
         node.update()
         node.set(_angles(head=1.0))
@@ -158,7 +157,7 @@ class LerpInterpolatorTest(unittest.TestCase):
         self.assertAlmostEqual(node.head(), 1.0, places=5)
 
     def test_angle_lerp_takes_shortest_path_across_pi(self) -> None:
-        node = Ticker(AngleLerpInterpolator(LerpInterpolatorSettings()))
+        node = Ticker(LerpInterpolator(LerpInterpolatorSettings(), Angles))
         node.set(_angles(head=math.pi - 0.1))
         node.update()
         node.set(_angles(head=-math.pi + 0.1))
@@ -169,7 +168,7 @@ class LerpInterpolatorTest(unittest.TestCase):
 FRAME = 1.0 / 30.0         # the camera's interval
 
 
-def _predict(blend_mode: BlendMode = BlendMode.NONE, fit_frames: int = 2, **fields: float) -> AnglePredictInterpolator:
+def _predict(blend_mode: BlendMode = BlendMode.NONE, fit_frames: int = 2, **fields: float) -> PredictInterpolator:
     """A predict interpolator on a 60 Hz FIXED grid, a linear fit over ``fit_frames``."""
     settings = PredictInterpolatorSettings()
     settings.method = PredictionMethod.LINEAR
@@ -177,10 +176,10 @@ def _predict(blend_mode: BlendMode = BlendMode.NONE, fit_frames: int = 2, **fiel
     settings.fit_frames = fit_frames
     for name, value in fields.items():
         setattr(settings, name, value)
-    return AnglePredictInterpolator(settings)
+    return PredictInterpolator(settings, Angles)
 
 
-def _ramp(node: AnglePredictInterpolator) -> None:
+def _ramp(node: PredictInterpolator) -> None:
     """Two frames at 30 Hz, the head rising 3 rad/s, the newest stamped 0."""
     node.set(_angles(t=-FRAME, head=-0.1))
     node.set(_angles(t=0.0, head=0.0))
@@ -235,8 +234,8 @@ class PredictInterpolatorTest(unittest.TestCase):
 class InterpolatorPipelineTest(unittest.TestCase):
     def test_merges_each_feature_from_its_own_node(self) -> None:
         pipeline = InterpolatorPipeline([
-            AngleLerpInterpolator(LerpInterpolatorSettings()),
-            AngleVelocityLerpInterpolator(LerpInterpolatorSettings()),
+            LerpInterpolator(LerpInterpolatorSettings(), Angles),
+            LerpInterpolator(LerpInterpolatorSettings(), AngleVelocity),
         ])
         pts = points({PointLandmark.nose: (0.5, 0.5)})
 
@@ -257,13 +256,13 @@ class InterpolatorPipelineTest(unittest.TestCase):
         self.assertEqual(out.track_id, 1)
 
     def test_the_frame_carries_the_time_of_the_tick_it_was_made_on(self) -> None:
-        pipeline = InterpolatorPipeline([AngleLerpInterpolator(LerpInterpolatorSettings())])
+        pipeline = InterpolatorPipeline([LerpInterpolator(LerpInterpolatorSettings(), Angles)])
         pipeline.set(_angles(t=2.0, head=0.1))
         self.assertEqual(pipeline.update(2.5).timestamp, 2.5)
         self.assertEqual(pipeline.update(2.52).timestamp, 2.52)        # not the target's 2.0, not repeated
 
     def test_none_until_set_and_after_reset(self) -> None:
-        pipeline = InterpolatorPipeline([AngleLerpInterpolator(LerpInterpolatorSettings())])
+        pipeline = InterpolatorPipeline([LerpInterpolator(LerpInterpolatorSettings(), Angles)])
         self.assertIsNone(pipeline.update(0.0))
         pipeline.set(_angles(head=0.1))
         self.assertIsNotNone(pipeline.update(0.0))

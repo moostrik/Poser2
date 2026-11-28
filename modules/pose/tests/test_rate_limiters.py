@@ -8,7 +8,7 @@ import unittest
 import numpy as np
 
 from modules.pose.features import AngleLandmark, Angles, AngleSymmetry
-from modules.pose.nodes import AngleRateLimiter, AngleSymmetryRateLimiter, RateLimiterSettings
+from modules.pose.nodes import RateLimiter, RateLimiterSettings
 
 from ._builders import frame, scalar
 
@@ -30,7 +30,7 @@ class RateLimitTest(unittest.TestCase):
     """The limiter itself, through a plain-vector node's instance, with explicit times."""
 
     def _limiter(self, max_increase: float = 2.0, max_decrease: float = 1.0):
-        return AngleSymmetryRateLimiter(_settings(max_increase, max_decrease))._limiter
+        return RateLimiter(_settings(max_increase, max_decrease), AngleSymmetry)._limiter
 
     def test_the_first_value_initializes_at_once(self) -> None:
         limiter = self._limiter()
@@ -83,7 +83,7 @@ class AngleRateLimitTest(unittest.TestCase):
     """The angles' limiter: the cap along the shortest arc, the output wrapped to [-π, π]."""
 
     def _limiter(self, max_increase: float, max_decrease: float):
-        return AngleRateLimiter(_settings(max_increase, max_decrease))._limiter
+        return RateLimiter(_settings(max_increase, max_decrease), Angles)._limiter
 
     @staticmethod
     def _angles(value: float) -> np.ndarray:
@@ -102,18 +102,18 @@ class AngleRateLimitTest(unittest.TestCase):
         np.testing.assert_allclose(limiter.value, self._angles(3.1), atol=1e-6)
 
 
-class FeatureRateLimiterTest(unittest.TestCase):
+class RateLimiterTest(unittest.TestCase):
     """The node: the frame contract and the live settings."""
 
     def test_the_first_frame_passes_through_and_keeps_the_scores(self) -> None:
-        node = AngleRateLimiter(_settings(1.0, 1.0))
+        node = RateLimiter(_settings(1.0, 1.0), Angles)
         src = frame(features={Angles: scalar(Angles, {A.left_elbow: 1.2, A.right_elbow: -0.4}, score=0.8)})
         out = node.process(src)
         np.testing.assert_allclose(out[Angles].values[A.left_elbow], 1.2, atol=1e-6)
         self.assertAlmostEqual(float(out[Angles].get_score(A.left_elbow)), 0.8, places=6)
 
     def test_a_jump_is_held_back(self) -> None:
-        node = AngleRateLimiter(_settings(1.0, 1.0))
+        node = RateLimiter(_settings(1.0, 1.0), Angles)
         node.process(frame(t=0.0, features={Angles: scalar(Angles, {A.left_elbow: 0.0})}))
         out = node.process(frame(t=0.1, features={Angles: scalar(Angles, {A.left_elbow: 3.0})}))
         # The node takes its time from the frames, never from a clock: 0.1 s at 1 rad/s lets 0.1 rad through.
@@ -121,7 +121,7 @@ class FeatureRateLimiterTest(unittest.TestCase):
 
     def test_a_settings_change_takes_effect_live(self) -> None:
         settings = _settings(1.0, 1.0)
-        node = AngleRateLimiter(settings)
+        node = RateLimiter(settings, Angles)
         settings.max_increase = 5.0                                   # the panel's path: bind_all
         self.assertEqual(node._limiter.max_increase, 5.0)
 

@@ -16,7 +16,6 @@ from abc import ABC, abstractmethod
 from enum import IntEnum
 from threading import Lock
 from typing import TypeVar, Generic, Protocol
-from collections import defaultdict
 
 # Third-party imports
 import numpy as np
@@ -70,10 +69,6 @@ class InterpolatorProtocol(Protocol):
 
 class FeatureInterpolatorBase(InterpolatorNode, ABC, Generic[SettingsType]):
     """Base class for pose feature interpolators."""
-
-    # Registry mapping feature types to interpolator classes
-    # Subclasses must override this with their specific interpolator types
-    _INTERP_MAP: defaultdict[type[BaseFeature], type]
 
     def __init__(self, settings: SettingsType, feature_type: type[BaseFeature]):
         """Initialize the feature interpolator."""

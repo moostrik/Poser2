@@ -3,7 +3,7 @@
 What is not built in `modules/pose`. **(seen)** marks what is read in the code, **(deduction)** what is inferred. None is built without a go. The scan of 2026-11-27 ran on the PC's files of that day: 344 pose tests pass, pyright reports 0 errors.
 
 The order of the build, each step one commit:
-1. B1, B4, then C1: the estimator is written in the new step form, and the correlation's fix stands on its own.
+1. B4, then C1: the correlation's fix stands on its own.
 2. A1 to A9 in deep_flow and low_flow, with the check.
 3. B2, A10, C2.
 4. E1, E2, for what is left standing.
@@ -52,7 +52,6 @@ Sources: the research of 2026-11-27, [POSE_ESTIMATOR_RESEARCH.md](POSE_ESTIMATOR
 
 ## B. The nodes and the pipeline's steps
 
-- B1. 70 three-line classes fix one argument of a node (`PointEuroSmoother` is `FeatureEuroSmoother` with `Points2D`), and seven nodes each hold their own table of which feature is an angle and which a point (`_SMOOTH_MAP`, `_INTERP_MAP`, `_PREDICT_MAP`) **(seen)**. Whoever adds a filter or a feature writes a row of classes and edits seven tables. To do (Matthias, 2026-11-27, the textbook form): a step names its node and its feature, `PoseStep(nodes.EuroSmoother, settings, Points2D)`; the feature says what kind it is (circular, 2D), and the node asks it; the 70 classes and the tables go, the four apps' pipeline files follow; their settings name settings classes, not node classes, and do not change **(seen)**. No behaviour changes. Check: the pose tests, the pipeline spec tests of deep_flow, low_flow and hd_trio, and one start of each of the four apps; white_space has no pipeline spec test **(seen)**.
 - B2. Six nodes never stop following their settings: they unbind only in `__del__`, which never runs, because the settings' callback lists (`utils.Broadcast`) hold the bound methods and so keep the node alive (seen for `ArtNetBars` in the inout scan; for these six a **(deduction)** from the same mechanism): `nodes/filters/ema_smoothers.py`, `euro_smoothers.py`, `moving_average_smoothers.py`, `predictors.py`, `rate_limiters.py` and `nodes/interpolators/base_interpolator.py`. They bind only to copy fields into their array filter **(seen)**. To do (Matthias, 2026-11-27): each node reads its settings when it processes a pose and passes the values to its filter; the bind and `__del__` go, and no close is needed. Check: the pose unit tests.
 - B3. The Ema smoother node (`nodes/filters/ema_smoothers.py`) hands one `EmaSmootherSettings` pair, attack 0.95 and release 0.8 by default, to every feature it smooths **(seen)**. For a joint angle, a point or a box that pair is only a direction: a turn or a move one way follows faster than the other way, and with left and right angles mirrored (`angle_utils.py`, `_SIGN`) the left and right elbow would follow at different speeds **(deduction**, not measured**)**. To do (Matthias, 2026-11-27, the textbook form): two smoothers, each named for what it is. The Ema smoother is plain exponential smoothing with one rate, for angles, points and boxes. The envelope follower has attack and release, for the levels (angle velocity, motion, symmetry, similarity), where rise and fall mean something. The array filter stays one: the Ema is the follower with attack equal to release. No app uses these nodes and no settings file holds an `EmaSmootherSettings` **(seen)**, so no app or settings file changes, and nobody notices today: it is built when an app first takes an Ema node. Check: the pose unit tests, with one new test that a positive and a negative step follow alike in the Ema.
 - B4. Leftovers of the pipeline builder: `FilterTracker`, `InterpolatorTracker` and `DebugTracker` still fan out through `FrameDictCallbackMixin`, which nothing subscribes to since `PosePipeline` emits through its own `Broadcast`; `TrackerBase` only carries that mixin; `NodeBase.is_ready` is implemented by every node and called by none **(seen)**. Who notices: whoever writes a node implements a method nothing reads. To do: the trackers lose the fan-out and `TrackerBase`, the nodes lose `is_ready`. Rule: `CLAUDE.md` API evolution.
@@ -79,7 +78,6 @@ filters for the other packages (his word 2026-11-22).
 
 Nothing shows in use, so none is a build of its own: each is fixed in passing when its file is touched anyway (Matthias, 2026-11-27).
 
-- F1. The apps reach past the package's `__init__.py` for the pipeline: eight files import `modules.pose.pipeline` (the four apps' `main.py` and `pose/pipeline.py`) **(seen)**. To do: the package's `__init__.py` holds `pipeline` as it does `nodes`, `features` and `analytics`, and the eight imports follow. Rule: `CLAUDE.md` Imports.
 - F2. Names: `pose_id_j` for a `track_id` (12 places, `window_similarity.py` and `window_correlation.py`), `ANGLE_MOTION_NORMALISATION` and "normalised" for the American spelling (7), "person" for "player" in docstrings (8) **(seen)**. Rule: `glossary.md`.
 - F3. `nodes/_utils/array_moving_average.py` says "ring buffer" in place of "circular buffer" (its docstring and two comments). Why: the buffer is one, written at `_buffer_index = (_buffer_index + 1) % _window_size`, and "ring buffer" is the repo's one term for it (`LogRingBuffer`, `WindowNode`) **(seen)**. Check: the pose unit tests.
 
@@ -97,7 +95,6 @@ Nothing shows in use, so none is a build of its own: each is fixed in passing wh
 - `CLAUDE.md` Settings, a setting follows the quantity it controls, in a form that is easy to set: A7, A12, A13
 - `CLAUDE.md` Naming, one term everywhere it appears: A12, F2, F3
 - `CLAUDE.md` Composition, a value derived from pose data is the pipeline's, and so are its settings: the SimCC width, and how much the filter follows it
-- `pose-processing.md`, a step entry is a node class with its settings object: B1; its wording follows, for the Rules thread
 - `CLAUDE.md` Settings, components that bind() must unbind() the same callbacks on teardown: B2, D2
 - `CLAUDE.md` Composition and wiring, clean up in an explicit stop or teardown, never in `__del__`: B2
 - `CLAUDE.md` API evolution, remove obsolete pathways: B4
@@ -108,4 +105,3 @@ Nothing shows in use, so none is a build of its own: each is fixed in passing wh
 - `CLAUDE.md` Settings, prefer a description for every field and panel shown to the user: E1
 - `CLAUDE.md` Docstrings, reasons sit in the package's document: E2
 - `docs.md`, a document is short and states what is built: `POSE_ESTIMATOR_RESEARCH.md` is a source, not a document; where sources live is for the Rules thread
-- `CLAUDE.md` Imports, another package is imported from its `__init__.py`: F1

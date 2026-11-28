@@ -7,66 +7,66 @@ correlation) read the SMOOTH window and return through the similarity hold, a gr
 
 from __future__ import annotations
 
-from modules.pose import nodes
-from modules.pose.pipeline import Domain, FrameSource, GroupStep, PipelineSpec, PoseStep, StageSpec
+from modules.pose import nodes, pipeline, AngleMotion, AngleVelocity, Angles, BBox, Points2D, Similarity
 
 from ..settings import PoseGroup, Stage
 
 
-def pipeline_spec(ps: PoseGroup, inference: FrameSource, similarity_hold: nodes.SimilarityResultHold) -> PipelineSpec:
+def pipeline_spec(ps: PoseGroup, inference: pipeline.FrameSource,
+                  similarity_hold: nodes.SimilarityResultHold) -> pipeline.PipelineSpec:
     """The pipeline on the app's pose settings ``ps``; ``inference`` is the inference stage its poses come from and
     ``similarity_hold`` the step the threaded analytics write their result to."""
-    return PipelineSpec([
-        StageSpec(Stage.RAW, inference, [], window=ps.window_raw),
+    return pipeline.PipelineSpec([
+        pipeline.StageSpec(Stage.RAW, inference, [], window=ps.window_raw),
 
-        StageSpec(Stage.CLEAN, Stage.RAW, [
-            PoseStep(nodes.PointDualConfidenceFilter, ps.point.confidence_filter),
-            PoseStep(nodes.AngleExtractor, ps.angle_extractor),
-            PoseStep(nodes.AngleCalibrator),
-            PoseStep(nodes.AngleVelocityExtractor, ps.velocity.extractor),
+        pipeline.StageSpec(Stage.CLEAN, Stage.RAW, [
+            pipeline.PoseStep(nodes.DualConfidenceFilter, ps.point.confidence_filter, Points2D),
+            pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
+            pipeline.PoseStep(nodes.AngleCalibrator),
+            pipeline.PoseStep(nodes.AngleVelocityExtractor, ps.velocity.extractor),
         ], window=ps.window_clean),
 
-        StageSpec(Stage.SMOOTH, Stage.CLEAN, [
-            PoseStep(nodes.PointEuroSmoother, ps.point.smoother),
-            PoseStep(nodes.AngleExtractor, ps.angle_extractor),
-            PoseStep(nodes.AngleCalibrator),
-            PoseStep(nodes.AngleVelocityExtractor, ps.velocity.extractor),
-            PoseStep(nodes.AngleVelocityEuroSmoother, ps.velocity.smoother),
-            PoseStep(nodes.AngleEuroSmoother, ps.angle.smoother),
-            PoseStep(nodes.AngleMotionExtractor, ps.motion.extractor),
-            PoseStep(nodes.AngleMotionMovingAverageSmoother, ps.motion.moving_average),
-            PoseStep(nodes.AngleSymmetryExtractor),
-            PoseStep(nodes.MotionTimeExtractor),
-            PoseStep(nodes.AgeExtractor),
+        pipeline.StageSpec(Stage.SMOOTH, Stage.CLEAN, [
+            pipeline.PoseStep(nodes.EuroSmoother, ps.point.smoother, Points2D),
+            pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
+            pipeline.PoseStep(nodes.AngleCalibrator),
+            pipeline.PoseStep(nodes.AngleVelocityExtractor, ps.velocity.extractor),
+            pipeline.PoseStep(nodes.EuroSmoother, ps.velocity.smoother, AngleVelocity),
+            pipeline.PoseStep(nodes.EuroSmoother, ps.angle.smoother, Angles),
+            pipeline.PoseStep(nodes.AngleMotionExtractor, ps.motion.extractor),
+            pipeline.PoseStep(nodes.MovingAverageSmoother, ps.motion.moving_average, AngleMotion),
+            pipeline.PoseStep(nodes.AngleSymmetryExtractor),
+            pipeline.PoseStep(nodes.MotionTimeExtractor),
+            pipeline.PoseStep(nodes.AgeExtractor),
             # The group steps: the latest result of the threaded analytics is held and stamped as Similarity and
             # LeaderScore; where presence is known, the sticky filler bridges a present pair's gap (a departed
             # player's slot stays NaN). Then the rows are smoothed.
-            GroupStep(similarity_hold),
-            GroupStep(nodes.SimilarityStickyFiller(ps.similarity.sticky)),
-            PoseStep(nodes.SimilarityEuroSmoother, ps.similarity.smoother),
+            pipeline.GroupStep(similarity_hold),
+            pipeline.GroupStep(nodes.SimilarityStickyFiller(ps.similarity.sticky)),
+            pipeline.PoseStep(nodes.EuroSmoother, ps.similarity.smoother, Similarity),
         ], window=ps.window_smooth),
 
-        StageSpec(Stage.PREDICT, Stage.SMOOTH, [
-            PoseStep(nodes.PointPredictor, ps.point.prediction),
-            PoseStep(nodes.AnglePredictor, ps.angle.prediction),
-            PoseStep(nodes.AngleVelocityPredictor, ps.velocity.prediction),
-            PoseStep(nodes.AngleStickyFiller, ps.angle.sticky),
+        pipeline.StageSpec(Stage.PREDICT, Stage.SMOOTH, [
+            pipeline.PoseStep(nodes.Predictor, ps.point.prediction, Points2D),
+            pipeline.PoseStep(nodes.Predictor, ps.angle.prediction, Angles),
+            pipeline.PoseStep(nodes.Predictor, ps.velocity.prediction, AngleVelocity),
+            pipeline.PoseStep(nodes.StickyFiller, ps.angle.sticky, Angles),
         ], window=ps.window_predict),
 
-        StageSpec(Stage.LERP, Stage.PREDICT, [
-            PoseStep(nodes.AngleSymmetryExtractor),
-            PoseStep(nodes.MotionTimeExtractor),
-            PoseStep(nodes.AgeExtractor),
-            PoseStep(nodes.AngleVelocityStickyFiller, ps.velocity.sticky),
-            PoseStep(nodes.AngleVelocityEuroSmoother, ps.velocity.smoother),
-            PoseStep(nodes.AngleMotionExtractor, ps.motion.extractor),
-            PoseStep(nodes.AngleMotionMovingAverageSmoother, ps.motion.moving_average),
-            GroupStep(nodes.MotionGateExtractor()),
-        ], domain=Domain.OUTPUT, interpolators=[
-            PoseStep(nodes.BBoxChaseInterpolator, ps.bbox.interpolator),
-            PoseStep(nodes.PointChaseInterpolator, ps.point.interpolator),
-            PoseStep(nodes.AngleChaseInterpolator, ps.angle.interpolator),
-            PoseStep(nodes.AngleVelocityChaseInterpolator, ps.velocity.interpolator),
-            PoseStep(nodes.SimilarityChaseInterpolator, ps.similarity.interpolator),
+        pipeline.StageSpec(Stage.LERP, Stage.PREDICT, [
+            pipeline.PoseStep(nodes.AngleSymmetryExtractor),
+            pipeline.PoseStep(nodes.MotionTimeExtractor),
+            pipeline.PoseStep(nodes.AgeExtractor),
+            pipeline.PoseStep(nodes.StickyFiller, ps.velocity.sticky, AngleVelocity),
+            pipeline.PoseStep(nodes.EuroSmoother, ps.velocity.smoother, AngleVelocity),
+            pipeline.PoseStep(nodes.AngleMotionExtractor, ps.motion.extractor),
+            pipeline.PoseStep(nodes.MovingAverageSmoother, ps.motion.moving_average, AngleMotion),
+            pipeline.GroupStep(nodes.MotionGateExtractor()),
+        ], domain=pipeline.Domain.OUTPUT, interpolators=[
+            pipeline.PoseStep(nodes.ChaseInterpolator, ps.bbox.interpolator, BBox),
+            pipeline.PoseStep(nodes.ChaseInterpolator, ps.point.interpolator, Points2D),
+            pipeline.PoseStep(nodes.ChaseInterpolator, ps.angle.interpolator, Angles),
+            pipeline.PoseStep(nodes.ChaseInterpolator, ps.velocity.interpolator, AngleVelocity),
+            pipeline.PoseStep(nodes.ChaseInterpolator, ps.similarity.interpolator, Similarity),
         ], window=ps.window_lerp),
     ])

@@ -10,16 +10,14 @@ Designed for multi-threaded operation:
 - Input thread: Calls submit() at ~30 FPS
 - Main thread: Calls update() at 60+ FPS
 
-VectorLerp classes are NOT thread-safe. FeatureLerpInterpolator
+VectorLerp classes are NOT thread-safe. LerpInterpolator
 serializes all access using a lock to prevent concurrent set_target() and update() calls.
 """
-from collections import defaultdict
-
 # Pose imports
-from ...features import Angles, BBox, Points2D, AngleVelocity, AngleSymmetry, BaseFeature
+from ...features import BaseFeature
+from .._utils.array_class import array_class
 from .._utils.array_lerp import AngleLerp, PointLerp, Lerp
 from .base_interpolator import FeatureInterpolatorBase, InterpolatorSettingsBase
-from ...frame import Frame
 from typing import cast
 
 
@@ -28,23 +26,15 @@ class LerpInterpolatorSettings(InterpolatorSettingsBase):
     pass
 
 
-class FeatureLerpInterpolator(FeatureInterpolatorBase[LerpInterpolatorSettings]):
-    """Generic pose feature linear interpolator."""
-
-    _INTERP_MAP: defaultdict[type[BaseFeature], type] = defaultdict(
-        lambda: Lerp,
-        {
-            Angles: AngleLerp,
-            Points2D: PointLerp,
-        }
-    )
+class LerpInterpolator(FeatureInterpolatorBase[LerpInterpolatorSettings]):
+    """Pose feature linear interpolator."""
 
     def __init__(self, settings:LerpInterpolatorSettings, feature_type: type[BaseFeature]):
         super().__init__(settings,feature_type)
 
     def _create_interpolator(self):
         """Create the underlying lerp interpolator instance."""
-        interp_class: type = self._INTERP_MAP[self._feature_type]
+        interp_class = array_class(self._feature_type, Lerp, AngleLerp, PointLerp)
         vector_size = self._feature_type.length()
         clamp_range = self._feature_type.range()
         return interp_class(
@@ -59,29 +49,3 @@ class FeatureLerpInterpolator(FeatureInterpolatorBase[LerpInterpolatorSettings])
         with self._lock:
             # Cast to VectorLerp to access input_frequency property
             cast(Lerp, self._interpolator).input_frequency = self.settings.input_frequency
-
-
-# Convenience classes
-class BBoxLerpInterpolator(FeatureLerpInterpolator):
-    def __init__(self, settings:LerpInterpolatorSettings) -> None:
-        super().__init__(settings,BBox)
-
-
-class PointLerpInterpolator(FeatureLerpInterpolator):
-    def __init__(self, settings:LerpInterpolatorSettings) -> None:
-        super().__init__(settings,Points2D)
-
-
-class AngleLerpInterpolator(FeatureLerpInterpolator):
-    def __init__(self, settings:LerpInterpolatorSettings) -> None:
-        super().__init__(settings,Angles)
-
-
-class AngleVelocityLerpInterpolator(FeatureLerpInterpolator):
-    def __init__(self, settings:LerpInterpolatorSettings) -> None:
-        super().__init__(settings,AngleVelocity)
-
-
-class AngleSymmetryLerpInterpolator(FeatureLerpInterpolator):
-    def __init__(self, settings:LerpInterpolatorSettings) -> None:
-        super().__init__(settings,AngleSymmetry)

@@ -13,14 +13,14 @@ Thread safety: the base class's lock serializes ``set()`` (the frame's thread) a
 """
 
 # Standard library imports
-from collections import defaultdict
 from typing import cast
 
 # Third-party imports
 import numpy as np
 
 # Pose imports
-from ...features import Angles, AngleVelocity, AngleSymmetry, Azimuth, BBox, Distance, Points2D, Similarity, BaseFeature
+from ...features import BaseFeature
+from .._utils.array_class import array_class
 from .._utils.array_predict import PredictionMethod
 from .._utils.array_predict_blend import AnglePredictBlend, BlendMode, PointPredictBlend, PredictBlend
 from .base_interpolator import FeatureInterpolatorBase, InterpolatorSettingsBase, TickStep
@@ -41,17 +41,8 @@ class PredictInterpolatorSettings(InterpolatorSettingsBase):
     horizon:      Field[float]     = Field(0.0, access=Field.READ, description="Mean distance from the newest frame to the evaluated time over the last second (ms)")
 
 
-class FeaturePredictInterpolator(FeatureInterpolatorBase[PredictInterpolatorSettings]):
-    """Generic pose feature predict interpolator; see the module docstring."""
-
-    _INTERP_MAP: defaultdict[type[BaseFeature], type] = defaultdict(
-        lambda: PredictBlend,
-        {
-            Angles: AnglePredictBlend,
-            Azimuth: AnglePredictBlend,
-            Points2D: PointPredictBlend,
-        }
-    )
+class PredictInterpolator(FeatureInterpolatorBase[PredictInterpolatorSettings]):
+    """Pose feature predict interpolator; see the module docstring."""
 
     def __init__(self, settings: PredictInterpolatorSettings, feature_type: type[BaseFeature]) -> None:
         # The FIXED grid: anchored at the first tick, counted per tick, re-anchored on drift
@@ -65,7 +56,7 @@ class FeaturePredictInterpolator(FeatureInterpolatorBase[PredictInterpolatorSett
 
     def _create_interpolator(self):
         """The array predict blend for the feature; the base's dt-stepping protocol does not apply to it."""
-        interpolator_cls = self._INTERP_MAP[self._feature_type]
+        interpolator_cls = array_class(self._feature_type, PredictBlend, AnglePredictBlend, PointPredictBlend)
         return interpolator_cls(
             vector_size=self._feature_type.length(),
             method=self.settings.method,
@@ -147,44 +138,3 @@ class FeaturePredictInterpolator(FeatureInterpolatorBase[PredictInterpolatorSett
         mean = 1000.0 * self._horizon_sum / self._horizon_count
         self._horizon_sum, self._horizon_count, self._horizon_published = 0.0, 0, now
         return mean
-
-
-# Convenience classes
-class BBoxPredictInterpolator(FeaturePredictInterpolator):
-    def __init__(self, settings: PredictInterpolatorSettings) -> None:
-        super().__init__(settings, BBox)
-
-
-class PointPredictInterpolator(FeaturePredictInterpolator):
-    def __init__(self, settings: PredictInterpolatorSettings) -> None:
-        super().__init__(settings, Points2D)
-
-
-class AnglePredictInterpolator(FeaturePredictInterpolator):
-    def __init__(self, settings: PredictInterpolatorSettings) -> None:
-        super().__init__(settings, Angles)
-
-
-class AngleVelocityPredictInterpolator(FeaturePredictInterpolator):
-    def __init__(self, settings: PredictInterpolatorSettings) -> None:
-        super().__init__(settings, AngleVelocity)
-
-
-class AngleSymmetryPredictInterpolator(FeaturePredictInterpolator):
-    def __init__(self, settings: PredictInterpolatorSettings) -> None:
-        super().__init__(settings, AngleSymmetry)
-
-
-class SimilarityPredictInterpolator(FeaturePredictInterpolator):
-    def __init__(self, settings: PredictInterpolatorSettings) -> None:
-        super().__init__(settings, Similarity)
-
-
-class AzimuthPredictInterpolator(FeaturePredictInterpolator):
-    def __init__(self, settings: PredictInterpolatorSettings) -> None:
-        super().__init__(settings, Azimuth)
-
-
-class DistancePredictInterpolator(FeaturePredictInterpolator):
-    def __init__(self, settings: PredictInterpolatorSettings) -> None:
-        super().__init__(settings, Distance)

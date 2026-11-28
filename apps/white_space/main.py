@@ -14,8 +14,7 @@ from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
 from modules.tracker import PanoramicTracker, SortTracker
-from modules.pose import FrameDict, features, has_points
-from modules.pose.pipeline import Domain, PosePipeline
+from modules.pose import FrameDict, features, has_points, pipeline
 from modules.inference import pose, person, crop, BatchUploader, CameraSync, CropExtractor, Inference
 
 from .board import RenderBoard
@@ -163,7 +162,7 @@ class WhiteSpaceMain:
         # the light tick drives the output domain (LERP, where the dummy joins).
         # Every stage's frames and group record go to the board, which also reads each stage's window; the sound
         # reads LERP, and so do the instrument and the state machine (the group sync on the LERP record).
-        self.pipeline = PosePipeline(pipeline_spec(ps, self.settings.setup.light, self.inference, self.dummy, self._column_to_azimuth, self.board.get_playhead_phase,
+        self.pipeline = pipeline.PosePipeline(pipeline_spec(ps, self.settings.setup.light, self.inference, self.dummy, self._column_to_azimuth, self.board.get_playhead_phase,
                                                    self.board.get_playhead_bars))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
@@ -332,7 +331,7 @@ class WhiteSpaceMain:
     def _update_poses(self, tick: Tick) -> None:
         """The light tick drives the pipeline's output domain (LERP) at the time the tick was paced for, so the
         LERP frames carry a regular stamp whatever the tick's lateness."""
-        self.pipeline.update(Domain.OUTPUT, tick.deadline)
+        self.pipeline.update(pipeline.Domain.OUTPUT, tick.deadline)
 
     def _on_straighten(self, value=None) -> None:
         """The camera group's Straighten: each camera's pressed in turn."""

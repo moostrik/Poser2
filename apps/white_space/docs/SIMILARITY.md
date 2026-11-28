@@ -77,7 +77,7 @@ panel's `level` and `on` readouts; the instrument and the state machine read the
 | Input                 | the hit player's LERP pose at the hit tick, once the pose is `pose.hit_sync.min_age_seconds` old | the current SMOOTH poses, every frame |
 | Reads                 | the distance, and the similarity's plateau               | the similarity, 0 to 1                                        |
 | Neutral               | a gate: every hit in the run has `ArmDeviation` 1        | a ramp: the pair times the smaller `ArmDeviation` (`pose/neutral_weight.py`) |
-| In time               | none: the poses as they were at the hits                 | `SimilarityStickyFiller`, `SimilarityEuroSmoother` (SMOOTH), `SimilarityChaseInterpolator` (LERP) |
+| In time               | none: the poses as they were at the hits                 | `SimilarityStickyFiller`, `EuroSmoother` (SMOOTH), `ChaseInterpolator` (LERP)                     |
 | Decision              | a run of hits is in sync when every pair's similarity is 1 and the gate holds; `min_players` in a row | group sync (*Group sync* below): the group's level over `pose.similarity.group_sync.on_at` / `off_at` drives the strobe, the growth, the blend (`POSE_INSTRUMENT.md`, *The sync strobe*) and PLAY's sync end once its hold has built over `states.play_group_sync_seconds` (`STATES.md`, S7) |
 | Output                | `HitStreak` on the LERP group record; `pose.hit_sync.hits`, `pose.hit_sync.distance` (°) | the rows on the LERP frames; `/pose/N/similarity/pose` to Max; `GroupSimilarity` and `GroupSync` on the LERP group record, `pose.similarity.group_sync.level` / `on` |
 

@@ -14,8 +14,7 @@ from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.tracker import OnePerCamTracker, SortTracker
-from modules.pose import FrameDict, configure_features, has_points
-from modules.pose.pipeline import Domain, PosePipeline
+from modules.pose import pipeline, FrameDict, configure_features, has_points
 from modules.inference import pose, person, CropExtractor, GpuDepth, GpuImage, Inference, RecordedPoses, Depth, InferenceFrame, InferenceFrameJoin, SerialUploader
 from modules.utils import FPS, PerformanceTimer
 
@@ -131,7 +130,7 @@ class DeepFlowMain:
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Inference's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames
         # go to the board and the sound; the board also reads each stage's window.
-        self.pipeline = PosePipeline(pipeline_spec(p, self.inference))
+        self.pipeline = pipeline.PosePipeline(pipeline_spec(p, self.inference))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
@@ -274,7 +273,7 @@ class DeepFlowMain:
 
     def _update_poses(self, now: float) -> None:
         """The render tick drives the pipeline's output domain (LERP) at the frame's time."""
-        self.pipeline.update(Domain.OUTPUT, now)
+        self.pipeline.update(pipeline.Domain.OUTPUT, now)
 
     def stop(self) -> None:
         if not self.is_running:

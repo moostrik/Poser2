@@ -213,6 +213,10 @@ class Angles(BaseScalarFeature[AngleLandmark]):
         """Returns angle range in radians [-π, π]."""
         return ANGLE_RANGE
 
+    @classmethod
+    def circular(cls) -> bool:
+        return True
+
     # ========== RAW ANGLE-SPECIFIC OPERATIONS =========
 
     def subtract(self, other: 'Angles') -> 'Angles':

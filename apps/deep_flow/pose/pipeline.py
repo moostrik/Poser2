@@ -7,52 +7,51 @@ puts it at the tick's time.
 
 from __future__ import annotations
 
-from modules.pose import nodes
-from modules.pose.pipeline import Domain, FrameSource, GroupStep, PipelineSpec, PoseStep, StageSpec
+from modules.pose import nodes, pipeline, AngleMotion, AngleVelocity, Angles, BBox, Points2D
 
 from ..settings import PoseGroup, Stage
 
 
-def pipeline_spec(ps: PoseGroup, inference: FrameSource) -> PipelineSpec:
+def pipeline_spec(ps: PoseGroup, inference: pipeline.FrameSource) -> pipeline.PipelineSpec:
     """The pipeline on the app's pose settings ``ps``; ``inference`` is the inference stage its poses come from."""
-    return PipelineSpec([
-        StageSpec(Stage.RAW, inference, [], window=ps.window_raw),
+    return pipeline.PipelineSpec([
+        pipeline.StageSpec(Stage.RAW, inference, [], window=ps.window_raw),
 
-        StageSpec(Stage.CLEAN, Stage.RAW, [
-            PoseStep(nodes.PointDualConfidenceFilter, ps.point.confidence_filter),
-            PoseStep(nodes.AngleExtractor, ps.angle_extractor),
-            PoseStep(nodes.AngleCalibrator),
-            PoseStep(nodes.AngleVelocityExtractor, ps.velocity.extractor),
+        pipeline.StageSpec(Stage.CLEAN, Stage.RAW, [
+            pipeline.PoseStep(nodes.DualConfidenceFilter, ps.point.confidence_filter, Points2D),
+            pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
+            pipeline.PoseStep(nodes.AngleCalibrator),
+            pipeline.PoseStep(nodes.AngleVelocityExtractor, ps.velocity.extractor),
         ], window=ps.window_clean),
 
-        StageSpec(Stage.SMOOTH, Stage.CLEAN, [
-            PoseStep(nodes.PointEuroSmoother, ps.point.smoother),
-            PoseStep(nodes.AngleExtractor, ps.angle_extractor),
-            PoseStep(nodes.AngleCalibrator),
-            PoseStep(nodes.AngleVelocityExtractor, ps.velocity.extractor),
-            PoseStep(nodes.AngleVelocityEuroSmoother, ps.velocity.smoother),
-            PoseStep(nodes.AngleEuroSmoother, ps.angle.smoother),
-            PoseStep(nodes.AngleMotionExtractor, ps.motion.extractor),
-            PoseStep(nodes.AngleMotionMovingAverageSmoother, ps.motion.moving_average),
-            PoseStep(nodes.AngleSymmetryExtractor),
-            PoseStep(nodes.MotionTimeExtractor),
-            PoseStep(nodes.AgeExtractor),
-            PoseStep(nodes.AngleStickyFiller, ps.angle.sticky),
+        pipeline.StageSpec(Stage.SMOOTH, Stage.CLEAN, [
+            pipeline.PoseStep(nodes.EuroSmoother, ps.point.smoother, Points2D),
+            pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
+            pipeline.PoseStep(nodes.AngleCalibrator),
+            pipeline.PoseStep(nodes.AngleVelocityExtractor, ps.velocity.extractor),
+            pipeline.PoseStep(nodes.EuroSmoother, ps.velocity.smoother, AngleVelocity),
+            pipeline.PoseStep(nodes.EuroSmoother, ps.angle.smoother, Angles),
+            pipeline.PoseStep(nodes.AngleMotionExtractor, ps.motion.extractor),
+            pipeline.PoseStep(nodes.MovingAverageSmoother, ps.motion.moving_average, AngleMotion),
+            pipeline.PoseStep(nodes.AngleSymmetryExtractor),
+            pipeline.PoseStep(nodes.MotionTimeExtractor),
+            pipeline.PoseStep(nodes.AgeExtractor),
+            pipeline.PoseStep(nodes.StickyFiller, ps.angle.sticky, Angles),
         ], window=ps.window_smooth),
 
-        StageSpec(Stage.LERP, Stage.SMOOTH, [
-            PoseStep(nodes.AngleSymmetryExtractor),
-            PoseStep(nodes.MotionTimeExtractor),
-            PoseStep(nodes.AgeExtractor),
-            PoseStep(nodes.AngleVelocityStickyFiller, ps.velocity.sticky),
-            PoseStep(nodes.AngleVelocityEuroSmoother, ps.velocity.smoother),
-            PoseStep(nodes.AngleMotionExtractor, ps.motion.extractor),
-            PoseStep(nodes.AngleMotionMovingAverageSmoother, ps.motion.moving_average),
-            GroupStep(nodes.MotionGateExtractor()),
-        ], domain=Domain.OUTPUT, interpolators=[
-            PoseStep(nodes.BBoxPredictInterpolator, ps.bbox.interpolator),
-            PoseStep(nodes.PointPredictInterpolator, ps.point.interpolator),
-            PoseStep(nodes.AnglePredictInterpolator, ps.angle.interpolator),
-            PoseStep(nodes.AngleVelocityPredictInterpolator, ps.velocity.interpolator),
+        pipeline.StageSpec(Stage.LERP, Stage.SMOOTH, [
+            pipeline.PoseStep(nodes.AngleSymmetryExtractor),
+            pipeline.PoseStep(nodes.MotionTimeExtractor),
+            pipeline.PoseStep(nodes.AgeExtractor),
+            pipeline.PoseStep(nodes.StickyFiller, ps.velocity.sticky, AngleVelocity),
+            pipeline.PoseStep(nodes.EuroSmoother, ps.velocity.smoother, AngleVelocity),
+            pipeline.PoseStep(nodes.AngleMotionExtractor, ps.motion.extractor),
+            pipeline.PoseStep(nodes.MovingAverageSmoother, ps.motion.moving_average, AngleMotion),
+            pipeline.GroupStep(nodes.MotionGateExtractor()),
+        ], domain=pipeline.Domain.OUTPUT, interpolators=[
+            pipeline.PoseStep(nodes.PredictInterpolator, ps.bbox.interpolator, BBox),
+            pipeline.PoseStep(nodes.PredictInterpolator, ps.point.interpolator, Points2D),
+            pipeline.PoseStep(nodes.PredictInterpolator, ps.angle.interpolator, Angles),
+            pipeline.PoseStep(nodes.PredictInterpolator, ps.velocity.interpolator, AngleVelocity),
         ], window=ps.window_lerp),
     ])

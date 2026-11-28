@@ -24,19 +24,15 @@ from modules.pose.features import (
 )
 from modules.pose.frame import FrameDict
 from modules.pose.nodes import (
-    AgeExtractor, AngleCalibrator, AngleCalibratorSettings, AngleChaseInterpolator, AngleEuroSmoother, AngleExtractor, AngleExtractorSettings,
-    AngleMotionExtractor, AngleMotionExtractorSettings, AngleMotionMovingAverageSmoother, AnglePredictor,
-    AngleStickyFiller, AngleSymmetryExtractor, AngleVelocityChaseInterpolator, AngleVelocityEuroSmoother, AngleVelocityExtractor,
-    AngleVelocityExtractorSettings, AngleVelocityPredictor, AngleVelocityStickyFiller, ArmDeviationExtractor,
-    ArmDeviationExtractorSettings, ArmTravelExtractor, ArmTravelExtractorSettings, AzimuthChaseInterpolator,
-    AzimuthEuroSmoother, AzimuthExtractor, AzimuthPredictor, ChaseInterpolatorSettings,
-    DualConfidenceFilterSettings, EuroSmootherSettings,
+    AgeExtractor, AngleCalibrator, AngleCalibratorSettings, AngleExtractor, AngleExtractorSettings,
+    AngleMotionExtractor, AngleMotionExtractorSettings, AngleSymmetryExtractor, AngleVelocityExtractor,
+    AngleVelocityExtractorSettings, ArmDeviationExtractor, ArmDeviationExtractorSettings, ArmTravelExtractor,
+    ArmTravelExtractorSettings, AzimuthExtractor, ChaseInterpolator, ChaseInterpolatorSettings,
+    DualConfidenceFilter, DualConfidenceFilterSettings, EuroSmoother, EuroSmootherSettings,
     LegDeviationExtractor, LegDeviationExtractorSettings, MotionGateExtractor, MotionTimeExtractor,
-    MovingAverageSmootherSettings, PointChaseInterpolator, PointDualConfidenceFilter, PointEuroSmoother, PointPredictor,
-    PointStickyFiller, PredictorSettings, ShoulderDifferenceExtractor, SimilarityChaseInterpolator,
-    SimilarityEuroSmoother, SimilarityResultHold, SimilarityStickyFiller, SimilarityStickyFillerSettings,
-    StickyFillerSettings, TorsoTiltExtractor,
-    TorsoTiltExtractorSettings,
+    MovingAverageSmoother, MovingAverageSmootherSettings, Predictor, PredictorSettings,
+    ShoulderDifferenceExtractor, SimilarityResultHold, SimilarityStickyFiller, SimilarityStickyFillerSettings,
+    StickyFiller, StickyFillerSettings, TorsoTiltExtractor, TorsoTiltExtractorSettings,
 )
 from modules.pose.pipeline import Domain, GroupStep, PipelineSpec, PosePipeline, PoseStep, StageSpec
 from modules.pose.window import WindowNodeSettings
@@ -116,8 +112,8 @@ class _Stages:
             StageSpec(Stage.RAW, self.source, []),
 
             StageSpec(Stage.CLEAN, Stage.RAW, [
-                PoseStep(PointDualConfidenceFilter, ps.confidence),
-                PoseStep(PointStickyFiller, ps.point_sticky),
+                PoseStep(DualConfidenceFilter, ps.confidence, Points2D),
+                PoseStep(StickyFiller, ps.point_sticky, Points2D),
                 PoseStep(AzimuthExtractor, lambda _cam, x: x),
                 PoseStep(AngleExtractor, ps.angle_extractor),
                 PoseStep(AngleCalibrator, ps.angle_calibrator),
@@ -125,15 +121,15 @@ class _Stages:
             ]),
 
             StageSpec(Stage.SMOOTH, Stage.CLEAN, [
-                PoseStep(PointEuroSmoother, ps.point_smoother),
+                PoseStep(EuroSmoother, ps.point_smoother, Points2D),
                 PoseStep(AngleExtractor, ps.angle_extractor),
                 PoseStep(AngleCalibrator, ps.angle_calibrator),
                 PoseStep(AngleVelocityExtractor, ps.velocity_extractor),
-                PoseStep(AngleVelocityEuroSmoother, ps.velocity_smoother),
-                PoseStep(AngleEuroSmoother, ps.angle_smoother),
-                PoseStep(AzimuthEuroSmoother, ps.azimuth_smoother),
+                PoseStep(EuroSmoother, ps.velocity_smoother, AngleVelocity),
+                PoseStep(EuroSmoother, ps.angle_smoother, Angles),
+                PoseStep(EuroSmoother, ps.azimuth_smoother, Azimuth),
                 PoseStep(AngleMotionExtractor, ps.motion_extractor),
-                PoseStep(AngleMotionMovingAverageSmoother, ps.motion_average),
+                PoseStep(MovingAverageSmoother, ps.motion_average, AngleMotion),
                 PoseStep(AngleSymmetryExtractor, ps.leg_deviation),
                 PoseStep(LegDeviationExtractor, ps.leg_deviation),
                 PoseStep(ArmDeviationExtractor, ps.arm_deviation),
@@ -145,15 +141,15 @@ class _Stages:
                 # The group steps: the held analytics result stamped, a present pair's gap bridged; then smoothed.
                 GroupStep(self.similarity_hold),
                 GroupStep(SimilarityStickyFiller(ps.similarity_sticky)),
-                PoseStep(SimilarityEuroSmoother, ps.similarity_smoother),
+                PoseStep(EuroSmoother, ps.similarity_smoother, Similarity),
             ], window=WindowNodeSettings()),
 
             StageSpec(Stage.PREDICT, Stage.SMOOTH, [
-                PoseStep(PointPredictor, ps.point_prediction),
-                PoseStep(AnglePredictor, ps.angle_prediction),
-                PoseStep(AngleVelocityPredictor, ps.velocity_prediction),
-                PoseStep(AzimuthPredictor, ps.azimuth_prediction),
-                PoseStep(AngleStickyFiller, ps.angle_sticky),
+                PoseStep(Predictor, ps.point_prediction, Points2D),
+                PoseStep(Predictor, ps.angle_prediction, Angles),
+                PoseStep(Predictor, ps.velocity_prediction, AngleVelocity),
+                PoseStep(Predictor, ps.azimuth_prediction, Azimuth),
+                PoseStep(StickyFiller, ps.angle_sticky, Angles),
             ]),
 
             StageSpec(Stage.LERP, Stage.PREDICT, [
@@ -165,17 +161,17 @@ class _Stages:
                 PoseStep(TorsoTiltExtractor, ps.torso_tilt),
                 PoseStep(MotionTimeExtractor),
                 PoseStep(AgeExtractor),
-                PoseStep(AngleVelocityStickyFiller, ps.velocity_sticky),
-                PoseStep(AngleVelocityEuroSmoother, ps.velocity_smoother),
+                PoseStep(StickyFiller, ps.velocity_sticky, AngleVelocity),
+                PoseStep(EuroSmoother, ps.velocity_smoother, AngleVelocity),
                 PoseStep(AngleMotionExtractor, ps.motion_extractor),
-                PoseStep(AngleMotionMovingAverageSmoother, ps.motion_average),
+                PoseStep(MovingAverageSmoother, ps.motion_average, AngleMotion),
                 GroupStep(MotionGateExtractor()),
             ], domain=Domain.OUTPUT, interpolators=[
-                PoseStep(PointChaseInterpolator, ps.point_interpolator),
-                PoseStep(AngleChaseInterpolator, ps.angle_interpolator),
-                PoseStep(AngleVelocityChaseInterpolator, ps.velocity_interpolator),
-                PoseStep(SimilarityChaseInterpolator, ps.similarity_interpolator),
-                PoseStep(AzimuthChaseInterpolator, ps.azimuth_interpolator),
+                PoseStep(ChaseInterpolator, ps.point_interpolator, Points2D),
+                PoseStep(ChaseInterpolator, ps.angle_interpolator, Angles),
+                PoseStep(ChaseInterpolator, ps.velocity_interpolator, AngleVelocity),
+                PoseStep(ChaseInterpolator, ps.similarity_interpolator, Similarity),
+                PoseStep(ChaseInterpolator, ps.azimuth_interpolator, Azimuth),
             ]),
         ]))
         self.out: dict[str, list[FrameDict]] = {}
