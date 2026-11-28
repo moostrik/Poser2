@@ -7,7 +7,8 @@ import unittest
 
 import numpy as np
 
-from modules.camera.geometry import frame_window, source_lens, CylindricalReprojection, EquidistantLens, FlatLens, PerspectiveReprojection
+from modules.camera.geometry import frame_window, source_lens, CylindricalReprojection, EquidistantLens, FlatLens, PerspectiveReprojection, \
+    mount_reprojection, straight_field
 
 MONO: tuple[int, int] = (1280, 800)
 MONO_FOV_H: float = 127.0
@@ -184,6 +185,38 @@ class PointsTest(unittest.TestCase):
                 inside = points * np.array(reprojection.size) / np.array(MONO)
                 np.testing.assert_allclose(reprojection.straight_points(reprojection.source_points(inside)), inside,
                                            atol=1e-6)
+
+
+class StraightFieldTest(unittest.TestCase):
+    """The field a frame's straight image spans, from its lens and its reprojection, as a centered pinhole."""
+
+    LIST: list[list[float]] = INTRINSICS.tolist()
+
+    def pinhole(self, focal: float, width: int) -> float:
+        return math.degrees(2.0 * math.atan(width / (2.0 * focal)))
+
+    def test_a_frame_handed_on_is_its_lens(self) -> None:
+        self.assertAlmostEqual(straight_field(None, self.LIST, COLOR[0]), self.pinhole(FOCAL, COLOR[0]), places=9)
+
+    def test_a_fitted_view_scales_the_lens(self) -> None:
+        fitted = PerspectiveReprojection.fitted(FlatLens(INTRINSICS), COLOR, tilt=10.0)
+        expected = self.pinhole(float(fitted.intrinsics[0, 0]), COLOR[0])
+        self.assertAlmostEqual(straight_field(fitted, self.LIST, COLOR[0]), expected, places=9)
+
+    def test_a_mount_turn_keeps_the_lens_s_scale(self) -> None:
+        turned = mount_reprojection(COLOR, 90.0)
+        assert turned is not None
+        focal = FOCAL * float(turned.intrinsics[0, 0]) / float(max(COLOR))
+        self.assertAlmostEqual(straight_field(turned, self.LIST, turned.size[0]), self.pinhole(focal, turned.size[0]), places=9)
+
+    def test_an_equidistant_perspective_is_its_own_focal(self) -> None:
+        view = PerspectiveReprojection(EquidistantLens(*LENS), (720, 720),
+                                       np.array([[LENS[0], 0.0, 359.5], [0.0, LENS[0], 359.5], [0.0, 0.0, 1.0]]),
+                                       source_size=MONO)
+        self.assertAlmostEqual(straight_field(view, None, 720), self.pinhole(LENS[0], 720), places=9)
+
+    def test_without_a_lens_there_is_no_field(self) -> None:
+        self.assertTrue(math.isnan(straight_field(None, None, COLOR[0])))
 
 
 if __name__ == '__main__':

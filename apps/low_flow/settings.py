@@ -71,14 +71,13 @@ class Oak4Group(BaseSettings):
     resolution:         Field[CameraResolution]  = Field(CameraResolution.P1080, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")
     sim_enabled:        Field[bool]              = Field(False, access=Field.INIT, description="Enable simulation mode")
     model_path:         Field[str]               = Field("data/models", access=Field.INIT, visible=False, description="Model files directory")
-    fov:                Field[float]             = Field(80.0, access=Field.INIT, description="Field (°) the gray frame's warp spans across the sensor width; color brings its own lens")
 
     start:              Field[bool]              = Field(False, widget=Widget.button, description="Start recording")
     stop:               Field[bool]              = Field(False, widget=Widget.button, description="Stop recording")
     split:              Field[bool]              = Field(False, widget=Widget.button, description="Split chunk", visible=False)
     split_seconds:      Field[float]             = Field(60, min=1, max=60, widget=Widget.number, description="Split recording into chunks of this length (seconds)")
 
-    _cam_share: list = [fps, color, resolution, model_path, fov]
+    _cam_share: list = [fps, color, resolution, model_path]
     cam_0          : Group[Oak4CameraSettings]             = Group(Oak4CameraSettings, share=_cam_share)
     camera_health  : Group[_CameraHealthSettings]          = Group(_CameraHealthSettings)
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[num_cams, fps], defaults={

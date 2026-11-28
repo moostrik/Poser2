@@ -114,8 +114,8 @@ the stamp of the frame it drew, so the app reads it off the layer it takes the t
 `DepthView(texture, view_span, depth_step)` (`modules/flow/motion/depth_view.py`) is the depth on
 the flow's view: the texture, the meters one view width spans per meter of depth, and the uv
 between two depth samples. The view stage makes it (`ViewOutput.depth`): the depth read into the
-view's crop across a surface, the `view_span` from the crop and the camera's horizontal field of
-view it takes at construction, and the `depth_step` from the aligned depth's grid and the crop
+view's crop across a surface, the `view_span` from the crop and the horizontal field of
+the image it shows, taken at each capture from its camera frame's lens (`straight_field`), and the `depth_step` from the aligned depth's grid and the crop
 (`modules/flow/view/view_window.py`).
 
 ## The settings

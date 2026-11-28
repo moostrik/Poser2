@@ -41,7 +41,6 @@ from modules.video import StreamReader  # noqa: E402
 
 RECORDINGS = Path('apps/deep_flow/data/recordings')
 SETTINGS_FILE = Path('apps/deep_flow/data/settings/flow/settings.json')
-SETUP = Path('apps/deep_flow/data/settings/setup/studio.json')
 
 
 def frames(chunk: Path, count: int, stream: Track) -> list[np.ndarray]:
@@ -130,7 +129,7 @@ def main() -> int:
     if args.feather is not None:
         color_settings.feather = args.feather
     band = settings.crop
-    view = ViewLayer(settings, json.loads(SETUP.read_text(encoding='utf-8'))['setup']['camera']['fov'])
+    view = ViewLayer(settings)
     view.allocate(settings_file['view']['width'], settings_file['view']['height'])
     color_stage = ColorLayer(color_settings)
     color_stage.allocate(settings_file['view']['width'], settings_file['view']['height'])
@@ -151,7 +150,8 @@ def main() -> int:
     last: dict[str, np.ndarray] = {}
     for i in range(count):
         t = float(i)
-        uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, colors[i], t))
+        color_frame = CameraFrame(0, FrameType.VIDEO, colors[i], t, intrinsics=info.intrinsics)
+        uploader.submit_frame(color_frame)
         uploader.submit_frame(CameraFrame(0, FrameType.DEPTH, depths[i], t, alignment=alignment, confidence=confidences[i]))
         end = time.perf_counter() + 5.0
         while (len(images) <= i or len(gpu_depths) <= i) and time.perf_counter() < end:
@@ -163,7 +163,7 @@ def main() -> int:
         assert depth.depth is not None                  # a probe's uploads are never dropped
         depth_texture.set_tensor(depth.depth)
         depth_texture.update()
-        view.set_input(ViewInput(image_texture, depth_texture, t))
+        view.set_input(ViewInput(image_texture, depth_texture, t, camera_frame=color_frame))
         view.update()
         output = view.output
         color_stage.set_input(ColorInput(output.image, output.mask, view.timestamp, view.made))

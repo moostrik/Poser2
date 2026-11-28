@@ -9,7 +9,6 @@
       "resolution": "P800",
       "sim_enabled": false,
       "model_path": "data/models",
-      "fov": 80.0,
       "split_seconds": 60,
       "cam_0": {
         "mount": 0,

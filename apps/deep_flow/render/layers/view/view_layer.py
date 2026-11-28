@@ -1,7 +1,8 @@
 """The view stage: the flow's view of a frame, the stage before the motion.
 
 `ViewInput` is the frame as the app hands it each tick: its color image and its depth on the camera image's view
-(the uploader's, taken into GL by the capture's source layers), its capture time and the pose of its player.
+(the uploader's, taken into GL by the capture's source layers), its capture time, the pose of its player and the
+camera frame it came from.
 `ViewOutput` is what the color stage and the motion read. The view runs its steps in order, each once, each a part
 with its own textures: `ViewCrop`, the box in 3D and who (the image inside its sides, and the camera's depth inside
 the box on the depth's own pixels); `ViewMask`, where (that depth's outline moved onto the image's by the guided
@@ -12,6 +13,8 @@ made again when a new capture comes in, told by its capture time, or when a sett
 """
 
 # Standard library imports
+import logging
+import math
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -19,6 +22,7 @@ from typing import Annotated
 import numpy as np
 
 # Local application imports
+from modules.camera import CameraFrame, straight_field
 from modules.flow import DepthView, HasPorts, Port, TextureKind, depth_step, fixed_window, place_points, view_span
 from modules.gl import BlendState, Texture
 from modules.pose import BBox, Frame, Points2D
@@ -29,16 +33,22 @@ from .view_crop import ViewCrop
 from .view_depth import ViewDepth
 from .view_mask import ViewMask
 
+logger = logging.getLogger(__name__)
+
+FIELD_LOG_STEP: float = 0.1     # ° the field moves before the view logs it again
+
 
 @dataclass
 class ViewInput:
     """One camera's frame for the view stage: `image` its color, `depth` its metres (0 for none, None without a
     depth camera), both on the camera image's view; `timestamp` its capture time, the capture's identity (None: no
-    frame yet); `pose` its player's, whose points the view places in its crop, or None."""
+    frame yet); `pose` its player's, whose points the view places in its crop, or None; `camera_frame` the camera
+    frame the image was uploaded from, whose lens and reprojection give the image's field, or None."""
     image: Annotated[Texture, TextureKind.IMAGE]
     depth: Annotated[Texture | None, TextureKind.DEPTH]
     timestamp: float | None
     pose: Frame | None = None
+    camera_frame: CameraFrame | None = None
 
 
 @dataclass
@@ -52,15 +62,16 @@ class ViewOutput(StageOutput):
 
 
 class ViewLayer(StageLayer[ViewInput, ViewOutput]):
-    """The view stage's layer. `fov` is the camera image's horizontal field (degrees), for the metres a view width
-    spans. Places the pose's points in the crop (`crop_pose_points`, `lost`) for the pose drawn over the view.
-    Its ports are its parts' textures under their names, the input's, and the outputs no part holds. Draws
+    """The view stage's layer. The metres a view width spans come from the field of the image it shows
+    (`straight_field`), taken from its camera frame at each capture. Places the pose's points in the crop
+    (`crop_pose_points`, `lost`) for the pose drawn over the view. Its ports are its parts' textures under their names, the input's, and the outputs no part holds. Draws
     nothing."""
 
-    def __init__(self, settings: ViewLayerSettings, fov: float) -> None:
+    def __init__(self, settings: ViewLayerSettings) -> None:
         super().__init__(settings)
         self.settings: ViewLayerSettings = settings
-        self._fov: float = fov
+        self._field: float = math.nan                   # the shown image's horizontal field (°); NaN without a lens
+        self._logged_field: float | None = None         # the field last logged, NaN for a missing lens; None, none yet
 
         self._crop: ViewCrop = ViewCrop(settings.crop)
         self._mask: ViewMask = ViewMask(settings.mask)
@@ -77,7 +88,7 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
     @property
     def output(self) -> ViewOutput:
         box: ViewCropSettings = self.settings.crop
-        depth: DepthView = DepthView(self._depth.depth, view_span(self._window, self._fov), depth_step(self._window, self._grid_size),
+        depth: DepthView = DepthView(self._depth.depth, view_span(self._window, self._field), depth_step(self._window, self._grid_size),
                                      box.near, box.far)
         return ViewOutput(self._crop.image, self._mask.mask, depth)
 
@@ -165,6 +176,7 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
             return
         self._made = made
         self._timestamp = input.timestamp
+        self._take_field(input.camera_frame, image.width)
 
         self._window = fixed_window(s.crop.center_x, s.crop.center_y, s.crop.height, view.width / view.height, image.width / image.height)
         roi: Rect = self._window
@@ -184,6 +196,20 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         BlendState.pop()
 
         self._pose_points = self._place_pose(input.pose)
+
+    def _take_field(self, frame: CameraFrame | None, width: int) -> None:
+        """The field of the image the view shows, from its camera frame's lens and reprojection; logged when it
+        moves `FIELD_LOG_STEP`, and as an error when the frame brings no lens, which leaves the view without metres."""
+        field: float = straight_field(frame.reprojection, frame.intrinsics, width) if frame is not None else math.nan
+        self._field = field
+        logged: float | None = self._logged_field
+        if math.isnan(field):
+            if logged is None or not math.isnan(logged):
+                logger.error('view: the frame brings no lens, so the view has no metres')
+            self._logged_field = field
+        elif logged is None or math.isnan(logged) or abs(field - logged) >= FIELD_LOG_STEP:
+            logger.info(f'view field {field:.2f} deg across {width} px')
+            self._logged_field = field
 
     def _place_pose(self, pose: Frame | None) -> Points2D | None:
         if pose is None:

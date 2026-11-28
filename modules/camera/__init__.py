@@ -9,6 +9,6 @@ from .camera_health import  CameraHealth, CameraHealthSettings, FPS_TOLERANCE, m
 from .geometry import       CameraResolution, frame_size, mode_size, full_frame_height, degrees_per_pixel, \
                             FrameWindow, frame_window, warp_reprojection, warp_mesh, frame_coverage, \
                             depth_projection, aligned_depth_size, straight_depth_size, TILT_STEP, TiltCorrection, \
-                            Reprojection, PerspectiveReprojection, FlatLens, mount_reprojection, cylindrical_view, \
+                            Reprojection, PerspectiveReprojection, FlatLens, mount_reprojection, cylindrical_view, straight_field, \
                             corrected_roi, corrected_keypoints, mirror_roi, mirror_keypoints
 from .depthai_backend import require_backend

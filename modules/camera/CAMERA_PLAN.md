@@ -23,19 +23,12 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   also shows whether this lens is equidistant as the White Space ones are (measured on those four only). Rule:
   "Fix a problem where it is made, not where it shows".
 
-
-- **J3. deep_flow's metres from the frame's lens.** Problem: deep_flow's `ViewLayer` turns a view's width into
-  metres with a typed field, the app's `fov` 80 handed down through `DeepFlowRender` (`view_span(window, fov)`),
-  while the OAK4's frames carry their lens (`CameraFrame.intrinsics`) and the camera logs the field it gives
-  (`fov_factory`) **(seen)**. Where the typed number is not the lens's, every distance in the flow is off by
-  their ratio; how far apart they are has not been read **(deduction)**. To do: the view layer takes the field
-  from the frame it shows, when it uses it; `fov` goes from deep_flow's and low_flow's settings and files. First
-  read whether a played recording carries the lens, as -sim needs it. The Flow thread is asked for feedback on
-  the view layer. Check: one deep_flow open and one -sim: the logged field against the old 80, and a view's
-  metres against a measured distance.
-
 ## Open
 
+- deep_flow's view metres against a measured distance: not checked. The view takes the field of the picture it
+  shows, which the IMU's tilt correction fits to the frame: 108.7° live on 2026-11-28 and 82.2° on the
+  20261112-125832_measure replay, where the lens gives 79.4° and the settings said 80 **(seen)**; the live camera
+  then reads about 30° from level **(deduction from the fitted picture)**.
 - The OAK4 is to run standalone, as an OAK App **(site fact)**. Depth alignment then needs a home: `ImageAlign` is
   the only alignment on the camera and fattens near objects ([Depth](oak4/OAK4.md#depth)), and its firmware cannot be
   changed. The options are to keep sending raw depth with its `DepthAlignment` to a PC that runs `DepthAlign`, or to

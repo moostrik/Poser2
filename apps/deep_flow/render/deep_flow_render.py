@@ -28,10 +28,9 @@ BORDER_WIDTH: float = 2.0       # px
 
 
 class DeepFlowRender(Render):
-    def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, windows: WindowsSettings, recorder_settings: ScreenRecorderSettings, fov: float, screen_recordings: str,
+    def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, windows: WindowsSettings, recorder_settings: ScreenRecorderSettings, screen_recordings: str,
                  num_cams: int = 1, max_players: int = 1) -> None:
-        """`flow` is the flow chain's settings; `fov` is the camera image's horizontal field (degrees), for the metres
-        a view width spans; `recorder_settings` the screen recorder's, `screen_recordings` the folder its recordings go to."""
+        """`flow` is the flow chain's settings; `recorder_settings` the screen recorder's, `screen_recordings` the folder its recordings go to."""
         super().__init__(windows)
         self.max_players: int = max_players
         self.num_cams: int = num_cams
@@ -53,7 +52,7 @@ class DeepFlowRender(Render):
             self.L[ChainLayers.inference_frame_depth][i] =               render.InferenceFrameDepthLayer()
 
             # The stages, each with its monitor, and the pose's monitor
-            view =          self.L[ChainLayers.view][i] =        ViewLayer(           flow.view, fov)
+            view =          self.L[ChainLayers.view][i] =        ViewLayer(           flow.view)
             self.L[ChainLayers.pose_monitor][i] =                PoseMonitorCompositor(i, self.board, cam_image, cam_crop, view, settings.pose, settings.colors)
             self.L[ChainLayers.color][i] =                       render.ColorLayer(          flow.color)
             self.L[ChainLayers.motion][i] =                      render.Motion3DLayer(       i, flow.motion)
@@ -315,7 +314,7 @@ class DeepFlowRender(Render):
         depth.update()
         poses: FrameDict = {tid: p for tid, p in self.board.get_frames(Stage.SMOOTH).items() if p.cam_id == i}    # the newest, at this tick
         pose: Frame | None = poses[min(poses)] if poses else None
-        view.set_input(ViewInput(image.texture, depth.texture, frame.timestamp, pose))
+        view.set_input(ViewInput(image.texture, depth.texture, frame.timestamp, pose, frame.image.frame))
         self._view_timer.begin()
         view.update()
         self._view_timer.end()

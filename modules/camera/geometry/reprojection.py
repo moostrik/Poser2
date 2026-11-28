@@ -222,6 +222,24 @@ class PerspectiveReprojection(Reprojection):
         return rays[..., 2]
 
 
+def straight_field(reprojection: Reprojection | None, intrinsics: list[list[float]] | None, width: int) -> float:
+    """The horizontal field (°) a frame's straight image of `width` px spans as a pinhole of its focal, centered: a
+    perspective's at its focal, the scale it gives the frame's lens (`intrinsics`) applied to a flat one; the lens's
+    own where the frame is handed on as it is (no `reprojection`); a panorama's its angle. NaN without a lens."""
+    focal: float = math.nan
+    if isinstance(reprojection, CylindricalReprojection):
+        return math.degrees(width / reprojection.window.focal) if reprojection.window.focal > 0.0 else math.nan
+    if isinstance(reprojection, PerspectiveReprojection):
+        if isinstance(reprojection.lens, FlatLens):
+            if intrinsics is not None:
+                focal = float(reprojection.intrinsics[0, 0]) * intrinsics[0][0] / float(reprojection.lens.intrinsics[0, 0])
+        else:
+            focal = float(reprojection.intrinsics[0, 0])
+    elif intrinsics is not None:
+        focal = intrinsics[0][0]
+    return math.degrees(2.0 * math.atan(width / (2.0 * focal))) if focal > 0.0 else math.nan
+
+
 def mounted_size(size: tuple[int, int], mount: float) -> tuple[int, int]:
     """A frame's size seen through its mount: the sides swapped for a quarter turn."""
     return (size[1], size[0]) if round(mount / 90.0) % 2 else size
