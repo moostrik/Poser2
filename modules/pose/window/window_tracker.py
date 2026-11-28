@@ -38,12 +38,7 @@ class WindowTracker(FrameWindowDictCallbackMixin):
         }
 
     def process(self, poses: FrameDict) -> None:
-        """Append poses to all window nodes; emit a FrameWindowDict only to registered callbacks.
-
-        The appends are cheap ring-buffer writes. Building every window is paid only by callers
-        that registered a windows callback (per-frame consumers like analytics); pull consumers
-        read single windows on demand through ``get_window``.
-        """
+        """Append poses to all window nodes; emit a FrameWindowDict only to registered callbacks."""
 
         # Reset buffers for tracks that are no longer present
         missing = self._track_ids - poses.keys()

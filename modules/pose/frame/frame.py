@@ -49,8 +49,7 @@ To add a new feature to the system:
        data = MyFeature.from_value(computed_value)
        return replace(frame, {MyFeature: data})
 
-  4. Wire the extractor into the app's FilterTracker pipeline
-     (e.g. pose_smooth_filters in main.py).
+  4. Add the extractor as a step of a stage in the app's pose/pipeline.py.
 
   No Frame class changes are needed — any BaseFeature subclass can be
   stored on Frame without modification (ECS-Lite principle).

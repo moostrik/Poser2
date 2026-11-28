@@ -17,24 +17,8 @@ from modules.settings import BaseSettings, Field, Widget
 
 
 class EuroSmootherSettings(BaseSettings):
-    """Configuration for the One Euro smoother: two low-pass filters and one rule.
-
-        difference = (raw - previous smoothed) / dt           # dt: the time between the frames' stamps
-        difference = low-pass(difference, d_cutoff)      # signed: jitter cancels, a move stays
-        cutoff     = min_cutoff + cutoff_rise * |difference|
-        smoothed   = low-pass(raw, cutoff)
-
-    One frame of a point at 30 fps, min_cutoff 1.5, cutoff_rise 5: raw 0.52, smoothed 0.50
-    -> difference 0.02 -> * 30 = 0.6 -> low-passed by d_cutoff -> * 5 = +3 Hz -> cutoff 4.5 Hz.
-
-    The difference is in whatever the smoothed values are counted in (point, bbox: image
-    size 0..1; angle, azimuth: sin/cos of the angle; angle velocity: rad/s; similarity,
-    angle symmetry: score), so cutoff_rise values are not comparable between smoothers.
-
-    Tuning: stand still and lower min_cutoff until the jitter is gone, then move fast and
-    raise cutoff_rise until it stops trailing. d_cutoff 1.0 is the One Euro default and
-    measured near-optimal. Both are in Hz, so they hold at any frame rate.
-    """
+    """Configuration for the One Euro smoother: two low-pass filters and one rule (POSE.md, *One Euro*, has
+    the rule and how to tune it)."""
     min_cutoff:  Field[float] = Field(1.0,   min=0.001, max=10.0,  widget=Widget.log_slider, description="Minimum low-pass cutoff (Hz). Lower = more smooth, more lag")
     cutoff_rise: Field[float] = Field(0.025, min=0.001, max=100.0, widget=Widget.log_slider, description="Cutoff rise per raw-smoothed difference per second (Hz); lower = smoother")
     d_cutoff:    Field[float] = Field(1.0,   min=0.1,   max=10.0,  visible=False,            description="Low-pass on the raw-smoothed difference (Hz); lower = smoother when still")

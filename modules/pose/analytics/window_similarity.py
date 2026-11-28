@@ -160,10 +160,10 @@ class WindowSimilarity(WindowAnalysis):
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Compute pairwise similarity tensor using current×all comparison.
 
-        Compares each person's current frame against all frames in others' windows.
+        Compares each player's current frame against all frames in others' windows.
         Uses Gaussian similarity for both angles and velocities.
 
-        Missing data is NaN. A joint missing in either person's angles drops out of that comparison; missing
+        Missing data is NaN. A joint missing in either player's angles drops out of that comparison; missing
         velocity leaves the angle similarity unscaled, so joint coverage is decided by angles alone. A joint
         ``mask`` leaves out is neither compared nor counted: coverage is over the selected joints.
 
@@ -183,7 +183,7 @@ class WindowSimilarity(WindowAnalysis):
         N, T, F = values.shape
         included = F if mask is None else int(np.sum(mask))
 
-        # Current frame of each person: (N, F)
+        # Current frame of each player: (N, F)
         current = values[:, -1, :]
 
         # Broadcast: current[:, None, None, :] -> (N, 1, 1, F)
@@ -276,7 +276,7 @@ class WindowSimilarity(WindowAnalysis):
     ) -> dict[int, 'Similarity']:
         """Build per-pose Similarity dict from similarity tensors.
 
-        Each pair's value aggregates the selected joints both people have, remapped, then scaled by joint
+        Each pair's value aggregates the selected joints both players have, remapped, then scaled by joint
         coverage so a mostly-occluded pair can't read as fully in sync. The score is the coverage; a pair with
         no joint in common is NaN with score 0.
 

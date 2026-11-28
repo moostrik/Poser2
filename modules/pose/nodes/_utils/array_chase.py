@@ -1,25 +1,7 @@
-"""
-Feel	responsiveness	friction	Result
-Snappy	0.4-0.6	        0.05-0.08	Quick response, slight overshoot
-Smooth	0.15-0.25	    0.02-0.04	Slower, fluid motion
-Tight	0.3-0.4	        0.03-0.05	Balanced, no lag
-Floaty	0.1-0.15	    0.01-0.02	Slow, dreamy motion
+"""Chase interpolators for arrays: a value that moves toward its target without ever catching it.
 
-Algorithm Explanation:
-This interpolator uses perpetual chase dynamics - it continuously moves toward a moving target
-without ever fully catching it. This creates smooth, natural motion without hard stops or starts.
-
-The system acts as a PID controller (Proportional-Derivative):
-- Proportional: velocity_target = distance / input_interval (response to position error)
-- Derivative: responsiveness controls rate of velocity change
-- Damping: friction provides additional velocity decay
-
-Key insight: By recalculating velocity every frame based on current distance, the system
-naturally decelerates as it approaches the target, creating adaptive easing without explicit
-curves. The input_interval parameter sets the time horizon - "how fast to move to reach the
-target in one input period" - which scales the response appropriately for the input frequency.
-
-Note: These classes are NOT thread-safe by design.
+Each tick the speed is steered toward the speed that would reach the target in one input interval
+(``responsiveness``) and damped (``friction``). POSE.md, *Chase*, has the tuning table. Not thread-safe.
 """
 
 
