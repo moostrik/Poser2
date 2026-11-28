@@ -225,6 +225,23 @@ Measured in -sim on `20261112-125832_measure`, `apps/<app>/data/settings/setup/s
 | Ticks past `max_horizon` (65 ms)                 | 44 %      | 29 %     |
 | Tick points NaN while present one pose earlier   | 0.025 %   | 0.025 %  |
 
+The same run with `max_horizon` at 0.1 s, the score and the lost joint as described above (`max_deviation`
+0.05), nothing held on the tick; 25 poses a second through every stage, 60 ticks a second, no error logged:
+
+| Measure                                                 | deep_flow          | low_flow           |
+|---------------------------------------------------------|--------------------|--------------------|
+| Latency to SMOOTH, mean (ms)                            | 42.2               | 40.1               |
+| Tick to newest pose, mean / 95th percentile (ms)        | 63 / 81            | 57 / 75            |
+| Ticks past `max_horizon` (100 ms)                       | 0 %                | 0 %                |
+| Tick points NaN while in the state one pose earlier     | 0 %                | 0 %                |
+| `nis` readout, mean                                     | 0.50               | 0.55               |
+| Confidences in RAW, 5th / 50th / 95th percentile        | 0.50 / 0.90 / 1.00 | 0.50 / 0.90 / 1.00 |
+| Scores on the tick, 5th / 50th / 95th percentile        | 0.19 / 0.84 / 0.99 | 0.19 / 0.84 / 0.99 |
+| A joint no longer measured stays on the tick (s)        | 0.79, 1.51         | 0.79, 1.50         |
+
+The scores on the tick start from the confidences as CLEAN's gate rescales them (0.4 to 1.0 becomes 0 to 1),
+so their low end lies under RAW's. The last row is the two times a joint stopped being measured in the run.
+
 ## Angles and their velocities
 
 `AngleExtractor` reads the joint angles from `Points2D`, in the box, scaled to square pixels by
