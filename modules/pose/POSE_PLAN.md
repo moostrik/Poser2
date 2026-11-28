@@ -3,7 +3,7 @@
 What is not built in `modules/pose`. **(seen)** marks what is read in the code, **(deduction)** what is inferred. None is built without a go. The scan of 2026-11-27 ran on the PC's files of that day: 344 pose tests pass, pyright reports 0 errors.
 
 The order of the build, each step one commit:
-1. B4, then C1: the correlation's fix stands on its own.
+1. C1: the correlation's fix stands on its own.
 2. A1 to A9 in deep_flow and low_flow, with the check.
 3. B2, A10, C2.
 4. E1, E2, for what is left standing.
@@ -54,7 +54,6 @@ Sources: the research of 2026-11-27, [POSE_ESTIMATOR_RESEARCH.md](POSE_ESTIMATOR
 
 - B2. Six nodes never stop following their settings: they unbind only in `__del__`, which never runs, because the settings' callback lists (`utils.Broadcast`) hold the bound methods and so keep the node alive (seen for `ArtNetBars` in the inout scan; for these six a **(deduction)** from the same mechanism): `nodes/filters/ema_smoothers.py`, `euro_smoothers.py`, `moving_average_smoothers.py`, `predictors.py`, `rate_limiters.py` and `nodes/interpolators/base_interpolator.py`. They bind only to copy fields into their array filter **(seen)**. To do (Matthias, 2026-11-27): each node reads its settings when it processes a pose and passes the values to its filter; the bind and `__del__` go, and no close is needed. Check: the pose unit tests.
 - B3. The Ema smoother node (`nodes/filters/ema_smoothers.py`) hands one `EmaSmootherSettings` pair, attack 0.95 and release 0.8 by default, to every feature it smooths **(seen)**. For a joint angle, a point or a box that pair is only a direction: a turn or a move one way follows faster than the other way, and with left and right angles mirrored (`angle_utils.py`, `_SIGN`) the left and right elbow would follow at different speeds **(deduction**, not measured**)**. To do (Matthias, 2026-11-27, the textbook form): two smoothers, each named for what it is. The Ema smoother is plain exponential smoothing with one rate, for angles, points and boxes. The envelope follower has attack and release, for the levels (angle velocity, motion, symmetry, similarity), where rise and fall mean something. The array filter stays one: the Ema is the follower with attack equal to release. No app uses these nodes and no settings file holds an `EmaSmootherSettings` **(seen)**, so no app or settings file changes, and nobody notices today: it is built when an app first takes an Ema node. Check: the pose unit tests, with one new test that a positive and a negative step follow alike in the Ema.
-- B4. Leftovers of the pipeline builder: `FilterTracker`, `InterpolatorTracker` and `DebugTracker` still fan out through `FrameDictCallbackMixin`, which nothing subscribes to since `PosePipeline` emits through its own `Broadcast`; `TrackerBase` only carries that mixin; `NodeBase.is_ready` is implemented by every node and called by none **(seen)**. Who notices: whoever writes a node implements a method nothing reads. To do: the trackers lose the fan-out and `TrackerBase`, the nodes lose `is_ready`. Rule: `CLAUDE.md` API evolution.
 
 The array filters in `nodes/_utils` stay in pose, so pose can stand on its own; utils keeps its own single-value
 filters for the other packages (his word 2026-11-22).
@@ -97,7 +96,6 @@ Nothing shows in use, so none is a build of its own: each is fixed in passing wh
 - `CLAUDE.md` Composition, a value derived from pose data is the pipeline's, and so are its settings: the SimCC width, and how much the filter follows it
 - `CLAUDE.md` Settings, components that bind() must unbind() the same callbacks on teardown: B2, D2
 - `CLAUDE.md` Composition and wiring, clean up in an explicit stop or teardown, never in `__del__`: B2
-- `CLAUDE.md` API evolution, remove obsolete pathways: B4
 - `CLAUDE.md` Pose Frame contract, missing data is NaN with score 0.0: C1
 - `CLAUDE.md` Packages, code that does the same is written once: C2
 - `CLAUDE.md` Naming, similar things share the noun and differ by a qualifier: D1

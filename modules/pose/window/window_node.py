@@ -136,10 +136,6 @@ class WindowNode:
         """Stop following the settings."""
         self.settings.unbind_all(self._on_settings_change)
 
-    def is_ready(self) -> bool:
-        """Window nodes are always ready to process."""
-        return True
-
     def _on_settings_change(self, _=None) -> None:
         """Handle settings changes - reallocate buffer if size changed."""
         with self._lock:

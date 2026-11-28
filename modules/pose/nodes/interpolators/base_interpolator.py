@@ -116,10 +116,6 @@ class FeatureInterpolatorBase(InterpolatorNode, ABC, Generic[SettingsType]):
         dt = now - previous
         return min(dt, self._max_dt) if self._step == TickStep.CAPPED else dt
 
-    def is_ready(self) -> bool:
-        """Check if the generator is ready to produce a pose."""
-        return self._last_pose is not None
-
     @property
     def feature_type(self) -> type[BaseFeature]:
         """Return the feature type this interpolator processes."""

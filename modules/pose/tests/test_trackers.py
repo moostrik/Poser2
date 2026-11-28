@@ -2,7 +2,6 @@
 
 import math
 import unittest
-from functools import partial
 
 import numpy as np
 
@@ -52,9 +51,6 @@ class _RaisingInterpolator(InterpolatorNode):
     def reset(self) -> None:
         self._pose = None
 
-    def is_ready(self) -> bool:
-        return self._pose is not None
-
 
 def _age_tracker(n: int = 2) -> FilterTracker:
     return FilterTracker({i: FilterPipeline([AgeExtractor()]) for i in range(n)})
@@ -64,30 +60,7 @@ def _ages(out: FrameDict) -> dict[int, float]:
     return {tid: f[Age].value for tid, f in out.items()}
 
 
-class _Recorder:
-    """Appends its name to a shared list each time a frame dict arrives."""
-
-    def __init__(self, name: int, calls: list[int]) -> None:
-        self._name = name
-        self._calls = calls
-
-    def set(self, frames: FrameDict) -> None:
-        self._calls.append(self._name)
-
-
 class FilterTrackerTest(unittest.TestCase):
-    def test_callbacks_run_in_registration_order(self) -> None:
-        tracker = _age_tracker()
-        calls: list[int] = []
-        recorders = [_Recorder(i, calls) for i in range(16)]
-        for i, recorder in enumerate(recorders):
-            # Alternate bound methods and partials, as the app wiring does.
-            tracker.add_frames_callback(recorder.set if i % 2 else partial(_Recorder.set, recorder))
-        tracker.add_frames_callback(recorders[1].set)             # registered twice: called once, first position
-        tracker.remove_frames_callback(_Recorder(99, calls).set)  # never registered: no error
-        tracker.process({0: frame(0, 0.0)})
-        self.assertEqual(calls, list(range(16)))
-
     def test_tracks_keep_independent_state(self) -> None:
         tracker = _age_tracker()
         tracker.process({0: frame(0, 0.0), 1: frame(1, 5.0)})
@@ -114,27 +87,6 @@ class FilterTrackerTest(unittest.TestCase):
         self.assertIs(out[0], raw)
         self.assertAlmostEqual(out[1][Age].value, 1.0)
         self.assertAlmostEqual(out[2][Age].value, 1.0)
-
-    def test_callbacks_receive_the_returned_dict(self) -> None:
-        tracker = _age_tracker()
-        received: list[FrameDict] = []
-        tracker.add_frames_callback(lambda frames: received.append(frames))
-        out = tracker.process({0: frame(0, 0.0)})
-        self.assertEqual(len(received), 1)
-        self.assertIs(received[0], out)
-
-    def test_failing_callback_does_not_break_others(self) -> None:
-        tracker = _age_tracker()
-        received: list[FrameDict] = []
-
-        def bad(_frames: FrameDict) -> None:
-            raise RuntimeError("boom")
-
-        tracker.add_frames_callback(bad)
-        tracker.add_frames_callback(lambda frames: received.append(frames))
-        with self.assertLogs('modules.utils', level='ERROR'):
-            tracker.process({0: frame(0, 0.0)})
-        self.assertEqual(len(received), 1)
 
     def test_empty_pipelines_are_rejected(self) -> None:
         with self.assertRaises(ValueError):
@@ -164,14 +116,6 @@ class InterpolatorTrackerTest(unittest.TestCase):
         tracker.update(1.0)
         tracker.set({0: _angle(0, 0.1)})
         self.assertEqual(set(tracker.update(1.0)), {0})
-
-    def test_callbacks_receive_the_returned_dict(self) -> None:
-        tracker = self._tracker()
-        received: list[FrameDict] = []
-        tracker.add_frames_callback(lambda frames: received.append(frames))
-        tracker.set({0: _angle(0, 0.1)})
-        out = tracker.update(1.0)
-        self.assertIs(received[0], out)
 
     def test_failing_set_does_not_skip_later_tracks(self) -> None:
         tracker = InterpolatorTracker({i: InterpolatorPipeline([_RaisingInterpolator(0, 'set')]) for i in range(2)})

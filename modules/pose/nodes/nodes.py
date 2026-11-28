@@ -15,11 +15,6 @@ class NodeBase(ABC):
         """Optional reset the node's internal state."""
         pass
 
-    @abstractmethod
-    def is_ready(self) -> bool:
-        """Check if node is ready to process. Override if node has prerequisites."""
-        pass
-
 
 class FilterNode(NodeBase):
     """Base class for filter extractor nodes that modify/transform poses."""
@@ -36,10 +31,6 @@ class FilterNode(NodeBase):
     def reset(self) -> None:
         """most filters have no internal state to reset."""
         pass
-
-    def is_ready(self) -> bool:
-        """most filters are always ready."""
-        return True
 
 
 class InterpolatorNode(NodeBase):
@@ -83,7 +74,3 @@ class GroupNode(NodeBase):
     def reset(self) -> None:
         """most group nodes have no internal state to reset."""
         pass
-
-    def is_ready(self) -> bool:
-        """most group nodes are always ready."""
-        return True

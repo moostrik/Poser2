@@ -1,13 +1,12 @@
 """Tracker that logs pose lifecycle events (new, reset, updated)."""
 
-from .tracker_base import TrackerBase
 from ..frame import FrameDict
 
 import logging
 logger = logging.getLogger(__name__)
 
 
-class DebugTracker(TrackerBase):
+class DebugTracker:
     """Tracks pose lifecycle and prints debug messages.
 
     Logs when poses are:
@@ -23,7 +22,6 @@ class DebugTracker(TrackerBase):
             max_players: Expected number of players/poses
             log_updates: If True, logs every update. If False, only logs new/reset events.
         """
-        super().__init__()
         self._max_players = max_players
         self._tracked_ids: set[int] = set()
         self._log_updates = log_updates
@@ -55,7 +53,6 @@ class DebugTracker(TrackerBase):
         self._tracked_ids = current_ids
 
         # Pass through poses unchanged
-        self._notify_frames_callbacks(poses)
         return poses
 
     def reset(self) -> None:

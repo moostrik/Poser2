@@ -56,7 +56,6 @@ class ChaseInterpolatorTest(unittest.TestCase):
     def test_update_before_set_is_none(self) -> None:
         node = _chase()
         self.assertIsNone(node.update())
-        self.assertFalse(node.node.is_ready())
 
     def test_first_target_is_taken_immediately(self) -> None:
         node = _chase()

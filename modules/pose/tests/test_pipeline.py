@@ -124,9 +124,6 @@ class _Hold(InterpolatorNode):
     def reset(self) -> None:
         self._pose = None
 
-    def is_ready(self) -> bool:
-        return True
-
     @property
     def feature_type(self) -> type[BaseFeature]:
         return Age
