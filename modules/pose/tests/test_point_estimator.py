@@ -138,6 +138,27 @@ class PointEstimatorTest(unittest.TestCase):
         self.assertLess(error[Adaptation.NIS], 0.2 * error[Adaptation.OFF])
         self.assertLess(error[Adaptation.BIAS], 0.2 * error[Adaptation.OFF])
 
+    def test_nis_readout_is_written_about_once_a_second(self) -> None:
+        # Still points with jitter of the size the setting says: the readout reads about 1, and twice the
+        # jitter reads about 4. It is the mean over the last second, written when that second has passed.
+        for ratio, expected in ((1.0, 0.94), (2.0, 3.76)):
+            with self.subTest(ratio=ratio):
+                rng = np.random.default_rng(5)
+                settings = PointEstimatorSettings()
+                settings.adaptation = Adaptation.OFF
+                node = PointEstimator(settings)
+                coords = {landmark: (0.3 + 0.02 * landmark, 0.5) for landmark in PointLandmark}
+                readings: list[float] = []
+                for i in range(int(12 * RATE)):
+                    noisy = {lm: (x + rng.normal(0.0, 0.005 * ratio), y + rng.normal(0.0, 0.005 * ratio)) for lm, (x, y) in coords.items()}
+                    node.process(_pose(i, noisy))
+                    if i == int(0.5 * RATE):
+                        self.assertEqual(settings.nis, 0.0)              # not before a second has passed
+                    if not readings or readings[-1] != settings.nis:
+                        readings.append(float(settings.nis))
+                self.assertGreaterEqual(len(readings), 11)               # the start value and a write a second
+                self.assertAlmostEqual(float(np.mean(readings[3:])), expected, delta=0.15 * expected)
+
     def test_reset_starts_again(self) -> None:
         node = PointEstimator(PointEstimatorSettings())
         for i in range(20):

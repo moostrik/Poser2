@@ -10,11 +10,11 @@ START_SPEED_TIME: float = 0.5       # s; a new point's speed is unknown up to th
 RISE_TIME: float = 0.05             # s; time constant of the level's rise toward the motion level
 FALL_TIME: float = 0.3              # s; time constant of the level's fall toward the rest level
 NIS_TIME: float = 0.15              # s; fading memory of the averaged normalized innovation squared
-NIS_RISE: float = 2.0               # averaged NIS per degree of freedom (expected 1) above which the level rises
-NIS_FALL: float = 0.5               # averaged NIS per degree of freedom below which the level falls
+NIS_LOW: float = 2.0                # averaged NIS per degree of freedom (expected 1) up to which the target is the rest level
+NIS_HIGH: float = 4.0               # averaged NIS per degree of freedom from which the target is the motion level
 BIAS_TIME: float = 1.0 / (2.0 * math.pi * 1.0)    # s; low-pass on the normalized innovation: a 1 Hz cutoff
-BIAS_RISE: float = 2.6              # standard deviations of the low-passed innovation above which the level rises
-BIAS_FALL: float = 1.3              # standard deviations of the low-passed innovation below which the level falls
+BIAS_LOW: float = 2.6               # standard deviations of the low-passed innovation up to which the target is the rest level
+BIAS_HIGH: float = 5.2              # standard deviations of the low-passed innovation from which the target is the motion level
 
 
 class Adaptation(IntEnum):
@@ -145,18 +145,22 @@ class PointKalman:
     with ``jitter`` the jitter of a still player as a fraction of the box and the level in box sizes per second
     squared. A point that is NaN or has no score is missing, and so is every point of a frame without a box.
 
-    The level is kept per point, for its x and y together, between ``rest_level`` and ``motion_level``. It
-    moves in the log domain, toward the motion level over ``RISE_TIME`` and toward the rest level over
-    ``FALL_TIME``, by the ``adaptation``, on the innovation ``y`` and its variance ``S`` of each update:
+    The level is kept per point, for its x and y together, between ``rest_level`` and ``motion_level``. Every
+    frame it moves in the log domain toward a target, over ``RISE_TIME`` when the target is above it and over
+    ``FALL_TIME`` when below:
 
-        OFF     the rest level always
-        NIS     (y_x^2 / S_x + y_y^2 / S_y) / 2, averaged with a fading memory of ``NIS_TIME``: above
-                ``NIS_RISE`` the level rises, below ``NIS_FALL`` it falls
-        BIAS    y / sqrt(S) per coordinate, low-passed over ``BIAS_TIME``; for white innovations that has the
-                standard deviation sqrt(w / (2 - w)), w the weight of a new sample: with the larger of |x| and
-                |y| above ``BIAS_RISE`` of those the level rises, below ``BIAS_FALL`` it falls
+        target = rest_level^(1 - u) * motion_level^u,   u = clamp((statistic - low) / (high - low), 0, 1)
 
-    Between the two thresholds the level holds, and on a missing measurement the statistic and the level hold.
+    with the statistic the ``adaptation`` names, from the innovation ``y`` and its variance ``S`` of each update:
+
+        OFF     none: the rest level always
+        NIS     (y_x^2 / S_x + y_y^2 / S_y) / 2, averaged with a fading memory of ``NIS_TIME``, between
+                ``NIS_LOW`` and ``NIS_HIGH``
+        BIAS    y / sqrt(S) per coordinate, low-passed over ``BIAS_TIME``, the larger of |x| and |y| counted in
+                the standard deviation that has for white innovations, sqrt(w / (2 - w)) with w the weight of a
+                new sample, between ``BIAS_LOW`` and ``BIAS_HIGH``
+
+    On a missing measurement the statistic and the level hold.
     """
 
     def __init__(self, num_points: int, jitter: float = 0.005, rest_level: float = 0.1, motion_level: float = 5.0,
@@ -230,19 +234,17 @@ class PointKalman:
         self._bias = np.where(seen[:, np.newaxis], self._bias + weight * (normalized - self._bias), self._bias)
 
         if self.adaptation == Adaptation.NIS:
-            rise = seen & (self._nis > NIS_RISE)
-            fall = seen & (self._nis < NIS_FALL)
+            u = (self._nis - NIS_LOW) / (NIS_HIGH - NIS_LOW)
         elif self.adaptation == Adaptation.BIAS:
             deviation: float = math.sqrt(weight / (2.0 - weight))        # of the low-passed value, for white innovations
-            peak = np.max(np.abs(self._bias), axis=1)
-            rise = seen & (peak > BIAS_RISE * deviation)
-            fall = seen & (peak < BIAS_FALL * deviation)
+            u = (np.max(np.abs(self._bias), axis=1) / deviation - BIAS_LOW) / (BIAS_HIGH - BIAS_LOW)
         else:
             return
         log_level = np.log(self._level)
-        risen = log_level + (math.log(high) - log_level) * (1.0 - math.exp(-dt / RISE_TIME))
-        fallen = log_level + (math.log(low) - log_level) * (1.0 - math.exp(-dt / FALL_TIME))
-        self._level = np.exp(np.where(rise, risen, np.where(fall, fallen, log_level)))
+        target = math.log(low) + np.clip(u, 0.0, 1.0) * (math.log(high) - math.log(low))
+        time = np.where(target > log_level, RISE_TIME, FALL_TIME)
+        moved = log_level + (target - log_level) * (1.0 - np.exp(-dt / time))
+        self._level = np.exp(np.where(seen, moved, log_level))
 
     def reset(self) -> None:
         """Forget every state and the box's size."""
@@ -257,6 +259,14 @@ class PointKalman:
     def level(self) -> np.ndarray:
         """Each point's expected acceleration (n,), box sizes per second squared (a copy)."""
         return self._level.copy()
+
+    @property
+    def innovation_nis(self) -> float:
+        """The last update's normalized innovation squared per degree of freedom, the mean over the points it
+        measured; NaN when it measured none. 1.0 is expected when ``jitter`` fits a still player."""
+        with np.errstate(invalid='ignore', divide='ignore'):
+            nis = np.square(self._filter.innovation) / self._filter.innovation_variance
+        return float(np.mean(nis[np.isfinite(nis)])) if np.any(np.isfinite(nis)) else math.nan
 
     @property
     def position(self) -> np.ndarray:

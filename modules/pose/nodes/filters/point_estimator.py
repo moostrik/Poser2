@@ -8,6 +8,8 @@ from ..nodes import FilterNode
 from ...frame import Frame, replace
 from modules.settings import BaseSettings, Field, Widget
 
+NIS_PUBLISH: float = 1.0            # s between writes of the nis readout, and the time it is the mean over
+
 
 class PointEstimatorSettings(BaseSettings):
     """Configuration for the point estimator."""
@@ -16,6 +18,7 @@ class PointEstimatorSettings(BaseSettings):
     rest_level:   Field[float] = Field(0.1,   min=0.001,  max=10.0, widget=Widget.log_slider, description="Acceleration the filter expects at rest (box sizes per second squared)")
     motion_level: Field[float] = Field(5.0,   min=0.1,    max=100.0, widget=Widget.log_slider, description="Acceleration the filter expects in motion (box sizes per second squared)")
     reset_gap:    Field[float] = Field(0.25,  min=0.0,    max=2.0,  step=0.01,                description="Time without a point after which it starts again (s)")
+    nis:          Field[float] = Field(0.0,   access=Field.READ, description="Mean normalized innovation squared over the last second; 1.0 on a still player when jitter is set right")
 
 
 class PointEstimator(FilterNode):
@@ -31,6 +34,10 @@ class PointEstimator(FilterNode):
     def __init__(self, settings: PointEstimatorSettings) -> None:
         self.settings: PointEstimatorSettings = settings
         self._filter: PointKalman = PointKalman(Points2D.length())
+        # The nis readout: a running sum over the frames since the last write
+        self._nis_sum: float = 0.0
+        self._nis_count: int = 0
+        self._nis_published: float | None = None
 
     def process(self, pose: Frame) -> Frame:
         points = pose[Points2D]
@@ -54,6 +61,7 @@ class PointEstimator(FilterNode):
         estimator.motion_level = settings.motion_level
         estimator.reset_gap = settings.reset_gap
         estimator.update(image, points.scores, size, pose.timestamp)
+        self._record_nis(estimator.innovation_nis, pose.timestamp)
 
         shown = measured[:, np.newaxis]
         scores = np.where(measured, points.scores, 0.0).astype(np.float32)
@@ -67,8 +75,20 @@ class PointEstimator(FilterNode):
             ImagePointVelocity2D: ImagePointVelocity2D(velocity.astype(np.float32), scores.copy()),
         })
 
+    def _record_nis(self, nis: float, timestamp: float) -> None:
+        """Add a frame's NIS to the running mean and write the mean to the settings when a second has passed."""
+        if not np.isnan(nis):
+            self._nis_sum += nis
+            self._nis_count += 1
+        if self._nis_published is None:
+            self._nis_published = timestamp
+        elif timestamp - self._nis_published >= NIS_PUBLISH and self._nis_count > 0:
+            self.settings.nis = self._nis_sum / self._nis_count
+            self._nis_sum, self._nis_count, self._nis_published = 0.0, 0, timestamp
+
     def reset(self) -> None:
         self._filter.reset()
+        self._nis_sum, self._nis_count, self._nis_published = 0.0, 0, None
 
 
 def _clipped(values: np.ndarray, feature_type: type[Points2D] | type[ImagePoints2D]) -> np.ndarray:

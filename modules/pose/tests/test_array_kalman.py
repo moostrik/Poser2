@@ -198,16 +198,27 @@ class Move:
         return int(seconds * self.rate)
 
 
-def _jitter_levels(adaptation: Adaptation, seed: int, seconds: float = 10.0, points: int = 17) -> np.ndarray:
-    """The levels (frames, points) of still points with zero-mean jitter of the expected size, after 2 s."""
-    rng = np.random.default_rng(seed)
-    kalman = PointKalman(points, adaptation=adaptation)
+def _still_points(adaptation: Adaptation, ratio: float = 1.0, rate: float = RATE, seeds: int = 5, seconds: float = 10.0,
+                  points: int = 17) -> tuple[np.ndarray, float]:
+    """Still points with zero-mean jitter ``ratio`` times the ``jitter`` setting: their levels (frames, points)
+    over ``seeds`` runs and the mean NIS of the updates, both after the first 2 s."""
     levels: list[np.ndarray] = []
-    for i in range(int(seconds * RATE)):
-        z = 0.5 + rng.normal(0.0, JITTER, (points, 2)) * BOX
-        kalman.update(z, np.ones(points), BOX, i / RATE)
-        levels.append(kalman.level)
-    return np.array(levels)[int(2.0 * RATE):]
+    nis: list[float] = []
+    for seed in range(seeds):
+        rng = np.random.default_rng(seed)
+        kalman = PointKalman(points, adaptation=adaptation)
+        for i in range(int(seconds * rate)):
+            z = 0.5 + rng.normal(0.0, JITTER * ratio, (points, 2)) * BOX
+            kalman.update(z, np.ones(points), BOX, i / rate)
+            if i >= int(2.0 * rate):
+                levels.append(kalman.level)
+                nis.append(kalman.innovation_nis)
+    return np.array(levels), float(np.mean(nis))
+
+
+def _raised(levels: np.ndarray) -> float:
+    """The share of the time a point's level is above twice the rest level."""
+    return float(np.mean(levels > 2.0 * REST))
 
 
 class AdaptationTest(unittest.TestCase):
@@ -225,30 +236,46 @@ class AdaptationTest(unittest.TestCase):
                 # and the filter is back on the point sooner: 0.4 s after the move, a tenth of the plain filter's error
                 self.assertLess(move.error[move.at(2.6)], 0.1 * plain.error[plain.at(2.6)])
 
-    def test_bias_falls_back_to_the_rest_level_at_rest(self) -> None:
-        move = Move(Adaptation.BIAS)
-        self.assertLess(move.level[move.at(4.0)], 1.1 * REST)
+    def test_both_rules_return_to_the_rest_level_at_rest(self) -> None:
+        # 2 s after the move ends the level is within 5 % of the rest level, at 25 and at 50 a second
+        # (measured: NIS 0.103, BIAS 0.101 at both rates).
+        for adaptation in (Adaptation.NIS, Adaptation.BIAS):
+            for rate in (25.0, 50.0):
+                with self.subTest(adaptation=adaptation.name, rate=rate):
+                    move = Move(adaptation, rate)
+                    self.assertLess(move.level[move.at(4.2)], 1.05 * REST)
 
-    def test_nis_falls_back_at_rest_but_not_to_the_rest_level(self) -> None:
-        # Between its two thresholds the level holds, and a raised level lowers the NIS into that band: the
-        # level comes down from the motion level and stays where the NIS no longer says fall (0.28 here).
-        move = Move(Adaptation.NIS)
-        self.assertGreater(move.level[move.at(3.0)], 0.9 * MOTION)
-        self.assertLess(move.level[move.at(4.0)], 0.1 * MOTION)
-        self.assertGreater(move.level[-1], 2.0 * REST)
+    def test_both_rules_stay_at_the_rest_level_on_jitter_of_the_expected_size(self) -> None:
+        # Measured over 20 seeds: above twice the rest level 0.3 % of the time for NIS at 25 a second, 0.0 %
+        # for NIS at 50 and for BIAS at both.
+        for adaptation in (Adaptation.NIS, Adaptation.BIAS):
+            for rate in (25.0, 50.0):
+                with self.subTest(adaptation=adaptation.name, rate=rate):
+                    levels, _ = _still_points(adaptation, rate=rate)
+                    self.assertLess(_raised(levels), 0.01)
+                    self.assertLess(float(np.exp(np.mean(np.log(levels)))), 1.05 * REST)
 
-    def test_jitter_of_the_expected_size_does_not_raise_bias(self) -> None:
-        levels = np.concatenate([_jitter_levels(Adaptation.BIAS, seed) for seed in range(5)])
-        self.assertLess(float(np.mean(levels > 2.0 * REST)), 0.05)       # measured: 1.7 % of the time
-        self.assertLess(float(np.exp(np.mean(np.log(levels)))), 1.1 * REST)
+    def test_neither_rule_is_immune_to_a_jitter_setting_that_is_too_low(self) -> None:
+        # Real jitter 1.5 and 2 times the setting, 25 a second, share of the time above twice the rest level.
+        # Measured over 20 seeds: NIS 56 % and 98 %, BIAS 2 % and 18 %. NIS takes a wrong setting for motion
+        # far sooner than BIAS does; BIAS is not free of it either.
+        nis_15, _ = _still_points(Adaptation.NIS, 1.5)
+        nis_20, _ = _still_points(Adaptation.NIS, 2.0)
+        bias_15, _ = _still_points(Adaptation.BIAS, 1.5)
+        bias_20, _ = _still_points(Adaptation.BIAS, 2.0)
+        self.assertGreater(_raised(nis_15), 0.3)
+        self.assertGreater(_raised(nis_20), 0.9)
+        self.assertLess(_raised(bias_15), 0.1)
+        self.assertGreater(_raised(bias_20), 0.05)
+        self.assertLess(_raised(bias_20), 0.4)
 
-    def test_jitter_of_the_expected_size_does_not_hold_nis_at_the_motion_level(self) -> None:
-        # It does raise it now and then, and a raised level holds (the test above): over 20 seeds the level is
-        # above twice the rest level 41 % of the time, with a geometric mean of 0.22. It stays far from the
-        # motion level.
-        levels = np.concatenate([_jitter_levels(Adaptation.NIS, seed) for seed in range(5)])
-        self.assertLess(float(np.exp(np.mean(np.log(levels)))), 0.1 * MOTION)
-        self.assertLess(float(np.mean(levels > 0.5 * MOTION)), 0.05)
+    def test_innovation_nis_reads_the_jitter_against_its_setting(self) -> None:
+        # With the plain filter the mean NIS on still points is about the square of real jitter over the
+        # setting, a little under it since the filter's own uncertainty counts too (measured 0.94, 2.11, 3.76).
+        for ratio in (1.0, 1.5, 2.0):
+            with self.subTest(ratio=ratio):
+                _, nis = _still_points(Adaptation.OFF, ratio)
+                self.assertAlmostEqual(nis / ratio ** 2, 0.94, delta=0.05)
 
     def test_level_is_kept_per_point(self) -> None:
         kalman = PointKalman(2, adaptation=Adaptation.BIAS)
