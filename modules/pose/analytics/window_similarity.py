@@ -422,11 +422,11 @@ class WindowSimilarity:
                 value, _ = aggregate_joints(best_sim[i, j], self.settings.method,
                                             self.settings.remap_low, self.settings.remap_high, mask)
 
-                # Store at absolute pose ID index; the score is the fraction of joints compared
-                pose_id_j = track_ids[j]
+                # Store at the other's track id; the score is the fraction of joints compared
+                track_id_j = track_ids[j]
                 if not np.isnan(value):
-                    values[pose_id_j] = value
-                    scores[pose_id_j] = coverage[i, j]
+                    values[track_id_j] = value
+                    scores[track_id_j] = coverage[i, j]
 
             # Create Similarity object for this pose
             result[track_ids[i]] = Similarity(values, scores)
@@ -466,10 +466,10 @@ class WindowSimilarity:
                 if i == j:
                     continue  # Skip self-comparison
 
-                pose_id_j = track_ids[j]
+                track_id_j = track_ids[j]
                 if coverage[i, j] > 0.0:
-                    values[pose_id_j] = leader_scores[i, j]
-                    scores[pose_id_j] = 1.0
+                    values[track_id_j] = leader_scores[i, j]
+                    scores[track_id_j] = 1.0
 
             # Create LeaderScore object for this pose
             result[track_ids[i]] = LeaderScore(values, scores)

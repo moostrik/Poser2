@@ -148,13 +148,13 @@ class WindowCorrelation:
         track_ids = list(windows.keys())
         window_length = self.settings.window_length
 
-        # Stack angle windows (N, T, F)
-        values = np.stack([w.values[-window_length:] for w in windows.values()], axis=0)
+        # Stack angle windows (N, T, F); missing joints and unfilled slots are NaN
+        values = np.stack([w.masked_values()[-window_length:] for w in windows.values()], axis=0)
         N, T, F = values.shape
 
         _JointAggregator.configure(F)
 
-        # Stack motion windows if enabled (N, T)
+        # Stack motion windows if enabled (N, T); missing motion stays 0 (no motion)
         motion_values: np.ndarray | None = None
         if self.settings.use_motion_weighting and motion_windows:
             motion_values = np.stack([w.values[-window_length:, 0] for w in motion_windows.values()], axis=0)
@@ -187,12 +187,15 @@ class WindowCorrelation:
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Compute pairwise correlation using vectorized FFT-based cross-correlation.
 
+        A joint with a missing sample anywhere in either player's window is left out of that pair: NaN with
+        confidence 0.
+
         Args:
-            values: Stacked angle window values (N, T, F)
+            values: Stacked angle window values (N, T, F), NaN where missing
             motion_values: Stacked motion values (N, T) for weighting, or None
 
         Returns:
-            corr_matrix: Peak correlation per joint (N, N, F) in [0, 1]
+            corr_matrix: Peak correlation per joint (N, N, F) in [0, 1], NaN for joints not read
             lag_matrix: Lag at peak (N, N) normalized to [-1, 1]
             confidence_matrix: Confidence scores (N, N, F)
         """
@@ -201,11 +204,13 @@ class WindowCorrelation:
         min_var = self.settings.min_variance
         fft_size = 2 * T
 
-        # Compute variance per joint (N, F)
-        variance = np.nanvar(values, axis=1)  # (N, F)
-
-        # Mean-center the values
-        means = np.nanmean(values, axis=1, keepdims=True)  # (N, 1, F)
+        # A joint that is missing over a whole window has no variance or mean (handled by the NaN mask below)
+        with warnings.catch_warnings():
+            warnings.filterwarnings('ignore', category=RuntimeWarning)
+            # Compute variance per joint (N, F)
+            variance = np.nanvar(values, axis=1)  # (N, F)
+            # Mean-center the values
+            means = np.nanmean(values, axis=1, keepdims=True)  # (N, 1, F)
         centered = values - means  # (N, T, F)
 
         # Transpose for FFT: (N, F, T)
@@ -245,7 +250,7 @@ class WindowCorrelation:
         low_var_mask = (variance[:, None, :] < min_var) | (variance[None, :, :] < min_var)  # (N, N, F)
 
         # Fallback for low variance: use mean angle difference
-        mean_angles = np.nanmean(values, axis=1)  # (N, F)
+        mean_angles = means[:, 0, :]  # (N, F)
         mean_diff = mean_angles[:, None, :] - mean_angles[None, :, :]  # (N, N, F)
         mean_diff = np.mod(mean_diff + np.pi, 2 * np.pi) - np.pi
         fallback_sim = np.exp(-np.square(mean_diff / 0.8))
@@ -286,14 +291,14 @@ class WindowCorrelation:
         corr_matrix: np.ndarray,
         confidence_matrix: np.ndarray
     ) -> dict[int, Similarity]:
-        """Build per-pose Similarity dict from correlation matrix."""
+        """Build per-pose Similarity dict from correlation matrix; a pair with no joint read is NaN with score 0."""
 
         N = len(track_ids)
         max_players = self.settings.max_players
         result: dict[int, Similarity] = {}
 
         for i in range(N):
-            values = np.full(max_players, 0.0, dtype=np.float32)
+            values = np.full(max_players, np.nan, dtype=np.float32)
             scores = np.zeros(max_players, dtype=np.float32)
 
             for j in range(N):
@@ -316,12 +321,12 @@ class WindowCorrelation:
                     aggregated = (aggregated - (low + 1) / 2) / ((high - low) / 2)
                     aggregated = float(np.clip(aggregated, 0.0, 1.0))
 
-                pose_id_j = track_ids[j]
+                track_id_j = track_ids[j]
                 if not np.isnan(aggregated):
-                    values[pose_id_j] = aggregated
+                    values[track_id_j] = aggregated
                     valid_scores = temp_feature.scores[temp_feature.valid_mask]
                     if len(valid_scores) > 0:
-                        scores[pose_id_j] = np.mean(valid_scores)
+                        scores[track_id_j] = np.mean(valid_scores)
 
             result[track_ids[i]] = Similarity(values, scores)
 
@@ -346,10 +351,10 @@ class WindowCorrelation:
                 if i == j:
                     continue
 
-                pose_id_j = track_ids[j]
+                track_id_j = track_ids[j]
                 # Normalize lag to [0, 1] range: 0 = sync, 1 = j leads by max_lag
-                values[pose_id_j] = (lag_matrix[i, j] + 1) / 2
-                scores[pose_id_j] = 1.0
+                values[track_id_j] = (lag_matrix[i, j] + 1) / 2
+                scores[track_id_j] = 1.0
 
             result[track_ids[i]] = LeaderScore(values, scores)
 

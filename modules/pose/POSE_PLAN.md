@@ -3,10 +3,9 @@
 What is not built in `modules/pose`. **(seen)** marks what is read in the code, **(deduction)** what is inferred. None is built without a go. The scan of 2026-11-27 ran on the PC's files of that day: 344 pose tests pass, pyright reports 0 errors.
 
 The order of the build, each step one commit:
-1. C1: the correlation's fix stands on its own.
-2. A1 to A9 in deep_flow and low_flow, with the check.
-3. B2, A10, C2.
-4. E1, E2, for what is left standing.
+1. A1 to A9 in deep_flow and low_flow, with the check.
+2. B2, A10, C2.
+3. E1, E2, for what is left standing.
 D1 with D2 fits anywhere. A11 to A13 come when hd_trio and white_space move. B3 comes when an app first takes an Ema node.
 
 ## A. One estimator, two readers: the analysis and the display
@@ -60,7 +59,6 @@ filters for the other packages (his word 2026-11-22).
 
 ## C. The analysis
 
-- C1. `WindowCorrelation` reads a missing joint as a still one. It stacks `window.values`, where `WindowNode` stores a missing sample as 0, so its own NaN check never fires; a pair it cannot read gets similarity 0.0 and not NaN (`analytics/window_correlation.py`, `_process` and `_build_similarity_dict`) **(seen)**. hd_trio notices when the correlation is on: a hidden joint or an absent player lowers the similarity instead of leaving it out **(deduction)**. To do: stack `masked_values()` as `WindowSimilarity` does, write an unread pair as NaN with score 0.0, and add the unit test the class lacks. Rule: `CLAUDE.md` Pose Frame contract.
 - C2. The same code twice: `_JointAggregator` in `window_similarity.py` and `window_correlation.py`; the thread, `submit` and callback list of `WindowSimilarity` and `WindowCorrelation`, both plain lists where the rule asks a `utils.Broadcast`, both logging an exception without its traceback; `_create_predicted_data` (`filters/predictors.py`) and `_create_interpolated_data` (`interpolators/base_interpolator.py`) **(seen)**. To do: with A, since A decides what the correlation reads and which of these classes stay.
 
 ## D. The recorder
@@ -77,7 +75,7 @@ filters for the other packages (his word 2026-11-22).
 
 Nothing shows in use, so none is a build of its own: each is fixed in passing when its file is touched anyway (Matthias, 2026-11-27).
 
-- F2. Names: `pose_id_j` for a `track_id` (12 places, `window_similarity.py` and `window_correlation.py`), `ANGLE_MOTION_NORMALISATION` and "normalised" for the American spelling (7), "person" for "player" in docstrings (8) **(seen)**. Rule: `glossary.md`.
+- F2. Names: `ANGLE_MOTION_NORMALISATION` and "normalised" for the American spelling (7), "person" for "player" in docstrings (8) **(seen)**. Rule: `glossary.md`.
 - F3. `nodes/_utils/array_moving_average.py` says "ring buffer" in place of "circular buffer" (its docstring and two comments). Why: the buffer is one, written at `_buffer_index = (_buffer_index + 1) % _window_size`, and "ring buffer" is the repo's one term for it (`LogRingBuffer`, `WindowNode`) **(seen)**. Check: the pose unit tests.
 
 ## Open questions
@@ -96,7 +94,6 @@ Nothing shows in use, so none is a build of its own: each is fixed in passing wh
 - `CLAUDE.md` Composition, a value derived from pose data is the pipeline's, and so are its settings: the SimCC width, and how much the filter follows it
 - `CLAUDE.md` Settings, components that bind() must unbind() the same callbacks on teardown: B2, D2
 - `CLAUDE.md` Composition and wiring, clean up in an explicit stop or teardown, never in `__del__`: B2
-- `CLAUDE.md` Pose Frame contract, missing data is NaN with score 0.0: C1
 - `CLAUDE.md` Packages, code that does the same is written once: C2
 - `CLAUDE.md` Naming, similar things share the noun and differ by a qualifier: D1
 - `glossary.md`, a settings class is `<ClassName>Settings`, after the class it configures: D1
