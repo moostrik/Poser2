@@ -51,8 +51,9 @@ def warp_reprojection(
 
 
 def _handed_on(src_size: tuple[int, int], out_size: tuple[int, int]) -> Reprojection:
-    """The frame as it is, cut from its center to `out_size`."""
-    return PerspectiveReprojection(FlatLens(_centered(src_size)), out_size, _centered(out_size), source_size=src_size)
+    """The frame as it is, cut from its center to `out_size`; it has no lens."""
+    return PerspectiveReprojection(FlatLens(_centered(src_size)), out_size, _centered(out_size), source_size=src_size,
+                                   has_lens=False)
 
 
 def _centered(size: tuple[int, int]) -> np.ndarray:

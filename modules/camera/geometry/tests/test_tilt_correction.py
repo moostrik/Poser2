@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 
 from modules.camera import Projection
-from modules.camera.geometry import TiltCorrection, camera_rotation, corrected_keypoints, \
+from modules.camera.geometry import PerspectiveReprojection, TiltCorrection, camera_rotation, corrected_keypoints, \
     corrected_roi
 from modules.utils import Rect
 
@@ -104,6 +104,32 @@ class TiltCorrectionTest(unittest.TestCase):
         self.assertIs(self.correction.reprojection, first)
         self.correction.update(-30.0, 2.5, LENS, SIZE)
         self.assertIsNot(self.correction.reprojection, first)
+
+    def test_another_lens_or_size_makes_a_new_reprojection(self) -> None:
+        other: list[list[float]] = [[FOCAL + 1.0, 0.0, 450.0], [0.0, FOCAL, 360.0], [0.0, 0.0, 1.0]]
+        for tilt in (-30.0, math.nan):                              # with a tilt, and by the mount alone
+            with self.subTest(tilt=tilt):
+                correction = TiltCorrection(True, mount=90)
+                correction.update(tilt, 90.0, LENS, SIZE)
+                first = correction.reprojection
+                assert isinstance(first, PerspectiveReprojection)
+                correction.update(tilt, 90.0, [list(row) for row in LENS], SIZE)
+                self.assertIs(correction.reprojection, first)
+                correction.update(tilt, 90.0, other, SIZE)
+                second = correction.reprojection
+                assert isinstance(second, PerspectiveReprojection)
+                self.assertNotAlmostEqual(float(second.intrinsics[1, 1]), float(first.intrinsics[1, 1]))
+                correction.update(tilt, 90.0, other, (640, 480))
+                self.assertIsNot(correction.reprojection, second)
+
+    def test_a_mount_turn_is_the_camera_s_lens_s_and_without_one_its_pixels(self) -> None:
+        correction = TiltCorrection(True, mount=90)
+        correction.update(math.nan, math.nan, None, SIZE)
+        assert correction.reprojection is not None
+        self.assertFalse(correction.reprojection.has_lens)
+        correction.update(math.nan, math.nan, LENS, SIZE)
+        assert correction.reprojection is not None
+        self.assertTrue(correction.reprojection.has_lens)
 
     def test_no_reading_no_lens_or_no_correction_is_no_reprojection(self) -> None:
         self.correction.update(math.nan, 0.0, LENS, SIZE)

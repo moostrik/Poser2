@@ -130,6 +130,22 @@ class MountTest(unittest.TestCase):
         quarter = np.column_stack([-turned_source[:, 1], turned_source[:, 0]]) + 360.0
         np.testing.assert_allclose(quarter, upright.source_points(points), atol=1e-9)
 
+    def test_a_fitted_quarter_turn_is_exact_whatever_the_lens(self) -> None:
+        """A lens of two focals and a center off the frame's, and no lens: a turn of the frame's pixels."""
+        width, height = COLOR
+        off = PerspectiveReprojection.fitted(FlatLens(np.array([[538.0, 0.0, 441.0], [0.0, 551.0, 372.0], [0.0, 0.0, 1.0]])),
+                                             COLOR, mount=90.0)
+        pixels = mount_reprojection(COLOR, 90.0)
+        assert pixels is not None
+        source = np.array([[0.0, 0.0], [width, 0.0], [width, height], [0.0, height], [123.0, 456.0]])
+        turned = np.column_stack([height - source[:, 1], source[:, 0]])
+        for reprojection in (off, pixels):
+            with self.subTest(has_lens=reprojection.has_lens):
+                self.assertEqual(reprojection.size, (height, width))
+                straight = reprojection.straight_points(source)
+                first = turned if abs(straight[0, 0] - turned[0, 0]) < 1.0 else np.array([height, width]) - turned
+                np.testing.assert_allclose(straight, first, atol=1e-9)
+
     def test_a_point_lands_where_the_turned_camera_sees_it(self) -> None:
         for mount in (0.0, 90.0, 180.0, 270.0):
             reprojection = PerspectiveReprojection(FlatLens(INTRINSICS), COLOR, INTRINSICS, mount=mount, tilt=8.0,
@@ -203,11 +219,19 @@ class StraightFieldTest(unittest.TestCase):
         expected = self.pinhole(float(fitted.intrinsics[0, 0]), COLOR[0])
         self.assertAlmostEqual(straight_field(fitted, self.LIST, COLOR[0]), expected, places=9)
 
-    def test_a_mount_turn_keeps_the_lens_s_scale(self) -> None:
+    def test_a_mount_turn_is_the_lens_s_turned(self) -> None:
+        for mount, focal in ((90.0, FOCAL + 7.0), (180.0, FOCAL), (270.0, FOCAL + 7.0)):
+            with self.subTest(mount=mount):
+                lens = FlatLens(np.array([[FOCAL, 0.0, 450.0], [0.0, FOCAL + 7.0, 360.0], [0.0, 0.0, 1.0]]))
+                turned = PerspectiveReprojection.fitted(lens, COLOR, mount=mount)
+                self.assertAlmostEqual(straight_field(turned, self.LIST, turned.size[0]),
+                                       self.pinhole(focal, turned.size[0]), places=9)
+
+    def test_a_turn_without_a_lens_has_no_field(self) -> None:
         turned = mount_reprojection(COLOR, 90.0)
         assert turned is not None
-        focal = FOCAL * float(turned.intrinsics[0, 0]) / float(max(COLOR))
-        self.assertAlmostEqual(straight_field(turned, self.LIST, turned.size[0]), self.pinhole(focal, turned.size[0]), places=9)
+        self.assertFalse(turned.has_lens)
+        self.assertTrue(math.isnan(straight_field(turned, self.LIST, turned.size[0])))
 
     def test_an_equidistant_perspective_is_its_own_focal(self) -> None:
         view = PerspectiveReprojection(EquidistantLens(*LENS), (720, 720),

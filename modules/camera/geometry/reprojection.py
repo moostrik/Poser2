@@ -86,11 +86,13 @@ def camera_rotation(mount: float, tilt: float, roll: float) -> np.ndarray:
 class Reprojection(ABC):
     """A camera's frame shown as a level virtual camera sees it: the `lens` the source has, the camera's
     orientation (`mount`, `tilt`, `roll`, °), and the projection a subclass gives. Points are pixels: the straight
-    image's in its subclass's terms, the source's in the lens's."""
+    image's in its subclass's terms, the source's in the lens's. `has_lens` False: the frame's lens is not known, and
+    `lens` and the view stand for its pixels alone."""
 
     def __init__(self, lens: Lens, size: tuple[int, int], mount: float = 0.0, tilt: float = 0.0,
-                 roll: float = 0.0, *, source_size: tuple[int, int]) -> None:
+                 roll: float = 0.0, *, source_size: tuple[int, int], has_lens: bool = True) -> None:
         self.lens: Lens = lens
+        self.has_lens: bool = has_lens
         self.size: tuple[int, int] = size           # the straight image, px
         self.source_size: tuple[int, int] = source_size     # the frame it straightens, px
         self.mount: float = mount
@@ -188,29 +190,32 @@ class PerspectiveReprojection(Reprojection):
     level forward axis."""
 
     def __init__(self, lens: Lens, size: tuple[int, int], intrinsics: np.ndarray, mount: float = 0.0,
-                 tilt: float = 0.0, roll: float = 0.0, *, source_size: tuple[int, int]) -> None:
-        super().__init__(lens, size, mount, tilt, roll, source_size=source_size)
+                 tilt: float = 0.0, roll: float = 0.0, *, source_size: tuple[int, int], has_lens: bool = True) -> None:
+        super().__init__(lens, size, mount, tilt, roll, source_size=source_size, has_lens=has_lens)
         self.intrinsics: np.ndarray = np.asarray(intrinsics, dtype=np.float64)
         self._view: FlatLens = FlatLens(self.intrinsics)
 
     @classmethod
     def fitted(cls, lens: FlatLens, size: tuple[int, int], mount: float = 0.0, tilt: float = 0.0,
-               roll: float = 0.0) -> 'PerspectiveReprojection':
+               roll: float = 0.0, *, has_lens: bool = True) -> 'PerspectiveReprojection':
         """A flat frame of `size` shown level at its own focal, the level picture's height fitted to the straight
-        image's and centered across it; the straight image is `size`, its sides swapped for a quarter-turn mount."""
+        image's and centered across it; the straight image is `size`, its sides and its focals swapped for a
+        quarter-turn mount."""
         width, height = size
         out_w, out_h = mounted_size(size, mount)
         rotation: np.ndarray = camera_rotation(mount, tilt, roll)
         corners: np.ndarray = np.array([[0.0, 0.0, 1.0], [width, 0.0, 1.0], [width, height, 1.0], [0.0, height, 1.0]])
         rays: np.ndarray = corners @ np.linalg.inv(lens.intrinsics).T
-        projected: np.ndarray = (rays @ rotation) @ lens.intrinsics.T
+        view: np.ndarray = lens.intrinsics.copy()           # the lens seen through the mount
+        view[0, 0], view[1, 1] = mounted_size((view[0, 0], view[1, 1]), mount)
+        projected: np.ndarray = (rays @ rotation) @ view.T
         x, y = (projected[:, :2] / np.maximum(projected[:, 2:3], MIN_CORNER_SCALE)).T
         span_x, span_y = float(x.max() - x.min()), float(y.max() - y.min())
         scale: float = out_h / span_y
         fit: np.ndarray = np.array([[scale, 0.0, (out_w - scale * span_x) / 2.0 - scale * float(x.min())],
                                     [0.0, scale, -scale * float(y.min())],
                                     [0.0, 0.0, 1.0]])
-        return cls(lens, (out_w, out_h), fit @ lens.intrinsics, mount, tilt, roll, source_size=size)
+        return cls(lens, (out_w, out_h), fit @ view, mount, tilt, roll, source_size=size, has_lens=has_lens)
 
     def level_rays(self, points: np.ndarray) -> np.ndarray:
         return self._view.rays(points)
@@ -224,34 +229,37 @@ class PerspectiveReprojection(Reprojection):
 
 def straight_field(reprojection: Reprojection | None, intrinsics: list[list[float]] | None, width: int) -> float:
     """The horizontal field (°) a frame's straight image of `width` px spans as a pinhole of its focal, centered: a
-    perspective's at its focal, the scale it gives the frame's lens (`intrinsics`) applied to a flat one; the lens's
-    own where the frame is handed on as it is (no `reprojection`); a panorama's its angle. NaN without a lens."""
+    perspective's at its focal; the lens's own (`intrinsics`) where the frame is handed on as it is (no
+    `reprojection`); a panorama's its angle. NaN without a lens."""
     focal: float = math.nan
+    if reprojection is not None and not reprojection.has_lens:
+        return math.nan
     if isinstance(reprojection, CylindricalReprojection):
         return math.degrees(width / reprojection.window.focal) if reprojection.window.focal > 0.0 else math.nan
     if isinstance(reprojection, PerspectiveReprojection):
-        if isinstance(reprojection.lens, FlatLens):
-            if intrinsics is not None:
-                focal = float(reprojection.intrinsics[0, 0]) * intrinsics[0][0] / float(reprojection.lens.intrinsics[0, 0])
-        else:
-            focal = float(reprojection.intrinsics[0, 0])
+        focal = float(reprojection.intrinsics[0, 0])
     elif intrinsics is not None:
         focal = intrinsics[0][0]
     return math.degrees(2.0 * math.atan(width / (2.0 * focal))) if focal > 0.0 else math.nan
 
 
-def mounted_size(size: tuple[int, int], mount: float) -> tuple[int, int]:
-    """A frame's size seen through its mount: the sides swapped for a quarter turn."""
+def mounted_size[T: (int, float)](size: tuple[T, T], mount: float) -> tuple[T, T]:
+    """A frame's size seen through its mount: the sides swapped for a quarter turn; a lens's focals likewise."""
     return (size[1], size[0]) if round(mount / 90.0) % 2 else size
+
+
+def turns(mount: float) -> bool:
+    """A mount that turns the frame, by a quarter or more."""
+    return round(mount / 90.0) % 4 != 0
 
 
 @lru_cache(maxsize=16)
 def mount_reprojection(size: tuple[int, int], mount: float) -> 'PerspectiveReprojection | None':
-    """A flat frame of `size` turned by its mount alone, about its center: an exact turn of its pixels; None for no
-    turn. One object per size and mount, so a consumer keeps what it derives from it."""
-    if round(mount / 90.0) % 4 == 0:
+    """A frame of `size` whose lens is not known turned by its mount alone, about its center: an exact turn of its
+    pixels (`has_lens` False); None for no turn. One object per size and mount, so a consumer keeps what it derives
+    from it."""
+    if not turns(mount):
         return None
     width, height = size
-    focal: float = float(max(width, height))
-    lens: FlatLens = FlatLens(np.array([[focal, 0.0, width / 2.0], [0.0, focal, height / 2.0], [0.0, 0.0, 1.0]]))
-    return PerspectiveReprojection.fitted(lens, size, mount=mount)
+    pixels: FlatLens = FlatLens(np.array([[1.0, 0.0, width / 2.0], [0.0, 1.0, height / 2.0], [0.0, 0.0, 1.0]]))
+    return PerspectiveReprojection.fitted(pixels, size, mount=mount, has_lens=False)

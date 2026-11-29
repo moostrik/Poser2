@@ -47,7 +47,9 @@ One job: hand an app a camera. That is three things.
 - `CameraSettings` holds what every camera has: `mount`, the camera's turn about its lens axis (0, 90, 180 or 270°,
   in the roll's direction), and `mirror`, the straight image mirrored left to right, last; a view choice. The mount
   is a part of the reprojection's orientation, never a transpose after it: a quarter turn swaps the straight image's
-  sides (`mounted_size`), and a mount alone turns the pixels exactly (`mount_reprojection`). Mount 180 with the mirror
+  sides and its lens's focals (`mounted_size`), and a mount alone turns the pixels exactly: about the camera's lens
+  (`PerspectiveReprojection.fitted`, by `TiltCorrection`), or, where the lens is not known, as pixels with no lens and
+  so no field (`mount_reprojection`, `has_lens` False). Mount 180 with the mirror
   is a flip top to bottom, mount 90 with the mirror a transpose. The OAK-D bakes both into its warp; the OAK4's grey
   frame into its device warp; the OAK4's color, the webcam and the Vimba carry the mount in the frame's reprojection
   and the mirror as its flag.
@@ -468,7 +470,8 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,            |
 |                      | `device`, `imu`, `models`                                                                    |
 | `oak4/`              | the OAK4: `camera`, `clip_input`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,            |
-|                      | `messages`, `models`, `keypoint_join`, `depth_frames` (with `depth_match`)                |
+|                      | `messages`, `models`, `keypoint_join`, `depth_frames` (with `depth_match`), `calibration`   |
+|                      | (the color frame's lens)                                                                     |
 | `vimba/`, `webcam/`  | the Mako over GigE, the PC's own camera                                                      |
 
 The package's `__init__.py` exports what other packages use; a backend takes the geometry from `geometry`'s, and an

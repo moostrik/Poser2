@@ -11,7 +11,7 @@ from ..settings import Projection
 from .frame_window import FrameWindow, centered_window
 from .orientation import correction_roll, wrapped_angle
 from .reprojection import CylindricalReprojection, FlatLens, PerspectiveReprojection, Reprojection, \
-    mount_reprojection, mounted_size
+    mount_reprojection, mounted_size, turns
 
 TILT_STEP: float = 0.25             # ° the tilt moves before the frames are straightened anew
 EDGE_POINTS: int = 9                # points per edge a box is moved by: its edges bend under a map that is no homography
@@ -71,35 +71,47 @@ class TiltCorrection:
         self.roll: float = math.nan
         self._angle: float = math.nan       # the tilt past `view_tilt`, which `reprojection` turns by
         self._size: tuple[int, int] | None = None
+        self._intrinsics: list[list[float]] | None = None
 
     def update(self, tilt: float, roll: float, intrinsics: list[list[float]] | None, size: tuple[int, int]) -> None:
         """`tilt` and `roll` are the IMU's, the roll holding the mount, NaN without a reading; with no tilt, no lens
-        yet or the correction off, the frames are turned by the mount alone (`mount_reprojection`), and pass as they
-        are at mount 0. A new reprojection when the tilt or the roll moves `TILT_STEP`."""
+        or the correction off, the frames are turned by the mount alone, about their lens or without one as pixels
+        (`mount_reprojection`), and pass as they are at mount 0. A new reprojection when the tilt or the roll moves
+        `TILT_STEP`, and for another lens or size."""
+        changed: bool = self._size != size or self._intrinsics != intrinsics
         # The frame's rows run opposite to the lens's and the IMU's: in the frame's rows a tilt is the opposite tilt
         # on the lens with its center row flipped, and a turn the opposite turn.
         if not self.enabled or intrinsics is None or math.isnan(tilt):
-            if not math.isnan(self.tilt) or self._size != size:
-                self.reprojection = mount_reprojection(size, -self.mount)
-                self.tilt = math.nan
-                self.roll = math.nan
-                self._size = size
+            if changed or not math.isnan(self.tilt):
+                self.tilt = self.roll = math.nan
+                self._size, self._intrinsics = size, intrinsics
+                if intrinsics is None:
+                    self.reprojection = mount_reprojection(size, -self.mount)
+                elif turns(self.mount):
+                    self.reprojection = PerspectiveReprojection.fitted(_lens_in_rows(intrinsics, size), size, mount=-self.mount)
+                else:
+                    self.reprojection = None
             return
         angle: float = tilt - self.view_tilt
         turn: float = correction_roll(roll, self.mount)
-        if math.isnan(self.tilt) or moved_a_step(angle, turn, self._angle, self.roll) or self._size != size:
+        if changed or math.isnan(self.tilt) or moved_a_step(angle, turn, self._angle, self.roll):
             self.tilt = tilt
             self.roll = turn
             self._angle = angle
-            self._size = size
-            lens: np.ndarray = np.array(intrinsics, dtype=np.float64)
-            lens /= lens[2, 2]
-            lens[1, 2] = size[1] - lens[1, 2]
+            self._size, self._intrinsics = size, intrinsics
+            lens: FlatLens = _lens_in_rows(intrinsics, size)
             if self.projection == Projection.CYLINDRICAL:
-                self.reprojection = cylindrical_view(FlatLens(lens), size, mount=-self.mount, tilt=-angle, roll=-turn)
+                self.reprojection = cylindrical_view(lens, size, mount=-self.mount, tilt=-angle, roll=-turn)
             else:
-                self.reprojection = PerspectiveReprojection.fitted(FlatLens(lens), size, mount=-self.mount,
-                                                                   tilt=-angle, roll=-turn)
+                self.reprojection = PerspectiveReprojection.fitted(lens, size, mount=-self.mount, tilt=-angle, roll=-turn)
+
+
+def _lens_in_rows(intrinsics: list[list[float]], size: tuple[int, int]) -> FlatLens:
+    """The lens of `intrinsics` in the frame's rows: normalized, its center row flipped."""
+    lens: np.ndarray = np.array(intrinsics, dtype=np.float64)
+    lens /= lens[2, 2]
+    lens[1, 2] = size[1] - lens[1, 2]
+    return FlatLens(lens)
 
 
 def cylindrical_view(lens: FlatLens, size: tuple[int, int], mount: float = 0.0, tilt: float = 0.0,

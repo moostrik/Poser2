@@ -8,7 +8,6 @@ import time
 from dataclasses import replace
 from pathlib import Path
 from threading import Thread, Event
-from typing import cast
 
 import depthai as dai
 from numpy import ndarray
@@ -21,6 +20,7 @@ from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens
     system_readings, device_warp_orientation, calibrate, WarpSettings
 from modules.utils import Broadcast, FPS, Waker
 
+from .calibration import read_frame_lens
 from .clip_input import ClipInput, SentClip
 from .control import DepthControl, Oak4SensorControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
@@ -120,7 +120,7 @@ class Camera(Thread):
         self.mount_readout: MountReadout = MountReadout(self.settings.readings, IMU_BOARD_ROLL)
         self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
 
-        # TILT CORRECTION — the direct frame's lens, read off its first frame.
+        # TILT CORRECTION — the color frame's lens, the camera's own or the recording's, read at the open.
         self._intrinsics: list[list[float]] | None = None
         # the grey frame comes turned by the device's warp
         self.tilt_correction: TiltCorrection = TiltCorrection(settings.tilt_correction, settings.view_tilt,
@@ -142,11 +142,6 @@ class Camera(Thread):
     def raw_clips(self) -> bool:
         """The recording's frames are not straight (`ClipInfo.straightened` False)."""
         return self.clip_info is not None and self.clip_info.straightened is False
-
-    @property
-    def _frames_bring_lens(self) -> bool:
-        """Their transformation holds a lens: the sensor's, or the recording's where it has one."""
-        return self.clips is None or (self.clip_info is not None and self.clip_info.intrinsics is not None)
 
     def start(self) -> None:
         if self.clips is not None:
@@ -239,6 +234,7 @@ class Camera(Thread):
             self._warn(f'{self.device_id} could not open: {e}')
             return False
         self._read_mount_calibration()
+        self._update_correction(math.nan, math.nan)
         if not self.color:
             self._set_orientation()
             self._log_frame_geometry()
@@ -279,14 +275,11 @@ class Camera(Thread):
             self.frame_size = self.clip_info.size
 
     def _take_link(self, info: dai.DeviceInfo) -> None:
-        """The frame this link carries. A reopen can land on the other link, so the lens read off the
-        last frame and the reprojection and depth alignment made from it go too: the next frames bring
-        them back."""
+        """The frame this link carries. A reopen can land on the other link, so the transformation read off the last
+        frames and the depth alignment made from it go too: the next frames bring them back."""
         self._set_resolution(link_resolution(info.protocol, self.settings.resolution, self.settings.ethernet_resolution))
-        self._intrinsics = None
         self._transformation = None
         self.depth.clear_lens()
-        self._update_correction(math.nan, math.nan)
 
     def _set_orientation(self) -> None:
         """The tilt and roll the grey frame's device warp undoes, for this open (`device_warp_orientation`)."""
@@ -395,9 +388,10 @@ class Camera(Thread):
         logger.info(f'{self.device_id} {frame_summary(src, self.frame_size, self.mount_config)}')
 
     def _read_mount_calibration(self) -> None:
-        """At each open, before the pipeline is built: this unit's own lens, which the grey frame's warp is built from
-        (a color frame brings its own), and its IMU's orientation."""
+        """At each open, before the pipeline is built: the lens, the color frame's or the one the grey frame's warp is
+        built from, this unit's own or the recording's, and the unit's IMU's orientation."""
         assert self.device is not None
+        self._read_frame_lens()
         src: tuple[int, int] = mode_size(self.resolution)
         lens = None if self.color else read_lens_calibration(self.device, SENSOR_SOCKET, src, self.device_id)
         if lens is not None:
@@ -407,6 +401,17 @@ class Camera(Thread):
         if missing is not None:
             logger.error(f'{self.device_id} {missing}')
         self.mount_readout.imu_rotation = imu_rotation_to_camera(self.device, SENSOR_SOCKET, self.device_id)
+
+    def _read_frame_lens(self) -> None:
+        """The delivered frames' lens: the color frame's from this unit's calibration, or the recording's."""
+        if self.clips is not None:
+            self._intrinsics = self.clip_info.intrinsics if self.clip_info is not None else None
+        elif self.color:
+            assert self.device is not None
+            self._intrinsics = read_frame_lens(self.device, SENSOR_SOCKET, self.frame_size, self.device_id)
+        if self._intrinsics is not None:
+            self.settings.readings.fov_factory = rectilinear_field(self._intrinsics[0][0], self._intrinsics[0][2], self.frame_size[0])
+            logger.info(f'{self.device_id} delivered lens: {self._intrinsics}, field {self.settings.readings.fov_factory:.1f} deg')
 
     # ── The recording's clips ──────────────────────────────────────────
 
@@ -458,13 +463,9 @@ class Camera(Thread):
             self.control.readback(msg)
         if self._transformation is None:
             self._transformation = msg.getTransformation()
+            if self.color and self._intrinsics is not None:
+                self.depth.set_lens(self._transformation, self._intrinsics, self.frame_size)
         if msg.getType() == dai.ImgFrame.Type.NV12:
-            if self._intrinsics is None and self._frames_bring_lens:
-                intrinsics: list[list[float]] = cast(list[list[float]], msg.getTransformation().getIntrinsicMatrix())
-                self._intrinsics = intrinsics
-                self.depth.set_lens(self._transformation, intrinsics, self.frame_size)
-                self.settings.readings.fov_factory = rectilinear_field(intrinsics[0][0], intrinsics[0][2], self.frame_size[0])
-                logger.info(f'{self.device_id} delivered lens: {intrinsics}, field {self.settings.readings.fov_factory:.1f} deg')
             frame_readings: FrameReadings | None = self._frame_readings(msg)
             if sent is not None:
                 frame_readings = sent.readings

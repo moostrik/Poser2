@@ -111,6 +111,7 @@ class ClipCameraTest(unittest.TestCase):
         camera = Camera(settings, clips=MagicMock())
         camera._info_callback(recording)
         camera._set_resolution(settings.resolution)
+        camera._read_frame_lens()
         queue = FakeQueue()
         camera.clip_input = ClipInput(queue, camera.frame_size, LENS, 0)
         camera.running = True
