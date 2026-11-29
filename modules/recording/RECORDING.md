@@ -97,9 +97,9 @@ The metadata, attached or beside, is the same lines:
 - The info line declares the chunk's tracks at its first frame, as a container declares its tracks at its start: a
   chunk recorded with poses has a poses track however many poses came.
 - One rule for every track of a line: `null` is a value not there, at the level it stands. A track's `null` is a frame
-  not sampled (no tracklets came, nobody asked poses for it), a `null` in an entry a value missing (a pose's points the
+  not sampled (no tracklets of it came, no pose set of it came), a `null` in an entry a value missing (a pose's points the
   model did not give, a tilt without an IMU reading); an empty entry is a frame sampled with nobody in it. JSON has no
-  NaN, so a missing number is `null` too, read back as NaN. A frame whose poses were asked, with one player whose pose
+  NaN, so a missing number is `null` too, read back as NaN. A frame whose pose set came, with one player whose pose
   model batch was dropped:
 
   ```
@@ -108,7 +108,7 @@ The metadata, attached or beside, is the same lines:
    "poses": {"0": {"box": [0.1, 0.2, 0.3, 0.4], "points": [[null, null, 0.0], ...]}}, "pose_latency": 0.05}
   ```
 - A recording made before keeps its `NaN`, which is read.
-- The poses are the RAW stage's: each pose's crop as its box and the pose model's points in it. The box goes with
+- The poses are the producer's, as `Inference` hands them on: each pose's crop as its box and the pose model's points in it. The box goes with
   the points, so a replay does not depend on the box smoother and predictor reproducing live's box: the predictor
   reads time, and a replay's stamps are not live's arrivals.
 - The source frame matches the frames of two recordings made of one, each fed to the camera.
@@ -132,7 +132,7 @@ The format is locked: every later version keeps reading these, and a recording m
 - A field the reader does not know is skipped, and named once in the log.
 - A chunk of a version the reader does not know, or with metadata and no `version`, is refused, and the log says why.
   `scripts/convert_recording.py` makes version 2 of a recording with metadata and no `version`, without its poses, whose
-  lines do not tell a frame not asked from one with nobody in it.
+  lines do not tell a frame not cut from one with nobody in it.
 - A test holds each version: `test_mp4` plays version 1, `test_version_2` reads and plays a version 2 chunk kept as a
   file, which is never recorded anew.
 
@@ -153,7 +153,7 @@ The rules the recorder keeps, each with its reason:
 | At most `KEPT` captures wait per camera                              | the one case order cannot settle: a track that stopped                                |
 | An item a camera never sent is not waited for                        | a camera without depth, tracklets or poses records beside one with them               |
 | A camera's first capture waits for the items the app says it sends   | before its first tracklet nothing shows them coming (`Recorder.expect_tracks`)        |
-| A frame nobody asked poses for, or nobody is in, does not wait       | the app says both per image: asked, and whether they come (`Recorder.expect_poses`)   |
+| A pose set names its images, with nobody in it too                   | an empty set is the capture's as any other, and one never made is not written as one  |
 | Each camera is joined in its own order                               | the order between cameras is not kept live either                                     |
 | The items are matched on the join's own thread, from one inbox       | the threads they come on only queue them, a camera's among them                       |
 | The join's inbox is not bounded; its length shows on the panel       | a recording needs every item; `HELD` bounds what waits after the match                |
@@ -166,7 +166,7 @@ The rules the recorder keeps, each with its reason:
 What a capture went without was lost upstream, where it is counted; the join writes the capture without it, a color
 frame whose depth never came with an empty depth (0, no depth; confidence 0) from the camera's last, so a depth
 chunk's frame `n` stays one capture; a depth whose color frame never came is not written. The captures the recorder
-drops, for its bound or for a depth that came without a confidence (a fault, logged once a recording), show as `dropped`. The join's inbox shows as `join_queued`, and is warned of once a recording past four items (frame, tracklets, asked, poses) of
+drops, for its bound or for a depth that came without a confidence (a fault, logged once a recording), show as `dropped`. The join's inbox shows as `join_queued`, and is warned of once a recording past three items (frame, tracklets, poses) of
 `KEPT` frames per camera: the join's thread is then a whole `KEPT` window behind, where captures leave without their
 items anyway **(deduction)**. An encoder
 that dies ends its writer and the recording; a recording that cannot start says why once and is given up. What a
@@ -264,7 +264,7 @@ low_flow's `pose_producer` `CAMERA` plays the recorded tracklets' keypoints in -
 ([INFERENCE.md](../inference/INFERENCE.md#the-cameras-poses)); a recording made with `DETECTOR` has none, so its players
 go on without points.
 
-A replay cuts exactly the frames the recording was asked poses for: the crop step asks `RecordedPoses` per camera and
+A replay cuts exactly the frames the recording has a poses entry of: the crop step asks `RecordedPoses` per camera and
 capture, in place of the pose crop's `interval` (`CutChoice`). A frame with a poses entry is cut, a null one not, and
 every frame of a chunk without the poses track. The crops are cut for what reads them (the previews), and each pose gets
 its recorded box and points by `track_id`, handed on after the recorded `pose_latency`. A pose its frame's entry has not,

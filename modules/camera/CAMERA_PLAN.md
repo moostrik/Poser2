@@ -75,30 +75,7 @@ keypoints. Left: N4's runs.
 
 ## O. A recording writes what came
 
-The goal (Matthias, 2026-11-29): a recording holds only what came, never what the app said would come. The pose
-thread agrees with O1 as written (2026-11-29): the capture is known at the producer, and a set that mixes cameras
-(hd_trio, white_space) or is aimed at the tick has no one capture; built here (Matthias, 2026-11-29).
-
-- **O1. Each pose set names its image.** Problem: a pose set is a `FrameDict`, so an empty one names no camera and no
-  capture **(seen)**. The crop step therefore tells the recorder per image, beside the poses, whether poses were asked
-  and whether they come (`add_asked_callback`, `Recorder.expect_poses`), and `Recorder._write_metadata` writes `{}`
-  for a frame asked whose poses never came, a stage stopped included: a frame read as nobody there **(seen)**. To do:
-  - The producer hands on each image set's poses with the set's capture times by camera, an empty set included:
-    `Inference` has them per snapshot (`timestamps` in `_run`) **(seen)**. The pose pipeline keeps its `FrameDict`;
-    the app hands the recorder the set from `Inference`, not from the RAW stage, which has no steps in either flow app,
-    so the poses are the same **(seen)**. The recorder reads no pose pipeline stamp (an empty set's `GroupRecord` is
-    stamped 0.0 **(seen by the pose thread)**).
-  - `RecordingJoin` joins the poses as it joins the tracklets: a set of the capture is written as it came, `{}` only for
-    a set that came empty; a capture the poses stream is past without a set is `null`. `expect_poses`,
-    `RecordedCapture.asked` and the flow apps' `_on_asked` to the recorder go. The crop step's asked callback stays for
-    the segmentation's join, which is not changed.
-  - hd_trio and white_space record their poses the same way.
-
-  Files: `modules/inference` (`inference.py`, the producers' callbacks), `modules/recording` (`recorder.py`,
-  `recording_join.py`) and their tests, the four apps' `main.py`, RECORDING.md, INFERENCE.md.
-  Check: unit tests (a set of the capture written as it came, an empty set as `{}`, a capture the stream is past as
-  `null`, a set lost at a stop as `null`); one deep_flow -sim run of `pose_recording_probe.py record`, then `play` on it,
-  about 12 s each: every recorded pose matches, the frames between the cut ones are `null`.
+The goal (Matthias, 2026-11-29): a recording holds only what came, never what the app said would come.
 
 - **O2. A recording made in -sim says it holds the tracklets.** Problem: deep_flow's and low_flow's `main.py` tell the
   recorder at start whether tracklets come from the live camera's settings (`camera_detecting or
@@ -107,7 +84,7 @@ thread agrees with O1 as written (2026-11-29): the capture is known at the produ
   recording holds them (the player's held tracks).
 
   Files: deep_flow's and low_flow's `main.py`.
-  Check: the record run of O1: its info says tracklets.
+  Check: one deep_flow -sim run of `pose_recording_probe.py record`, about 12 s: its info says tracklets.
 
 ## Open
 

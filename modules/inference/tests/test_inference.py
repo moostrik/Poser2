@@ -9,8 +9,9 @@ import unittest
 
 import numpy as np
 
-from modules.pose import Azimuth, BBox, BBoxAzimuth, Distance, FrameDict, Points2D
+from modules.pose import Azimuth, BBox, BBoxAzimuth, Distance, Frame, FrameDict, Points2D
 from modules.inference import Inference, InferenceSettings
+from modules.inference.pose.pose_set import PoseSetCallbackMixin
 from modules.tracker import PanoramicAnnotation, Tracklet
 from modules.utils import Rect
 
@@ -59,9 +60,8 @@ class FakeDetector:
         self.heard.append(('run', image.cam_id, image.timestamp, len(self.crops.heard)))
 
 
-class FakePoses:
-    def add_frames_callback(self, callback) -> None:
-        pass
+class FakePoses(PoseSetCallbackMixin):
+    """A producer of poses."""
 
 
 class _Image:
@@ -268,6 +268,19 @@ class TestThread(InferenceCase):
         time.sleep(0.02)
         self.assertEqual([(kind, round(t, 3), after) for kind, _, t, after in detector.heard],     # none for 10.1's None
                          [('run', 10.0, 1), ('run', 10.2, 3), ('run', 10.3, 4)])
+
+
+class TestPoseSets(InferenceCase):
+    def test_the_producer_s_sets_go_on_with_their_captures_and_their_poses_to_the_pipeline(self) -> None:
+        producer = FakePoses()
+        inference = Inference(self.settings, 4, self.crops, producer)
+        heard: list[tuple] = []
+        inference.add_pose_set_callback(lambda poses, timestamps: heard.append((poses, timestamps)))
+        inference.add_frames_callback(heard.append)
+        frames: FrameDict = {0: Frame(0, 0, 10.0)}
+        producer._notify_pose_set_callbacks(frames, {0: 10.0})
+        producer._notify_pose_set_callbacks({}, {0: 10.1})
+        self.assertEqual(heard, [frames, (frames, {0: 10.0}), {}, ({}, {0: 10.1})])
 
 
 if __name__ == '__main__':

@@ -50,13 +50,16 @@ class PoseEstimatorTest(unittest.TestCase):
         points: list[np.ndarray] = []
         done = threading.Event()
 
-        def on_frames(frames) -> None:
+        captures: list[dict[int, float]] = []
+
+        def on_frames(frames, timestamps) -> None:
+            captures.append(timestamps)
             told.append((sorted(frames), threading.current_thread().name))
             points.extend(frame[Points2D].values[0] for frame in frames.values())
             if len(told) == 3:
                 done.set()
 
-        estimator.add_frames_callback(on_frames)
+        estimator.add_pose_set_callback(on_frames)
         estimator.start()
         try:
             for _ in range(200):
@@ -64,10 +67,10 @@ class PoseEstimatorTest(unittest.TestCase):
                     break
                 threading.Event().wait(0.01)
             frame = Frame(track_id=0, cam_id=0, timestamp=1.0, features={BBox: BBox.from_rect(Rect(0.0, 0.0, 1.0, 1.0))})
-            estimator.submit({0: frame}, {0: crop_image()})           # runs
+            estimator.submit({0: frame}, {0: crop_image()}, {0: 1.0})           # runs
             self.assertTrue(runner.running.wait(2.0))
-            estimator.submit({1: frame}, {1: crop_image()})           # waits
-            estimator.submit({2: frame}, {2: crop_image()})           # replaces it
+            estimator.submit({1: frame}, {1: crop_image()}, {0: 1.1})           # waits
+            estimator.submit({2: frame}, {2: crop_image()}, {0: 1.2})           # replaces it
             runner.release.set()
             self.assertTrue(done.wait(2.0))
         finally:
@@ -75,6 +78,7 @@ class PoseEstimatorTest(unittest.TestCase):
 
         self.assertEqual(settings.dropped, 1)
         self.assertEqual([ids for ids, _ in told], [[0], [1], [2]])     # the replaced one in its place
+        self.assertEqual(captures, [{0: 1.0}, {0: 1.1}, {0: 1.2}])      # each with its own set's captures
         self.assertTrue(all(name == 'PoseEstimator' for _, name in told))
         self.assertTrue(np.allclose(points[0], [0.25, 0.5]))   # 72 of 288, 192 of 384
         self.assertTrue(np.all(np.isnan(points[1])))           # the dropped pose's points
@@ -90,11 +94,11 @@ class PoseEstimatorTest(unittest.TestCase):
         told: list = []
         done = threading.Event()
 
-        def on_frames(frames) -> None:
+        def on_frames(frames, _timestamps) -> None:
             told.append(frames)
             done.set()
 
-        estimator.add_frames_callback(on_frames)
+        estimator.add_pose_set_callback(on_frames)
         estimator.start()
         try:
             for _ in range(200):
@@ -103,7 +107,7 @@ class PoseEstimatorTest(unittest.TestCase):
                 threading.Event().wait(0.01)
             box = {BBox: BBox.from_rect(Rect(0.0, 0.0, 1.0, 1.0))}
             players = {i: Frame(track_id=i, cam_id=0, timestamp=1.5, features=box) for i in range(3)}
-            estimator.submit(players, {i: crop_image() for i in range(3)})
+            estimator.submit(players, {i: crop_image() for i in range(3)}, {0: 1.5})
             self.assertTrue(done.wait(2.0))
         finally:
             estimator.stop()
@@ -120,12 +124,14 @@ class PoseEstimatorTest(unittest.TestCase):
         settings.enabled = False
         estimator = pose.PoseEstimator(settings)
         told: list = []
-        estimator.add_frames_callback(told.append)
+        timestamps: list[dict[int, float]] = []
+        estimator.add_pose_set_callback(lambda frames, captured: (told.append(frames), timestamps.append(captured)))
         points = Points2D.from_xy_arrays(np.full(17, 0.5), np.full(17, 0.5), np.full(17, 0.9, np.float32))
         players = {0: Frame(0, 0, 1.0, {Points2D: points}), 1: Frame(1, 0, 1.0)}
-        estimator.submit(players, {})
-        estimator.submit({}, {})
+        estimator.submit(players, {}, {0: 1.0})
+        estimator.submit({}, {}, {0: 1.02})
         self.assertEqual([sorted(frames) for frames in told], [[0, 1], []])
+        self.assertEqual(timestamps, [{0: 1.0}, {0: 1.02}])     # the empty set names its image
         self.assertTrue(all(np.isnan(frame[Points2D].values).all() for frame in told[0].values()))
 
 

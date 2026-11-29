@@ -99,6 +99,8 @@ class CropStepTest(unittest.TestCase):
         cut: list[tuple[str, set]] = []
         crops.add_image_callback(lambda frames, images: cut.append(('pose', set(frames))))
         crops.add_image_callback(lambda frames, images: cut.append(('segmentation', set(frames))), segmentation_crop)
+        captured: list[dict[int, float]] = []
+        crops.add_set_callback(lambda frames, images, timestamps: captured.append(timestamps))
         asked: list[tuple[int, set | None]] = []
         crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append((cam_id, None if poses is None else set(poses))))
         images, _, ready = self.upload_two()
@@ -108,6 +110,7 @@ class CropStepTest(unittest.TestCase):
         crops.process(players, (both, {0: 1.5, 1: 1.5}, ready))     # camera 1 alone, which the interval would pass
         crops.process(players, (both, {0: 2.0, 1: 2.0}, ready))     # neither
         self.assertEqual(cut, [('pose', {0}), ('segmentation', {0, 1}), ('pose', {1}), ('segmentation', {0, 1}), ('segmentation', {0, 1})])
+        self.assertEqual(captured, [{0: 1.0}, {1: 1.5}])            # the cameras cut, with their captures
         self.assertEqual(asked, [(0, {0}), (1, None), (0, None), (1, {1}), (0, None), (1, None)])
 
     def test_a_cut_with_nobody_is_told_apart_from_an_image_not_cut(self) -> None:
@@ -116,12 +119,15 @@ class CropStepTest(unittest.TestCase):
         crops = CropExtractor(pose_crop)
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append(frames))
+        captured: list[dict[int, float]] = []
+        crops.add_set_callback(lambda frames, images, timestamps: captured.append(timestamps))
         asked: list[set | None] = []
         crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append(None if poses is None else set(poses)))
         snapshot: ImageSnapshot = self.upload_two()
         for _ in range(2):
             crops.process({}, snapshot)
         self.assertEqual((cut, asked), ([{}], [set(), None]))
+        self.assertEqual(captured, [{0: 1.0}])                  # the set with nobody in it names its image
 
     def test_a_size_it_does_not_cut_is_an_error(self) -> None:
         with self.assertRaises(ValueError):
@@ -179,9 +185,9 @@ class CropStepTest(unittest.TestCase):
         pose_settings.enabled = False
         estimator = pose.PoseEstimator(pose_settings)
         crops = CropExtractor(crop_settings())
-        crops.add_image_callback(estimator.submit)
+        crops.add_set_callback(estimator.submit)
         out: list = []
-        estimator.add_frames_callback(out.append)
+        estimator.add_pose_set_callback(lambda frames, _timestamps: out.append(frames))
         self.uploader._upload(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0))
         n: int = len(PointLandmark)
         keypoints = Points2D.from_xy_arrays(np.full(n, 0.5), np.full(n, 0.5), np.full(n, 0.9, np.float32))

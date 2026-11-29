@@ -16,7 +16,7 @@ from modules import video
 from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, SourceFrame, TrackingStatus
 from modules.recording import Track, RecorderSettings
 from modules.recording.recorder import RecState
-from modules.recording.recording_join import RecordedCapture
+from modules.recording.recording_join import FramePoses, RecordedCapture
 from modules.recording.tests.recordings import LENS, depth_frame, video_frame, recorder
 from modules.utils import Rect
 
@@ -158,10 +158,11 @@ class FrameLineTest(unittest.TestCase):
         self.assertEqual(self.line(RecordedCapture(fed, None, None))['source_frame'], {'chunk': 1, 'number': 42})
         self.assertIsNone(self.line(RecordedCapture(video_frame(0), None, None))['source_frame'])
 
-    def test_a_capture_asked_with_nobody_is_written_as_an_empty_entry(self) -> None:
-        self.assertEqual(self.line(RecordedCapture(video_frame(0), None, None, None, asked=True))['poses'], {})
+    def test_a_set_that_came_empty_is_written_as_an_empty_entry_with_its_latency(self) -> None:
+        line = self.line(RecordedCapture(video_frame(0), None, None, FramePoses(0, 0.0, {}, 0.05)))
+        self.assertEqual((line['poses'], line['pose_latency']), ({}, 0.05))
 
-    def test_a_capture_nobody_asked_poses_for_is_written_as_null(self) -> None:
+    def test_a_capture_without_a_set_is_written_as_null(self) -> None:
         self.assertIsNone(self.line(RecordedCapture(video_frame(0), None, None))['poses'])
 
 

@@ -1,5 +1,5 @@
 """`RecordingJoin`: on its own thread, the submits return at once and its thread matches in the order the items came;
-through the recorder, a capture's color and depth paired, and the wait for its tracklets and the poses asked for,
+through the recorder, a capture's color and depth paired, and the wait for its tracklets and its poses,
 settled by the streams' order."""
 
 import threading
@@ -250,72 +250,68 @@ class TrackletTest(unittest.TestCase):
         self.recorder.submit_frame(depth_frame(1000, 0.0))
         self.assertIsNone(self.recorder.frames[0].get_nowait().tracklets)
 
-    def test_a_capture_waits_for_the_poses_asked_for(self) -> None:
-        self.recorder.expect_poses(0, 0.0, True, True)
-        self.recorder.submit_frame(video_frame(0))
-        self.recorder.submit_frame(depth_frame(1000, 0.0))
+    def submit_capture(self, i: int) -> None:
+        """Frame `i`'s color and depth."""
+        self.recorder.submit_frame(video_frame(i))
+        self.recorder.submit_frame(depth_frame(1000, float(i)))
+
+    def submit_poses(self, timestamp: float, nobody: bool = False) -> None:
+        """The pose set of camera 0's image captured at `timestamp`."""
+        self.recorder.submit_poses({} if nobody else poses(timestamp), {0: timestamp}, timestamp + 0.05)
+
+    def poses_of_next(self) -> list[int] | None:
+        """The players of the next capture's poses; None without a set of it."""
+        found = self.recorder.frames[0].get_nowait().poses
+        return list(found.poses) if found is not None else None
+
+    def test_a_set_of_the_capture_goes_with_it_as_it_came(self) -> None:
+        self.recorder.expect_tracks(0, tracklets=False, poses=True)
+        self.submit_capture(0)
+        self.assertTrue(self.recorder.frames[0].empty())            # the first capture waits too
+        self.submit_poses(0.0)
+        self.assertEqual(self.poses_of_next(), [3])
+
+    def test_a_set_that_came_empty_goes_with_its_capture(self) -> None:
+        self.recorder.expect_tracks(0, tracklets=False, poses=True)
+        self.submit_capture(0)
+        self.submit_poses(0.0, nobody=True)
+        self.assertEqual(self.poses_of_next(), [])
+
+    def test_a_capture_the_stream_is_past_goes_without_a_set(self) -> None:
+        self.submit_poses(0.0, nobody=True)
+        for i in range(3):
+            self.submit_capture(i)
+        self.assertEqual(self.recorder.frames[0].qsize(), 1)        # frames 1 and 2 wait
+        self.submit_poses(2.0)                                      # frame 1 was not cut, or its set was lost
+        self.assertEqual([self.poses_of_next() for _ in range(3)], [[], None, [3]])
+
+    def test_a_set_lost_at_a_stop_leaves_its_capture_without_one(self) -> None:
+        self.submit_poses(0.0)
+        self.submit_capture(0)
+        self.submit_capture(1)                                      # its set never comes: the producer stopped
+        self.recorder.recording_join.flush()
+        self.assertEqual([self.poses_of_next() for _ in range(2)], [[3], None])
+
+    def test_a_camera_whose_poses_never_came_is_not_waited_for(self) -> None:
+        self.submit_capture(0)
+        self.assertIsNone(self.poses_of_next())
+
+    def test_a_set_without_the_camera_does_not_settle_its_captures(self) -> None:
+        self.recorder.expect_tracks(0, tracklets=False, poses=True)
+        self.submit_capture(0)
+        self.recorder.submit_poses({}, {1: 5.0}, 5.05)
         self.assertTrue(self.recorder.frames[0].empty())
-        self.recorder.submit_poses(poses(0.0), 0.05)
-        capture = self.recorder.frames[0].get_nowait()
-        assert capture.poses is not None
-        self.assertEqual(list(capture.poses.poses), [3])
-
-    def test_a_frame_nobody_asked_poses_for_does_not_wait(self) -> None:
-        self.recorder.expect_poses(0, 0.0, False, False)
-        self.recorder.submit_frame(video_frame(0))
-        self.recorder.submit_frame(depth_frame(1000, 0.0))
-        self.assertIsNone(self.recorder.frames[0].get_nowait().poses)
-
-    def test_a_capture_cut_with_nobody_in_it_is_asked_and_does_not_wait(self) -> None:
-        self.recorder.expect_poses(0, 0.0, True, False)
-        self.recorder.submit_frame(video_frame(0))
-        self.recorder.submit_frame(depth_frame(1000, 0.0))
-        capture = self.recorder.frames[0].get_nowait()
-        self.assertEqual((capture.asked, capture.poses), (True, None))
-
-    def test_a_frame_not_yet_said_waits_to_know(self) -> None:
-        self.recorder.expect_poses(0, 0.0, False, False)               # this app says per frame
-        self.recorder.submit_frame(video_frame(0))
-        self.recorder.submit_frame(depth_frame(1000, 0.0))
-        self.recorder.submit_frame(video_frame(1))
-        self.recorder.submit_frame(depth_frame(1000, 1.0))      # not said yet for frame 1
-        self.assertEqual(self.recorder.frames[0].qsize(), 1)
-        self.recorder.expect_poses(0, 1.0, False, False)
-        self.assertEqual(self.recorder.frames[0].qsize(), 2)
-
-    def test_poses_asked_for_and_passed_by_a_later_frame_s_go_without(self) -> None:
-        self.recorder.expect_poses(0, 0.0, True, True)
-        self.recorder.submit_frame(video_frame(0))
-        self.recorder.submit_frame(depth_frame(1000, 0.0))
-        self.assertTrue(self.recorder.frames[0].empty())
-        self.recorder.submit_poses(poses(1.0), 1.05)                  # the batch of frame 0 was dropped
-        self.assertIsNone(self.recorder.frames[0].get_nowait().poses)
-
-    def test_a_later_frame_s_word_settles_a_frame_none_was_said_of(self) -> None:
-        self.recorder.expect_poses(0, 0.0, False, False)
-        self.recorder.submit_frame(video_frame(1))
-        self.recorder.submit_frame(depth_frame(1000, 1.0))      # no word of frame 1: its image was dropped
-        self.assertTrue(self.recorder.frames[0].empty())
-        self.recorder.expect_poses(0, 2.0, False, False)
-        self.assertIsNone(self.recorder.frames[0].get_nowait().poses)
 
     def test_a_waiting_capture_keeps_its_tracklets_past_kept_newer_ones(self) -> None:
-        self.recorder.expect_poses(0, 0.0, True, True)
+        self.recorder.expect_tracks(0, tracklets=True, poses=True)
         self.recorder.submit_tracklets(tracklets(0.0))
-        self.recorder.submit_frame(video_frame(0))
-        self.recorder.submit_frame(depth_frame(1000, 0.0))      # waits for its poses
+        self.submit_capture(0)                                      # waits for its poses
         for i in range(1, KEPT + 2):
-            self.recorder.submit_tracklets(tracklets(float(i)))  # its own tracklets pushed out of the stream
-        self.recorder.submit_poses(poses(0.0), 0.05)
+            self.recorder.submit_tracklets(tracklets(float(i)))     # its own tracklets pushed out of the stream
+        self.submit_poses(0.0)
         capture = self.recorder.frames[0].get_nowait()
         assert capture.tracklets is not None
         self.assertEqual(capture.tracklets.timestamp, 0.0)
-
-    def test_a_frame_nobody_asked_poses_for_is_not_asked(self) -> None:
-        self.recorder.expect_poses(0, 0.0, False, False)
-        self.recorder.submit_frame(video_frame(0))
-        self.recorder.submit_frame(depth_frame(1000, 0.0))
-        self.assertFalse(self.recorder.frames[0].get_nowait().asked)
 
     def test_the_end_writes_what_waits(self) -> None:
         self.recorder.submit_tracklets(tracklets(0.0))

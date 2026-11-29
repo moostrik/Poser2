@@ -96,7 +96,7 @@ class DeepFlowMain:
             self.player.add_jump_callback(self.recorded_poses.clear_waiting)
         self.pose_producer: pose.PoseEstimator | RecordedPoses = self.recorded_poses or pose.PoseEstimator(p.pose)
         self.crops = CropExtractor(p.pose_crop, choice=self.recorded_poses)
-        self.crops.add_image_callback(self.pose_producer.submit)
+        self.crops.add_set_callback(self.pose_producer.submit)
         self.inference = Inference(p.inference, max_players, self.crops, self.pose_producer, self.person_detector)
         self.inference_frame_join = InferenceFrameJoin(p.inference_frame_join, (Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
         self.inference_frame_rate: FPS = FPS()                                # the frames it hands on, for the panel's cadence
@@ -112,8 +112,7 @@ class DeepFlowMain:
         for sort_tracker in self.sort_trackers:
             sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
         # What each camera's frames wait for from the first: tracklets with the PC detector on, or live with the
-        # camera's model on (a replay's come or not with the recording); the crop step says per image whether it asked
-        # poses (`_on_asked`)
+        # camera's model on (a replay's come or not with the recording), and the poses of each image set
         camera_detecting: bool = not self.settings.setup.camera.sim_enabled and self.settings.setup.camera.cam_0.model_chain != ModelChain.OFF
         for i in range(num_cams):
             self.recorder.expect_tracks(i, tracklets=camera_detecting or self._host_detecting(), poses=True)
@@ -123,9 +122,8 @@ class DeepFlowMain:
         self.uploader.add_tracklet_callback(self._on_tracklets)
         self.uploader.add_tracklet_callback(self.recorder.submit_tracklets)
 
-        # The tracker's players to inference; the crop step, on inference's thread, tells the poses asked
+        # The tracker's players to inference
         self.tracker.add_tracklet_callback(self.inference.set_tracklets)
-        self.crops.add_asked_callback(self._on_asked)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Inference's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames
@@ -136,7 +134,7 @@ class DeepFlowMain:
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_frames_callback(Stage.RAW, partial(self._on_pose_frames, Series.POSE_LATENCY_RAW))
-        self.pipeline.add_frames_callback(Stage.RAW, self._record_poses)     # the RAW stage's poses, with the video
+        self.inference.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
         self.pipeline.add_frames_callback(Stage.SMOOTH, partial(self._on_pose_frames, Series.POSE_LATENCY_SMOOTH))
 
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the inference frame join, the board
@@ -200,18 +198,10 @@ class DeepFlowMain:
         if last is not None:
             self.board.set_time_sample(Series.CAMERA_INTERVAL, (image.timestamp - last) * 1000.0, image.timestamp)
 
-    def _on_asked(self, timestamp: float, cam_id: int, asked: FrameDict | None) -> None:
-        """An image's poses, on inference's thread: the recorder hears whether poses were asked for the image (it was
-        cut, and the producer poses it) and whether they come, so a frame without a player, or one not cut, does not
-        wait."""
-        posing: bool = self.recorded_poses.plays(cam_id) if self.recorded_poses is not None else self.settings.setup.pose.pose.enabled
-        taken: bool = asked is not None and posing
-        self.recorder.expect_poses(cam_id, timestamp, taken, taken and bool(asked))
-
-    def _record_poses(self, frames: FrameDict) -> None:
-        """The RAW stage's poses, on the pose pipeline's thread, to the recorder as they are: their hand-over, stamped
-        here; the recorder packs them on its own thread."""
-        self.recorder.submit_poses(frames, time.perf_counter())
+    def _record_poses(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
+        """An image set's poses with its capture times, on the producer's thread, to the recorder as they are: their
+        hand-over, stamped here; the recorder packs them on its own thread."""
+        self.recorder.submit_poses(poses, timestamps, time.perf_counter())
 
     def _host_detecting(self) -> bool:
         return self.person_detector is not None

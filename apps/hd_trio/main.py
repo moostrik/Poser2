@@ -118,7 +118,7 @@ class HDTrioMain:
         # segmentation's, in one pass, from the same images and boxes) to the models
         self.crops = CropExtractor(ps.pose_crop, ps.segmentation_crop)
         self.pose_estimator = pose.PoseEstimator(ps.pose)
-        self.crops.add_image_callback(self.pose_estimator.submit)
+        self.crops.add_set_callback(self.pose_estimator.submit)
         self.inference = Inference(ps.inference, max_players, self.crops, self.pose_estimator, self.person_detector)
         # the image, the crops, their masks and their poses of one moment (its render reads it: HD_TRIO_PLAN topic B)
         self.inference_frame_join = InferenceFrameJoin(ps.inference_frame_join, (Crops, Masks, Poses))
@@ -133,8 +133,8 @@ class HDTrioMain:
         for sort_tracker in self.sort_trackers:
             sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
         # What each camera's captures wait for from the first: tracklets with the PC detector on, or with the
-        # device's YOLO on, live and through the clip camera (a replay's come or not with the recording); the crop
-        # step says per set whether it asked poses (`_on_asked`). The tracklets go through the uploader, which straightens
+        # device's YOLO on, live and through the clip camera (a replay's come or not with the recording), and the
+        # poses of each image set. The tracklets go through the uploader, which straightens
         # and mirrors them as their frame; the OAK-D's warp on the device delivers them straight already
         camera_detecting: bool = self.settings.setup.camera.model_chain != ModelChain.OFF and not (self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay)
         for i in range(num_cams):
@@ -167,8 +167,8 @@ class HDTrioMain:
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Inference's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's
-        # frames go to the board, the pose recorders and the sound; the board also reads each stage's window; the RAW
-        # stage's poses go to the video recorder with their frames.
+        # frames go to the board, the pose recorders and the sound; the board also reads each stage's window; inference's
+        # pose sets go to the video recorder with their frames.
         self.similarity_hold = nodes.SimilarityResultHold()              # the threaded analytics' way back into SMOOTH
         self.pipeline = pipeline.PosePipeline(pipeline_spec(ps, self.inference, self.similarity_hold))
         for stage in Stage:
@@ -177,7 +177,7 @@ class HDTrioMain:
             self.pipeline.add_frames_callback(stage, partial(self._submit_intro_frames, stage))
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
-        self.pipeline.add_frames_callback(Stage.RAW, self._record_poses)
+        self.inference.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
         self.pipeline.add_frames_callback(Stage.RAW, lambda poses: self.inference_frame_join.submit(*Poses.by_camera(poses)))
 
         # The threaded analytics read the SMOOTH window and hand their result to the hold.
@@ -261,10 +261,9 @@ class HDTrioMain:
         self.tracker.update(max(message.timestamp for message in items.values()))
 
     def _on_asked(self, timestamp: float, cam_id: int, asked: FrameDict | None) -> None:
-        """A set's poses for one camera, on inference's thread: the recorder and the inference frame join hear whether
-        poses (and crops and masks) come for the camera's image, so a frame without a player does not wait."""
+        """A set's poses for one camera, on inference's thread: the inference frame join hears whether
+        poses, crops and masks come for the camera's image, so a frame without a player does not wait."""
         taken: bool = asked is not None and self.settings.setup.pose.pose.enabled
-        self.video_recorder.expect_poses(cam_id, timestamp, taken, taken and bool(asked))
         self.inference_frame_join.expect(cam_id, timestamp, taken and bool(asked) and self.settings.setup.pose.segmentation.enabled)
 
     def _on_crops(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
@@ -283,10 +282,10 @@ class HDTrioMain:
         self.board.set_segmentation_images({track_id: image if image.mask is not None else last(track_id) or image
                                             for track_id, image in masks.items()})
 
-    def _record_poses(self, frames: FrameDict) -> None:
-        """The RAW stage's poses, on the pose pipeline's thread, to the recorder as they are: their hand-over, stamped
-        here; the recorder packs them on its own thread."""
-        self.video_recorder.submit_poses(frames, time.perf_counter())
+    def _record_poses(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
+        """An image set's poses with its capture times, on the producer's thread, to the recorder as they are: their
+        hand-over, stamped here; the recorder packs them on its own thread."""
+        self.video_recorder.submit_poses(poses, timestamps, time.perf_counter())
 
     def _update_drops(self, _now: float) -> None:
         """The panel's drops, counted where they happen."""

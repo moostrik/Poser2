@@ -36,11 +36,12 @@ def player(track_id: int, device_id: int, cam_id: int = 0) -> Tracklet[None]:
     return Tracklet(cam_id=cam_id, track_id=track_id, device_id=device_id, timestamp=0.0, created_at=0.0, last_active=0.0)
 
 
-def cut(timestamp: float, *track_ids: int, cam_id: int = 0, cropped: bool = True) -> tuple[FrameDict, dict[int, Image]]:
-    """The crop step's poses of an image, each with its crop, or None where its image was dropped."""
+def cut(timestamp: float, *track_ids: int, cam_id: int = 0, cropped: bool = True) -> tuple[FrameDict, dict[int, Image], dict[int, float]]:
+    """The crop step's poses of an image, each with its crop, or None where its image was dropped, and
+    the image's capture time."""
     crop: object = object() if cropped else None
     poses = {t: Frame(t, cam_id, timestamp, {BBox: BBox.from_rect(BOX)}) for t in track_ids}
-    return poses, {t: Image(crop=crop) for t in track_ids}      # pyright: ignore[reportArgumentType]
+    return poses, {t: Image(crop=crop) for t in track_ids}, {cam_id: timestamp}      # pyright: ignore[reportArgumentType]
 
 
 class CameraPosesTest(unittest.TestCase):
@@ -48,7 +49,12 @@ class CameraPosesTest(unittest.TestCase):
         self.settings = CameraPosesSettings()
         self.join = CameraPoses(self.settings)
         self.out: list[FrameDict] = []
-        self.join.add_frames_callback(self.out.append)
+        self.timestamps: list[dict[int, float]] = []
+
+        def on_set(poses: FrameDict, timestamps: dict[int, float]) -> None:
+            self.out.append(poses)
+            self.timestamps.append(timestamps)
+        self.join.add_pose_set_callback(on_set)
         self.join.start()
         self.join.set_tracklets({0: player(0, 7)})
 
@@ -101,7 +107,7 @@ class CameraPosesTest(unittest.TestCase):
             self.join.submit(*cut(case.timestamp, 0))
         self.join.submit(*cut(5.0, 0, cropped=False))               # its image was dropped, or its box NaN
         self.join.submit(*cut(6.0, 1))                              # no player of the tracker's
-        self.join.submit({}, {})
+        self.join.submit({}, {}, {0: 6.5})
         self.join.submit(*cut(7.0, 0))
         for case in cases + [message(t, tracklet(7, keypoints())) for t in (5.0, 6.0, 7.0)]:
             self.join.submit_cam_tracklets(case)
@@ -112,10 +118,11 @@ class CameraPosesTest(unittest.TestCase):
 
     def test_an_empty_set_goes_on_in_its_place(self) -> None:
         self.join.submit(*cut(1.0, 0))
-        self.join.submit({}, {})
+        self.join.submit({}, {}, {0: 1.02})
         self.assertEqual(self.stamps(), [])
         self.join.submit_cam_tracklets(message(1.0, tracklet(7, keypoints())))
         self.assertEqual(self.stamps(), [[1.0], []])
+        self.assertEqual(self.timestamps, [{0: 1.0}, {0: 1.02}])    # it names its image
 
     def test_a_device_id_reused_while_the_pose_waits_gives_it_no_other_player_s_points(self) -> None:
         self.join.submit(*cut(1.0, 0))
@@ -147,9 +154,9 @@ class CameraPosesTest(unittest.TestCase):
 
     def test_a_set_of_two_cameras_goes_on_whole(self) -> None:
         self.join.set_tracklets({0: player(0, 7), 1: player(1, 7, cam_id=1)})
-        poses, crops = cut(1.0, 0)
-        others, other_crops = cut(1.01, 1, cam_id=1)
-        self.join.submit(poses | others, crops | other_crops)
+        poses, crops, captured = cut(1.0, 0)
+        others, other_crops, other_captured = cut(1.01, 1, cam_id=1)
+        self.join.submit(poses | others, crops | other_crops, captured | other_captured)
         self.join.submit_cam_tracklets(message(1.0, tracklet(7, keypoints())))
         self.assertEqual(self.stamps(), [])
         self.join.submit_cam_tracklets(message(1.01, tracklet(7, keypoints(), cam_id=1), cam_id=1))

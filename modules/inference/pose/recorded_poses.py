@@ -1,8 +1,8 @@
 """The poses recorded with the video, played back (RECORDING.md, *The recorded poses*). The recorder packs them
 (`frame_poses` in `modules/recording/recording_join.py`).
 
-`RecordedPoses` is a producer of poses for -sim: it takes the crop step's poses with their crops (`submit`, an
-`ImageCallback`) and emits the poses. It hears the player's frames (`set_clip_frame`, a `ClipFrameCallback`) and keeps
+`RecordedPoses` is a producer of poses for -sim: it takes the crop step's poses with their crops (`submit`, a
+`crop.SetCallback`) and emits the poses. It hears the player's frames (`set_clip_frame`, a `ClipFrameCallback`) and keeps
 each frame's recorded poses by its capture on the play's clock, the stamp the crops give the stage's poses. Each cropped
 pose gets its recorded box and points by track_id; one the frame's entry has not, or of a chunk without poses, goes on
 with NaN points, and with an empty entry nobody goes on. It says which frames the crop step cuts (`cuts`): those the
@@ -22,11 +22,12 @@ from typing import Protocol
 
 from modules.camera import ClipFrame, FrameType
 from modules.recording import FrameMetadata, PoseArrays, Track
-from modules.pose import BBox, Frame, FrameDict, FrameDictCallbackMixin, Points2D, replace
+from modules.pose import BBox, Frame, FrameDict, Points2D, replace
 from modules.utils import CaptureStream, DropWarning, Rect, Waker
 
 from ..preprocessing import crop
 from .missing_points import without_points
+from .pose_set import PoseSetCallbackMixin
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +46,7 @@ def recorded_pose(frame: Frame, box: np.ndarray, points: np.ndarray) -> Frame:
                            Points2D: Points2D(values=points[:, :2].copy(), scores=points[:, 2].copy())})
 
 
-class RecordedPoses(FrameDictCallbackMixin):
+class RecordedPoses(PoseSetCallbackMixin):
     """See the module docstring."""
 
     def __init__(self, feed: PoseTrackFeed) -> None:
@@ -54,8 +55,8 @@ class RecordedPoses(FrameDictCallbackMixin):
         self._lock: Lock = Lock()
         self._recorded: dict[int, CaptureStream[FrameMetadata]] = defaultdict(lambda: CaptureStream(KEPT))
         self.missed: dict[int, DropWarning] = {}       # per camera, the poses whose track_id the recording has not
-        # The sets waiting for their moment, in order: (due, poses), on this node's thread
-        self._waiting: deque[tuple[float, FrameDict]] = deque()
+        # The sets waiting for their moment, in order: (due, poses, capture times), on this node's thread
+        self._waiting: deque[tuple[float, FrameDict, dict[int, float]]] = deque()
         self._last_due: float = float('-inf')           # the newest set's moment, until a jump
         self._waiting_lock: Lock = Lock()
         self._waker: Waker = Waker()
@@ -120,7 +121,7 @@ class RecordedPoses(FrameDictCallbackMixin):
 
     # ── The crop step's poses ─────────────────────────────────────────
 
-    def submit(self, cropped: FrameDict, crops: crop.CropImageDict) -> None:
+    def submit(self, cropped: FrameDict, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
         """The crop step's poses with their crops: each camera's with its frame's recorded ones, as one set, due their
         recorded latency after their capture."""
         by_cam: dict[int, FrameDict] = defaultdict(dict)
@@ -136,7 +137,7 @@ class RecordedPoses(FrameDictCallbackMixin):
         with self._waiting_lock:
             if played:
                 self._last_due = max(self._last_due, due)
-            self._waiting.append((self._last_due, played))
+            self._waiting.append((self._last_due, played, timestamps))
         self._waker.set()
 
     def _played(self, cam_id: int, frames: FrameDict, recorded: PoseArrays | None) -> FrameDict:
@@ -162,12 +163,13 @@ class RecordedPoses(FrameDictCallbackMixin):
                     return
                 due: float | None = self._waiting[0][0] if self._waiting else None
                 frames: FrameDict | None = None
+                timestamps: dict[int, float] = {}
                 if due is not None and due <= time.perf_counter():
-                    _, frames = self._waiting.popleft()
+                    _, frames, timestamps = self._waiting.popleft()
             if frames is None:
                 self._waker.wait(due)
                 continue
-            self._notify_frames_callbacks(frames)
+            self._notify_pose_set_callbacks(frames, timestamps)
             with self._lock:
                 warnings: list[DropWarning] = list(self.missed.values())
             if frames:

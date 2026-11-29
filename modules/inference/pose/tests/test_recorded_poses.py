@@ -41,7 +41,12 @@ class RecordedPosesTest(unittest.TestCase):
         self.feed = FakeFeed()
         self.node = RecordedPoses(self.feed)
         self.played: list[tuple[float, FrameDict]] = []
-        self.node.add_frames_callback(lambda frames: self.played.append((time.perf_counter(), frames)))
+        self.timestamps: list[dict[int, float]] = []
+
+        def on_set(frames: FrameDict, timestamps: dict[int, float]) -> None:
+            self.timestamps.append(timestamps)
+            self.played.append((time.perf_counter(), frames))
+        self.node.add_pose_set_callback(on_set)
         self.node.start()
 
     def tearDown(self) -> None:
@@ -54,7 +59,7 @@ class RecordedPosesTest(unittest.TestCase):
     def test_the_recorded_box_and_points_play_after_their_latency(self) -> None:
         captured = time.perf_counter()
         self.clip(captured, 10.0, {3: (BOX, POINTS)})
-        self.node.submit({3: pose(3, captured)}, CROPS)
+        self.node.submit({3: pose(3, captured)}, CROPS, {0: captured})
         self.assertTrue(wait_for(lambda: self.played))
         came, frames = self.played[0]
         self.assertGreaterEqual(came, captured + 0.029)
@@ -67,7 +72,7 @@ class RecordedPosesTest(unittest.TestCase):
             self.played.clear()
             captured = time.perf_counter()
             self.clip(captured, 10.0, {3: (BOX, POINTS)}, latency)
-            self.node.submit({3: pose(3, captured)}, CROPS)
+            self.node.submit({3: pose(3, captured)}, CROPS, {0: captured})
             self.assertTrue(wait_for(lambda: self.played))
             late = self.played[0][0] - (captured + latency)
             self.assertGreaterEqual(late, 0.0)
@@ -77,7 +82,7 @@ class RecordedPosesTest(unittest.TestCase):
         captured = time.perf_counter()
         self.clip(captured, 10.0, {3: (BOX, POINTS)}, 0.0)
         with self.assertLogs('modules.utils.drop_warning', 'WARNING') as logs:
-            self.node.submit({3: pose(3, captured), 4: pose(4, captured)}, CROPS)
+            self.node.submit({3: pose(3, captured), 4: pose(4, captured)}, CROPS, {0: captured})
             self.assertTrue(wait_for(lambda: self.played))
         self.assertFalse(np.any(self.played[0][1][4][Points2D].scores > 0.0))
         self.assertIn('poses without their track_id: 1 dropped', logs.output[0])
@@ -86,7 +91,7 @@ class RecordedPosesTest(unittest.TestCase):
         captured = time.perf_counter()
         missing = np.column_stack((np.full((17, 2), np.nan), np.zeros(17))).astype(np.float32)
         self.clip(captured, 10.0, {3: (np.full(4, np.nan, np.float32), missing)}, 0.0)
-        self.node.submit({3: pose(3, captured, with_points=True)}, CROPS)
+        self.node.submit({3: pose(3, captured, with_points=True)}, CROPS, {0: time.perf_counter()})
         self.assertTrue(wait_for(lambda: self.played))
         frame = self.played[0][1][3]
         self.assertTrue(np.isnan(frame[Points2D].values).all() and not frame[Points2D].scores.any())
@@ -94,7 +99,7 @@ class RecordedPosesTest(unittest.TestCase):
 
     def test_without_the_poses_track_the_players_go_on_with_nan_points(self) -> None:
         self.feed.playing = False
-        self.node.submit({3: pose(3, time.perf_counter(), with_points=True)}, CROPS)
+        self.node.submit({3: pose(3, time.perf_counter(), with_points=True)}, CROPS, {0: time.perf_counter()})
         self.assertTrue(wait_for(lambda: self.played))
         self.assertTrue(np.isnan(self.played[0][1][3][Points2D].values).all())
         self.assertFalse(self.node.plays(0))
@@ -102,7 +107,7 @@ class RecordedPosesTest(unittest.TestCase):
     def test_an_empty_entry_is_an_empty_set_which_ends_the_player(self) -> None:
         captured = time.perf_counter()
         self.clip(captured, 10.0, {}, 0.0)
-        self.node.submit({3: pose(3, captured)}, CROPS)
+        self.node.submit({3: pose(3, captured)}, CROPS, {0: captured})
         self.assertTrue(wait_for(lambda: self.played))
         self.assertEqual(self.played[0][1], {})
 
@@ -121,20 +126,21 @@ class RecordedPosesTest(unittest.TestCase):
         captured = time.perf_counter()
         self.clip(captured, 10.0, {3: (BOX, POINTS)}, 0.05)
         self.clip(captured + 0.001, 10.02, {3: (BOX, POINTS)}, None)
-        self.node.submit({3: pose(3, captured)}, CROPS)
-        self.node.submit({}, CROPS)
-        self.node.submit({3: pose(3, captured + 0.001)}, CROPS)
+        self.node.submit({3: pose(3, captured)}, CROPS, {0: captured})
+        self.node.submit({}, CROPS, {0: captured + 0.0005})
+        self.node.submit({3: pose(3, captured + 0.001)}, CROPS, {0: captured + 0.001})
         self.assertTrue(wait_for(lambda: len(self.played) == 3))
         self.assertEqual([[f.timestamp for f in frames.values()] for _, frames in self.played], [[captured], [], [captured + 0.001]])
         self.assertTrue(all(came >= captured + 0.05 for came, _ in self.played))
+        self.assertEqual(self.timestamps, [{0: captured}, {0: captured + 0.0005}, {0: captured + 0.001}])
 
     def test_a_jump_drops_what_waits(self) -> None:
         captured = time.perf_counter()
         self.clip(captured, 10.0, {3: (BOX, POINTS)}, 0.2)
-        self.node.submit({3: pose(3, captured)}, CROPS)
+        self.node.submit({3: pose(3, captured)}, CROPS, {0: captured})
         self.node.clear_waiting()                                   # the player's jump: a loop
         self.clip(captured + 0.01, 2.0, {3: (BOX, POINTS)}, 0.0)
-        self.node.submit({3: pose(3, captured + 0.01)}, CROPS)
+        self.node.submit({3: pose(3, captured + 0.01)}, CROPS, {0: captured + 0.01})
         self.assertTrue(wait_for(lambda: self.played))
         time.sleep(0.25)
         self.assertEqual([frames[3].timestamp for _, frames in self.played], [captured + 0.01])
@@ -142,10 +148,10 @@ class RecordedPosesTest(unittest.TestCase):
     def test_a_jump_starts_the_order_anew(self) -> None:
         captured = time.perf_counter()
         self.clip(captured, 10.0, {3: (BOX, POINTS)}, 5.0)
-        self.node.submit({3: pose(3, captured)}, CROPS)
+        self.node.submit({3: pose(3, captured)}, CROPS, {0: captured})
         self.node.clear_waiting()
         self.clip(captured + 0.01, 2.0, {3: (BOX, POINTS)}, 0.0)
-        self.node.submit({3: pose(3, captured + 0.01)}, CROPS)
+        self.node.submit({3: pose(3, captured + 0.01)}, CROPS, {0: captured + 0.01})
         self.assertTrue(wait_for(lambda: self.played, 1.0))
 
 

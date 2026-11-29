@@ -37,9 +37,10 @@ models share; each model has its package; the inference frame and its join, whic
 ## The inference stage
 
 `Inference` (`inference.py`) is the data pipeline's inference stage, and the pose pipeline's frame source: the poses
-come out of it, whoever makes them. What makes the crop step's poses into poses with points is a producer
+come out of it, whoever makes them, and with their set's capture times by camera (`add_pose_set_callback`), so
+an empty set names its images too. What makes the crop step's poses into poses with points is a producer
 (`PoseProducer`): the pose model, the recorded poses, the camera's. The app makes the one its `pose_producer` names, and
-adds its `submit` to the crop step; white_space and hd_trio have the pose model only. The tracker's callback latches each slot's newest tracklet (`set_tracklets`); an
+adds its `submit` to the crop step's set callbacks; white_space and hd_trio have the pose model only. The tracker's callback latches each slot's newest tracklet (`set_tracklets`); an
 uploaded image set (`submit`, the uploader's snapshot callback) is queued for its own thread (`utils.Stage`), which
 makes a `Frame` per slot whose camera is in the set, and hands the frames and the set to the crop step. At most `WAITING` sets wait; beyond that
 the oldest is dropped, counted in `dropped`, and goes on in its place with every image None, so the models hand on
@@ -138,7 +139,8 @@ in any order unless they are synchronized so
   `CutChoice`, for the cameras that says in place of it (a replay's recorded poses,
   [RECORDING.md](../recording/RECORDING.md#the-recorded-poses)); after the crops it tells
   each size's asked callbacks per camera which poses were cut, none with nobody in the image and None for an image not
-  cut, so the inference frame join and the recorder do not wait for poses that do not come. An image that is None (its set dropped before) is cut
+  cut, so the inference frame join does not wait for results that do not come. A producer of poses takes its crops from the
+  set callbacks (`add_set_callback`), which also give the capture time of each camera cut. An image that is None (its set dropped before) is cut
   from nothing: each size whose turn it is hands its poses on with their crops None, stamped with the image's capture
   time, and the asked callbacks hear them asked, so their results come. Each crop carries the box it was cut at
   (`crop.Image.box`), and the segmentation's mask takes it (`segmentation.Image.box`), where the mask lies in the

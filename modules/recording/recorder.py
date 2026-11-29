@@ -76,7 +76,7 @@ STOP_WAIT: float = 1.0          # s a stopping recording waits for the parts its
 PASS: float = 0.01              # s the recorder's thread waits at most between passes, without a wake
 SPLIT_WAIT: float = 1.0         # s the cameras wait for each other at a split, before every camera is cut anyway
 HELD: int = 1 << 30             # bytes waiting for the encoders, queued here and in the writers: 1 GB
-QUEUED_PER_FRAME: int = 4       # the items of one frame in the join's inbox: the frame, its tracklets, whether poses were asked, the poses
+QUEUED_PER_FRAME: int = 3       # the items of one frame in the join's inbox: the frame, its tracklets, the poses
 
 
 def _latency(arrival: float | None, timestamp: float) -> float | None:
@@ -439,7 +439,7 @@ class Recorder(Thread):
             frame.timestamp, frame.readings, _latency(frame.arrival, frame.timestamp),
             tracklets.tracklets if tracklets is not None else None,
             _latency(tracklets.arrival, tracklets.timestamp) if tracklets is not None else None,
-            poses.poses if poses is not None else {} if capture.asked else None,
+            poses.poses if poses is not None else None,
             _latency(poses.arrival, frame.timestamp) if poses is not None else None,
             frame.source_frame)))
         self.metadata_frames[cam_id] = count + 1
@@ -473,23 +473,16 @@ class Recorder(Thread):
             self.recording_join.submit_tracklets(cam_tracklets)
 
     def expect_tracks(self, cam_id: int, tracklets: bool, poses: bool) -> None:
-        """Whether the camera sends tracklets and the app says per image whether it asked poses (`expect_poses`):
-        said before a recording starts, so its first frame waits for them as every later one does. A chunk of the
+        """Whether the camera sends tracklets and the app hands on its images' poses (`submit_poses`): said before a recording starts, so its first frame waits for them as every later one does. A chunk of the
         camera then holds those tracks, its info line says so, however many came."""
         self.expected[cam_id] = (tracklets, poses)
         self.recording_join.expect_tracks(cam_id, tracklets, poses)
 
-    def expect_poses(self, cam_id: int, timestamp: float, asked: bool, coming: bool) -> None:
-        """Whether poses were asked for the camera's frame captured at `timestamp`, and whether they come, which
-        they do not with nobody in it: while recording, to the join, so a frame whose poses do not come does not
-        wait for them."""
+    def submit_poses(self, poses: FrameDict, timestamps: dict[int, float], arrival: float) -> None:
+        """An image set's poses with its capture times by camera, handed over at `arrival`: while recording, to the
+        join, which packs them."""
         if self._taking_parts():
-            self.recording_join.expect_poses(cam_id, timestamp, asked, coming)
-
-    def submit_poses(self, poses: FrameDict, arrival: float) -> None:
-        """The RAW stage's poses as they came out, handed over at `arrival`: while recording, to the join, which packs them."""
-        if self._taking_parts():
-            self.recording_join.submit_poses(poses, arrival)
+            self.recording_join.submit_poses(poses, timestamps, arrival)
 
     def _taking_parts(self) -> bool:
         """The tracklets and poses are taken while recording and while it stops: the captures waiting for them

@@ -6,13 +6,14 @@ from typing import TypeAlias
 import numpy as np
 import torch
 
-from modules.pose import Frame, Points2D, FrameDictCallbackMixin, replace, FrameDict
+from modules.pose import Frame, Points2D, replace, FrameDict
 from modules.utils import DropWarning, PerformanceTimer
 
 from ..engine import Engine, ModelType, ModelWorker, make_engine
 from ..preprocessing import crop
 from .decode import decode_simcc
 from .missing_points import without_points
+from .pose_set import PoseSetCallbackMixin
 from .settings import PoseEstimatorSettings
 
 logger = logging.getLogger(__name__)
@@ -21,14 +22,14 @@ logger = logging.getLogger(__name__)
 IMAGENET_MEAN = torch.tensor([0.485, 0.456, 0.406], dtype=torch.float32).view(1, 3, 1, 1)
 IMAGENET_STD = torch.tensor([0.229, 0.224, 0.225], dtype=torch.float32).view(1, 3, 1, 1)
 
-Batch: TypeAlias = tuple[FrameDict, list[int], list[torch.Tensor], torch.cuda.Event | None]     # poses, ids, crops, their event
+Batch: TypeAlias = tuple[FrameDict, dict[int, float], list[int], list[torch.Tensor], torch.cuda.Event | None]     # poses, capture times, ids, crops, their event
 
 
 def _all_without_points(poses: FrameDict) -> FrameDict:
     return {track_id: without_points(frame) for track_id, frame in poses.items()}
 
 
-class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallbackMixin):
+class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], PoseSetCallbackMixin):
     """2D pose points (RTMPose) for the crops of a batch of poses, on its own thread.
 
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted in `settings.dropped`,
@@ -40,7 +41,7 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
 
     def __init__(self, settings: PoseEstimatorSettings) -> None:
         ModelWorker.__init__(self, settings, "PoseEstimator")
-        FrameDictCallbackMixin.__init__(self)
+        PoseSetCallbackMixin.__init__(self)
 
         self.max_batch: int = min(settings.max_players, 8)
         self._cut_warning: DropWarning = DropWarning(f"Pose: players past the largest batch ({self.max_batch})")
@@ -52,10 +53,11 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
 
         self._process_timer = PerformanceTimer(name="Pose Estimation", sample_count=1000, report_interval=100, color='yellow', omit_init=25)
 
-    def submit(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
-        """The poses and their crops on the GPU, keyed by track id, to run; the results go to the callbacks."""
+    def submit(self, poses: FrameDict, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
+        """The poses and their crops on the GPU, keyed by track id, with their set's capture times by camera, to run;
+        the results go to the callbacks (a `crop.SetCallback`)."""
         if not self.settings.enabled:
-            self._notify_frames_callbacks(_all_without_points(poses))
+            self._notify_pose_set_callbacks(_all_without_points(poses), timestamps)
             return
 
         track_ids: list[int] = []
@@ -77,12 +79,12 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
         for frame in poses.values():            # the warning paced by the poses' capture time
             self._cut_warning.warn(frame.timestamp)
             break
-        self._put(0, (poses, track_ids, images, ready))
+        self._put(0, (poses, timestamps, track_ids, images, ready))
 
     def _process(self, items: dict[int, Batch]) -> None:
-        poses, track_ids, images, ready = items[0]
+        poses, timestamps, track_ids, images, ready = items[0]
         if not images:      # no players, or a set dropped before the model
-            self._notify_frames_callbacks(_all_without_points(poses))
+            self._notify_pose_set_callbacks(_all_without_points(poses), timestamps)
             return
 
         start: float = time.perf_counter()
@@ -96,11 +98,12 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
         for i, track_id in enumerate(track_ids):
             if i < len(keypoints) and track_id in poses:
                 results[track_id] = replace(poses[track_id], {Points2D: Points2D(values=keypoints[i], scores=scores[i])})
-        self._notify_frames_callbacks(results)
+        self._notify_pose_set_callbacks(results, timestamps)
 
     def _drop(self, key: int, item: Batch) -> None:
         """A dropped batch: its poses without points."""
-        self._notify_frames_callbacks(_all_without_points(item[0]))
+        poses, timestamps, *_ = item
+        self._notify_pose_set_callbacks(_all_without_points(poses), timestamps)
 
     def _setup(self) -> None:
         assert self._stream is not None

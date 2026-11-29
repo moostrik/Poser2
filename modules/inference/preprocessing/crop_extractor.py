@@ -7,7 +7,7 @@ import torch.nn.functional as F
 
 from modules.pose import BBox, FrameDict, replace
 from modules.settings import BaseSettings, Field
-from .crop import AskedCallback, Image, CropImageDict, ImageCallback
+from .crop import AskedCallback, Image, CropImageDict, ImageCallback, SetCallback
 from .source import ImageSnapshot
 from modules.utils import Broadcast, DropWarning, PerformanceTimer, Rect, Point2f
 
@@ -37,7 +37,8 @@ class CropExtractor:
     each pose's box from exactly its images, at every size
     (`CropExtractorSettings`: the pose model's, and, where a segmentation runs, its own), from the one image and box.
     Each size's consumers get the poses with their crops (`add_image_callback`): the pose leaves with its crop as its box and the image's capture time as its stamp,
-    so its keypoints, box and time all belong to the one image. The crops are queued on the crop stream, not waited
+    so its keypoints, box and time all belong to the one image. A producer of poses also gets the capture time of each
+    camera cut (`add_set_callback`), which names the set's images with nobody in them too. The crops are queued on the crop stream, not waited
     for: each carries the event recorded after them all, and the models wait on that on their own streams. Readers
     outside the package get them finished (`add_finished_image_callback`): after the other callbacks the crop stream
     is waited for, only when a size that is cut has such a callback.
@@ -61,6 +62,8 @@ class CropExtractor:
         # each size's callbacks, by the size's id
         self._callbacks: dict[int, Broadcast[[FrameDict, CropImageDict]]] = {
             id(size): Broadcast(name="crop") for size in self._sizes}
+        self._set_callbacks: dict[int, Broadcast[[FrameDict, CropImageDict, dict[int, float]]]] = {
+            id(size): Broadcast(name="crop set") for size in self._sizes}
         self._asked_callbacks: dict[int, Broadcast[[float, int, FrameDict | None]]] = {
             id(size): Broadcast(name="crop asked") for size in self._sizes}
         self._finished_callbacks: dict[int, Broadcast[[FrameDict, CropImageDict]]] = {
@@ -73,6 +76,12 @@ class CropExtractor:
         soon as they are cut."""
         key: int = self._key(size)
         self._callbacks[key].add_callback(callback)
+
+    def add_set_callback(self, callback: SetCallback, size: CropExtractorSettings | None = None) -> None:
+        """The poses with their crops at `size` (the first by default) and the capture time of each camera cut, as soon
+        as they are cut."""
+        key: int = self._key(size)
+        self._set_callbacks[key].add_callback(callback)
 
     def add_finished_image_callback(self, callback: ImageCallback, size: CropExtractorSettings | None = None) -> None:
         """The poses with their crops at `size` (the first by default), written: after the other callbacks, once the
@@ -116,6 +125,7 @@ class CropExtractor:
         for size in due:
             cropped, crops = cut[id(size)]
             self._callbacks[id(size)](cropped, crops)
+            self._set_callbacks[id(size)](cropped, crops, {cam_id: timestamps[cam_id] for cam_id in cams[id(size)]})
         self._tell_asked(timestamps, cams, cut)
 
         finished: list[int] = [id(size) for size in due if self._finished_callbacks[id(size)]]

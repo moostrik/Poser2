@@ -106,7 +106,7 @@ class WhiteSpaceMain:
         # INFERENCE — each uploaded set and the tracker's players, through the crop step to the pose model
         self.crops = CropExtractor(ps.pose_crop)
         self.pose_estimator = pose.PoseEstimator(ps.pose)
-        self.crops.add_image_callback(self.pose_estimator.submit)
+        self.crops.add_set_callback(self.pose_estimator.submit)
         self.inference = Inference(ps.inference, max_players, self.crops, self.pose_estimator, self.person_detector)
 
         # The camera's thread only hands its frames and tracklets over: the frames to the recorder and the frames'
@@ -119,8 +119,8 @@ class WhiteSpaceMain:
         for sort_tracker in self.sort_trackers:
             sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
         # What each camera's captures wait for from the first: tracklets with the PC detector on, or with the
-        # device's YOLO on, live and through the clip camera (a replay's come or not with the recording); the crop
-        # step says per set whether it asked poses (`_on_asked`). The tracklets go through the uploader, which straightens
+        # device's YOLO on, live and through the clip camera (a replay's come or not with the recording), and the
+        # poses of each image set. The tracklets go through the uploader, which straightens
         # and mirrors them as their frame; the OAK-D's warp on the device delivers them straight already
         camera_detecting: bool = self.settings.setup.camera.model_chain != ModelChain.OFF and not (self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay)
         for i in range(num_cams):
@@ -134,8 +134,6 @@ class WhiteSpaceMain:
         # The unfused view, for the calibration display only — two observations of one person on
         # a seam, which the line above reduces to one.
         self.tracker.add_observation_callback(self.board.set_observations)
-        # The crop step, on inference's thread, tells the poses asked per camera
-        self.crops.add_asked_callback(self._on_asked)
 
         # THE SYNCS' HAND-OFFS, each on its own thread: the frames' set to the uploader, the tracklets' to the tracker
         self.frame_sync.add_set_callback(self.uploader.submit_set)
@@ -169,7 +167,7 @@ class WhiteSpaceMain:
             self.pipeline.add_group_callback(stage, partial(self.board.set_group, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_frames_callback(Stage.LERP, partial(self.osc_sound_sender.submit_frames, int(Stage.LERP)))
-        self.pipeline.add_frames_callback(Stage.RAW, self._record_poses)     # the RAW stage's poses, with the video
+        self.inference.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
         # WS PIPELINE — light output
         # The show reads LERP poses: the stable eye azimuth, and the only stage with PlayheadOffset.
         self.conductor = Conductor(self.settings.setup.light, self.settings.setup.pose_instrument, board=self.board, pose_stage=int(Stage.LERP))
@@ -279,13 +277,6 @@ class WhiteSpaceMain:
         of their capture times."""
         self.tracker.update(max(message.timestamp for message in items.values()))
 
-    def _on_asked(self, timestamp: float, cam_id: int, asked: FrameDict | None) -> None:
-        """A set's poses for one camera, on inference's thread: the recorder hears whether poses were asked for the
-        camera's image (it was cut, and the pose model is on) and whether they come, so a frame without a player does
-        not wait."""
-        taken: bool = asked is not None and self.settings.setup.pose.pose.enabled
-        self.video_recorder.expect_poses(cam_id, timestamp, taken, taken and bool(asked))
-
     def _on_crops(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
         """The pose crops, written, on inference's thread, to the board, which keeps the latest: a player whose crop is
         None (its image dropped) keeps its last one."""
@@ -293,10 +284,10 @@ class WhiteSpaceMain:
         self.board.set_crop_images({track_id: image if image.crop is not None else last(track_id) or image
                                     for track_id, image in crops.items()})
 
-    def _record_poses(self, frames: FrameDict) -> None:
-        """The RAW stage's poses, on the pose pipeline's thread, to the recorder as they are: their hand-over, stamped
-        here; the recorder packs them on its own thread."""
-        self.video_recorder.submit_poses(frames, time.perf_counter())
+    def _record_poses(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
+        """An image set's poses with its capture times, on the producer's thread, to the recorder as they are: their
+        hand-over, stamped here; the recorder packs them on its own thread."""
+        self.video_recorder.submit_poses(poses, timestamps, time.perf_counter())
 
     def _update_drops(self, _now: float) -> None:
         """The panel's drops, counted where they happen."""

@@ -50,8 +50,9 @@ When an image is on the GPU, the uploader hands it to three others, each of whic
   newer one, at the pose model's input size, queued on the GPU and not waited for; it records a "crops ready" event and hands crops, poses and event to
   the pose model, whose thread has RTMPose wait for that event on its own stream; with the pose model off
   (`pose.enabled`), the poses go on without points. With `pose_producer` at `RECORDED` the recording's poses take the
-  pose model's place ([RECORDING.md](../recording/RECORDING.md#the-recorded-poses)). Then the
-  recorder hears whether poses were asked for the image and whether they come, and with host detection on (-sim) the detector gets the image.
+  pose model's place ([RECORDING.md](../recording/RECORDING.md#the-recorded-poses)). The producer
+  hands its poses on with the image's capture time, to the pipeline and the recorder. With host detection on (-sim) the
+  detector gets the image after its crops.
   The uploader knows nothing of poses.
 
 

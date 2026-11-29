@@ -1,7 +1,7 @@
 """CameraPoses: a join, the crop step's poses and the camera's keypoints of one capture, brought together as the poses the
 camera's own pose model makes (INFERENCE.md, *The camera's poses*).
 
-It takes the crop step's poses with their crops (`submit`, an `ImageCallback`), each pose's box the window cut at its
+It takes the crop step's poses with their crops (`submit`, a `crop.SetCallback`), each pose's box the window cut at its
 image's capture; the uploader's straightened tracklets (`submit_cam_tracklets`), kept per camera by capture time; and the
 tracker's players (`set_tracklets`), which give each pose its device id, taken when the pose is submitted, as the device
 reuses its ids. A pose goes on with the keypoints of its device id's detected tracklet of its own capture, normalized to
@@ -20,13 +20,14 @@ from threading import Lock
 import numpy as np
 
 from modules.camera import CameraTracklets, TrackingStatus
-from modules.pose import BBox, Frame, FrameDict, FrameDictCallbackMixin, Points2D, replace
+from modules.pose import BBox, Frame, FrameDict, Points2D, replace
 from modules.settings import BaseSettings, Field
 from modules.tracker import TrackerAnnotation, Tracklet
 from modules.utils import CaptureStream, DropWarning, Rect, Stage
 
 from ..preprocessing import crop
 from .missing_points import without_points
+from .pose_set import PoseSetCallbackMixin
 
 WAITING: int = 16       # sets waiting for their cameras' messages
 KEPT: int = 32          # messages kept per camera: they come around their image's crops, a few frames apart
@@ -41,17 +42,18 @@ class CameraPosesSettings(BaseSettings):
 
 @dataclass(frozen=True)
 class _PoseSet:
-    """The crop step's poses of one process, and the device id of each that was cut."""
+    """The crop step's poses of one process, its capture times by camera, and the device id of each pose that was cut."""
     poses: FrameDict
+    timestamps: dict[int, float]
     device_ids: dict[int, int]
 
     @property
     def stamps(self) -> dict[int, float]:
-        """Each camera's capture in the set."""
+        """The capture of each camera with a pose in the set."""
         return {pose.cam_id: pose.timestamp for pose in self.poses.values()}
 
 
-class CameraPoses(FrameDictCallbackMixin):
+class CameraPoses(PoseSetCallbackMixin):
     """See the module docstring."""
 
     def __init__(self, settings: CameraPosesSettings) -> None:
@@ -84,12 +86,12 @@ class CameraPoses(FrameDictCallbackMixin):
         with self._lock:
             self._players = {track_id: tracklet.device_id for track_id, tracklet in tracklet_dict.items()}
 
-    def submit(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
-        """The crop step's poses with their crops (an `ImageCallback`)."""
+    def submit(self, poses: FrameDict, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
+        """The crop step's poses with their crops and capture times (a `crop.SetCallback`)."""
         with self._lock:
             players: dict[int, int] = self._players
         cut: list[int] = [track_id for track_id in poses if track_id in crops and crops[track_id].crop is not None]
-        self._stage.submit(_PoseSet(poses, {track_id: players[track_id] for track_id in cut if track_id in players}))
+        self._stage.submit(_PoseSet(poses, timestamps, {track_id: players[track_id] for track_id in cut if track_id in players}))
 
     def submit_cam_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """The uploader's straightened tracklets (its tracklet callback)."""
@@ -113,8 +115,8 @@ class CameraPoses(FrameDictCallbackMixin):
         if not self._ready(waiting):
             self.settings.dropped += 1
             self._drop_warning.add()
-        self._notify_frames_callbacks({track_id: self._with_points(pose, waiting.device_ids.get(track_id))
-                                       for track_id, pose in waiting.poses.items()})
+        self._notify_pose_set_callbacks({track_id: self._with_points(pose, waiting.device_ids.get(track_id))
+                                         for track_id, pose in waiting.poses.items()}, waiting.timestamps)
         if waiting.poses:
             self._drop_warning.warn(max(waiting.stamps.values()))       # paced by the poses' capture time
 

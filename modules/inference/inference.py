@@ -13,7 +13,8 @@ its models, which hand those players on without results in order. A host person 
 last model: it gets each image of the set after the crops, and its boxes serve the images after it (through the SORT
 tracker and the host tracker).
 
-The producer's poses come out of here (`add_frames_callback`, the pose pipeline's frame source)."""
+The producer's poses come out of here (`add_frames_callback`, the pose pipeline's frame source), and with their set's
+capture times by camera (`add_pose_set_callback`)."""
 
 import logging
 import math
@@ -28,6 +29,7 @@ from modules.settings import BaseSettings, Field, Widget
 from modules.tracker import TrackerAnnotation, Tracklet
 from modules.utils import Broadcast, BoxKalmanFilter, Rect, Stage
 
+from .pose import PoseSetCallback
 from .preprocessing import GpuImage, ImageSnapshot
 
 logger = logging.getLogger(__name__)
@@ -52,7 +54,7 @@ class InferenceSettings(BaseSettings):
 class PoseProducer(Protocol):
     """What makes the crop step's poses into poses with points, whose poses come out of this stage (the pose model, the
     recording's poses in -sim, the camera's)."""
-    def add_frames_callback(self, callback: FrameDictCallback) -> None: ...
+    def add_pose_set_callback(self, callback: PoseSetCallback) -> None: ...
 
 
 class CropStep(Protocol):
@@ -87,7 +89,8 @@ class Inference:
         self._nis_count: int = 0
         self._nis_published: float | None = None
         self._frames_callbacks: Broadcast[[FrameDict]] = Broadcast(name='Inference poses')
-        poses.add_frames_callback(self._frames_callbacks)
+        self._pose_set_callbacks: Broadcast[[FrameDict, dict[int, float]]] = Broadcast(name='Inference pose set')
+        poses.add_pose_set_callback(self._on_pose_set)
         self._stage: Stage[ImageSnapshot] = Stage('Inference', job=self._run, drop=self._dropped, size=WAITING,
                                                   on_dropped=self._count_dropped)
 
@@ -101,6 +104,15 @@ class Inference:
     def add_frames_callback(self, callback: FrameDictCallback) -> None:
         """The producer's poses, a dropped moment's with NaN points, from the producer's thread."""
         self._frames_callbacks.add_callback(callback)
+
+    def add_pose_set_callback(self, callback: PoseSetCallback) -> None:
+        """Each image set's poses with its capture times by camera, an empty set included, from the producer's thread,
+        after the frames callbacks."""
+        self._pose_set_callbacks.add_callback(callback)
+
+    def _on_pose_set(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
+        self._frames_callbacks(poses)
+        self._pose_set_callbacks(poses, timestamps)
 
     # ── Lifecycle ─────────────────────────────────────────────────────
 
