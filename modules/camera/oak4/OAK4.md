@@ -419,7 +419,7 @@ Encoding runs on the iGPU because it does nothing else in the installation **(si
 | Depth      | 12-bit HEVC | `hevc_qsv` | `p012le`, 3 mm steps, 12 m full scale |
 | Confidence | 8-bit HEVC  | `hevc_qsv` | grey                                  |
 
-`keyframe_interval` is 50 on all three. Recordings made before 2026-11-21 hold H.264 color and no confidence, and play as they are.
+`keyframe_interval` is 50 on all three. Recordings made before 2026-11-21 hold H.264 color; those kept with depth, recorded without a confidence, have a track of 255 in its place.
 
 The streams share `keyframe_interval`, and depth and its confidence have no B-frames, so a seek finds every stream whole. A seek in a chunk goes to a color keyframe, and depth without a keyframe there comes back about 100 mm off. With B-frames depth was also off after a shared keyframe; why is not settled. A recording made with `keyframe_interval` 0 keeps the fault in its depth. Seeks on real recordings, each frame against the same frame read from the start:
 

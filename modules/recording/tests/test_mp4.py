@@ -16,7 +16,7 @@ from modules.camera import CameraFrame, CameraTracklets, FrameType, RigCameraRea
 from modules.recording import Container, Track, read_metadata
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.replay import Camera
-from modules.recording.tests.recordings import FPS, Played, cam_frame, cam_tracklets, collect, player, record
+from modules.recording.tests.recordings import FPS, Played, cam_frame, cam_tracklets, collect, depth_frame, player, record
 
 COUNT: int = 30
 
@@ -25,7 +25,7 @@ def feed(rec) -> None:
     for i in range(COUNT):
         t: float = 100.0 + i / FPS
         rec.submit_frame(cam_frame(0, i * 8 % 250, t))
-        rec.submit_frame(CameraFrame(0, FrameType.DEPTH, np.full((120, 160), 1000, np.uint16), t))
+        rec.submit_frame(depth_frame(1000, t, size=(160, 120)))
         rec.submit_tracklets(cam_tracklets(0, t))
         time.sleep(0.003)
 

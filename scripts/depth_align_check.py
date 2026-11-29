@@ -93,10 +93,14 @@ def main() -> int:
     print(f'{args.recording}: depth {depth_size}, aligned {size}, {len(frames)} frames, mirror {info.mirror}')
     worst = 0
 
+    # A full confidence: the GL shader takes none
+    confidence = torch.full((depth_size[1], depth_size[0]), 255, dtype=torch.uint8)
+    staged_confidence, gpu_confidence = confidence.pin_memory(), confidence.cuda()
+
     def ours(path: str, frame: np.ndarray, reprojection: Reprojection | None) -> np.ndarray:
         if path == 'kernels':
-            return aligner.align_staged(torch.from_numpy(frame).pin_memory(), None, to_ray, to_uv, reprojection, False, size)[..., 0].cpu().numpy()
-        return aligner.align(depth_meters(torch.from_numpy(frame.astype(np.int32)).cuda()), None, to_ray, to_uv, reprojection, False, size)[..., 0].cpu().numpy()
+            return aligner.align_staged(torch.from_numpy(frame).pin_memory(), staged_confidence, to_ray, to_uv, reprojection, False, size)[..., 0].cpu().numpy()
+        return aligner.align(depth_meters(torch.from_numpy(frame.astype(np.int32)).cuda()), gpu_confidence, to_ray, to_uv, reprojection, False, size)[..., 0].cpu().numpy()
 
     for path in ('torch', 'kernels'):
         for label, extra in (('level', None), ('recorded tilt', 0.0), ('tilt + 15 deg', 15.0)):
@@ -130,8 +134,8 @@ def main() -> int:
     tensor = depth_meters(torch.from_numpy(frames[0].astype(np.int32)).cuda())
     staged = torch.from_numpy(frames[0]).pin_memory()
     timings: dict[str, float] = {}
-    for path, run in (('torch', lambda: aligner.align(tensor, None, to_ray, to_uv, None, False, size)),
-                      ('kernels', lambda: aligner.align_staged(staged, None, to_ray, to_uv, None, False, size))):
+    for path, run in (('torch', lambda: aligner.align(tensor, gpu_confidence, to_ray, to_uv, None, False, size)),
+                      ('kernels', lambda: aligner.align_staged(staged, staged_confidence, to_ray, to_uv, None, False, size))):
         for _ in range(10):
             run()
         torch.cuda.synchronize()

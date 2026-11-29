@@ -2,7 +2,7 @@
 how long do their passes take?
 
 Plays a recording's color and depth frames through the `SerialUploader` (the color straightened, the depth aligned, as the
-app does, with the depth's confidence where the chunk has it), takes them into GL and runs the view stage and the color
+app does, with the depth's confidence), takes them into GL and runs the view stage and the color
 stage at the flow file's settings. Prints the share of the mask without depth, upscaled and filled (0), the share of
 the view that is the player, and the confidence in green: the upscale's where the fill kept the depth, 0 where it
 filled (1 where the recording has none). Saves the last frame's
@@ -112,7 +112,8 @@ def main() -> int:
     assert info is not None, 'the recording has no metadata'
     colors = frames(chunk, args.frames, Track.VIDEO)
     depths = frames(chunk, args.frames, Track.DEPTH)
-    confidences: list[np.ndarray | None] = list(frames(chunk, args.frames, Track.CONFIDENCE)) if info.confidence else [None] * len(depths)
+    assert info.confidence, 'the recording has no confidence'
+    confidences = frames(chunk, args.frames, Track.CONFIDENCE)
     count = min(len(colors), len(depths), len(confidences))
     alignment = info.depth_alignment
 
@@ -204,7 +205,7 @@ def main() -> int:
         print(f'the mask without depth: {np.mean(empty_upscaled) * 100:.2f}% upscaled, {np.mean(empty_filled) * 100:.2f}% filled; '
               f'the player {np.mean(shares) * 100:.1f}% of the view')
     if green_kept:
-        print(f'the confidence ({"recorded" if info.confidence else "none recorded: 1"}): where kept off the upscale by at most '
+        print(f'the confidence: where kept off the upscale by at most '
               f'{max(green_kept):.6f}, mean {np.nanmean(green_mean):.3f}; where filled at most {max(green_made):.6f}')
     if args.png and last:
         def bgr(picture: np.ndarray) -> np.ndarray:

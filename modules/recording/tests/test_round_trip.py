@@ -6,6 +6,7 @@ import json
 import tempfile
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -95,7 +96,7 @@ class RoundTripTest(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in chunks[0].parent.iterdir()), [make_chunk_name(0, 0)])
             self.assertEqual(video.probe(str(chunks[0])).frames, count)
             metadata = read_metadata(chunks[0])
-            self.assertEqual(metadata.info, ChunkInfo(896, 720, LENS, False, 60.0, straightened=False))
+            self.assertEqual(metadata.info, ChunkInfo(896, 720, LENS, False, 60.0, confidence=True, straightened=False))
             self.assertEqual(metadata.frames[3].readings, FrameReadings(-27.0, 1.0, 1000, 100))
             self.assertAlmostEqual(metadata.frames[3].video_latency or 0.0, 0.01)
 
@@ -250,7 +251,7 @@ class TwoRecordingsTest(unittest.TestCase):
             for i in range(20):
                 t: float = 100.0 + i / FPS
                 rec.submit_frame(cam_frame(0, 40, t))
-                rec.submit_frame(CameraFrame(0, FrameType.DEPTH, np.full((120, 160), 3000, np.uint16), t))
+                rec.submit_frame(depth_frame(3000, t, size=(160, 120)))
                 rec.expect_poses(0, t, True)
                 rec.submit_poses(poses(t), t + 0.05)
                 time.sleep(0.003)
@@ -436,7 +437,7 @@ class DepthStepTest(unittest.TestCase):
             for i in range(count):
                 t: float = 100.0 + i / FPS
                 rec.submit_frame(cam_frame(0, 40, t))
-                rec.submit_frame(CameraFrame(0, FrameType.DEPTH, np.full((120, 160), 3000, np.uint16), t))
+                rec.submit_frame(depth_frame(3000, t, size=(160, 120)))
                 time.sleep(0.003)
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -473,11 +474,11 @@ class DepthStepTest(unittest.TestCase):
 class DroppedCaptureTest(unittest.TestCase):
     def test_a_capture_dropped_for_the_bound_keeps_the_streams_and_metadata_alike(self) -> None:
         def flood(rec: Recorder) -> None:
-            with patch('modules.recording.recorder.HELD', 4 * (240 * 320 * 3 + 120 * 160 * 2)):
+            with patch('modules.recording.recorder.HELD', 4 * (240 * 320 * 3 + 120 * 160 * (2 + 1))):
                 for i in range(120):
                     t: float = 100.0 + i / FPS
                     rec.submit_frame(cam_frame(0, i * 2 % 250, t))
-                    rec.submit_frame(CameraFrame(0, FrameType.DEPTH, np.full((120, 160), 1000 + i * 30, np.uint16), t))
+                    rec.submit_frame(depth_frame(1000 + i * 30, t, size=(160, 120)))
                 time.sleep(0.5)
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -487,6 +488,33 @@ class DroppedCaptureTest(unittest.TestCase):
             self.assertLess(lines, 120)             # some were dropped
             self.assertEqual(stream_frames(path, 0), lines)
             self.assertEqual(stream_frames(path, 1), lines)
+            self.assertEqual(stream_frames(path, 2), lines)
+
+    def test_captures_whose_depth_has_no_confidence_are_dropped_and_the_tracks_stay_alike(self) -> None:
+        """The chunk's first capture among them."""
+        counted: list[int] = []
+
+        def faulty(rec: Recorder) -> None:
+            for i in range(20):
+                t: float = 100.0 + i / FPS
+                rec.submit_frame(cam_frame(0, 40, t))
+                depth = depth_frame(1000, t, size=(160, 120))
+                rec.submit_frame(replace(depth, confidence=None) if i in (0, 7) else depth)
+                time.sleep(0.003)
+            rec.recording_join.settle()
+            rec._update_counts()
+            counted.append(rec.settings.dropped)
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            with self.assertLogs('modules.recording.recorder', 'ERROR'):
+                recording = record(Path(folder), [Track.VIDEO, Track.DEPTH], 1, faulty)
+            path = recording / make_chunk_name(0, 0)
+            metadata = read_metadata(path)
+            frames = [stream_frames(path, stream) for stream in (0, 1, 2)]
+        assert metadata.info is not None
+        self.assertEqual(counted, [2])
+        self.assertEqual((metadata.info.depth, metadata.info.confidence), (True, True))
+        self.assertEqual((len(metadata.frames), frames), (18, [18, 18, 18]))
 
 
 if __name__ == '__main__':

@@ -21,6 +21,11 @@ class FartherReprojection(PerspectiveReprojection):
         return self.factor * rays[..., 2]
 
 
+def sure(depth: np.ndarray) -> np.ndarray:
+    """A full confidence for `depth`."""
+    return np.full(depth.shape, 255, np.uint8)
+
+
 class DepthAlignerTest(unittest.TestCase):
     def setUp(self) -> None:
         self.aligner = DepthAligner()
@@ -30,7 +35,7 @@ class DepthAlignerTest(unittest.TestCase):
     def aligned(self, depth: np.ndarray, confidence: np.ndarray | None = None, mirror: bool = False,
                 reprojection: Reprojection | None = None) -> np.ndarray:
         """The aligned (H, W, 2) to a tenth of a millimeter: the paths round the float's last bits each their own way."""
-        source: torch.Tensor | None = None if confidence is None else torch.from_numpy(confidence.astype(np.uint8))
+        source: torch.Tensor = torch.from_numpy(sure(depth) if confidence is None else confidence.astype(np.uint8))
         return np.round(self.aligner.align(torch.from_numpy(depth.astype(np.float32)), source, self.to_ray, self.to_uv,
                                            reprojection, mirror, self.size).numpy(), 4)
 
@@ -96,7 +101,7 @@ class DepthAlignerTest(unittest.TestCase):
         self.assertEqual(out[2, 4, 1], 0.8)
         self.assertEqual(out[2, 3, 1], 0.4)
 
-    def test_where_nothing_lands_both_are_zero_and_a_frame_without_confidence_is_sure(self) -> None:
+    def test_where_nothing_lands_both_are_zero(self) -> None:
         depth = np.zeros((6, 8))
         depth[2, 3] = 1.5
         out = self.aligned(depth)
@@ -118,7 +123,7 @@ class AlignStagedTest(DepthAlignerTest):
     def aligned(self, depth: np.ndarray, confidence: np.ndarray | None = None, mirror: bool = False,
                 reprojection: Reprojection | None = None) -> np.ndarray:
         staged = torch.from_numpy(np.round(depth * 1000.0).astype(np.uint16)).pin_memory()
-        staged_confidence = None if confidence is None else torch.from_numpy(confidence.astype(np.uint8)).pin_memory()
+        staged_confidence = torch.from_numpy(sure(depth) if confidence is None else confidence.astype(np.uint8)).pin_memory()
         aligned = self.aligner.align_staged(staged, staged_confidence, self.to_ray, self.to_uv, reprojection, mirror, self.size,
                                             kernels=self.kernels)
         torch.cuda.synchronize()
@@ -136,9 +141,9 @@ class AlignStagedTest(DepthAlignerTest):
         self.assertEqual(float(first[0, 0]), 2.0)
         self.assertEqual(float(second.max()), 0.0)                  # nothing of the frame before
 
-    def test_a_frame_without_confidence_after_one_with_is_sure(self) -> None:
+    def test_each_frame_has_its_own_confidence(self) -> None:
         self.aligned(np.full((6, 8), 2.0), np.full((6, 8), 10))
-        out = self.aligned(np.full((6, 8), 2.0))
+        out = self.aligned(np.full((6, 8), 2.0), np.full((6, 8), 255))
         self.assertEqual(float(out[0, 0, 1]), 1.0)
 
 

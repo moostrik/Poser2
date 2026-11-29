@@ -12,7 +12,7 @@ image keeps, the point's depth along the color camera's axis times the reproject
 The depth pixel's confidence moves with it. The minimum is taken on one key a landing point: its depth's float bits
 with 255 − its confidence in the lowest 8 (`key`), so the nearest point brings its own confidence in the one pass and,
 of two equally near, the surer wins; the depth keeps 15 bits of its float's 23, under 0.1 mm at 3 m. The result is
-(H, W, 2): meters, and the confidence 0 to 1; 0 and 0 where nothing lands; a confidence of 1 where the frame has none.
+(H, W, 2): meters, and the confidence 0 to 1; 0 and 0 where nothing lands.
 """
 
 import ctypes
@@ -33,7 +33,6 @@ BLOCK: tuple[int, int] = (16, 16)
 CONFIDENCE_BITS: int = 0xFF                 # a key's lowest 8 bits: 255 − the confidence
 DEPTH_BITS: int = ~CONFIDENCE_BITS          # the rest: the depth's float bits
 EMPTY_KEY: int = 0x7FFFFFFF                 # above every positive float's bits: nothing landed
-SURE: int = 255                             # the confidence of a frame that has none
 
 # The GL `DepthAlign` shader's two stages as CUDA kernels. SPLAT runs over the depth pixels: each goes to its point
 # in space, into the color frame, through the reprojection's straight mesh and the mirror, and lands on the 2x2 cells around it, the
@@ -171,9 +170,9 @@ class DepthAligner:
             return None
         return self._meshes.get(0, reprojection, reprojection.source_size, device)
 
-    def align(self, depth: torch.Tensor, confidence: torch.Tensor | None, to_ray: np.ndarray, to_uv: np.ndarray,
+    def align(self, depth: torch.Tensor, confidence: torch.Tensor, to_ray: np.ndarray, to_uv: np.ndarray,
               reprojection: Reprojection | None, mirror: bool, size: tuple[int, int]) -> torch.Tensor:
-        """`depth` (H, W) meters, 0 for none, and its `confidence` (H, W) 0 to 255 (None: 255), on the depth camera's
+        """`depth` (H, W) meters, 0 for none, and its `confidence` (H, W) 0 to 255, on the depth camera's
         view, as (height, width, 2) = (*`size[::-1]`, 2), meters and the confidence 0 to 1, on the color frame's view,
         queued on the current stream."""
         device: torch.device = depth.device
@@ -202,7 +201,7 @@ class DepthAligner:
         level = torch.where(valid, level, 1.0)     # a point that lands nowhere: a key that is a number
         u = torch.where(valid, u, 0.0)     # and a cell index that is one
         v = torch.where(valid, v, 0.0)
-        unsure: torch.Tensor | int = 0 if confidence is None else SURE - confidence.reshape(-1).to(torch.int32)
+        unsure: torch.Tensor = CONFIDENCE_BITS - confidence.reshape(-1).to(torch.int32)
         key: torch.Tensor = (level.contiguous().view(torch.int32) & DEPTH_BITS) | unsure
 
         # The four cells around each point at once, (4, N): a kernel per step, not per step and corner
@@ -216,14 +215,14 @@ class DepthAligner:
         nearest.scatter_reduce_(0, indices.reshape(-1), values.reshape(-1), reduce='amin')
         empty: torch.Tensor = nearest == EMPTY_KEY
         aligned_meters: torch.Tensor = (nearest & DEPTH_BITS).view(torch.float32)
-        aligned_confidence: torch.Tensor = (SURE - (nearest & CONFIDENCE_BITS)).to(torch.float32) / SURE
+        aligned_confidence: torch.Tensor = (CONFIDENCE_BITS - (nearest & CONFIDENCE_BITS)).to(torch.float32) / CONFIDENCE_BITS
         aligned: torch.Tensor = torch.stack((aligned_meters, aligned_confidence), dim=-1)
         return torch.where(empty[:, None], 0.0, aligned).reshape(out_h, out_w, 2)
 
-    def align_staged(self, staged: torch.Tensor, confidence: torch.Tensor | None, to_ray: np.ndarray, to_uv: np.ndarray,
+    def align_staged(self, staged: torch.Tensor, confidence: torch.Tensor, to_ray: np.ndarray, to_uv: np.ndarray,
                      reprojection: Reprojection | None, mirror: bool, size: tuple[int, int],
                      kernels: bool = True) -> torch.Tensor:
-        """`staged`, the depth frame's uint16 millimeters (H, W), and its `confidence`, uint8 (H, W) or None, each in a
+        """`staged`, the depth frame's uint16 millimeters (H, W), and its `confidence`, uint8 (H, W), each in a
         pinned buffer, aligned as `align` does, queued on the current stream; the result is a tensor of its own. With
         `kernels`, as copies and two CUDA kernels compiled at runtime (`SOURCE`), the GL shader's two stages; without,
         or where they cannot be compiled (logged once), as `align` captured in a CUDA graph, its hundred small kernels
@@ -236,14 +235,7 @@ class DepthAligner:
                 self._kernels_failed = True
         return self._align_graph(staged, confidence, to_ray, to_uv, reprojection, mirror, size)
 
-    def _staged_confidence(self, target: torch.Tensor, confidence: torch.Tensor | None) -> None:
-        """The frame's confidence copied into `target` on the GPU, or 255 where the frame has none."""
-        if confidence is None:
-            target.fill_(SURE)
-        else:
-            target.copy_(confidence, non_blocking=True)
-
-    def _align_kernels(self, staged: torch.Tensor, confidence: torch.Tensor | None, to_ray: np.ndarray, to_uv: np.ndarray,
+    def _align_kernels(self, staged: torch.Tensor, confidence: torch.Tensor, to_ray: np.ndarray, to_uv: np.ndarray,
                        reprojection: Reprojection | None, mirror: bool, size: tuple[int, int]) -> torch.Tensor:
         """SPLAT: each depth pixel lands on its 2x2 cells with an atomic minimum on its key; RESOLVE: the cells become
         meters and the confidence and are emptied for the next frame."""
@@ -257,7 +249,7 @@ class DepthAligner:
         if self._nearest is None or self._nearest.numel() != out_w * out_h:
             self._nearest = torch.full((out_h * out_w,), -1, dtype=torch.int32, device='cuda')     # empty: all bits set
         self._source.copy_(staged.view(torch.int16), non_blocking=True)
-        self._staged_confidence(self._confidence, confidence)
+        self._confidence.copy_(confidence, non_blocking=True)
         aligned: torch.Tensor = torch.empty((out_h, out_w, 2), dtype=torch.float32, device='cuda')
         geometry: _Geometry = _geometry(to_ray, to_uv, self._mesh(reprojection, aligned.device), mirror, (width, height),
                                         size)
@@ -268,7 +260,7 @@ class DepthAligner:
                              ctypes.c_void_p(aligned.data_ptr()), geometry], stream)
         return aligned
 
-    def _align_graph(self, staged: torch.Tensor, confidence: torch.Tensor | None, to_ray: np.ndarray, to_uv: np.ndarray,
+    def _align_graph(self, staged: torch.Tensor, confidence: torch.Tensor, to_ray: np.ndarray, to_uv: np.ndarray,
                      reprojection: Reprojection | None, mirror: bool, size: tuple[int, int]) -> torch.Tensor:
         """`align` as one CUDA graph, captured once per lens, reprojection and size, with the depth and the confidence
         its inputs, which waits for the GPU once; its output is copied out, as the next frame writes it again."""
@@ -278,7 +270,7 @@ class DepthAligner:
         assert self._captured is not None
         _, graph, source, source_confidence, aligned = self._captured
         source.copy_(staged, non_blocking=True)
-        self._staged_confidence(source_confidence, confidence)
+        source_confidence.copy_(confidence, non_blocking=True)
         graph.replay()
         return aligned.clone()
 
@@ -286,7 +278,7 @@ class DepthAligner:
                  reprojection: Reprojection | None, mirror: bool, size: tuple[int, int]) -> None:
         self._captured = None
         source: torch.Tensor = torch.zeros(staged.shape, dtype=staged.dtype, device='cuda')
-        source_confidence: torch.Tensor = torch.full(staged.shape, SURE, dtype=torch.uint8, device='cuda')
+        source_confidence: torch.Tensor = torch.zeros(staged.shape, dtype=torch.uint8, device='cuda')
         stream: torch.cuda.Stream = torch.cuda.current_stream()
         warm_up: torch.cuda.Stream = torch.cuda.Stream()
         warm_up.wait_stream(stream)

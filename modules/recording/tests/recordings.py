@@ -45,10 +45,11 @@ def tracklets(timestamp: float) -> CameraTracklets:
     return CameraTracklets(0, timestamp, [tracklet], arrival=timestamp + 0.033)
 
 
-def depth_frame(value: int, timestamp: float, confidence: int | None = None) -> CameraFrame:
-    """A depth frame of `value` mm, with a confidence of `confidence` where given."""
-    return CameraFrame(0, FrameType.DEPTH, np.full((300, 374), value, np.uint16), timestamp,
-                       confidence=np.full((300, 374), confidence, np.uint8) if confidence is not None else None)
+def depth_frame(value: int, timestamp: float, confidence: int = 255, cam_id: int = 0,
+                size: tuple[int, int] = (374, 300)) -> CameraFrame:
+    """A camera's depth frame of `value` mm, with a confidence of `confidence`."""
+    return CameraFrame(cam_id, FrameType.DEPTH, np.full(size[::-1], value, np.uint16), timestamp,
+                       confidence=np.full(size[::-1], confidence, np.uint8))
 
 
 def stream_packets(path: Path, stream: int) -> list[tuple[int, bool]]:

@@ -21,8 +21,8 @@ still waiting are settled by the parts that still come, for at most `STOP_WAIT`.
 poses in the straight image the models see; `mirror` says the frames are still to be mirrored, and replay applies it
 with the app's mount. What a
 capture went without was lost upstream and is not counted here. Every image track shares `keyframe_interval`. The depth's
-confidence rides on its depth frame and goes into a track of its own when the chunk's first depth has one
-(`ChunkInfo.confidence`); a later depth without one gets 255, sure."""
+confidence rides on its depth frame and goes into a track of its own, which every chunk with depth has
+(`ChunkInfo.confidence`); a depth that came without one is a fault, and its capture is dropped whole."""
 
 import logging
 from threading import Thread, Lock, Event
@@ -31,8 +31,6 @@ import time
 from enum import Enum, auto
 from queue import Queue, Empty
 from typing import Callable, TextIO
-
-import numpy as np
 
 from modules.camera import CameraFrame, CameraTracklets, FrameType
 from modules.pose import FrameDict
@@ -70,7 +68,7 @@ class RecorderSettings(BaseSettings):
     name:               Field[str]              = Field("", widget=Widget.input, description="Recording name")
 
     # ── Drops and the inbox ───────────────────────────────────────────
-    dropped:           Field[int]              = Field(0, access=Field.READ, description="Frames dropped because the writing fell behind")
+    dropped:           Field[int]              = Field(0, access=Field.READ, description="Captures dropped: the writing fell behind, or a depth had no confidence")
     join_queued:        Field[int]              = Field(0, access=Field.READ, description="Items waiting in the join's inbox")
 
 
@@ -78,7 +76,6 @@ STOP_WAIT: float = 1.0          # s a stopping recording waits for the parts its
 PASS: float = 0.01              # s the recorder's thread waits at most between passes, without a wake
 SPLIT_WAIT: float = 1.0         # s the cameras wait for each other at a split, before every camera is cut anyway
 HELD: int = 1 << 30             # bytes waiting for the encoders, queued here and in the writers: 1 GB
-SURE: int = 255                 # the confidence of a depth that came without one, in a chunk that records it
 QUEUED_PER_FRAME: int = 4       # the items of one frame in the join's inbox: the frame, its tracklets, whether poses were asked, the poses
 
 
@@ -113,15 +110,15 @@ class Recorder(Thread):
         self.frames: dict[int, Queue[RecordedCapture]] = {}
         self._held_lock: Lock = Lock()
         self._queued_bytes: int = 0                     # what the queues here hold
-        self._dropped: int = 0                          # captures dropped whole for the bound, this recording
+        self._dropped: int = 0                          # captures dropped whole, this recording
         self._queue_warned: bool = False                # the join's inbox was warned of, this recording
+        self._fault_logged: bool = False                # a depth without a confidence was logged, this recording
         self._unmerged: Thread | None = None            # what a crash left, merged beside the recording
         self.recording_join: RecordingJoin = RecordingJoin(self.with_depth)
         self.recording_join.add_capture_callback(self._on_capture)
         self.metadata: dict[int, TextIO] = {}
         self.metadata_frames: dict[int, int] = {}       # the frames of each camera's chunk so far
         self.chunks: dict[int, int] = {}                # each camera's chunk
-        self.with_confidence: dict[int, bool] = {}      # each camera's chunk records the depth's confidence
         self.expected: dict[int, tuple[bool, bool]] = {}    # each camera's tracklet and pose tracks (`expect_tracks`)
         self.folder_path: Path | None = None
 
@@ -257,6 +254,7 @@ class Recorder(Thread):
             self._dropped = 0
             self._newest.clear()
         self._queue_warned = False
+        self._fault_logged = False
         self._split_at = None
         self._held.clear()
         self.split_requested.clear()
@@ -335,7 +333,7 @@ class Recorder(Thread):
         if self.container == Container.MP4:
             keep_chunk(video, metadata, self.output_folder_path)
             return
-        # A camera that sent no depth or no confidence has none: its writer never got a frame, and opened no file
+        # A camera that sent no depth has neither: their writers never got a frame, and opened no file
         merge_chunk(video, depth if depth.exists() else None, confidence if confidence.exists() else None, metadata,
                     self.output_folder_path / make_chunk_name(cam_id, chunk_index))
 
@@ -416,13 +414,10 @@ class Recorder(Thread):
             self._queued_bytes -= capture.nbytes
         self.recorders[cam_id][Track.VIDEO].submit_frame(capture.video.image, capture.video.nv12)
         depth: CameraFrame | None = capture.depth
-        if self.metadata_frames.get(cam_id, 0) == 0:     # the chunk's first capture says whether it records a confidence
-            self.with_confidence[cam_id] = depth is not None and depth.confidence is not None
         if depth is not None:
+            assert depth.confidence is not None         # a depth without one was dropped with its capture (`_on_capture`)
             self.recorders[cam_id][Track.DEPTH].submit_frame(depth.image)
-            if self.with_confidence[cam_id]:
-                confidence = depth.confidence if depth.confidence is not None else np.full(depth.image.shape, SURE, np.uint8)
-                self.recorders[cam_id][Track.CONFIDENCE].submit_frame(confidence)
+            self.recorders[cam_id][Track.CONFIDENCE].submit_frame(depth.confidence)
         self._write_metadata(cam_id, capture)
 
     def _write_metadata(self, cam_id: int, capture: RecordedCapture) -> None:
@@ -436,7 +431,7 @@ class Recorder(Thread):
             alignment = capture.depth.alignment if capture.depth is not None else None
             with_tracklets, with_poses = self.expected.get(cam_id, (False, False))
             file.write(info_line(ChunkInfo(frame.image.shape[1], height, frame.intrinsics, frame.mirror, self.settings.fps,
-                                           alignment, capture.depth is not None, self.with_confidence.get(cam_id, False),
+                                           alignment, capture.depth is not None, capture.depth is not None,
                                            with_tracklets, with_poses, self.straightened, DEPTH_STEP_MM)))
         tracklets: CameraTracklets | None = capture.tracklets
         poses: FramePoses | None = capture.poses
@@ -512,8 +507,16 @@ class Recorder(Thread):
         self._stop_callbacks.add_callback(callback)
 
     def _on_capture(self, capture: RecordedCapture) -> None:
-        """A capture the join sent out, to the queue for the recorder's thread; dropped whole, and counted, while
-        what waits for the encoders, here and in the writers, holds more than `HELD`."""
+        """A capture the join sent out, to the queue for the recorder's thread; dropped whole, and counted, when
+        its depth has no confidence, and while what waits for the encoders, here and in the writers, holds more than
+        `HELD`."""
+        if capture.depth is not None and capture.depth.confidence is None:
+            with self._held_lock:
+                self._dropped += 1
+            if not self._fault_logged:
+                self._fault_logged = True
+                logger.error("Recorder: camera %d's depth came without a confidence; its captures are dropped", capture.video.cam_id)
+            return
         writers: int = sum(w.queued_bytes for ws in self.recorders.values() for w in ws.values())
         with self._held_lock:
             if self._queued_bytes + writers + capture.nbytes > HELD:

@@ -132,8 +132,8 @@ class _Camera:
 
 def _empty_depth(depth: CameraFrame, timestamp: float) -> CameraFrame:
     """A depth with nothing in it (0, no depth; confidence 0) on `depth`'s view, captured at `timestamp`."""
-    confidence = np.zeros_like(depth.confidence) if depth.confidence is not None else None
-    return replace(depth, image=np.zeros_like(depth.image), timestamp=timestamp, arrival=None, confidence=confidence)
+    return replace(depth, image=np.zeros_like(depth.image), timestamp=timestamp, arrival=None,
+                   confidence=np.zeros(depth.image.shape, np.uint8))
 
 
 def _later(stream: CaptureStream, timestamp: float) -> bool:

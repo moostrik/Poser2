@@ -3,6 +3,7 @@
 import tempfile
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,7 +17,7 @@ from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameTy
 from modules.recording import Track, RecorderSettings
 from modules.recording.recorder import RecState
 from modules.recording.recording_join import RecordedCapture
-from modules.recording.tests.recordings import LENS, video_frame, recorder
+from modules.recording.tests.recordings import LENS, depth_frame, video_frame, recorder
 from modules.utils import Rect
 
 
@@ -37,6 +38,18 @@ class QueueTest(unittest.TestCase):
         self.assertEqual([self.recorder.frames[0].get_nowait().video.timestamp for _ in range(3)], [0.0, 1.0, 2.0])
         self.recorder._update_counts()
         self.assertEqual(self.recorder.settings.dropped, 2)
+
+    def test_a_capture_whose_depth_has_no_confidence_is_dropped_whole_counted_and_logged_once(self) -> None:
+        depth = depth_frame(1000, 0.0)
+        with self.assertLogs('modules.recording.recorder', 'ERROR') as logs:
+            for _ in range(2):
+                self.recorder._on_capture(RecordedCapture(video_frame(0), replace(depth, confidence=None), None))
+        self.recorder._on_capture(RecordedCapture(video_frame(1), depth, None))
+        self.assertEqual(self.recorder.frames[0].qsize(), 1)
+        self.assertEqual(self.recorder.frames[0].get_nowait().video.timestamp, 1.0)
+        self.recorder._update_counts()
+        self.assertEqual(self.recorder.settings.dropped, 2)
+        self.assertEqual(len(logs.output), 1)
 
     def test_a_capture_left_from_the_last_recording_is_not_in_the_next(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:

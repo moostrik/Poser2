@@ -195,8 +195,8 @@ which every user of the camera needs:
   on as a `GpuDepth`: one tensor (H, W, 2), meters and the confidence 0 to 1, the layout GL takes as RG32F. The
   nearest point brings its own confidence: the minimum is taken on its depth's float bits with 255 − the confidence
   in the lowest 8, so of two equally near the surer wins, and the depth keeps 15 bits, under 0.1 mm at 3 m against
-  a recording's 3 mm steps. A frame without a confidence (an older recording) reads 1, so nothing after it needs a
-  case for it.
+  a recording's 3 mm steps. A depth frame without a confidence is a fault: it is dropped, counted in `dropped`, logged
+  once and handed on with its depth None.
 
 `CameraSync` groups one moment's frames of several cameras into a set, cut in the middle of the largest gap between
 the cameras' phases so a set holds the messages closest together in time, which `BatchUploader.submit_set` puts on the
@@ -206,7 +206,7 @@ groups the frames for the upload, the input's first step, and holds nothing of a
 The kernels are CUDA C compiled at runtime by the NVRTC torch ships (`preprocessing/cuda_kernels.py`, through ctypes, no extra
 package, no CUDA toolkit or compiler). `camera.uploader.depth_kernels` off, or kernels that cannot be compiled or loaded (logged once), run the
 same in torch ops, the reference the tests and the harness hold the kernels to; the depth's then run as one CUDA
-graph per lens, reprojection and size, with the depth and the confidence its inputs (255 where the frame has none). The torch ops are about a hundred small kernels; launched one by one they held
+graph per lens, reprojection and size, with the depth and the confidence its inputs. The torch ops are about a hundred small kernels; launched one by one they held
 the uploader 12 ms a frame while the GPU's queue was full, as each launch waits there. `scripts/depth_align_check.py`
 holds both to the GL `DepthAlign` shader on recorded frames.
 

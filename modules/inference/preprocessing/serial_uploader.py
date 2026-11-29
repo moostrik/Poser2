@@ -47,7 +47,8 @@ class SerialUploader:
     waits for this thread (`utils.Stage`) in a queue of `QUEUED` per camera and kind; a frame that finds it full drops
     the oldest of its kind (`dropped`), so a thread that cannot keep up loses frames instead of falling behind, and the
     dropped frame goes on in its place through the same callbacks, its image or depth None (a color one as a snapshot,
-    a depth as a `GpuDepth`). Frames and tracklet messages are taken in the order they came.
+    a depth as a `GpuDepth`). A depth without a confidence is a fault: it is dropped and counted in the same way, and
+    logged once. Frames and tracklet messages are taken in the order they came.
 
     The camera's tracklets come here too (`submit_tracklets`), as its model found them in the frame as delivered: this
     thread straightens and mirrors them as the frame they were found in, whose reprojection and mirror
@@ -75,6 +76,7 @@ class SerialUploader:
         self._finished_depth_callbacks: Broadcast[[GpuDepth]] = Broadcast(name="SerialUploader finished depth")
         self._finish_timer: PerformanceTimer = PerformanceTimer(name="Wait upload finished")
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name="SerialUploader tracklet")
+        self._faulty: int = 0       # depth frames that came without a confidence
         # How long a frame and a tracklet message wait in their queue for this thread (ms), as timer samples
         self._frame_wait: PerformanceTimer = PerformanceTimer(name="Wait upload")
         self._tracklet_wait: PerformanceTimer = PerformanceTimer(name="Wait upload tracklets")
@@ -85,8 +87,8 @@ class SerialUploader:
 
     @property
     def dropped(self) -> int:
-        """Frames dropped because this thread had not taken the ones before them yet."""
-        return self._stage.dropped
+        """Frames dropped: this thread had not taken the ones before them yet, or a depth came without a confidence."""
+        return self._stage.dropped + self._faulty
 
     def start(self) -> None:
         self._stage.start()
@@ -118,7 +120,13 @@ class SerialUploader:
         if value.kind == FrameType.VIDEO:
             self._upload(value)
         elif value.kind == FrameType.DEPTH:
-            self._upload_depth(value)
+            if value.confidence is None:
+                self._faulty += 1
+                if self._faulty == 1:
+                    logger.error("SerialUploader: camera %d's depth came without a confidence; such a depth is dropped", value.cam_id)
+                self._dropped(item)
+            else:
+                self._upload_depth(value)
 
     def _dropped(self, item: _Item) -> None:
         """A dropped frame (tracklets are never dropped), in its place: a color one as a snapshot whose image is None, a
@@ -181,6 +189,7 @@ class SerialUploader:
     def _upload_depth(self, frame: CameraFrame) -> None:
         """A depth frame to the GPU: meters and its confidence, moved onto the color's straight view at its own grid,
         its sides swapped with the color's for a quarter-turn mount, and handed on."""
+        assert frame.confidence is not None        # one without was dropped (`_run`)
         cam_id: int = frame.cam_id
         image: np.ndarray = frame.image
         size: tuple[int, int] = (image.shape[1], image.shape[0])
@@ -197,18 +206,15 @@ class SerialUploader:
         staging: torch.Tensor = self._image_upload.staging.buffer(key, image.shape, torch.from_numpy(image[:0]).dtype)
         staging.copy_(torch.from_numpy(image))
         confidence_key: tuple[int, str] = (cam_id, 'confidence')
-        confidence: torch.Tensor | None = None
-        if frame.confidence is not None:
-            confidence = self._image_upload.staging.buffer(confidence_key, frame.confidence.shape, torch.uint8)
-            confidence.copy_(torch.from_numpy(frame.confidence))
+        confidence: torch.Tensor = self._image_upload.staging.buffer(confidence_key, frame.confidence.shape, torch.uint8)
+        confidence.copy_(torch.from_numpy(frame.confidence))
         with torch.cuda.stream(self._stream):
             depth: torch.Tensor = aligner.align_staged(staging, confidence, to_ray, to_uv, frame.reprojection, frame.mirror,
                                                        aligned_size, kernels=self.settings.depth_kernels)
             ready: torch.cuda.Event = torch.cuda.Event()
             ready.record(self._stream)
         self._image_upload.staging.queued(key, ready)
-        if confidence is not None:
-            self._image_upload.staging.queued(confidence_key, ready)
+        self._image_upload.staging.queued(confidence_key, ready)
 
         gpu_depth: GpuDepth = GpuDepth(cam_id, frame.timestamp, depth, ready)
         self._gpu_depth_callbacks(gpu_depth)

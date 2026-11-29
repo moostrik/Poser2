@@ -23,7 +23,8 @@ One job: hand an app a camera. That is three things.
   the two differ it also carries its arrival, so its latency needs no clock read downstream. The parts of one
   capture (the video frame, its depth, its tracklets) carry one stamp, so a reader pairs them by equal stamps
   (`utils.CaptureStream`). A depth frame's `confidence`
-  rides on it, on the depth's own view, never as a frame of its own; a backend without one gives None.
+  rides on it, on the depth's own view, never as a frame of its own; every depth frame has one, and the uploader and
+  the recorder drop one without.
 - A camera hands its frames and its model's boxes and keypoints as delivered: the uploader straightens them on the
   GPU by the frame's `reprojection`, its mount among it, then mirrors them by `mirror`, in that order, into the
   straight image the models see, where tracklets and poses live from then on and are recorded

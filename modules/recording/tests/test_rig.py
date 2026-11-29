@@ -10,12 +10,12 @@ from typing import Callable
 import numpy as np
 
 from modules import video
-from modules.camera import CameraFrame, FrameType
+from modules.camera import FrameType
 from modules.recording import Track, Recorder, RecorderSettings, read_metadata
 from modules.recording.chunk import make_chunk_name
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.player.chunk_readers import ChunkReaders, Decoding
-from modules.recording.tests.recordings import poses, stream_frames, cam_frame, cam_tracklets, record, \
+from modules.recording.tests.recordings import poses, depth_frame, stream_frames, cam_frame, cam_tracklets, record, \
     player, Played, collect, FPS, SPLIT, COUNT
 
 
@@ -29,7 +29,7 @@ def two_cameras(rec: Recorder) -> None:
             time.sleep(0.3)
         t: float = 100.0 + i / FPS
         rec.submit_frame(cam_frame(0, i * 4 % 250, t))
-        rec.submit_frame(CameraFrame(0, FrameType.DEPTH, np.full((120, 160), 1000 + i * 30, np.uint16), t))
+        rec.submit_frame(depth_frame(1000 + i * 30, t, size=(160, 120)))
         rec.submit_tracklets(cam_tracklets(0, t))
         rec.expect_poses(0, t, True)
         rec.submit_poses(poses(t), t + 0.05)
@@ -123,7 +123,7 @@ class SeveralCamerasTest(unittest.TestCase):
                 landed = readers.metadata[1].frames[first].timestamp
                 self.assertGreaterEqual(landed, reference - 0.5 / FPS)     # its frame of the same round, or the next one where that was lost
                 self.assertLess(landed - reference, 1.5 / FPS)
-                self.assertEqual(readers.tracks, {0: {Track.VIDEO, Track.DEPTH}, 1: {Track.VIDEO}})
+                self.assertEqual(readers.tracks, {0: {Track.VIDEO, Track.DEPTH, Track.CONFIDENCE}, 1: {Track.VIDEO}})
             finally:
                 readers.stop()
                 readers.join()
@@ -149,7 +149,7 @@ def rig(with_depth: bool) -> Callable[[Recorder], None]:
                 t: float = 100.0 + i / FPS + OFFSETS[cam]
                 rec.submit_frame(cam_frame(cam, (i * 4 + cam * 60) % 250, t))
                 if with_depth:
-                    rec.submit_frame(CameraFrame(cam, FrameType.DEPTH, np.full((120, 160), 1000 + i * 30, np.uint16), t))
+                    rec.submit_frame(depth_frame(1000 + i * 30, t, cam_id=cam, size=(160, 120)))
                 rec.submit_tracklets(cam_tracklets(cam, t))
                 rec.expect_poses(cam, t, True)
                 rec.submit_poses(poses(t, cam), t + 0.05)

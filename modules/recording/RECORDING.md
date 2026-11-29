@@ -58,7 +58,7 @@ With depth asked for, `MP4` records color and warns once. An `MKV` chunk holds:
 |---------------|-------------------------------------------------------------------------------------------------|
 | `VIDEO`       | color, the camera's encoder (`video_encoder`, `video_codec`)                                    |
 | `DEPTH`       | depth, uint16, `depth_step_mm`, `DEPTH_CODEC` on `DEPTH_HARDWARE`, the same `keyframe_interval` |
-| `CONFIDENCE`  | the depth's confidence when the camera gives one, gray 8-bit HEVC on the iGPU, no B-frames      |
+| `CONFIDENCE`  | the depth's confidence, with every depth track, gray 8-bit HEVC on the iGPU, no B-frames        |
 | tags          | the info line's values                                                                          |
 | attachment    | the metadata, one JSON line each (`.jsonl`)                                                     |
 
@@ -70,9 +70,8 @@ where any tool can read it.
 The confidence keeps its own track, as the depth's empty chroma cannot hold it: `hevc_qsv` encodes 12 bits only as
 4:2:0, which halves it to 240 × 150, and 4:4:4 only up to 10 bits, which would take the depth from 3 mm to 12 mm
 steps. Every image track shares `keyframe_interval`, so a seek, which goes to a color keyframe, lands whole in all
-three; a track with its keyframes elsewhere would come back with its references missing. A chunk records the
-confidence when its first depth frame has one (`confidence` in the info line); a later depth without one is written as 255, so every track of a
-chunk holds the same frames.
+three; a track with its keyframes elsewhere would come back with its references missing. A chunk with
+depth always has its confidence (`confidence` in the info line).
 
 The metadata, attached or beside, is the same lines:
 
@@ -155,7 +154,7 @@ The rules the recorder keeps, each with its reason:
 What a capture went without was lost upstream, where it is counted; the join writes the capture without it, a color
 frame whose depth never came with an empty depth (0, no depth; confidence 0) from the camera's last, so a depth
 chunk's frame `n` stays one capture; a depth whose color frame never came is not written. The captures the recorder
-drops for its bound show as `dropped`. The join's inbox shows as `join_queued`, and is warned of once a recording past four items (frame, tracklets, asked, poses) of
+drops, for its bound or for a depth that came without a confidence (a fault, logged once a recording), show as `dropped`. The join's inbox shows as `join_queued`, and is warned of once a recording past four items (frame, tracklets, asked, poses) of
 `KEPT` frames per camera: the join's thread is then a whole `KEPT` window behind, where captures leave without their
 items anyway **(deduction)**. An encoder
 that dies ends its writer and the recording; a recording that cannot start says why once and is given up. What a

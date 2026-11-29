@@ -50,7 +50,8 @@ def _color(timestamp: float, cam_id: int = 0) -> CameraFrame:
 
 
 def _depth(timestamp: float, cam_id: int = 0) -> CameraFrame:
-    return CameraFrame(cam_id, FrameType.DEPTH, np.zeros((30, 40), np.uint16), timestamp)
+    return CameraFrame(cam_id, FrameType.DEPTH, np.zeros((30, 40), np.uint16), timestamp,
+                       confidence=np.full((30, 40), 255, np.uint8))
 
 
 def _tracklet(roi: Rect, timestamp: float) -> CameraTracklet:
@@ -130,16 +131,34 @@ class HandOffTest(unittest.TestCase):
         self.uploader.start()
         frame = _depth(3.0)
         frame.image[:] = 1500
-        sure = CameraFrame(0, FrameType.DEPTH, frame.image, 4.0, confidence=np.full((30, 40), 51, np.uint8))
+        unsure = CameraFrame(0, FrameType.DEPTH, frame.image, 4.0, confidence=np.full((30, 40), 51, np.uint8))
         self.uploader.submit_frame(frame)
-        self.uploader.submit_frame(sure)
+        self.uploader.submit_frame(unsure)
         self.wait_for(2)
         depths[1].ready.synchronize()
         self.assertTrue(depths[0].depth.is_cuda)
         self.assertEqual(tuple(depths[0].depth.shape), (30, 40, 2))     # no alignment: on the color's view already
         self.assertAlmostEqual(float(depths[0].depth[..., 0].max()), 1.5, places=5)
-        self.assertEqual(float(depths[0].depth[..., 1].max()), 1.0)    # the frame has none: sure
+        self.assertEqual(float(depths[0].depth[..., 1].max()), 1.0)
         self.assertAlmostEqual(float(depths[1].depth[..., 1].max()), 0.2, places=5)
+
+    def test_a_depth_without_a_confidence_is_dropped_in_its_place_counted_and_logged_once(self) -> None:
+        depths: list[GpuDepth] = []
+        finished: list[GpuDepth] = []
+        self.uploader.add_gpu_depth_callback(depths.append)
+        self.uploader.add_finished_gpu_depth_callback(finished.append)
+        with self.assertLogs('modules.inference.preprocessing.serial_uploader', 'ERROR') as logs:
+            self.uploader.start()
+            for t in (1.0, 2.0, 3.0, 4.0):
+                self.uploader.submit_frame(_depth(t) if t in (1.0, 4.0) else
+                                           CameraFrame(0, FrameType.DEPTH, np.zeros((30, 40), np.uint16), t))
+                self.wait_for(int(t))
+            wait_for(lambda: len(finished) >= 4, 5.0)
+        for handed in (depths, finished):
+            self.assertEqual([(d.timestamp, d.depth is None) for d in handed],
+                             [(1.0, False), (2.0, True), (3.0, True), (4.0, False)])
+        self.assertEqual(self.uploader.dropped, 2)
+        self.assertEqual(len(logs.output), 1)
 
     def test_tracklets_are_straightened_with_their_own_frame(self) -> None:
         handed: list[CameraTracklets] = []
@@ -177,6 +196,7 @@ class HandOffTest(unittest.TestCase):
         self.uploader.add_gpu_depth_callback(depths.append)
         self.uploader.start()
         self.uploader.submit_frame(CameraFrame(0, FrameType.DEPTH, np.full((30, 40), 1500, np.uint16), 1.0,
+                                               confidence=np.full((30, 40), 255, np.uint8),
                                                reprojection=mount_reprojection((40, 30), 90)))
         end = time.perf_counter() + 5.0
         while not depths and time.perf_counter() < end:

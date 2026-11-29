@@ -5,6 +5,7 @@ settled by the streams' order."""
 import threading
 import time
 import unittest
+from dataclasses import replace
 
 from modules.camera import CameraFrame, FrameType
 from modules.recording import RecorderSettings, Track
@@ -128,6 +129,17 @@ class PairingTest(unittest.TestCase):
         assert empty is not None and empty.confidence is not None
         self.assertEqual((empty.timestamp, int(empty.image.max()), int(empty.confidence.max()), empty.image.shape),
                          (1.0, 0, 0, (300, 374)))
+
+    def test_an_empty_depth_has_a_confidence_of_0_though_the_last_depth_had_none(self) -> None:
+        self.recorder.submit_frame(video_frame(0))
+        with self.assertLogs('modules.recording.recorder', 'ERROR'):
+            self.recorder.submit_frame(replace(depth_frame(1000, 0.0), confidence=None))    # dropped with its capture
+        self.recorder.submit_frame(video_frame(1))
+        self.recorder.submit_frame(video_frame(2))
+        self.recorder.submit_frame(depth_frame(1000, 2.0))
+        empty = self.recorder.frames[0].get_nowait()
+        assert empty.depth is not None and empty.depth.confidence is not None
+        self.assertEqual((empty.video.timestamp, int(empty.depth.confidence.max())), (1.0, 0))
 
     def test_a_color_frame_past_kept_is_written_with_an_empty_depth(self) -> None:
         self.recorder.submit_frame(video_frame(0))
