@@ -356,9 +356,7 @@
         "detection_timeout": 1.0
       },
       "pose_crop": {
-        "padding": 0.25,
-        "output_width": 192,
-        "output_height": 256
+        "padding": 0.25
       },
       "angle_extractor": {
         "aspect_ratio": 0.75

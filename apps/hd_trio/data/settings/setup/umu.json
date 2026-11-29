@@ -203,14 +203,10 @@
         "box_prediction": true
       },
       "pose_crop": {
-        "padding": 0.1,
-        "output_width": 192,
-        "output_height": 256
+        "padding": 0.1
       },
       "segmentation_crop": {
-        "padding": 0.1,
-        "output_width": 768,
-        "output_height": 1024
+        "padding": 0.1
       },
       "angle_extractor": {
         "aspect_ratio": 0.75

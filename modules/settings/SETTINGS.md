@@ -74,7 +74,7 @@ coerced are logged and skipped, so one bad key does not stop the rest. `INIT` fi
 `initialize()`. A field a file does not hold keeps its default, so a new field's key goes only into the files that need
 another value.
 
-An app builds its tree, loads its startup files, sets what it derives (a crop sized from the pose model), then calls
+An app builds its tree, loads its startup files, sets what its launcher decides (`sim_enabled`), then calls
 `initialize()`, which locks the `INIT` fields of the whole tree. Every app's files depend on what these three do.
 
 ## The store and its root groups

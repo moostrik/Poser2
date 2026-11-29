@@ -46,12 +46,6 @@ class WhiteSpaceMain:
         self.settings.setup.camera.sim_enabled = simulation
         if not interface:
             self.settings.setup.panel.browser = False  # launcher override; the settings file cannot turn it back on
-        # The crop is the pose model's input, so it is cut at that size: one antialiased resample
-        # from the camera frame, rather than a larger crop the runner scales down again. Derived
-        # from the model so a change of pose resolution cannot silently reintroduce the second one.
-        crop_settings = self.settings.setup.pose.pose_crop
-        crop_settings.output_width = self.settings.setup.pose.pose.width
-        crop_settings.output_height = self.settings.setup.pose.pose.height
         self.settings.initialize()
         self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
 
@@ -104,7 +98,8 @@ class WhiteSpaceMain:
         self.tracker = PanoramicTracker(self.settings.setup.tracker, max_players, num_cams)
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # INFERENCE — each uploaded set and the tracker's players, through the crop step to the pose model
-        self.crops = CropExtractor(ps.pose_crop)
+        # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
+        self.crops = CropExtractor((ps.pose_crop, ps.pose.width, ps.pose.height))
         self.pose_estimator = pose.PoseEstimator(ps.pose)
         self.crops.add_set_callback(self.pose_estimator.submit)
         self.inference = Inference(ps.inference, max_players, self.crops, self.pose_estimator, self.person_detector)

@@ -42,16 +42,6 @@ class LowFlowMain:
         self.settings.setup.camera.sim_enabled = simulation
         if not interface:
             self.settings.setup.panel.browser = False  # launcher override; the settings file cannot turn it back on
-        # The crop is the pose model's input, so it is cut at that size: one antialiased resample
-        # from the camera frame, rather than a larger crop the runner scales down again. Derived
-        # from the model so a change of pose model cannot silently reintroduce the second one.
-        crop_settings = self.settings.setup.pose.pose_crop
-        crop_settings.output_width = self.settings.setup.pose.pose.width
-        crop_settings.output_height = self.settings.setup.pose.pose.height
-        # The segmentation's crop likewise, at the segmentation model's size
-        segmentation_crop = self.settings.setup.pose.segmentation_crop
-        segmentation_crop.output_width = self.settings.setup.pose.segmentation.width
-        segmentation_crop.output_height = self.settings.setup.pose.segmentation.height
         self.settings.initialize()
         camera = self.settings.setup.camera
         replaying: bool = camera.sim_enabled and camera.replay      # a recording played on the PC, not fed to the OAK4
@@ -111,7 +101,9 @@ class LowFlowMain:
             self.tracker.add_tracklet_callback(self.camera_poses.set_tracklets)     # before inference's, which poses them
         self.pose_producer: pose.PoseEstimator | RecordedPoses | CameraPoses = (
             self.recorded_poses or self.camera_poses or pose.PoseEstimator(p.pose))
-        self.crops = CropExtractor(p.pose_crop, p.segmentation_crop, choice=self.recorded_poses)
+        # Each crop is cut at its model's input size: one antialiased resample from the camera frame
+        self.crops = CropExtractor((p.pose_crop, p.pose.width, p.pose.height),
+                                   (p.segmentation_crop, p.segmentation.width, p.segmentation.height), choice=self.recorded_poses)
         # The segmentation, every frame, on its own crops
         self.segmenter = segmentation.Segmenter(p.segmentation)
         self.crops.add_image_callback(self.segmenter.submit, p.segmentation_crop)

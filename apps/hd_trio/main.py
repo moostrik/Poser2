@@ -49,9 +49,6 @@ class HDTrioMain:
         if not interface:
             self.settings.setup.panel.browser = False  # launcher override; the settings file cannot turn it back on
         self.settings.setup.render.intro_sequence.arm_record = False     # never armed at start (HD_TRIO.md, The intro figure)
-        pose_crop = self.settings.setup.pose.pose_crop                   # cut at the pose model's input size (HD_TRIO.md, Input)
-        pose_crop.output_width = self.settings.setup.pose.pose.width
-        pose_crop.output_height = self.settings.setup.pose.pose.height
         self.settings.initialize()
         self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
 
@@ -116,7 +113,8 @@ class HDTrioMain:
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # INFERENCE — each uploaded set and the tracker's players, through the crop step (the pose model's crops and the
         # segmentation's, in one pass, from the same images and boxes) to the models
-        self.crops = CropExtractor(ps.pose_crop, ps.segmentation_crop)
+        self.crops = CropExtractor((ps.pose_crop, ps.pose.width, ps.pose.height),
+                                   (ps.segmentation_crop, ps.segmentation.width, ps.segmentation.height))
         self.pose_estimator = pose.PoseEstimator(ps.pose)
         self.crops.add_set_callback(self.pose_estimator.submit)
         self.inference = Inference(ps.inference, max_players, self.crops, self.pose_estimator, self.person_detector)

@@ -15,11 +15,11 @@ from modules.pose import BBox, Frame, PointLandmark, Points2D
 from modules.utils import Rect
 
 
-def crop_settings(width: int = 192, height: int = 256) -> CropExtractorSettings:
+def crop_of(width: int = 192, height: int = 256) -> tuple[CropExtractorSettings, int, int]:
+    """One crop: its settings and its size."""
     settings = CropExtractorSettings()
-    settings.output_width, settings.output_height = width, height
     settings.initialize()
-    return settings
+    return settings, width, height
 
 
 @unittest.skipUnless(torch.cuda.is_available(), 'needs CUDA')
@@ -38,7 +38,7 @@ class CropStepTest(unittest.TestCase):
         return given
 
     def test_the_crop_is_cut_from_the_images_it_was_given(self) -> None:
-        crops = CropExtractor(crop_settings())
+        crops = CropExtractor(crop_of())
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append((frames, images)))
         crops.process({0: self.pose}, self.upload_two())
@@ -46,7 +46,7 @@ class CropStepTest(unittest.TestCase):
         self.assertIn(0, cut[0][1])
 
     def test_every_size_is_cut_from_the_same_images_and_region(self) -> None:
-        pose_crop, segmentation_crop = crop_settings(192, 256), crop_settings(768, 1024)
+        pose_crop, segmentation_crop = crop_of(192, 256), crop_of(768, 1024)
         crops = CropExtractor(pose_crop, segmentation_crop)
         cut: dict[str, tuple] = {}
         def cut_as(size: str):
@@ -54,7 +54,7 @@ class CropStepTest(unittest.TestCase):
                 cut.setdefault(size, (frames, images))
             return on_cut
         crops.add_image_callback(cut_as('pose'))
-        crops.add_image_callback(cut_as('segmentation'), segmentation_crop)
+        crops.add_image_callback(cut_as('segmentation'), segmentation_crop[0])
         crops.process({0: self.pose}, self.upload_two())
         self.assertEqual(tuple(cut['pose'][1][0].crop.shape), (3, 256, 192))
         self.assertEqual(tuple(cut['segmentation'][1][0].crop.shape), (3, 1024, 768))
@@ -63,15 +63,15 @@ class CropStepTest(unittest.TestCase):
         self.assertIs(cut['segmentation'][1][0].ready, cut['pose'][1][0].ready)                      # one pass
 
     def test_the_poses_asked_are_told_per_camera_with_its_time(self) -> None:
-        crops = CropExtractor(crop_settings())
+        crops = CropExtractor(crop_of())
         asked: list[tuple[int, float, set]] = []
         crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append((cam_id, timestamp, set(poses))))
         crops.process({0: self.pose}, self.upload_two())
         self.assertEqual(asked, [(0, 1.0, {0})])
 
     def test_with_interval_two_every_other_submit_is_cut_and_the_others_told_not_asked(self) -> None:
-        pose_crop, segmentation_crop = crop_settings(192, 256), crop_settings(768, 1024)
-        pose_crop.interval = 2
+        pose_crop, segmentation_crop = crop_of(192, 256), crop_of(768, 1024)
+        pose_crop[0].interval = 2
         crops = CropExtractor(pose_crop, segmentation_crop)
         cut: dict[str, int] = {'pose': 0, 'segmentation': 0}
         def count(size: str):
@@ -79,7 +79,7 @@ class CropStepTest(unittest.TestCase):
                 cut[size] += 1
             return on_cut
         crops.add_image_callback(count('pose'))
-        crops.add_image_callback(count('segmentation'), segmentation_crop)
+        crops.add_image_callback(count('segmentation'), segmentation_crop[0])
         asked: list[set | None] = []
         crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append(None if poses is None else set(poses)))
         snapshot: ImageSnapshot = self.upload_two()
@@ -93,12 +93,12 @@ class CropStepTest(unittest.TestCase):
             def cuts(self, cam_id: int, timestamp: float) -> bool:
                 return (cam_id, timestamp) in ((0, 1.0), (1, 1.5))
 
-        pose_crop, segmentation_crop = crop_settings(192, 256), crop_settings(768, 1024)
-        pose_crop.interval = 2
+        pose_crop, segmentation_crop = crop_of(192, 256), crop_of(768, 1024)
+        pose_crop[0].interval = 2
         crops = CropExtractor(pose_crop, segmentation_crop, choice=Choice())
         cut: list[tuple[str, set]] = []
         crops.add_image_callback(lambda frames, images: cut.append(('pose', set(frames))))
-        crops.add_image_callback(lambda frames, images: cut.append(('segmentation', set(frames))), segmentation_crop)
+        crops.add_image_callback(lambda frames, images: cut.append(('segmentation', set(frames))), segmentation_crop[0])
         captured: list[dict[int, float]] = []
         crops.add_set_callback(lambda frames, images, timestamps: captured.append(timestamps))
         asked: list[tuple[int, set | None]] = []
@@ -114,8 +114,8 @@ class CropStepTest(unittest.TestCase):
         self.assertEqual(asked, [(0, {0}), (1, None), (0, None), (1, {1}), (0, None), (1, None)])
 
     def test_a_cut_with_nobody_is_told_apart_from_an_image_not_cut(self) -> None:
-        pose_crop = crop_settings()
-        pose_crop.interval = 2
+        pose_crop = crop_of()
+        pose_crop[0].interval = 2
         crops = CropExtractor(pose_crop)
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append(frames))
@@ -129,12 +129,12 @@ class CropStepTest(unittest.TestCase):
         self.assertEqual((cut, asked), ([{}], [set(), None]))
         self.assertEqual(captured, [{0: 1.0}])                  # the set with nobody in it names its image
 
-    def test_a_size_it_does_not_cut_is_an_error(self) -> None:
+    def test_a_crop_it_does_not_cut_is_an_error(self) -> None:
         with self.assertRaises(ValueError):
-            CropExtractor(crop_settings()).add_image_callback(lambda frames, images: None, crop_settings())
+            CropExtractor(crop_of()).add_image_callback(lambda frames, images: None, crop_of()[0])
 
     def test_an_image_that_is_none_hands_on_its_poses_with_their_crops_none(self) -> None:
-        crops = CropExtractor(crop_settings())
+        crops = CropExtractor(crop_of())
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append((frames, images)))
         asked: list[tuple[int, float, set]] = []
@@ -146,7 +146,7 @@ class CropStepTest(unittest.TestCase):
         self.assertEqual(asked, [(0, 0.5, {0})])        # its results come, NaN and None
 
     def test_a_pose_whose_box_is_nan_goes_on_with_its_crop_none(self) -> None:
-        crops = CropExtractor(crop_settings())
+        crops = CropExtractor(crop_of())
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append((frames, images)))
         stale = Frame(track_id=1, cam_id=0, timestamp=1.0)             # its last detection past the timeout
@@ -156,9 +156,8 @@ class CropStepTest(unittest.TestCase):
 
     def test_a_player_past_max_players_is_counted_and_goes_on_with_its_crop_none(self) -> None:
         settings = CropExtractorSettings(max_players=1)
-        settings.output_width, settings.output_height = 192, 256
         settings.initialize()
-        crops = CropExtractor(settings)
+        crops = CropExtractor((settings, 192, 256))
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append((frames, images)))
         other = Frame(track_id=1, cam_id=0, timestamp=1.0, features={BBox: BBox.from_rect(Rect(0.1, 0.1, 0.2, 0.2))})
@@ -168,7 +167,7 @@ class CropStepTest(unittest.TestCase):
         self.assertEqual(settings.dropped_players, 1)
 
     def test_the_finished_crops_are_written_when_handed_on(self) -> None:
-        crops = CropExtractor(crop_settings())
+        crops = CropExtractor(crop_of())
         finished: list[bool] = []
 
         def on_finished(frames, images) -> None:
@@ -184,7 +183,7 @@ class CropStepTest(unittest.TestCase):
         pose_settings.initialize()
         pose_settings.enabled = False
         estimator = pose.PoseEstimator(pose_settings)
-        crops = CropExtractor(crop_settings())
+        crops = CropExtractor(crop_of())
         crops.add_set_callback(estimator.submit)
         out: list = []
         estimator.add_pose_set_callback(lambda frames, _timestamps: out.append(frames))

@@ -5,7 +5,7 @@
     python scripts/model_benchmark.py --app deep_flow --models person face
 
 Loads the app's startup settings file for the models it enables, their resolutions and its batch size
-(the players), feeds the same seeded crops (or `--image`) at the app's crop size one batch at a time,
+(the players), feeds the same seeded crops (or `--image`) at the model's size one batch at a time,
 and times every batch: the worker's own process time and the latency from submit to callback. The
 detectors (`person`, `face`, named with `--models`) take one uploaded camera image a run, `--detector-image`
 (the face test's photo by default). Writes
@@ -96,12 +96,8 @@ def load_app_settings(app: str) -> BaseSettings:
     """The app's setup with its startup files loaded, as the app's main builds it."""
     settings = importlib.import_module(f"apps.{app}.settings").Settings()
     SettingsStore(f"apps/{app}/data/settings", 'Smile' if app == 'smile' else 'studio').load_startup(settings)
-    setup: BaseSettings = settings.setup
-    if app in ('white_space', 'hd_trio'):   # they cut the pose model's crops at its size (their main.py)
-        setup.pose.pose_crop.output_width = setup.pose.pose.width
-        setup.pose.pose_crop.output_height = setup.pose.pose.height
     settings.initialize()
-    return setup
+    return settings.setup
 
 
 def model_settings(app_group: BaseSettings, model_type: ModelType) -> BaseSettings:
@@ -297,13 +293,11 @@ def main() -> None:
         group = getattr(getattr(app_settings, 'pose', None), name, None)
         if group is None or (args.models is None and not group.enabled) or (args.models is not None and name not in args.models):
             continue
-        # the segmentation's own crops where the app cuts them, else the pose model's
-        crop_settings = getattr(app_settings.pose, f"{name}_crop", None) or app_settings.pose.pose_crop
         settings = model_settings(group, model_type)
         logger.info("%s: %s, batch %d, crop %dx%d", name, settings.model, settings.max_players,
-                    crop_settings.output_width, crop_settings.output_height)
+                    settings.width, settings.height)
         model_outputs, memory_mb, model_stats = run_model(name, worker_class, add_callback, read_output, settings,
-                                                          crop_settings.output_width, crop_settings.output_height,
+                                                          settings.width, settings.height,
                                                           args.warmup, args.iterations, args.image, args.seed)
         stats.update(model_stats)
         memory[name] = memory_mb
