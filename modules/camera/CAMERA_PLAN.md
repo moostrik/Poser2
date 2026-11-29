@@ -23,15 +23,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   also shows whether this lens is equidistant as the White Space ones are (measured on those four only). Rule:
   "Fix a problem where it is made, not where it shows".
 
-## L. Every depth carries its confidence
-
-- **L2. A missing track is named when a folder opens.** Problem: when the app expects a track the recording does not
-  hold, the player only greys it on the panel (`held_tracks`, `tracks`); nothing is logged and nothing counts it, so a
-  recording without poses, tracklets or depth is noticed only by its effect **(seen)**. To do: when a folder opens,
-  `Player` logs one warning, once per open, naming each track the app expects (`expected_tracks`) that the folder does
-  not hold, e.g. "<folder> holds no POSES track"; the panel's greying stays. Checked by a test in `player/tests`.
-  Rule: "Log exceptions with context; never fail silently".
-
 ## Open
 
 - deep_flow's motion smoothing to be retuned by eye: since the view takes the frame's own lens (0b55b0ae) its x/y

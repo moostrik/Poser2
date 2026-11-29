@@ -3,11 +3,13 @@ back to 0 at a stop."""
 
 import time
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
 from modules.recording import Track, Player, PlayerSettings
-from modules.recording.player.recording_folder import Timeline
+from modules.recording.player.recording_folder import FolderProbe, RecordingFolder, Timeline
 from modules.recording.player.tests.test_frame_hand_over import FakeReaders
 
 
@@ -78,6 +80,30 @@ class TracksTest(unittest.TestCase):
         settings.tracks = [Track.POSES, Track.TRACKLETS, Track.VIDEO]
         player: Player = Player(settings)
         self.assertEqual(player._picked(), [Track.VIDEO, Track.TRACKLETS])     # POSES is not the app's
+
+
+class MissingTracksTest(unittest.TestCase):
+    """A folder that opens names the expected tracks it does not hold, in one warning."""
+
+    def setUp(self) -> None:
+        settings = PlayerSettings(expected_tracks=[Track.VIDEO, Track.DEPTH, Track.POSES])
+        settings.initialize()
+        self.player: Player = Player(settings)
+        self.player.folders = {'take': RecordingFolder('take', Path('no such folder'), 0)}
+
+    def open(self, held: set[Track]) -> None:
+        with patch.object(RecordingFolder, 'probe', return_value=FolderProbe([30], held)):
+            self.player._prepare_folder('take')
+
+    def test_the_missing_tracks_are_named_in_one_warning_each_time_it_opens(self) -> None:
+        for _ in range(2):
+            with self.assertLogs('modules.recording.player.player', 'WARNING') as logs:
+                self.open({Track.VIDEO})
+            self.assertEqual([r.getMessage() for r in logs.records], ['take holds no DEPTH, POSES track'])
+
+    def test_a_folder_with_every_expected_track_warns_of_none(self) -> None:
+        with self.assertNoLogs('modules.recording.player.player', 'WARNING'):
+            self.open({Track.VIDEO, Track.DEPTH, Track.POSES, Track.TRACKLETS})
 
 
 if __name__ == '__main__':

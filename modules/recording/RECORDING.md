@@ -175,7 +175,7 @@ images, the depth, its confidence, the tracklets and the poses; low_flow the ima
 white_space and hd_trio the images and the tracklets. When a folder opens, the player reads the tracks it holds from
 camera 0's chunks, an `.mkv`'s tags or an `.mp4`'s info line, with no scan (`RecordingFolder.probe`, `held_tracks`): a
 folder holds a track when one of its chunks does, and a chunk without it plays nothing for that track. What a folder
-holds is read anew each time it opens and never saved.
+holds is read anew each time it opens and never saved; one warning per open names the app's tracks it does not hold.
 
 The panel's track checklist (`tracks`, saved in the settings file) shows the app's tracks, all on by default, and
 greys the ones the recording does not hold; a greyed track keeps its check, so it plays again in a recording that

@@ -617,6 +617,9 @@ class Player(Thread):
         probed: FolderProbe = folder.probe(self.suffix) if folder is not None else FolderProbe([], {Track.VIDEO})
         chunk_frames: list[int] = probed.chunk_frames
         self.settings.held_tracks = sorted(probed.tracks)
+        missing: list[str] = [track.name for track in self.settings.expected_tracks if track not in probed.tracks]
+        if missing:
+            logger.warning("%s holds no %s track", name, ', '.join(missing))
         with self.playback_lock:
             self.timeline = Timeline.of(chunk_frames, self.settings.in_out)
         self.settings.max_chunks = len(chunk_frames)
