@@ -9,7 +9,7 @@ With the app's refactor ([REFACTOR_PLAN.md](../../REFACTOR_PLAN.md)), tested wit
 works is in [RECORDING.md](../../modules/recording/RECORDING.md):
 
 - A1. hd_trio: its wiring (the tracklets from each camera as they come, `expect_parts` per camera, `expect_poses` per
-  camera and set), as white_space's is wired, and its pose `.h5` cut at the recorder's split.
+  camera and set), as white_space's is wired.
 
 ## B. Its render after the data pipeline's refactor
 

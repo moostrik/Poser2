@@ -1,14 +1,14 @@
 """Tests for the HDF5 pose chunk format: write_chunk / read_chunk round-trip."""
 
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
+import h5py
 import numpy as np
 
 from modules.pose.features import Age, AngleLandmark, Angles, Points2D
-from modules.pose.recorder import PoseRecorder, PoseRecorderSettings, read_chunk, write_chunk
+from modules.pose.recorder import Player, read_chunk, write_chunk
 
 from ._builders import frame, scalar, skeleton
 
@@ -65,35 +65,22 @@ class FrameIoTest(unittest.TestCase):
         write_chunk(self.path, entries, 0.0, 0.0, 0, feature_types=[Age])
         self.assertEqual(set(read_chunk(self.path)['tracks'][0]['features']), {'Age'})
 
-    def test_a_recording_stamps_its_start_and_its_chunks_on_perf_counter(self) -> None:
-        settings = PoseRecorderSettings()
-        recorder = PoseRecorder(settings, data_path=self._tmp.name)
-        before = time.perf_counter()
-        settings.start = True
-        recorder.submit_frames(0, {0: frame(0, before, features={Points2D: skeleton()})})
-        settings.split = True
-        recorder.submit_frames(0, {0: frame(0, before, features={Points2D: skeleton()})})
-        settings.stop = True
-        after = time.perf_counter()
-        chunks = [read_chunk(path) for path in sorted(Path(self._tmp.name).rglob('pose_*.h5'))]
-        self.assertEqual([chunk['chunk_index'] for chunk in chunks], [0, 1])
-        start = chunks[0]['recording_start']
-        self.assertTrue(before <= start <= after)
-        self.assertEqual(chunks[0]['chunk_start'], start)
-        self.assertEqual(chunks[1]['recording_start'], start)
-        self.assertTrue(start <= chunks[1]['chunk_start'] <= after)
+    def test_each_pose_has_its_own_capture_time(self) -> None:
+        entries = [(100.0, {0: frame(0, 99.95, features={Points2D: skeleton()}), 1: frame(1, 99.97, cam_id=1)}),
+                   (100.5, {1: frame(1, 100.47, cam_id=1)})]
+        write_chunk(self.path, entries, 90.0, 99.0, 0, feature_types=[Points2D])
+        tracks = read_chunk(self.path)['tracks']
+        np.testing.assert_array_equal(tracks[0]['capture_timestamps'], [99.95, np.nan])
+        np.testing.assert_array_equal(tracks[1]['capture_timestamps'], [99.97, 100.47])
 
-    def test_stop_writes_the_running_chunk_and_lets_go_of_the_settings(self) -> None:
-        settings = PoseRecorderSettings()
-        recorder = PoseRecorder(settings, data_path=self._tmp.name)
-        settings.start = True
-        recorder.submit_frames(0, {0: frame(0, 1.0, features={Points2D: skeleton()})})
-        recorder.stop()
-        self.assertFalse(settings.recording)
-        self.assertEqual(len(list(Path(self._tmp.name).rglob('pose_*.h5'))), 1)
-        settings.start = True                               # nobody listens any more
-        self.assertFalse(settings.recording)
-        self.assertEqual(len(list((Path(self._tmp.name) / settings.output_path).iterdir())), 1)   # no second recording's folder
+    def test_a_file_from_before_the_capture_times_reads(self) -> None:
+        write_chunk(self.path, [(100.0, {0: frame(0, 99.95, features={Points2D: skeleton()})})], 90.0, 99.0, 0, feature_types=[Points2D])
+        with h5py.File(self.path, 'r+') as f:
+            del f['tracks/0/capture_timestamps']
+        self.assertIsNone(read_chunk(self.path)['tracks'][0]['capture_timestamps'])
+        player = Player()
+        player.load(self.path.parent)
+        self.assertEqual(set(player.get_frame_dict(100.0)), {0})
 
     def test_no_entries_writes_nothing(self) -> None:
         write_chunk(self.path, [], 0.0, 0.0, 0, feature_types=[Points2D])

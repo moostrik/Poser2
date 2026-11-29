@@ -28,6 +28,13 @@ mirrored in the file and needs no flag read to match its poses. Each OAK-D strai
 perspective, so the recordings are straight as delivered and nothing straightens them again
 ([CAMERA.md](../../modules/camera/CAMERA.md#the-contract)).
 
+The session's two recorders make one recording: the video recorder starts, cuts and stops the pose recorder
+(`connect_recorders`), so a `pose_<chunk>.h5` is in the video's folder and holds the entries captured up to that
+chunk's cut. An entry is the poses of one set of the three cameras, with each pose's own capture time; the cameras run
+unsynced, so at a cut one pose of an entry can belong to the video chunk on the other side, at most one frame
+**(deduction)**, which its capture time says. With the video recorder switched off the poses record alone, by the same
+buttons; a video recorder that fails to start records no poses.
+
 A recording holds the poses, and the tracklets with the device's detector or the PC detector on
 (`Recorder.expect_tracks`); a replay plays the tracklets. The recordings of [version
 1](../../modules/recording/RECORDING.md#the-versions) hold neither, so with them `-sim` finds the players with the PC

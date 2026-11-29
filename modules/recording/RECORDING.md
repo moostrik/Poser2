@@ -257,8 +257,10 @@ not picked, or a chunk without it) the pose model runs as live, with live's GPU 
 every play.
 
 A frame of a poses track that holds none plays no poses, a drop, as a recording without tracklets plays no players
-with the detector off. The pose recorder of `modules/pose` (`Recorder`, HDF5 per stage) is another thing: it records a
-stage's features for the show to play, on the wall clock, apart from the video.
+with the detector off. The pose recorder of `modules/pose` (`PoseRecorder`, HDF5 per stage) is another thing: it records
+a stage's features, for the show to play or as data. In hd_trio it records with the video: the recorder hands it the
+folder, each cut's capture time once the cut is made, and the stop (`add_start_callback`, `add_cut_callback`,
+`add_stop_callback`), so `pose_003.h5` is of `0_C_003.mp4`'s captures.
 
 ## The package's layout
 

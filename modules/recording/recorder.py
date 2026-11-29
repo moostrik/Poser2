@@ -13,7 +13,9 @@ only. What waits for the encoders, queued here and in the writers, is bounded in
 it a capture is dropped whole, before any part of it is written, so every track and the metadata of a
 chunk hold the same frames. A split cuts every camera's chunk at one capture time, all in one pass: a camera
 holds its first capture after it until every camera holds one, or for at most `SPLIT_WAIT`, and goes on in the new
-chunk with it; a stop drops a split still waiting, so every camera ends at the same chunk. On stop no frame is taken any more, and the captures
+chunk with it; a stop drops a split still waiting, so every camera ends at the same chunk. Another recorder of
+the session hears the folder of a recording that started, each cut's capture time once it is made, and the stop
+(`add_start_callback`, `add_cut_callback`, `add_stop_callback`), on this recorder's thread. On stop no frame is taken any more, and the captures
 still waiting are settled by the parts that still come, for at most `STOP_WAIT`. Recordings hold the frames as the camera delivered them,
 `straightened` by the camera itself or not (`ChunkInfo.straightened`, the app's camera's), and the tracklets and
 poses in the straight image the models see; `mirror` says the frames are still to be mirrored, and replay applies it
@@ -28,14 +30,14 @@ from pathlib import Path
 import time
 from enum import Enum, auto
 from queue import Queue, Empty
-from typing import TextIO
+from typing import Callable, TextIO
 
 import numpy as np
 
 from modules.camera import CameraFrame, CameraTracklets, FrameType
 from modules.pose import FrameDict
 from modules.settings import BaseSettings, Field, Widget
-from modules.utils import Waker
+from modules.utils import Broadcast, Waker
 from modules.video import ClipCodec, DEPTH_CODEC, DEPTH_HARDWARE, DEPTH_STEP_MM, Hardware, StreamWriter
 
 from .chunk import DEPTH_SUFFIX, IMAGE_TRACKS, ChunkInfo, Track, Container, FrameMetadata, finish_unmerged, frame_line, \
@@ -146,6 +148,9 @@ class Recorder(Thread):
         self._newest: dict[int, float] = {}             # each camera's newest color frame handed in
         self._split_deadline: float = 0.0
         self.merges: list[Thread] = []
+        self._start_callbacks: Broadcast[[Path]] = Broadcast(name='Recorder start')
+        self._cut_callbacks: Broadcast[[float]] = Broadcast(name='Recorder cut')
+        self._stop_callbacks: Broadcast[[]] = Broadcast(name='Recorder stop')
 
         self.state: RecState = RecState.IDLE
         self.state_lock = Lock()
@@ -204,6 +209,7 @@ class Recorder(Thread):
             self._set_state(RecState.IDLE)
             self.settings.recording = False
             return
+        self._start_callbacks(self.output_folder_path)
         self._set_state(RecState.REC)
 
     def _track_path(self, cam_id: int, track: Track, chunk_index: int) -> Path:
@@ -277,6 +283,7 @@ class Recorder(Thread):
             self._waker.wait(min(deadline, time.perf_counter() + PASS))
         self.recording_join.flush()
         self._write_queued()
+        self._stop_callbacks()
         for c in range(self.settings.num_cams):
             for t in self.tracks:
                 self.recorders[c][t].stop()
@@ -395,10 +402,13 @@ class Recorder(Thread):
         """Every camera's chunk cut in one pass, each held capture written into its new chunk: the split is done."""
         for c in range(self.settings.num_cams):
             self._split_camera(c)
+        cut: float | None = self._split_at
         self._split_at = None
         for c, capture in sorted(self._held.items()):
             self._write_capture(c, capture)
         self._held.clear()
+        if cut is not None:
+            self._cut_callbacks(cut)
 
     def _write_capture(self, cam_id: int, capture: RecordedCapture) -> None:
         """A capture into the camera's current chunk: its tracks and its metadata; its bytes leave the bound."""
@@ -488,6 +498,18 @@ class Recorder(Thread):
         """The tracklets and poses are taken while recording and while it stops: the captures waiting for them
         when the recording stops are settled by those of the frames after it."""
         return self._get_state() in (RecState.REC, RecState.STOP)
+
+    def add_start_callback(self, callback: Callable[[Path], None]) -> None:
+        """Called with a recording's folder once it has started, before its first frame is taken."""
+        self._start_callbacks.add_callback(callback)
+
+    def add_cut_callback(self, callback: Callable[[float], None]) -> None:
+        """Called with a cut's capture time once every camera's chunk is cut after it."""
+        self._cut_callbacks.add_callback(callback)
+
+    def add_stop_callback(self, callback: Callable[[], None]) -> None:
+        """Called when a recording has taken its last capture."""
+        self._stop_callbacks.add_callback(callback)
 
     def _on_capture(self, capture: RecordedCapture) -> None:
         """A capture the join sent out, to the queue for the recorder's thread; dropped whole, and counted, while

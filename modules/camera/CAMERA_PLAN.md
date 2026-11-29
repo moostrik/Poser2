@@ -23,59 +23,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   also shows whether this lens is equidistant as the White Space ones are (measured on those four only). Rule:
   "Fix a problem where it is made, not where it shows".
 
-## K. Locking the recording's format
-
-The recording's format ([RECORDING.md](../recording/RECORDING.md)) is to be locked: from here on every recording
-made keeps playing. What a later change may still add is a field or a track; K1 and K2 make that safe. Scanned
-2026-11-29: `modules/recording`, `modules/video`, the two apps' wiring, and the old folders in
-`apps/hd_trio/data/test_video` and `apps/white_space/data/recordings`, which are all `<cam>_C_<chunk>.mp4`, hd_trio's
-with `pose_<chunk>.h5` beside **(seen)**.
-
-- **K8. hd_trio's pose `.h5` and its video are one recording, cut at one time.** Three problems, all in how the
-  session's two recorders (`Recorder`, `PoseRecorder`) share start, stop and split and each do the rest alone:
-  - The folder. `PoseRecorder._on_start` names and makes its folder at once, in the start's own call; `Recorder`
-    names its folder a moment later on its own thread, and `make_folder_name` adds a counter when that folder is
-    there already **(seen)**. So with both on (umu.json), the `.h5` files land in `<time>_<name>` and the video in
-    `<time>_<name>-2` **(deduction from the code, not run)**; every old recording has them in one folder **(seen)**.
-  - The cut. The video is cut after the newest capture handed in when the split fires (`_on_split`, `_cut`); the
-    poses are cut where the split lands in the pose recorder's queue **(seen)**. Poses come about a pose latency
-    after their capture, so the poses of a video chunk's last frame or two are at the start of the next `.h5`
-    **(deduction)**. Who notices: an analysis that reads `pose_003.h5` beside `0_C_003.mp4`.
-  - The times. An `.h5` entry's time is when it reached the pose recorder **(seen: `submit_frames`)**. An entry
-    is the poses of one set, hd_trio's three cameras, each pose with its own camera's capture time
-    (`Frame.timestamp`) **(seen: `PosePipeline`, `pose_arrays`)**, which the file does not keep.
-
-  To do, the first of it a test in `apps/hd_trio/tests` that shows the two folders today. What the video
-  recorder does right is taken over: time comes from the data, and a cut is a capture time (Matthias, 2026-11-29):
-  - `PoseRecorder`'s core is written anew around three methods: `start(folder)`, `cut(timestamp)` and `stop()`.
-    An entry goes by its poses' capture time: a `cut` ends the chunk with the entries captured up to its time,
-    and the rest open the next. `frame_io.py`, the file's layout, stays.
-  - One mechanism, two callers. Its start, stop and split buttons call the methods: its own folder, and a cut
-    after the newest capture it has seen, the video recorder's own rule (the intro's recorder, the session's
-    with the video off; pose-only recordings are in use **(seen: folders with only `.h5`)**). In hd_trio's
-    session the video recorder calls them through three output channels wired in `main.py`: its folder at
-    start, each cut's capture time once it has made the cut, and its stop.
-  - Who calls: the session's pose recorder's buttons act only when the video recorder is switched off at that
-    press, as both hear the same start **(seen)**; the caller that started a recording cuts and stops it. A
-    video recorder that fails to start records no poses either, and says why as today.
-  - A cut is told when it is made, not when it is asked: the video recorder drops a cut still waiting at a stop
-    **(seen: `_stop_recording`)**. The pose recorder holds a chunk's entries until it is written **(seen)** and
-    divides them by the cut's time.
-  - The `.h5` gains each pose's capture time, a dataset per track beside `present`; `timestamps` and the rest
-    stay, so every reader of the old layout reads the new files **(seen: `read_chunk` reads by name)**. The pose
-    `Player` reads as today.
-  - An entry is in the chunk before a cut when its newest capture time is not after the cut. The cameras run
-    unsynced, so at a cut one camera's pose of an entry can belong to the video chunk on the other side, at
-    most one frame **(deduction)**; its capture time in the file says which.
-
-  Checked by tests in `modules/pose/tests` (a cut by capture time with late entries; alone and called), the
-  hd_trio test (one folder; an entry captured before a cut is in the chunk before it) and one hd_trio recording
-  by hand. This is HD_TRIO_PLAN.md A1's last part, which goes there when this is built.
-
-Not steps, as they are: the container's own frame times are even at `fps` and the real capture times are in the
-metadata (raw frames piped to ffmpeg carry no time) **(seen)**; an `.mp4` chunk being written when the PC crashes
-is lost, at most `split_seconds` of it **(deduction)**.
-
 ## Open
 
 - deep_flow's motion smoothing to be retuned by eye: since the view takes the frame's own lens (0b55b0ae) its x/y
@@ -158,5 +105,3 @@ is lost, at most `split_seconds` of it **(deduction)**.
 - `oak_device/` holds only code that reads the same on depthai 2 and depthai 3
 - The OAK-D gets no new stage on its device
 - The parts of one capture carry one stamp
-- Add tests where they give long-term leverage, not ceremony
-- A script sits in a `scripts/` folder: the repo's, or its app's when only that app uses it

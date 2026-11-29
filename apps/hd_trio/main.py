@@ -29,6 +29,13 @@ logger = logging.getLogger(__name__)
 DATA_PATH = 'apps/hd_trio/data'
 
 
+def connect_recorders(video_recorder: Recorder, pose_recorder: PoseRecorder) -> None:
+    """The session's poses recorded with its video: into its folder, cut at its cuts, stopped at its stop."""
+    video_recorder.add_start_callback(pose_recorder.start)
+    video_recorder.add_cut_callback(pose_recorder.cut)
+    video_recorder.add_stop_callback(pose_recorder.stop)
+
+
 class HDTrioMain:
     def __init__(self, simulation: bool = False, interface: bool = True) -> None:
         self.is_running: bool = False
@@ -66,7 +73,9 @@ class HDTrioMain:
         self.sequencer.add_state_callback(self.board.set_sequencer_state)
         self.sequencer.add_state_callback(self.osc_sound.set_sequencer_state)
         self.video_recorder = Recorder(self.settings.setup.session.video, straightened=True, data_path=DATA_PATH)  # the OAK-D's warp straightens
-        self.pose_recorder = PoseRecorder(self.settings.setup.session.pose, data_path=DATA_PATH)
+        self.pose_recorder = PoseRecorder(self.settings.setup.session.pose, data_path=DATA_PATH,
+                                          called=lambda: self.settings.setup.session.video.enabled)
+        connect_recorders(self.video_recorder, self.pose_recorder)
 
         # The intro figure's recorder, outside the session's shared start and stop (HD_TRIO.md, The intro figure)
         self.intro_recorder = PoseRecorder(self.settings.setup.render.intro_sequence.recorder, data_path=DATA_PATH)
@@ -321,8 +330,8 @@ class HDTrioMain:
         self.inference_frame_join.stop()
         self.chunk_timer.stop()
         self.video_recorder.stop()
-        self.pose_recorder.stop()         # each writes the chunk it is on and lets go of its settings
-        self.intro_recorder.stop()
+        self.pose_recorder.close()        # each writes the chunk it is on and lets go of its settings
+        self.intro_recorder.close()
 
         self.tracker.stop()
         self.osc_sound.stop()

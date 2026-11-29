@@ -17,6 +17,8 @@ File layout (``pose_NNN.h5``):
             cam_id       int32     camera source for this track
         /present                  bool(n_frames,)
         /cam_ids                  int32(n_frames,)   -1 when absent
+        /capture_timestamps       float64(n_frames,)   the pose's own capture time, NaN when absent
+                                                       (not in files before it)
         /features/{FeatureName}
             values                float32(n_frames, ...)   NaN when absent
             scores                float32(n_frames, ...)   0.0 when absent
@@ -51,7 +53,7 @@ def write_chunk(
         path:             Destination .h5 file path.
         entries:          Ordered list of (timestamp, FrameDict) captured during the chunk.
         recording_start:  perf_counter() when the overall recording began.
-        chunk_start:      perf_counter() when this chunk began.
+        chunk_start:      when this chunk began: the recording's start, or the capture time of the cut before it.
         chunk_index:      0-based chunk index (matches the suffix in the filename).
         feature_types:    Feature classes to include; others are ignored.
     """
@@ -94,6 +96,8 @@ def write_chunk(
             )
             t_grp.create_dataset('present', data=present)
             t_grp.create_dataset('cam_ids', data=cam_ids)
+            captures = np.array([fd[track_id].timestamp if track_id in fd else np.nan for _, fd in entries], dtype=np.float64)
+            t_grp.create_dataset('capture_timestamps', data=captures)
 
             feat_grp = t_grp.create_group('features')
             for ft in feature_types:
@@ -129,6 +133,7 @@ def read_chunk(path: Path) -> dict:
                 track_id: {
                     'present':  np.ndarray,          # bool(n_frames,)
                     'cam_ids':  np.ndarray,          # int32(n_frames,)
+                    'capture_timestamps': np.ndarray | None,    # float64(n_frames,); None in a file without it
                     'features': {
                         'BBox': {'values': np.ndarray, 'scores': np.ndarray},
                         ...
@@ -153,6 +158,7 @@ def read_chunk(path: Path) -> dict:
             track_data: dict = {
                 'present':  t_grp['present'][:],
                 'cam_ids':  t_grp['cam_ids'][:],
+                'capture_timestamps': t_grp['capture_timestamps'][:] if 'capture_timestamps' in t_grp else None,
                 'features': {},
             }
             for feat_name, feat_grp in t_grp['features'].items():
