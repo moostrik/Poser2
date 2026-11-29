@@ -57,16 +57,6 @@ class MetadataTest(unittest.TestCase):
         info = ChunkInfo(896, 720, LENS, True, 60.0, alignment)
         self.assertEqual(parse_metadata(info_line(info)).info, info)
 
-    def test_an_older_chunk_s_flags_read_as_the_mirror(self) -> None:
-        """`flip_h` is the mirror; a `rotate90` chunk (smile's transpose) toggles it, the turn given to the app's
-        mount; `flip_v` goes."""
-        for flip_h, rotate90, mirror in ((True, False, True), (False, True, True), (True, True, False), (False, False, False)):
-            with self.subTest(flip_h=flip_h, rotate90=rotate90):
-                line = json.dumps({'width': 320, 'height': 240, 'intrinsics': None, 'flip_h': flip_h, 'fps': 30.0,
-                                   'depth_alignment': None, 'depth': False, 'confidence': False, 'rotate90': rotate90,
-                                   'flip_v': False, 'tracklets': False, 'poses': False}) + '\n'
-                self.assertEqual(parse_metadata(line).info, ChunkInfo(320, 240, None, mirror, 30.0, None, False))
-
     def test_a_line_cut_off_by_a_crash_ends_the_list(self) -> None:
         text = info_line(ChunkInfo(900, 720, LENS, True, 60.0)) + frame_line(0, FrameMetadata(1.5)) + '{"frame": 1, "ti'
         self.assertEqual(len(parse_metadata(text).frames), 1)
@@ -123,10 +113,15 @@ class VersionTest(unittest.TestCase):
         self.assertEqual(json.loads(info_line(self.INFO))['version'], VERSION)
         self.assertEqual(VERSION, 2)
 
-    def test_a_chunk_of_this_version_and_one_without_a_number_are_read(self) -> None:
-        for version in (VERSION, None):
-            with self.subTest(version=version):
-                self.assertEqual(parse_metadata(self.line(version)).info, self.INFO)
+    def test_a_chunk_of_this_version_is_read(self) -> None:
+        self.assertEqual(parse_metadata(self.line(VERSION)).info, self.INFO)
+
+    def test_metadata_without_a_version_is_refused_with_the_converter_s_name(self) -> None:
+        with self.assertRaisesRegex(VersionError, 'convert_recording'):
+            parse_metadata(self.line(None))
+        with self.assertRaisesRegex(VersionError, 'convert_recording'):
+            tags_info({'width': '320', 'flip_h': 'True'})
+        self.assertIsNone(tags_info({'encoder': 'Lavf62.4.100'}))        # a clip with none of the tags
 
     def test_a_higher_version_is_refused(self) -> None:
         with self.assertRaisesRegex(VersionError, 'version 3'):
@@ -141,23 +136,24 @@ class VersionTest(unittest.TestCase):
         self.assertEqual(tags_info(tags), self.INFO)
 
     def test_a_refused_chunk_plays_nothing_and_says_why(self) -> None:
-        with tempfile.TemporaryDirectory() as root:
-            take = Path(root) / 'take'
-            take.mkdir()
-            (take / '0_C_000.mp4').touch()
-            (take / make_metadata_name(0, 0)).write_text(self.line(3) + frame_line(0, FrameMetadata(1.0)), encoding='utf-8')
-            folder = RecordingFolder.find(Path(root))['take']
-            stream = video.StreamInfo(320, 240, 60.0, 1, None, {})
-            with patch('modules.recording.player.recording_folder.probe', return_value=stream), \
-                    self.assertLogs('modules.recording.player.recording_folder', 'ERROR') as folder_log:
-                probed = folder.probe('.mp4')
-            with self.assertLogs('modules.recording.player.chunk_readers', 'ERROR') as readers_log:
-                readers = ChunkReaders(folder, 0, 0, None, 1, [Track.VIDEO], lambda *_: None,
-                                       Decoding(False, False, video.Hardware.CPU, 60.0, '.mp4'))
-        self.assertEqual((probed.chunk_frames, probed.tracks), ([0], {Track.VIDEO}))
-        self.assertEqual(readers.tracks, {})            # no reader
-        self.assertIn('version 3', folder_log.output[0])
-        self.assertIn('version 3', readers_log.output[0])
+        for version, said in ((3, 'version 3'), (None, 'convert_recording')):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as root:
+                take = Path(root) / 'take'
+                take.mkdir()
+                (take / '0_C_000.mp4').touch()
+                (take / make_metadata_name(0, 0)).write_text(self.line(version) + frame_line(0, FrameMetadata(1.0)), encoding='utf-8')
+                folder = RecordingFolder.find(Path(root))['take']
+                stream = video.StreamInfo(320, 240, 60.0, 1, None, {})
+                with patch('modules.recording.player.recording_folder.probe', return_value=stream), \
+                        self.assertLogs('modules.recording.player.recording_folder', 'ERROR') as folder_log:
+                    probed = folder.probe('.mp4')
+                with self.assertLogs('modules.recording.player.chunk_readers', 'ERROR') as readers_log:
+                    readers = ChunkReaders(folder, 0, 0, None, 1, [Track.VIDEO], lambda *_: None,
+                                           Decoding(False, False, video.Hardware.CPU, 60.0, '.mp4'))
+                self.assertEqual((probed.chunk_frames, probed.tracks), ([0], {Track.VIDEO}))
+                self.assertEqual(readers.tracks, {})            # no reader
+                self.assertIn(said, folder_log.output[0])
+                self.assertIn(said, readers_log.output[0])
 
 
 PARTS: int = 10         # frames in each part of a merged chunk

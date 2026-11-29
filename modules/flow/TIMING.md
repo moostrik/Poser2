@@ -32,7 +32,7 @@ two render ticks; its fps is 1000 over its mean.
 
 On 19 November, a time, at the settings file as saved (commit c796999b, the hands recording, the pose model running,
 one run), the settings file's viscosity on (0.001) since 16 November. On 16 November, a time, at the settings file as saved (commit fdf8f8de, the hands recording
-`20261112-124918_hands`, the pose model running, one run): the view with its fill, the motion without the
+`20261112-124918_hands_v2`, the pose model running, one run): the view with its fill, the motion without the
 depth mask. On 15 November, the same recording and grid at commit 802de71c: the velocity's grid
 288 × 512 × 64, the density 448 × 800 × 64 with the fine density at 2160 × 3840 × 24, MacCormack. Beside
 them, from 7 November, the settings file then, its grid
@@ -91,7 +91,7 @@ recording on 7 November); every other stage runs every frame.
 The view stage is made once per capture, before the motion; the color, measured here as the view's last pass, is
 the color stage's since 18 November, the same shaders after the view, so `GPU view` in the app no longer holds it.
 Each pass alone on the measure recording's last of
-40 captures (`20261112-125832_measure`, the view 448 × 800, the settings file's view settings), 2026-11-16, the GPU
+40 captures (`20261112-125832_measure_v2`, the view 448 × 800, the settings file's view settings), 2026-11-16, the GPU
 otherwise idle, the median of 40 runs (`apps/deep_flow/scripts/view_check.py --time`), ms, commit fdf8f8de; the
 color at the settings file's `erode` 0 and `feather` 0, which skip their passes, and at 2 and 4 (`--erode 2 --feather 4`):
 
@@ -668,7 +668,7 @@ from 32 fluid layers up; its cost is in [FLOW_PLAN.md's Parked](FLOW_PLAN.md#par
 ## The 2D flow
 
 low_flow's chain, a time, 19 November, commit c796999b, `launcher.py -app superficial_flow -sim -ni -timing 60
--warmup 10`, the measure recording (`20261112-125832_measure`), the settings file `studio.json` as saved: the view
+-warmup 10`, the measure recording (`20261112-125832_measure_v2`), the settings file `studio.json` as saved: the view
 448 × 800, the fluid's grid 1080 × 1920 with its density at 2160 × 3840; the segmentation and the pose on, on the
 same GPU; one run, mean / p95 ms:
 

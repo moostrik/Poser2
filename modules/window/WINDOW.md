@@ -76,7 +76,7 @@ last (`_hold_frame_in_flight`), so one frame stays in flight and the driver queu
 (`glFinish`) holds the queue too, but stalls the CPU until the GPU is done, so the CPU's work and the GPU's no longer
 overlap; it is not used.
 
-v-sync on window 1 (fullscreen on a 3840 × 2160 monitor), deep_flow -sim on 20261112-125832_measure, 25 s from 10 s,
+v-sync on window 1 (fullscreen on a 3840 × 2160 monitor), deep_flow -sim on 20261112-125832_measure_v2, 25 s from 10 s,
 2026-11-20. "Unfinished" is the paced swaps the GPU has not passed at a frame's start, a fence polled once; ms:
 
 | After the paced swap | Frame mean | p95  | p99  | Blocks in swap | Blocks in hold | Unfinished 0 / 1 / 2 |

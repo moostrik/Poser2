@@ -136,12 +136,12 @@ p99 per pixel inside the player (12 px and more from the mask's edge) and at its
 frame; kept is a side's share of the raw output's motion over the moves. The whole motion takes about 2 ms a
 frame. The recordings, at 0.65–1.5 m, their stretches in `segments.json` in each recording's folder:
 
-| Recording                 | What the player does                                   | Distance  | Still       |
-|---------------------------|--------------------------------------------------------|-----------|-------------|
-| `20261112-125832_measure` | still, then an arm sideways, slow then fast            | 1.2 m     | 1–5 s       |
-| `20261112-124918_hands`   | hands pushed toward the camera and back, close         | 0.5–0.8 m | 0.8 s, not quite |
-| `20261112-130012_edges`   | arm waves and hands at the silhouette, a turn           | 1.2 m     | 2 s         |
-| `20261112-130105_show`    | free movement, walking in and out                       | 1.0–1.6 m | 0.9 s       |
+| Recording                    | What the player does                                   | Distance  | Still       |
+|------------------------------|--------------------------------------------------------|-----------|-------------|
+| `20261112-125832_measure_v2` | still, then an arm sideways, slow then fast            | 1.2 m     | 1–5 s       |
+| `20261112-124918_hands_v2`   | hands pushed toward the camera and back, close         | 0.5–0.8 m | 0.8 s, not quite |
+| `20261112-130012_edges_v2`   | arm waves and hands at the silhouette, a turn           | 1.2 m     | 2 s         |
+| `20261112-130105_show_v2`    | free movement, walking in and out                       | 1.0–1.6 m | 0.9 s       |
 
 The measure recording's arm moves sideways, so it says little about z kept or its lag; those come from hands.
 

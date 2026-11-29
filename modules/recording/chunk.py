@@ -8,14 +8,12 @@ are `Track`'s, each its stream in the `.mkv`: 0 color, 1 depth, 2 the depth's co
 The frames are as the camera delivered them: `straightened` says whether the camera straightened them itself, and
 `mirror` that they are still to be mirrored, as `CameraFrame`'s does; a replay straightens one not straightened
 again from its readings and the app's mount. The tracklets and the poses are in the straight image, the one the
-models see: straightened and mirrored. A chunk without `straightened` holds the tracklets as the camera delivered
-them. An older chunk's `flip_h` reads as the mirror; its `rotate90`, a transpose, gives way to the app's mount, which
-for smile's (mount 90) is the turn with the mirror toggled; its `flip_v` is dropped, as no host-flipped chunk has it.
+models see: straightened and mirrored.
 One line per frame, in the frames' order, so a line's place is its frame's number.
 
 `VERSION` is the layout's number, in the info line and the tags. A clip without metadata is version 1 and holds no
-number; metadata without one is of a layout before the numbers. A field of a line the reader does not know is
-skipped, and named once in the log.
+number; metadata without one is of a layout before the numbers, and refused (`scripts/convert_recording.py` converts
+it). A field of a line the reader does not know is skipped, and named once in the log.
 """
 
 import json
@@ -121,8 +119,7 @@ class ChunkInfo:
     view already. `depth` says the chunk holds a depth track, `confidence` that it holds the depth's
     confidence too; `tracklets` and `poses` that it holds those tracks, set at its start from what the
     recorder takes, however many came (`chunk_tracks`). `straightened` says whether the video was straightened when
-    delivered (an OAK-D's, by its warp), with the tracklets and poses in the straight image; None for a chunk recorded
-    without it, whose tracklets are as the camera delivered them. `depth_step_mm` is the unit of the depth track's
+    delivered (an OAK-D's, by its warp); the tracklets and poses are in the straight image either way. `depth_step_mm` is the unit of the depth track's
     values; a chunk without it was recorded in 3 mm."""
     width: int
     height: int
@@ -134,13 +131,13 @@ class ChunkInfo:
     confidence: bool = False
     tracklets: bool = False
     poses: bool = False
-    straightened: bool | None = None
+    straightened: bool = False
     depth_step_mm: int = 3
 
 
 def chunk_tracks(info: ChunkInfo | None) -> set[Track]:
-    """The tracks a chunk holds by its info: the color always, the rest as the info says. A chunk without info, an
-    `.mkv` of before it, holds color and depth."""
+    """The tracks a chunk holds by its info: the color always, the rest as the info says. A chunk without info, whose
+    metadata a crash cut off, holds color and depth."""
     if info is None:
         return {Track.VIDEO, Track.DEPTH}
     held: dict[Track, bool] = {Track.VIDEO: True, Track.DEPTH: info.depth, Track.CONFIDENCE: info.depth and info.confidence,
@@ -191,7 +188,7 @@ def _known(values: dict, names: frozenset[str], part: str) -> dict:
 
 
 class VersionError(Exception):
-    """A chunk of a version this reader does not know: nothing of it is read."""
+    """A chunk of a version this reader does not know, or with metadata and no version: nothing of it is read."""
 
 
 def info_values(info: ChunkInfo) -> dict:
@@ -201,24 +198,16 @@ def info_values(info: ChunkInfo) -> dict:
 
 
 def _check_version(values: dict) -> None:
-    """Takes the version from an info line's or the tags' values; refuses one higher than this reader's."""
-    version: int | None = values.pop('version', None)
-    if version is not None and version > VERSION:
+    """Refuses an info line's or the tags' values without a version, or with one higher than this reader's."""
+    version: int | None = values.get('version')
+    if version is None:
+        raise VersionError('the chunk has metadata and no version: scripts/convert_recording.py converts its recording')
+    if version > VERSION:
         raise VersionError(f'the chunk is version {version}, this reader knows up to {VERSION}')
 
 
 def info_line(info: ChunkInfo) -> str:
     return json.dumps(info_values(info)) + '\n'
-
-
-def _older_names(values: dict) -> dict:
-    """An older chunk's info values in today's names: `flip_h` is the mirror, toggled under `rotate90` (a transpose is
-    the turn with the mirror), and `flip_v` goes."""
-    if 'flip_h' in values:
-        values['mirror'] = values.pop('flip_h') != values.pop('rotate90', False)
-    values.pop('rotate90', None)
-    values.pop('flip_v', None)
-    return values
 
 
 INFO_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(ChunkInfo))
@@ -230,9 +219,9 @@ POSE_FIELDS: frozenset[str] = frozenset({'box', 'points'})
 
 
 def chunk_info(values: dict) -> ChunkInfo:
-    """The info line's values as a `ChunkInfo`, an older chunk's names read as today's. Raises a `VersionError`."""
+    """The info line's values as a `ChunkInfo`. Raises a `VersionError`."""
     _check_version(values)
-    values = dict(_known(_older_names(values), INFO_FIELDS, 'info line'))
+    values = dict(_known({name: value for name, value in values.items() if name != 'version'}, INFO_FIELDS, 'info line'))
     alignment: dict | None = values.pop('depth_alignment', None)
     depth_alignment: DepthAlignment | None = None
     if alignment is not None:
@@ -243,15 +232,16 @@ def chunk_info(values: dict) -> ChunkInfo:
 
 def tags_info(tags: dict[str, str]) -> ChunkInfo | None:
     """A chunk's info from its file's tags, as `merge_chunk` writes them, by their names in lower case; None for a
-    chunk whose tags lack it. A value an older chunk has no tag for takes its default. Raises a `VersionError`."""
+    chunk whose tags lack it. A value a chunk has no tag for takes its default. Raises a `VersionError`."""
     values: dict = {}
     try:
-        for name in ['version'] + [entry.name for entry in fields(ChunkInfo)] + ['flip_h', 'rotate90', 'flip_v']:
+        for name in ['version'] + [entry.name for entry in fields(ChunkInfo)]:
             text: str | None = tags.get(name)
             if text is not None:
                 values[name] = text == 'True' if text in ('True', 'False') else json.loads(text)
+        if not values:
+            return None
         _check_version(values)
-        values = _older_names(values)
         if any(entry.name not in values for entry in fields(ChunkInfo) if entry.default is MISSING):
             return None
         return chunk_info(values)
@@ -374,22 +364,26 @@ def _run(args: list[str]) -> bool:
     return True
 
 
+def metadata_args(metadata: Path, info: ChunkInfo | None) -> list[str]:
+    """ffmpeg's arguments that attach `metadata` to a `.mkv` and put its info into the tags."""
+    args: list[str] = ['-attach', str(metadata), '-metadata:s:t:0', f'mimetype={METADATA_MIMETYPE}']
+    if info is not None:
+        for key, value in info_values(info).items():
+            text: str = json.dumps(value) if value is None or isinstance(value, (list, dict)) else str(value)
+            args += ['-metadata', f'{key}={text}']
+    return args
+
+
 def merge_chunk(video: Path, depth: Path | None, confidence: Path | None, metadata: Path, output: Path) -> bool:
     """`video`, and `depth` and its `confidence` when the chunk has them, by stream copy into the `.mkv` at
     `output` in `Track`'s order, `metadata` attached and its info line in the tags. The parts are removed
     only when the file is there; False leaves them."""
     info: ChunkInfo | None = parse_metadata(metadata.read_text(encoding='utf-8')).info
-    tags: list[str] = []
-    if info is not None:
-        for key, value in info_values(info).items():
-            text: str = json.dumps(value) if value is None or isinstance(value, (list, dict)) else str(value)
-            tags += ['-metadata', f'{key}={text}']
     parts: list[Path] = [video] + ([depth] if depth is not None else []) + \
         ([confidence] if depth is not None and confidence is not None else [])     # no confidence without its depth
     inputs: list[str] = [arg for path in parts for arg in ('-i', str(path))]
     maps: list[str] = [arg for i in range(len(parts)) for arg in ('-map', f'{i}:v:0')]
-    done: bool = _run(['-y', *inputs, *maps, '-c', 'copy',
-                       '-attach', str(metadata), '-metadata:s:t:0', f'mimetype={METADATA_MIMETYPE}', *tags, str(output)])
+    done: bool = _run(['-y', *inputs, *maps, '-c', 'copy', *metadata_args(metadata, info), str(output)])
     if done:
         for part in (video, depth, confidence, metadata):
             if part is not None:
@@ -416,20 +410,21 @@ def metadata_beside(clip: Path) -> Path:
     return clip.with_name(make_metadata_name(*name))
 
 
-def read_metadata(path: Path, cam_id: int = 0) -> ChunkMetadata:
-    """The metadata of a chunk: attached to its `.mkv`, or beside its `.mp4` clip; empty when it has none.
-    Raises a `VersionError`."""
+def metadata_text(path: Path) -> str | None:
+    """A chunk's metadata as its lines: attached to its `.mkv`, or beside its `.mp4` clip; None when it has none."""
     if path.suffix != Container.MKV.value:
         beside: Path = metadata_beside(path)
-        if not beside.is_file():
-            return ChunkMetadata(None, [])
-        return parse_metadata(beside.read_text(encoding='utf-8'), cam_id)
+        return beside.read_text(encoding='utf-8') if beside.is_file() else None
     with tempfile.TemporaryDirectory() as folder:
         dump: Path = Path(folder) / 'metadata.jsonl'
         _run(['-y', '-dump_attachment:t:0', str(dump), '-i', str(path), '-t', '0', '-f', 'null', '-'])
-        if not dump.is_file():
-            return ChunkMetadata(None, [])
-        return parse_metadata(dump.read_text(encoding='utf-8'), cam_id)
+        return dump.read_text(encoding='utf-8') if dump.is_file() else None
+
+
+def read_metadata(path: Path, cam_id: int = 0) -> ChunkMetadata:
+    """The metadata of a chunk; empty when it has none. Raises a `VersionError`."""
+    text: str | None = metadata_text(path)
+    return parse_metadata(text, cam_id) if text is not None else ChunkMetadata(None, [])
 
 
 def finish_unmerged(temp_path: Path, output_path: Path, container: Container = Container.MKV) -> None:

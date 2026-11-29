@@ -11,9 +11,8 @@ lens, so a recording played can be recorded again as it was. The device's warp i
 what was recorded.
 
 A recording that keeps the tracklets plays them: each frame's after its recorded latency, stamped with the frame's
-capture, from this camera's own thread; `straightened` where the chunk says its tracklets are in the straight image,
-so nothing straightens them again, as the camera gave them in a chunk without `straightened`. It makes no data of its
-own: whether an app uses them or its host detection's is the app's choice.
+capture, from this camera's own thread, marked `straightened`: they are in the straight image, so nothing straightens
+them again. It makes no data of its own: whether an app uses them or its host detection's is the app's choice.
 """
 
 import heapq
@@ -129,7 +128,7 @@ class Camera:
             self._update_tilt(metadata.readings if metadata is not None else None, info)
         # The player hands a frame's tracks with one stamp; without metadata the depth takes its video's
         timestamp: float = captured if captured is not None else self._video_timestamp if self._video_timestamp is not None else arrival
-        straight: bool = info is not None and info.straightened is True        # straightened when delivered
+        straight: bool = info is not None and info.straightened        # straightened when delivered
         reprojection: Reprojection | None = None
         if info is not None and not straight:
             reprojection = (self.tilt_correction.reprojection if self.tilt_correction is not None
@@ -144,7 +143,7 @@ class Camera:
                             confidence=clip.confidence)
         self._frame_callbacks(frame)
         if frame_type == FrameType.VIDEO and metadata is not None:
-            self._queue_recorded(metadata, timestamp, info is not None and info.straightened is not None)
+            self._queue_recorded(metadata, timestamp)
 
     def _update_tilt(self, readings: FrameReadings | None, info: ChunkInfo | None) -> None:
         """The recorded tilt and roll on the recorded lens, through the app's mount; the mount alone without a
@@ -169,15 +168,15 @@ class Camera:
         with self._lock:
             self._waiting.clear()
 
-    def _queue_recorded(self, metadata: FrameMetadata, timestamp: float, straightened: bool) -> None:
-        """The frame's recorded tracklets, due their recorded latency after its stamp, `straightened` where they are
-        in the straight image; none for a frame no tracklets came for."""
+    def _queue_recorded(self, metadata: FrameMetadata, timestamp: float) -> None:
+        """The frame's recorded tracklets, due their recorded latency after its stamp; none for a frame no tracklets
+        came for."""
         with self._lock:
             if metadata.tracklets is None:
                 return
             tracklets: list[CameraTracklet] = [CameraTracklet(cam_id=self.cam_id, id=t.id, status=t.status, roi=t.roi, age=t.age,
                                                               timestamp=timestamp, keypoints=t.keypoints) for t in metadata.tracklets]
-            message = CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets, straightened=straightened)
+            message = CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets, straightened=True)
             due: float = timestamp + (metadata.tracklet_latency or 0.0)
             heapq.heappush(self._waiting, (due, self._order, message))
             self._order += 1

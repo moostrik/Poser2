@@ -10,7 +10,7 @@ from them.
 |-----------|-------------------------------------------------------------------------|
 | GPU       | GeForce RTX 4090, 24 GB, driver 621.24                                  |
 | Libraries | torch 2.14.1 (CUDA 13.0), TensorRT 11.4.0.106, ONNX Runtime 1.31.1      |
-| Recording | `20261112-125832_measure` (still, then an arm sideways, slow then fast) |
+| Recording | `20261112-125832_measure_v2` (still, then an arm sideways, slow then fast) |
 | App       | deep_flow `-sim`, its settings file: the pose every other frame, the fluid on  |
 
 ## How the outputs are checked
@@ -107,7 +107,7 @@ ONNX runner refused the model's symbolic output size and loaded nothing, so that
 
 RVM on one player, TensorRT FP16, at each size, mean / p50 / p99 ms, 2026-11-19, af0063c2 **(seen)**. Alone:
 `scripts/model_benchmark.py --app superficial_flow --models segmentation`, 1000 runs after 100, the crop at the
-model's size. In the app: low_flow `-sim` on `20261112-125832_measure`, 20 s, the segmentation on every frame
+model's size. In the app: low_flow `-sim` on `20261112-125832_measure_v2`, 20 s, the segmentation on every frame
 (1000 of 1000), the pose (256x192) on every other, the view and the color on, its `Segmentation` timer.
 
 | Size      | Alone              | In the app          |
@@ -223,7 +223,7 @@ less than its kernel launches and its own copy **(deduction)**. The decode stays
 
 ## The results handed on finished
 
-Each app `-sim` on `20261112-125832_measure`, 60 s after 3 s of play, its settings file, before (0d842a69) and after
+Each app `-sim` on `20261112-125832_measure_v2`, 60 s after 3 s of play, its settings file, before (0d842a69) and after
 (4af51883) the producers hand on finished items to the readers outside the package, 2026-11-19, mean / p95 ms
 (`c_probe.py`, not committed) **(seen)**. One run each.
 

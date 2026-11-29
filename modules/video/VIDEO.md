@@ -66,7 +66,7 @@ stream's end, `stop` or a failed play), as a decoder cut off mid-write says so. 
 color conversion and at a third of BGR's bytes in the pipe; NV12, as a camera delivers it, is half of BGR's bytes.
 It waits for each frame's moment on a `modules.utils.Waker`, which
 `stop` wakes: a timed `Event.wait` returns on Windows' 15.6 ms timer ticks. Its frame gaps in deep_flow `-sim`
-(20261112-130105_show, 50 fps, 20 s) **(measured 2026-11-20)**:
+(20261112-130105_show_v2, 50 fps, 20 s) **(measured 2026-11-20)**:
 
 | Pacing                   | Mean (ms) | p95 (ms) | Max (ms) | Over 30 ms |
 |--------------------------|-----------|----------|----------|------------|
@@ -170,7 +170,7 @@ the last one is left, after reading the RAM available to processes (psutil), so 
 counted. When the next block would leave less than `ram_reserve` free (default 8 GB), the store grows no more and
 the recording stops when it is full. The check runs once per recorded second and Start makes no large allocation.
 
-A run in deep_flow (`-sim`, 20261112-130105_show, UHD portrait at 4:2:0, 60 Hz with v_sync, `ram_reserve` 10 GB,
+A run in deep_flow (`-sim`, 20261112-130105_show_v2, UHD portrait at 4:2:0, 60 Hz with v_sync, `ram_reserve` 10 GB,
 commit 51145c73, encoded at `-preset p5` without multipass or AQ) **(measured 2026-11-20)**:
 
 | Phase                 | Ticks | Mean (ms) | p95 (ms) | Max (ms) | Over 25 ms | Dropped |
@@ -267,7 +267,7 @@ UHD portrait 4:4:4, 60 Hz with v_sync) **(measured 2026-11-20)**: playing the mi
 the fluid did no work, and the preview drew 118 different frames; after play the fluid ran on.
 
 The show's first ticks after play are its ordinary ones. Four plays of 2 s, each followed by 3 s of show, against four
-3 s windows of show without play (deep_flow `-sim`, 20261112-130105_show) **(measured 2026-11-20)**:
+3 s windows of show without play (deep_flow `-sim`, 20261112-130105_show_v2) **(measured 2026-11-20)**:
 
 | Window                | Resume tick (ms) | Slowest tick (ms) | Fluid's update in it (ms) |
 |-----------------------|------------------|-------------------|---------------------------|

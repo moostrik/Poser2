@@ -124,7 +124,7 @@ class RecordedTrackletsTest(unittest.TestCase):
         self.assertTrue(wait_for(lambda: self.messages))
         came, message = self.messages[0]
         self.assertGreaterEqual(came, captured + 0.029)
-        self.assertEqual((message.cam_id, message.timestamp, message.straightened), (1, captured, False))
+        self.assertEqual((message.cam_id, message.timestamp, message.straightened), (1, captured, True))
         self.assertEqual((message.tracklets[0].cam_id, message.tracklets[0].id, message.tracklets[0].timestamp), (1, 5, captured))
         self.assertIsNotNone(message.arrival)
         self.assertEqual(self.readings.tracklets, 1)

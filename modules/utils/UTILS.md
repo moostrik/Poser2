@@ -72,7 +72,7 @@ high-resolution timer (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`, Windows 10 1803 
 `time.sleep` uses it since Python 3.11, and on Linux a timed `threading.Event.wait` is already this precise
 **(deduction, from the documentation)**.
 
-200 waits each in a script, and deep_flow `-sim` on `20261112-125832_measure` (pose model on, recorded tracklets,
+200 waits each in a script, and deep_flow `-sim` on `20261112-125832_measure_v2` (pose model on, recorded tracklets,
 30 s measured after 10 s warm-up, 2026-11-20):
 
 | What (ms)                                              | No tick             | 1 ms tick           | Waker               |

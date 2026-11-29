@@ -31,39 +31,6 @@ made keeps playing. What a later change may still add is a field or a track; K1 
 `apps/hd_trio/data/test_video` and `apps/white_space/data/recordings`, which are all `<cam>_C_<chunk>.mp4`, hd_trio's
 with `pose_<chunk>.h5` beside **(seen)**.
 
-- **K4. The test recordings are converted to version 2, and the reader keeps two versions.** Problem: beside
-  versions 1 and 2 the reader carries the rules of two layouts of the refactor's weeks: the chunks
-  with `flip_h`, `rotate90` and `flip_v` (`_older_names`), and the chunks without `straightened`, `tracklets` and
-  `poses`, whose tracklets a replay straightens again (`ChunkInfo.straightened` None, `chunk_tracks`) **(seen)**.
-  Only our own test recordings are of them, and a locked format
-  that keeps them keeps two more ways to read a file for good. To do, right after K1 to K3, so the
-  locked reader never carries them (Matthias, 2026-11-29):
-  - Converted are the deep_flow and low_flow recordings Matthias recorded himself, no probes (Matthias,
-    2026-11-29): `20261112-124918_hands`, `20261112-125832_measure`, `20261112-130012_edges` and
-    `20261112-130105_show`, in `apps/deep_flow/data/recordings` and `apps/low_flow/data/recordings` **(seen)**.
-    And deep_flow's `20261121-010616_measure_confidence` and `20261124-102304_Test`, the two that hold the
-    depth's confidence (Matthias, 2026-11-29), and smile's `20261121-194424_Oak Test`, which its settings file
-    names. Read with ffprobe: none has `straightened`, `tracklets` or `poses`; the Test and smile's have `rotate90`
-    and `flip_v` too **(seen)**. Every other recording of those weeks is refused afterwards.
-  - A converter, `scripts/convert_recording.py`, writes a recording as version 2 into a new folder beside it,
-    without encoding anything: an `.mp4` chunk's clip is copied as it is and its `.jsonl` written anew; an
-    `.mkv` chunk's streams are copied (ffmpeg `-c copy`, as `merge_chunk` does) with the new metadata attached
-    and the new tags. Lossless (Matthias, 2026-11-29). It writes what the recording plays today: undeclared poses
-    do not play (`Player.plays`), undeclared tracklets do (`ChunkReaders.frame` leaves out only what is not picked)
-    **(seen)**. So the poses are not written, and the tracklets are straightened once, as the upload does, from each
-    frame's recorded tilt and roll, the recorded lens and the mount, projection and `view_tilt` of the app's
-    settings file. The chunk says `tracklets` true where it holds them, and `straightened` false: that field is the
-    video's, which is copied as the camera delivered it. The two old layouts' reading rules move from `chunk.py`
-    into it, their only user from then on.
-  - The converter compares each converted chunk with its source: the same streams, frames and metadata lines.
-    One converted recording per app is checked by a `-sim` start. The converted folders take the old ones'
-    place in the settings files, the documents and the scripts that name them; the old folders stay on disk
-    until Matthias removes them.
-  - Then the reader refuses a chunk with metadata and no `version`, with a line that names the converter; it
-    plays nothing of it. RECORDING.md's lines on older chunks go to the converter's docstring.
-    Checked by `test_chunk.py`, and a test of the converter on one small chunk of each old layout.
-
-  After it the reader knows version 1 and version 2.
 - **K7. The documents say what is locked.** Problem: RECORDING.md describes the layout without naming it as the
   kept one, and HD_TRIO.md's Recordings says the recorder runs with `mirrored` on and that the recordings hold no
   tracklets, where `Recorder` takes `straightened` and hd_trio's `main.py` asks for tracklets and poses
@@ -122,7 +89,7 @@ is lost, at most `split_seconds` of it **(deduction)**.
   **(deduction)**. The view's metres themselves are exact **(seen: checked level and at 30° tilt)**.
 - deep_flow's view metres against a measured distance: not checked. The view takes the field of the picture it
   shows, which the IMU's tilt correction fits to the frame: 108.7° live on 2026-11-28 and 82.2° on the
-  20261112-125832_measure replay, where the lens gives 79.4° and the settings said 80 **(seen)**; the live camera
+  20261112-125832_measure_v2 replay, where the lens gives 79.4° and the settings said 80 **(seen)**; the live camera
   then reads about 30° from level **(deduction from the fitted picture)**.
 - The OAK4 is to run standalone, as an OAK App **(site fact)**. Depth alignment then needs a home: `ImageAlign` is
   the only alignment on the camera and fattens near objects ([Depth](oak4/OAK4.md#depth)), and its firmware cannot be

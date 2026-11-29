@@ -43,7 +43,7 @@ A `READ` field written by the app, until a client shows it: two headless Chromiu
 | Bind on the mirror       |  83 ms | 184 ms |
 
 The link tick in the app, `ValueDiff.changes()` and the sends, timed per tick: deep_flow `-sim` on
-`20261112-125832_measure`, 300 ticks after a 10 s warm-up, the PC, 2026-11-24; 9.7 changed values per tick on
+`20261112-125832_measure_v2`, 300 ticks after a 10 s warm-up, the PC, 2026-11-24; 9.7 changed values per tick on
 average. The tick is Python work, so it holds the GIL for most of its length and delays another Python thread by
 at most that much, ten times a second **(deduction)**.
 

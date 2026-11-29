@@ -36,8 +36,7 @@ rectified frame: the recorder takes the tracklets after the uploader has straigh
 found in (`TrackletStraightening`, in either uploader), the camera's own and the PC detector's alike; the OAK-D's
 are straight as delivered from its warp. Playback hands them on marked `straightened`, so nothing straightens them again. An OAK4 recording
 whose tilt is tuned anew so plays its tracklets and poses on the old straightening; the PC detector and the pose model
-switched on make fresh ones ([the recorded poses](#the-recorded-poses)). A chunk recorded without `straightened`
-holds its tracklets as the camera gave them and plays as it did: they are straightened again in playback.
+switched on make fresh ones ([the recorded poses](#the-recorded-poses)).
 
 Every part carries its capture time (`timestamp`) and the moment the backend handed it over (`arrival`), on
 `perf_counter`. Their difference, the latency, is stored with the part, so a playback hands each part as late after
@@ -84,7 +83,7 @@ The metadata, attached or beside, is the same lines:
 | info line  | `depth`, `confidence`: the chunk holds a depth track, and its confidence                 |
 | info line  | `tracklets`, `poses`: the chunk holds those tracks (`Recorder.expect_tracks`)            |
 | info line  | `mirror`: still to be mirrored, as in `CameraFrame`                                      |
-| info line  | `straightened`: the video was straightened when delivered; null in a chunk before it     |
+| info line  | `straightened`: the video was straightened when delivered                                |
 | per frame  | its number, `timestamp` (the capture)                                                    |
 | per frame  | tilt and roll (°), exposure (µs), ISO (`FrameReadings`), null without                    |
 | per frame  | `video_latency` (s): the frame's arrival minus its capture                               |
@@ -96,7 +95,6 @@ The metadata, attached or beside, is the same lines:
 - One line per frame, always, so a line's place is its frame's number.
 - The info line declares the chunk's tracks at its first frame, as a container declares its tracks at its start: a
   chunk recorded with poses has a poses track however many poses came, and a frame none came for holds null, a drop.
-  A chunk recorded before `tracklets` and `poses` reads them as off: its tracklet and pose tracks are not held.
 - The tracklets are null for a frame none came for and an empty list for a frame with no player.
 - The poses are null for a frame the model gave none (no player, or a batch it dropped), so a replay drops the
   frames live did.
@@ -109,10 +107,6 @@ The metadata, attached or beside, is the same lines:
 - The in and out markers are the recording's, in `in_out.json` in its folder, so they survive a restart and a change
   of settings file; not in the chunks: a recording is many chunk files, ffmpeg changes a file's tags only by writing the whole file anew, and `mkvpropedit`, which
   edits them in place, is not installed.
-- A recording of the layout before this one plays wrong: its `flip_h` meant "mirrored before storing".
-- A chunk recorded with `flip_h`, `rotate90` and `flip_v` plays as before: `flip_h` reads as the mirror, a `rotate90`
-  (smile's transpose) gives way to the app's mount and toggles the mirror, as mount 90 with the mirror is a transpose,
-  and `flip_v` is dropped, as no host-flipped chunk has it.
 
 ## Recording
 
@@ -227,7 +221,7 @@ from the IMU's newest tilt and roll, the recording keeps those read with the fra
 (`RigCameraReadings`), which it fills as a live camera does, and the app's mount: its lens comes with the recording.
 
 Its tracklets are the recorded ones, at their frame's stamp plus their `tracklet_latency`: the same messages at the
-same timing as live, marked `straightened` where the chunk says so ([What is recorded](#what-is-recorded)). They go out from the camera's own thread, so nothing but the hand-over runs on the player's. It
+same timing as live, marked `straightened` ([What is recorded](#what-is-recorded)). They go out from the camera's own thread, so nothing but the hand-over runs on the player's. It
 makes no data of its own and does not know what is used: an app with the PC detector on (`person_detector.enabled`)
 hands its tracker the SORT trackers' tracklets in their place ([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage),
 [TRACKER.md](../tracker/TRACKER.md#the-sort-tracker)), another model, timing and GPU load than live.
@@ -270,13 +264,13 @@ encoders (`test_round_trip`, `test_rig`, `test_mp4`) and what the recording test
 | What                                                    | Value                        | On                                              |
 |---------------------------------------------------------|------------------------------|-------------------------------------------------|
 | tracklets after their frame's capture, live             | about 33 ms **(site fact)**  | P800, oak4, 50 fps                              |
-| `video_latency`, median                                 | 29.7 ms                      | `20261112-124918_hands`                         |
+| `video_latency`, median                                 | 29.7 ms                      | `20261112-124918_hands_v2`                      |
 | the host, from a frame's arrival to its poses, in -sim  | median 34 ms, p95 65 ms      | the same, pose model on                         |
 | parsing a chunk's metadata at once                      | 8.3 ms                       | 597 lines with poses                            |
 | a player's poses in the metadata                        | about 400 bytes a frame      | five decimals **(deduction)**                   |
 | the detector in -sim                                    | 1 ms a frame on the GPU      | YOLOv8n                                         |
 
-By `scripts/pose_recording_probe.py`, on `20261112-124918_hands` (P800, one player throughout), 12 s each:
+By `scripts/pose_recording_probe.py`, on `20261112-124918_hands_v2` (P800, one player throughout), 12 s each:
 
 | Run                                            | Frames | With poses           | Pose latency median / p95 / max (ms) |
 |------------------------------------------------|--------|----------------------|--------------------------------------|

@@ -114,7 +114,7 @@ make a ramp of in-between depths whose steps the motion's step filter drops, so 
 without it) **(deduction)**.
 
 Measured with `scripts/depth_velocity_capture.py` and `depth_velocity_compare.py` on the measure recording
-(`20261112-125832_measure`), 2026-11-16, commit fdf8f8de: three captures of its first 16.5 s, every camera frame
+(`20261112-125832_measure_v2`), 2026-11-16, commit fdf8f8de: three captures of its first 16.5 s, every camera frame
 (810 a capture, `measure_1` to `measure_3`), replayed through the motion on its raw output (`xy.threshold`,
 `z.threshold` and `z.smooth` at 0); the settings file then (the view's `guided_radius` 3; the motion's `levels` 4, `edge`
 0.1 m, `tolerance` 0.2 m, `dead_zone` 0.02 m); the still part 1–5 s, the slow move 5.5–10 s, the fast 11.5–16 s;
