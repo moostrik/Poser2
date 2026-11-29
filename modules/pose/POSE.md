@@ -217,7 +217,7 @@ On the tick, `PointsFromImagePointsExtractor` sets the tick's image points in th
 `Points2D.to_image` with that box gives the image points back. The angles and their velocities are then read
 from the tick's points once, so the points drawn and the angles sent on agree within a tick.
 
-Measured in -sim on `20261112-125832_measure`, `apps/<app>/data/settings/setup/studio.json`, 20 s, with
+Measured in -sim on `20261112-125832_measure_v2`, `apps/<app>/data/settings/setup/studio.json`, 20 s, with
 `max_horizon` at 0.065 s:
 
 | Measure                                          | deep_flow | low_flow |
@@ -339,5 +339,6 @@ read is NaN with score 0.0.
 ## The recorder
 
 `PoseRecorder` writes a stage's poses to HDF5 chunks, driven by its settings' `start`, `stop` and `split`
-buttons; `stop()` ends a running recording and lets go of the settings. `Player` reads them back. It is not
-the video recorder of `modules/recording`, which packs the RAW poses with the video.
+buttons, or called by another recorder (`start(folder)`, `cut(timestamp)`, `stop()`); `stop()` ends a
+recording, `close()` is the teardown: it ends a running one and lets go of the settings. `Player` reads them
+back. It is not the video recorder of `modules/recording`, which packs the RAW poses with the video.
