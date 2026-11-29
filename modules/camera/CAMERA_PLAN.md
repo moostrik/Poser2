@@ -32,21 +32,7 @@ the camera's `model_chain` what the camera runs, as today. One word for the conc
 protocol `PoseOutput` becomes `PoseProducer`, and each app's enum of them is its `PoseProducerType`, as `ModelType`.
 `PoseSource` does not fit: the glossary's source takes no items, and all three take the crop step's poses. low_flow runs
 `DETECTOR` with `person_detector` off **(seen)**, so the camera's YOLO and tracker already are its; new are the
-keypoints. Built in this order: N0b, N1 to N4.
-
-- **N0b. The probe feeds a recording at 60 fps.** Problem: whether the pose chains hold 60 fps is not known, no chain's
-  rate is measured (OAK4.md), and the flow recordings play at 50 **(seen)**. To do: `scripts/oak4_probe.py` gets a
-  `--recording` flag; no second script. It decodes a stretch into memory as NV12 and is itself the `ClipSource` of
-  `oak4.Camera(clips=)`, handing its frames on at 60 fps, paced on a `utils.Waker`, without depth.
-  - It checks what N0a deduces: both stamps, which N0a's send sets, come back through `capture_time`; the sequence
-    numbers survive the `Script` node, the chain and the tracker; the crops' keypoints land in the frame.
-  - It reports `link`, the frames sent and the rate they were sent at, the frames back, `dropped_clips`, the messages
-    with boxes and with keypoints a second, `KeypointJoin`'s `joined` and `dropped`, and the latency.
-  - `ONE_MODEL` and `TWO_MODELS`, 10 s each, on `20261112-125832_measure_v2`, at 60 fps sent. This says before N1
-    whether the camera holds about 60 fps.
-
-  Files: `scripts/oak4_probe.py`, OAK4.md (the chains' rates).
-  Check: the two runs, which **need the OAK4 attached and Matthias's go**. One commit.
+keypoints. Built in this order: N1 to N4.
 
 - **N1. The camera's keypoints in the crop they belong to.** Problem: `Inference.keypoint_window` fits the keypoints to
   a window from its own `crop_aspect` and `crop_padding` (0.0, where low_flow's crop pads 0.1) and a `frame_aspect` no

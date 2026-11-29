@@ -107,6 +107,9 @@ Measure before changing the path. A held frame rate says nothing about latency. 
 .venv\Scripts\python scripts/oak4_probe.py
 ```
 
+`--recording FOLDER` feeds the camera a recording at `--fps` in place of its sensor, so every run sees the same video
+([Fed a recording](#fed-a-recording)).
+
 ## Latency
 
 Latency is `dai.Clock.now()` minus the message's timestamp, on depthai's clock, because the message's timestamp is.
@@ -167,6 +170,28 @@ The detector is 640x512 so a frame goes in at its own 5:4 shape and a player kee
 | 480x384  | 28.2 ms | 35.4 ms | 41.7 ms | 60 fps |
 | 512x416  | 28.4 ms | 34.8 ms | 41.6 ms | 60 fps |
 | 640x512  | 28.7 ms | 35.0 ms | 40.2 ms | 60 fps |
+
+### Pose chains
+
+Both pose chains hold 60 fps on one player, fed `20261112-125832_measure_v2` (992x800 NV12 sent at 60 fps over USB, no
+depth, no sensor running) by the probe, 10 s each after 3 s, 2026-11-29. Latency is send to arrival on the PC, median
+(p95); a fed camera runs no sensor, so its load is below live's **(deduction)**:
+
+| Measure                                        | `ONE_MODEL`       | `TWO_MODELS`      |
+|------------------------------------------------|-------------------|-------------------|
+| Frames sent / back                             | 780 / 780         | 780 / 780         |
+| `dropped_clips`                                | 0                 | 0                 |
+| Messages with boxes                            | 60.0 a second     | 60.0 a second     |
+| Messages with keypoints                        | 60.0 a second     | 59.8 a second     |
+| `KeypointJoin` joined / dropped                |                   | 780 / 0           |
+| Frame latency                                  | 10.5 (11.7) ms    | 9.3 (10.4) ms     |
+| Latency of the boxes with their keypoints      | 10.3 (11.3) ms    | 25.1 (26.9) ms    |
+| Keypoints scored 0.5 or more, in their box     | 10229 of 10234    | 8380 of 8380      |
+| Chip CPU                                       | 9 to 12 %         | 11 to 17 %        |
+
+In both runs every frame and every message came back with the stamp of its send and its own number, through the
+`Script` node, the chain and the tracker, and the frames compared were the ones sent, byte for byte. The crops'
+keypoints land in the delivered frame, on the player in the last frame looked at.
 
 ### Frame size
 
