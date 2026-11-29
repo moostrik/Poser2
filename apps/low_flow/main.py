@@ -15,7 +15,7 @@ from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.tracker import OnePerCamTracker, SortTracker
-from modules.pose import pipeline, FrameDict, configure_features
+from modules.pose import pipeline, FrameDict, configure_features, has_points
 from modules.inference import pose, person, segmentation, CameraPoses, CropExtractor, GpuImage, Inference, RecordedPoses, InferenceFrame, InferenceFrameJoin, Masks, SerialUploader
 from modules.utils import FPS, PerformanceTimer
 
@@ -121,6 +121,7 @@ class LowFlowMain:
         # interpolated poses at its tick
         self.inference_frame_join = InferenceFrameJoin(p.inference_frame_join, (Masks,))
         self.inference_frame_rate: FPS = FPS()                                # the frames it hands on, for the panel's cadence
+        self.pose_rate: FPS = FPS()                                           # the pose sets with points, likewise
 
         # The camera's thread only hands its frames and tracklets over: the frames to the uploader and to the recorder
         # as they came, the tracklets to the uploader, which straightens them with their frame and hands them to the
@@ -276,7 +277,9 @@ class LowFlowMain:
         self.board.set_time_sample(Series.CAPTURE_LATENCY, (now - frame.timestamp) * 1000.0, now)
 
     def _on_pose_frames(self, series: Series, poses: FrameDict) -> None:
-        """A stage's poses as they come out: how long after their capture."""
+        """A stage's poses as they come out: how long after their capture, and at RAW a set with points counted."""
+        if series == Series.POSE_LATENCY_RAW and any(has_points(pose) for pose in poses.values()):
+            self.pose_rate.processed()
         if not poses:
             return
         now: float = time.perf_counter()        # when the poses come out of the stage: the end of the latency
@@ -289,13 +292,16 @@ class LowFlowMain:
             self.board.set_time_sample(series, time_ms, timestamp)
 
     def _update_cadence(self, now: float) -> None:
-        """The panel's cadence: the frames the sync hands on and the frames the motion measures, the slowest camera's, and the drops."""
+        """The panel's cadence: the frames the sync hands on, the frames the motion measures, the slowest camera's, the
+        pose sets with points, and the drops."""
         cadence = self.settings.setup.cadence
         cadence.inference_frame_fps = round(self.inference_frame_rate.get_rate_average(), 1)
         cadence.inference_frame_min_fps = round(self.inference_frame_rate.get_rate_minimum(), 1)
         rates = list(self.render.motion_rates.values())
         cadence.motion_fps = round(min((rate.get_rate_average() for rate in rates), default=0.0), 1)
         cadence.motion_min_fps = round(min((rate.get_rate_minimum() for rate in rates), default=0.0), 1)
+        cadence.pose_fps = round(self.pose_rate.get_rate_average(), 1)
+        cadence.pose_min_fps = round(self.pose_rate.get_rate_minimum(), 1)
         cadence.upload_drops = self.uploader.dropped
         cadence.inference_frame_drops = self.board.get_dropped_inference_frames()
         p = self.settings.setup.pose

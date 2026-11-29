@@ -13,7 +13,7 @@ import json
 import numpy as np
 
 from modules import video
-from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus
+from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, SourceFrame, TrackingStatus
 from modules.recording import Track, RecorderSettings
 from modules.recording.recorder import RecState
 from modules.recording.recording_join import RecordedCapture
@@ -141,7 +141,7 @@ class DeliveredTest(unittest.TestCase):
         self.assertAlmostEqual(frame['tracklets'][0]['roi'][0], 0.1)
 
 
-class PosesTest(unittest.TestCase):
+class FrameLineTest(unittest.TestCase):
     def line(self, capture: RecordedCapture) -> dict:
         """A capture's frame line as it is written."""
         rec = recorder([Track.VIDEO])
@@ -152,6 +152,11 @@ class PosesTest(unittest.TestCase):
         rec._write_metadata(0, capture)
         rec.settings.unbind(RecorderSettings.start, rec._on_start)
         return json.loads(lines.getvalue().splitlines()[1])
+
+    def test_a_fed_frame_s_source_frame_is_written(self) -> None:
+        fed = replace(video_frame(0), source_frame=SourceFrame(1, 42))
+        self.assertEqual(self.line(RecordedCapture(fed, None, None))['source_frame'], {'chunk': 1, 'number': 42})
+        self.assertIsNone(self.line(RecordedCapture(video_frame(0), None, None))['source_frame'])
 
     def test_a_capture_asked_with_nobody_is_written_as_an_empty_entry(self) -> None:
         self.assertEqual(self.line(RecordedCapture(video_frame(0), None, None, None, asked=True))['poses'], {})

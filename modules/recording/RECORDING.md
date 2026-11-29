@@ -91,6 +91,7 @@ The metadata, attached or beside, is the same lines:
 | per frame  | `tracklet_latency` (s): their arrival minus their frame's capture                        |
 | per frame  | `poses`: per `track_id`, the box (x, y, width, height) and the points (17 × x, y, score) |
 | per frame  | `pose_latency` (s): the poses' arrival minus the frame's capture                         |
+| per frame  | `source_frame`: the chunk and number of the recorded frame it is, from a camera fed one  |
 
 - One line per frame, always, so a line's place is its frame's number.
 - The info line declares the chunk's tracks at its first frame, as a container declares its tracks at its start: a
@@ -110,6 +111,7 @@ The metadata, attached or beside, is the same lines:
 - The poses are the RAW stage's: each pose's crop as its box and the pose model's points in it. The box goes with
   the points, so a replay does not depend on the box smoother and predictor reproducing live's box: the predictor
   reads time, and a replay's stamps are not live's arrivals.
+- The source frame matches the frames of two recordings made of one, each fed to the camera.
 - Not recorded: the reprojection, the mount and `view_tilt` (a playback makes its own, from the recorded tilt, the
   app's mount and its `view_tilt`), the model chain (the keypoints say whether a pose model ran), the camera's settings, the depth's latency
   (the player hands a frame's depth with its color).

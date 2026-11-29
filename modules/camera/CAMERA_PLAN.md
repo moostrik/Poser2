@@ -32,26 +32,24 @@ the camera's `model_chain` what the camera runs, as today. One word for the conc
 protocol is `PoseProducer`, and each app's enum of them is its `PoseProducerType`, as `ModelType`.
 `PoseSource` does not fit: the glossary's source takes no items, and all three take the crop step's poses. low_flow runs
 `DETECTOR` with `person_detector` off **(seen)**, so the camera's YOLO and tracker already are its; new are the
-keypoints. Left to build: N4.
+keypoints. Left: N4's runs.
 
-- **N4. The ways compared at 50 fps, on the same fed video, with 1 player.** Problem: which way is better is not known,
-  and the app does not show a way's pose rate. Whether the camera's poses hold 60 fps is answered by the probe (N0b).
+- **N4. The ways compared at 50 fps, on the same fed video, with 1 player.** Problem: which way is better is not known.
+  Whether the camera's poses hold 60 fps is answered by the probe (OAK4.md, Pose chains: they do).
   `tracker_fps` counts the camera's tracklets before their keypoints are joined, so not the poses of `TWO_MODELS`
   **(seen)**.
   - What limits the rate today: `input_fps` is 50 in the settings file, for the 50 Hz mains, and is the camera's `fps`
     **(seen)**; `pose_crop.interval` is 2, so 25 poses a second **(seen)**; on the PC, the pose model takes one batch at
-    a time and drops the one waiting **(seen)**. On the OAK4, the detector at 640x512 holds 60 fps (OAK4.md, measured);
-    a chain's rate is N0b's. Its first network lets frames go while it is behind (`setBlocking(False)`), and the tracker
+    a time and drops the one waiting **(seen)**. On the OAK4, the detector at 640x512 and both chains hold 60 fps
+    (OAK4.md, measured). A chain's first network lets frames go while it is behind (`setBlocking(False)`), and the tracker
     sees only those it ran, so `ONE_MODEL` falling short is a lower rate and no drop **(seen; the effect deduction)**.
     `TWO_MODELS` runs its pose model once per detected player, and some of its nodes (depthai_nodes) run on the PC, in
     Python **(deduction)**.
   - What the app shows: the camera's `video_fps`, `tracker_fps` and `tracker_latency`, `dropped_tracklets`, the panel's
     `pose_drops`, and `POSE_LATENCY_RAW` and `POSE_LATENCY_SMOOTH` on the time series; a recording keeps each frame's
-    `pose_latency` and `tracklet_latency` **(seen)**.
-  - What it lacks, to build: `pose_fps` and `pose_min_fps` in `CadenceSettings`, pinned, counted in `_on_pose_frames` at
-    the RAW stage, a set with points (`has_points`) counting once, with the `utils.FPS` the other rates have. No
-    benchmark tool: the camera alone is N0b's probe. And each fed frame's source frame (N0a) goes into `FrameMetadata`,
-    so the frames of two recordings can be matched; a field added keeps version 2.
+    `pose_latency` and `tracklet_latency`, and a fed frame's source frame, by which the frames of two recordings are
+    matched; `pose_fps` and `pose_min_fps` are pinned in the cadence **(seen)**. No benchmark tool: the camera alone is
+    the probe's.
   - The runs, by Matthias, which **need the OAK4**: `replay` off, at 50 fps, and `pose_crop.interval` 1, for the
     comparison alone. The same flow recordings (`20261112-125832_measure_v2`, 35 s, and the first minute of
     `20261112-130105_show_v2`) through `PC` with `DETECTOR`, `CAMERA` with `ONE_MODEL` and `CAMERA` with `TWO_MODELS`:
@@ -72,10 +70,8 @@ keypoints. Left to build: N4.
       with nobody reading it **(seen)**.
     - `TWO_MODELS`' boxes wait in `KeypointJoin` for their keypoints, up to 8 frames, 160 ms at 50 fps **(deduction)**.
 
-  Files: low_flow's `settings.py` (`CadenceSettings`), `main.py`; `modules/recording` (`chunk.py`, `recorder.py`) and
-  its tests; RECORDING.md; `apps/low_flow/LOW_FLOW.md`, low_flow's document (the comparison).
-  Check: unit tests (a set without points does not count; the source frame written and read), then the runs and their
-  table.
+  Files: `apps/low_flow/LOW_FLOW.md`, low_flow's document (the comparison).
+  Check: the runs and their table.
 
 ## Open
 

@@ -11,7 +11,7 @@ from unittest.mock import patch
 import numpy as np
 
 from modules import video
-from modules.camera import CameraTracklet, DepthAlignment, FrameReadings, TrackingStatus
+from modules.camera import CameraTracklet, DepthAlignment, FrameReadings, SourceFrame, TrackingStatus
 from modules.recording.chunk import IMAGE_TRACKS, VERSION, ChunkInfo, Track, FrameMetadata, VersionError, finish_unmerged, frame_line, info_line, \
     info_values, make_chunk_name, make_file_name, make_folder_name, make_metadata_name, merge_chunk, parse_metadata, read_metadata, tags_info
 from modules.recording.player.chunk_readers import ChunkReaders, Decoding
@@ -50,6 +50,11 @@ class MetadataTest(unittest.TestCase):
         self.assertIsNone(metadata.frames[1].tracklets)
         self.assertIsNone(metadata.frames[2].readings)
         self.assertEqual(metadata.frames[2].tracklets, [])
+
+    def test_the_source_frame_reads_back(self) -> None:
+        text = info_line(ChunkInfo(900, 720, LENS, True, 60.0)) + frame_line(0, FrameMetadata(1.5, source_frame=SourceFrame(1, 42))) \
+            + frame_line(1, FrameMetadata(1.6))
+        self.assertEqual([frame.source_frame for frame in parse_metadata(text).frames], [SourceFrame(1, 42), None])
 
     def test_the_depth_alignment_reads_back(self) -> None:
         alignment = DepthAlignment([[212.4, 0.0, 240.6], [0.0, 212.4, 149.4], [0.0, 0.0, 1.0]], LENS, (896, 720),
@@ -96,7 +101,7 @@ class MissingNumberTest(unittest.TestCase):
         self.check(line)
 
     def test_the_nan_of_a_chunk_written_before_is_read(self) -> None:
-        self.check(frame_line(0, self.frame()).replace('null', 'NaN'))
+        self.check(frame_line(0, self.frame()).replace(', "source_frame": null', '').replace('null', 'NaN'))
 
     def test_the_writer_refuses_a_nan(self) -> None:
         with self.assertRaises(ValueError):

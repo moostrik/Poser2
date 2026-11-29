@@ -31,7 +31,7 @@ from typing import TypeAlias, overload
 
 import numpy as np
 
-from modules.camera import CameraTracklet, DepthAlignment, FrameReadings, TrackingStatus
+from modules.camera import CameraTracklet, DepthAlignment, FrameReadings, SourceFrame, TrackingStatus
 from modules.utils import Rect
 from modules.video import popen
 
@@ -155,7 +155,8 @@ PoseArrays: TypeAlias = dict[int, tuple[np.ndarray, np.ndarray]]
 class FrameMetadata:
     """What a chunk keeps of one frame beside its images: its capture time, the camera's readings,
     the frame's latency (its arrival minus its capture, s), the camera's tracklets of it as the
-    camera gave them and their latency, and the host's poses of it and their latency. None is a value
+    camera gave them and their latency, the host's poses of it and their latency, and the recorded frame
+    it is where the camera was fed a recording. None is a value
     not there: `tracklets` None is a frame no tracklets came for, `poses` None a frame nobody asked poses
     for; an empty one is a frame sampled with no player in it. A missing number is NaN."""
     timestamp: float
@@ -165,6 +166,7 @@ class FrameMetadata:
     tracklet_latency: float | None = None
     poses: PoseArrays | None = None
     pose_latency: float | None = None
+    source_frame: SourceFrame | None = None
 
 
 @dataclass(frozen=True)
@@ -217,6 +219,7 @@ READINGS_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(Frame
 FRAME_FIELDS: frozenset[str] = frozenset({'frame'} | {entry.name for entry in fields(FrameMetadata)})
 TRACKLET_FIELDS: frozenset[str] = frozenset({'id', 'status', 'roi', 'age', 'keypoints'})
 POSE_FIELDS: frozenset[str] = frozenset({'box', 'points'})
+SOURCE_FRAME_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(SourceFrame))
 
 
 def chunk_info(values: dict) -> ChunkInfo:
@@ -279,7 +282,8 @@ def frame_line(number: int, frame: FrameMetadata) -> str:
         poses = {str(track_id): {'box': _rounded(box), 'points': _rounded(points)} for track_id, (box, points) in frame.poses.items()}
     return json.dumps({'frame': number, 'timestamp': frame.timestamp, 'readings': readings, 'video_latency': frame.video_latency,
                        'tracklets': tracklets, 'tracklet_latency': frame.tracklet_latency,
-                       'poses': poses, 'pose_latency': frame.pose_latency}, allow_nan=False) + '\n'
+                       'poses': poses, 'pose_latency': frame.pose_latency,
+                       'source_frame': asdict(frame.source_frame) if frame.source_frame is not None else None}, allow_nan=False) + '\n'
 
 
 def _nullable(value: float) -> float | None:
@@ -319,6 +323,7 @@ def _frame(values: dict, cam_id: int) -> FrameMetadata:
     readings: dict | None = values.get('readings')
     tracklets: list[dict] | None = values.get('tracklets')
     poses: dict[str, dict] | None = values.get('poses')
+    source_frame: dict | None = values.get('source_frame')
     for tracklet in tracklets or ():
         _known(tracklet, TRACKLET_FIELDS, 'tracklet')
     for pose in (poses or {}).values():
@@ -333,7 +338,8 @@ def _frame(values: dict, cam_id: int) -> FrameMetadata:
         values.get('tracklet_latency'),
         {int(track_id): (np.array(p['box'], dtype=np.float32), np.array(p['points'], dtype=np.float32)) for track_id, p in poses.items()}
         if poses is not None else None,
-        values.get('pose_latency'))
+        values.get('pose_latency'),
+        SourceFrame(**_known(source_frame, SOURCE_FRAME_FIELDS, 'source frame')) if source_frame is not None else None)
 
 
 class FrameLines(Sequence[FrameMetadata]):

@@ -440,7 +440,8 @@ class Recorder(Thread):
             tracklets.tracklets if tracklets is not None else None,
             _latency(tracklets.arrival, tracklets.timestamp) if tracklets is not None else None,
             poses.poses if poses is not None else {} if capture.asked else None,
-            _latency(poses.arrival, frame.timestamp) if poses is not None else None)))
+            _latency(poses.arrival, frame.timestamp) if poses is not None else None,
+            frame.source_frame)))
         self.metadata_frames[cam_id] = count + 1
 
     def _get_state(self) -> RecState:

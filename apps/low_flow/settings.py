@@ -256,6 +256,10 @@ class CadenceSettings(BaseSettings):
                                           description="Frames the motion measures, average")
     motion_min_fps:  Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Motion min", unit="fps",
                                           description="Motion: 1 / the worst gap between two measures")
+    pose_fps:        Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Poses", unit="fps",
+                                          description="Pose sets with points, average")
+    pose_min_fps:    Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Poses min", unit="fps",
+                                          description="Pose sets with points: 1 / the worst gap between two")
     upload_drops:    Field[int]   = Field(0, access=Field.READ, pinned=True, label="Upload drops",
                                           description="Camera frames the uploader dropped, its queue full")
     inference_frame_drops:   Field[int]   = Field(0, access=Field.READ, pinned=True, label="Inference frame drops",
