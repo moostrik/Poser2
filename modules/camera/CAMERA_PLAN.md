@@ -60,11 +60,6 @@ with `pose_<chunk>.h5` beside **(seen)**.
     Checked by `test_chunk.py`, and a test of the converter on one small chunk of each old layout.
 
   After it the reader knows version 1 and version 2.
-- **K6. A test holds each version.** Problem: that a folder of color `.mp4` clips without metadata plays (found,
-  color only, frames as stored, no mirror, no reprojection) is read in the code **(seen)** and held by no test
-  (`test_mp4.py`, `player/tests`) **(seen)**, so a later change breaks every old hd_trio and white_space recording
-  unnoticed. To do: that test in `test_mp4.py`, and one for a version 2 chunk kept as a file in `tests`, which a
-  later version must still read.
 - **K7. The documents say what is locked.** Problem: RECORDING.md describes the layout without naming it as the
   kept one, and HD_TRIO.md's Recordings says the recorder runs with `mirrored` on and that the recordings hold no
   tracklets, where `Recorder` takes `straightened` and hd_trio's `main.py` asks for tracklets and poses
