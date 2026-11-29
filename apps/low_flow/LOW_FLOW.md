@@ -91,6 +91,7 @@ What limits these numbers:
 - A fed way sees H.264 video where the live camera's models see its raw frame, and a fed camera runs no sensor, so its
   load is below live's **(deduction)**. A fed frame is stamped at its send, a live one at its capture, so latencies
   compare among the fed ways only.
+- The numbers were measured with the PC's `pose_crop.padding` at 0.1, where the settings file has 0.25.
 - `TWO_MODELS` crops with padding 0.0, the PC with 0.1; `ONE_MODEL` sees 512x288, `DETECTOR` 640x512.
 - The PC's rate includes the segmentation's load on the same GPU. In `CAMERA` the pose crop is still cut on the GPU,
   with nobody reading it.

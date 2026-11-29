@@ -120,7 +120,7 @@
         "box_prediction": true
       },
       "pose_crop": {
-        "padding": 0.1,
+        "padding": 0.25,
         "interval": 2
       },
       "segmentation_crop": {
