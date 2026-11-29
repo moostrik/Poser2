@@ -142,7 +142,8 @@ deep_flow records live and in -sim alike: a recording played is recorded again a
 with the poses the app finds in it, so a recording without poses gets them by being played once with
 `pose_producer` `PC`. The recorder sits behind the live path: the app hands a camera's frames to the uploader first, and the
 recorder takes the tracklets from the uploader, straightened, the camera's or the PC detector's, whichever the app
-uses. A camera's frames wait for tracklets when the camera's detector or the PC detector is on.
+uses. A camera's frames wait for tracklets when the camera's detector or the PC detector is on, and a replay's when the
+recording it plays holds them.
 
 The rules the recorder keeps, each with its reason:
 

@@ -73,19 +73,6 @@ keypoints. Left: N4's runs.
   Files: `apps/low_flow/LOW_FLOW.md`, low_flow's document (the comparison).
   Check: the runs and their table.
 
-## O. A recording writes what came
-
-The goal (Matthias, 2026-11-29): a recording holds only what came, never what the app said would come.
-
-- **O2. A recording made in -sim says it holds the tracklets.** Problem: deep_flow's and low_flow's `main.py` tell the
-  recorder at start whether tracklets come from the live camera's settings (`camera_detecting or
-  self._host_detecting()`), which in -sim say no while the replay plays the recorded tracklets; the info says no
-  tracklets, the lines hold them, and the player warns **(seen)**. To do: in -sim the app says tracklets come when the
-  recording holds them (the player's held tracks).
-
-  Files: deep_flow's and low_flow's `main.py`.
-  Check: one deep_flow -sim run of `pose_recording_probe.py record`, about 12 s: its info says tracklets.
-
 ## Open
 
 - deep_flow's motion smoothing to be retuned by eye: since the view takes the frame's own lens (0b55b0ae) its x/y

@@ -10,7 +10,7 @@ from functools import partial
 
 from modules.camera import CameraSource, CameraHealth, CameraTracklets, ModelChain, TiltCorrection
 from modules.camera.oak4 import Camera
-from modules.recording import ChunkTimer, Player, Recorder, replay
+from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
@@ -134,11 +134,13 @@ class LowFlowMain:
         for sort_tracker in self.sort_trackers:
             sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
         # What each camera's frames wait for from the first: tracklets with the PC detector on, or live and
-        # fed with the camera's model on (a replay's come or not with the recording), and the poses of
-        # each image set
+        # fed with the camera's model on (a replay's where the recording holds them, `_expect_held_tracklets`), and the
+        # poses of each image set
         camera_detecting: bool = not replaying and self.settings.setup.camera.cam_0.model_chain != ModelChain.OFF
         for i in range(num_cams):
             self.recorder.expect_tracks(i, tracklets=camera_detecting or self._host_detecting(), poses=True)
+        if self.player is not None and replaying and not self._host_detecting():
+            self.player.add_jump_callback(partial(self._expect_held_tracklets, self.player))
         # The tracklets in the straight image: to the tracker, the board, the tracker's update and the recorder
         self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
         self.uploader.add_tracklet_callback(self.board.set_camera_tracklets)
@@ -236,6 +238,12 @@ class LowFlowMain:
         """An image set's poses with its capture times, on the producer's thread, to the recorder as they are: their
         hand-over, stamped here; the recorder packs them on its own thread."""
         self.recorder.submit_poses(poses, timestamps, time.perf_counter())
+
+    def _expect_held_tracklets(self, player: Player) -> None:
+        """A recording starts to play, on the player's thread: the recorder hears whether tracklets come, which they do
+        where the recording holds them."""
+        for camera in self.cameras:
+            self.recorder.expect_tracks(camera.cam_id, tracklets=Track.TRACKLETS in player.held, poses=True)
 
     def _host_detecting(self) -> bool:
         return self.person_detector is not None
