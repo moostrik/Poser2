@@ -10,28 +10,36 @@ from typing import Protocol
 import depthai as dai
 import numpy as np
 
-from .. import ClipFrame, FrameReadings, SourceFrame
+from .. import ClipFrame, FrameReadings, Reprojection, SourceFrame
 from ..oak_device import SequenceGaps, clock_now
 
+from .color_warp import Warp, warp_config
+
 logger = logging.getLogger(__name__)
+
+FRAME_STREAM: str = 'frame'             # the clip frame's name in the message it goes in with its warp
+WARP_STREAM: str = 'warp'               # and its warp's
 
 
 class ClipQueue(Protocol):
     """The host's end of the device's clip input."""
-    def send(self, msg: dai.ImgFrame) -> None: ...
+    def send(self, msg: dai.ADatatype) -> None: ...
 
 
 @dataclass(frozen=True)
 class SentClip:
-    """What a frame sent keeps of its recording until it comes back, and the moment it was sent."""
+    """What a frame sent keeps of its recording until it comes back, the reprojection the camera straightens it by,
+    and the moment it was sent."""
     readings: FrameReadings | None
     source_frame: SourceFrame
+    reprojection: Reprojection | None
     sent: float
 
 
 class ClipInput:
     """One open device's clip queue: each clip frame goes in packed NV12, stamped with its send on depthai's clock,
-    numbered from 0, with the recording's lens and size as its transformation. The send is the hand-over to the device;
+    numbered from 0, with the recording's lens and size as its transformation, and with its warp in one message where
+    the camera straightens it. The send is the hand-over to the device;
     what the frame had of its recording waits for its number to come back (`take`), and a gap in the numbers is a clip
     frame dropped on the way."""
 
@@ -48,8 +56,9 @@ class ClipInput:
         self._out: dict[int, SentClip] = {}     # by sequence number: sent and not back, under the lock
         self.returned: SequenceGaps = SequenceGaps(f'cam {cam_id} clips', first=0)   # the device's output thread's
 
-    def send(self, clip: ClipFrame) -> None:
-        """The clip frame into the device; one of another size is warned of once and not sent."""
+    def send(self, clip: ClipFrame, warp: Warp | None = None) -> None:
+        """The clip frame into the device, with the `warp` the camera straightens it by; one of another size is warned
+        of once and not sent."""
         image: np.ndarray = clip.image
         width, height = self.size
         if image.shape != (height * 3 // 2, width):
@@ -71,12 +80,19 @@ class ClipInput:
         img.setTransformation(self._transformation)
         img.setSequenceNum(sequence)
         with self._lock:
-            self._out[sequence] = SentClip(clip.readings, clip.source_frame, time.perf_counter())
+            self._out[sequence] = SentClip(clip.readings, clip.source_frame, warp.reprojection if warp is not None else None,
+                                           time.perf_counter())
         now = clock_now()
         img.setTimestamp(now)
         img.setTimestampDevice(now)
+        message: dai.ADatatype = img
+        if warp is not None:
+            group = dai.MessageGroup()
+            group[FRAME_STREAM] = img
+            group[WARP_STREAM] = warp_config(warp, self.size)
+            message = group
         try:
-            self.queue.send(img)
+            self.queue.send(message)
         except Exception as exc:                    # a closing device, or a lost one, which the camera opens again
             if not self._warned_send:
                 self._warned_send = True

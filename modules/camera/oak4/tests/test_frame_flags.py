@@ -7,9 +7,14 @@ from unittest.mock import MagicMock
 
 import numpy as np
 
-from modules.camera import CameraFrame, FrameType, ReprojectionPlacement
-from modules.camera.oak4 import Oak4CameraSettings
+from modules.camera import CameraFrame, FrameType, PerspectiveReprojection, Projection, ReprojectionPlacement
+from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
+
+
+def on_device(**settings) -> Oak4CameraSettings:
+    return Oak4CameraSettings(reprojection_placement=ReprojectionPlacement.DEVICE, **settings)
+
 
 def emitted(camera: Camera) -> CameraFrame:
     frames: list[CameraFrame] = []
@@ -22,7 +27,7 @@ def emitted(camera: Camera) -> CameraFrame:
 class FrameFlagsTest(unittest.TestCase):
     def test_a_frame_carries_the_mirror_the_camera_leaves_to_the_host(self) -> None:
         camera = Camera(Oak4CameraSettings(mirror=True))
-        camera.mirror_on_host = True
+        camera.mirror = True
         self.assertTrue(emitted(camera).mirror)
 
     def test_a_camera_at_mount_0_sends_no_reprojection_without_a_tilt(self) -> None:
@@ -46,9 +51,40 @@ class FrameFlagsTest(unittest.TestCase):
         camera = Camera(Oak4CameraSettings(view_tilt=12.0, tilt_correction=False))
         self.assertEqual((camera.tilt_correction.view_tilt, camera.tilt_correction.enabled), (12.0, False))
 
-    def test_the_color_placed_on_the_device_refuses_at_open(self) -> None:
-        with self.assertRaisesRegex(ValueError, "color frame.*grey only.*reprojection_placement DEVICE"):
-            Camera(Oak4CameraSettings(reprojection_placement=ReprojectionPlacement.DEVICE))
+    def test_the_color_placed_on_the_device_is_straight_and_mirrored_when_delivered(self) -> None:
+        camera = Camera(on_device(mirror=True, tilt_correction=True))
+        self.assertTrue(camera.warps)
+        camera._intrinsics = [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]]
+        camera.frame_size = (640, 480)
+        camera._update_correction(-20.0, 0.0)
+        frame = emitted(camera)
+        self.assertEqual((frame.reprojection, frame.mirror, frame.straightened), (None, False, True))
+        view = camera.tilt_correction.reprojection
+        assert isinstance(view, PerspectiveReprojection) and frame.intrinsics is not None
+        self.assertAlmostEqual(frame.intrinsics[0][0], float(view.intrinsics[0, 0]))      # the straight frame's lens
+        self.assertNotAlmostEqual(frame.intrinsics[0][0], 500.0)
+
+    def test_the_color_at_host_and_the_grey_say_whether_they_are_straight(self) -> None:
+        self.assertFalse(emitted(Camera(Oak4CameraSettings())).straightened)
+        self.assertTrue(emitted(Camera(Oak4CameraSettings(color=False, reprojection_placement=ReprojectionPlacement.DEVICE))).straightened)
+
+    def test_a_new_reprojection_goes_to_the_device_once(self) -> None:
+        camera = Camera(on_device())
+        camera._intrinsics = [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]]
+        camera.frame_size = (640, 480)
+        queue = MagicMock()
+        camera._warp_queue = queue
+        for tilt in (-20.0, -20.1, -21.0):          # the second is below TILT_STEP
+            camera._update_correction(tilt, 0.0)
+        self.assertEqual(queue.send.call_count, 2)
+
+    def test_the_color_placed_on_the_device_refuses_a_panorama_and_depth(self) -> None:
+        with self.assertRaisesRegex(ValueError, "color frame.*DEVICE with projection CYLINDRICAL"):
+            Camera(on_device(projection=Projection.CYLINDRICAL))
+        depth = DepthSettings()
+        with self.assertRaisesRegex(ValueError, "color frame.*DEVICE with depth"):
+            Camera(on_device(), depth=depth)
+        Camera(Oak4CameraSettings(projection=Projection.CYLINDRICAL), depth=depth)      # at HOST it runs both
 
     def test_the_grey_frame_placed_on_the_pc_refuses_at_open(self) -> None:
         with self.assertRaisesRegex(ValueError, "grey frame.*reprojection_placement HOST"):

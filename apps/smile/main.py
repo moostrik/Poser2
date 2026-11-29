@@ -127,7 +127,7 @@ class SmileMain():
             device_name = 'webcam'
         self.camera: Camera = Camera(self.settings.setup.camera, device, device_name)
         # the device's frames as they came, recorded after the live path took them, in chunks the chunk timer splits
-        self.recorder: recording.Recorder = recording.Recorder(self.settings.setup.camera.recorder, straightened=False, data_path=DATA)
+        self.recorder: recording.Recorder = recording.Recorder(self.settings.setup.camera.recorder, data_path=DATA)
         self.chunk_timer: recording.ChunkTimer = recording.ChunkTimer(self.settings.setup.camera.control)
         self.camera.add_device_frame_callback(self.recorder.submit_frame)
 

@@ -65,7 +65,7 @@ class WhiteSpaceMain:
         # tick, so it is a pose like any other from there.
         self.dummy = Dummy(self.settings.setup.pose_instrument.dummy, ps.angle_extractor, ps.angle_calibrator, dummy_id(max_players),
                            Path(DATA_PATH) / "poses.json")
-        self.video_recorder = Recorder(self.settings.setup.session.video, straightened=True, data_path=DATA_PATH)  # the OAK-D's warp straightens
+        self.video_recorder = Recorder(self.settings.setup.session.video, data_path=DATA_PATH)
 
         # CAMERA
         self.cameras: list[CameraSource] = []

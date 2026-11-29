@@ -36,7 +36,7 @@ class SessionRecordersTest(unittest.TestCase):
         self.session.video.container = type(self.session.video.container).MP4
         self.session.video.temp_path = str(self.root / 'temp')
         self.session.pose.stage = Stage.RAW
-        self.video_recorder = Recorder(self.session.video, straightened=True, data_path=str(self.root))
+        self.video_recorder = Recorder(self.session.video, data_path=str(self.root))
         self.pose_recorder = PoseRecorder(self.session.pose, data_path=str(self.root), called=lambda: self.session.video.enabled)
         connect_recorders(self.video_recorder, self.pose_recorder)
         for c in range(CAMS):

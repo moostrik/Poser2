@@ -120,7 +120,7 @@ class ChunkInfo:
     view already. `depth` says the chunk holds a depth track, `confidence` that it holds the depth's
     confidence too; `tracklets` and `poses` that it holds those tracks, set at its start from what the
     recorder takes, however many came (`chunk_tracks`). `straightened` says whether the video was straightened when
-    delivered (an OAK-D's, by its warp); the tracklets and poses are in the straight image either way. `depth_step_mm` is the unit of the depth track's
+    delivered, its first frame's (`CameraFrame.straightened`); the tracklets and poses are in the straight image either way. `depth_step_mm` is the unit of the depth track's
     values; a chunk without it was recorded in 3 mm."""
     width: int
     height: int

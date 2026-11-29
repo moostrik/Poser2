@@ -8,6 +8,7 @@ import time
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from typing import Callable
 from unittest.mock import patch
 
 import numpy as np
@@ -339,20 +340,22 @@ class TrackTest(unittest.TestCase):
 class StraightImageTest(unittest.TestCase):
     def test_straightened_tracklets_play_back_as_recorded_and_a_straightened_chunk_is_not_straightened_again(self) -> None:
         """Tracklets in the straight image are recorded as they come and played back marked so; the video of a chunk
-        straightened when delivered gets no reprojection in replay, one not straightened gets the tilt's."""
-        def straight(rec: Recorder) -> None:
-            for i in range(20):
-                t: float = 100.0 + i / FPS
-                rec.submit_frame(cam_frame(0, 40, t))
-                rec.submit_tracklets(cam_tracklets(0, t, straightened=True))
-                time.sleep(0.003)
+        straightened when delivered gets no reprojection in replay, one not straightened gets the tilt's. The chunk
+        takes it from its frames, and its frames played say it again, so a recording of them does."""
+        def feed(straightened: bool) -> Callable[[Recorder], None]:
+            def frames_and_tracklets(rec: Recorder) -> None:
+                for i in range(20):
+                    t: float = 100.0 + i / FPS
+                    rec.submit_frame(cam_frame(0, 40, t, straightened))
+                    rec.submit_tracklets(cam_tracklets(0, t, straightened=True))
+                    time.sleep(0.003)
+            return frames_and_tracklets
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
             results: dict[bool, tuple[ChunkInfo | None, list[CameraTracklets], list[CameraFrame]]] = {}
             for straightened in (True, False):
-                recording = record(root, [Track.VIDEO], 1, straight, f'straight_{straightened}', expect=(True, False),
-                                   straightened=straightened)
+                recording = record(root, [Track.VIDEO], 1, feed(straightened), f'straight_{straightened}', expect=(True, False))
                 info = read_metadata(recording / make_chunk_name(0, 0)).info
                 play = player(root, 1)
                 play.settings.folder = recording.name
@@ -383,6 +386,7 @@ class StraightImageTest(unittest.TestCase):
             self.assertTrue(all(m.straightened for m in messages))
             self.assertTrue(all(m.tracklets[0].roi == cam_tracklets(0, 0.0).tracklets[0].roi for m in messages))
             reprojections = [f.reprojection for f in frames if f.kind == FrameType.VIDEO]
+            self.assertTrue(all(f.straightened == straightened for f in frames))
             if straightened:
                 self.assertTrue(all(r is None for r in reprojections))
             else:
@@ -396,12 +400,13 @@ class StraightImageTest(unittest.TestCase):
             for i in range(10):
                 t: float = 100.0 + i / FPS
                 rec.submit_frame(CameraFrame(0, FrameType.VIDEO, np.full((240, 320, 3), 40, np.uint8), t,
-                                             readings=FrameReadings(15.0 + i, -1.0, 8000, 400), arrival=t + 0.01))
+                                             readings=FrameReadings(15.0 + i, -1.0, 8000, 400), arrival=t + 0.01,
+                                             straightened=True))
                 time.sleep(0.003)
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            recording = record(root, [Track.VIDEO], 1, oak_d, straightened=True)
+            recording = record(root, [Track.VIDEO], 1, oak_d)
             metadata = read_metadata(recording / make_chunk_name(0, 0))
             play = player(root, 1)
             play.settings.folder = recording.name

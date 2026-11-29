@@ -114,6 +114,22 @@ def _lens_in_rows(intrinsics: list[list[float]], size: tuple[int, int]) -> FlatL
     return FlatLens(lens)
 
 
+def straight_intrinsics(intrinsics: list[list[float]] | None, reprojection: Reprojection | None, mirror: bool,
+                        size: tuple[int, int]) -> list[list[float]] | None:
+    """The lens (3x3, px) of a frame of `size` and `intrinsics` straightened by `reprojection`, then mirrored: the
+    view's where it is straightened, its center row as the frame's lens counts it. None without a lens."""
+    if intrinsics is None or (reprojection is not None and not reprojection.has_lens):
+        return None
+    lens: np.ndarray = np.array(intrinsics, dtype=np.float64)
+    width: int = size[0]
+    if isinstance(reprojection, PerspectiveReprojection):
+        width, height = reprojection.size
+        lens = _lens_in_rows(reprojection.intrinsics.tolist(), (width, height)).intrinsics
+    if mirror:
+        lens[0, 2] = width - lens[0, 2]
+    return lens.tolist()
+
+
 def cylindrical_view(lens: FlatLens, size: tuple[int, int], mount: float = 0.0, tilt: float = 0.0,
                      roll: float = 0.0) -> CylindricalReprojection:
     """A flat frame of `size` shown as a panorama at its lens's focal, its center row the elevation the camera looks

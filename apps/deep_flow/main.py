@@ -58,7 +58,7 @@ class DeepFlowMain:
         self.cameras: list[CameraSource] = []
         self.player: Player | None = None
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
-        self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, straightened=False, data_path=DATA_PATH)  # the OAK4 delivers raw frames
+        self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, data_path=DATA_PATH)
         self.chunk_timer = ChunkTimer(self.settings.setup.camera.control)       # splits the recording into chunks
         self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of inference
         self.sort_trackers: list[SortTracker] = []                     # its boxes into each camera's tracklets

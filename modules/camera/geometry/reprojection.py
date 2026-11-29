@@ -217,6 +217,12 @@ class PerspectiveReprojection(Reprojection):
                                     [0.0, 0.0, 1.0]])
         return cls(lens, (out_w, out_h), fit @ view, mount, tilt, roll, source_size=size, has_lens=has_lens)
 
+    def homography(self) -> np.ndarray:
+        """The map from a flat lens as one matrix, 3x3, `K R K'⁻¹`: a straight pixel to the source pixel it reads, both
+        homogeneous, as `map_homogeneous` gives it up to its scale; a frame of `w` px runs from 0 to `w`."""
+        assert isinstance(self.lens, FlatLens)      # an equidistant lens's map is no homography
+        return self.lens.intrinsics @ self.rotation @ np.linalg.inv(self.intrinsics)
+
     def level_rays(self, points: np.ndarray) -> np.ndarray:
         return self._view.rays(points)
 

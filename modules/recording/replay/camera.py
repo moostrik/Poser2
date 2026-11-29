@@ -140,7 +140,7 @@ class Camera:
         nv12: bool = frame_type == FrameType.VIDEO and self.player.nv12
         frame = CameraFrame(cam_id=self.cam_id, kind=frame_type, image=clip.image, timestamp=timestamp, nv12=nv12, mirror=mirror,
                             reprojection=reprojection, readings=readings, intrinsics=intrinsics, alignment=alignment, arrival=arrival,
-                            confidence=clip.confidence)
+                            confidence=clip.confidence, straightened=straight)
         self._frame_callbacks(frame)
         if frame_type == FrameType.VIDEO and metadata is not None:
             self._queue_recorded(metadata, timestamp)

@@ -6,15 +6,16 @@ import math
 import time
 import unittest
 from threading import Thread
+from typing import cast
 from unittest.mock import MagicMock, patch
 
 import depthai as dai
 import numpy as np
 
-from modules.camera import CameraFrame, ClipFrame, ClipInfo, FrameReadings, FrameType, SourceFrame
+from modules.camera import CameraFrame, ClipFrame, ClipInfo, FrameReadings, FrameType, ReprojectionPlacement, SourceFrame
 from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
-from modules.camera.oak4.clip_input import ClipInput
+from modules.camera.oak4.clip_input import ClipInput, FRAME_STREAM, WARP_STREAM
 from modules.camera.oak4.messages import packed_nv12
 
 CAMERA: str = 'modules.camera.oak4.camera'
@@ -105,9 +106,9 @@ class ClipInputTest(unittest.TestCase):
 
 
 class ClipCameraTest(unittest.TestCase):
-    def camera(self, recording: ClipInfo) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
+    def camera(self, recording: ClipInfo, settings: Oak4CameraSettings | None = None) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
         """A camera fed `recording`, open as far as its clip input."""
-        settings = Oak4CameraSettings()
+        settings = settings if settings is not None else Oak4CameraSettings()
         camera = Camera(settings, clips=MagicMock())
         camera._info_callback(recording)
         camera._set_resolution(settings.resolution)
@@ -156,6 +157,46 @@ class ClipCameraTest(unittest.TestCase):
             camera._clip_callback(clip(read=readings(10.0)))
             camera._video_callback('video', queue.sent[0])
             self.assertIsNone(frames[0].reprojection)
+
+    def on_device(self, recording: ClipInfo) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
+        """The same, the camera straightening its frames itself."""
+        return self.camera(recording, Oak4CameraSettings(reprojection_placement=ReprojectionPlacement.DEVICE))
+
+    def test_at_device_each_frame_goes_in_with_the_warp_of_its_own_reading(self) -> None:
+        camera, queue, frames = self.on_device(info(mirror=True))
+        expected: list[np.ndarray] = []
+        for number, read in enumerate((readings(10.0, 2.0), readings(20.0, 3.0), None)):
+            camera._clip_callback(clip(number, read=read))
+            expected.append(camera._color_warp().matrix(SIZE))
+        groups = [cast(dai.MessageGroup, sent) for sent in queue.sent]
+        self.assertEqual([cast(dai.ImgFrame, group[FRAME_STREAM]).getSequenceNum() for group in groups], [0, 1, 2])
+        self.assertFalse(np.allclose(expected[0], expected[1]))
+        for group in groups:                                        # both in one message: they drop together
+            self.assertIsInstance(group[WARP_STREAM], dai.ImageManipConfig)
+        self.assertTrue(all(camera.clip_input is not None and out.reprojection is not None
+                            for out in list(camera.clip_input._out.values())[:2]))
+        for group in groups:
+            camera._video_callback('video', cast(dai.ImgFrame, group[FRAME_STREAM]))
+        self.assertTrue(all((f.reprojection, f.mirror, f.straightened) == (None, False, True) for f in frames))
+        lenses = [f.intrinsics[0][0] for f in frames if f.intrinsics is not None]
+        self.assertEqual(len(set(lenses)), 3)                       # each its own view's, the last the mount's alone
+        self.assertEqual(lenses[2], LENS[0][0])
+
+    def test_at_device_a_straight_recording_gets_no_warp_and_keeps_its_own_mirror(self) -> None:
+        for mirror in (False, True):
+            camera, queue, frames = self.on_device(info(True, mirror=mirror))
+            self.assertFalse(camera.warps)
+            camera._clip_callback(clip(read=readings(10.0)))
+            self.assertIsInstance(queue.sent[0], dai.ImgFrame)
+            camera._video_callback('video', queue.sent[0])
+            self.assertEqual((frames[0].reprojection, frames[0].mirror, frames[0].straightened, frames[0].intrinsics),
+                             (None, mirror, True, LENS))
+
+    def test_at_host_a_raw_recording_s_frames_are_not_straight(self) -> None:
+        camera, queue, frames = self.camera(info())
+        camera._clip_callback(clip(read=readings(10.0)))
+        camera._video_callback('video', queue.sent[0])
+        self.assertFalse(frames[0].straightened)
 
     def test_the_frames_dropped_count_since_the_start(self) -> None:
         camera, queue, _ = self.camera(info())

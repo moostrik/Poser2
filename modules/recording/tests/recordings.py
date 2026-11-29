@@ -82,7 +82,7 @@ def recorder(tracks: list[Track], temp: str = 'temp', output: str = 'out', data_
     settings.output_path = output
     settings.fps = 60.0
     settings.keyframe_interval = keyframe_interval
-    rec = Recorder(settings, False, data_path)
+    rec = Recorder(settings, data_path)
     rec.recording_join._queue = rec.recording_join._take       # the tests match the items on their own thread, the join's work as it is
     return rec
 
@@ -92,10 +92,10 @@ def stream_frames(path: Path, stream: int) -> int:
     return video.probe(str(path), stream).frames
 
 
-def cam_frame(cam_id: int, value: int, timestamp: float) -> CameraFrame:
-    """A small color frame of a camera, its pixels `value`, captured at `timestamp`."""
+def cam_frame(cam_id: int, value: int, timestamp: float, straightened: bool = False) -> CameraFrame:
+    """A small color frame of a camera, its pixels `value`, captured at `timestamp`, `straightened` when delivered."""
     return CameraFrame(cam_id, FrameType.VIDEO, np.full((240, 320, 3), value, np.uint8), timestamp, readings=FrameReadings(0.0, 1.0, 1000, 100),
-                       intrinsics=LENS, arrival=timestamp + 0.01)
+                       intrinsics=LENS, arrival=timestamp + 0.01, straightened=straightened)
 
 
 def cam_tracklets(cam_id: int, timestamp: float, straightened: bool = False) -> CameraTracklets:
@@ -105,10 +105,9 @@ def cam_tracklets(cam_id: int, timestamp: float, straightened: bool = False) -> 
 
 def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recorder], None], name: str = '',
            container: Container = Container.MKV, codec: video.ClipCodec = video.ClipCodec.H264,
-           expect: tuple[bool, bool] | None = None, straightened: bool = False) -> Path:
+           expect: tuple[bool, bool] | None = None) -> Path:
     """A recording in `root`'s recordings, of what `feed` hands the recorder; its folder. `expect`: each camera's
-    tracklet and pose tracks, said before it starts (`Recorder.expect_tracks`); `straightened`: the cameras' video
-    straightened when delivered."""
+    tracklet and pose tracks, said before it starts (`Recorder.expect_tracks`)."""
     settings = RecorderSettings()
     settings.num_cams = num_cams
     settings.tracks = tracks
@@ -120,7 +119,7 @@ def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recor
     settings.fps = 60.0
     settings.keyframe_interval = 1
     settings.name = name                # two recordings in one second have their own folders
-    rec = Recorder(settings, straightened, str(root))
+    rec = Recorder(settings, str(root))
     if expect is not None:
         for c in range(num_cams):
             rec.expect_tracks(c, *expect)

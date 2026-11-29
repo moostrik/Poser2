@@ -226,7 +226,7 @@ Capture to PC, mean ms (std), 720x720 at about 59 fps with detector and tracker,
 | BGR, then `ImageManip`           | 42.7 (1.0) | 33.9 (0.7) |
 | NV12, cropped by the Camera node | 28.8 (0.3) | 24.9 (0.5) |
 
-A color frame takes the NV12 path, with no `ImageManip`. Undistortion adds about 3 ms to it, and [the frame](#the-frame) says why it stays on.
+A color frame at `HOST` takes the NV12 path, with no `ImageManip`; at `DEVICE` it goes through [the color warp](#the-color-warp). Undistortion adds about 3 ms to it, and [the frame](#the-frame) says why it stays on.
 
 Compare latencies only on one OS version. On OS 1.25.3 NV12 over Ethernet measured 21.9 ms, and the 7 ms difference is unexplained.
 
@@ -328,8 +328,8 @@ The node logs a warning on every frame, because the detector's stretched frame a
 ## The backend
 
 Each camera opens its own device and builds its own pipeline on it, as a depthai 3 pipeline is bound to one device.
-The pipeline is built on one frames source, `add_camera`'s sensor output with its control input or `add_clips`'s: the
-model chain and the video output all take that one output.
+The pipeline is built on one frames source, `add_camera`'s sensor output with its control input or `add_clips`'s, through
+the color warp at `DEVICE` ([The color warp](#the-color-warp)): the model chain and the video output all take that one output.
 It reads the frames, the tracklets and the IMU through queues on the node outputs, on depthai's callback thread,
 where they become the contract's and get their capture time. The device runs the chain `model_chain` names:
 `DETECTOR` gives boxes only; with a pose chain a tracklet carries its keypoints, from its own detection in the
@@ -365,7 +365,8 @@ IMU, no Neural Depth (depth is not fed) and no IR control. low_flow does so in -
 - A frame back goes on with its own recorded tilt and roll (into `TiltCorrection`), exposure, ISO and source frame
   (`SourceFrame`, its chunk and number), and the recording's lens and mirror; the sender keeps them by number, as an
   `ImgFrame` takes no exposure and no ISO. A frame without a reading gets the mount alone, a recording straightened
-  when delivered no reprojection.
+  when delivered no reprojection. At `DEVICE` the correction follows the reading before the frame is sent, with its warp
+  beside it; a straight recording gets no warp, and its frames keep its mirror flag.
 - The first open waits for the recording's `ClipInfo`. A frame of another size than it names is warned of once and not
   sent. Only a sent frame that does not come back in 5 s opens the camera again, so a paused or stopped player leaves
   it open.
@@ -398,7 +399,7 @@ That gives a view of about 79.6° by 67.6° **(deduction)**, and `readings.fov_f
 
 The color frame's lens is the unit's own, read off its calibration at the open, before the pipeline is built (`read_frame_lens` in [calibration.py](calibration.py)): the 3x3 of the part of the sensor the frame is cut from, the most of it at the frame's aspect, centered, scaled to the frame. At every resolution, at 30 and 60 fps, it is the lens the frames' transformation carries, to 0.0002 px (2026-11-29, OAK-4-PRO-W, depthai 3.12.2). Asked at the frame's size, `getCameraIntrinsics` leaves the width's crop out of cx: 37.3 px at 992x800. The grey frame's warp takes the unit's factory lens as one focal (`read_lens_calibration`), and `fov` for a CYLINDRICAL strip. The color sensor spans 95° and the stereo pair 127° (Luxonis docs), so the whole frame has depth. Depth has about 291 rows of real detail inside the 720 rows, since the frame spans about 775 of the 800 mono rows **(deduction)**.
 
-`HORIZONTAL_MIRROR` has no effect on this camera: the flipped frame matches the plain one. So a color frame leaves its mount and mirror to the PC: the mount goes into the frame's reprojection, with the tilt correction when it is on (`TiltCorrection`), the mirror on the frame as its flag, and the uploader straightens and mirrors the image, boxes and keypoints to match. The tilt holds on any mount: it is the optical axis's, whatever the turn about it. The grey frame's device warp takes the mount and the mirror itself.
+`HORIZONTAL_MIRROR` has no effect on this camera: the flipped frame matches the plain one. So a color frame at `HOST` leaves its mount and mirror to the PC: the mount goes into the frame's reprojection, with the tilt correction when it is on (`TiltCorrection`), the mirror on the frame as its flag, and the uploader straightens and mirrors the image, boxes and keypoints to match. The tilt holds on any mount: it is the optical axis's, whatever the turn about it. The grey frame's device warp takes the mount and the mirror itself.
 
 ## Depth
 
@@ -468,7 +469,30 @@ Depth pixels move by the reprojection, and their values change too. Depth is mea
 | Depth | `DepthAligner`, two CUDA kernels          |
 | Boxes | `corrected_roi` and `corrected_keypoints` |
 
-`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. The correction runs on the PC for two reasons: the chip warps grey frames only (Luxonis docs), and `ImageManip`'s four-point transform needs the BGR path (see [color path](#color-path)). So the color frame's `reprojection_placement` is `HOST` and the grey frame's `DEVICE`; the other refuses at open. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC for the color frame and in the device warp for the grey one.
+`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. `reprojection_placement` says where the color frame is corrected: `HOST`, on the PC, as deep_flow, or `DEVICE`, on the camera, as low_flow, so the camera's models see the straight, mirrored frame the PC's do. The grey frame's is `DEVICE`, its Warp, which warps grey only (Luxonis docs); `HOST` refuses at open. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC for the color frame and in the device warp for the grey one. `DEVICE` refuses two things on the color frame at open (`check_placement`): `CYLINDRICAL`, which is no homography, and depth, which is aligned to the frame as the sensor took it.
+
+### The color warp
+
+At `DEVICE` the color frame goes through two `ImageManip` nodes before the video output and every model (`add_color_warp` in [color_warp.py](color_warp.py)): to BGR, then the perspective transform and back to NV12, black outside. They see the frame the uploader would make, so it goes on with no `reprojection`, no mirror, `straightened` and the straight image's lens.
+
+- The transform is the PC's own map: `H = K R K'⁻¹` (`PerspectiveReprojection.homography`), the mirror after it, `H · M`. `addTransformPerspective` takes a source pixel to its straight one, its inverse, and counts pixels at their centers, where the map counts edges (`Warp.matrix`). It is cut at the straight image's size, with `setOutputCenter` off, which would otherwise move the picture to the frame's middle.
+- An NV12 frame transformed directly comes out with its chroma misplaced, on every backend and whatever type comes out, and its luma right, so the transform takes BGR.
+- An exact identity is no transform to the node, which then wrote nothing into the frame; the matrix keeps a perspective of 1e-9.
+- Each new reprojection of `TiltCorrection` (`TILT_STEP`) sends a whole config, which the node keeps for the frames after it. Live each node takes the newest frame only: frames that wait at the start would wait on, 160 ms of them. Fed, a frame and its own config go in as one message, which a `Script` splits, so no frame is straightened by another's reading ([Fed a recording](#fed-a-recording)).
+- The frame's transformation holds the warp. The two-model chain's keypoints map back through their own detections', as it changes with the tilt, and the exposure region is placed off the part of the sensor the frame is cut from.
+
+Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a player in view, 10 s after 3 s, every second frame's tilt 5° further, 2026-11-29, depthai 3.12.2:
+
+| Measure                                | `DETECTOR`, `HOST` | `DETECTOR`, `DEVICE` | `ONE_MODEL`, `DEVICE` | `TWO_MODELS`, `DEVICE` |
+|----------------------------------------|--------------------|----------------------|-----------------------|------------------------|
+| Frames sent / back                     | 780 / 780          | 780 / 780            | 780 / 780             | 780 / 780              |
+| `dropped_clips`                        | 0                  | 0                    | 0                     | 0                      |
+| Send to arrival, frames, median (p95)  | 10.0 (11.3) ms     | 25.0 (27.0) ms       | 25.4 (27.3) ms        | 24.1 (27.2) ms         |
+| Send to arrival, boxes, median (p95)   | 10.4 (11.5) ms     | 26.1 (32.6) ms       | 25.1 (26.9) ms        | 40.5 (44.1) ms         |
+| Camera CPU                             | 10 %               | 36 %                 | 38 %                  | 43 %                   |
+| Off the PC's frame, BGR levels, median | none               | 1.44                 | 1.44                  | 1.44                   |
+
+The `TWO_MODELS` column is of the YOLOv6n and the letterboxed crop. A straightened frame is held against `straight_image` of the one sent, 16 of each run, at most 1.72 levels off; the frame as it is, through the same nodes, is 1.12 off. At mount 90, with the mirror alone, with neither and at a tilt of 27° it holds alike, 4 s each. Live at 60 fps (`P800`, `DETECTOR`, 600 frames) the capture-to-PC latency is 39.3 ms at `DEVICE`, 28.0 at `HOST`, and no frame is skipped after the first.
 
 The picture's height fills the frame's, so every row has picture: the wide end is cropped at the sides and the narrow end leaves wedges without picture beside it. On the 992x800 frame at 30° the narrow end is 518 px wide, so the flow's centered 448x800 window has no black; from about 34° the wedges reach it, and past about 56° a frame corner passes the horizon (`MIN_CORNER_SCALE`) **(deduction, from the lens)**. The angle is not capped, so a mount that is too steep shows as wedges. The feet end is enlarged most and the far end squeezed most, so the far end loses the most detail **(deduction)**. The camera's height above the screen is not corrected in the image, since that would need reprojection and leave holes.
 

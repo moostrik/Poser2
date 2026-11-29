@@ -17,7 +17,7 @@ chunk with it; a stop drops a split still waiting, so every camera ends at the s
 the session hears the folder of a recording that started, each cut's capture time once it is made, and the stop
 (`add_start_callback`, `add_cut_callback`, `add_stop_callback`), on this recorder's thread. On stop no frame is taken any more, and the captures
 still waiting are settled by the parts that still come, for at most `STOP_WAIT`. Recordings hold the frames as the camera delivered them,
-`straightened` by the camera itself or not (`ChunkInfo.straightened`, the app's camera's), and the tracklets and
+`straightened` by the camera itself or not (`ChunkInfo.straightened`, its first frame's), and the tracklets and
 poses in the straight image the models see; `mirror` says the frames are still to be mirrored, and replay applies it
 with the app's mount. What a
 capture went without was lost upstream and is not counted here. Every image track shares `keyframe_interval`. The depth's
@@ -90,12 +90,10 @@ class RecState(Enum):
     STOP =  auto()
 
 class Recorder(Thread):
-    def __init__(self, settings: RecorderSettings, straightened: bool, data_path: str = "") -> None:
-        """`straightened`: the cameras' video is straightened when delivered (an OAK-D's)."""
+    def __init__(self, settings: RecorderSettings, data_path: str = "") -> None:
         super().__init__()
         self.temp_path: Path = Path(settings.temp_path)
         self.data_path: str = data_path
-        self.straightened: bool = straightened
 
         self.settings: RecorderSettings = settings
 
@@ -432,7 +430,7 @@ class Recorder(Thread):
             with_tracklets, with_poses = self.expected.get(cam_id, (False, False))
             file.write(info_line(ChunkInfo(frame.image.shape[1], height, frame.intrinsics, frame.mirror, self.settings.fps,
                                            alignment, capture.depth is not None, capture.depth is not None,
-                                           with_tracklets, with_poses, self.straightened, DEPTH_STEP_MM)))
+                                           with_tracklets, with_poses, frame.straightened, DEPTH_STEP_MM)))
         tracklets: CameraTracklets | None = capture.tracklets
         poses: FramePoses | None = capture.poses
         file.write(frame_line(count, FrameMetadata(

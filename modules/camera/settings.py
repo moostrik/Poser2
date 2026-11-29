@@ -13,8 +13,8 @@ class Projection(IntEnum):
 
 
 class ReprojectionPlacement(IntEnum):
-    """Where a camera's frame is straightened: on the camera, as a device mesh, or on the PC, as a GPU grid in the
-    uploader."""
+    """Where a camera's frame is straightened: on the camera, as a device mesh or a homography, or on the PC, as a GPU
+    grid in the uploader."""
     DEVICE = 0
     HOST = 1
 
@@ -34,11 +34,12 @@ def require_model_chain(chain: ModelChain, runs: set[ModelChain], camera: str) -
         raise ValueError(f'{camera}: model_chain {chain.name} is not built; it runs {names} only')
 
 
-def require_placement(placement: ReprojectionPlacement, runs: ReprojectionPlacement, camera: str) -> None:
-    """Refuses, with an error that names it, a placement other than the one `camera` runs."""
-    if placement != runs:
+def require_placement(placement: ReprojectionPlacement, runs: set[ReprojectionPlacement], camera: str) -> None:
+    """Refuses, with an error that names it, a placement other than those `camera` runs."""
+    if placement not in runs:
+        places: str = ' or '.join('device (DEVICE)' if place == ReprojectionPlacement.DEVICE else 'PC (HOST)' for place in sorted(runs))
         raise ValueError(f'{camera}: reprojection_placement {placement.name} is not built; it straightens its frames '
-                         f'on the {"device (DEVICE)" if runs == ReprojectionPlacement.DEVICE else "PC (HOST)"} only')
+                         f'on the {places} only')
 
 
 class CameraReadings(BaseSettings):

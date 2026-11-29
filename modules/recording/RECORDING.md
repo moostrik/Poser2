@@ -21,14 +21,14 @@ next is in [RECORDING_PLAN.md](RECORDING_PLAN.md).
 
 ## What is recorded
 
-A recording holds the images as the camera delivered them, and only what its playback plays. The OAK4 cannot
-straighten its color frame itself (the oak4's `Warp` takes gray frames only, and the depth is aligned on the GPU,
-where it is straightened with the color), so its straightening and mirroring are the uploader's, live and in -sim
-alike, and its video's correction can still be tuned on a recording. The OAK-D straightens on the device
+A recording holds the images as the camera delivered them, and only what its playback plays. The OAK4's color at
+`HOST` is straightened and mirrored by the uploader, live and in -sim alike, so its video's correction can still be
+tuned on a recording; at `DEVICE` the camera does both, and its recording is straight and has no mirror flag. The OAK-D straightens on the device
 (`warp_mesh.py`) and bakes its mount and mirror into the warp, setting no mirror flag, so hd_trio's clips play
 mirrored in any player, as shown. `ChunkInfo.straightened` says which: true for a chunk whose video was straightened
-when delivered (the OAK-D's, the app's `Recorder(straightened=...)`), false for one still to be straightened (the
-OAK4's, smile's); a frame's `mirror` is stored with it, and its readings, from which replay builds the reprojection
+when delivered, by its camera or at an earlier recording, false for one still to be straightened. The recorder takes it
+from the chunk's first frame (`CameraFrame.straightened`), which every camera backend and the replay camera set, so a
+recording of a recording played says what the first one did; a frame's `mirror` is stored with it, and its readings, from which replay builds the reprojection
 again through the app's mount, the recording keeping none.
 
 The tracklets and the poses are always in the straight image, the one the models see, as labels live in a dataset's

@@ -2,8 +2,9 @@
 depthai 3 install."""
 
 import unittest
+from unittest.mock import MagicMock, patch
 
-from modules.camera.oak4.control import DepthControl, Oak4SensorControl
+from modules.camera.oak4.control import DepthControl, Oak4SensorControl, part_to_sensor
 from modules.camera.oak4.sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM, DepthModel
 from modules.camera.oak4.settings import DepthSettings, Oak4CameraSettings
 from modules.settings import Group
@@ -71,6 +72,27 @@ class Oak4SensorControlTest(unittest.TestCase):
         control.close()
         settings.sensor.auto_iso_limit = 400
         self.assertEqual(len(queue.sent), opened + 1)
+
+
+class ExposureRegionTest(unittest.TestCase):
+    def test_a_frame_the_camera_straightens_has_its_region_where_the_sensor_took_it(self) -> None:
+        """Placed off the part of the sensor the frame is cut from, not off the frame's transformation, which holds the
+        warp; at no warp the two agree."""
+        settings = Oak4CameraSettings()
+        queue = FakeQueue()
+        settings.sensor.exposure_region = Rect(0.25, 0.5, 0.5, 0.25)
+        control = Oak4SensorControl(settings.sensor, settings.color_sensor, queue, cut_size=(992, 800))
+        frame = MagicMock()
+        frame.getTransformation.return_value.getSourceSize.return_value = (8000, 6000)
+        with patch.object(Oak4SensorControl.__mro__[1], 'readback'):
+            control.readback(frame)
+        region = part_to_sensor((8000, 6000), (992, 800))
+        self.assertEqual(region(0.0, 0.0) + region(1.0, 1.0), (280.0, 0.0, 7720.0, 6000.0))
+        self.assertEqual(control._sensor_size, (8000, 6000))
+        assert control._to_sensor is not None
+        self.assertEqual(control._to_sensor(0.25, 0.5), (2140.0, 3000.0))
+        frame.getTransformation.return_value.invTransformPoint.assert_not_called()
+        control.close()
 
 
 class DepthCameraSettings(Oak4CameraSettings):

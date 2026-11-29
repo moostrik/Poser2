@@ -46,8 +46,8 @@ class DepthAlignment:
 
 @dataclass(frozen=True)
 class CameraFrame:
-    """One frame from one camera, as delivered: nothing straightened or mirrored. Who shows it applies, in this
-    order: the reprojection (the mount among it), then `mirror` (left to right)."""
+    """One frame from one camera, as delivered. Who shows it applies what it carries, in this order: the reprojection
+    (the mount among it), then `mirror` (left to right)."""
     cam_id: int
     kind: FrameType
     image: np.ndarray                       # BGR uint8 (H, W, 3) or gray (H, W); NV12 (H * 3 / 2, W) with `nv12`; DEPTH: uint16 mm, 0 none
@@ -61,6 +61,7 @@ class CameraFrame:
     arrival: float | None = None            # its hand-over, s on `perf_counter`; None where `timestamp` is it
     confidence: np.ndarray | None = None    # DEPTH: uint8 (H, W) on the depth's view, higher surer; a DEPTH frame without one is dropped
     source_frame: SourceFrame | None = None # the recorded frame it is, from an OAK4 fed a recording
+    straightened: bool = False              # straightened when delivered, by the camera or at its recording
 
 
 def bgr_frame(frame: CameraFrame) -> CameraFrame:

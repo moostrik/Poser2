@@ -447,7 +447,8 @@ class Camera(Thread):
             return
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=kind, image=image, timestamp=timestamp,
                                          reprojection=self._reprojection, mirror=self.mirror_on_host,
-                                         readings=readings, arrival=arrival))
+                                         readings=readings, arrival=arrival,
+                                         straightened=self.on_device or not self.raw_frames))
 
     def _emit_tracklets(self, tracklets: list[CameraTracklet], timestamp: float, arrival: float) -> None:
         if not self.running:

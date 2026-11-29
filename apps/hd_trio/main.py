@@ -69,7 +69,7 @@ class HDTrioMain:
         self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, extras=SoundExtras(self.sequencer))
         self.sequencer.add_state_callback(self.board.set_sequencer_state)
         self.sequencer.add_state_callback(self.osc_sound.set_sequencer_state)
-        self.video_recorder = Recorder(self.settings.setup.session.video, straightened=True, data_path=DATA_PATH)  # the OAK-D's warp straightens
+        self.video_recorder = Recorder(self.settings.setup.session.video, data_path=DATA_PATH)
         self.pose_recorder = PoseRecorder(self.settings.setup.session.pose, data_path=DATA_PATH,
                                           called=lambda: self.settings.setup.session.video.enabled)
         connect_recorders(self.video_recorder, self.pose_recorder)

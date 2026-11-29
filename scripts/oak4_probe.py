@@ -3,7 +3,8 @@
     .venv/Scripts/python scripts/oak4_probe.py [device_id] [-s SECONDS] [--fps FPS] [--resolution P720|P800|P1080|P2160]
         [--link USB|ETHERNET] [--grey] [--mirror] [--view-tilt T]
         [--no-model | --one-model | --two-models] [--depth NEURAL_288|NEURAL_384|NEURAL_480 | --no-depth]
-        [--projector I] [--flood-light I] [--recording FOLDER [--image PATH]]
+        [--projector I] [--flood-light I] [--placement HOST|DEVICE] [--mount M]
+        [--recording FOLDER [--start FRAME] [--swing T] [--image PATH]]
 
 Lists the devices depthai sees, opens the first (or the one named) through `Camera` exactly as an
 app would, and prints the frame rate, the frame type and size, the tracklets, with their keypoints
@@ -12,17 +13,21 @@ lens) at the end. With no flags it runs Deep Flow's setup: color at P720 and 60 
 alone (`--no-model` leaves it out, `--one-model` and `--two-models` run a pose chain) and depth at
 NEURAL_480. A failure names the depthai call, not an app.
 
-With `--recording` the camera is fed the folder's first chunk from its in marker, decoded into memory as NV12 and handed
-on at `--fps`, without depth: `WARM_UP` s, then `--seconds` measured. It reports the frames sent and back, the drops,
-the messages with boxes and with keypoints a second, the join's counts and the latencies, and checks that each frame
-back is the one sent, stamped with its send, and that the keypoints lie in their player's box; `--image` writes the
-last frame with its boxes and keypoints.
+With `--recording` the camera is fed the folder's first chunk from its in marker (or `--start`), decoded into memory as
+NV12 and handed on at `--fps` with its recorded readings, without depth: `WARM_UP` s, then `--seconds` measured. It
+reports the frames sent and back, the drops, the messages with boxes and with keypoints a second, the join's counts and
+the latencies, and checks that each frame back is the one sent, stamped with its send, and that the keypoints lie in
+their player's box; `--image` writes the last frame with its boxes and keypoints. With `--placement DEVICE` each frame
+back is held against the PC's, `straight_image` of the frame sent, which the image then shows beside it; `--swing` adds
+this tilt to every second frame, so a frame warped by another's reading shows.
 """
 
 import argparse
 import logging
+import math
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 from threading import Thread
 
@@ -33,7 +38,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from modules.camera import CameraFrame, CameraResolution, CameraTracklet, CameraTracklets, ClipFrame, \
-    ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameType, ModelChain, SourceFrame  # noqa: E402
+    ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameReadings, FrameType, ModelChain, ReprojectionPlacement, \
+    SourceFrame, TiltCorrection, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, DepthModel, DepthSettings, Oak4CameraSettings, \
     get_device_list  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
@@ -47,13 +53,15 @@ WARM_UP: float = 3.0            # s fed before the measured stretch, while the m
 OPEN_WAIT: float = 60.0         # s the camera takes at most to open and be booted
 CHECK_EVERY: int = 50           # frames from one frame back compared with the one sent to the next
 MIN_SCORE: float = 0.5          # a keypoint scored lower is not expected in its player's box
+SAME_PICTURE: float = 3.0       # levels a straightened frame may be off the PC's, on average over its picture, in BGR
 
 
 class RecordingClips:
     """A `ClipSource`: a stretch of a recording's first chunk, in memory as NV12, its frames handed on at a rate of its
-    own, each with the moment before and after its hand-over."""
+    own with their readings, each with the moment before and after its hand-over; `start` the first frame, None the in
+    marker's, `swing` (°) added to every second frame's tilt."""
 
-    def __init__(self, folder: Path, fps: float, seconds: float) -> None:
+    def __init__(self, folder: Path, fps: float, seconds: float, start: int | None, swing: float) -> None:
         self.fps: float = fps
         chunk: Path = folder / '0_000.mkv'
         metadata = read_metadata(chunk)
@@ -61,7 +69,10 @@ class RecordingClips:
         self.info: ClipInfo = ClipInfo(0, metadata.info.straightened, metadata.frames[0].readings,
                                        (metadata.info.width, metadata.info.height), metadata.info.intrinsics,
                                        metadata.info.mirror)
-        first: int = round(read_in_out(folder)[0] * len(metadata.frames))
+        first: int = round(read_in_out(folder)[0] * len(metadata.frames)) if start is None else start
+        self.readings: list[FrameReadings | None] = [
+            replace(frame.readings, tilt=frame.readings.tilt + swing * (number % 2)) if frame.readings is not None else None
+            for number, frame in enumerate(metadata.frames[first:])]
         self.images: list[np.ndarray] = []
         reader = StreamReader(0, FrameType.VIDEO, lambda _c, _t, image, _chunk, _n: self.images.append(image), True,
                               Hardware.iGPU, fps=1000.0, nv12=True)
@@ -110,8 +121,41 @@ class RecordingClips:
             if self._stopped:
                 return
             before: float = time.perf_counter()
-            self._frame_callbacks(ClipFrame(0, FrameType.VIDEO, image, None, None, None, None, SourceFrame(0, number)))
+            self._frame_callbacks(ClipFrame(0, FrameType.VIDEO, image, None, None, None, self.readings[number], SourceFrame(0, number)))
             self.sent.append((before, time.perf_counter()))
+
+
+class StraightOnPc:
+    """Each frame sent as the PC straightens it, through the camera's own tilt correction."""
+
+    def __init__(self, clips: RecordingClips, camera: Camera) -> None:
+        self._clips: RecordingClips = clips
+        settings = camera.settings
+        assert clips.info.size is not None
+        correction = TiltCorrection(settings.tilt_correction, settings.view_tilt, settings.mount, settings.projection)
+        correction.update(math.nan, math.nan, clips.info.intrinsics, clips.info.size)
+        self.reprojections = []
+        for readings in clips.readings[:len(clips.images)]:     # in order, as a reading within TILT_STEP keeps the last's
+            correction.update(readings.tilt if readings is not None else math.nan,
+                              readings.roll if readings is not None else math.nan, clips.info.intrinsics, clips.info.size)
+            self.reprojections.append(correction.reprojection)
+
+    def image(self, number: int) -> np.ndarray:
+        return self._straight(self._clips.images[number], number)
+
+    def off(self, frame: CameraFrame, number: int) -> float:
+        """How far the frame is off the PC's, on average over the picture, in BGR levels; infinite at another size."""
+        straight: np.ndarray = self.image(number)
+        if straight.shape != frame.image.shape:
+            return math.inf
+        rows: int = straight.shape[0] * 2 // 3
+        picture = cv2.erode(self._straight(np.full_like(self._clips.images[number], 255), number)[:rows], np.ones((5, 5), np.uint8)) == 255
+        on_pc, on_camera = [cv2.cvtColor(image, cv2.COLOR_YUV2BGR_NV12).astype(np.int16) for image in (straight, frame.image)]
+        return float(np.abs(on_pc - on_camera)[picture].mean())
+
+    def _straight(self, image: np.ndarray, number: int) -> np.ndarray:
+        return straight_image(CameraFrame(0, FrameType.VIDEO, image, 0.0, nv12=True, mirror=self._clips.info.mirror,
+                                          reprojection=self.reprojections[number]))
 
 
 def spread(values: list[float]) -> str:
@@ -133,8 +177,8 @@ def points_in_box(tracklet: CameraTracklet) -> tuple[int, int]:
     return int(inside.sum()), len(points)
 
 
-def draw(frame: CameraFrame, message: CameraTracklets, path: str) -> None:
-    """The frame with the boxes and the keypoints of its message, as an image file."""
+def draw(frame: CameraFrame, message: CameraTracklets, path: str, beside: np.ndarray | None = None) -> None:
+    """The frame with the boxes and the keypoints of its message, as an image file, `beside` (NV12) next to it."""
     image: np.ndarray = cv2.cvtColor(frame.image, cv2.COLOR_YUV2BGR_NV12)
     height, width = image.shape[:2]
     for tracklet in message.tracklets:
@@ -144,19 +188,25 @@ def draw(frame: CameraFrame, message: CameraTracklets, path: str) -> None:
         for x, y, score in tracklet.keypoints if tracklet.keypoints is not None else ():
             cv2.circle(image, (round(float(x) * width), round(float(y) * height)), 5,
                        (0, 0, 255) if score >= MIN_SCORE else (255, 128, 0), -1)
+    if beside is not None:
+        image = np.hstack([image, cv2.cvtColor(beside, cv2.COLOR_YUV2BGR_NV12)])
     cv2.imwrite(path, image)
 
 
-def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, image: str) -> int:
+def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, image: str, start: int | None, swing: float) -> int:
     """The camera fed `folder`: `WARM_UP` s, then `seconds` measured and reported."""
-    clips = RecordingClips(folder, settings.fps, WARM_UP + seconds)
+    clips = RecordingClips(folder, settings.fps, WARM_UP + seconds, start, swing)
     camera = Camera(settings, clips=clips)
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed
+    straight: list[tuple[CameraFrame, int]] = []        # the straightened ones to hold against the PC's, after the run
     messages: list[CameraTracklets] = []
 
     def on_frame(frame: CameraFrame) -> None:
         source: SourceFrame | None = frame.source_frame
-        differs: bool = source is None or (source.number % CHECK_EVERY == 0
+        checked: bool = source is not None and source.number % (CHECK_EVERY + 1) == 0     # an odd step: every swing's
+        if camera.warps and source is not None and checked:
+            straight.append((frame, source.number))
+        differs: bool = source is None or (checked and not camera.warps
                                            and not np.array_equal(frame.image, clips.images[source.number]))
         frames.append((frame, differs))
     camera.add_frame_callback(on_frame)
@@ -173,10 +223,12 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
             logger.error('the camera did not open')
             return 1
         link = settings.readings.link
+        load: list[float] = []
         clips.start()
         deadline = time.perf_counter() + 2.0 * (WARM_UP + seconds)
         while not clips.done and camera.is_alive() and time.perf_counter() < deadline:
             time.sleep(0.5)
+            load.append(settings.readings.cpu)
             logger.info(f'sent {len(clips.sent)}, back {len(frames)}, {settings.readings.video_fps:.1f} fps, '
                         f'{len(messages)} tracklet messages, {settings.readings.tracker_fps:.1f}/s, '
                         f'cpu {settings.readings.cpu:.0f} %, {settings.readings.temperature:.0f} C')
@@ -198,7 +250,8 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
     late = [message for message in messages if message.timestamp >= since]
     boxed = [message for message in late if message.tracklets]
     pointed = [message for message in boxed if any(t.keypoints is not None for t in message.tracklets)]
-    logger.info(f'RESULT {settings.model_chain.name} on {folder.name}, link {link}, {span:.1f} s measured after {WARM_UP:.0f} s')
+    logger.info(f'RESULT {settings.model_chain.name} on {folder.name}, {settings.reprojection_placement.name}, link {link}, '
+                f'{span:.1f} s measured after {WARM_UP:.0f} s, cpu {sum(load) / len(load):.0f} %')
     logger.info(f'RESULT sent {len(clips.sent)}, {(len(clips.sent) - warm) / span:.2f}/s; back {len(frames)}, '
                 f'{len(measured) / span:.2f}/s; dropped_clips {dropped}')
     logger.info(f'RESULT messages {len(late) / span:.2f}/s, with boxes {len(boxed) / span:.2f}/s, with keypoints {len(pointed) / span:.2f}/s')
@@ -213,14 +266,24 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
     stamps: set[float] = {frame.timestamp for frame, _ in frames}
     logger.info(f'RESULT messages with the stamp of a frame back: {sum(m.timestamp in stamps for m in messages)} of {len(messages)}')
     logger.info(f'RESULT numbers: {sum(b[1] > a[1] for a, b in zip(back, back[1:]))} of {len(back) - 1} rise; '
-                f'{sum(differs for _, differs in frames)} frames back differ from the frame sent, one in {CHECK_EVERY} compared')
+                f'{sum(differs for _, differs in frames)} frames back differ from the frame sent, one in {CHECK_EVERY + 1} compared')
+    on_pc = StraightOnPc(clips, camera)
+    if straight:
+        offs: list[float] = [on_pc.off(frame, number) for frame, number in straight]
+        tilts: set[str] = {f'{reprojection.tilt:.1f}' for reprojection in on_pc.reprojections if reprojection is not None}
+        logger.info(f'RESULT straightened: {sum(off <= SAME_PICTURE for off in offs)} of {len(offs)} frames compared are the PC\'s, '
+                    f'the colors off by {np.median(offs):.2f} at the median, {max(offs):.2f} at most; tilts {sorted(tilts)[:8]}')
     counts = [points_in_box(t) for message in pointed for t in message.tracklets if t.keypoints is not None]
     if counts:
         logger.info(f'RESULT keypoints scored {MIN_SCORE} or more in their box: {sum(i for i, _ in counts)} of {sum(n for _, n in counts)}')
     by_stamp: dict[float, CameraFrame] = {frame.timestamp: frame for frame, _ in frames}
     shown = [message for message in pointed or boxed if message.timestamp in by_stamp]
     if image and shown:
-        draw(by_stamp[shown[-1].timestamp], shown[-1], image)
+        frame: CameraFrame = by_stamp[shown[-1].timestamp]
+        beside: np.ndarray | None = on_pc.image(frame.source_frame.number) if camera.warps and frame.source_frame is not None else None
+        draw(frame, shown[-1], image, beside)
+    elif image and straight:                            # nobody in it: the last one compared
+        draw(straight[-1][0], CameraTracklets(0, 0.0, []), image, on_pc.image(straight[-1][1]))
     return 0
 
 
@@ -238,6 +301,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--flood-light', type=float, default=0.0, help='IR flood light brightness, 0 to 1')
     parser.add_argument('--mirror', action='store_true')
     parser.add_argument('--view-tilt', type=float, default=None, help='turn the tilt correction on, the view at this tilt (°)')
+    parser.add_argument('--placement', choices=[p.name for p in ReprojectionPlacement], default='', help='where the frame is straightened; left out, color on the PC and grey on the camera')
+    parser.add_argument('--mount', type=int, choices=(0, 90, 180, 270), default=0)
+    parser.add_argument('--start', type=int, default=None, help='with --recording, the first frame fed; left out, the in marker\'s')
+    parser.add_argument('--swing', type=float, default=0.0, help='with --recording, added to every second frame\'s tilt (°)')
     parser.add_argument('--recording', default='', help='feed the camera this recording folder at --fps, without depth')
     parser.add_argument('--image', default='', help='with --recording, write the last frame with its boxes and keypoints here')
     chain = parser.add_mutually_exclusive_group()
@@ -261,13 +328,16 @@ def main(argv: list[str] | None = None) -> int:
     settings.ir_lights.dot_projector = args.projector
     settings.ir_lights.flood_light = args.flood_light
     settings.mirror = args.mirror
+    settings.mount = args.mount
+    settings.reprojection_placement = (ReprojectionPlacement[args.placement] if args.placement
+                                       else ReprojectionPlacement.DEVICE if args.grey else ReprojectionPlacement.HOST)
     settings.tilt_correction = args.view_tilt is not None
     settings.view_tilt = args.view_tilt or 0.0
     settings.model_chain = (ModelChain.OFF if args.no_model else ModelChain.ONE_MODEL if args.one_model
                             else ModelChain.TWO_MODELS if args.two_models else ModelChain.DETECTOR)
     settings.initialize()
     if args.recording:
-        return probe_recording(settings, Path(args.recording), args.seconds, args.image)
+        return probe_recording(settings, Path(args.recording), args.seconds, args.image, args.start, args.swing)
     depth: DepthSettings | None = None
     if not args.no_depth:
         depth = DepthSettings(depth_model=DepthModel[args.depth])

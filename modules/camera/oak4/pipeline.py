@@ -10,12 +10,14 @@ import os
 
 import depthai as dai
 
-from .. import ModelChain, ReprojectionPlacement, require_placement
+from .. import ModelChain, Projection, ReprojectionPlacement, require_placement
 from .depth_match import CAPTURE_TOLERANCE
 from ..oak_device import add_system_logger, IMU_RATE_HZ, DETECTOR_CONFIDENCE_THRESHOLD, DETECTOR_OVERLAP_THRESHOLD, \
     TRACKER_PERSON_LABEL
 from ..geometry import CameraResolution, MountConfig, frame_size, mode_size, WARP_MESH, warp_mesh, warp_reprojection_of
 
+from .clip_input import FRAME_STREAM, WARP_STREAM
+from .color_warp import ColorWarpNodes
 from .models import model_archives, nn_frame_type, POSE_CROP_PADDING, TRACKER_TYPE
 from .sensor import SENSOR_SOCKET, STEREO_SOCKETS, STEREO_SIZE, DEPTH_MODELS, DepthModel, direct_size
 
@@ -29,6 +31,13 @@ CLIPS_OUTPUT: str = 'frames'            # and its output, the same frames: depth
 CLIPS_SCRIPT: str = f"""
 while True:
     node.outputs['{CLIPS_OUTPUT}'].send(node.inputs['{CLIPS_INPUT}'].get())
+"""
+WARP_OUTPUT: str = 'warps'              # the Script's other output, each clip frame's warp
+WARPED_CLIPS_SCRIPT: str = f"""
+while True:
+    clip = node.inputs['{CLIPS_INPUT}'].get()
+    node.outputs['{WARP_OUTPUT}'].send(clip['{WARP_STREAM}'])
+    node.outputs['{CLIPS_OUTPUT}'].send(clip['{FRAME_STREAM}'])
 """
 
 
@@ -81,11 +90,35 @@ def add_clips(pipeline: dai.Pipeline) -> tuple[dai.Node.Output, dai.Node.Input]:
     return script.outputs[CLIPS_OUTPUT], script.inputs[CLIPS_INPUT]
 
 
-def check_placement(color: bool, placement: ReprojectionPlacement) -> None:
-    """Refuses a placement of the reprojection the OAK4 cannot run: its Warp warps grey frames only (Luxonis's Warp
-    node page), so the color frame is straightened on the PC, and the grey frame on the device."""
-    require_placement(placement, ReprojectionPlacement.HOST if color else ReprojectionPlacement.DEVICE,
-                      f"the OAK4's {'color frame (its Warp warps grey only)' if color else 'grey frame'}")
+def add_warped_clips(pipeline: dai.Pipeline, warp: ColorWarpNodes) -> tuple[dai.Node.Output, dai.Node.Input]:
+    """A recording as the pipeline's frames source through the `warp`: each message holds a frame and its own warp's
+    config, so a frame dropped on the way takes its config along, and the Script hands the nodes the two."""
+    script: dai.node.Script = pipeline.create(dai.node.Script)
+    script.setScript(WARPED_CLIPS_SCRIPT)
+    warp.configs.setWaitForMessage(True)                # one config a frame
+    for each in (warp.frames, warp.bgr, warp.configs):  # none dropped without the other
+        each.setBlocking(True)
+    script.outputs[WARP_OUTPUT].link(warp.configs)
+    script.outputs[CLIPS_OUTPUT].link(warp.frames)
+    logger.info("OAK4 frames: a recording's clips, straightened on the camera")
+    return warp.out, script.inputs[CLIPS_INPUT]
+
+
+def check_placement(color: bool, placement: ReprojectionPlacement, projection: Projection, depth: bool) -> None:
+    """Refuses a placement of the reprojection the OAK4 cannot run. The grey frame goes through the device's Warp, which
+    warps grey only (Luxonis's Warp node page); the color frame is straightened on either side, on the device by a
+    homography, so no panorama, and not with depth, which is aligned to the frame as the sensor took it."""
+    if not color:
+        require_placement(placement, {ReprojectionPlacement.DEVICE}, "the OAK4's grey frame")
+        return
+    require_placement(placement, set(ReprojectionPlacement), "the OAK4's color frame")
+    if placement == ReprojectionPlacement.DEVICE:
+        if projection == Projection.CYLINDRICAL:
+            raise ValueError("the OAK4's color frame: reprojection_placement DEVICE with projection CYLINDRICAL is not "
+                             "built; its device warp is a homography, which a panorama is not")
+        if depth:
+            raise ValueError("the OAK4's color frame: reprojection_placement DEVICE with depth is not built; the depth "
+                             "is aligned to the frame as the sensor took it")
 
 
 def build_pipeline(

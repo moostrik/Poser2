@@ -203,6 +203,23 @@ class PointsTest(unittest.TestCase):
                                            atol=1e-6)
 
 
+class HomographyTest(unittest.TestCase):
+    def test_it_is_the_homogeneous_map(self) -> None:
+        """At the straight image's corners and center, for every mount, level, tilted and rolled, up to one scale."""
+        lens = FlatLens(np.array([[538.0, 0.0, 441.0], [0.0, 551.0, 372.0], [0.0, 0.0, 1.0]]))
+        for mount in (0.0, 90.0, 180.0, 270.0):
+            for tilt, roll in ((0.0, 0.0), (-30.0, 0.0), (25.0, 4.0)):
+                with self.subTest(mount=mount, tilt=tilt, roll=roll):
+                    reprojection = PerspectiveReprojection.fitted(lens, COLOR, mount, tilt, roll)
+                    width, height = reprojection.size
+                    xs, ys = np.array([0.0, width / 2.0, width]), np.array([0.0, height / 2.0, height])
+                    points = np.stack([*np.meshgrid(xs, ys), np.ones((3, 3))], axis=-1).reshape(-1, 3)
+                    mapped = reprojection.map_homogeneous(xs, ys).reshape(-1, 3)
+                    by_matrix = points @ reprojection.homography().T
+                    np.testing.assert_allclose(by_matrix / by_matrix[:, 2:], mapped / mapped[:, 2:], atol=1e-8)
+                    np.testing.assert_allclose(by_matrix, mapped * (by_matrix[0, 2] / mapped[0, 2]), atol=1e-8)
+
+
 class StraightFieldTest(unittest.TestCase):
     """The field a frame's straight image spans, from its lens and its reprojection, as a centered pinhole."""
 

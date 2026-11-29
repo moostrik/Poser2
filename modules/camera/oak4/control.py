@@ -10,6 +10,7 @@ from modules.settings import Field
 
 from ..oak_device import ColorSensorControl, ColorSensorSettings, ToSensor
 
+from .calibration import centered_part
 from .sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM
 from .settings import DepthSettings, Oak4SensorSettings
 
@@ -18,11 +19,15 @@ logger = logging.getLogger(__name__)
 
 class Oak4SensorControl(ColorSensorControl):
     """The OAK4's color sensor bound to its open device: both OAKs' color sensor control, the highest ISO auto exposure
-    may use, and the exposure region placed by the first frame's transformation."""
+    may use, and the exposure region placed by the first frame's transformation. `cut_size`: the size of the frames as
+    the sensor took them where the camera straightens them, whose region it then is; their transformation holds the
+    warp."""
 
-    def __init__(self, sensor: Oak4SensorSettings, color: ColorSensorSettings, control: dai.InputQueue) -> None:
+    def __init__(self, sensor: Oak4SensorSettings, color: ColorSensorSettings, control: dai.InputQueue,
+                 cut_size: tuple[int, int] | None = None) -> None:
         self.oak4_sensor: Oak4SensorSettings = sensor       # set before the base class sends them all
         self._placed: bool = False
+        self._cut_size: tuple[int, int] | None = cut_size
         super().__init__(sensor, color, control)
         self._bind(sensor, [(Oak4SensorSettings.auto_iso_limit, self._on_auto_iso_limit)])
 
@@ -31,7 +36,9 @@ class Oak4SensorControl(ColorSensorControl):
         if not self._placed:
             self._placed = True
             transformation: dai.ImgTransformation = frame.getTransformation()
-            self.place_exposure_region(frame_to_sensor(transformation), transformation.getSourceSize())
+            sensor: tuple[int, int] = transformation.getSourceSize()
+            self.place_exposure_region(frame_to_sensor(transformation) if self._cut_size is None
+                                       else part_to_sensor(sensor, self._cut_size), sensor)
         super().readback(frame)
 
     def _apply(self) -> None:
@@ -53,6 +60,13 @@ def frame_to_sensor(transformation: dai.ImgTransformation) -> ToSensor:
         point = transformation.invTransformPoint(dai.Point2f(x * width, y * height, False))
         return point.x, point.y
     return to_sensor
+
+
+def part_to_sensor(sensor: tuple[int, int], size: tuple[int, int]) -> ToSensor:
+    """A fraction of a frame of `size` as the sensor took it to the pixels of the `sensor` it is cut from
+    (`centered_part`)."""
+    left, top, right, bottom = centered_part(sensor, size)
+    return lambda x, y: (left + x * (right - left), top + y * (bottom - top))
 
 
 class DepthControl:
