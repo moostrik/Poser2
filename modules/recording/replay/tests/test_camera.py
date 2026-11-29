@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from modules.camera import CameraTracklet, ClipFrame, FrameType, RigCameraReadings, TrackingStatus
+from modules.camera import CameraTracklet, ClipFrame, FrameType, RigCameraReadings, SourceFrame, TrackingStatus
 from modules.recording import FrameMetadata
 from modules.recording.replay import Camera
 from modules.utils import Rect
@@ -34,7 +34,8 @@ class FakePlayer:
     def push(self, cam_id: int, image: np.ndarray, frame_type: FrameType = FrameType.VIDEO, captured: float | None = None,
              metadata: FrameMetadata | None = None, confidence: np.ndarray | None = None) -> None:
         for c in self.callbacks:
-            c(ClipFrame(cam_id, frame_type, image, confidence, metadata, captured))
+            c(ClipFrame(cam_id, frame_type, image, confidence, metadata, captured,
+                        metadata.readings if metadata is not None else None, SourceFrame(0, 0)))
 
 
 class ReplayCameraTest(unittest.TestCase):

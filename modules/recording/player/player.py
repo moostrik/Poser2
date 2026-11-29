@@ -318,7 +318,10 @@ class Player(Thread):
             info: ChunkInfo | None = readers.info(c)
             first: FrameMetadata | None = readers.frame(c, readers.first.get(c, 0))
             self._info_callbacks(ClipInfo(c, info.straightened if info is not None else None,
-                                          first.readings if first is not None else None))
+                                          first.readings if first is not None else None,
+                                          (info.width, info.height) if info is not None else None,
+                                          info.intrinsics if info is not None else None,
+                                          info.mirror if info is not None else False))
 
     def _follows(self) -> bool:
         """The one loading is the next chunk in the recording after the one playing: it starts as soon as it is

@@ -423,7 +423,7 @@ class StraightImageTest(unittest.TestCase):
         self.assertEqual((metadata.info.straightened, metadata.info.intrinsics), (True, None))
         self.assertEqual([frame.readings for frame in metadata.frames],
                          [FrameReadings(15.0 + i, -1.0, 8000, 400) for i in range(10)])
-        self.assertEqual(events[0], ClipInfo(0, True, FrameReadings(15.0, -1.0, 8000, 400)))
+        self.assertEqual(events[0], ClipInfo(0, True, FrameReadings(15.0, -1.0, 8000, 400), (320, 240), None, False))
         self.assertTrue(all(isinstance(event, ClipFrame) for event in events[1:]))
 
 

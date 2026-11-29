@@ -1,7 +1,8 @@
 """Low Flow — single-camera 2D fluid installation.
 
 Runs in `.venv`, the depthai 3 venv (`scripts\\install.bat`), on one OAK4, without depth. `-sim` plays the
-recordings' video on the host with the replay backend, with no camera attached.
+recordings' video on the host with the replay backend, with no camera attached, or with `replay` off through the
+OAK4.
 """
 
 import time
@@ -78,14 +79,15 @@ class LowFlowMain:
                 self.person_detector.add_detection_callback(sort_tracker.submit_detection)
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
+        if self.player is not None and self.settings.setup.camera.replay:
             # the recordings on the host, without a device
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
                 correction = TiltCorrection(cam.tilt_correction, cam.view_tilt, cam.mount, cam.projection)
                 self.cameras.append(replay.Camera(self.player, cam.readings, i, correction, cam.mount))
         else:
-            for i in range(num_cams):
-                self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i))
+            for i in range(num_cams):           # live, or in -sim fed the recordings
+                self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player))
         self.tracker = OnePerCamTracker(self.settings.setup.camera.tracker, num_cams)
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # INFERENCE — each uploaded image and the tracker's players, through the crop step (the pose model's crops at
@@ -120,10 +122,11 @@ class LowFlowMain:
             camera.add_tracklet_callback(self._on_camera_tracklets)
         for sort_tracker in self.sort_trackers:
             sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
-        # What each camera's frames wait for from the first: tracklets with the PC detector on, or live with the
-        # camera's model on (a replay's come or not with the recording); the crop step says per image whether it asked
-        # poses (`_on_asked`)
-        camera_detecting: bool = not self.settings.setup.camera.sim_enabled and self.settings.setup.camera.cam_0.model_chain != ModelChain.OFF
+        # What each camera's frames wait for from the first: tracklets with the PC detector on, or live and
+        # fed with the camera's model on (a replay's come or not with the recording); the crop step says per image
+        # whether it asked poses (`_on_asked`)
+        replaying: bool = self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay
+        camera_detecting: bool = not replaying and self.settings.setup.camera.cam_0.model_chain != ModelChain.OFF
         for i in range(num_cams):
             self.recorder.expect_tracks(i, tracklets=camera_detecting or self._host_detecting(), poses=True)
         # The tracklets in the straight image: to the tracker, the board, the tracker's update and the recorder

@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import depthai as dai
 import numpy as np
 
-from modules.camera import ClipFrame, FrameType
+from modules.camera import ClipFrame, FrameType, SourceFrame
 from modules.camera.oakd import Camera, OakCameraSettings
 from modules.camera.oakd.clip_input import ClipInput
 
@@ -29,7 +29,7 @@ def bgr(height: int = 4, width: int = 6) -> np.ndarray:
 
 
 def clip(image: np.ndarray, cam_id: int = 0, kind: FrameType = FrameType.VIDEO, timestamp: float | None = 12.5) -> ClipFrame:
-    return ClipFrame(cam_id, kind, image, None, None, timestamp)
+    return ClipFrame(cam_id, kind, image, None, None, timestamp, None, SourceFrame(0, 0))
 
 
 class ClipInputTest(unittest.TestCase):

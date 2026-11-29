@@ -70,6 +70,7 @@ class Oak4Group(BaseSettings):
     color:              Field[bool]              = Field(True, access=Field.INIT, description="Enable color capture")
     resolution:         Field[CameraResolution]  = Field(CameraResolution.P1080, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")
     sim_enabled:        Field[bool]              = Field(False, access=Field.INIT, description="Enable simulation mode")
+    replay:             Field[bool]              = Field(True, access=Field.INIT, description="In -sim, play the recording on the PC; off, feed it to the OAK4")
     model_path:         Field[str]               = Field("data/models", access=Field.INIT, visible=False, description="Model files directory")
 
     start:              Field[bool]              = Field(False, widget=Widget.button, description="Start recording")

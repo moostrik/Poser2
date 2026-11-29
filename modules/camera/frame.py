@@ -29,6 +29,13 @@ class FrameReadings:
 
 
 @dataclass(frozen=True)
+class SourceFrame:
+    """The recorded frame a fed frame is: its chunk and its number in it."""
+    chunk: int
+    number: int
+
+
+@dataclass(frozen=True)
 class DepthAlignment:
     """Where a depth frame's pixels land in the video frame."""
     intrinsics: list[list[float]]           # the depth camera's 3x3 lens, px
@@ -53,6 +60,7 @@ class CameraFrame:
     alignment: DepthAlignment | None = None # a DEPTH frame on its own camera's view; None: on the video's already
     arrival: float | None = None            # its hand-over, s on `perf_counter`; None where `timestamp` is it
     confidence: np.ndarray | None = None    # DEPTH: uint8 (H, W) on the depth's view, higher surer; a DEPTH frame without one is dropped
+    source_frame: SourceFrame | None = None # the recorded frame it is, from an OAK4 fed a recording
 
 
 def bgr_frame(frame: CameraFrame) -> CameraFrame:

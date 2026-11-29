@@ -257,12 +257,15 @@ two land on one pixel; the background a near object uncovers stays empty, becaus
 
 ## The clip camera
 
+An OAK fed a recording is a clip camera, on either backend; the OAK4's is in
+[OAK4.md](oak4/OAK4.md#fed-a-recording), and the rest of this section is the OAK-D's.
+
 `oakd.Camera` given the player as its `clips` sends recorded clips through the OAK-D's own pipeline, so the device's
 detector and tracker run on them as on the rig. Its `ClipInput` takes the open device's clip queue in place of the
 IMU and the sensor controls, as the IMU would report the camera on its bench and there is no sensor; the camera registers its one clip callback and its info callback with the player at its
 start, and hands each of its own video frames to the open clip input, none while the device is closed. The player
-hands each camera's `ClipInfo` once, before the first frame: whether the recording was straightened by its camera
-and its first frame's readings. The camera's first open waits for it, as the warp a raw clip needs is built from it. The callback makes the device's
+hands each camera's `ClipInfo` once, before the first frame: whether the recording was straightened by its camera,
+its first frame's readings, its frames' size and lens, and whether they are still to be mirrored. The camera's first open waits for it, as the warp a raw clip needs is built from it. The callback makes the device's
 message (planar BGR, or grey) and sends it into the non-blocking queue: that send is the hand-over, as a thread of its
 own would add a hop and a copy to every frame. A fed frame is stamped with its recorded capture (`ClipFrame.timestamp`,
 on the play's clock), so the device's tracklets come back stamped with it through `capture_time` **(deduction: the
@@ -446,8 +449,8 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | Part                 | Holds                                                                                        |
 |----------------------|----------------------------------------------------------------------------------------------|
 | `source.py`          | `CameraSource`, `ClipSource`, `ClipFrame`, `ClipInfo` and their callbacks                    |
-| `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `DepthAlignment`, `straight_image`,             |
-|                      | `straight_corners`, `bgr_frame`                                                              |
+| `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `SourceFrame`, `DepthAlignment`,                |
+|                      | `straight_image`, `straight_corners`, `bgr_frame`                                            |
 | `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `TrackingStatus`                                        |
 | `settings.py`        | `CameraSettings`, `RigCameraSettings` and their readings, `Projection`,                      |
 |                      | `ReprojectionPlacement`, `require_placement`, `ModelChain`, `require_model_chain`            |
@@ -464,7 +467,7 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 |                      | `sensor_settings`, `sensor_control` (the sensors' controls, which the OAK4's extend)         |
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,            |
 |                      | `device`, `imu`, `models`                                                                    |
-| `oak4/`              | the OAK4: `camera`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,            |
+| `oak4/`              | the OAK4: `camera`, `clip_input`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,            |
 |                      | `messages`, `models`, `keypoint_join`, `depth_frames` (with `depth_match`)                |
 | `vimba/`, `webcam/`  | the Mako over GigE, the PC's own camera                                                      |
 
@@ -488,4 +491,5 @@ Kept, and listed so a reader knows what is live:
 | `add_one_model_chain`            | OAK4 `model_chain` is one pose model                 | none        |
 | `vimba`, `webcam`                | smile's image source                                 | smile       |
 | `oakd.Camera` with `clips`       | hd_trio and white_space in -sim, `replay` off        | both        |
+| `oak4.Camera` with `clips`       | low_flow in -sim, `replay` off                       | none        |
 

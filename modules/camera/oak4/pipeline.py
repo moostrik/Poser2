@@ -1,6 +1,6 @@
-"""The depthai 3 pipeline of one OAK4 camera on its own device: the color frame (cropped, undistorted, NV12) or the
-grey one through the warp, the model chain and its tracker, Neural Depth aligned to the frame, and the IMU
-(OAK4.md, the frame)."""
+"""The depthai 3 pipeline of one OAK4 camera on its own device: the color frame (cropped, undistorted, NV12), the grey
+one through the warp or a recording's, the model chain and its tracker, Neural Depth aligned to the frame, and the
+IMU (OAK4.md, the frame)."""
 
 from dataclasses import dataclass
 from datetime import timedelta
@@ -24,14 +24,21 @@ logger = logging.getLogger(__name__)
 DEPTH_STREAM: str = 'depth'             # the depth's name in the depth's message group
 CONFIDENCE_STREAM: str = 'confidence'   # its confidence's
 
+CLIPS_INPUT: str = 'clips'              # the Script's input, the clip frames
+CLIPS_OUTPUT: str = 'frames'            # and its output, the same frames: depthai wants two names
+CLIPS_SCRIPT: str = f"""
+while True:
+    node.outputs['{CLIPS_OUTPUT}'].send(node.inputs['{CLIPS_INPUT}'].get())
+"""
+
 
 @dataclass
 class PipelineOutputs:
-    """The pipeline's outputs and inputs the host reads and writes."""
+    """The pipeline's outputs and inputs the host reads and writes; without a sensor no control and no IMU."""
     video: dai.Node.Output
-    control: dai.Node.Input
-    imu: dai.Node.Output
     system: dai.Node.Output
+    control: dai.Node.Input | None = None
+    imu: dai.Node.Output | None = None
     tracklets: dai.Node.Output | None = None
     poses: dai.Node.Output | None = None
     depth: dai.Node.Output | None = None
@@ -65,6 +72,15 @@ def add_camera(
     return frames, camera.inputControl
 
 
+def add_clips(pipeline: dai.Pipeline) -> tuple[dai.Node.Output, dai.Node.Input]:
+    """A recording as the pipeline's frames source: a Script that forwards each message as it came, and its input,
+    which the host's clip queue feeds."""
+    script: dai.node.Script = pipeline.create(dai.node.Script)
+    script.setScript(CLIPS_SCRIPT)
+    logger.info("OAK4 frames: a recording's clips")
+    return script.outputs[CLIPS_OUTPUT], script.inputs[CLIPS_INPUT]
+
+
 def check_placement(color: bool, placement: ReprojectionPlacement) -> None:
     """Refuses a placement of the reprojection the OAK4 cannot run: its Warp warps grey frames only (Luxonis's Warp
     node page), so the color frame is straightened on the PC, and the grey frame on the device."""
@@ -75,19 +91,20 @@ def check_placement(color: bool, placement: ReprojectionPlacement) -> None:
 def build_pipeline(
     pipeline: dai.Pipeline,
     frames: dai.Node.Output,
-    control: dai.Node.Input,
+    control: dai.Node.Input | None,
     fps: float,
     model_chain: ModelChain,
     models: Path,
     depth_model: DepthModel | None = None,
 ) -> PipelineOutputs:
     """Build the camera's pipeline into `pipeline`, the one bound to its device, on the frames of its source
-    (`add_camera`), whose sensor `control` sets: the `model_chain` with its archives from `models`
-    (`model_archives`), and the depth of `depth_model`, none for None."""
+    (`add_camera`), whose sensor `control` sets, or of a recording (`add_clips`), `control` None: no sensor and so no
+    IMU; the `model_chain` with its archives from `models` (`model_archives`), and the depth of `depth_model`, none for
+    None."""
     pose, detector = model_archives(model_chain)
     logger.info("OAK4 pipeline: %s%s", f'model chain {model_chain.name}',
                 f', depth {depth_model.name}' if depth_model is not None else '')
-    imu: dai.Node.Output = add_imu(pipeline)
+    imu: dai.Node.Output | None = add_imu(pipeline) if control is not None else None
     tracklets: dai.Node.Output | None = None
     poses: dai.Node.Output | None = None
     if model_chain == ModelChain.TWO_MODELS:
@@ -101,7 +118,7 @@ def build_pipeline(
     depth_config: dai.Node.Input | None = None
     if depth_model is not None:
         depth, depth_config = add_depth(pipeline, fps, depth_model)
-    return PipelineOutputs(video=frames, control=control, imu=imu, system=add_system_logger(pipeline),
+    return PipelineOutputs(video=frames, system=add_system_logger(pipeline), control=control, imu=imu,
                            tracklets=tracklets, poses=poses, depth=depth, depth_config=depth_config)
 
 

@@ -1,0 +1,219 @@
+"""An OAK4 fed a recording: a clip frame goes into the clip queue as packed NV12, stamped with its send and numbered; it
+comes back with its own readings and source frame; the first open waits for the recording, and a paused player reopens
+nothing. Runs without a device (a fake queue), on a depthai 3 install (`.venv`)."""
+
+import math
+import time
+import unittest
+from threading import Thread
+from unittest.mock import MagicMock, patch
+
+import depthai as dai
+import numpy as np
+
+from modules.camera import CameraFrame, ClipFrame, ClipInfo, FrameReadings, FrameType, SourceFrame
+from modules.camera.oak4 import Oak4CameraSettings
+from modules.camera.oak4.camera import Camera
+from modules.camera.oak4.clip_input import ClipInput
+from modules.camera.oak4.messages import packed_nv12
+
+CAMERA: str = 'modules.camera.oak4.camera'
+SIZE: tuple[int, int] = (16, 8)
+LENS: list[list[float]] = [[20.0, 0.0, 8.0], [0.0, 20.0, 4.0], [0.0, 0.0, 1.0]]
+
+
+class FakeQueue:
+    def __init__(self) -> None:
+        self.sent: list[dai.ImgFrame] = []
+
+    def send(self, msg: dai.ImgFrame) -> None:
+        self.sent.append(msg)
+
+
+def nv12(first: int = 0) -> np.ndarray:
+    return (np.arange(16 * 12) + first).astype(np.uint8).reshape(12, 16)
+
+
+def readings(tilt: float, roll: float = 0.0) -> FrameReadings:
+    return FrameReadings(tilt, roll, 8000 + round(tilt), 400)
+
+
+def clip(number: int = 0, image: np.ndarray | None = None, cam_id: int = 0, kind: FrameType = FrameType.VIDEO,
+         read: FrameReadings | None = None) -> ClipFrame:
+    return ClipFrame(cam_id, kind, nv12() if image is None else image, None, None, 12.5, read, SourceFrame(2, number))
+
+
+def info(straightened: bool | None = False, mirror: bool = False, cam_id: int = 0) -> ClipInfo:
+    return ClipInfo(cam_id, straightened, None, SIZE, LENS, mirror)
+
+
+class ClipInputTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.queue = FakeQueue()
+        self.input = ClipInput(self.queue, SIZE, LENS, 0)
+
+    def test_a_frame_goes_in_as_it_comes_back_unpadded(self) -> None:
+        self.input.send(clip(image=nv12(3)))
+        sent = self.queue.sent[0]
+        self.assertEqual((sent.getType(), sent.getWidth(), sent.getHeight()), (dai.ImgFrame.Type.NV12, 16, 8))
+        self.assertEqual((sent.getStride(), sent.getPlaneHeight()), (16, 8))
+        self.assertEqual((sent.fb.p1Offset, sent.fb.p2Offset, sent.fb.p3Offset), (0, 128, 128))
+        np.testing.assert_array_equal(packed_nv12(sent), nv12(3))
+
+    def test_both_its_stamps_are_its_send(self) -> None:
+        before = dai.Clock.now()  # pyright: ignore[reportCallIssue]
+        self.input.send(clip())
+        after = dai.Clock.now()  # pyright: ignore[reportCallIssue]
+        sent = self.queue.sent[0]
+        self.assertTrue(before <= sent.getTimestamp() <= after)
+        self.assertEqual(sent.getTimestamp(), sent.getTimestampDevice())
+
+    def test_each_frame_is_numbered_from_0(self) -> None:
+        for _ in range(3):
+            self.input.send(clip())
+        self.assertEqual([sent.getSequenceNum() for sent in self.queue.sent], [0, 1, 2])
+
+    def test_it_carries_the_recording_s_lens_and_size(self) -> None:
+        self.input.send(clip())
+        transformation = self.queue.sent[0].getTransformation()
+        self.assertEqual(transformation.getSize(), SIZE)
+        np.testing.assert_allclose(transformation.getIntrinsicMatrix(), LENS)
+
+    def test_a_frame_back_has_its_own_and_those_before_it_are_not_waited_for(self) -> None:
+        for number in range(3):
+            self.input.send(clip(number, read=readings(float(number))))
+        taken = self.input.take(1)
+        assert taken is not None
+        self.assertEqual((taken.source_frame, taken.readings), (SourceFrame(2, 1), readings(1.0)))
+        self.assertIsNone(self.input.take(0))
+        self.assertIsNotNone(self.input.take(2))
+        self.assertIsNone(self.input.oldest_out())
+
+    def test_a_frame_of_another_size_or_layout_warns_once_and_is_not_sent(self) -> None:
+        with self.assertLogs('modules.camera.oak4.clip_input', 'WARNING') as logs:
+            self.input.send(clip(image=np.zeros((24, 32), np.uint8)))
+            self.input.send(clip(image=np.zeros((8, 16, 3), np.uint8)))
+        self.assertEqual(len(logs.records), 1)
+        self.assertEqual(self.queue.sent, [])
+        self.input.send(clip())
+        self.assertEqual(self.queue.sent[0].getSequenceNum(), 0)
+
+    def test_a_gap_in_the_numbers_back_counts_the_frames_dropped(self) -> None:
+        with self.assertLogs('modules.camera.oak_device.sequence_gaps', 'INFO'):
+            self.assertEqual(self.input.returned.count(1), 1)
+        self.assertEqual(self.input.returned.count(4), 2)
+
+
+class ClipCameraTest(unittest.TestCase):
+    def camera(self, recording: ClipInfo) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
+        """A camera fed `recording`, open as far as its clip input."""
+        settings = Oak4CameraSettings()
+        camera = Camera(settings, clips=MagicMock())
+        camera._info_callback(recording)
+        camera._set_resolution(settings.resolution)
+        queue = FakeQueue()
+        camera.clip_input = ClipInput(queue, camera.frame_size, LENS, 0)
+        camera.running = True
+        frames: list[CameraFrame] = []
+        camera.add_frame_callback(frames.append)
+        return camera, queue, frames
+
+    def test_only_its_own_video_frames_go_to_the_open_device(self) -> None:
+        camera, queue, _ = self.camera(info())
+        camera._clip_callback(clip(cam_id=1))
+        camera._clip_callback(clip(kind=FrameType.DEPTH))
+        camera._clip_callback(clip())
+        camera.running = False
+        camera._clip_callback(clip())
+        self.assertEqual(len(queue.sent), 1)
+
+    def test_each_frame_back_goes_on_with_its_own_readings_and_source_frame(self) -> None:
+        camera, queue, frames = self.camera(info(mirror=True))
+        camera._clip_callback(clip(0, nv12(0), read=readings(1.0)))
+        camera._clip_callback(clip(1, nv12(1), read=readings(2.0)))
+        camera._clip_callback(clip(2, nv12(2)))
+        for sent in queue.sent:
+            camera._video_callback('video', sent)
+        self.assertEqual([f.readings for f in frames], [readings(1.0), readings(2.0), None])
+        self.assertEqual([f.source_frame for f in frames], [SourceFrame(2, n) for n in range(3)])
+        self.assertTrue(all(f.mirror and f.nv12 for f in frames))
+        np.testing.assert_allclose(frames[0].intrinsics, LENS)  # pyright: ignore[reportArgumentType]
+        np.testing.assert_array_equal(frames[2].image, nv12(2))
+
+    def test_a_frame_s_recorded_tilt_and_roll_straighten_it_and_the_mount_alone_without(self) -> None:
+        camera, queue, frames = self.camera(info())
+        for number, read in enumerate((readings(10.0, 2.0), readings(20.0, 3.0), None)):
+            camera._clip_callback(clip(number, read=read))
+            camera._video_callback('video', queue.sent[-1])
+        self.assertEqual([f.reprojection.tilt if f.reprojection is not None else None for f in frames], [-10.0, -20.0, None])
+        self.assertEqual([f.reprojection.roll if f.reprojection is not None else None for f in frames], [-2.0, -3.0, None])
+        self.assertTrue(math.isnan(camera.readings.tilt_corrected))
+
+    def test_a_straightened_recording_s_frames_carry_no_reprojection(self) -> None:
+        for straightened in (True, None):
+            camera, queue, frames = self.camera(info(straightened))
+            camera._clip_callback(clip(read=readings(10.0)))
+            camera._video_callback('video', queue.sent[0])
+            self.assertIsNone(frames[0].reprojection)
+
+    def test_the_frames_dropped_count_since_the_start(self) -> None:
+        camera, queue, _ = self.camera(info())
+        for _ in range(4):
+            camera._clip_callback(clip())
+        for number in (0, 2, 3):
+            camera._video_callback('video', queue.sent[number])
+        self.assertEqual(camera.readings.dropped_clips, 1)
+
+
+class FakeOpenCamera(Camera):
+    """Opens without a device, its clip input the test's."""
+
+    def __init__(self, clip_input: MagicMock) -> None:
+        super().__init__(Oak4CameraSettings(), clips=MagicMock())
+        self.test_input: MagicMock = clip_input
+        self.opens: int = 0
+
+    def _open(self) -> bool:
+        self.opens += 1
+        self.clip_input = self.test_input
+        self._last_frame = time.perf_counter()
+        return True
+
+    def _close(self) -> None:
+        pass
+
+
+@patch(f'{CAMERA}.RETRY_INTERVAL', 0.001)
+@patch(f'{CAMERA}.FRAME_CHECK', 0.001)
+@patch(f'{CAMERA}.FRAME_TIMEOUT', 0.02)
+class ClipOpenTest(unittest.TestCase):
+    def run_for(self, camera: FakeOpenCamera, seconds: float) -> None:
+        thread = Thread(target=camera.run)
+        thread.start()
+        time.sleep(seconds)
+        camera.stop()
+        thread.join(2.0)
+        self.assertFalse(thread.is_alive())
+
+    def test_the_first_open_waits_for_the_clip_info_and_a_stop_ends_the_wait(self) -> None:
+        camera = FakeOpenCamera(MagicMock(**{'oldest_out.return_value': None}))
+        camera._info_callback(info(cam_id=1))
+        self.run_for(camera, 0.05)
+        self.assertEqual(camera.opens, 0)
+
+    def test_a_paused_player_reopens_nothing(self) -> None:
+        camera = FakeOpenCamera(MagicMock(**{'oldest_out.return_value': None}))
+        camera._info_callback(info())
+        self.run_for(camera, 0.2)
+        self.assertEqual(camera.opens, 1)
+
+    def test_an_unanswered_send_opens_the_camera_again(self) -> None:
+        camera = FakeOpenCamera(MagicMock(**{'oldest_out.return_value': 0.0}))
+        camera._info_callback(info())
+        with self.assertLogs(CAMERA, 'WARNING'):
+            self.run_for(camera, 0.2)
+        self.assertGreater(camera.opens, 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

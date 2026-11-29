@@ -55,7 +55,7 @@ class CameraPipelineTest(unittest.TestCase):
         cameras: list[Camera] = []
         for cam_id, mirror in enumerate((False, True)):
             camera = Camera(settings(DEVICE_IDS[cam_id], mirror), cam_id, clips=player)
-            camera._info_callback(ClipInfo(cam_id, False, None))          # raw clips: through the warp
+            camera._info_callback(ClipInfo(cam_id, False, None, None, None, False))          # raw clips: through the warp
             cameras.append(camera)
         self.open_all(cameras)
         self.assertIsNot(cameras[0].pipeline, cameras[1].pipeline)
@@ -65,7 +65,7 @@ class CameraPipelineTest(unittest.TestCase):
         for straightened, meshes in ((False, 1), (True, 0), (None, 0)):
             self.meshes.clear()
             camera = Camera(settings('A', False), clips=MagicMock())
-            camera._info_callback(ClipInfo(0, straightened, None))
+            camera._info_callback(ClipInfo(0, straightened, None, None, None, False))
             self.open_all([camera])
             self.assertEqual(len(self.meshes), meshes, f'straightened {straightened}')
 
@@ -212,12 +212,12 @@ class OrientationAtOpenTest(unittest.TestCase):
         self.assertEqual((camera.mount_config.tilt, camera.mount_config.roll), (16.0, 0.0))
 
     def test_raw_clips_are_warped_at_the_recording_s_first_reading(self) -> None:
-        camera = self.clip_camera(ClipInfo(0, False, FrameReadings(14.0, 181.0, 1000, 100)), mount=180)
+        camera = self.clip_camera(ClipInfo(0, False, FrameReadings(14.0, 181.0, 1000, 100), None, None, False), mount=180)
         self.assertEqual(camera.mount_config.tilt, 14.0)
         self.assertAlmostEqual(camera.mount_config.roll, 1.0)          # the recorded roll has roll_offset off; less the mount
 
     def test_raw_clips_without_a_recorded_reading_are_warped_at_the_view_tilt_level(self) -> None:
-        camera = self.clip_camera(ClipInfo(0, False, None))
+        camera = self.clip_camera(ClipInfo(0, False, None, None, None, False))
         self.assertEqual((camera.mount_config.tilt, camera.mount_config.roll), (16.0, 0.0))
 
     def clip_camera(self, info: ClipInfo, mount: int = 0) -> Camera:

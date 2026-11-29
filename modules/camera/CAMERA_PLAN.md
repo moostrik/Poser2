@@ -32,54 +32,7 @@ the camera's `model_chain` what the camera runs, as today. One word for the conc
 protocol `PoseOutput` becomes `PoseProducer`, and each app's enum of them is its `PoseProducerType`, as `ModelType`.
 `PoseSource` does not fit: the glossary's source takes no items, and all three take the crop step's poses. low_flow runs
 `DETECTOR` with `person_detector` off **(seen)**, so the camera's YOLO and tracker already are its; new are the
-keypoints. Built in this order: N0a, N0b, N1 to N4.
-
-- **N0a. The OAK4 is fed a recording.** Problem: no players are in front of the camera (Matthias, 2026-11-29), so its
-  pose chains cannot be measured or compared live, and the chains never see the same video. Depth is not fed (Matthias,
-  2026-11-23 and 2026-11-24). To do: `oak4.Camera(clips=)`, a `ClipSource`, as the OAK-D's clip camera.
-  - Pacing (Matthias, 2026-11-29): a recording reaches the camera at its own rate, 50 fps for the flow recordings
-    **(seen)**. Each frame is sent on the player's callback: no second pacer, no repeated frames. 60 fps is the probe's
-    alone (N0b).
-  - The frames source: `build_pipeline` takes a node's output as `frames` and links it to several nodes, while an input
-    queue belongs to one node's input **(seen)**. So a `Script` node stands in for `add_camera`: the queue feeds its
-    input, and it forwards each message to its output, stamp, number and transformation with it, without a copy
-    **(deduction)**. A queue per consumer would send each frame several times. Not `setMockIsp`: it takes a
-    `ReplayVideo` node, which plays files itself **(seen)**, so it would bypass our player.
-  - `control` and the IMU are optional in `build_pipeline` and `PipelineOutputs`, left out with clips, as are Neural
-    Depth and the sensor and IR controls. Today the control and the IMU are always there **(seen)**.
-  - The input queue is `createInputQueue(maxSize=1, blocking=False)` (its default is 16 **(seen)**): a slow chain drops
-    the oldest waiting frame and never holds the player's thread. Frames are numbered from 0 at each open; a gap in the
-    numbers that come back counts in `dropped_clips` (`SequenceGaps`).
-  - The stamp is the send's own, on depthai's clock, in both `setTimestamp` and `setTimestampDevice`. The recorded
-    capture, which the OAK-D's clip camera stamps, would add the recorded latency to every latency measured.
-  - The recording's lens and size go into the message as its `ImgTransformation`, so the first frame back brings the
-    lens, and `keypoints_in_frame` can remap **(deduction)**. `ClipInfo` gains the lens, size and mirror, which only the
-    player's `ChunkInfo` has; `ClipFrame` gains its readings and its source frame (chunk and number), as its `metadata`
-    is an `object` the camera package cannot read **(seen)**. The sender keeps them by sequence number.
-  - A frame that comes back goes on with its own recorded tilt and roll (into `TiltCorrection`), exposure, ISO and
-    source frame, and the recording's lens and mirror. `ImgFrame` has no setter for exposure and ISO **(seen)**, so they
-    are the sender's. A frame without a reading gets the mount alone; a straightened recording gets no reprojection, as
-    in `replay.Camera` **(seen)**.
-  - The first open waits for the clip info, on a `utils.Waker`, as the OAK-D's clip camera; a stop ends the wait. A clip
-    of another size than the info's is warned of once and not sent.
-  - Today 5 s without a frame reopens the camera **(seen)**. With clips, only a sent frame that does not come back in
-    that time does, so a stopped or paused player sends nothing and the camera stays open. A loop or a seek carries the
-    numbers and the stamps on, so the join holds; the device's tracker sees the video jump, and an id may carry over to
-    another player **(deduction)**.
-  - low_flow gets an INIT `replay`, default on: "In -sim, play the recording on the PC; off, feed it to the OAK4". What
-    the recorder expects (`camera_detecting`) follows it: fed, as live. A fed camera makes its own tracklets, so "live"
-    below holds for it too.
-  - The flow recordings are 992x800 and the player hands NV12 (`nv12=True`), as the camera's P800 frame, so no
-    conversion and no scaling, only the strides and planes **(seen; the strides deduction)**. At 50 fps that is about
-    476 Mbit/s to the device and as much back, so it is fed over USB, not Ethernet **(deduction)**.
-
-  Files: `modules/camera` (`source.py`, `frame.py`; `oak4`: `camera.py`, `pipeline.py`, `clip_input.py`) and its tests;
-  `modules/recording/player` and the tests that make a `ClipInfo` or a `ClipFrame`; low_flow's `settings.py`, `main.py`
-  and `setup/studio.json`; OAK4.md, CAMERA.md, RECORDING.md.
-  Check: unit tests (planes and strides; both stamps and the numbers; each frame back with its own readings and source
-  frame; tilt and roll into `TiltCorrection`; the first open waits and a stop ends the wait; a paused player reopens
-  nothing, an unanswered send does); one low_flow -sim run with `replay` off, about 15 s, which **needs the OAK4**:
-  frames and tracklets come at 50 fps, `dropped_clips` stays 0. One commit.
+keypoints. Built in this order: N0b, N1 to N4.
 
 - **N0b. The probe feeds a recording at 60 fps.** Problem: whether the pose chains hold 60 fps is not known, no chain's
   rate is measured (OAK4.md), and the flow recordings play at 50 **(seen)**. To do: `scripts/oak4_probe.py` gets a

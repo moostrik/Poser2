@@ -303,8 +303,8 @@ The node logs a warning on every frame, because the detector's stretched frame a
 ## The backend
 
 Each camera opens its own device and builds its own pipeline on it, as a depthai 3 pipeline is bound to one device.
-The pipeline is built on one frames source, `add_camera`'s sensor output with its control input: the model chain and
-the video output all take that one output, so another source (a clip input) can take the sensor's place.
+The pipeline is built on one frames source, `add_camera`'s sensor output with its control input or `add_clips`'s: the
+model chain and the video output all take that one output.
 It reads the frames, the tracklets and the IMU through queues on the node outputs, on depthai's callback thread,
 where they become the contract's and get their capture time. The device runs the chain `model_chain` names:
 `DETECTOR` gives boxes only; with a pose chain a tracklet carries its keypoints, from its own detection in the
@@ -318,6 +318,44 @@ its frames anew; a frame it held with its tracklets counts as dropped. Given a
 depth group (`DepthSettings`) it delivers depth at its `depth_model` as DEPTH frames on the left camera's view, each with its confidence and the `DepthAlignment` that puts
 it on the frames' view on the GPU. An NV12 frame goes on packed, so the callback thread does no color work; the
 boxes and keypoints go on as the model found them, and the uploader straightens and mirrors them with their frame.
+
+### Fed a recording
+
+`oak4.Camera` given a recording's player as its `clips` (a `ClipSource`) sends the recorded color frames through its
+own pipeline, so its model chain and tracker run on them as on the sensor's. Without a sensor it builds no control, no
+IMU, no Neural Depth (depth is not fed) and no IR control. low_flow does so in -sim with `replay` off.
+
+- The frames enter a `Script` node, which forwards each message as it came: an input queue belongs to one node's
+  input, where the frames source is linked to several, and a queue per consumer would send each frame several times.
+  depthai's own `setMockIsp` plays files itself, past our player.
+- Each frame is sent on the player's callback (`ClipInput`), so the camera gets the recording's own rate. The host's
+  queue holds one frame and drops the oldest, so a slow chain never holds the player's thread. The frames are numbered
+  from 0 at each open; a gap in the numbers that come back counts in `dropped_clips`.
+- A frame is stamped with its send on depthai's clock, not with its recorded capture as the OAK-D's, which would add
+  the recorded latency to every latency measured. Latencies compare among fed frames only.
+- A frame goes in as packed NV12, as the player hands it (`Player(nv12=True)`) and as the camera's own frame comes, so
+  nothing converts or scales it. The recording's lens and size go in as its `ImgTransformation`, so the first frame
+  back brings the lens as the sensor's does. At 50 fps the 992x800 frame is 476 Mbit/s to the device and as much back,
+  so it is fed over USB **(deduction)**.
+- A frame back goes on with its own recorded tilt and roll (into `TiltCorrection`), exposure, ISO and source frame
+  (`SourceFrame`, its chunk and number), and the recording's lens and mirror; the sender keeps them by number, as an
+  `ImgFrame` takes no exposure and no ISO. A frame without a reading gets the mount alone, a recording straightened
+  when delivered no reprojection.
+- The first open waits for the recording's `ClipInfo`. A frame of another size than it names is warned of once and not
+  sent. Only a sent frame that does not come back in 5 s opens the camera again, so a paused or stopped player leaves
+  it open.
+- A loop or a seek carries the numbers and the stamps on. The device's tracker sees the video jump, and an id may
+  carry over to another player **(deduction)**.
+
+A fed run on USB, low_flow -sim with `replay` off, `DETECTOR`, `20261112-125832_measure_v2` (992x800 at 50 fps),
+15 s, 2026-11-29:
+
+| Measure                                      | Result                                    |
+|----------------------------------------------|-------------------------------------------|
+| Frames back / tracklet messages              | 50.0 / 50.0 a second                      |
+| Frames sent that did not come back           | 0 of 751, every number and stamp its own  |
+| Tracklets against their video frame          | same stamp, 751 of 751                    |
+| Send to arrival, frames / tracklets          | 9.3 / 10.4 ms                             |
 
 ## The frame
 

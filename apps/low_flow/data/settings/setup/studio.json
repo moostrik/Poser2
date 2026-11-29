@@ -8,6 +8,7 @@
       "color": true,
       "resolution": "P800",
       "sim_enabled": false,
+      "replay": true,
       "model_path": "data/models",
       "split_seconds": 60,
       "cam_0": {

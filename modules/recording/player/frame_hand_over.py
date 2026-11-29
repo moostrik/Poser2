@@ -16,7 +16,7 @@ from typing import Protocol
 
 from numpy import ndarray
 
-from modules.camera import ClipFrame, ClipFrameCallback, FrameType
+from modules.camera import ClipFrame, ClipFrameCallback, FrameType, SourceFrame
 from modules.utils import Broadcast
 
 from ..chunk import ChunkInfo, Track, FrameMetadata
@@ -136,4 +136,5 @@ class FrameHandOver:
                 kind: FrameType | None = FRAME_TYPES.get(track)
                 if kind is not None and track in frames:
                     self._frame_callbacks(ClipFrame(cam_id, kind, frames[track], confidence if kind == FrameType.DEPTH else None,
-                                                   metadata, timestamp))
+                                                   metadata, timestamp, metadata.readings if metadata is not None else None,
+                                                   SourceFrame(chunk_id, frame_id)))

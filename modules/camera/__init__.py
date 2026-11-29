@@ -1,6 +1,6 @@
 from .source import         CameraSource, CameraFrameCallback, CameraTrackletCallback, ClipSource, ClipFrame, ClipFrameCallback, \
                             ClipInfo, ClipInfoCallback
-from .frame import          FrameType, FrameReadings, DepthAlignment, CameraFrame, \
+from .frame import          FrameType, FrameReadings, SourceFrame, DepthAlignment, CameraFrame, \
                             bgr_frame, straight_image, straight_corners
 from .tracklet import       TrackingStatus, CameraTracklet, CameraTracklets
 from .settings import       CameraSettings, CameraReadings, RigCameraSettings, RigCameraReadings, Projection, \

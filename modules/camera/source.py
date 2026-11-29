@@ -5,7 +5,7 @@ from typing import Callable, Protocol, TypeAlias
 
 import numpy as np
 
-from .frame import CameraFrame, FrameReadings, FrameType
+from .frame import CameraFrame, FrameReadings, FrameType, SourceFrame
 from .settings import CameraReadings
 from .tracklet import CameraTracklets
 
@@ -16,14 +16,17 @@ CameraTrackletCallback: TypeAlias = Callable[[CameraTracklets], None]
 @dataclass(frozen=True)
 class ClipFrame:
     """A recorded frame as the player hands it over: a DEPTH frame's `confidence` (None for a VIDEO frame and a
-    recording without it), the `metadata` recorded with it and its `timestamp`, its capture on the play's clock; the
-    last two are None for a recording without metadata."""
+    recording without it), the `metadata` recorded with it, its `timestamp`, its capture on the play's clock, its
+    `readings`, and the recorded frame it is; metadata, timestamp and readings are None for a recording without
+    metadata."""
     cam_id: int
     kind: FrameType
     image: np.ndarray
     confidence: np.ndarray | None
     metadata: object
     timestamp: float | None
+    readings: FrameReadings | None
+    source_frame: SourceFrame
 
 
 ClipFrameCallback: TypeAlias = Callable[[ClipFrame], None]
@@ -32,10 +35,14 @@ ClipFrameCallback: TypeAlias = Callable[[ClipFrame], None]
 @dataclass(frozen=True)
 class ClipInfo:
     """What a camera's recorded frames were as recorded, handed once before the first of them: whether the camera
-    straightened them itself (None: not recorded) and the first frame's readings (None: none recorded)."""
+    straightened them itself (None: not recorded), the first frame's readings (None: none recorded), their size and
+    their 3x3 lens in px (None: not recorded), and whether they are still to be mirrored left to right."""
     cam_id: int
     straightened: bool | None
     readings: FrameReadings | None
+    size: tuple[int, int] | None
+    intrinsics: list[list[float]] | None
+    mirror: bool
 
 
 ClipInfoCallback: TypeAlias = Callable[[ClipInfo], None]
