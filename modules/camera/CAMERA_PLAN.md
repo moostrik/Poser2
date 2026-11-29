@@ -31,15 +31,6 @@ made keeps playing. What a later change may still add is a field or a track; K1 
 `apps/hd_trio/data/test_video` and `apps/white_space/data/recordings`, which are all `<cam>_C_<chunk>.mp4`, hd_trio's
 with `pose_<chunk>.h5` beside **(seen)**.
 
-- **K1. The format gets a version number.** Problem: a chunk does not say which layout it is; the reader guesses
-  from the fields it finds (`flip_h` for the mirror, no `straightened`, no `tracklets`: `_older_names`,
-  `chunk_tracks` in `chunk.py`) **(seen)**. Each later change adds another guess, and a file cannot be told from
-  a broken one. To do: the two layouts that stay get a name. Version 1 is the plain clip, a
-  `<cam>_C_<chunk>.mp4` with no metadata, every old hd_trio and white_space recording: it holds no number, and
-  having no metadata is its mark. Version 2 is today's layout, with `version` 2 in its info line and its tags
-  (Matthias, 2026-11-29). A chunk with metadata and no `version` is read by today's older-chunk rules, which
-  stay until K4. An added field does not raise the version, a changed meaning does, and a reader refuses a
-  version higher than it knows, with a line that says so. Checked by `test_chunk.py`.
 - **K2. A reader skips what it does not know.** Problem: `chunk_info` hands every key of the info line to
   `ChunkInfo`, and `_frame` every reading to `FrameReadings`; one key they do not know raises, and
   `parse_metadata` then returns no info and no frames, so the chunk plays as an untimed color clip without its

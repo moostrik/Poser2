@@ -7,7 +7,7 @@ camera plays its frames captured from half a frame period before camera 0's firs
 its last; a range from a chunk's start or to its end takes every camera's from its start or to its end, where the
 recorder cut them all at one time. A camera plays the tracks it
 has (`Track`): color, depth where its chunk holds depth, and its confidence, decoded gray, where the chunk holds
-that too (`ChunkInfo.confidence`)."""
+that too (`ChunkInfo.confidence`). A camera whose chunk is of a version the reader does not know plays nothing of it."""
 
 import logging
 from collections.abc import Sequence
@@ -19,7 +19,7 @@ import numpy as np
 
 from modules.video import Hardware, StreamFrameCallback, StreamReader
 
-from ..chunk import ChunkInfo, ChunkMetadata, Track, FrameMetadata, chunk_tracks, image_tracks, make_chunk_name, make_file_name, read_metadata
+from ..chunk import ChunkInfo, ChunkMetadata, Track, FrameMetadata, VersionError, chunk_tracks, image_tracks, make_chunk_name, make_file_name, read_metadata
 from .play_clock import PlayClock
 from .recording_folder import RecordingFolder
 
@@ -66,24 +66,25 @@ class ChunkReaders:
         self.chunk: int = chunk
         self.tracks: dict[int, set[Track]] = {}       # each camera's tracks: what its frames wait for
         self.metadata: dict[int, ChunkMetadata] = {}
+        self._refused: set[int] = set()               # the cameras whose chunk this reader does not know
         if known is not None and known.folder.path == folder.path and known.chunk == chunk:
             self.metadata = dict(known.metadata)
+            self._refused = set(known._refused)
         else:
             for c in range(num_cams):
-                path: Path = folder.path / make_chunk_name(c, chunk)
-                if path.is_file():
-                    self.metadata[c] = read_metadata(path, c)
-                    continue
-                clip: Path = folder.path / make_file_name(c, Track.VIDEO, chunk, decoding.suffix)
-                beside: ChunkMetadata = read_metadata(clip, c) if clip.is_file() else ChunkMetadata(None, [])
-                if beside.info is not None:         # an mp4 chunk with its metadata beside; an old clip has none
-                    self.metadata[c] = beside
+                try:
+                    self._read_metadata(c, decoding.suffix)
+                except VersionError as e:
+                    logger.error('Camera %d plays nothing of chunk %d of %s: %s', c, chunk, folder.name, e)
+                    self._refused.add(c)
         ranges: dict[int, tuple[int, int | None]] = {c: self._range(c, lo, hi) for c in range(num_cams)}
         self.first: dict[int, int] = {c: first for c, (first, _) in ranges.items()}    # each camera's first frame played
         frames: dict[int, Sequence[FrameMetadata]] = {c: metadata.frames for c, metadata in self.metadata.items()}
         self.clock: PlayClock = PlayClock(frames, self.first, decoding.fps)
         self._readers: list[StreamReader] = []
         for c in range(num_cams):
+            if c in self._refused:
+                continue
             first, end = ranges[c]
             path = folder.path / make_chunk_name(c, chunk)
             if path.is_file():
@@ -98,6 +99,17 @@ class ChunkReaders:
                     self._load(c, track, path, 0, first, end, frame_callback, decoding, self.clock)
                 elif track == Track.VIDEO:
                     logger.warning(f"File {path} not found")
+
+    def _read_metadata(self, cam_id: int, suffix: str) -> None:
+        """A camera's metadata of the chunk: attached to its `.mkv`, or beside its `.mp4`; an old clip has none."""
+        path: Path = self.folder.path / make_chunk_name(cam_id, self.chunk)
+        if path.is_file():
+            self.metadata[cam_id] = read_metadata(path, cam_id)
+            return
+        clip: Path = self.folder.path / make_file_name(cam_id, Track.VIDEO, self.chunk, suffix)
+        beside: ChunkMetadata = read_metadata(clip, cam_id) if clip.is_file() else ChunkMetadata(None, [])
+        if beside.info is not None:
+            self.metadata[cam_id] = beside
 
     def _range(self, cam_id: int, lo: int, hi: int | None) -> tuple[int, int | None]:
         """Camera 0's frames `lo` to `hi` as this camera's, by recorded time; as they are without the times."""

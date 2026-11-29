@@ -12,8 +12,10 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraTracklet, DepthAlignment, FrameReadings, TrackingStatus
-from modules.recording.chunk import IMAGE_TRACKS, ChunkInfo, Track, FrameMetadata, finish_unmerged, frame_line, info_line, make_chunk_name, \
-    make_file_name, make_folder_name, make_metadata_name, merge_chunk, parse_metadata, read_metadata
+from modules.recording.chunk import IMAGE_TRACKS, VERSION, ChunkInfo, Track, FrameMetadata, VersionError, finish_unmerged, frame_line, info_line, \
+    info_values, make_chunk_name, make_file_name, make_folder_name, make_metadata_name, merge_chunk, parse_metadata, read_metadata, tags_info
+from modules.recording.player.chunk_readers import ChunkReaders, Decoding
+from modules.recording.player.recording_folder import RecordingFolder
 from modules.video import StreamWriter
 from modules.recording.tests.recordings import LENS
 from modules.utils import Rect
@@ -70,6 +72,58 @@ class MetadataTest(unittest.TestCase):
         self.assertEqual(len(parse_metadata(text).frames), 1)
 
 
+class VersionTest(unittest.TestCase):
+    INFO = ChunkInfo(320, 240, LENS, True, 60.0, straightened=False)
+
+    def line(self, version: int | None) -> str:
+        """The info line with `version`; without one for None."""
+        values = info_values(self.INFO)
+        del values['version']
+        if version is not None:
+            values['version'] = version
+        return json.dumps(values) + '\n'
+
+    def test_the_info_line_holds_the_version(self) -> None:
+        self.assertEqual(json.loads(info_line(self.INFO))['version'], VERSION)
+        self.assertEqual(VERSION, 2)
+
+    def test_a_chunk_of_this_version_and_one_without_a_number_are_read(self) -> None:
+        for version in (VERSION, None):
+            with self.subTest(version=version):
+                self.assertEqual(parse_metadata(self.line(version)).info, self.INFO)
+
+    def test_a_higher_version_is_refused(self) -> None:
+        with self.assertRaisesRegex(VersionError, 'version 3'):
+            parse_metadata(self.line(3))
+        with self.assertRaisesRegex(VersionError, 'version 3'):     # whatever its other fields are
+            tags_info({'version': '3', 'width': '320'})
+
+    def test_the_tags_version_is_read_with_the_info(self) -> None:
+        tags = {name: value if isinstance(value, str) else json.dumps(value) if value is None or isinstance(value, (list, dict)) else str(value)
+                for name, value in info_values(self.INFO).items()}
+        self.assertEqual(tags['version'], '2')
+        self.assertEqual(tags_info(tags), self.INFO)
+
+    def test_a_refused_chunk_plays_nothing_and_says_why(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            take = Path(root) / 'take'
+            take.mkdir()
+            (take / '0_C_000.mp4').touch()
+            (take / make_metadata_name(0, 0)).write_text(self.line(3) + frame_line(0, FrameMetadata(1.0)), encoding='utf-8')
+            folder = RecordingFolder.find(Path(root))['take']
+            stream = video.StreamInfo(320, 240, 60.0, 1, None, {})
+            with patch('modules.recording.player.recording_folder.probe', return_value=stream), \
+                    self.assertLogs('modules.recording.player.recording_folder', 'ERROR') as folder_log:
+                probed = folder.probe('.mp4')
+            with self.assertLogs('modules.recording.player.chunk_readers', 'ERROR') as readers_log:
+                readers = ChunkReaders(folder, 0, 0, None, 1, [Track.VIDEO], lambda *_: None,
+                                       Decoding(False, False, video.Hardware.CPU, 60.0, '.mp4'))
+        self.assertEqual((probed.chunk_frames, probed.tracks), ([0], {Track.VIDEO}))
+        self.assertEqual(readers.tracks, {})            # no reader
+        self.assertIn('version 3', folder_log.output[0])
+        self.assertIn('version 3', readers_log.output[0])
+
+
 PARTS: int = 10         # frames in each part of a merged chunk
 
 
@@ -112,6 +166,7 @@ class MergeTest(unittest.TestCase):
             info = read_metadata(output).info
             assert info is not None
             self.assertTrue(info.confidence)
+            self.assertEqual(video.probe(str(output)).tags['version'], '2')
             self.assertEqual(sorted(p.name for p in root.iterdir()), [output.name])     # the parts gone
 
     def test_what_a_crash_left_is_finished_with_its_three_parts(self) -> None:

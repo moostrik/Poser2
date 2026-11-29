@@ -12,6 +12,9 @@ models see: straightened and mirrored. A chunk without `straightened` holds the 
 them. An older chunk's `flip_h` reads as the mirror; its `rotate90`, a transpose, gives way to the app's mount, which
 for smile's (mount 90) is the turn with the mirror toggled; its `flip_v` is dropped, as no host-flipped chunk has it.
 One line per frame, in the frames' order, so a line's place is its frame's number.
+
+`VERSION` is the layout's number, in the info line and the tags. A clip without metadata is version 1 and holds no
+number; metadata without one is of a layout before the numbers.
 """
 
 import json
@@ -33,6 +36,8 @@ from modules.utils import Rect
 from modules.video import popen
 
 logger = logging.getLogger(__name__)
+
+VERSION: int = 2        # the layout written; a field added keeps it, a field whose meaning changes raises it
 
 METADATA_MIMETYPE: str = 'application/x-ndjson'
 METADATA_SUFFIX: str = '.jsonl'
@@ -167,9 +172,21 @@ class ChunkMetadata:
     frames: Sequence[FrameMetadata]     # by frame number
 
 
+class VersionError(Exception):
+    """A chunk of a version this reader does not know: nothing of it is read."""
+
+
 def info_values(info: ChunkInfo) -> dict:
-    """The chunk's info by field name, the depth alignment as a dict: the info line's and the tags' values."""
-    return asdict(info)
+    """The layout's version and the chunk's info by field name, the depth alignment as a dict: the info line's and the
+    tags' values."""
+    return {'version': VERSION, **asdict(info)}
+
+
+def _check_version(values: dict) -> None:
+    """Takes the version from an info line's or the tags' values; refuses one higher than this reader's."""
+    version: int | None = values.pop('version', None)
+    if version is not None and version > VERSION:
+        raise VersionError(f'the chunk is version {version}, this reader knows up to {VERSION}')
 
 
 def info_line(info: ChunkInfo) -> str:
@@ -187,7 +204,8 @@ def _older_names(values: dict) -> dict:
 
 
 def chunk_info(values: dict) -> ChunkInfo:
-    """The info line's values as a `ChunkInfo`, an older chunk's names read as today's."""
+    """The info line's values as a `ChunkInfo`, an older chunk's names read as today's. Raises a `VersionError`."""
+    _check_version(values)
     values = _older_names(values)
     alignment: dict | None = values.pop('depth_alignment', None)
     depth_alignment: DepthAlignment | None = None
@@ -198,16 +216,17 @@ def chunk_info(values: dict) -> ChunkInfo:
 
 def tags_info(tags: dict[str, str]) -> ChunkInfo | None:
     """A chunk's info from its file's tags, as `merge_chunk` writes them, by their names in lower case; None for a
-    chunk whose tags lack it. A value an older chunk has no tag for takes its default."""
+    chunk whose tags lack it. A value an older chunk has no tag for takes its default. Raises a `VersionError`."""
     values: dict = {}
-    for name in [entry.name for entry in fields(ChunkInfo)] + ['flip_h', 'rotate90', 'flip_v']:
-        text: str | None = tags.get(name)
-        if text is not None:
-            values[name] = text == 'True' if text in ('True', 'False') else json.loads(text)
-    values = _older_names(values)
-    if any(entry.name not in values for entry in fields(ChunkInfo) if entry.default is MISSING):
-        return None
     try:
+        for name in ['version'] + [entry.name for entry in fields(ChunkInfo)] + ['flip_h', 'rotate90', 'flip_v']:
+            text: str | None = tags.get(name)
+            if text is not None:
+                values[name] = text == 'True' if text in ('True', 'False') else json.loads(text)
+        _check_version(values)
+        values = _older_names(values)
+        if any(entry.name not in values for entry in fields(ChunkInfo) if entry.default is MISSING):
+            return None
         return chunk_info(values)
     except (ValueError, TypeError, KeyError) as e:
         logger.warning('Chunk tags without its info: %s', e)
@@ -215,7 +234,8 @@ def tags_info(tags: dict[str, str]) -> ChunkInfo | None:
 
 
 def info_beside(clip: Path) -> ChunkInfo | None:
-    """The info line of the metadata beside an `.mp4` chunk's color clip, read alone; None when it has none."""
+    """The info line of the metadata beside an `.mp4` chunk's color clip, read alone; None when it has none. Raises a
+    `VersionError`."""
     beside: Path = metadata_beside(clip)
     if not beside.is_file():
         return None
@@ -293,7 +313,7 @@ class FrameLines(Sequence[FrameMetadata]):
 def parse_metadata(text: str, cam_id: int = 0) -> ChunkMetadata:
     """The info line and one `FrameMetadata` per following line, the tracklets of camera `cam_id`, each line
     parsed when it is first read (`FrameLines`). A last line that does not parse is left out: a chunk cut off
-    by a crash stops there, and what came before it is good."""
+    by a crash stops there, and what came before it is good. Raises a `VersionError`."""
     lines: list[str] = text.splitlines()
     info: ChunkInfo | None = None
     try:
@@ -365,7 +385,8 @@ def metadata_beside(clip: Path) -> Path:
 
 
 def read_metadata(path: Path, cam_id: int = 0) -> ChunkMetadata:
-    """The metadata of a chunk: attached to its `.mkv`, or beside its `.mp4` clip; empty when it has none."""
+    """The metadata of a chunk: attached to its `.mkv`, or beside its `.mp4` clip; empty when it has none.
+    Raises a `VersionError`."""
     if path.suffix != Container.MKV.value:
         beside: Path = metadata_beside(path)
         if not beside.is_file():

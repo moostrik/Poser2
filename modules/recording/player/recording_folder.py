@@ -10,7 +10,7 @@ from pathlib import Path
 
 from modules.video import StreamInfo, probe
 
-from ..chunk import Track, Container, chunk_tracks, info_beside, make_chunk_name, make_file_name, parse_name, tags_info
+from ..chunk import Track, Container, VersionError, chunk_tracks, info_beside, make_chunk_name, make_file_name, parse_name, tags_info
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +82,7 @@ class RecordingFolder:
 
     def probe(self, suffix: str) -> FolderProbe:
         """Each chunk's frame count (camera 0) and the tracks its chunks hold; 0 frames for a chunk that is missing or
-        cannot be read. `suffix`: the color-only clips'. A clip without its metadata holds color only."""
+        cannot be read, or is of a version this reader does not know. `suffix`: the color-only clips'. A clip without its metadata holds color only."""
         frames: list[int] = []
         tracks: set[Track] = {Track.VIDEO}
         for chunk in range(self.last_chunk + 1):
@@ -91,13 +91,17 @@ class RecordingFolder:
             if clip:
                 path = self.path / make_file_name(0, Track.VIDEO, chunk, suffix)
             found: StreamInfo | None = _probe(path) if path.is_file() else None
+            try:
+                if found is not None and not clip:
+                    tracks |= chunk_tracks(tags_info(found.tags))
+                elif found is not None:
+                    info = info_beside(path)
+                    if info is not None:
+                        tracks |= chunk_tracks(info)
+            except VersionError as e:
+                logger.error('%s does not play: %s', path, e)
+                found = None
             frames.append(found.frames if found is not None else 0)
-            if found is not None and not clip:
-                tracks |= chunk_tracks(tags_info(found.tags))
-            elif found is not None:
-                info = info_beside(path)
-                if info is not None:
-                    tracks |= chunk_tracks(info)
         return FolderProbe(frames, tracks)
 
     def read_markers(self) -> list[float]:
