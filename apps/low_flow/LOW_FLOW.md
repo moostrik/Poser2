@@ -18,10 +18,10 @@ quality:
   and the ankles. Its pose latency is 9 to 12 ms above the PC's.
 - `PC` finds nearly every joint. Its detector loses the player most, in the deep bends of the show; its pose model then
   goes on in the box held, where the camera's ways go on without points.
-- The camera's left and right are the PC's swapped while the frame is mirrored (`mirror`, on here): the camera's models
-  see the frame before its mirror and the keypoints keep their labels (`mirror_keypoints`), where the PC's model sees
-  the mirrored image. In all 989 and 899 frames compared, the shoulders fit the PC's better with the labels swapped.
-  The distances below are with the camera's labels swapped.
+- The three ways name a player's left and right alike. The camera's models see the frame before its mirror;
+  `mirror_keypoints` mirrors their points and swaps each left and right pair. In all 989 frames of measure, the shoulders
+  of `ONE_MODEL` fit the PC's better as labelled than swapped; for show and `TWO_MODELS` the same is a **(deduction)**,
+  from the one function their points all pass.
 
 Measured 2026-11-29: `-sim` with `replay` off, the OAK4 fed over USB at 50 fps, the settings file's values but
 `pose_crop.interval` 1; `PC` with `DETECTOR`, `CAMERA` with `ONE_MODEL` and with `TWO_MODELS`, one run each of 20 s on

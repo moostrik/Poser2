@@ -66,19 +66,19 @@ class StraightenedTrackletsTest(unittest.TestCase):
         self.assertTrue(result.straightened)
 
     def test_straightened_first_then_mirrored(self) -> None:
-        points = np.array([[0.1, 0.5, 0.9]], dtype=np.float32)
+        points = np.full((17, 3), (0.1, 0.5, 0.9), dtype=np.float32)
         result = straightened_tracklets(message(Rect(0.1, 0.2, 0.3, 0.4), points), SHIFT, True)
         roi = result.tracklets[0].roi
         self.assertAlmostEqual(roi.x, 1.0 - 0.35 - 0.3)
         keypoints = result.tracklets[0].keypoints
         assert keypoints is not None
-        np.testing.assert_array_almost_equal(keypoints, [[1.0 - 0.35, 0.5, 0.9]])
+        np.testing.assert_array_almost_equal(keypoints, np.full((17, 3), (1.0 - 0.35, 0.5, 0.9)))
 
     def test_turned_and_mirrored_as_the_image_is(self) -> None:
         """A box and a keypoint land where `straight_image` puts the pixels under them, for every mount and mirror."""
         height, width = 20, 40
         roi = Rect(0.1, 0.2, 0.3, 0.4)
-        point = np.array([[5.5 / 40, 12.5 / 20, 0.9]], dtype=np.float32)      # the center of pixel (12, 5)
+        point = np.full((17, 3), (5.5 / 40, 12.5 / 20, 0.9), dtype=np.float32)      # the center of pixel (12, 5)
         image = np.zeros((height, width), dtype=np.uint8)
         image[int(roi.y * height):int((roi.y + roi.height) * height), int(roi.x * width):int((roi.x + roi.width) * width)] = 1
         image[int(point[0, 1] * height), int(point[0, 0] * width)] = 2
