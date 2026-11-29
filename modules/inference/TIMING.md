@@ -6,12 +6,12 @@ from them.
 
 ## The configuration
 
-| What      | Here                                                                    |
-|-----------|-------------------------------------------------------------------------|
-| GPU       | GeForce RTX 4090, 24 GB, driver 621.24                                  |
-| Libraries | torch 2.14.1 (CUDA 13.0), TensorRT 11.4.0.106, ONNX Runtime 1.31.1      |
-| Recording | `20261112-125832_measure_v2` (still, then an arm sideways, slow then fast) |
-| App       | deep_flow `-sim`, its settings file: the pose every other frame, the fluid on  |
+| What      | Here                                                                          |
+|-----------|-------------------------------------------------------------------------------|
+| GPU       | GeForce RTX 4090, 24 GB, driver 621.24                                        |
+| Libraries | torch 2.14.1 (CUDA 13.0), TensorRT 11.4.0.106, ONNX Runtime 1.31.1            |
+| Recording | `20261112-125832_measure_v2` (still, then an arm sideways, slow then fast)    |
+| App       | deep_flow `-sim`, its settings file: the pose every other frame, the fluid on |
 
 ## How the outputs are checked
 

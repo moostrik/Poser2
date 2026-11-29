@@ -31,11 +31,6 @@ made keeps playing. What a later change may still add is a field or a track; K1 
 `apps/hd_trio/data/test_video` and `apps/white_space/data/recordings`, which are all `<cam>_C_<chunk>.mp4`, hd_trio's
 with `pose_<chunk>.h5` beside **(seen)**.
 
-- **K7. The documents say what is locked.** Problem: RECORDING.md describes the layout without naming it as the
-  kept one, and HD_TRIO.md's Recordings says the recorder runs with `mirrored` on and that the recordings hold no
-  tracklets, where `Recorder` takes `straightened` and hd_trio's `main.py` asks for tracklets and poses
-  **(seen)**. To do: RECORDING.md names versions 1 and 2 and says every later version keeps reading them; HD_TRIO.md's
-  section follows the code.
 - **K8. hd_trio's pose `.h5` and its video are one recording, cut at one time.** Three problems, all in how the
   session's two recorders (`Recorder`, `PoseRecorder`) share start, stop and split and each do the rest alone:
   - The folder. `PoseRecorder._on_start` names and makes its folder at once, in the start's own call; `Recorder`

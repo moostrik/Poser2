@@ -52,13 +52,12 @@ recording of that second has the name already. Its chunks are in the recorder's 
 
 An `MP4` chunk's clip plays in any player, h264 at a constant `fps`; a frame lost live is a frame missing from it, so
 another player shows the rest a frame early **(deduction)**, while ours plays the recorded times from the `.jsonl`.
-With depth asked for, `MP4` records color and warns once. A clip without its `.jsonl`, the layout of the older
-recordings, plays at `fps`, its frames as stored (`mirror` False). An `MKV` chunk holds:
+With depth asked for, `MP4` records color and warns once. An `MKV` chunk holds:
 
 | Track / part  | Holds                                                                                           |
 |---------------|-------------------------------------------------------------------------------------------------|
 | `VIDEO`       | color, the camera's encoder (`video_encoder`, `video_codec`)                                    |
-| `DEPTH`       | depth when recorded, uint16 mm, `DEPTH_CODEC` on `DEPTH_HARDWARE`, the same `keyframe_interval` |
+| `DEPTH`       | depth, uint16, `depth_step_mm`, `DEPTH_CODEC` on `DEPTH_HARDWARE`, the same `keyframe_interval` |
 | `CONFIDENCE`  | the depth's confidence when the camera gives one, gray 8-bit HEVC on the iGPU, no B-frames      |
 | tags          | the info line's values                                                                          |
 | attachment    | the metadata, one JSON line each (`.jsonl`)                                                     |
@@ -79,7 +78,9 @@ The metadata, attached or beside, is the same lines:
 
 | Where      | What                                                                                     |
 |------------|------------------------------------------------------------------------------------------|
+| info line  | `version` ([The versions](#the-versions))                                                |
 | info line  | width, height, the lens (`intrinsics`), `fps`, the depth's alignment                     |
+| info line  | `depth_step_mm`: the unit of the depth track's values; 3 in a chunk without it           |
 | info line  | `depth`, `confidence`: the chunk holds a depth track, and its confidence                 |
 | info line  | `tracklets`, `poses`: the chunk holds those tracks (`Recorder.expect_tracks`)            |
 | info line  | `mirror`: still to be mirrored, as in `CameraFrame`                                      |
@@ -107,6 +108,22 @@ The metadata, attached or beside, is the same lines:
 - The in and out markers are the recording's, in `in_out.json` in its folder, so they survive a restart and a change
   of settings file; not in the chunks: a recording is many chunk files, ffmpeg changes a file's tags only by writing the whole file anew, and `mkvpropedit`, which
   edits them in place, is not installed.
+
+### The versions
+
+The format is locked: every later version keeps reading these, and a recording made keeps playing.
+
+| Version | What it is                                             | Its mark                                | Plays                                       |
+|---------|--------------------------------------------------------|-----------------------------------------|---------------------------------------------|
+| 1       | a color clip alone, `<cam>_C_<chunk>.mp4`              | no metadata                             | color, its frames as stored, paced at `fps` |
+| 2       | the layout described here, as `.mkv` or `.mp4`         | `version` 2 in the info line and tags   | every track it holds                        |
+
+- A field added keeps the version; a field whose meaning changes raises it.
+- A field the reader does not know is skipped, and named once in the log.
+- A chunk of a version the reader does not know, or with metadata and no `version`, is refused, and the log says why.
+  `scripts/convert_recording.py` makes version 2 of a recording with metadata and no `version`.
+- A test holds each version: `test_mp4` plays version 1, `test_version_2` reads and plays a version 2 chunk kept as a
+  file, which is never recorded anew.
 
 ## Recording
 
@@ -257,7 +274,8 @@ a `ClipFrame` whose metadata the recording's `FrameMetadata` is. Before the firs
 | `replay`    | the recording's camera                        | `camera`                                                                       |
 
 `player` and `replay` have their tests beside them; `tests` holds the root's tests, the tests through the real
-encoders (`test_round_trip`, `test_rig`, `test_mp4`) and what the recording tests share (`recordings.py`).
+encoders (`test_round_trip`, `test_rig`, `test_mp4`), the kept version 2 chunk's and the converter's, and what the
+recording tests share (`recordings.py`).
 
 ## Measured
 
