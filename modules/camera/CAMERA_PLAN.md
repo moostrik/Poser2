@@ -32,40 +32,7 @@ the camera's `model_chain` what the camera runs, as today. One word for the conc
 protocol is `PoseProducer`, and each app's enum of them is its `PoseProducerType`, as `ModelType`.
 `PoseSource` does not fit: the glossary's source takes no items, and all three take the crop step's poses. low_flow runs
 `DETECTOR` with `person_detector` off **(seen)**, so the camera's YOLO and tracker already are its; new are the
-keypoints. Built in this order: N3, N4.
-
-- **N3. low_flow takes the camera's poses.** Problem: the OAK4 can run the poses, and low_flow's user cannot take them
-  in place of the PC's, which cost its GPU **(seen)**. To do:
-  - low_flow's `PoseProducerType` gets `CAMERA`, and `CameraPoses` with its settings as `camera_poses` in
-    `PoseGroup`. The camera keeps its own `model_chain`, visible and saved, which chooses the chain compared:
-
-    | `pose_producer` | Live or fed: `model_chain`, the producer              | -sim on `replay.Camera`                 |
-    |-----------------|-------------------------------------------------------|-----------------------------------------|
-    | `PC`            | any with boxes (its file: `DETECTOR`), the PC's model | the PC's model on the replayed video    |
-    | `CAMERA`        | `ONE_MODEL` or `TWO_MODELS`, `CameraPoses`            | `CameraPoses` on the recorded tracklets |
-    | `RECORDED`      | as `PC`, with one warning                             | `RecordedPoses` on the poses track      |
-
-    The recorded tracklets carry their keypoints **(seen)**; a recording made with `DETECTOR` has none, so its players
-    go on without points.
-  - A wrong pair is refused at start with a `ValueError` that names both settings, before anything is made, the practice
-    of `require_model_chain` **(seen)**: `CAMERA` live or fed needs `model_chain` `ONE_MODEL` or `TWO_MODELS`; `CAMERA`
-    with the PC detector on is refused, as the players' device ids would be the SORT tracker's, so the keypoints would
-    match nobody, or the wrong player **(deduction)**.
-  - The camera runs its model on every frame, whatever the pose crop's `interval`; its poses come at the interval, and
-    the keypoints between are not used. `pose.enabled` does nothing unless `PC`.
-  - `_on_asked` with `CAMERA`: poses come for every set the crop step cut. `pose_drops` counts `CameraPoses.dropped`.
-  - The OAK4's chains do not change: `ONE_MODEL` runs YOLOv8n-pose at 512x288, `TWO_MODELS` YOLOv6n at 512x288 and
-    Lite-HRNet at 192x256 on each player's crop, the device's `ObjectTracker` on the boxes of either; the archives are
-    in `data/models` **(seen)**. The 5:4 frame is stretched into the 16:9 input and the keypoints are normalized to the
-    frame **(seen)**; that they land is what the fed run shows.
-  - It goes against "Prefer a PC stage for every stage a camera runs on its device" on purpose, to compare the two.
-
-  Files: low_flow's `settings.py`, `main.py`, `data/settings/setup/studio.json` and tests, INFERENCE.md, RECORDING.md,
-  LOW_FLOW_PLAN.md ("the inference moves to the camera later": the pose has its option).
-  Check: unit tests (the two refusals name both settings; -sim on `replay.Camera` asks no `model_chain`); two low_flow
-  fed runs of a flow recording, about 30 s each, which **need the OAK4**, `ONE_MODEL`, then `TWO_MODELS`: the skeleton
-  lies on the player, and 10 s of each are recorded; two -sim runs, about 15 s each, on one of them: its `CAMERA` and
-  `RECORDED` show the same skeleton.
+keypoints. Left to build: N4.
 
 - **N4. The ways compared at 50 fps, on the same fed video, with 1 player.** Problem: which way is better is not known,
   and the app does not show a way's pose rate. Whether the camera's poses hold 60 fps is answered by the probe (N0b).
@@ -182,7 +149,7 @@ keypoints. Built in this order: N3, N4.
   device reports one, else its arrival
 - `oak_device/` holds only code that reads the same on depthai 2 and depthai 3
 - The OAK-D gets no new stage on its device
-- Prefer a PC stage for every stage a camera runs on its device, depth aside (N3 goes against it on purpose, to compare)
+- Prefer a PC stage for every stage a camera runs on its device, depth aside (topic N goes against it on purpose, to compare)
 - Use the terms in `.claude/rules/glossary.md`
 - Use a `Protocol` for what a consumer needs from a collaborator
 - Run a test of the app or a GPU harness only on the user's go, and only what the plan names

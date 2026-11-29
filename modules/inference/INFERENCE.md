@@ -92,6 +92,21 @@ so the keypoints are put in that box, where the PC's pose model would put its ow
   lost id and takes no new one until then. The PC's pose model cuts the old box in that time, until `detection_timeout`.
 - The submits queue for its own thread. Past 16 waiting sets the oldest goes on with the points that came, counted in
   `dropped` (`CameraPosesSettings`).
+- low_flow takes them with `pose_producer` `CAMERA`, to compare with the PC's model, against "Prefer a PC stage for every
+  stage a camera runs on its device" on purpose. The camera runs its model on every frame, whatever the pose crop's
+  `interval`; its poses come at the interval, and the keypoints between are not used. `pose.enabled` does nothing
+  unless `PC`. `cadence.pose_drops` counts `dropped`.
+
+| `pose_producer` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)): `model_chain`, the producer | -sim on `replay.Camera`                 |
+|-----------------|----------------------------------------------------------------------------------------------|-----------------------------------------|
+| `PC`            | any with boxes (its file: `DETECTOR`), the PC's model                                        | the PC's model on the replayed video    |
+| `CAMERA`        | `ONE_MODEL` or `TWO_MODELS`, `CameraPoses`                                                   | `CameraPoses` on the recorded tracklets |
+| `RECORDED`      | as `PC`, with one warning                                                                    | `RecordedPoses` on the poses track      |
+
+A wrong pair is refused at start, before anything is made, with an error that names both settings
+(`require_camera_poses`): `CAMERA` live or fed with another `model_chain`, and `CAMERA` with the PC detector on, as the
+players' device ids would be the SORT tracker's, so the keypoints would match nobody, or the wrong player
+**(deduction)**.
 
 ## From the frame to the model
 

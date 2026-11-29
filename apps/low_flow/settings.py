@@ -15,7 +15,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import OnePerCamTrackerSettings
 from modules.pose import nodes, window
-from modules.inference import CropExtractorSettings, InferenceFrameJoinSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
+from modules.inference import CameraPosesSettings, CropExtractorSettings, InferenceFrameJoinSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
     PoseEstimatorSettings, SegmenterSettings, SerialUploaderSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
@@ -136,6 +136,7 @@ class PoseProducerType(IntEnum):
     """Whose poses the app takes."""
     PC =        0       # the PC's pose model
     RECORDED =  1       # the recording's, in replay; live it is the PC's
+    CAMERA =    2       # the camera's own pose chain's (`model_chain`), in replay the recording's of it
 
 
 class PoseGroup(BaseSettings):
@@ -147,12 +148,13 @@ class PoseGroup(BaseSettings):
     frequency:          Field[float]                = Field(30.0, access=Field.INIT)
     output_frequency:   Field[float]                = Field(60.0)
 
-    pose_producer:      Field[PoseProducerType]     = Field(PoseProducerType.PC, access=Field.INIT, description="Whose poses the app takes: the PC's pose model, or the recording's in replay")
+    pose_producer:      Field[PoseProducerType]     = Field(PoseProducerType.PC, access=Field.INIT, description="Whose poses the app takes: the PC's pose model, the recording's in replay, or the camera's")
 
     _batch_share  : list = [max_players, model_type, onnx_path, engine_path, verbose]
     _feature_share: list = [frequency, output_frequency]
 
     pose           : Group[PoseEstimatorSettings]            = Group(PoseEstimatorSettings, share=_batch_share)
+    camera_poses   : Group[CameraPosesSettings]              = Group(CameraPosesSettings)
     segmentation   : Group[SegmenterSettings]                = Group(SegmenterSettings, share=_batch_share)
     inference      : Group[InferenceSettings]                = Group(InferenceSettings)
     pose_crop      : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=[max_players])
@@ -259,7 +261,7 @@ class CadenceSettings(BaseSettings):
     inference_frame_drops:   Field[int]   = Field(0, access=Field.READ, pinned=True, label="Inference frame drops",
                                           description="Inference frames dropped before the render took them")
     pose_drops:      Field[int]   = Field(0, access=Field.READ, pinned=True, label="Pose drops",
-                                          description="Image sets, pose batches and pose pipeline pushes dropped, handed on as missing")
+                                          description="Image sets, pose batches, the camera's pose sets and pose pipeline pushes handed on as missing")
 
 
 class WindowsSettings(WindowManagerSettings):

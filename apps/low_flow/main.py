@@ -16,13 +16,13 @@ from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.tracker import OnePerCamTracker, SortTracker
 from modules.pose import pipeline, FrameDict, configure_features
-from modules.inference import pose, person, segmentation, CropExtractor, GpuImage, Inference, RecordedPoses, InferenceFrame, InferenceFrameJoin, Masks, SerialUploader
+from modules.inference import pose, person, segmentation, CameraPoses, CropExtractor, GpuImage, Inference, RecordedPoses, InferenceFrame, InferenceFrameJoin, Masks, SerialUploader
 from modules.utils import FPS, PerformanceTimer
 
 from .board import RenderBoard
 from .series import Series, TIMER_SERIES
 from .pose.pipeline import pipeline_spec
-from .pose.producer_type import running_producer_type
+from .pose.producer_type import require_camera_poses, running_producer_type
 from .settings import PoseProducerType, Settings, Stage
 from .render import LowFlowRender
 
@@ -53,6 +53,10 @@ class LowFlowMain:
         segmentation_crop.output_width = self.settings.setup.pose.segmentation.width
         segmentation_crop.output_height = self.settings.setup.pose.segmentation.height
         self.settings.initialize()
+        camera = self.settings.setup.camera
+        replaying: bool = camera.sim_enabled and camera.replay      # a recording played on the PC, not fed to the OAK4
+        producer_type = running_producer_type(self.settings.setup.pose.pose_producer, replaying)
+        require_camera_poses(producer_type, replaying, camera.cam_0.model_chain, camera.person_detector.enabled)
         self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
 
         max_players: int = self.settings.setup.max_players
@@ -80,7 +84,6 @@ class LowFlowMain:
                 self.person_detector.add_detection_callback(sort_tracker.submit_detection)
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
-        replaying: bool = self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay
         if self.player is not None and replaying:
             # the recordings on the host, without a device
             for i in range(num_cams):
@@ -94,14 +97,20 @@ class LowFlowMain:
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # INFERENCE — each uploaded image and the tracker's players, through the crop step (the pose model's crops at
         # their interval and the segmentation's every frame, in one pass, from the same images and boxes) to the models
-        # The producer of the poses (`pose_producer`): the pose model, or the recording's poses, which say what is cut
+        # The producer of the poses (`pose_producer`): the pose model, the recording's poses, which say what is cut, or
+        # the camera's, of its keypoints and the tracker's players
         self.recorded_poses: RecordedPoses | None = None
-        producer_type = running_producer_type(p.pose_producer, replaying)
+        self.camera_poses: CameraPoses | None = None
         if self.player is not None and producer_type == PoseProducerType.RECORDED:
             self.recorded_poses = RecordedPoses(self.player)
             self.player.add_frame_callback(self.recorded_poses.set_clip_frame)
             self.player.add_jump_callback(self.recorded_poses.clear_waiting)
-        self.pose_producer: pose.PoseEstimator | RecordedPoses = self.recorded_poses or pose.PoseEstimator(p.pose)
+        elif producer_type == PoseProducerType.CAMERA:
+            self.camera_poses = CameraPoses(p.camera_poses)
+            self.uploader.add_tracklet_callback(self.camera_poses.submit_cam_tracklets)
+            self.tracker.add_tracklet_callback(self.camera_poses.set_tracklets)     # before inference's, which poses them
+        self.pose_producer: pose.PoseEstimator | RecordedPoses | CameraPoses = (
+            self.recorded_poses or self.camera_poses or pose.PoseEstimator(p.pose))
         self.crops = CropExtractor(p.pose_crop, p.segmentation_crop, choice=self.recorded_poses)
         # The segmentation, every frame, on its own crops
         self.segmenter = segmentation.Segmenter(p.segmentation)
@@ -218,7 +227,10 @@ class LowFlowMain:
         """An image's poses, on inference's thread: the recorder hears whether poses were asked for the image (it was
         cut, and the producer poses it) and whether they come, so a frame without a player, or one not cut, does not
         wait."""
-        posing: bool = self.recorded_poses.plays(cam_id) if self.recorded_poses is not None else self.settings.setup.pose.pose.enabled
+        if self.recorded_poses is not None:
+            posing: bool = self.recorded_poses.plays(cam_id)
+        else:
+            posing = self.camera_poses is not None or self.settings.setup.pose.pose.enabled
         taken: bool = asked is not None and posing
         self.recorder.expect_poses(cam_id, timestamp, taken, taken and bool(asked))
 
@@ -286,7 +298,8 @@ class LowFlowMain:
         cadence.motion_min_fps = round(min((rate.get_rate_minimum() for rate in rates), default=0.0), 1)
         cadence.upload_drops = self.uploader.dropped
         cadence.inference_frame_drops = self.board.get_dropped_inference_frames()
-        cadence.pose_drops = self.settings.setup.pose.inference.dropped + self.settings.setup.pose.pose.dropped + self.pipeline.dropped
+        p = self.settings.setup.pose
+        cadence.pose_drops = p.inference.dropped + p.pose.dropped + p.camera_poses.dropped + self.pipeline.dropped
 
     def _update_poses(self, now: float) -> None:
         """The render tick drives the pipeline's output domain (LERP) at the frame's time."""

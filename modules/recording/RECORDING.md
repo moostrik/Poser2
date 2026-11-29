@@ -258,6 +258,9 @@ hands its tracker the SORT trackers' tracklets in their place ([INFERENCE.md](..
 settings say whose data is used, and the recording's never mixes with a model's; the PC detector's boxes over the
 camera's or the recorded tracklets (`person_detector.enabled`), the PC's poses or the recorded ones (`pose_producer`,
 deep_flow's and low_flow's). Live, or fed to the camera, `RECORDED` runs the PC's pose model and logs one warning.
+low_flow's `pose_producer` `CAMERA` plays the recorded tracklets' keypoints in -sim
+([INFERENCE.md](../inference/INFERENCE.md#the-cameras-poses)); a recording made with `DETECTOR` has none, so its players
+go on without points.
 
 A replay cuts exactly the frames the recording was asked poses for: the crop step asks `RecordedPoses` per camera and
 capture, in place of the pose crop's `interval` (`CutChoice`). A frame with a poses entry is cut, a null one not, and

@@ -2,8 +2,9 @@
 
 import unittest
 
-from apps.low_flow.pose.producer_type import running_producer_type
+from apps.low_flow.pose.producer_type import require_camera_poses, running_producer_type
 from apps.low_flow.settings import PoseProducerType, Settings
+from modules.camera import ModelChain
 
 LOGGER: str = 'apps.low_flow.pose.producer_type'
 
@@ -26,6 +27,29 @@ class ProducerTypeTest(unittest.TestCase):
         self.assertEqual(len(logs.records), 1)
         with self.assertNoLogs(LOGGER):
             self.assertEqual(running_producer_type(PoseProducerType.PC, replaying=False), PoseProducerType.PC)
+
+
+class RequireCameraPosesTest(unittest.TestCase):
+    def test_the_camera_s_poses_need_a_pose_chain_live_and_fed(self) -> None:
+        for chain in (ModelChain.OFF, ModelChain.DETECTOR):
+            with self.assertRaisesRegex(ValueError, f'pose_producer CAMERA.*model_chain {chain.name}.*ONE_MODEL or TWO_MODELS'):
+                require_camera_poses(PoseProducerType.CAMERA, False, chain, False)
+        for chain in (ModelChain.ONE_MODEL, ModelChain.TWO_MODELS):
+            require_camera_poses(PoseProducerType.CAMERA, False, chain, False)
+
+    def test_a_replay_on_the_pc_asks_no_model_chain(self) -> None:
+        for chain in ModelChain:
+            require_camera_poses(PoseProducerType.CAMERA, True, chain, False)
+
+    def test_the_camera_s_poses_beside_the_pc_detector_are_refused(self) -> None:
+        for replaying in (False, True):
+            with self.assertRaisesRegex(ValueError, 'pose_producer CAMERA.*person_detector.enabled'):
+                require_camera_poses(PoseProducerType.CAMERA, replaying, ModelChain.ONE_MODEL, True)
+
+    def test_another_producer_takes_any_chain_and_the_pc_detector(self) -> None:
+        for producer in (PoseProducerType.PC, PoseProducerType.RECORDED):
+            for chain in ModelChain:
+                require_camera_poses(producer, False, chain, True)
 
 
 if __name__ == '__main__':
