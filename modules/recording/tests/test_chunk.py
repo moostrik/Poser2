@@ -72,6 +72,42 @@ class MetadataTest(unittest.TestCase):
         self.assertEqual(len(parse_metadata(text).frames), 1)
 
 
+class UnknownFieldTest(unittest.TestCase):
+    def test_lines_with_fields_the_reader_does_not_know_read_back_whole(self) -> None:
+        alignment = DepthAlignment(LENS, LENS, (896, 720), [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]])
+        info = ChunkInfo(896, 720, LENS, True, 60.0, alignment, tracklets=True, poses=True, straightened=False)
+        tracklet = CameraTracklet(cam_id=0, id=4, status=TrackingStatus.TRACKED, roi=Rect(0.1, 0.2, 0.3, 0.4), age=7, timestamp=1.5)
+        box, points = np.array([0.1, 0.2, 0.3, 0.4], dtype=np.float32), np.full((17, 3), 0.5, dtype=np.float32)
+        frame = FrameMetadata(1.5, FrameReadings(-30.0, 1.0, 1000, 100), 0.01, [tracklet], 0.033, {3: (box, points)}, 0.05)
+
+        first = json.loads(info_line(info))
+        first['later_info'] = [1, 2]
+        first['depth_alignment']['later_alignment'] = 1.0
+        lines = [json.dumps(first)]
+        for number in range(2):
+            values = json.loads(frame_line(number, frame))
+            values['later_frame'] = 'x'
+            values['readings']['later_reading'] = 5
+            values['tracklets'][0]['later_tracklet'] = 5
+            values['poses']['3']['later_pose'] = 5
+            lines.append(json.dumps(values))
+        with self.assertLogs('modules.recording.chunk', 'WARNING') as log:
+            metadata = parse_metadata('\n'.join(lines))
+            read = list(metadata.frames)
+
+        self.assertEqual(metadata.info, info)
+        self.assertEqual(len(read), 2)
+        for got in read:
+            self.assertEqual((got.timestamp, got.readings, got.video_latency, got.tracklet_latency, got.pose_latency),
+                             (frame.timestamp, frame.readings, frame.video_latency, frame.tracklet_latency, frame.pose_latency))
+            self.assertEqual(got.tracklets, [tracklet])
+            assert got.poses is not None
+            np.testing.assert_array_almost_equal(got.poses[3][0], box)
+            np.testing.assert_array_almost_equal(got.poses[3][1], points)
+        for name in ('later_info', 'later_alignment', 'later_frame', 'later_reading', 'later_tracklet', 'later_pose'):
+            self.assertEqual(len([line for line in log.output if name in line]), 1, name)      # named once
+
+
 class VersionTest(unittest.TestCase):
     INFO = ChunkInfo(320, 240, LENS, True, 60.0, straightened=False)
 

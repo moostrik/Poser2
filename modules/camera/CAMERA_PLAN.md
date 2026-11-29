@@ -31,12 +31,6 @@ made keeps playing. What a later change may still add is a field or a track; K1 
 `apps/hd_trio/data/test_video` and `apps/white_space/data/recordings`, which are all `<cam>_C_<chunk>.mp4`, hd_trio's
 with `pose_<chunk>.h5` beside **(seen)**.
 
-- **K2. A reader skips what it does not know.** Problem: `chunk_info` hands every key of the info line to
-  `ChunkInfo`, and `_frame` every reading to `FrameReadings`; one key they do not know raises, and
-  `parse_metadata` then returns no info and no frames, so the chunk plays as an untimed color clip without its
-  tracklets and poses **(seen)**. So a field added after the lock makes new recordings unreadable for a checkout
-  from before it (the site PC, an analysis script). To do: the known fields are read, an unknown one is named once
-  in the log. Checked by `test_chunk.py`: an info line and a frame line with an extra key read back whole.
 - **K3. The depth's unit is in the file.** Problem: the depth track holds millimeters in 3 mm steps, a constant in
   the code (`DEPTH_STEP_MM`, `depth_frame.py`) that the file does not hold **(seen)**; a change of that constant
   makes every depth recorded before it play at the wrong distance. To do: `depth_step_mm` in the info line, the
@@ -70,13 +64,6 @@ with `pose_<chunk>.h5` beside **(seen)**.
     Checked by `test_chunk.py`, and a test of the converter on one small chunk of each old layout.
 
   After it the reader knows version 1 and version 2.
-- **K5. An old clip plays at its own frame rate.** Problem: a clip without its `.jsonl`, every old hd_trio and
-  white_space recording, is paced at the app's `fps` setting (`Decoding.fps`, `PlayClock`), not at the rate its
-  `.mp4` stores **(seen)**; where the two differ the recording plays too fast or too slow **(deduction; the old
-  clips' rates are not read yet)**. To do, first: the rates of one old folder of each app read with ffprobe; when
-  they are the apps' `fps`, this step goes. Else: `PlayClock` paces a camera without times at its clip's own
-  rate, which the folder's probe reads already (`StreamInfo.fps`), and the playhead's seconds take the same
-  rate (`Player` divides by `fps` today). Checked by `player/tests/test_play_clock.py`.
 - **K6. A test holds each version.** Problem: that a folder of color `.mp4` clips without metadata plays (found,
   color only, frames as stored, no mirror, no reprojection) is read in the code **(seen)** and held by no test
   (`test_mp4.py`, `player/tests`) **(seen)**, so a later change breaks every old hd_trio and white_space recording

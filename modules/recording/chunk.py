@@ -14,7 +14,8 @@ for smile's (mount 90) is the turn with the mirror toggled; its `flip_v` is drop
 One line per frame, in the frames' order, so a line's place is its frame's number.
 
 `VERSION` is the layout's number, in the info line and the tags. A clip without metadata is version 1 and holds no
-number; metadata without one is of a layout before the numbers.
+number; metadata without one is of a layout before the numbers. A field of a line the reader does not know is
+skipped, and named once in the log.
 """
 
 import json
@@ -172,6 +173,21 @@ class ChunkMetadata:
     frames: Sequence[FrameMetadata]     # by frame number
 
 
+_unknown: set[str] = set()      # the fields skipped and named in the log
+
+
+def _known(values: dict, names: frozenset[str], part: str) -> dict:
+    """The values of `part` (an info line, a frame line, a part of one) that the reader knows; each of the others named
+    once in the log."""
+    if values.keys() <= names:
+        return values
+    for name in values.keys() - names:
+        if f'{part}.{name}' not in _unknown:
+            _unknown.add(f'{part}.{name}')
+            logger.warning("A chunk's %s holds a field this reader does not know: %s", part, name)
+    return {name: value for name, value in values.items() if name in names}
+
+
 class VersionError(Exception):
     """A chunk of a version this reader does not know: nothing of it is read."""
 
@@ -203,13 +219,22 @@ def _older_names(values: dict) -> dict:
     return values
 
 
+INFO_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(ChunkInfo))
+ALIGNMENT_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(DepthAlignment))
+READINGS_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(FrameReadings))
+FRAME_FIELDS: frozenset[str] = frozenset({'frame'} | {entry.name for entry in fields(FrameMetadata)})
+TRACKLET_FIELDS: frozenset[str] = frozenset({'id', 'status', 'roi', 'age', 'keypoints'})
+POSE_FIELDS: frozenset[str] = frozenset({'box', 'points'})
+
+
 def chunk_info(values: dict) -> ChunkInfo:
     """The info line's values as a `ChunkInfo`, an older chunk's names read as today's. Raises a `VersionError`."""
     _check_version(values)
-    values = _older_names(values)
+    values = dict(_known(_older_names(values), INFO_FIELDS, 'info line'))
     alignment: dict | None = values.pop('depth_alignment', None)
     depth_alignment: DepthAlignment | None = None
     if alignment is not None:
+        alignment = _known(alignment, ALIGNMENT_FIELDS, 'depth alignment')
         depth_alignment = DepthAlignment(**{**alignment, 'color_size': tuple(alignment['color_size'])})
     return ChunkInfo(**values, depth_alignment=depth_alignment)
 
@@ -267,13 +292,18 @@ def _rounded(values: np.ndarray) -> list:
 
 
 def _frame(values: dict, cam_id: int) -> FrameMetadata:
+    values = _known(values, FRAME_FIELDS, 'frame line')
     timestamp: float = values['timestamp']
     readings: dict | None = values.get('readings')
     tracklets: list[dict] | None = values.get('tracklets')
     poses: dict[str, dict] | None = values.get('poses')
+    for tracklet in tracklets or ():
+        _known(tracklet, TRACKLET_FIELDS, 'tracklet')
+    for pose in (poses or {}).values():
+        _known(pose, POSE_FIELDS, 'pose')
     return FrameMetadata(
         timestamp,
-        FrameReadings(**readings) if readings is not None else None,
+        FrameReadings(**_known(readings, READINGS_FIELDS, 'readings')) if readings is not None else None,
         values.get('video_latency'),
         [CameraTracklet(cam_id=cam_id, id=t['id'], status=TrackingStatus[t['status']], roi=Rect(*t['roi']), age=t['age'], timestamp=timestamp,
                         keypoints=np.array(t['keypoints'], dtype=np.float32) if t['keypoints'] is not None else None)
