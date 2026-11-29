@@ -9,7 +9,7 @@ import glfw
 
 from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, ModelChain
 from modules.camera.oakd import Camera, WarpSettings
-from modules.recording import ChunkTimer, Player, Recorder, replay
+from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
@@ -119,12 +119,15 @@ class WhiteSpaceMain:
         for sort_tracker in self.sort_trackers:
             sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
         # What each camera's captures wait for from the first: tracklets with the PC detector on, or with the
-        # device's YOLO on, live and through the clip camera (a replay's come or not with the recording), and the
-        # poses of each image set. The tracklets go through the uploader, which straightens
+        # device's YOLO on, live and through the clip camera (a replay's where the recording holds them,
+        # `_expect_held_tracklets`), and the poses of each image set. The tracklets go through the uploader, which straightens
         # and mirrors them as their frame; the OAK-D's warp on the device delivers them straight already
-        camera_detecting: bool = self.settings.setup.camera.model_chain != ModelChain.OFF and not (self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay)
+        replaying: bool = self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay
+        camera_detecting: bool = self.settings.setup.camera.model_chain != ModelChain.OFF and not replaying
         for i in range(num_cams):
             self.video_recorder.expect_tracks(i, tracklets=camera_detecting or self._host_detecting(), poses=True)
+        if self.player is not None and replaying and not self._host_detecting():
+            self.player.add_jump_callback(partial(self._expect_held_tracklets, self.player))
 
         # DETECTION
         features.configure_features(max_players)
@@ -288,6 +291,12 @@ class WhiteSpaceMain:
         """An image set's poses with its capture times, on the producer's thread, to the recorder as they are: their
         hand-over, stamped here; the recorder packs them on its own thread."""
         self.video_recorder.submit_poses(poses, timestamps, time.perf_counter())
+
+    def _expect_held_tracklets(self, player: Player) -> None:
+        """A recording starts to play, on the player's thread: the recorder hears whether tracklets come, which they do
+        where the recording holds them."""
+        for camera in self.cameras:
+            self.video_recorder.expect_tracks(camera.cam_id, tracklets=Track.TRACKLETS in player.held, poses=True)
 
     def _update_drops(self, _now: float) -> None:
         """The panel's drops, counted where they happen."""
