@@ -25,6 +25,7 @@ models share; each model has its package; the inference frame and its join, whic
 | `Inference`                          | `inference.py`                                      | its own        | each image set and the players: a frame each, their boxes, the crops |
 | `CropExtractor`                      | `preprocessing/crop_extractor.py`, `crop.py`        | inference's    | every player's box cut at every size, in one pass                  |
 | `PoseEstimator`                      | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
+| `CameraPoses`                        | `pose/camera_poses.py`                              | its own        | the poses with the keypoints of the camera's own pose model        |
 | `RecordedPoses`                      | `pose/recorded_poses.py`                            | its own        | the recorded poses, in place of the pose model in -sim             |
 | `Segmenter`                          | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
 | `PersonDetector`                     | `person/`                                           | its own        | YOLOv8n, the players' boxes on the PC (the PC detector, inference's last model) |
@@ -57,10 +58,8 @@ their results (NaN points, masks and crops None) in capture order.
   new player on a slot (another `created_at`) starts a new filter. Without it the tracker's latest box stands.
   deep_flow, low_flow and hd_trio predict; white_space does not. This is the one place the box is estimated: the
   pose pipeline hands it on as it is.
-- A camera that runs the pose model itself (OAK4) hands its keypoints over in the tracklet. The frame carries
-  them in the host crop's convention, normalized to a window of `crop_aspect` around the box, padded by
-  `crop_padding`, and the box becomes that window (`keypoint_window`); such a box is not predicted, as the
-  keypoints belong to it.
+- A camera that runs the pose model itself (OAK4) hands its keypoints over in its tracklets; its players' boxes are
+  predicted like any other's ([the camera's poses](#the-cameras-poses)).
 - A tracker annotation (`TrackerAnnotation`) adds `BBoxAzimuth` from its `world_angle`, and `Distance` from its
   `zone_distance` when that is a reading.
 - With the PC detector (a `PersonDetector` given; the app builds it when its `enabled` is on, INIT, live and in
@@ -71,6 +70,26 @@ their results (NaN points, masks and crops None) in capture order.
   come late as a camera's do, and the box prediction above takes them at their image's capture time. Whether ONNX
   Runtime and TensorRT honour a CUDA stream priority, which could put the crop models before it on the GPU as well,
   is not checked.
+
+## The camera's poses
+
+`CameraPoses` is a join (`pose/camera_poses.py`): the crop step's poses and the keypoints the camera's own pose model
+found in the same capture, for an OAK4 that runs a pose chain. Only the crop step knows the window a pose was cut at,
+so the keypoints are put in that box, where the PC's pose model would put its own.
+
+- It takes the crop step's poses with their crops, the uploader's straightened tracklets, and the tracker's players,
+  which give a `track_id` its device id. The device id is taken when the pose is submitted, as the device hands a
+  freed id to its next player.
+- An image's tracklets come around its crops, the two-model chain's later **(deduction)**, so a pose waits for the
+  message of its own capture, or for a later one, which says it never comes. A set of several cameras goes on whole,
+  once each of its cameras has its message or a later one; an empty set goes on in its place.
+- A pose goes on with the keypoints of its device id's NEW or TRACKED tracklet, normalized to its box. Without keypoints,
+  a tracklet, a player or a crop it goes on with NaN points, as with a LOST tracklet, whose source detection may be an old
+  one **(deduction)**.
+- After a lost id the poses are NaN up to the one-per-camera tracker's `lost_timeout`, as it holds the player on the
+  lost id and takes no new one until then. The PC's pose model cuts the old box in that time, until `detection_timeout`.
+- The submits queue for its own thread. Past 16 waiting sets the oldest goes on with the points that came, counted in
+  `dropped` (`CameraPosesSettings`).
 
 ## From the frame to the model
 

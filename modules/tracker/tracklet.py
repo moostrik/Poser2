@@ -2,8 +2,6 @@
 from dataclasses import dataclass, field, replace
 from typing import Callable, Protocol, cast
 
-import numpy as np
-
 # Local application imports
 from modules.camera import CameraTracklet, TrackingStatus
 from modules.utils import Rect
@@ -39,7 +37,6 @@ class Tracklet[A: TrackerAnnotation | None]:
     annotation: A = field(default=None)  # pyright: ignore[reportAssignmentType]
     device_id: int = field(default=-1)
     device_age: int = field(default=0)
-    keypoints: np.ndarray | None = field(default=None)   # the camera's, as `CameraTracklet.keypoints` has them
 
     @property
     def is_lost(self) -> bool:
@@ -79,7 +76,6 @@ class Tracklet[A: TrackerAnnotation | None]:
             roi=tracklet.roi,
             device_id=tracklet.id,
             device_age=tracklet.age,
-            keypoints=tracklet.keypoints,
         )
 
 

@@ -23,7 +23,7 @@ from typing import Protocol
 
 import numpy as np
 
-from modules.pose import BBox, BBoxAzimuth, Distance, Frame, FrameDict, FrameDictCallback, Points2D
+from modules.pose import BBox, BBoxAzimuth, Distance, Frame, FrameDict, FrameDictCallback
 from modules.settings import BaseSettings, Field, Widget
 from modules.tracker import TrackerAnnotation, Tracklet
 from modules.utils import Broadcast, BoxKalmanFilter, Rect, Stage
@@ -37,7 +37,7 @@ NIS_PUBLISH: float = 1.0    # s between writes of the nis readout, and the time 
 
 
 class InferenceSettings(BaseSettings):
-    # Why freshness is judged here, and the keypoint window: INFERENCE.md, *The inference stage*.
+    # Why freshness is judged here: INFERENCE.md, *The inference stage*.
     detection_timeout: Field[float] = Field(2.0, min=0.1, max=5.0, step=0.05,
                                             description="Seconds after the last detection a player's box is still cropped")
     box_prediction:    Field[bool]  = Field(False, description="Predict each player's box to its image's capture time")
@@ -45,10 +45,6 @@ class InferenceSettings(BaseSettings):
                                             description="Jitter of a still player's box (fraction of the box)")
     level:             Field[float] = Field(2.0, min=0.01, max=100.0, widget=Widget.log_slider,
                                             description="Acceleration the box filter expects (box sizes per second squared)")
-    crop_aspect:       Field[float] = Field(0.75, min=0.25, max=4.0, step=0.05,
-                                            description="Width over height of the window the camera's keypoints are normalized to (the host crop's 384/512)")
-    crop_padding:      Field[float] = Field(0.0, min=0.0, max=1.0, step=0.05,
-                                            description="Margin around the box before the window is fitted (fraction; the host crop's padding)")
     dropped:           Field[int]   = Field(0, access=Field.READ, description="Image sets dropped while inference fell behind")
     nis:               Field[float] = Field(0.0, access=Field.READ, description="Mean normalized innovation squared of the boxes over the last second; 1.0 on a still player when jitter is set right")
 
@@ -72,14 +68,11 @@ class Inference:
     """The data pipeline's inference stage; see the module docstring."""
 
     def __init__(self, settings: InferenceSettings, max_players: int, crops: CropStep, poses: PoseOutput,
-                 detector: Detector | None = None, frame_aspect: float = 1.0) -> None:
-        """`detector` is the host person detector, None where the cameras detect; `frame_aspect` is the delivered
-        frame's width over its height, the one thing the keypoint window needs to know about the image; it is 1.0 for
-        the square frames of the rigs."""
+                 detector: Detector | None = None) -> None:
+        """`detector` is the host person detector, None where the cameras detect."""
         if max_players <= 0:
             raise ValueError(f"Inference needs at least one player slot, got {max_players}")
         self.settings: InferenceSettings = settings
-        self.frame_aspect: float = frame_aspect
         self._max_players: int = max_players
         self._crops: CropStep = crops
         self._detector: Detector | None = detector
@@ -184,14 +177,7 @@ class Inference:
         """The player's Frame at `timestamp`; `expired`, its last detection past `detection_timeout`: its box and points
         NaN, so it is cut from nothing and goes on with NaN points until the tracker ends it."""
         features: dict = {}
-        if expired:
-            pass
-        elif tracklet.keypoints is not None:      # the camera's keypoints belong to its own box
-            self._filters.pop(track_id, None)
-            window, points = self.keypoint_window(tracklet.roi, tracklet.keypoints)
-            features[BBox] = BBox.from_rect(window)
-            features[Points2D] = points
-        else:
+        if not expired:
             features[BBox] = BBox.from_rect(self._box(track_id, tracklet, timestamp))
         annotation: TrackerAnnotation | None = tracklet.annotation
         if annotation is not None:
@@ -231,17 +217,3 @@ class Inference:
         elif timestamp - self._nis_published >= NIS_PUBLISH:
             self.settings.nis = self._nis_sum / self._nis_count
             self._nis_sum, self._nis_count, self._nis_published = 0.0, 0, timestamp
-
-    def keypoint_window(self, roi: Rect, keypoints: np.ndarray) -> tuple[Rect, Points2D]:
-        """The window the host crop would cut for this box, normalized to the frame, and the camera's
-        keypoints normalized to it: the box padded, then grown to `crop_aspect` about its center, the
-        aspect judged in the frame's own proportions (`frame_aspect`)."""
-        aspect: float = self.settings.crop_aspect
-        padding: float = self.settings.crop_padding
-        w: float = self.frame_aspect
-        box = Rect(roi.x * w, roi.y, roi.width * w, roi.height).zoom(1.0 + padding)
-        window = Rect(0.0, 0.0, aspect, 1.0).aspect_fill(box)
-        x = (keypoints[:, 0] * w - window.x) / window.width
-        y = (keypoints[:, 1] - window.y) / window.height
-        points = Points2D.from_xy_arrays(x, y, keypoints[:, 2].astype(np.float32))
-        return Rect(window.x / w, window.y, window.width / w, window.height), points

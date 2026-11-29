@@ -35,8 +35,7 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
     and its poses go to the callbacks without points (NaN, score 0.0), from this thread in their place, as do the poses
     of a batch without crops (a set dropped before the model). A batch runs at most `max_batch` players; those past
     it go on without points too, counted in `settings.dropped_players`. With the model off (`enabled`), every pose is
-    handed on as it is, from the submitting thread: with the camera's own keypoints where it carries them (an OAK4
-    pose chain, put on by the frame source), else without points.
+    handed on as it is, from the submitting thread.
     """
 
     def __init__(self, settings: PoseEstimatorSettings) -> None:
@@ -55,7 +54,7 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
 
     def submit(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
         """The poses and their crops on the GPU, keyed by track id, to run; the results go to the callbacks."""
-        if not self.settings.enabled:           # the camera's keypoints, NaN for a player without them
+        if not self.settings.enabled:
             self._notify_frames_callbacks(poses)
             return
 

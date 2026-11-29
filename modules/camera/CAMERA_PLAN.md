@@ -32,45 +32,10 @@ the camera's `model_chain` what the camera runs, as today. One word for the conc
 protocol `PoseOutput` becomes `PoseProducer`, and each app's enum of them is its `PoseProducerType`, as `ModelType`.
 `PoseSource` does not fit: the glossary's source takes no items, and all three take the crop step's poses. low_flow runs
 `DETECTOR` with `person_detector` off **(seen)**, so the camera's YOLO and tracker already are its; new are the
-keypoints. Built in this order: N1 to N4.
-
-- **N1. The camera's keypoints in the crop they belong to.** Problem: `Inference.keypoint_window` fits the keypoints to
-  a window from its own `crop_aspect` and `crop_padding` (0.0, where low_flow's crop pads 0.1) and a `frame_aspect` no
-  app passes (1.0, where the frame is 5:4); the crop step then pads that window again and cuts another, and leaves the
-  points as they were **(seen)**. The points are also the newest tracklet's, of an earlier capture than the image whose
-  stamp they get **(seen)**. Whoever runs a pose chain with the model off sees skeletons of the wrong size and late, and
-  wrong joint angles **(deduction; no app runs one)**. To do: `CameraPoses` (`modules/inference/pose/camera_poses.py`),
-  a join (glossary) of the crop step's poses and the camera's keypoints of one capture.
-  - It takes the crop step's poses with their crops (`submit`, an `ImageCallback`), whose box is the window cut at the
-    image's capture **(seen)**; the uploader's straightened `CameraTracklets` (`submit_cam_tracklets`), kept in a
-    `utils.CaptureStream` per camera, as in the other joins; and the tracker's players (`set_tracklets`), which give
-    each `track_id` its device id, taken when the pose is submitted, as the device reuses its ids (`SMALLEST_ID`)
-    **(seen)**.
-  - The image's tracklets come after its crops **(deduction)**, so a pose waits for the message of its own capture, or
-    for a later one, which says it never comes. It goes on with the keypoints of its device id's NEW or TRACKED
-    tracklet, normalized to its box. No keypoints, no tracklet, no crop or a NaN box: on with NaN points, as is a LOST
-    tracklet, whose source detection may be an old one **(deduction)**. An empty set goes on as it is, in its place.
-  - After a lost id the poses are NaN up to `lost_timeout` (2 s): the tracker holds the player on the lost id and takes
-    no new one until then **(seen)**. The PC still cuts the old box in that time, until `detection_timeout` (2 s)
-    **(seen)**, so the two ways differ there.
-  - A set of several cameras goes on whole, once each of its cameras has its message or a later one.
-  - It has its own `utils.Stage`, as `InferenceFrameJoin` and `RecordingJoin`: joins run on their own stage. The submits
-    only queue; past 16 waiting sets the oldest goes on with the missing points NaN, held and counted on its thread, in
-    `dropped` on the panel (`CameraPosesSettings`, in each app that has it).
-  - `keypoint_window`, `frame_aspect`, `crop_aspect`, `crop_padding` and the keypoints branch of `Inference._frame` go,
-    so every box is predicted alike. `Tracklet.keypoints` has no reader left and goes; `CameraTracklet.keypoints` stays.
-
-  Files: `modules/inference` (`inference.py`, `pose/camera_poses.py`, both `__init__.py`),
-  `modules/tracker/tracklet.py`, deep_flow's and low_flow's `setup/studio.json` (`crop_aspect` and `crop_padding` go),
-  INFERENCE.md, INPUT_THREADS.md.
-  Check: unit tests (in a 5:4 image with a padded box a keypoint lands where it is in the crop; keypoints wait for their
-  own capture; a lost, missing or uncut player goes on with NaN points, in order; a device id reused while the pose
-  waits gives it no other player's points; after a lost id its poses are NaN until `lost_timeout` ends it; a set of two
-  cameras goes on whole; the bound counts; the window test in `test_inference.py` goes), inference's and the tracker's
-  tests. Not run in an app before N3.
+keypoints. Built in this order: N2 to N4.
 
 - **N2. One producer of poses, named by the app.** Problem: three places decide whose poses come out: `Inference._frame`
-  (the keypoints, gone with N1), `PoseEstimator.submit` (the pass-through with the model off) and `RecordedPoses`, which
+  (the keypoints, gone already), `PoseEstimator.submit` (the pass-through with the model off) and `RecordedPoses`, which
   reads `pose.enabled`, forwards the crops to the model and starts and stops it; the flow apps repeat the choice in
   `_on_asked` **(seen)**. Who adds a producer changes all of them. And a replay cuts by its own count of sets, so on
   other frames than the recording, and a recording does not tell a frame nobody asked poses for from one with nobody
@@ -141,7 +106,7 @@ keypoints. Built in this order: N1 to N4.
 
 - **N3. low_flow takes the camera's poses.** Problem: the OAK4 can run the poses, and low_flow's user cannot take them
   in place of the PC's, which cost its GPU **(seen)**. To do:
-  - low_flow's `PoseProducerType` gets `CAMERA`, and N1's `CameraPoses` with its settings as `camera_poses` in
+  - low_flow's `PoseProducerType` gets `CAMERA`, and `CameraPoses` with its settings as `camera_poses` in
     `PoseGroup`. The camera keeps its own `model_chain`, visible and saved, which chooses the chain compared:
 
     | `pose_producer` | Live or fed: `model_chain`, the producer              | -sim on `replay.Camera`                 |

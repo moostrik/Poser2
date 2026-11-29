@@ -49,7 +49,7 @@ When an image is on the GPU, the uploader hands it to three others, each of whic
   the crop step, `CropExtractor.process(frames, snapshot)`, which cuts the crops from exactly this image and not a
   newer one, at the pose model's input size, queued on the GPU and not waited for; it records a "crops ready" event and hands crops, poses and event to
   the pose model, whose thread has RTMPose wait for that event on its own stream; with the pose model off
-  (`pose.enabled`), the poses carrying the camera's own keypoints (an OAK4 pose chain) go on as they are. Then the
+  (`pose.enabled`), the poses go on as they are. Then the
   recorder hears whether poses come for the image, and with host detection on (-sim) the detector gets the image.
   The uploader knows nothing of poses.
 

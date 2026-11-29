@@ -1,3 +1,4 @@
 from .settings import PoseEstimatorSettings
 from .pose_estimator import PoseEstimator
+from .camera_poses import CameraPoses, CameraPosesSettings
 from .recorded_poses import PoseTrackFeed, RecordedPoses

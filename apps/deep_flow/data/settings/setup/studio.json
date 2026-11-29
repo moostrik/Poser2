@@ -121,9 +121,7 @@
       },
       "inference": {
         "detection_timeout": 2.0,
-        "box_prediction": true,
-        "crop_aspect": 0.75,
-        "crop_padding": 0.0
+        "box_prediction": true
       },
       "pose_crop": {
         "padding": 0.1,
