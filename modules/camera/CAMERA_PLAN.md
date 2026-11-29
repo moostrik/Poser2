@@ -35,22 +35,26 @@ with `pose_<chunk>.h5` beside **(seen)**.
   versions 1 and 2 the reader carries the rules of two layouts of the refactor's weeks: the chunks
   with `flip_h`, `rotate90` and `flip_v` (`_older_names`), and the chunks without `straightened`, `tracklets` and
   `poses`, whose tracklets a replay straightens again (`ChunkInfo.straightened` None, `chunk_tracks`) **(seen)**.
-  Only our own test recordings are of them **(deduction; their tags are not read yet)**, and a locked format
+  Only our own test recordings are of them, and a locked format
   that keeps them keeps two more ways to read a file for good. To do, right after K1 to K3, so the
   locked reader never carries them (Matthias, 2026-11-29):
   - Converted are the deep_flow and low_flow recordings Matthias recorded himself, no probes (Matthias,
     2026-11-29): `20261112-124918_hands`, `20261112-125832_measure`, `20261112-130012_edges` and
     `20261112-130105_show`, in `apps/deep_flow/data/recordings` and `apps/low_flow/data/recordings` **(seen)**.
     And deep_flow's `20261121-010616_measure_confidence` and `20261124-102304_Test`, the two that hold the
-    depth's confidence (Matthias, 2026-11-29).
-    Every other recording of those weeks plays as version 1 afterwards, its video only. First their tags are
-    read with ffprobe, to see which layout each is of.
+    depth's confidence (Matthias, 2026-11-29), and smile's `20261121-194424_Oak Test`, which its settings file
+    names. Read with ffprobe: none has `straightened`, `tracklets` or `poses`; the Test and smile's have `rotate90`
+    and `flip_v` too **(seen)**. Every other recording of those weeks is refused afterwards.
   - A converter, `scripts/convert_recording.py`, writes a recording as version 2 into a new folder beside it,
     without encoding anything: an `.mp4` chunk's clip is copied as it is and its `.jsonl` written anew; an
     `.mkv` chunk's streams are copied (ffmpeg `-c copy`, as `merge_chunk` does) with the new metadata attached
-    and the new tags. Lossless (Matthias, 2026-11-29). It writes what the recording plays today: a chunk that
-    does not say it holds tracklets or poses plays none **(seen: `chunk_tracks`)** and is written so. The two
-    old layouts' reading rules move from `chunk.py` into it, their only user from then on.
+    and the new tags. Lossless (Matthias, 2026-11-29). It writes what the recording plays today: undeclared poses
+    do not play (`Player.plays`), undeclared tracklets do (`ChunkReaders.frame` leaves out only what is not picked)
+    **(seen)**. So the poses are not written, and the tracklets are straightened once, as the upload does, from each
+    frame's recorded tilt and roll, the recorded lens and the mount, projection and `view_tilt` of the app's
+    settings file. The chunk says `tracklets` true where it holds them, and `straightened` false: that field is the
+    video's, which is copied as the camera delivered it. The two old layouts' reading rules move from `chunk.py`
+    into it, their only user from then on.
   - The converter compares each converted chunk with its source: the same streams, frames and metadata lines.
     One converted recording per app is checked by a `-sim` start. The converted folders take the old ones'
     place in the settings files, the documents and the scripts that name them; the old folders stay on disk
