@@ -26,6 +26,7 @@ from argparse import ArgumentParser
 from enum import Enum
 from pathlib import Path
 from typing import cast
+from unittest.mock import patch
 
 os.environ.setdefault('DEPTHAI_LEVEL', 'error')
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -39,7 +40,9 @@ from modules.utils import setup_logging, install_excepthooks  # noqa: E402
 from modules.gl import Fbo, BlendState, Texture  # noqa: E402
 from modules.flow import FlowUtil, LucasKanadeFlow3D  # noqa: E402
 from modules import render  # noqa: E402
+from modules.settings import BaseSettings, SettingsStore  # noqa: E402
 from apps.deep_flow.main import DeepFlowMain  # noqa: E402
+from apps.deep_flow.settings import PoseProducerType, Settings  # noqa: E402
 
 LOOP_TIMEOUT: float = 60.0      # seconds a loop may take before the capture gives up
 SHORTEST_LOOP: float = 5.0      # seconds a loop takes at least: a loop call back sooner after its start is the start's
@@ -124,7 +127,15 @@ def main() -> int:
         update(self, depth, delta_time, view_span, depth_step, guarded=guarded, depth_range=depth_range)
 
     LucasKanadeFlow3D.update = saved
-    app = DeepFlowMain(simulation=True, interface=False)
+    load_startup = SettingsStore.load_startup
+
+    def load_with_producer(store: SettingsStore, root: BaseSettings) -> None:
+        """The settings files, then the PC's poses: whose poses the app takes is INIT, so set before the app builds."""
+        load_startup(store, root)
+        cast(Settings, root).setup.pose.pose_producer = PoseProducerType.PC
+
+    with patch.object(SettingsStore, 'load_startup', load_with_producer):
+        app = DeepFlowMain(simulation=True, interface=False)
     loops = threading.Semaphore(0)
     assert app.player is not None, 'deep_flow made no player: the recording needs -sim'
     app.player.add_loop_callback(loops.release)

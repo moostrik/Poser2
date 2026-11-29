@@ -252,7 +252,7 @@ class TwoRecordingsTest(unittest.TestCase):
                 t: float = 100.0 + i / FPS
                 rec.submit_frame(cam_frame(0, 40, t))
                 rec.submit_frame(depth_frame(3000, t, size=(160, 120)))
-                rec.expect_poses(0, t, True)
+                rec.expect_poses(0, t, True, True)
                 rec.submit_poses(poses(t), t + 0.05)
                 time.sleep(0.003)
 
@@ -304,7 +304,7 @@ class TrackTest(unittest.TestCase):
                 t: float = 100.0 + i / FPS
                 rec.submit_frame(cam_frame(0, 40, t))
                 rec.submit_tracklets(cam_tracklets(0, t))
-                rec.expect_poses(0, t, True)
+                rec.expect_poses(0, t, True, True)
                 rec.submit_poses(poses(t), t + 0.05)
                 time.sleep(0.003)
 

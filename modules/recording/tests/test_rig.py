@@ -31,7 +31,7 @@ def two_cameras(rec: Recorder) -> None:
         rec.submit_frame(cam_frame(0, i * 4 % 250, t))
         rec.submit_frame(depth_frame(1000 + i * 30, t, size=(160, 120)))
         rec.submit_tracklets(cam_tracklets(0, t))
-        rec.expect_poses(0, t, True)
+        rec.expect_poses(0, t, True, True)
         rec.submit_poses(poses(t), t + 0.05)
         if i % 5 != 4:
             rec.submit_frame(cam_frame(1, i * 4 % 250, t + 0.003))
@@ -151,7 +151,7 @@ def rig(with_depth: bool) -> Callable[[Recorder], None]:
                 if with_depth:
                     rec.submit_frame(depth_frame(1000 + i * 30, t, cam_id=cam, size=(160, 120)))
                 rec.submit_tracklets(cam_tracklets(cam, t))
-                rec.expect_poses(cam, t, True)
+                rec.expect_poses(cam, t, True, True)
                 rec.submit_poses(poses(t, cam), t + 0.05)
             time.sleep(0.004)
     return feed

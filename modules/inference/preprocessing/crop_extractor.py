@@ -1,5 +1,6 @@
 import logging
 import time
+from typing import Protocol
 
 import torch
 import torch.nn.functional as F
@@ -24,6 +25,11 @@ class CropExtractorSettings(BaseSettings):
     dropped_players:  Field[int]   = Field(0, access=Field.READ, description="Players past max_players, handed on without a crop")
 
 
+class CutChoice(Protocol):
+    """Which images are cut: what says it of each camera's, in place of an interval (`RecordedPoses`)."""
+    def cuts(self, cam_id: int, timestamp: float) -> bool: ...
+
+
 class CropExtractor:
     """The crop step: every pose's box cut out of the images it is for, at each size it is given, in one pass.
 
@@ -36,24 +42,26 @@ class CropExtractor:
     outside the package get them finished (`add_finished_image_callback`): after the other callbacks the crop stream
     is waited for, only when a size that is cut has such a callback.
 
-    A size is cut every `interval`-th process and handed on only then. After the crops, each size's asked callbacks
-    hear, per camera in the capture times, its capture time and the poses cut for its image: none on a process the
-    interval passes, so a consumer that waits for the results knows none come. An image that is None (an upload or a
+    A size is cut every `interval`-th process and handed on only then; with a `choice`, the first size is cut for the
+    cameras whose image it says, in place of its interval. After the crops, each size's asked callbacks
+    hear, per camera in the capture times, its capture time and the poses cut for its image, none with nobody in it:
+    None for an image not cut, so a consumer that waits for the results knows none come. An image that is None (an upload or a
     set dropped before) is cut from nothing: its poses go on with their crops None, and the models hand them on
     without results.
 
     All tensors are float16 RGB CHW [0, 1].
     """
 
-    def __init__(self, settings: CropExtractorSettings, *more: CropExtractorSettings) -> None:
+    def __init__(self, settings: CropExtractorSettings, *more: CropExtractorSettings, choice: CutChoice | None = None) -> None:
         self.settings: CropExtractorSettings = settings
+        self._choice: CutChoice | None = choice
         self._sizes: tuple[CropExtractorSettings, ...] = (settings, *more)
         self._processed: int = 0                        # the processes taken, for each size's `interval`
         self._cut_warning: DropWarning = DropWarning("Crop: players past max_players")
         # each size's callbacks, by the size's id
         self._callbacks: dict[int, Broadcast[[FrameDict, CropImageDict]]] = {
             id(size): Broadcast(name="crop") for size in self._sizes}
-        self._asked_callbacks: dict[int, Broadcast[[float, int, FrameDict]]] = {
+        self._asked_callbacks: dict[int, Broadcast[[float, int, FrameDict | None]]] = {
             id(size): Broadcast(name="crop asked") for size in self._sizes}
         self._finished_callbacks: dict[int, Broadcast[[FrameDict, CropImageDict]]] = {
             id(size): Broadcast(name="finished crop") for size in self._sizes}
@@ -74,7 +82,7 @@ class CropExtractor:
 
     def add_asked_callback(self, callback: AskedCallback, size: CropExtractorSettings | None = None) -> None:
         """Per camera in each process, its capture time and the poses cut for its image at `size` (the first by
-        default), none when the interval passed it; after the image callbacks."""
+        default), None when it was not cut; after the image callbacks."""
         key: int = self._key(size)
         self._asked_callbacks[key].add_callback(callback)
 
@@ -89,7 +97,8 @@ class CropExtractor:
         on, then tell each size's asked callbacks, on the caller's thread and without waiting for the GPU unless a
         finished callback is due."""
         current, timestamps, ready = snapshot
-        due: list[CropExtractorSettings] = self._due()
+        cams: dict[int, set[int]] = self._due(timestamps)
+        due: list[CropExtractorSettings] = [size for size in self._sizes if cams[id(size)]]
         crops_ready: torch.cuda.Event = torch.cuda.Event()      # recorded after the last crop, before anyone reads one
         cut: dict[int, tuple[FrameDict, CropImageDict]] = {}
         if due:
@@ -100,13 +109,14 @@ class CropExtractor:
                     if image is not None:
                         image.record_stream(self._stream)       # read here: not reused before this stream has run
                 for size in due:
-                    cut[id(size)] = self._cut(size, frames, current, timestamps, crops_ready)
+                    chosen: FrameDict = {track_id: pose for track_id, pose in frames.items() if pose.cam_id in cams[id(size)]}
+                    cut[id(size)] = self._cut(size, chosen, current, timestamps, crops_ready)
                 crops_ready.record(self._stream)
 
         for size in due:
             cropped, crops = cut[id(size)]
             self._callbacks[id(size)](cropped, crops)
-        self._tell_asked(timestamps, cut)
+        self._tell_asked(timestamps, cams, cut)
 
         finished: list[int] = [id(size) for size in due if self._finished_callbacks[id(size)]]
         if finished:
@@ -117,18 +127,25 @@ class CropExtractor:
             cropped, crops = cut[key]
             self._finished_callbacks[key](cropped, crops)
 
-    def _due(self) -> list[CropExtractorSettings]:
-        """The sizes whose turn it is, by each one's `interval`, counting this set."""
-        due: list[CropExtractorSettings] = [size for size in self._sizes if self._processed % size.interval == 0]
+    def _due(self, timestamps: dict[int, float]) -> dict[int, set[int]]:
+        """The cameras each size is cut for, by the size's id: all when its turn comes by its `interval`, counting this
+        set, or the ones the choice says."""
+        due: dict[int, set[int]] = {id(size): set(timestamps) if self._processed % size.interval == 0 else set()
+                                    for size in self._sizes}
+        if self._choice is not None:
+            due[id(self.settings)] = {cam_id for cam_id, timestamp in timestamps.items()
+                                      if self._choice.cuts(cam_id, timestamp)}
         self._processed += 1
         return due
 
-    def _tell_asked(self, timestamps: dict[int, float], cut: dict[int, tuple[FrameDict, CropImageDict]]) -> None:
-        """Each size's asked callbacks, per camera of the set: the poses cut for its image, none for a size not cut."""
+    def _tell_asked(self, timestamps: dict[int, float], cams: dict[int, set[int]],
+                    cut: dict[int, tuple[FrameDict, CropImageDict]]) -> None:
+        """Each size's asked callbacks, per camera of the set: the poses cut for its image, None for one not cut."""
         for size in self._sizes:
-            cropped: FrameDict = cut[id(size)][0] if id(size) in cut else {}
             for cam_id, timestamp in timestamps.items():
-                cam_asked: FrameDict = {track_id: pose for track_id, pose in cropped.items() if pose.cam_id == cam_id}
+                cam_asked: FrameDict | None = None
+                if cam_id in cams[id(size)]:
+                    cam_asked = {track_id: pose for track_id, pose in cut[id(size)][0].items() if pose.cam_id == cam_id}
                 self._asked_callbacks[id(size)](timestamp, cam_id, cam_asked)
 
     def _cut(self, size: CropExtractorSettings, frames: FrameDict, current: dict[int, torch.Tensor | None],

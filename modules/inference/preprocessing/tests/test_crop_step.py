@@ -1,7 +1,7 @@
 """The crop step with the pose model behind it: the crops cut from exactly the images it is handed, never a newer
 upload, at every size from the same images and boxes, each size at its interval, the poses asked told per camera, an
 image that is None or a box that is NaN cut from nothing, the finished crops written; with the host model off every
-player comes out, with the camera's keypoints where it has them.
+player comes out without points.
 Runs on a CUDA install; the pose model is built, not loaded."""
 
 import unittest
@@ -80,13 +80,48 @@ class CropStepTest(unittest.TestCase):
             return on_cut
         crops.add_image_callback(count('pose'))
         crops.add_image_callback(count('segmentation'), segmentation_crop)
-        asked: list[set] = []
-        crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append(set(poses)))
+        asked: list[set | None] = []
+        crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append(None if poses is None else set(poses)))
         snapshot: ImageSnapshot = self.upload_two()
         for _ in range(4):
             crops.process({0: self.pose}, snapshot)
         self.assertEqual(cut, {'pose': 2, 'segmentation': 4})
-        self.assertEqual(asked, [{0}, set(), {0}, set()])
+        self.assertEqual(asked, [{0}, None, {0}, None])
+
+    def test_a_choice_says_which_camera_s_images_the_first_size_cuts_in_place_of_its_interval(self) -> None:
+        class Choice:
+            def cuts(self, cam_id: int, timestamp: float) -> bool:
+                return (cam_id, timestamp) in ((0, 1.0), (1, 1.5))
+
+        pose_crop, segmentation_crop = crop_settings(192, 256), crop_settings(768, 1024)
+        pose_crop.interval = 2
+        crops = CropExtractor(pose_crop, segmentation_crop, choice=Choice())
+        cut: list[tuple[str, set]] = []
+        crops.add_image_callback(lambda frames, images: cut.append(('pose', set(frames))))
+        crops.add_image_callback(lambda frames, images: cut.append(('segmentation', set(frames))), segmentation_crop)
+        asked: list[tuple[int, set | None]] = []
+        crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append((cam_id, None if poses is None else set(poses))))
+        images, _, ready = self.upload_two()
+        both = {0: images[0], 1: images[0]}
+        players = {0: self.pose, 1: Frame(track_id=1, cam_id=1, timestamp=1.0, features={BBox: self.pose[BBox]})}
+        crops.process(players, (both, {0: 1.0, 1: 1.0}, ready))     # camera 0 alone
+        crops.process(players, (both, {0: 1.5, 1: 1.5}, ready))     # camera 1 alone, which the interval would pass
+        crops.process(players, (both, {0: 2.0, 1: 2.0}, ready))     # neither
+        self.assertEqual(cut, [('pose', {0}), ('segmentation', {0, 1}), ('pose', {1}), ('segmentation', {0, 1}), ('segmentation', {0, 1})])
+        self.assertEqual(asked, [(0, {0}), (1, None), (0, None), (1, {1}), (0, None), (1, None)])
+
+    def test_a_cut_with_nobody_is_told_apart_from_an_image_not_cut(self) -> None:
+        pose_crop = crop_settings()
+        pose_crop.interval = 2
+        crops = CropExtractor(pose_crop)
+        cut: list = []
+        crops.add_image_callback(lambda frames, images: cut.append(frames))
+        asked: list[set | None] = []
+        crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append(None if poses is None else set(poses)))
+        snapshot: ImageSnapshot = self.upload_two()
+        for _ in range(2):
+            crops.process({}, snapshot)
+        self.assertEqual((cut, asked), ([{}], [set(), None]))
 
     def test_a_size_it_does_not_cut_is_an_error(self) -> None:
         with self.assertRaises(ValueError):
@@ -138,7 +173,7 @@ class CropStepTest(unittest.TestCase):
         crops.process({0: self.pose}, self.upload_two())
         self.assertEqual(finished, [True])
 
-    def test_with_the_host_model_off_the_cameras_keypoints_come_out(self) -> None:
+    def test_with_the_host_model_off_every_player_goes_on_without_points(self) -> None:
         pose_settings = pose.PoseEstimatorSettings()
         pose_settings.initialize()
         pose_settings.enabled = False
@@ -156,8 +191,8 @@ class CropStepTest(unittest.TestCase):
         crops.process({0: with_points, 1: without}, self.snapshots[-1])
         self.assertEqual(len(out), 1)
         self.assertEqual(set(out[0]), {0, 1})                   # every player goes on
-        self.assertTrue(np.allclose(out[0][0][Points2D].values, keypoints.values))
-        self.assertTrue(np.all(np.isnan(out[0][1][Points2D].values)))      # the one without the camera's keypoints
+        for track_id in (0, 1):                                 # whatever it carries
+            self.assertTrue(np.all(np.isnan(out[0][track_id][Points2D].values)))
 
 
 if __name__ == '__main__':

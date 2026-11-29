@@ -114,6 +114,21 @@ class PoseEstimatorTest(unittest.TestCase):
         self.assertEqual([bool(np.all(np.isnan(told[0][i][Points2D].values))) for i in range(3)], [False, False, True])
 
 
+    def test_with_the_model_off_every_player_goes_on_without_points(self) -> None:
+        settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX)
+        settings.initialize()
+        settings.enabled = False
+        estimator = pose.PoseEstimator(settings)
+        told: list = []
+        estimator.add_frames_callback(told.append)
+        points = Points2D.from_xy_arrays(np.full(17, 0.5), np.full(17, 0.5), np.full(17, 0.9, np.float32))
+        players = {0: Frame(0, 0, 1.0, {Points2D: points}), 1: Frame(1, 0, 1.0)}
+        estimator.submit(players, {})
+        estimator.submit({}, {})
+        self.assertEqual([sorted(frames) for frames in told], [[0, 1], []])
+        self.assertTrue(all(np.isnan(frame[Points2D].values).all() for frame in told[0].values()))
+
+
 class DecodeTest(unittest.TestCase):
     def test_keypoints_at_the_maxima_scored_by_the_lower(self) -> None:
         simcc_x = np.zeros((1, NUM_KEYPOINTS, 8), np.float32)

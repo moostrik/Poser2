@@ -28,4 +28,4 @@ class Image:
 
 CropImageDict: TypeAlias = dict[int, Image]
 ImageCallback: TypeAlias = Callable[[FrameDict, CropImageDict], None]
-AskedCallback: TypeAlias = Callable[[float, int, FrameDict], None]      # (timestamp, cam_id, the poses cut for that camera's image)
+AskedCallback: TypeAlias = Callable[[float, int, FrameDict | None], None]   # (timestamp, cam_id, the poses cut for that camera's image; None: not cut)

@@ -36,7 +36,7 @@ rectified frame: the recorder takes the tracklets after the uploader has straigh
 found in (`TrackletStraightening`, in either uploader), the camera's own and the PC detector's alike; the OAK-D's
 are straight as delivered from its warp. Playback hands them on marked `straightened`, so nothing straightens them again. An OAK4 recording
 whose tilt is tuned anew so plays its tracklets and poses on the old straightening; the PC detector and the pose model
-switched on make fresh ones ([the recorded poses](#the-recorded-poses)).
+make fresh ones ([the recorded poses](#the-recorded-poses)).
 
 Every part carries its capture time (`timestamp`) and the moment the backend handed it over (`arrival`), on
 `perf_counter`. Their difference, the latency, is stored with the part, so a playback hands each part as late after
@@ -85,7 +85,7 @@ The metadata, attached or beside, is the same lines:
 | info line  | `mirror`: still to be mirrored, as in `CameraFrame`                                      |
 | info line  | `straightened`: the video was straightened when delivered                                |
 | per frame  | its number, `timestamp` (the capture)                                                    |
-| per frame  | tilt and roll (°), exposure (µs), ISO (`FrameReadings`), null without                    |
+| per frame  | tilt and roll (°), exposure (µs), ISO (`FrameReadings`)                                  |
 | per frame  | `video_latency` (s): the frame's arrival minus its capture                               |
 | per frame  | the tracklets: `id`, `status`, `roi`, `age`, `keypoints` (null without a pose model)     |
 | per frame  | `tracklet_latency` (s): their arrival minus their frame's capture                        |
@@ -94,10 +94,19 @@ The metadata, attached or beside, is the same lines:
 
 - One line per frame, always, so a line's place is its frame's number.
 - The info line declares the chunk's tracks at its first frame, as a container declares its tracks at its start: a
-  chunk recorded with poses has a poses track however many poses came, and a frame none came for holds null, a drop.
-- The tracklets are null for a frame none came for and an empty list for a frame with no player.
-- The poses are null for a frame the model gave none (no player, or a batch it dropped), so a replay drops the
-  frames live did.
+  chunk recorded with poses has a poses track however many poses came.
+- One rule for every track of a line: `null` is a value not there, at the level it stands. A track's `null` is a frame
+  not sampled (no tracklets came, nobody asked poses for it), a `null` in an entry a value missing (a pose's points the
+  model did not give, a tilt without an IMU reading); an empty entry is a frame sampled with nobody in it. JSON has no
+  NaN, so a missing number is `null` too, read back as NaN. A frame whose poses were asked, with one player whose pose
+  model batch was dropped:
+
+  ```
+  {"frame": 7, "timestamp": 12.5, "readings": {"tilt": null, "roll": null, "exposure": 8000, "iso": 400},
+   "video_latency": 0.01, "tracklets": [], "tracklet_latency": 0.033,
+   "poses": {"0": {"box": [0.1, 0.2, 0.3, 0.4], "points": [[null, null, 0.0], ...]}}, "pose_latency": 0.05}
+  ```
+- A recording made before keeps its `NaN`, which is read.
 - The poses are the RAW stage's: each pose's crop as its box and the pose model's points in it. The box goes with
   the points, so a replay does not depend on the box smoother and predictor reproducing live's box: the predictor
   reads time, and a replay's stamps are not live's arrivals.
@@ -120,15 +129,16 @@ The format is locked: every later version keeps reading these, and a recording m
 - A field added keeps the version; a field whose meaning changes raises it.
 - A field the reader does not know is skipped, and named once in the log.
 - A chunk of a version the reader does not know, or with metadata and no `version`, is refused, and the log says why.
-  `scripts/convert_recording.py` makes version 2 of a recording with metadata and no `version`.
+  `scripts/convert_recording.py` makes version 2 of a recording with metadata and no `version`, without its poses, whose
+  lines do not tell a frame not asked from one with nobody in it.
 - A test holds each version: `test_mp4` plays version 1, `test_version_2` reads and plays a version 2 chunk kept as a
   file, which is never recorded anew.
 
 ## Recording
 
 deep_flow records live and in -sim alike: a recording played is recorded again as the replay camera hands it on,
-with the poses the app finds in it, so a recording without poses gets them by being played once with the pose
-model on. The recorder sits behind the live path: the app hands a camera's frames to the uploader first, and the
+with the poses the app finds in it, so a recording without poses gets them by being played once with
+`pose_producer` `PC`. The recorder sits behind the live path: the app hands a camera's frames to the uploader first, and the
 recorder takes the tracklets from the uploader, straightened, the camera's or the PC detector's, whichever the app
 uses. A camera's frames wait for tracklets when the camera's detector or the PC detector is on.
 
@@ -141,7 +151,7 @@ The rules the recorder keeps, each with its reason:
 | At most `KEPT` captures wait per camera                              | the one case order cannot settle: a track that stopped                                |
 | An item a camera never sent is not waited for                        | a camera without depth, tracklets or poses records beside one with them               |
 | A camera's first capture waits for the items the app says it sends   | before its first tracklet nothing shows them coming (`Recorder.expect_tracks`)        |
-| A frame nobody asked poses for does not wait for them                | the app says per image whether the pose model was asked (`Recorder.expect_poses`)     |
+| A frame nobody asked poses for, or nobody is in, does not wait       | the app says both per image: asked, and whether they come (`Recorder.expect_poses`)   |
 | Each camera is joined in its own order                               | the order between cameras is not kept live either                                     |
 | The items are matched on the join's own thread, from one inbox       | the threads they come on only queue them, a camera's among them                       |
 | The join's inbox is not bounded; its length shows on the panel       | a recording needs every item; `HELD` bounds what waits after the match                |
@@ -243,19 +253,22 @@ hands its tracker the SORT trackers' tracklets in their place ([INFERENCE.md](..
 
 ## The recorded poses
 
-`RecordedPoses` (`modules/inference`) is the inference stage's pose output in -sim, between the crop step and the pose
-model. One rule for every track: when the model that makes a track's data is on, its data is used; the PC
-detector's boxes over the camera's or the recorded tracklets, the pose model's poses over the recorded ones. With the
-pose model off (`pose.enabled`) and while a camera's frames play the poses track (`Player.plays`), the pose model
-does not run for it: the crops are
-cut for what reads them (the previews), and each pose gets its recorded box and points by `track_id`, handed on after
-the recorded `pose_latency`. The `track_id`s come from the host tracker on the recorded tracklets, the same tracker on
-the same messages as live, so they match the recording's **(deduction)**. Otherwise (the pose model on, the track
-not expected, or a chunk without it) the pose model runs as live, with live's GPU load, its poses differing a little
-every play.
+`RecordedPoses` (`modules/inference`) is the producer of poses an app makes in -sim with its `pose_producer` at
+`RECORDED`, in place of the pose model, which is then not made and not loaded. One rule for every track: the app's
+settings say whose data is used, and the recording's never mixes with a model's; the PC detector's boxes over the
+camera's or the recorded tracklets (`person_detector.enabled`), the PC's poses or the recorded ones (`pose_producer`,
+deep_flow's and low_flow's). Live, or fed to the camera, `RECORDED` runs the PC's pose model and logs one warning.
 
-A frame of a poses track that holds none plays no poses, a drop, as a recording without tracklets plays no players
-with the detector off. The pose recorder of `modules/pose` (`PoseRecorder`, HDF5 per stage) is another thing: it records
+A replay cuts exactly the frames the recording was asked poses for: the crop step asks `RecordedPoses` per camera and
+capture, in place of the pose crop's `interval` (`CutChoice`). A frame with a poses entry is cut, a null one not, and
+every frame of a chunk without the poses track. The crops are cut for what reads them (the previews), and each pose gets
+its recorded box and points by `track_id`, handed on after the recorded `pose_latency`. A pose its frame's entry has not,
+or of a chunk without poses, goes on with NaN points; an empty entry is an empty set, which ends the player as live. The
+sets go out in order: one is due no sooner than the set before it, an empty one right after it, and a jump starts anew.
+The `track_id`s come from the host tracker on the recorded tracklets, the same tracker on the same messages as live, so
+they match the recording's **(deduction)**.
+
+The pose recorder of `modules/pose` (`PoseRecorder`, HDF5 per stage) is another thing: it records
 a stage's features, for the show to play or as data. In hd_trio it records with the video: the recorder hands it the
 folder, each cut's capture time once the cut is made, and the stop (`add_start_callback`, `add_cut_callback`,
 `add_stop_callback`), so `pose_003.h5` is of `0_C_003.mp4`'s captures.
@@ -297,7 +310,8 @@ By `scripts/pose_recording_probe.py`, on `20261112-124918_hands_v2` (P800, one p
 | played with the pose model on, recorded again  | 594    | 488 (82%)            | 64.5 / 97.5 / 111                    |
 | that recording played with its recorded poses  | 463    | 463, all as recorded | 72.3 / 105 / 114                     |
 
-The frames without poses are batches the pose model dropped, which the replay drops alike. In the replay every pose had its recorded box and points, and the poses came about 8 ms
+Both runs are of the layout whose lines held null for a frame without poses; those are batches the pose model dropped.
+In the replay every pose had its recorded box and points, and the poses came about 8 ms
 later after their capture than recorded: -sim's own delay on top of the recorded one. The recorded latencies hold
 the live host's own delay too (the callback waits for Python's lock, up to 5 ms under a busy render)
 **(deduction)**.

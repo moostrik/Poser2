@@ -43,7 +43,7 @@ from modules.settings import BaseSettings, SettingsStore  # noqa: E402
 from modules.render import Motion3DLayer, MotionInput  # noqa: E402
 from modules.utils import Broadcast, PerformanceTimer, install_excepthooks, setup_logging  # noqa: E402
 from apps.deep_flow.main import DeepFlowMain  # noqa: E402
-from apps.deep_flow.settings import Settings, Stage  # noqa: E402
+from apps.deep_flow.settings import PoseProducerType, Settings, Stage  # noqa: E402
 
 STARTUP: float = 30.0       # s the app takes at most to load its models and start playing
 
@@ -87,15 +87,17 @@ def main() -> int:
     load_startup = SettingsStore.load_startup
 
     def load_with_detector(store: SettingsStore, root: BaseSettings) -> None:
-        """The settings files, then the PC detector or the recorded tracklets: it is INIT, so set before the app builds."""
+        """The settings files, then the PC detector or the recorded tracklets, and the PC's poses: they are INIT, so set
+        before the app builds."""
         load_startup(store, root)
         cast(Settings, root).setup.camera.person_detector.enabled = args.detector
+        cast(Settings, root).setup.pose.pose_producer = PoseProducerType.PC
 
     with patch.object(SettingsStore, 'load_startup', load_with_detector):
         app = DeepFlowMain(simulation=True, interface=False)
     settings = app.settings.setup
     settings.camera.simulator.folder = args.folder
-    settings.pose.pose.enabled = True                       # the pose model in the app, over the recorded poses
+    settings.pose.pose.enabled = True                       # the pose model in the app
 
     on = threading.Event()
     handover: list[float] = []

@@ -14,7 +14,7 @@ from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
 from modules.tracker import PanoramicTracker, SortTracker
-from modules.pose import FrameDict, features, has_points, pipeline
+from modules.pose import FrameDict, features, pipeline
 from modules.inference import pose, person, crop, BatchUploader, CameraSync, CropExtractor, Inference
 
 from .board import RenderBoard
@@ -279,12 +279,12 @@ class WhiteSpaceMain:
         of their capture times."""
         self.tracker.update(max(message.timestamp for message in items.values()))
 
-    def _on_asked(self, timestamp: float, cam_id: int, asked: FrameDict) -> None:
-        """A set's poses for one camera, on inference's thread: the recorder hears whether poses come for the
-        camera's image (the pose model asked, or the camera's own keypoints handed on), so a frame without a player
-        does not wait."""
-        posing: bool = self.settings.setup.pose.pose.enabled or any(has_points(frame) for frame in asked.values())
-        self.video_recorder.expect_poses(cam_id, timestamp, bool(asked) and posing)
+    def _on_asked(self, timestamp: float, cam_id: int, asked: FrameDict | None) -> None:
+        """A set's poses for one camera, on inference's thread: the recorder hears whether poses were asked for the
+        camera's image (it was cut, and the pose model is on) and whether they come, so a frame without a player does
+        not wait."""
+        taken: bool = asked is not None and self.settings.setup.pose.pose.enabled
+        self.video_recorder.expect_poses(cam_id, timestamp, taken, taken and bool(asked))
 
     def _on_crops(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
         """The pose crops, written, on inference's thread, to the board, which keeps the latest: a player whose crop is

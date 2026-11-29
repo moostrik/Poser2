@@ -14,14 +14,15 @@ from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.tracker import OnePerCamTracker, SortTracker
-from modules.pose import pipeline, FrameDict, configure_features, has_points
+from modules.pose import pipeline, FrameDict, configure_features
 from modules.inference import pose, person, CropExtractor, GpuDepth, GpuImage, Inference, RecordedPoses, Depth, InferenceFrame, InferenceFrameJoin, SerialUploader
 from modules.utils import FPS, PerformanceTimer
 
 from .board import RenderBoard
 from .series import Series, TIMER_SERIES
 from .pose.pipeline import pipeline_spec
-from .settings import Settings, Stage
+from .pose.producer_type import running_producer_type
+from .settings import PoseProducerType, Settings, Stage
 from .render import DeepFlowRender
 
 DATA_PATH = 'apps/deep_flow/data'
@@ -86,18 +87,17 @@ class DeepFlowMain:
         self.tracker = OnePerCamTracker(self.settings.setup.camera.tracker, num_cams)
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # INFERENCE — each uploaded image and the tracker's players, through the crop step to the pose model
-        self.crops = CropExtractor(p.pose_crop)
-        self.pose_estimator = pose.PoseEstimator(p.pose)
-        # -sim plays the recording's poses in place of the pose model, between the crops and it, while the poses track plays
+        # The producer of the poses (`pose_producer`): the pose model, or the recording's poses, which say what is cut
         self.recorded_poses: RecordedPoses | None = None
-        poses: pose.PoseEstimator | RecordedPoses = self.pose_estimator
-        if self.player is not None:
-            self.recorded_poses = RecordedPoses(self.player, self.pose_estimator)
+        producer_type = running_producer_type(p.pose_producer, self.player is not None)
+        if self.player is not None and producer_type == PoseProducerType.RECORDED:
+            self.recorded_poses = RecordedPoses(self.player)
             self.player.add_frame_callback(self.recorded_poses.set_clip_frame)
             self.player.add_jump_callback(self.recorded_poses.clear_waiting)
-            poses = self.recorded_poses
-        self.crops.add_image_callback(poses.submit)
-        self.inference = Inference(p.inference, max_players, self.crops, poses, self.person_detector)
+        self.pose_producer: pose.PoseEstimator | RecordedPoses = self.recorded_poses or pose.PoseEstimator(p.pose)
+        self.crops = CropExtractor(p.pose_crop, choice=self.recorded_poses)
+        self.crops.add_image_callback(self.pose_producer.submit)
+        self.inference = Inference(p.inference, max_players, self.crops, self.pose_producer, self.person_detector)
         self.inference_frame_join = InferenceFrameJoin(p.inference_frame_join, (Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
         self.inference_frame_rate: FPS = FPS()                                # the frames it hands on, for the panel's cadence
 
@@ -176,10 +176,7 @@ class DeepFlowMain:
         # The models before inference, inference before the uploader: each stage's inputs come once it runs
         if self.person_detector is not None:
             self.person_detector.start()
-        if self.recorded_poses is not None:
-            self.recorded_poses.start()         # starts the pose model with it
-        else:
-            self.pose_estimator.start()
+        self.pose_producer.start()
         self.pipeline.start()
         self.inference.start()
         self.inference_frame_join.start()
@@ -203,13 +200,13 @@ class DeepFlowMain:
         if last is not None:
             self.board.set_time_sample(Series.CAMERA_INTERVAL, (image.timestamp - last) * 1000.0, image.timestamp)
 
-    def _on_asked(self, timestamp: float, cam_id: int, asked: FrameDict) -> None:
-        """An image's poses, on inference's thread: the recorder hears whether poses come for the image (the pose
-        model asked, the recording's played, or the camera's own keypoints handed on), so a frame without a player,
-        or passed by the pose crop's `interval`, does not wait."""
-        modelled: bool = (self.recorded_poses is not None and self.recorded_poses.plays(cam_id)) or self.settings.setup.pose.pose.enabled
-        posing: bool = modelled or any(has_points(frame) for frame in asked.values())
-        self.recorder.expect_poses(cam_id, timestamp, bool(asked) and posing)
+    def _on_asked(self, timestamp: float, cam_id: int, asked: FrameDict | None) -> None:
+        """An image's poses, on inference's thread: the recorder hears whether poses were asked for the image (it was
+        cut, and the producer poses it) and whether they come, so a frame without a player, or one not cut, does not
+        wait."""
+        posing: bool = self.recorded_poses.plays(cam_id) if self.recorded_poses is not None else self.settings.setup.pose.pose.enabled
+        taken: bool = asked is not None and posing
+        self.recorder.expect_poses(cam_id, timestamp, taken, taken and bool(asked))
 
     def _record_poses(self, frames: FrameDict) -> None:
         """The RAW stage's poses, on the pose pipeline's thread, to the recorder as they are: their hand-over, stamped
@@ -299,10 +296,7 @@ class DeepFlowMain:
         self.tracker.stop()
         self.osc_sound.stop()
 
-        if self.recorded_poses is not None:
-            self.recorded_poses.stop()          # stops the pose model with it
-        else:
-            self.pose_estimator.stop()
+        self.pose_producer.stop()
         self.inference_frame_join.stop()
         if self.person_detector is not None:
             self.person_detector.stop()

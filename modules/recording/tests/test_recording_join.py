@@ -251,7 +251,7 @@ class TrackletTest(unittest.TestCase):
         self.assertIsNone(self.recorder.frames[0].get_nowait().tracklets)
 
     def test_a_capture_waits_for_the_poses_asked_for(self) -> None:
-        self.recorder.expect_poses(0, 0.0, True)
+        self.recorder.expect_poses(0, 0.0, True, True)
         self.recorder.submit_frame(video_frame(0))
         self.recorder.submit_frame(depth_frame(1000, 0.0))
         self.assertTrue(self.recorder.frames[0].empty())
@@ -261,23 +261,30 @@ class TrackletTest(unittest.TestCase):
         self.assertEqual(list(capture.poses.poses), [3])
 
     def test_a_frame_nobody_asked_poses_for_does_not_wait(self) -> None:
-        self.recorder.expect_poses(0, 0.0, False)
+        self.recorder.expect_poses(0, 0.0, False, False)
         self.recorder.submit_frame(video_frame(0))
         self.recorder.submit_frame(depth_frame(1000, 0.0))
         self.assertIsNone(self.recorder.frames[0].get_nowait().poses)
 
+    def test_a_capture_cut_with_nobody_in_it_is_asked_and_does_not_wait(self) -> None:
+        self.recorder.expect_poses(0, 0.0, True, False)
+        self.recorder.submit_frame(video_frame(0))
+        self.recorder.submit_frame(depth_frame(1000, 0.0))
+        capture = self.recorder.frames[0].get_nowait()
+        self.assertEqual((capture.asked, capture.poses), (True, None))
+
     def test_a_frame_not_yet_said_waits_to_know(self) -> None:
-        self.recorder.expect_poses(0, 0.0, False)               # this app says per frame
+        self.recorder.expect_poses(0, 0.0, False, False)               # this app says per frame
         self.recorder.submit_frame(video_frame(0))
         self.recorder.submit_frame(depth_frame(1000, 0.0))
         self.recorder.submit_frame(video_frame(1))
         self.recorder.submit_frame(depth_frame(1000, 1.0))      # not said yet for frame 1
         self.assertEqual(self.recorder.frames[0].qsize(), 1)
-        self.recorder.expect_poses(0, 1.0, False)
+        self.recorder.expect_poses(0, 1.0, False, False)
         self.assertEqual(self.recorder.frames[0].qsize(), 2)
 
     def test_poses_asked_for_and_passed_by_a_later_frame_s_go_without(self) -> None:
-        self.recorder.expect_poses(0, 0.0, True)
+        self.recorder.expect_poses(0, 0.0, True, True)
         self.recorder.submit_frame(video_frame(0))
         self.recorder.submit_frame(depth_frame(1000, 0.0))
         self.assertTrue(self.recorder.frames[0].empty())
@@ -285,15 +292,15 @@ class TrackletTest(unittest.TestCase):
         self.assertIsNone(self.recorder.frames[0].get_nowait().poses)
 
     def test_a_later_frame_s_word_settles_a_frame_none_was_said_of(self) -> None:
-        self.recorder.expect_poses(0, 0.0, False)
+        self.recorder.expect_poses(0, 0.0, False, False)
         self.recorder.submit_frame(video_frame(1))
         self.recorder.submit_frame(depth_frame(1000, 1.0))      # no word of frame 1: its image was dropped
         self.assertTrue(self.recorder.frames[0].empty())
-        self.recorder.expect_poses(0, 2.0, False)
+        self.recorder.expect_poses(0, 2.0, False, False)
         self.assertIsNone(self.recorder.frames[0].get_nowait().poses)
 
     def test_a_waiting_capture_keeps_its_tracklets_past_kept_newer_ones(self) -> None:
-        self.recorder.expect_poses(0, 0.0, True)
+        self.recorder.expect_poses(0, 0.0, True, True)
         self.recorder.submit_tracklets(tracklets(0.0))
         self.recorder.submit_frame(video_frame(0))
         self.recorder.submit_frame(depth_frame(1000, 0.0))      # waits for its poses
@@ -303,6 +310,12 @@ class TrackletTest(unittest.TestCase):
         capture = self.recorder.frames[0].get_nowait()
         assert capture.tracklets is not None
         self.assertEqual(capture.tracklets.timestamp, 0.0)
+
+    def test_a_frame_nobody_asked_poses_for_is_not_asked(self) -> None:
+        self.recorder.expect_poses(0, 0.0, False, False)
+        self.recorder.submit_frame(video_frame(0))
+        self.recorder.submit_frame(depth_frame(1000, 0.0))
+        self.assertFalse(self.recorder.frames[0].get_nowait().asked)
 
     def test_the_end_writes_what_waits(self) -> None:
         self.recorder.submit_tracklets(tracklets(0.0))

@@ -18,6 +18,7 @@ it). A field of a line the reader does not know is skipped, and named once in th
 
 import json
 import logging
+import math
 import shutil
 import subprocess
 import tempfile
@@ -154,9 +155,9 @@ PoseArrays: TypeAlias = dict[int, tuple[np.ndarray, np.ndarray]]
 class FrameMetadata:
     """What a chunk keeps of one frame beside its images: its capture time, the camera's readings,
     the frame's latency (its arrival minus its capture, s), the camera's tracklets of it as the
-    camera gave them and their latency, and the host's poses of it and their latency. None where
-    the frame had none: `tracklets` None is a frame no tracklets came for, an empty list a frame with
-    no player; `poses` None is a frame no poses came for."""
+    camera gave them and their latency, and the host's poses of it and their latency. None is a value
+    not there: `tracklets` None is a frame no tracklets came for, `poses` None a frame nobody asked poses
+    for; an empty one is a frame sampled with no player in it. A missing number is NaN."""
     timestamp: float
     readings: FrameReadings | None = None
     video_latency: float | None = None
@@ -207,7 +208,7 @@ def _check_version(values: dict) -> None:
 
 
 def info_line(info: ChunkInfo) -> str:
-    return json.dumps(info_values(info)) + '\n'
+    return json.dumps(info_values(info), allow_nan=False) + '\n'
 
 
 INFO_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(ChunkInfo))
@@ -265,22 +266,51 @@ def info_beside(clip: Path) -> ChunkInfo | None:
 
 
 def frame_line(number: int, frame: FrameMetadata) -> str:
-    readings: dict | None = asdict(frame.readings) if frame.readings is not None else None
+    """The frame's line, JSON: a missing number (NaN) as null."""
+    readings: dict | None = None
+    if frame.readings is not None:
+        readings = {name: _nullable(value) for name, value in asdict(frame.readings).items()}
     tracklets: list[dict] | None = None
     if frame.tracklets is not None:
-        tracklets = [{'id': t.id, 'status': t.status.name, 'roi': [t.roi.x, t.roi.y, t.roi.width, t.roi.height], 'age': t.age,
-                      'keypoints': t.keypoints.tolist() if t.keypoints is not None else None} for t in frame.tracklets]
+        tracklets = [{'id': t.id, 'status': t.status.name, 'roi': [_nullable(v) for v in t.roi], 'age': t.age,
+                      'keypoints': _nullables(t.keypoints) if t.keypoints is not None else None} for t in frame.tracklets]
     poses: dict[str, dict] | None = None
     if frame.poses is not None:
         poses = {str(track_id): {'box': _rounded(box), 'points': _rounded(points)} for track_id, (box, points) in frame.poses.items()}
     return json.dumps({'frame': number, 'timestamp': frame.timestamp, 'readings': readings, 'video_latency': frame.video_latency,
                        'tracklets': tracklets, 'tracklet_latency': frame.tracklet_latency,
-                       'poses': poses, 'pose_latency': frame.pose_latency}) + '\n'
+                       'poses': poses, 'pose_latency': frame.pose_latency}, allow_nan=False) + '\n'
+
+
+def _nullable(value: float) -> float | None:
+    """A number, None for one that is missing."""
+    return value if math.isfinite(value) else None
+
+
+def _nullables(values: np.ndarray) -> list:
+    """An array as lists, None for a number that is missing."""
+    finite: np.ndarray = np.isfinite(values)
+    if finite.all():
+        return values.tolist()
+    nullable: np.ndarray = values.astype(object)
+    nullable[~finite] = None
+    return nullable.tolist()
 
 
 def _rounded(values: np.ndarray) -> list:
     """An array as lists at five decimals: a pose's coordinates and scores need no more."""
-    return np.round(values.astype(np.float64), 5).tolist()
+    return _nullables(np.round(values.astype(np.float64), 5))
+
+
+def _number(value: float | None) -> float:
+    """A line's number, NaN for null."""
+    return value if value is not None else math.nan
+
+
+def _readings(values: dict) -> FrameReadings:
+    """A line's readings; a tilt or a roll that is null is NaN."""
+    values = _known(values, READINGS_FIELDS, 'readings')
+    return FrameReadings(**{**values, 'tilt': _number(values['tilt']), 'roll': _number(values['roll'])})
 
 
 def _frame(values: dict, cam_id: int) -> FrameMetadata:
@@ -295,9 +325,9 @@ def _frame(values: dict, cam_id: int) -> FrameMetadata:
         _known(pose, POSE_FIELDS, 'pose')
     return FrameMetadata(
         timestamp,
-        FrameReadings(**_known(readings, READINGS_FIELDS, 'readings')) if readings is not None else None,
+        _readings(readings) if readings is not None else None,
         values.get('video_latency'),
-        [CameraTracklet(cam_id=cam_id, id=t['id'], status=TrackingStatus[t['status']], roi=Rect(*t['roi']), age=t['age'], timestamp=timestamp,
+        [CameraTracklet(cam_id=cam_id, id=t['id'], status=TrackingStatus[t['status']], roi=Rect(*(_number(v) for v in t['roi'])), age=t['age'], timestamp=timestamp,
                         keypoints=np.array(t['keypoints'], dtype=np.float32) if t['keypoints'] is not None else None)
          for t in tracklets] if tracklets is not None else None,
         values.get('tracklet_latency'),

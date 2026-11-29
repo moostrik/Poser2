@@ -1,5 +1,5 @@
 """The recorded poses: the RAW stage's poses as the recorder keeps them, and `RecordedPoses` playing them back in
-place of the pose model, after their latency, by track_id; without a GPU."""
+order, after their latency, by track_id, and saying which frames are cut; without a GPU."""
 
 import time
 import unittest
@@ -10,7 +10,7 @@ from modules.camera import ClipFrame, FrameType, SourceFrame
 from modules.recording import FrameMetadata, Track
 from modules.inference import RecordedPoses
 from modules.inference.tests.wait import wait_for
-from modules.pose import BBox, Frame, FrameDict, FrameDictCallbackMixin, Points2D
+from modules.pose import BBox, Frame, FrameDict, Points2D
 from modules.utils import Rect
 
 POINTS: np.ndarray = np.column_stack((np.linspace(0.1, 0.9, 17), np.full(17, 0.5), np.full(17, 0.8))).astype(np.float32)
@@ -24,26 +24,7 @@ def pose(track_id: int, timestamp: float, with_points: bool = False) -> Frame:
     return Frame(track_id=track_id, cam_id=0, timestamp=timestamp, features=features)
 
 
-CROPS: dict = {}        # the crops the crop step hands on with its poses; the fake model does not read them
-
-
-class FakePoseSettings:
-    enabled: bool = False
-
-
-class FakePose(FrameDictCallbackMixin):
-    """The pose model without a GPU, off: its runs are counted."""
-    def __init__(self) -> None:
-        super().__init__()
-        self.settings: FakePoseSettings = FakePoseSettings()
-        self.model_runs: int = 0
-
-    def submit(self, frames: FrameDict, crops: dict) -> None:
-        self.model_runs += 1
-
-    def start(self) -> None: ...
-    def stop(self) -> None: ...
-    def reset(self) -> None: ...
+CROPS: dict = {}        # the crops the crop step hands on with its poses; they are not read
 
 
 class FakeFeed:
@@ -58,8 +39,7 @@ class FakeFeed:
 class RecordedPosesTest(unittest.TestCase):
     def setUp(self) -> None:
         self.feed = FakeFeed()
-        self.inference = FakePose()
-        self.node = RecordedPoses(self.feed, self.inference)   # pyright: ignore[reportArgumentType]
+        self.node = RecordedPoses(self.feed)
         self.played: list[tuple[float, FrameDict]] = []
         self.node.add_frames_callback(lambda frames: self.played.append((time.perf_counter(), frames)))
         self.node.start()
@@ -67,7 +47,7 @@ class RecordedPosesTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.node.stop()
 
-    def clip(self, captured: float, recorded: float, poses: dict | None, latency: float = 0.03) -> None:
+    def clip(self, captured: float, recorded: float, poses: dict | None, latency: float | None = 0.03) -> None:
         self.node.set_clip_frame(ClipFrame(0, FrameType.VIDEO, np.zeros(1), None, FrameMetadata(recorded, poses=poses, pose_latency=latency), captured,
                                           None, SourceFrame(0, 0)))
 
@@ -81,7 +61,6 @@ class RecordedPosesTest(unittest.TestCase):
         rect = frames[3][BBox].to_rect()
         np.testing.assert_array_almost_equal([rect.x, rect.y, rect.width, rect.height], BOX)
         np.testing.assert_array_almost_equal(frames[3][Points2D].values, POINTS[:, :2])
-        self.assertEqual(self.inference.model_runs, 0)                                    # no model
 
     def test_the_poses_go_out_at_their_moment_not_on_the_timer_tick(self) -> None:
         for latency in (0.001, 0.018):
@@ -103,12 +82,51 @@ class RecordedPosesTest(unittest.TestCase):
         self.assertFalse(np.any(self.played[0][1][4][Points2D].scores > 0.0))
         self.assertIn('poses without their track_id: 1 dropped', logs.output[0])
 
-    def test_a_frame_without_recorded_poses_sends_none(self) -> None:
+    def test_a_pose_recorded_without_points_or_box_goes_on_with_nan_and_no_score(self) -> None:
         captured = time.perf_counter()
-        self.clip(captured, 10.0, None, 0.0)
+        missing = np.column_stack((np.full((17, 2), np.nan), np.zeros(17))).astype(np.float32)
+        self.clip(captured, 10.0, {3: (np.full(4, np.nan, np.float32), missing)}, 0.0)
+        self.node.submit({3: pose(3, captured, with_points=True)}, CROPS)
+        self.assertTrue(wait_for(lambda: self.played))
+        frame = self.played[0][1][3]
+        self.assertTrue(np.isnan(frame[Points2D].values).all() and not frame[Points2D].scores.any())
+        self.assertEqual((frame[BBox].valid_count, float(frame[BBox].scores.max())), (0, 0.0))
+
+    def test_without_the_poses_track_the_players_go_on_with_nan_points(self) -> None:
+        self.feed.playing = False
+        self.node.submit({3: pose(3, time.perf_counter(), with_points=True)}, CROPS)
+        self.assertTrue(wait_for(lambda: self.played))
+        self.assertTrue(np.isnan(self.played[0][1][3][Points2D].values).all())
+        self.assertFalse(self.node.plays(0))
+
+    def test_an_empty_entry_is_an_empty_set_which_ends_the_player(self) -> None:
+        captured = time.perf_counter()
+        self.clip(captured, 10.0, {}, 0.0)
         self.node.submit({3: pose(3, captured)}, CROPS)
-        time.sleep(0.05)
-        self.assertEqual(self.played, [])
+        self.assertTrue(wait_for(lambda: self.played))
+        self.assertEqual(self.played[0][1], {})
+
+    def test_the_frames_with_a_poses_entry_are_cut(self) -> None:
+        self.clip(1.0, 10.0, {3: (BOX, POINTS)})
+        self.clip(2.0, 11.0, {})
+        self.clip(3.0, 12.0, None)
+        self.assertEqual([self.node.cuts(0, t) for t in (1.0, 2.0, 3.0, 4.0)], [True, True, False, False])
+
+    def test_every_frame_of_a_chunk_without_poses_is_cut(self) -> None:
+        self.feed.playing = False
+        self.clip(1.0, 10.0, None)
+        self.assertEqual([self.node.cuts(0, t) for t in (1.0, 4.0)], [True, True])
+
+    def test_an_empty_set_and_a_frame_without_a_latency_go_on_in_capture_order(self) -> None:
+        captured = time.perf_counter()
+        self.clip(captured, 10.0, {3: (BOX, POINTS)}, 0.05)
+        self.clip(captured + 0.001, 10.02, {3: (BOX, POINTS)}, None)
+        self.node.submit({3: pose(3, captured)}, CROPS)
+        self.node.submit({}, CROPS)
+        self.node.submit({3: pose(3, captured + 0.001)}, CROPS)
+        self.assertTrue(wait_for(lambda: len(self.played) == 3))
+        self.assertEqual([[f.timestamp for f in frames.values()] for _, frames in self.played], [[captured], [], [captured + 0.001]])
+        self.assertTrue(all(came >= captured + 0.05 for came, _ in self.played))
 
     def test_a_jump_drops_what_waits(self) -> None:
         captured = time.perf_counter()
@@ -121,20 +139,14 @@ class RecordedPosesTest(unittest.TestCase):
         time.sleep(0.25)
         self.assertEqual([frames[3].timestamp for _, frames in self.played], [captured + 0.01])
 
-    def test_with_the_pose_model_on_it_runs_over_the_recorded_poses(self) -> None:
-        self.inference.settings.enabled = True
+    def test_a_jump_starts_the_order_anew(self) -> None:
         captured = time.perf_counter()
-        self.clip(captured, 10.0, {3: (BOX, POINTS)}, 0.0)
+        self.clip(captured, 10.0, {3: (BOX, POINTS)}, 5.0)
         self.node.submit({3: pose(3, captured)}, CROPS)
-        self.assertEqual(self.inference.model_runs, 1)
-        self.assertFalse(self.node.plays(0))
-
-    def test_without_the_poses_track_the_pose_model_runs_and_its_poses_go_on(self) -> None:
-        self.feed.playing = False
-        self.node.submit({3: pose(3, 1.0)}, CROPS)
-        self.assertEqual(self.inference.model_runs, 1)
-        self.inference._notify_frames_callbacks({3: pose(3, 1.0, with_points=True)})
-        self.assertEqual(len(self.played), 1)
+        self.node.clear_waiting()
+        self.clip(captured + 0.01, 2.0, {3: (BOX, POINTS)}, 0.0)
+        self.node.submit({3: pose(3, captured + 0.01)}, CROPS)
+        self.assertTrue(wait_for(lambda: self.played, 1.0))
 
 
 if __name__ == '__main__':

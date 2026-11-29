@@ -13,7 +13,7 @@ its models, which hand those players on without results in order. A host person 
 last model: it gets each image of the set after the crops, and its boxes serve the images after it (through the SORT
 tracker and the host tracker).
 
-The pose model's poses come out of here (`add_frames_callback`, the pose pipeline's frame source)."""
+The producer's poses come out of here (`add_frames_callback`, the pose pipeline's frame source)."""
 
 import logging
 import math
@@ -49,8 +49,9 @@ class InferenceSettings(BaseSettings):
     nis:               Field[float] = Field(0.0, access=Field.READ, description="Mean normalized innovation squared of the boxes over the last second; 1.0 on a still player when jitter is set right")
 
 
-class PoseOutput(Protocol):
-    """Where the poses come out of the models (the pose model, or the recording's poses in -sim)."""
+class PoseProducer(Protocol):
+    """What makes the crop step's poses into poses with points, whose poses come out of this stage (the pose model, the
+    recording's poses in -sim, the camera's)."""
     def add_frames_callback(self, callback: FrameDictCallback) -> None: ...
 
 
@@ -67,7 +68,7 @@ class Detector(Protocol):
 class Inference:
     """The data pipeline's inference stage; see the module docstring."""
 
-    def __init__(self, settings: InferenceSettings, max_players: int, crops: CropStep, poses: PoseOutput,
+    def __init__(self, settings: InferenceSettings, max_players: int, crops: CropStep, poses: PoseProducer,
                  detector: Detector | None = None) -> None:
         """`detector` is the host person detector, None where the cameras detect."""
         if max_players <= 0:
@@ -98,7 +99,7 @@ class Inference:
         return list(range(self._max_players))
 
     def add_frames_callback(self, callback: FrameDictCallback) -> None:
-        """The pose model's poses, a dropped moment's with NaN points, from the model's thread."""
+        """The producer's poses, a dropped moment's with NaN points, from the producer's thread."""
         self._frames_callbacks.add_callback(callback)
 
     # ── Lifecycle ─────────────────────────────────────────────────────

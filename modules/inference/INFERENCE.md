@@ -26,7 +26,7 @@ models share; each model has its package; the inference frame and its join, whic
 | `CropExtractor`                      | `preprocessing/crop_extractor.py`, `crop.py`        | inference's    | every player's box cut at every size, in one pass                  |
 | `PoseEstimator`                      | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
 | `CameraPoses`                        | `pose/camera_poses.py`                              | its own        | the poses with the keypoints of the camera's own pose model        |
-| `RecordedPoses`                      | `pose/recorded_poses.py`                            | its own        | the recorded poses, in place of the pose model in -sim             |
+| `RecordedPoses`                      | `pose/recorded_poses.py`                            | its own        | the poses recorded with the video, played back in -sim             |
 | `Segmenter`                          | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
 | `PersonDetector`                     | `person/`                                           | its own        | YOLOv8n, the players' boxes on the PC (the PC detector, inference's last model) |
 | `FaceDetector`                       | `face/`                                             | its own        | SCRFD and the 106 landmarks, the faces (smile)                     |
@@ -36,8 +36,10 @@ models share; each model has its package; the inference frame and its join, whic
 
 ## The inference stage
 
-`Inference` (`inference.py`) is the data pipeline's inference stage, and the pose pipeline's frame source: the
-pose model's poses come out of it. The tracker's callback latches each slot's newest tracklet (`set_tracklets`); an
+`Inference` (`inference.py`) is the data pipeline's inference stage, and the pose pipeline's frame source: the poses
+come out of it, whoever makes them. What makes the crop step's poses into poses with points is a producer
+(`PoseProducer`): the pose model, the recorded poses, the camera's. The app makes the one its `pose_producer` names, and
+adds its `submit` to the crop step; white_space and hd_trio have the pose model only. The tracker's callback latches each slot's newest tracklet (`set_tracklets`); an
 uploaded image set (`submit`, the uploader's snapshot callback) is queued for its own thread (`utils.Stage`), which
 makes a `Frame` per slot whose camera is in the set, and hands the frames and the set to the crop step. At most `WAITING` sets wait; beyond that
 the oldest is dropped, counted in `dropped`, and goes on in its place with every image None, so the models hand on
@@ -117,9 +119,11 @@ in any order unless they are synchronized so
   output pixel and alias. All sizes share one `crops_ready` event; each size has its own callbacks, and its finished callbacks
   for readers outside the package, called after the crop stream has run. It cuts the inference stage's predicted
   box, so it runs on that stage's thread, not in the upload. A size is cut
-  every `interval`-th set (the pose's every other frame, the segmentation's every frame); after the crops it tells
-  each size's asked callbacks per camera which poses were cut, none on a passed set, so the inference frame join
-  and the recorder do not wait for poses that do not come. An image that is None (its set dropped before) is cut
+  every `interval`-th set (the pose's every other frame, the segmentation's every frame), the first one, with a
+  `CutChoice`, for the cameras that says in place of it (a replay's recorded poses,
+  [RECORDING.md](../recording/RECORDING.md#the-recorded-poses)); after the crops it tells
+  each size's asked callbacks per camera which poses were cut, none with nobody in the image and None for an image not
+  cut, so the inference frame join and the recorder do not wait for poses that do not come. An image that is None (its set dropped before) is cut
   from nothing: each size whose turn it is hands its poses on with their crops None, stamped with the image's capture
   time, and the asked callbacks hear them asked, so their results come. Each crop carries the box it was cut at
   (`crop.Image.box`), and the segmentation's mask takes it (`segmentation.Image.box`), where the mask lies in the
@@ -142,7 +146,7 @@ own steps (the pose's ImageNet normalization and SimCC decode, the segmentation'
 
 A player past a size's `max_players` (the crop step's `dropped_players`) or past the pose model's largest batch
 (the pose estimator's `dropped_players`) is counted, warned of at most once a second, and goes on without its crop or
-points. A batch dropped or without crops goes on through the usual callbacks: the pose estimator's poses without points
+points. With the pose model off (`enabled`) every pose goes on without points. A batch dropped or without crops goes on through the usual callbacks: the pose estimator's poses without points
 (NaN, score 0), the segmenter's players with their masks None, the person detector's image as an empty detection. A
 reader that keeps the latest masks or crops keeps a player's last one over a None, and clears them only when there are
 no players, so they do not blank for a frame. The segmenter's players' recurrent states are cleared each

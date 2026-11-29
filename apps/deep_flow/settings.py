@@ -137,6 +137,12 @@ class MotionFeature(BaseSettings):
 #  Pose pipeline group (no similarity — single player)
 # ---------------------------------------------------------------------------
 
+class PoseProducerType(IntEnum):
+    """Whose poses the app takes."""
+    PC =        0       # the PC's pose model
+    RECORDED =  1       # the recording's, in replay; live it is the PC's
+
+
 class PoseGroup(BaseSettings):
     max_players:          Field[int]                  = Field(1, min=1, max=16, access=Field.INIT)
     model_type:         Field[ModelType]  = Field(ModelType.TRT, access=Field.INIT)
@@ -145,6 +151,8 @@ class PoseGroup(BaseSettings):
     verbose:            Field[bool]                 = Field(False, access=Field.INIT)
     frequency:          Field[float]                = Field(30.0, access=Field.INIT)
     output_frequency:   Field[float]                = Field(60.0)
+
+    pose_producer:      Field[PoseProducerType]     = Field(PoseProducerType.PC, access=Field.INIT, description="Whose poses the app takes: the PC's pose model, or the recording's in replay")
 
     _batch_share  : list = [max_players, model_type, onnx_path, engine_path, verbose]
     _feature_share: list = [frequency, output_frequency]

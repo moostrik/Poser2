@@ -1,5 +1,5 @@
 """The recorder's pose packing: the RAW stage's poses go in as they are and are packed into `FramePoses` on the join's
-thread, one per camera, the poses without points left out."""
+thread, one per camera, the poses without points with NaN points."""
 
 import unittest
 
@@ -17,13 +17,15 @@ def without_points(track_id: int, timestamp: float) -> Frame:
 
 
 class FramePosesTest(unittest.TestCase):
-    def test_the_poses_with_points_per_camera(self) -> None:
+    def test_the_poses_per_camera_one_without_points_with_nan_points(self) -> None:
         frames: FrameDict = poses(2.0) | {1: without_points(1, 2.0)}
         [kept] = frame_poses(frames, 2.05)
-        self.assertEqual((kept.cam_id, kept.timestamp, kept.arrival, list(kept.poses)), (0, 2.0, 2.05, [3]))
+        self.assertEqual((kept.cam_id, kept.timestamp, kept.arrival, list(kept.poses)), (0, 2.0, 2.05, [3, 1]))
         box, points = kept.poses[3]
         np.testing.assert_array_almost_equal(box, [BOX.x, BOX.y, BOX.width, BOX.height])
         np.testing.assert_array_almost_equal(points, POINTS)
+        _, missing = kept.poses[1]
+        self.assertTrue(np.isnan(missing[:, :2]).all() and (missing[:, 2] == 0.0).all())
 
 
 class PosePackingTest(unittest.TestCase):
@@ -35,7 +37,7 @@ class PosePackingTest(unittest.TestCase):
         join.start()
         try:
             join.submit_frame(cam_frame(0, 0, 1.0))
-            join.expect_poses(0, 1.0, True)
+            join.expect_poses(0, 1.0, True, True)
             join.submit_poses(poses(1.0), 1.05)
             join.settle()
             self.assertEqual(len(captures), 1)

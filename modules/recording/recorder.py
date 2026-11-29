@@ -439,7 +439,7 @@ class Recorder(Thread):
             frame.timestamp, frame.readings, _latency(frame.arrival, frame.timestamp),
             tracklets.tracklets if tracklets is not None else None,
             _latency(tracklets.arrival, tracklets.timestamp) if tracklets is not None else None,
-            poses.poses if poses is not None else None,
+            poses.poses if poses is not None else {} if capture.asked else None,
             _latency(poses.arrival, frame.timestamp) if poses is not None else None)))
         self.metadata_frames[cam_id] = count + 1
 
@@ -478,11 +478,12 @@ class Recorder(Thread):
         self.expected[cam_id] = (tracklets, poses)
         self.recording_join.expect_tracks(cam_id, tracklets, poses)
 
-    def expect_poses(self, cam_id: int, timestamp: float, asked: bool) -> None:
-        """Whether the pose model was asked poses for the camera's frame captured at `timestamp`: while
-        recording, to the join, so a frame nobody asked poses for does not wait for them."""
+    def expect_poses(self, cam_id: int, timestamp: float, asked: bool, coming: bool) -> None:
+        """Whether poses were asked for the camera's frame captured at `timestamp`, and whether they come, which
+        they do not with nobody in it: while recording, to the join, so a frame whose poses do not come does not
+        wait for them."""
         if self._taking_parts():
-            self.recording_join.expect_poses(cam_id, timestamp, asked)
+            self.recording_join.expect_poses(cam_id, timestamp, asked, coming)
 
     def submit_poses(self, poses: FrameDict, arrival: float) -> None:
         """The RAW stage's poses as they came out, handed over at `arrival`: while recording, to the join, which packs them."""

@@ -116,6 +116,7 @@
       "engine_path": "apps/deep_flow/data/models",
       "verbose": false,
       "output_frequency": 60.0,
+      "pose_producer": "PC",
       "pose": {
         "enabled": true
       },

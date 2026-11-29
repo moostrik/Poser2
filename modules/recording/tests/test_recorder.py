@@ -141,5 +141,24 @@ class DeliveredTest(unittest.TestCase):
         self.assertAlmostEqual(frame['tracklets'][0]['roi'][0], 0.1)
 
 
+class PosesTest(unittest.TestCase):
+    def line(self, capture: RecordedCapture) -> dict:
+        """A capture's frame line as it is written."""
+        rec = recorder([Track.VIDEO])
+        rec.recorders[0] = {Track.VIDEO: _Writer()}
+        lines = io.StringIO()
+        rec.metadata[0] = lines
+        rec.metadata_frames[0] = 0
+        rec._write_metadata(0, capture)
+        rec.settings.unbind(RecorderSettings.start, rec._on_start)
+        return json.loads(lines.getvalue().splitlines()[1])
+
+    def test_a_capture_asked_with_nobody_is_written_as_an_empty_entry(self) -> None:
+        self.assertEqual(self.line(RecordedCapture(video_frame(0), None, None, None, asked=True))['poses'], {})
+
+    def test_a_capture_nobody_asked_poses_for_is_written_as_null(self) -> None:
+        self.assertIsNone(self.line(RecordedCapture(video_frame(0), None, None))['poses'])
+
+
 if __name__ == '__main__':
     unittest.main()

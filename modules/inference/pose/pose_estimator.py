@@ -12,6 +12,7 @@ from modules.utils import DropWarning, PerformanceTimer
 from ..engine import Engine, ModelType, ModelWorker, make_engine
 from ..preprocessing import crop
 from .decode import decode_simcc
+from .missing_points import without_points
 from .settings import PoseEstimatorSettings
 
 logger = logging.getLogger(__name__)
@@ -23,9 +24,8 @@ IMAGENET_STD = torch.tensor([0.229, 0.224, 0.225], dtype=torch.float32).view(1, 
 Batch: TypeAlias = tuple[FrameDict, list[int], list[torch.Tensor], torch.cuda.Event | None]     # poses, ids, crops, their event
 
 
-def _without_points(poses: FrameDict) -> FrameDict:
-    """The poses with their points NaN and score 0.0."""
-    return {track_id: replace(frame, {Points2D: Points2D.create_dummy()}) for track_id, frame in poses.items()}
+def _all_without_points(poses: FrameDict) -> FrameDict:
+    return {track_id: without_points(frame) for track_id, frame in poses.items()}
 
 
 class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallbackMixin):
@@ -34,8 +34,8 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted in `settings.dropped`,
     and its poses go to the callbacks without points (NaN, score 0.0), from this thread in their place, as do the poses
     of a batch without crops (a set dropped before the model). A batch runs at most `max_batch` players; those past
-    it go on without points too, counted in `settings.dropped_players`. With the model off (`enabled`), every pose is
-    handed on as it is, from the submitting thread.
+    it go on without points too, counted in `settings.dropped_players`. With the model off (`enabled`), every pose
+    goes on without points, whatever it carries, from the submitting thread.
     """
 
     def __init__(self, settings: PoseEstimatorSettings) -> None:
@@ -55,7 +55,7 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
     def submit(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
         """The poses and their crops on the GPU, keyed by track id, to run; the results go to the callbacks."""
         if not self.settings.enabled:
-            self._notify_frames_callbacks(poses)
+            self._notify_frames_callbacks(_all_without_points(poses))
             return
 
         track_ids: list[int] = []
@@ -82,7 +82,7 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
     def _process(self, items: dict[int, Batch]) -> None:
         poses, track_ids, images, ready = items[0]
         if not images:      # no players, or a set dropped before the model
-            self._notify_frames_callbacks(_without_points(poses))
+            self._notify_frames_callbacks(_all_without_points(poses))
             return
 
         start: float = time.perf_counter()
@@ -92,7 +92,7 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
         keypoints[:, :, 1] /= self._model_size[1]
         self._process_timer.add_time((time.perf_counter() - start) * 1000.0, report=self.settings.verbose)
 
-        results: FrameDict = _without_points(poses)        # a player without a crop (its image dropped) stays NaN
+        results: FrameDict = _all_without_points(poses)        # a player without a crop (its image dropped) stays NaN
         for i, track_id in enumerate(track_ids):
             if i < len(keypoints) and track_id in poses:
                 results[track_id] = replace(poses[track_id], {Points2D: Points2D(values=keypoints[i], scores=scores[i])})
@@ -100,7 +100,7 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], FrameDictCallback
 
     def _drop(self, key: int, item: Batch) -> None:
         """A dropped batch: its poses without points."""
-        self._notify_frames_callbacks(_without_points(item[0]))
+        self._notify_frames_callbacks(_all_without_points(item[0]))
 
     def _setup(self) -> None:
         assert self._stream is not None

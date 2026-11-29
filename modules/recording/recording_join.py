@@ -6,8 +6,8 @@ Each camera is matched apart: one camera's items never wait for another's. A cap
 color frame and, when depth is recorded and the camera sends it, its depth, matched by capture time
 (`CaptureStream`); a camera that sent no depth while `KEPT` color frames came is a color-only camera, recorded without
 depth. Then a capture waits for its tracklets, once the camera has sent any, and for its poses, once the app says per
-frame whether the pose model was asked poses for it (`expect_poses`); a frame nobody asked poses for does not wait
-for them. No wait is timed: an item of a later frame says that this frame's item will not come. Then the capture goes
+frame whether poses were asked for it and whether they come (`expect_poses`); a frame nobody asked poses for, or with
+nobody in it, does not wait for them. No wait is timed: an item of a later frame says that this frame's item will not come. Then the capture goes
 out without it, so a recording loses nothing it got. A color frame whose depth never came (a later depth came, or it
 waited past `KEPT`) goes out with an empty depth (0, no depth; confidence 0) made from the camera's last depth, so a
 chunk's color, depth and metadata still count alike; before a camera's first depth nothing is recorded. A depth whose
@@ -29,7 +29,7 @@ from typing import Any, Callable, TypeAlias
 import numpy as np
 
 from modules.camera import CameraFrame, CameraTracklets, FrameType
-from modules.pose import BBox, FrameDict, Points2D, has_points
+from modules.pose import BBox, FrameDict, Points2D
 from modules.utils import Broadcast, CaptureStream, Rect, Stage
 
 from .chunk import PoseArrays
@@ -50,11 +50,9 @@ class FramePoses:
 
 
 def pose_arrays(frames: FrameDict) -> dict[int, tuple[float, PoseArrays]]:
-    """The poses with points, per camera: their frame's capture time and each pose's box and points."""
+    """The poses per camera: their frame's capture time and each pose's box and points, NaN where they are missing."""
     by_cam: dict[int, tuple[float, PoseArrays]] = {}
     for track_id, frame in frames.items():
-        if not has_points(frame):
-            continue
         points: Points2D = frame[Points2D]
         rect: Rect = frame[BBox].to_rect()
         box: np.ndarray = np.array([rect.x, rect.y, rect.width, rect.height], dtype=np.float32)
@@ -73,11 +71,13 @@ def frame_poses(frames: FrameDict, arrival: float) -> list[FramePoses]:
 @dataclass(frozen=True)
 class RecordedCapture:
     """One capture as the recorder writes it: the color frame, its depth (None without depth recorded or sent), the
-    camera's tracklets of it and the host's poses of it (None when none came)."""
+    camera's tracklets of it and the host's poses of it (None when none came); `asked` says poses were asked for it, so
+    with none they name nobody."""
     video: CameraFrame
     depth: CameraFrame | None
     tracklets: CameraTracklets | None
     poses: FramePoses | None = None
+    asked: bool = False
 
     @property
     def nbytes(self) -> int:
@@ -95,11 +95,22 @@ class _ItemKind(IntEnum):
     """What an item in the join's inbox is."""
     FRAME = 0
     TRACKLETS = auto()
-    ASKED = auto()      # (cam_id, timestamp, asked): whether poses were asked for a frame
+    ASKED = auto()      # (cam_id, timestamp, _Ask): whether poses were asked for a frame and whether they come
     POSES = auto()      # (the app's poses, arrival), packed on the join's thread
     FLUSH = auto()      # an Event, set once every capture waiting has gone out
     RESET = auto()      # an Event, set once nothing is kept
     SETTLE = auto()     # an Event, set once every item queued before it is matched
+
+
+@dataclass(frozen=True)
+class _Ask:
+    """What the app says of a frame's poses: whether they were asked, and whether they come (nobody in it: they do
+    not)."""
+    asked: bool
+    coming: bool
+
+
+NOT_ASKED: _Ask = _Ask(False, False)
 
 
 @dataclass
@@ -108,7 +119,7 @@ class _Waiting:
     video: CameraFrame
     depth: CameraFrame | None
     tracklets: CameraTracklets | None = None
-    asked: bool | None = None           # whether poses were asked for its frame; None until the app says
+    ask: _Ask | None = None             # what the app says of its frame's poses; None until it does
     poses: FramePoses | None = None
 
 
@@ -119,7 +130,7 @@ class _Camera:
     videos: CaptureStream[CameraFrame] = field(default_factory=lambda: CaptureStream(KEPT))
     depths: CaptureStream[CameraFrame] = field(default_factory=lambda: CaptureStream(KEPT))
     tracklets: CaptureStream[CameraTracklets] = field(default_factory=lambda: CaptureStream(KEPT))
-    asks: CaptureStream[bool] = field(default_factory=lambda: CaptureStream(KEPT))
+    asks: CaptureStream[_Ask] = field(default_factory=lambda: CaptureStream(KEPT))
     poses: CaptureStream[FramePoses] = field(default_factory=lambda: CaptureStream(KEPT))
     last: float = float('-inf')                         # the capture time of its last complete capture
     last_depth: CameraFrame | None = None               # its last depth, the pattern of an empty one
@@ -235,9 +246,9 @@ class RecordingJoin:
     def submit_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         self._queue(_ItemKind.TRACKLETS, cam_tracklets)
 
-    def expect_poses(self, cam_id: int, timestamp: float, asked: bool) -> None:
-        """Whether the pose model was asked poses for the camera's frame captured at `timestamp`."""
-        self._queue(_ItemKind.ASKED, (cam_id, timestamp, asked))
+    def expect_poses(self, cam_id: int, timestamp: float, asked: bool, coming: bool) -> None:
+        """Whether poses were asked for the camera's frame captured at `timestamp`, and whether they come."""
+        self._queue(_ItemKind.ASKED, (cam_id, timestamp, _Ask(asked, coming)))
 
     def submit_poses(self, poses: FrameDict, arrival: float) -> None:
         """The RAW stage's poses as they came out, handed over at `arrival`; packed into `FramePoses` on the join's
@@ -294,8 +305,8 @@ class RecordingJoin:
                 camera.tracklets.add(value.timestamp, value)
                 camera.sends_tracklets = True
             elif kind == _ItemKind.ASKED:
-                _, timestamp, asked = value
-                camera.asks.add(timestamp, asked)
+                _, timestamp, ask = value
+                camera.asks.add(timestamp, ask)
                 camera.asks_poses = True
             else:
                 camera.poses.add(value.timestamp, value)
@@ -339,9 +350,9 @@ class RecordingJoin:
             timestamp: float = waiting.video.timestamp
             if waiting.tracklets is None:
                 waiting.tracklets = camera.tracklets.at(timestamp)
-            if waiting.asked is None:
-                waiting.asked = camera.asks.at(timestamp) if camera.asks_poses else False
-            if waiting.asked and waiting.poses is None:
+            if waiting.ask is None:
+                waiting.ask = camera.asks.at(timestamp) if camera.asks_poses else NOT_ASKED
+            if waiting.ask is not None and waiting.ask.coming and waiting.poses is None:
                 waiting.poses = camera.poses.at(timestamp)
 
     def _release(self, camera: _Camera, force: bool) -> list[RecordedCapture]:
@@ -354,18 +365,19 @@ class RecordingJoin:
             timestamp: float = head.video.timestamp
             found_tracklets: CameraTracklets | None = head.tracklets
             tracklets_due: bool = found_tracklets is None and camera.sends_tracklets and not _later(camera.tracklets, timestamp)
-            asked: bool | None = head.asked
-            if asked is None and _later(camera.asks, timestamp):
-                asked = False           # the stream is past it without a word: no image was posed
-            found_poses: FramePoses | None = head.poses if asked else None
-            poses_due: bool = asked is None or (asked and found_poses is None and not _later(camera.poses, timestamp))
+            ask: _Ask | None = head.ask
+            if ask is None and _later(camera.asks, timestamp):
+                ask = NOT_ASKED         # the stream is past it without a word: no image was posed
+            found_poses: FramePoses | None = head.poses if ask is not None and ask.coming else None
+            poses_due: bool = ask is None or (ask.coming and found_poses is None and not _later(camera.poses, timestamp))
             if not force and len(waiting) <= KEPT and (tracklets_due or poses_due):
                 break
             waiting.popleft()
             camera.tracklets.take_through(timestamp)
             camera.poses.take_through(timestamp)
             camera.asks.take_through(timestamp)
-            captures.append(RecordedCapture(head.video, head.depth, found_tracklets, found_poses))
+            captures.append(RecordedCapture(head.video, head.depth, found_tracklets, found_poses,
+                                            ask is not None and ask.asked))
         return captures
 
     def _emit(self, captures: list[RecordedCapture]) -> None:

@@ -13,8 +13,7 @@ The layouts it reads, which have metadata and no `version`:
   mirrored here as their frame is in the upload: by its recorded tilt and roll on the recorded lens, through the
   settings file's mount, projection, `view_tilt` and `tilt_correction` (`TiltCorrection`); by the mount alone where a
   camera of the settings file has no `tilt_correction`.
-- A chunk without `poses` holds those its lines have: they are kept as they are, in the straight image already, and
-  declared.
+- A chunk without `poses` plays none: its lines' poses are left out.
 
 A recording of the layout before these, whose `flip_h` meant "mirrored before storing", converts wrong.
 
@@ -48,7 +47,6 @@ class Converted:
     frames: tuple[list[int], list[int]]
     lines: tuple[int, int]
     tracklets: int                      # frames with tracklets
-    poses: int                          # frames with poses
     same_packets: bool
 
     @property
@@ -66,7 +64,7 @@ def tilt_correction(settings_file: Path, cam_id: int) -> TiltCorrection:
 
 
 def old_info(values: dict) -> ChunkInfo:
-    """An old chunk's info line as today's info; the tracklets and the poses its lines hold are declared with them."""
+    """An old chunk's info line as today's info: no poses, and tracklets where its lines have them."""
     values = dict(values)
     if 'version' in values:
         raise ValueError(f'the chunk has a version already: {values["version"]}')
@@ -98,20 +96,18 @@ def straight_tracklets(frame: FrameMetadata, info: ChunkInfo, correction: TiltCo
     return straight
 
 
-def new_metadata(text: str, cam_id: int, correction: TiltCorrection) -> tuple[str, ChunkInfo, int, int]:
-    """An old chunk's metadata as version 2's, its info, and how many of its frames hold tracklets and how many poses."""
+def new_metadata(text: str, cam_id: int, correction: TiltCorrection) -> tuple[str, ChunkInfo, int]:
+    """An old chunk's metadata as version 2's, its info, and how many of its frames hold tracklets."""
     first, _, rest = text.partition('\n')
     info: ChunkInfo = old_info(json.loads(first))
     lines: list[str] = []
-    tracklets_held: int = 0
-    poses_held: int = 0
+    held: int = 0
     for number, frame in enumerate(parse_metadata(info_line(info) + rest, cam_id).frames):
         tracklets = straight_tracklets(frame, info, correction)
-        tracklets_held += bool(tracklets)
-        poses_held += bool(frame.poses)
-        lines.append(frame_line(number, replace(frame, tracklets=tracklets)))
-    info = replace(info, tracklets=tracklets_held > 0, poses=poses_held > 0)
-    return info_line(info) + ''.join(lines), info, tracklets_held, poses_held
+        held += bool(tracklets)
+        lines.append(frame_line(number, replace(frame, tracklets=tracklets, poses=None, pose_latency=None)))
+    info = replace(info, tracklets=held > 0, poses=False)
+    return info_line(info) + ''.join(lines), info, held
 
 
 def stream_frames(chunk: Path, stream: int) -> int:
@@ -142,7 +138,7 @@ def convert_chunk(source: Path, output: Path, correction: TiltCorrection) -> Con
     if name is None or not text:
         raise ValueError(f'{source.name} has no metadata: a version 1 clip needs no conversion')
     cam_id, chunk = name
-    metadata, info, tracklets, poses = new_metadata(text, cam_id, correction)
+    metadata, info, held = new_metadata(text, cam_id, correction)
     target: Path = output / source.name
     if source.suffix == Container.MKV.value:
         with tempfile.TemporaryDirectory() as folder:
@@ -162,7 +158,7 @@ def convert_chunk(source: Path, output: Path, correction: TiltCorrection) -> Con
         raise ValueError(f'{target} reads another info from its metadata')
     count: tuple[int, int] = (streams(source), streams(target))
     return Converted(source.name, count, ([stream_frames(source, i) for i in range(count[0])], [stream_frames(target, i) for i in range(count[1])]),
-                     (len(text.splitlines()) - 1, len(read.frames)), tracklets, poses, packets(source) == packets(target))
+                     (len(text.splitlines()) - 1, len(read.frames)), held, packets(source) == packets(target))
 
 
 def convert(recording: Path, settings_file: Path) -> list[Converted]:
@@ -190,9 +186,8 @@ def main() -> int:
     logger = logging.getLogger(__name__)
     converted = convert(args.folder, args.settings_file)
     for c in converted:
-        logger.info('%s/%s: streams %d -> %d, frames %s -> %s, metadata lines %d -> %d, %d with tracklets, '
-                    '%d with poses, packets %s: %s', args.folder.name,
-                    c.name, *c.streams, *c.frames, *c.lines, c.tracklets, c.poses, 'the same' if c.same_packets else 'differ',
+        logger.info('%s/%s: streams %d -> %d, frames %s -> %s, metadata lines %d -> %d, %d with tracklets, packets %s: %s', args.folder.name,
+                    c.name, *c.streams, *c.frames, *c.lines, c.tracklets, 'the same' if c.same_packets else 'differ',
                     'same' if c.same else 'DIFFERS')
     return 0 if converted and all(c.same for c in converted) else 1
 

@@ -62,6 +62,51 @@ class MetadataTest(unittest.TestCase):
         self.assertEqual(len(parse_metadata(text).frames), 1)
 
 
+class MissingNumberTest(unittest.TestCase):
+    INFO: str = info_line(ChunkInfo(900, 720, LENS, True, 60.0))
+
+    def frame(self) -> FrameMetadata:
+        """A frame with a number missing in each of its tracks."""
+        keypoints = np.full((17, 3), 0.5, dtype=np.float32)
+        keypoints[2] = (np.nan, np.nan, 0.0)
+        tracklet = CameraTracklet(cam_id=0, id=4, status=TrackingStatus.TRACKED, roi=Rect(0.1, float('nan'), 0.3, 0.4), age=7,
+                                  timestamp=1.5, keypoints=keypoints)
+        points = np.column_stack((np.full((17, 2), np.nan), np.zeros(17))).astype(np.float32)
+        return FrameMetadata(1.5, FrameReadings(float('nan'), float('nan'), 1000, 100), 0.01, [tracklet], 0.033,
+                             {3: (np.full(4, np.nan, np.float32), points)}, 0.05)
+
+    def check(self, line: str) -> None:
+        read = parse_metadata(self.INFO + line).frames[0]
+        assert read.readings is not None and read.tracklets is not None and read.poses is not None
+        self.assertTrue(np.isnan(read.readings.tilt) and np.isnan(read.readings.roll))
+        self.assertEqual((read.readings.exposure, read.readings.iso), (1000, 100))
+        self.assertTrue(np.isnan(read.tracklets[0].roi.y))
+        keypoints = read.tracklets[0].keypoints
+        assert keypoints is not None
+        self.assertTrue(np.isnan(keypoints[2, :2]).all() and keypoints[2, 2] == 0.0 and keypoints[3, 0] == 0.5)
+        box, points = read.poses[3]
+        self.assertTrue(np.isnan(box).all() and np.isnan(points[:, :2]).all() and not points[:, 2].any())
+
+    def test_a_missing_number_is_written_as_null_and_read_as_nan(self) -> None:
+        line: str = frame_line(0, self.frame())
+        self.assertNotIn('NaN', line)
+        values = json.loads(line)
+        self.assertEqual((values['readings']['tilt'], values['tracklets'][0]['roi'][1], values['tracklets'][0]['keypoints'][2][0],
+                          values['poses']['3']['box'][0], values['poses']['3']['points'][0]), (None, None, None, None, [None, None, 0.0]))
+        self.check(line)
+
+    def test_the_nan_of_a_chunk_written_before_is_read(self) -> None:
+        self.check(frame_line(0, self.frame()).replace('null', 'NaN'))
+
+    def test_the_writer_refuses_a_nan(self) -> None:
+        with self.assertRaises(ValueError):
+            frame_line(0, FrameMetadata(1.5, video_latency=float('nan')))
+
+    def test_an_empty_poses_entry_is_told_apart_from_none(self) -> None:
+        frames = parse_metadata(self.INFO + frame_line(0, FrameMetadata(1.5, poses={})) + frame_line(1, FrameMetadata(1.6))).frames
+        self.assertEqual((frames[0].poses, frames[1].poses), ({}, None))
+
+
 class UnknownFieldTest(unittest.TestCase):
     def test_lines_with_fields_the_reader_does_not_know_read_back_whole(self) -> None:
         alignment = DepthAlignment(LENS, LENS, (896, 720), [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]])

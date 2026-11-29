@@ -105,6 +105,7 @@
       "engine_path": "apps/low_flow/data/models",
       "verbose": false,
       "output_frequency": 60.0,
+      "pose_producer": "PC",
       "pose": {
         "enabled": true
       },

@@ -26,6 +26,7 @@ from modules.tracker import TrackerAnnotation, Tracklet
 from modules.utils import CaptureStream, DropWarning, Rect, Stage
 
 from ..preprocessing import crop
+from .missing_points import without_points
 
 WAITING: int = 16       # sets waiting for their cameras' messages
 KEPT: int = 32          # messages kept per camera: they come around their image's crops, a few frames apart
@@ -123,10 +124,9 @@ class CameraPoses(FrameDictCallbackMixin):
         keypoints: np.ndarray | None = next(
             (tracklet.keypoints for tracklet in message.tracklets if tracklet.id == device_id and tracklet.status in DETECTED),
             None) if message is not None and device_id is not None else None
-        points: Points2D = Points2D.create_dummy()
-        if keypoints is not None:
-            points = points_in_box(keypoints, pose[BBox].to_rect())
-        return replace(pose, {Points2D: points})
+        if keypoints is None:
+            return without_points(pose)
+        return replace(pose, {Points2D: points_in_box(keypoints, pose[BBox].to_rect())})
 
 
 def points_in_box(keypoints: np.ndarray, box: Rect) -> Points2D:

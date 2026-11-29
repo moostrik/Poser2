@@ -29,80 +29,10 @@ The goal (Matthias, 2026-11-29): low_flow can take its poses from the OAK4, its 
 which way is better, and whether the camera holds 60 fps at the same or similar quality. First with 1 player, on fed
 flow recordings. Two settings (Matthias, 2026-11-29): the app's `pose_producer` (`Field.INIT`) is whose poses it takes,
 the camera's `model_chain` what the camera runs, as today. One word for the concept, CLAUDE.md's "producer": the
-protocol `PoseOutput` becomes `PoseProducer`, and each app's enum of them is its `PoseProducerType`, as `ModelType`.
+protocol is `PoseProducer`, and each app's enum of them is its `PoseProducerType`, as `ModelType`.
 `PoseSource` does not fit: the glossary's source takes no items, and all three take the crop step's poses. low_flow runs
 `DETECTOR` with `person_detector` off **(seen)**, so the camera's YOLO and tracker already are its; new are the
-keypoints. Built in this order: N2 to N4.
-
-- **N2. One producer of poses, named by the app.** Problem: three places decide whose poses come out: `Inference._frame`
-  (the keypoints, gone already), `PoseEstimator.submit` (the pass-through with the model off) and `RecordedPoses`, which
-  reads `pose.enabled`, forwards the crops to the model and starts and stops it; the flow apps repeat the choice in
-  `_on_asked` **(seen)**. Who adds a producer changes all of them. And a replay cuts by its own count of sets, so on
-  other frames than the recording, and a recording does not tell a frame nobody asked poses for from one with nobody
-  in it: both hold null **(seen; the other frames deduction)**. To do:
-  - deep_flow and low_flow get `pose_producer: Field[PoseProducerType]` in `PoseGroup`, before `pose`, INIT, "Whose
-    poses the app takes: the PC's pose model, or the recording's in replay": `PC`, the default and what their files play
-    today, or `RECORDED`. The app makes that producer alone, adds its `submit` to the crop step, hands it to `Inference`
-    as its `PoseProducer`, and starts and stops it. With `RECORDED` in -sim no `PoseEstimator` is made, so no model is
-    loaded.
-  - A live start with `RECORDED` saved runs the PC model and logs one warning; no refusal (Matthias, 2026-11-29).
-  - The poses track keeps the format's rule, as the tracklets do: null is a frame not asked, an entry a frame asked,
-    empty with nobody in it (Matthias, 2026-11-29). Today a frame asked with nobody is null, and a pose without points
-    is left out (`pose_arrays`) **(seen)**. `RecordingJoin` writes `{}` for a capture asked whose poses name nobody,
-    which it knows when it releases the capture (`RecordedCapture.asked`) **(seen)**, and a pose without points with
-    NaN points. Every NaN in a line (poses, tracklet keypoints, the readings' tilt and roll, NaN without an IMU reading
-    **(seen)**) is written as `null`, which is JSON, where Python's `json` writes `NaN`, which is not; the writer
-    refuses a NaN (`allow_nan=False`). numpy reads `null` back as NaN **(seen)**; the readings are read without numpy,
-    so the reader turns their `null` back into NaN **(seen: `chunk._frame` gives None today)**. A `NaN` in a chunk already
-    written still reads. No field is added; the version stays 2. It
-    stays here, before the comparison (Matthias, 2026-11-29).
-  - RECORDING.md (What is recorded) states the rule once, for every track of a frame's line, with an example line:
-    `null` is a value not there, at the level it stands: a track's `null` a frame not sampled, a `null` in an entry a
-    value missing; an empty entry a frame sampled with nobody in it (Matthias, 2026-11-29).
-  - The two deep_flow recordings converted with poses (`20261121-010616_measure_confidence_v2`,
-    `20261124-102304_Test_v2`) cannot tell a frame not asked from one with nobody, so their poses go: data is good or
-    it goes (Matthias, 2026-11-29). Their video, depth and tracklets stay; the originals stay in `old/`. The converter
-    keeps no poses again, so a converted recording has no poses track.
-  - A cut with nobody in it counts as asked, so its empty set ends the player in replay as live. Today it does not:
-    `_on_asked` says `bool(asked) and posing`, and the crop step tells a size not cut and a cut with nobody by the same
-    empty dict **(seen)**. Its asked callback gives None for a size not cut, and `asked` is cut and posing, whoever is
-    in it. The recorder does not wait for poses of a cut with nobody, as an empty set names no camera and no capture
-    **(seen)**: `expect_poses` says both, asked and whether poses come.
-  - A replay with recorded poses cuts exactly the asked frames: the crop step takes, in place of the pose crop's
-    `interval`, a `Protocol` that says per camera and capture whether it is cut, which `RecordedPoses` fulfils from the
-    frame's metadata: a frame with a poses entry is cut; a chunk without the poses track cuts every frame. The
-    segmentation's crop keeps its interval. An entry without a player's pose gives that player NaN points, an empty
-    entry is an empty set; a null frame is not cut.
-  - `RecordedPoses` only plays: no `PoseEstimator`, no `pose.enabled`, no forwarding; `plays(cam_id)` is the player's
-    word alone. It hands on every set it gets: a recording or a chunk without poses gives the players with NaN points;
-    an empty set goes on, so a player ends. Today poses leave by their due moment, so a frame without a latency would
-    pass an earlier one **(deduction)**: a set is due no sooner than the set before it, and an empty set right after it;
-    a jump starts anew.
-  - `PoseEstimator` with the model off (`enabled`, kept in every app, the switch of the PC model alone) hands the
-    players on without points, whatever they carry.
-  - `_on_asked`'s `posing` follows `pose_producer`: `PC` asks `pose.enabled`, `RECORDED` asks `RecordedPoses.plays`. The
-    `has_points` in it goes in all four apps, its import in hd_trio and white_space too.
-  - white_space and hd_trio keep the pose model only, and get no setting.
-
-  Files: `modules/inference` (`inference.py`, `pose/pose_estimator.py`, `pose/recorded_poses.py`,
-  `preprocessing/crop_extractor.py`), `modules/recording` (`chunk.py`, `recording_join.py`, `recorder.py`), their tests
-  (`test_recorded_poses`, `test_pose_estimator`, `test_crop_step`, `test_chunk`, `test_recording_join`,
-  `test_recorder`), `scripts/convert_recording.py` and `test_convert_recording`, the two recordings' `.mkv` files, deep_flow's and low_flow's `settings.py` and `data/settings/setup/studio.json`, the four apps'
-  `main.py`, INFERENCE.md, INPUT_THREADS.md, RECORDING.md (What is recorded, The recorded poses). The scripts that build
-  `DeepFlowMain`: `pose_recording_probe.py`, `cadence_probe.py` and `depth_velocity_capture.py` set `pose_producer`
-  before the app is made, as `white_space_probe.py` sets its INIT fields **(seen)**; the capture's `--set` comes after
-  it, too late for an INIT field **(seen)**. The `pose.enabled` the first two set stays for `PC`.
-  `pose_recording_probe.py play` counts a pose its recording has none for as `without` **(seen)**: the NaN points handed
-  on for it are as recorded, and it counts a failure only where the recording has the pose.
-  Check: unit tests (`RecordedPoses` without a model; NaN points for a pose without points and for a missing track; a
-  null frame is not cut; a cut with nobody is written `{}`, is not waited for, and ends the player in replay; a chunk
-  without poses cuts every frame; NaN written as `null` and read as NaN, the readings' too, an old `NaN` read; version 2's kept chunk reads as before; an empty set and
-  a frame without poses in capture order; the model off; live `RECORDED` runs the PC model and warns once); one
-  deep_flow -sim run of `pose_recording_probe.py record`, about 12 s, which plays the settings file's recording with
-  the PC model at the file's interval and records it again, as no deep_flow recording holds poses in the new format
-  **(seen)**; then `pose_recording_probe.py play` on it, about 12 s: every recorded pose matches. The two recordings
-  whose poses go: their info says no poses, and their video, depth, confidence and tracklets are as before (md5 of
-  each stream, the tracklets frame by frame).
+keypoints. Built in this order: N3, N4.
 
 - **N3. low_flow takes the camera's poses.** Problem: the OAK4 can run the poses, and low_flow's user cannot take them
   in place of the PC's, which cost its GPU **(seen)**. To do:
@@ -113,7 +43,7 @@ keypoints. Built in this order: N2 to N4.
     |-----------------|-------------------------------------------------------|-----------------------------------------|
     | `PC`            | any with boxes (its file: `DETECTOR`), the PC's model | the PC's model on the replayed video    |
     | `CAMERA`        | `ONE_MODEL` or `TWO_MODELS`, `CameraPoses`            | `CameraPoses` on the recorded tracklets |
-    | `RECORDED`      | as `PC`, with one warning (N2)                        | `RecordedPoses` on the poses track      |
+    | `RECORDED`      | as `PC`, with one warning                             | `RecordedPoses` on the poses track      |
 
     The recorded tracklets carry their keypoints **(seen)**; a recording made with `DETECTOR` has none, so its players
     go on without points.

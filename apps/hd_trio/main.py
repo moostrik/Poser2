@@ -11,7 +11,7 @@ from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
 from modules.tracker import OnePerCamTracker, SortTracker
-from modules.pose import nodes, features, analytics, pipeline, FrameDict, has_points, PoseRecorder, PoseRecorderSettings
+from modules.pose import nodes, features, analytics, pipeline, FrameDict, PoseRecorder, PoseRecorderSettings
 from modules.inference import pose, segmentation, person, crop, BatchUploader, CameraSync, CropExtractor, Crops, Inference, InferenceFrameJoin, Masks, Poses
 from modules.sequencer import SequencerState
 from modules.window import WindowManagerSettings
@@ -260,12 +260,12 @@ class HDTrioMain:
         of their capture times."""
         self.tracker.update(max(message.timestamp for message in items.values()))
 
-    def _on_asked(self, timestamp: float, cam_id: int, asked: FrameDict) -> None:
+    def _on_asked(self, timestamp: float, cam_id: int, asked: FrameDict | None) -> None:
         """A set's poses for one camera, on inference's thread: the recorder and the inference frame join hear whether
         poses (and crops and masks) come for the camera's image, so a frame without a player does not wait."""
-        posing: bool = self.settings.setup.pose.pose.enabled or any(has_points(frame) for frame in asked.values())
-        self.video_recorder.expect_poses(cam_id, timestamp, bool(asked) and posing)
-        self.inference_frame_join.expect(cam_id, timestamp, bool(asked) and posing and self.settings.setup.pose.segmentation.enabled)
+        taken: bool = asked is not None and self.settings.setup.pose.pose.enabled
+        self.video_recorder.expect_poses(cam_id, timestamp, taken, taken and bool(asked))
+        self.inference_frame_join.expect(cam_id, timestamp, taken and bool(asked) and self.settings.setup.pose.segmentation.enabled)
 
     def _on_crops(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
         """The segmentation's crops, written, on inference's thread, to the inference frame join, and to the board, which
