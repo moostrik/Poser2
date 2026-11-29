@@ -24,13 +24,12 @@ import depthai as dai
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from modules.camera.oak4 import POSE_MODEL, POSE_ARCHIVE, DETECTOR_MODEL, DETECTOR_ARCHIVE, TOP_DOWN_MODEL, TOP_DOWN_ARCHIVE  # noqa: E402
+from modules.camera.oak4 import POSE_MODEL, POSE_ARCHIVE, TOP_DOWN_MODEL, TOP_DOWN_ARCHIVE  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
 MODELS: dict[str, str] = {              # zoo slug -> file name in data/models
     POSE_MODEL: POSE_ARCHIVE,
-    DETECTOR_MODEL: DETECTOR_ARCHIVE,
     TOP_DOWN_MODEL: TOP_DOWN_ARCHIVE,
 }
 

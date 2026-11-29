@@ -18,7 +18,8 @@ from ..geometry import CameraResolution, MountConfig, frame_size, mode_size, WAR
 
 from .clip_input import FRAME_STREAM, WARP_STREAM
 from .color_warp import ColorWarpNodes
-from .models import model_archives, nn_frame_type, POSE_CROP_PADDING, TRACKER_TYPE
+from .models import model_archives, nn_frame_type, TRACKER_TYPE
+from .pose_crop import add_pose_crop
 from .sensor import SENSOR_SOCKET, STEREO_SOCKETS, STEREO_SIZE, DEPTH_MODELS, DepthModel, direct_size
 
 logger = logging.getLogger(__name__)
@@ -211,13 +212,13 @@ def add_tracker(pipeline: dai.Pipeline, frames: dai.Node.Output, detections: dai
 
 def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, fps: float, detector_archive: Path,
                    pose_archive: Path) -> tuple[dai.Node.Output, dai.Node.Output]:
-    """The two-model chain (depthai-nodes): the detector, a crop per player cut on the device, the top-down pose
-    model on each, and the crops' keypoints gathered per frame beside their detections; returns the tracklets and
+    """The two-model chain (depthai-nodes): the detector, a crop per player cut on the device as the PC's crop step cuts
+    it (`add_pose_crop`), the top-down pose model on each, and the crops' keypoints gathered per frame beside their detections; returns the tracklets and
     the gathered keypoints, which `KeypointJoin` puts together. The parser's score threshold is off, as it would
     drop keypoints and leave the rest unnumbered."""
     level: str | None = os.environ.pop('DEPTHAI_LEVEL', None)   # depthai_nodes rejects depthai's `error` at import
     try:
-        from depthai_nodes.node import ImgDetectionsFilter, FrameCropper, ParsingNeuralNetwork, GatherData
+        from depthai_nodes.node import ImgDetectionsFilter, ParsingNeuralNetwork, GatherData
     finally:
         if level is not None:
             os.environ['DEPTHAI_LEVEL'] = level
@@ -226,14 +227,8 @@ def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, fps: float, 
     persons: ImgDetectionsFilter = pipeline.create(ImgDetectionsFilter).build(detector.out)
     persons.keepLabels([TRACKER_PERSON_LABEL])
 
-    pose = dai.NNArchive(pose_archive)
-    crop_size: tuple[int, int] | None = pose.getInputSize()
-    if crop_size is None:
-        raise ValueError(f'{pose_archive.name} names no input size')
-    cropper: FrameCropper = pipeline.create(FrameCropper).fromImgDetections(
-        persons.out, outputSize=crop_size, resizeMode=dai.ImageManipConfig.ResizeMode.LETTERBOX,
-        padding=POSE_CROP_PADDING).build(frames)
-    network: ParsingNeuralNetwork = pipeline.create(ParsingNeuralNetwork).build(cropper.out, pose)
+    crops: dai.Node.Output = add_pose_crop(pipeline, frames, persons.out, pose_archive)
+    network: ParsingNeuralNetwork = pipeline.create(ParsingNeuralNetwork).build(crops, dai.NNArchive(pose_archive))
     network.getParser(0).setScoreThreshold(0.0)  # pyright: ignore[reportAttributeAccessIssue]
     gather: GatherData = pipeline.create(GatherData).build(int(round(fps)), network.out, persons.out)
 

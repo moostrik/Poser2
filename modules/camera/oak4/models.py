@@ -11,17 +11,15 @@ from .. import ModelChain
 logger = logging.getLogger(__name__)
 
 # The chains' archives, fetched by `scripts/oak4_models.py` into `data/models`: DETECTOR YOLOv8n, ONE_MODEL
-# YOLOv8-pose, TWO_MODELS YOLOv6 and Lite-HRNet on each player's crop.
+# YOLOv8-pose, TWO_MODELS DETECTOR's YOLOv8n and Lite-HRNet on each player's crop.
 
 PERSON_DETECTOR_ARCHIVE: str = 'yolov8n_coco_640x512_rvc4.tar.xz'     # compiled through HubAI: the zoo has no 5:4 size
 POSE_MODEL: str = 'luxonis/yolov8-nano-pose-estimation:coco-512x288'
 POSE_ARCHIVE: str = 'yolov8n_pose_coco_512x288_rvc4.tar.xz'
-DETECTOR_MODEL: str = 'luxonis/yolov6-nano:r2-coco-512x288'
-DETECTOR_ARCHIVE: str = 'yolov6n_coco_512x288_rvc4.tar.xz'
 TOP_DOWN_MODEL: str = 'luxonis/lite-hrnet:18-coco-192x256'
 TOP_DOWN_ARCHIVE: str = 'lite_hrnet18_coco_192x256_rvc4.tar.xz'
 NUM_KEYPOINTS: int = 17                 # COCO, the order of `modules.pose.PointLandmark`
-POSE_CROP_PADDING: float = 0.0          # margin round the player's box before the crop, normalized to the frame
+POSE_CROP_PADDING: float = 0.25         # the crop is the player's box times 1 + this, as the PC's (low_flow's `pose_crop.padding`)
 
 TRACKER_TYPE: dai.TrackerType = dai.TrackerType.SHORT_TERM_IMAGELESS    # this chip has no ZERO_TERM_IMAGELESS, the `oakd` backend's type
 
@@ -32,7 +30,7 @@ def model_archives(chain: ModelChain) -> tuple[str | None, str | None]:
     if chain == ModelChain.DETECTOR:
         return None, PERSON_DETECTOR_ARCHIVE
     if chain == ModelChain.TWO_MODELS:
-        return TOP_DOWN_ARCHIVE, DETECTOR_ARCHIVE
+        return TOP_DOWN_ARCHIVE, PERSON_DETECTOR_ARCHIVE
     if chain == ModelChain.ONE_MODEL:
         return POSE_ARCHIVE, None
     return None, None

@@ -173,8 +173,16 @@ The detector is 640x512 so a frame goes in at its own 5:4 shape and a player kee
 
 ### Pose chains
 
+`TWO_MODELS` detects with `DETECTOR`'s YOLOv8n and cuts each player's crop as the PC's crop step does: the box times
+1.25, filled out to 3:4 with picture, black past the frame (`add_pose_crop` in [pose_crop.py](pose_crop.py)). A `Sync`
+pairs the frame with its detections, a `Script` makes a crop config of each, stamped and numbered as they are, and an
+`ImageManip` cuts it. `crop_rectangle` is the arithmetic; its source is in the Script, and its test holds it against the
+PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
+**(deduction)**.
+
 Both pose chains hold 60 fps on one player, fed `20261112-125832_measure_v2` (992x800 NV12 sent at 60 fps over USB, no
-depth, no sensor running) by the probe, 10 s each after 3 s, 2026-11-29. Latency is send to arrival on the PC, median
+depth, no sensor running, straightened on the PC) by the probe, 10 s each after 3 s, 2026-11-29, `TWO_MODELS` after its
+detector and its crop became those above. Latency is send to arrival on the PC, median
 (p95); a fed camera runs no sensor, so its load is below live's **(deduction)**:
 
 | Measure                                        | `ONE_MODEL`       | `TWO_MODELS`      |
@@ -182,16 +190,23 @@ depth, no sensor running) by the probe, 10 s each after 3 s, 2026-11-29. Latency
 | Frames sent / back                             | 780 / 780         | 780 / 780         |
 | `dropped_clips`                                | 0                 | 0                 |
 | Messages with boxes                            | 60.0 a second     | 60.0 a second     |
-| Messages with keypoints                        | 60.0 a second     | 59.8 a second     |
+| Messages with keypoints                        | 60.0 a second     | 59.1 a second     |
 | `KeypointJoin` joined / dropped                |                   | 780 / 0           |
-| Frame latency                                  | 10.5 (11.7) ms    | 9.3 (10.4) ms     |
-| Latency of the boxes with their keypoints      | 10.3 (11.3) ms    | 25.1 (26.9) ms    |
-| Keypoints scored 0.5 or more, in their box     | 10229 of 10234    | 8380 of 8380      |
-| Chip CPU                                       | 9 to 12 %         | 11 to 17 %        |
+| Frame latency                                  | 10.5 (11.7) ms    | 9.0 (10.1) ms     |
+| Latency of the boxes with their keypoints      | 10.3 (11.3) ms    | 25.6 (26.9) ms    |
+| Keypoints scored 0.5 or more, in their box     | 10229 of 10234    | 8431 of 8437      |
+| Chip CPU                                       | 9 to 12 %         | 14 %              |
 
 In both runs every frame and every message came back with the stamp of its send and its own number, through the
 `Script` node, the chain and the tracker, and the frames compared were the ones sent, byte for byte. The crops'
-keypoints land in the delivered frame, on the player in the last frame looked at.
+keypoints land in the delivered frame, on the player in the last frame looked at. With nobody in view (a stretch of 6 s)
+`TWO_MODELS` joins every frame too.
+
+depthai-nodes' `GatherData` hands a frame without a detection on at once and lets go of every older frame still waiting
+for its keypoints, so a frame the detector finds a player in just before one it finds none in can go out without them
+(`dropped_tracklets`). At `DEVICE`, where the keypoints come later, a stretch with a player at the edge, found and lost
+again (24 of 780 frames without a detection), lost those of 0 to 8 frames in each of eleven runs at 60 fps, and none in
+one at `HOST`; in the run looked at, each lost frame came just before one without a detection.
 
 ### Frame size
 
@@ -487,12 +502,12 @@ Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a pl
 |----------------------------------------|--------------------|----------------------|-----------------------|------------------------|
 | Frames sent / back                     | 780 / 780          | 780 / 780            | 780 / 780             | 780 / 780              |
 | `dropped_clips`                        | 0                  | 0                    | 0                     | 0                      |
-| Send to arrival, frames, median (p95)  | 10.0 (11.3) ms     | 25.0 (27.0) ms       | 25.4 (27.3) ms        | 24.1 (27.2) ms         |
-| Send to arrival, boxes, median (p95)   | 10.4 (11.5) ms     | 26.1 (32.6) ms       | 25.1 (26.9) ms        | 40.5 (44.1) ms         |
-| Camera CPU                             | 10 %               | 36 %                 | 38 %                  | 43 %                   |
+| Send to arrival, frames, median (p95)  | 10.0 (11.3) ms     | 25.0 (27.0) ms       | 25.4 (27.3) ms        | 25.0 (31.0) ms         |
+| Send to arrival, boxes, median (p95)   | 10.4 (11.5) ms     | 26.1 (32.6) ms       | 25.1 (26.9) ms        | 49.0 (61.7) ms         |
+| Camera CPU                             | 10 %               | 36 %                 | 38 %                  | 46 %                   |
 | Off the PC's frame, BGR levels, median | none               | 1.44                 | 1.44                  | 1.44                   |
 
-The `TWO_MODELS` column is of the YOLOv6n and the letterboxed crop. A straightened frame is held against `straight_image` of the one sent, 16 of each run, at most 1.72 levels off; the frame as it is, through the same nodes, is 1.12 off. At mount 90, with the mirror alone, with neither and at a tilt of 27° it holds alike, 4 s each. Live at 60 fps (`P800`, `DETECTOR`, 600 frames) the capture-to-PC latency is 39.3 ms at `DEVICE`, 28.0 at `HOST`, and no frame is skipped after the first.
+A straightened frame is held against `straight_image` of the one sent, 16 of each run, at most 1.72 levels off; the frame as it is, through the same nodes, is 1.12 off. At mount 90, with the mirror alone, with neither and at a tilt of 27° it holds alike, 4 s each. Live at 60 fps (`P800`, `DETECTOR`, 600 frames) the capture-to-PC latency is 39.3 ms at `DEVICE`, 28.0 at `HOST`, and no frame is skipped after the first.
 
 The picture's height fills the frame's, so every row has picture: the wide end is cropped at the sides and the narrow end leaves wedges without picture beside it. On the 992x800 frame at 30° the narrow end is 518 px wide, so the flow's centered 448x800 window has no black; from about 34° the wedges reach it, and past about 56° a frame corner passes the horizon (`MIN_CORNER_SCALE`) **(deduction, from the lens)**. The angle is not capped, so a mount that is too steep shows as wedges. The feet end is enlarged most and the far end squeezed most, so the far end loses the most detail **(deduction)**. The camera's height above the screen is not corrected in the image, since that would need reprojection and leave holes.
 
