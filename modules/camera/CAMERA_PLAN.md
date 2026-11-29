@@ -23,59 +23,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   also shows whether this lens is equidistant as the White Space ones are (measured on those four only). Rule:
   "Fix a problem where it is made, not where it shows".
 
-## M. The player plays what the folder holds
-
-- **M1. The track pick goes; the panel shows the folder's tracks.** Problem: the player's checklist
-  (`PlayerSettings.tracks`, saved) lets a user untick a track the app needs. With `CONFIDENCE` unticked in deep_flow
-  the player hands each depth on without its confidence and the uploader drops it: no depth, one error in the log that
-  does not name the pick **(seen)**. The pick is saved, so it lasts past a restart. The user of the panel notices it,
-  as a picture without depth **(deduction)**. Whether fresh or recorded data plays is the models' own switch
-  (`person_detector.enabled`, `pose.enabled`), so the pick is a second one **(deduction)**. A settings file without a
-  saved pick plays video only, the field's default **(seen)**; M1 fixes that too.
-  Accepted: M1 also closes the only route to the camera's own keypoints when a chunk holds poses; no recording holds
-  both and no camera sends keypoints today **(seen)**.
-  To do, in `modules/recording/player/player.py`: `tracks`, `_on_tracks` with its bind and unbind, and `_picked` go,
-  and `Player.tracks` is `expected_tracks` (`Field.INIT`), kept from the constructor. `held_tracks` stays
-  `Field[list[Track]]`, `access=Field.READ`, not saved, and becomes visible, labelled "Tracks": the panel's checklist,
-  locked, a read-only list of every track, the held ones lit, the others dimmed (Matthias). A list's default cannot be
-  empty (`Field`), so the constructor writes `[]`, and `_reset_readouts` again at a stop. A start after a stop does not
-  probe **(seen)**, so `_prepare_folder` keeps the probe's tracks on the player and the START message writes them
-  to the field, after a prepare or without. Missing expected tracks are named only by the log warning, which stays, as
-  does the probe (`RecordingFolder.probe`).
-  `Player.plays`: the app expects the track and the chunk holds it. `ChunkReaders` is unchanged: it plays the tracks it
-  is given, so low_flow still decodes no depth.
-  The probe's known limits, left as they are: VIDEO is always in it, also for a refused, unreadable or missing folder;
-  a cut-off `.mkv` counts as video and depth; only camera 0 is read.
-  Files: `player.py` (its module docstring, `Player.plays`' docstring and the comment at `Player.tracks` too);
-  `scripts/pose_recording_probe.py` (its `tracks` write, the import and the docstring's "picked");
-  `simulator.tracks` out of the seven settings files: deep_flow, low_flow and hd_trio `studio.json`, hd_trio
-  `umu.json`, white_space `public.json` and `studio.json`, smile `Smile.json` (the recorder's own `tracks` in them
-  stays); RECORDING.md (Playback's two paragraphs on the tracks, and "the track not picked" under The recorded poses);
-  `modules/recording/player/tests/test_player.py` and `test_in_out.py`, `modules/recording/tests/recordings.py` and
-  `test_round_trip.py` (their `settings.tracks =`); `modules/panel/tests/test_controls.py`.
-  `Field.items`, and the greying by `options` in the panel's `SortableList`, go with the pick, their only user
-  **(seen)**; they came in with it (9afef02f). In `modules/settings`: `field.py`, the `items` parameter and attribute,
-  and the checklist in the comment at `options`; `mirror.py`, "items" in `_REFERENCES`; SETTINGS.md, `items` in the
-  list of panel hints. In `modules/panel/controls.py`, `SortableList`: the docstring's sentence on `items` and
-  `options`; `pickable`, `_pickable` and the `_changed` override, so the base's serves; the pickable part of the row's
-  dimming and the checkbox's `disable` in `_rebuild`; `hidden` in `_apply`; the `& set(self.members)` in `_take`;
-  `members` is the enum's again. The locked list needs no new code: `_rebuild` dims a row on `is_active` and tints
-  it, apart from `pickable`, and draws no checkbox when locked **(seen)**. `Field.options` stays, for text_select,
-  path_select and timeline, with `Control._watched`, the mirror's reference and PANEL.md's line on it. The checklists
-  left (hd_trio's `states`, the panorama's `parts`) and the playlists name neither **(seen)**, so they show as now
-  **(deduction)**.
-  Checked by the unit tests of `modules/recording`: the list empty before a folder opens, its tracks when one opens,
-  empty at a stop, its tracks again at the next start, and VIDEO alone for a missing folder; the warning as before; a
-  player that does not expect DEPTH hands on none of a recording that holds it, as low_flow's; `TracksTest` keeps its
-  not-saved assertions for `expected_tracks` and `held_tracks`, loses the pick's tests, and gains that an old `tracks`
-  key is ignored. `modules/panel`: `SortableList`'s `_take` and `_apply`, for a checklist, a playlist and an order.
-  `modules/settings`, the guard tests and pyright. One deep_flow -sim run on `20261112-125832_measure_v2`, the folder
-  set for the run and not saved (`studio.json` names another): it opens, the list lights VIDEO, DEPTH, CONFIDENCE
-  and TRACKLETS, POSES is dimmed and named by the warning, its depth arrives. Rules: "Fix a problem where it is made,
-  not where it shows", "Settings connect the user and a component, not two components", "Remove obsolete pathways
-  instead of leaving parallel legacy ones", "Keep settings files in sync with code changes", "Keep `Field`
-  descriptions to one short line of panel text: what the value is and its unit".
-
 ## Open
 
 - deep_flow's motion smoothing to be retuned by eye: since the view takes the frame's own lens (0b55b0ae) its x/y

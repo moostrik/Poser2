@@ -127,9 +127,6 @@
         "fps": 30.0,
         "video_path": "recordings",
         "video_decoder": "iGPU",
-        "tracks": [
-          "VIDEO"
-        ],
         "folder": "20261121-194424_Oak Test_v2"
       },
       "replay": {

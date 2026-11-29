@@ -69,13 +69,6 @@
       "simulator": {
         "video_path": "recordings",
         "video_decoder": "iGPU",
-        "tracks": [
-          "VIDEO",
-          "DEPTH",
-          "CONFIDENCE",
-          "TRACKLETS",
-          "POSES"
-        ],
         "folder": "20261121-010616_measure_confidence_v2"
       },
       "uploader": {

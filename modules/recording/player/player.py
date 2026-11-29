@@ -3,10 +3,9 @@
 tracks together (`FrameHandOver`), between in and out markers on the timeline, and the panel's playback
 readouts. It feeds a source (the oak `Camera` with clips, or the replay camera). A chunk is one `.mkv` with color,
 depth and its confidence when they were recorded, and metadata (`chunk`), or a color-only clip of before. The app
-declares the tracks it plays (`expected_tracks`), the panel picks among them (`tracks`), and the tracks a folder holds
-are read from its chunks when it opens (`held_tracks`); a chunk plays the picked tracks it holds, and a change of the
-pick plays the folder anew. A chunk's readers are `ChunkReaders`; the folders,
-their markers and the timeline are `RecordingFolder` and `Timeline`.
+declares the tracks it plays (`expected_tracks`), and the tracks a folder holds are read from its chunks when it opens
+and shown on the panel (`held_tracks`); a chunk plays the expected tracks it holds. A chunk's readers are
+`ChunkReaders`; the folders, their markers and the timeline are `RecordingFolder` and `Timeline`.
 
 Each folder keeps its own markers (`RecordingFolder`). Dragging one pauses playback and shows the frame under it, the newest one
 asked for as fast as a frame can be fetched; letting go plays from the in marker. Pressing the bar
@@ -48,9 +47,7 @@ class PlayerSettings(BaseSettings):
     start:              Field[bool]             = Field(False, widget=Widget.button, description="Start playback", newline=True)
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop playback")
     available_folders:  Field[list[str]]        = Field([""], access=Field.READ, visible=False, description="Available recording folders")
-    held_tracks:        Field[list[Track]]      = Field([Track.VIDEO], access=Field.READ, visible=False, saved=False, description="The tracks the recording holds")
-    tracks:             Field[list[Track]]      = Field([Track.VIDEO], widget=Widget.checklist, items=expected_tracks, options=held_tracks,
-                                                        description="Tracks to play; greyed where the recording holds none")
+    held_tracks:        Field[list[Track]]      = Field([Track.VIDEO], access=Field.READ, widget=Widget.checklist, label="Tracks", saved=False, description="The tracks the recording holds")
     folder:             Field[str]              = Field("", widget=Widget.text_select, options=available_folders, description="Recording folder")
     refresh:            Field[bool]             = Field(False, widget=Widget.button, description="Refresh recording folders")
     playhead:           Field[list[float]]      = Field([0.0, 0.0], access=Field.READ, visible=False, description="Playhead and length of the recording (s)")
@@ -106,7 +103,7 @@ class Player(Thread):
         self.gray: bool = gray
         self.nv12: bool = nv12 and not gray
         self.num_cams: int = settings.num_cams
-        self.tracks: list[Track] = self._picked()      # the tracks it plays, those a chunk holds; set at each start
+        self.tracks: list[Track] = settings.expected_tracks     # the tracks it plays, those a chunk holds
         self.fps: float = settings.fps
 
         self.running: bool = False
@@ -123,12 +120,14 @@ class Player(Thread):
         self.last_chunk: int = 0             # the last chunk's number of the folder asked to play
         self.timeline: Timeline = Timeline()
         self.load_folder: str = ''
+        self.held: list[Track] = []         # the tracks the folder probed last holds
         self.active_folder: str = ''        # folder we currently intend to play ('' = stopped)
         self._loading_markers: bool = False   # a load writes `in_out`: not a move to save
         self.suffix: str = Container.MP4.value       # a color-only chunk is an mp4, whatever its codec
 
         self.folders: dict[str, RecordingFolder] = RecordingFolder.find(Path(data_path) / settings.video_path)
         self.settings.available_folders = list(self.folders.keys())
+        self.settings.held_tracks = []
 
         self.decoder: Hardware = settings.video_decoder
 
@@ -151,7 +150,6 @@ class Player(Thread):
         self.settings.bind(PlayerSettings.start, self._on_start)
         self.settings.bind(PlayerSettings.stop, self._on_stop)
         self.settings.bind(PlayerSettings.folder, self._on_folder_changed)
-        self.settings.bind(PlayerSettings.tracks, self._on_tracks)
         self.settings.bind(PlayerSettings.in_out, self._on_in_out)
         self.settings.bind(PlayerSettings.scrub, self._on_scrub)
         self.settings.bind(PlayerSettings.seek, self._on_seek)
@@ -165,7 +163,6 @@ class Player(Thread):
         self.settings.unbind(PlayerSettings.start, self._on_start)
         self.settings.unbind(PlayerSettings.stop, self._on_stop)
         self.settings.unbind(PlayerSettings.folder, self._on_folder_changed)
-        self.settings.unbind(PlayerSettings.tracks, self._on_tracks)
         self.settings.unbind(PlayerSettings.in_out, self._on_in_out)
         self.settings.unbind(PlayerSettings.scrub, self._on_scrub)
         self.settings.unbind(PlayerSettings.seek, self._on_seek)
@@ -203,7 +200,7 @@ class Player(Thread):
                         self._prepare_folder(message.value)
                     self.hand_over.take_dropped()
                     self.settings.dropped_frames = 0
-                    self.tracks = self._picked()
+                    self.settings.held_tracks = self.held
                     self._set_load_folder(message.value)
                     self._set_load_chunk(-1)
                     self._set_play_chunk(-1)
@@ -435,7 +432,8 @@ class Player(Thread):
         self._drop_warning.warn(perf_counter())
 
     def _reset_readouts(self) -> None:
-        """On the player's thread, at a stop: the playhead and the chunk back to 0; a pause keeps them."""
+        """On the player's thread, at a stop: the playhead and the chunk back to 0, no track held; a pause keeps them."""
+        self.settings.held_tracks = []
         self.settings.current_chunk = 0
         self.settings.playhead = [0.0, self._timeline().total / self.fps]
 
@@ -506,7 +504,7 @@ class Player(Thread):
         return self.hand_over.drift
 
     def plays(self, cam_id: int, track: Track) -> bool:
-        """Whether a camera's frames play `track`: it is picked, and the chunk they play from holds it."""
+        """Whether a camera's frames play `track`: the app expects it, and the chunk they play from holds it."""
         return track in self.tracks and track in chunk_tracks(self.hand_over.info(cam_id))
 
     def get_chunk_info(self, cam_id: int) -> ChunkInfo | None:
@@ -557,16 +555,6 @@ class Player(Thread):
             # runs on the GUI event loop, which must not stall past the socket heartbeat
             self.play(True, folder, prepare=True)
 
-    def _on_tracks(self, _=None) -> None:
-        """The pick changed: the folder playing plays anew with it."""
-        if self.active_folder:
-            self.play(True, self.active_folder)
-
-    def _picked(self) -> list[Track]:
-        """The tracks to play: the app's that the panel picked, in their order."""
-        picked: list[Track] = self.settings.tracks
-        return [track for track in self.settings.expected_tracks if track in picked]
-
     def _on_refresh_path(self, _=None) -> None:
         self.folders = RecordingFolder.find(Path(self.data_path) / self.settings.video_path)
         self.settings.available_folders = list(self.folders.keys())
@@ -616,8 +604,8 @@ class Player(Thread):
         folder: RecordingFolder | None = self.folders.get(name)
         probed: FolderProbe = folder.probe(self.suffix) if folder is not None else FolderProbe([], {Track.VIDEO})
         chunk_frames: list[int] = probed.chunk_frames
-        self.settings.held_tracks = sorted(probed.tracks)
-        missing: list[str] = [track.name for track in self.settings.expected_tracks if track not in probed.tracks]
+        self.held = sorted(probed.tracks)
+        missing: list[str] = [track.name for track in self.tracks if track not in probed.tracks]
         if missing:
             logger.warning("%s holds no %s track", name, ', '.join(missing))
         with self.playback_lock:

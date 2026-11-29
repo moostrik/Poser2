@@ -101,7 +101,7 @@ class RoundTripTest(unittest.TestCase):
             self.assertAlmostEqual(metadata.frames[3].video_latency or 0.0, 0.01)
 
             settings = PlayerSettings()
-            settings.expected_tracks = settings.tracks = list(Track)
+            settings.expected_tracks = list(Track)
             settings.video_decoder = video.Hardware.iGPU
             settings.video_path = 'recordings'
             settings.fps = 120.0
@@ -191,7 +191,7 @@ class ConfidencePlaybackTest(unittest.TestCase):
             self.assertEqual(keyframes[1], keyframes[0])
 
             settings = PlayerSettings()
-            settings.expected_tracks = settings.tracks = list(Track)
+            settings.expected_tracks = list(Track)
             settings.video_decoder = video.Hardware.iGPU
             settings.video_path = 'recordings'
             settings.fps = 30.0

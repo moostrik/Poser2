@@ -2,12 +2,13 @@
 
 import unittest
 from enum import Enum
+from typing import Any
 
 from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Color, Point2f, Rect
 
-from ..controls import (CONTROLS, Control, Fallback, access_css_class, control_class, format_readout,
-                        format_time, generate_label)
+from ..controls import (CONTROLS, Checklist, Control, Fallback, Order, Playlist, SortableList, access_css_class,
+                        control_class, format_readout, format_time, generate_label)
 
 
 class Mode(Enum):
@@ -76,6 +77,58 @@ class TestControl(unittest.TestCase):
         self.assertEqual(names.shows, [])
         self.probe.names = ["a", "b", "c"]
         self.assertEqual(names.shows, [["a", "b", "c"]])
+
+
+class Part(Enum):
+    A = 1
+    B = 2
+    C = 3
+
+
+class Lists(BaseSettings):
+    parts = Field([Part.C, Part.A])
+    all_parts = Field([Part.B, Part.C, Part.A])
+
+
+class TestSortableList(unittest.TestCase):
+    """The order and the active set a list takes from its field, and the value it writes; no row is drawn."""
+
+    def setUp(self):
+        self.lists = Lists()
+        self.lists.initialize()
+
+    def make(self, base: type[SortableList], name: str = "parts") -> SortableList:
+        def build(control: Any) -> None:
+            control.members = list(Part)
+            control._take(control.shown)
+
+        # A class without `widget` in its own body is not to replace the registered control
+        cls = type("Bare", (base,), {"widget": None, "build": build, "_rebuild": lambda control: None})
+        return cls(self.lists, name, self.lists.fields[name])
+
+    def test_a_checklist_keeps_the_enum_s_order(self):
+        parts = self.make(Checklist)
+        self.assertEqual((parts.order, parts.active), ([Part.A, Part.B, Part.C], {Part.A, Part.C}))
+        parts._check(Part.B, True)
+        self.assertEqual(self.lists.parts, [Part.A, Part.B, Part.C])
+        parts._check(Part.A, False)
+        self.assertEqual(self.lists.parts, [Part.B, Part.C])
+        self.lists.parts = []
+        self.assertEqual((parts.order, parts.active), ([Part.A, Part.B, Part.C], set()))
+
+    def test_a_playlist_has_the_active_first_in_their_order(self):
+        parts = self.make(Playlist)
+        self.assertEqual((parts.order, parts.active), ([Part.C, Part.A, Part.B], {Part.A, Part.C}))
+        parts._move(0, 1)
+        self.assertEqual(self.lists.parts, [Part.A, Part.C])
+        parts._check(Part.A, False)
+        self.assertEqual((self.lists.parts, parts.order), ([Part.C], [Part.C, Part.A, Part.B]))
+
+    def test_an_order_holds_every_member(self):
+        parts = self.make(Order, "all_parts")
+        self.assertEqual((parts.order, parts.active), ([Part.B, Part.C, Part.A], set(Part)))
+        parts._move(2, -1)
+        self.assertEqual(self.lists.all_parts, [Part.B, Part.A, Part.C])
 
 
 class TestRegistry(unittest.TestCase):

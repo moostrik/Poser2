@@ -1,5 +1,5 @@
 """`Player`'s panel readouts: the playhead and the chunk at the frame shown, two timed chunks beside each other, and
-back to 0 at a stop."""
+back to 0 at a stop; the tracks the folder holds, and the warning of those it does not."""
 
 import time
 import unittest
@@ -60,26 +60,66 @@ class ReadoutsTest(unittest.TestCase):
 
 
 class TracksTest(unittest.TestCase):
-    def test_the_picked_tracks_save_and_load_and_what_the_app_or_the_recording_says_is_not_saved(self) -> None:
+    def test_what_the_app_or_the_recording_says_is_not_saved(self) -> None:
         settings = PlayerSettings(expected_tracks=[Track.VIDEO, Track.DEPTH, Track.TRACKLETS])
         settings.initialize()
-        settings.tracks = [Track.VIDEO, Track.TRACKLETS]
         settings.held_tracks = [Track.VIDEO, Track.DEPTH]
         saved: dict = settings.to_dict()
-        self.assertEqual(saved['tracks'], ['VIDEO', 'TRACKLETS'])
         self.assertNotIn('expected_tracks', saved)
         self.assertNotIn('held_tracks', saved)
-        loaded = PlayerSettings()
-        loaded.update_from_dict(saved)
-        loaded.initialize()
-        self.assertEqual(loaded.tracks, [Track.VIDEO, Track.TRACKLETS])
 
-    def test_the_player_plays_the_app_s_tracks_the_panel_picked(self) -> None:
-        settings = PlayerSettings(expected_tracks=[Track.VIDEO, Track.TRACKLETS])
+    def test_an_old_tracks_key_is_ignored(self) -> None:
+        settings = PlayerSettings(expected_tracks=[Track.VIDEO, Track.DEPTH])
+        settings.update_from_dict({'tracks': ['VIDEO'], 'folder': 'take'})
         settings.initialize()
-        settings.tracks = [Track.POSES, Track.TRACKLETS, Track.VIDEO]
-        player: Player = Player(settings)
-        self.assertEqual(player._picked(), [Track.VIDEO, Track.TRACKLETS])     # POSES is not the app's
+        self.assertEqual(settings.folder, 'take')
+        self.assertNotIn('tracks', settings.to_dict())
+        self.assertEqual(Player(settings).tracks, [Track.VIDEO, Track.DEPTH])
+
+
+class HeldTracksTest(unittest.TestCase):
+    """The panel's list of the tracks the folder holds, through the player's thread; nothing is loaded."""
+
+    def setUp(self) -> None:
+        settings = PlayerSettings(expected_tracks=[Track.VIDEO, Track.DEPTH])
+        settings.initialize()
+        self.player: Player = Player(settings)
+        self.player.folders = {'take': RecordingFolder('take', Path('no such folder'), 0)}
+        for name in ('_load', '_finished_loading'):
+            patcher = patch.object(Player, name, return_value=False)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def wait_held(self, held: list[Track]) -> None:
+        deadline: float = time.perf_counter() + 2.0
+        while self.player.settings.held_tracks != held and time.perf_counter() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(self.player.settings.held_tracks, held)
+
+    def test_empty_before_a_folder_opens_and_at_a_stop_its_tracks_at_each_start(self) -> None:
+        held: list[Track] = [Track.VIDEO, Track.DEPTH, Track.TRACKLETS]
+        self.assertEqual(self.player.settings.held_tracks, [])
+        with patch.object(RecordingFolder, 'probe', return_value=FolderProbe([30], set(held))) as probe:
+            self.player.start()
+            try:
+                self.assertEqual(self.player.settings.held_tracks, [])
+                self.player.settings.folder = 'take'
+                self.wait_held(held)
+                self.player.settings.stop = True
+                self.wait_held([])
+                PlayerSettings.start.fire(self.player.settings)
+                self.wait_held(held)
+            finally:
+                self.player.stop()
+            self.assertEqual(probe.call_count, 1)       # a start after a stop does not probe
+
+    def test_video_alone_for_a_missing_folder(self) -> None:
+        self.player.start()
+        try:
+            self.player.settings.folder = 'take'
+            self.wait_held([Track.VIDEO])
+        finally:
+            self.player.stop()
 
 
 class MissingTracksTest(unittest.TestCase):

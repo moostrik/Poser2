@@ -79,8 +79,7 @@ class Field(Generic[T]):
         newline: bool = False,
         widget: Widget = Widget.default,
         color: str = "primary",  # UI color hint (e.g. 'primary', 'red', '#00f')
-        options: Field | None = None,  # the Field a control reads beside its own (text_select, timeline; checklist: the members it can pick)
-        items: Field | None = None,    # the Field of the members a control shows (checklist)
+        options: Field | None = None,  # the Field a control reads beside its own (text_select, path_select, timeline)
         drag: Field | None = None,     # the Field a control writes while dragged (timeline)
         seek: Field | None = None,     # the Field a control writes when pressed beside a handle (timeline)
         saved: bool = True,            # False: left out of to_dict, so a settings file does not hold it
@@ -118,7 +117,6 @@ class Field(Generic[T]):
         self.widget = widget
         self.color = color
         self.options: Field | None = options
-        self.items: Field | None = items
         self.drag: Field | None = drag
         self.seek: Field | None = seek
         self.saved: bool = saved

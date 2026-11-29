@@ -177,12 +177,11 @@ camera 0's chunks, an `.mkv`'s tags or an `.mp4`'s info line, with no scan (`Rec
 folder holds a track when one of its chunks does, and a chunk without it plays nothing for that track. What a folder
 holds is read anew each time it opens and never saved; one warning per open names the app's tracks it does not hold.
 
-The panel's track checklist (`tracks`, saved in the settings file) shows the app's tracks, all on by default, and
-greys the ones the recording does not hold; a greyed track keeps its check, so it plays again in a recording that
-holds it. The player plays only the picked tracks: the readers decode the picked image tracks, the confidence only
-with its depth, and a frame's tracklets and poses are None where they are not picked (`ChunkReaders.frame`), as in a
-chunk without them. A change of the pick plays the folder anew. `Player.plays` says whether a camera's frames play a
-track: picked and held by the chunk they play from. The rules it keeps, each with its reason:
+The panel shows them as a read-only list of every track, the held ones lit and the others dimmed; before a folder
+opens and after a stop none is lit. The player plays every track the app expects that a chunk holds: the readers decode
+the expected image tracks, the confidence only with its depth, and a frame's tracklets and poses are None where they
+are not expected (`ChunkReaders.frame`), as in a chunk without them. `Player.plays` says whether a camera's frames play
+a track: expected, and held by the chunk they play from. The rules it keeps, each with its reason:
 
 | Rule                                                                       | Why                                                                              |
 |----------------------------------------------------------------------------|----------------------------------------------------------------------------------|
@@ -252,7 +251,7 @@ does not run for it: the crops are
 cut for what reads them (the previews), and each pose gets its recorded box and points by `track_id`, handed on after
 the recorded `pose_latency`. The `track_id`s come from the host tracker on the recorded tracklets, the same tracker on
 the same messages as live, so they match the recording's **(deduction)**. Otherwise (the pose model on, the track
-not picked, or a chunk without it) the pose model runs as live, with live's GPU load, its poses differing a little
+not expected, or a chunk without it) the pose model runs as live, with live's GPU load, its poses differing a little
 every play.
 
 A frame of a poses track that holds none plays no poses, a drop, as a recording without tracklets plays no players

@@ -309,10 +309,6 @@
       "simulator": {
         "video_path": "recordings",
         "video_decoder": "iGPU",
-        "tracks": [
-          "VIDEO",
-          "TRACKLETS"
-        ],
         "folder": "20261024-164009_ICK"
       },
       "person_detector": {

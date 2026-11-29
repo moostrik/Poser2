@@ -59,11 +59,6 @@
       "simulator": {
         "video_path": "recordings",
         "video_decoder": "iGPU",
-        "tracks": [
-          "VIDEO",
-          "TRACKLETS",
-          "POSES"
-        ],
         "folder": "20261112-125832_measure_v2"
       },
       "uploader": {

@@ -56,7 +56,7 @@ def record(root: Path, count: int) -> Path:
 
 def make_player(root: Path, recording: Path) -> Player:
     settings = PlayerSettings()
-    settings.expected_tracks = settings.tracks = list(Track)
+    settings.expected_tracks = list(Track)
     settings.video_decoder = video.Hardware.iGPU
     settings.video_path = 'recordings'
     settings.fps = 30.0
@@ -190,6 +190,15 @@ class PlaybackTest(unittest.TestCase):
         self.assertEqual(played[played.index(50):], list(range(50, played[-1] + 1)))
         self.assertEqual(self.player.settings.in_out, [1 / 9, 8 / 9])
         self.assertEqual(read_in_out(self.recording), [1 / 9, 8 / 9])
+
+    def test_a_track_the_app_does_not_expect_does_not_play(self) -> None:
+        self.player.tracks = [Track.VIDEO, Track.TRACKLETS, Track.POSES]      # as low_flow expects
+        self.player.start()
+        self.assertTrue(wait_for(lambda: len(self.colors) > 10))
+        self.assertEqual(self.depths, [])
+        self.assertFalse(self.player.plays(0, Track.DEPTH))
+        self.assertTrue(self.player.plays(0, Track.VIDEO))
+        self.assertIn(Track.DEPTH, self.player.settings.held_tracks)
 
     def test_pressing_the_bar_is_no_loop_but_the_wrap_after_it_is(self) -> None:
         loops: list[int] = []

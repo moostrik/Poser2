@@ -103,10 +103,6 @@
       "simulator": {
         "video_path": "test_video",
         "video_decoder": "iGPU",
-        "tracks": [
-          "VIDEO",
-          "TRACKLETS"
-        ],
         "folder": "intro_1"
       },
       "person_detector": {

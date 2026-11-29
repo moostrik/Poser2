@@ -4,7 +4,7 @@ record: plays the settings file's recording with the pose model on, records it a
 `--seconds`, and reports what the new recording holds: its frames, those with poses, the poses' latency, the
 recorder's drops.
 
-play FOLDER: plays a recording with its recorded poses (the pose model off, the poses track picked) for `--seconds`, and reports
+play FOLDER: plays a recording with its recorded poses (the pose model off) for `--seconds`, and reports
 the RAW stage's poses against the recording's: how many came, how many match the recorded box and points, how late
 after their capture, and the track_ids the recording had not.
 
@@ -27,7 +27,7 @@ OpenGL.ERROR_CHECKING = False
 import numpy as np  # noqa: E402
 
 from modules.utils import setup_logging, install_excepthooks  # noqa: E402
-from modules.recording import Track, read_metadata  # noqa: E402
+from modules.recording import read_metadata  # noqa: E402
 from modules.pose import BBox, FrameDict, Points2D  # noqa: E402
 from apps.deep_flow.main import DATA_PATH, DeepFlowMain  # noqa: E402
 from apps.deep_flow.settings import Stage  # noqa: E402
@@ -67,9 +67,6 @@ def record(app: DeepFlowMain, seconds: float) -> None:
 
 def play(app: DeepFlowMain, seconds: float) -> None:
     app.settings.setup.pose.pose.enabled = False            # the recorded poses play
-    simulator = app.settings.setup.camera.simulator
-    if Track.POSES not in simulator.tracks:
-        simulator.tracks = [*simulator.tracks, Track.POSES]
     node = app.recorded_poses
     assert node is not None
     came: list[tuple[float, FrameDict, dict]] = []      # arrival, the RAW poses, the recording's of their frame then

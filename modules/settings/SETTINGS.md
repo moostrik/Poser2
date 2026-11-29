@@ -17,7 +17,7 @@ lock, a failing callback is logged and the others still run. A list is handed ou
 the whole list is written again.
 
 Every keyword but `default`, `access` and `saved` is a panel hint (`min`, `max`, `step`, `description`, `label`,
-`unit`, `row_label`, `width`, `visible`, `pinned`, `newline`, `widget`, `color`, `options`, `items`, `drag`, `seek`): the
+`unit`, `row_label`, `width`, `visible`, `pinned`, `newline`, `widget`, `color`, `options`, `drag`, `seek`): the
 descriptor neither clamps nor checks against them. `widget` picks the control; `Widget.resolve` picks one from the
 type when it is `Widget.default`, and a widget that cannot show the type is refused at declaration.
 `saved=False` leaves the field out of the files.
