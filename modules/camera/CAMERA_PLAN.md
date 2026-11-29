@@ -23,6 +23,22 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   also shows whether this lens is equidistant as the White Space ones are (measured on those four only). Rule:
   "Fix a problem where it is made, not where it shows".
 
+## L. Every depth carries its confidence
+
+- **L1. No confidence is made up.** Problem: `DepthAligner` (`_staged_confidence`, `align`) reads 255 for a DEPTH frame
+  without a confidence, `Recorder._write_capture` writes 255 for such a frame in a chunk with a confidence track, and a
+  chunk whose first depth has none records no confidence track **(seen)**. A recording without confidence is so taken
+  as fully sure by all that reads it, by a value no camera measured. The only backend that delivers depth, `oak4`,
+  gives each its confidence, of the same message group **(seen)**. To do: both fills go. A depth without confidence is
+  a fault: the serial uploader drops it, hands it on as missing and counts it in its `dropped`, logged once; the
+  recorder drops its capture whole, counted in its `dropped`, and a chunk with depth always has a confidence track. A
+  missing depth is written empty as before (depth 0, confidence 0). The four recordings of 12 November with depth
+  (`20261112-*_v2` of deep_flow and low_flow: hands, measure, edges, show) get a confidence track of 255, color and
+  depth copied as they are. Checked by tests of both drops, the recordings' packets and counts, and one deep_flow -sim
+  start on one of the four: its depth arrives with confidence, none dropped. Rules: "Fix a problem where it is made,
+  not where it shows", "A stage that drops an item hands on its result as missing", "A stage that drops an item shows
+  the count to the user", "Remove obsolete pathways instead of leaving parallel legacy ones".
+
 ## Open
 
 - deep_flow's motion smoothing to be retuned by eye: since the view takes the frame's own lens (0b55b0ae) its x/y
