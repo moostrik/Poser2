@@ -23,56 +23,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   also shows whether this lens is equidistant as the White Space ones are (measured on those four only). Rule:
   "Fix a problem where it is made, not where it shows".
 
-## N. The app chooses whose poses it takes
-
-The goal (Matthias, 2026-11-29): low_flow can take its poses from the OAK4, its YOLO and tracking included, to find out
-which way is better, and whether the camera holds 60 fps at the same or similar quality. First with 1 player, on fed
-flow recordings. Two settings (Matthias, 2026-11-29): the app's `pose_producer` (`Field.INIT`) is whose poses it takes,
-the camera's `model_chain` what the camera runs, as today. One word for the concept, CLAUDE.md's "producer": the
-protocol is `PoseProducer`, and each app's enum of them is its `PoseProducerType`, as `ModelType`.
-`PoseSource` does not fit: the glossary's source takes no items, and all three take the crop step's poses. low_flow runs
-`DETECTOR` with `person_detector` off **(seen)**, so the camera's YOLO and tracker already are its; new are the
-keypoints. Left: N4's runs.
-
-- **N4. The ways compared at 50 fps, on the same fed video, with 1 player.** Problem: which way is better is not known.
-  Whether the camera's poses hold 60 fps is answered by the probe (OAK4.md, Pose chains: they do).
-  `tracker_fps` counts the camera's tracklets before their keypoints are joined, so not the poses of `TWO_MODELS`
-  **(seen)**.
-  - What limits the rate today: `input_fps` is 50 in the settings file, for the 50 Hz mains, and is the camera's `fps`
-    **(seen)**; `pose_crop.interval` is 2, so 25 poses a second **(seen)**; on the PC, the pose model takes one batch at
-    a time and drops the one waiting **(seen)**. On the OAK4, the detector at 640x512 and both chains hold 60 fps
-    (OAK4.md, measured). A chain's first network lets frames go while it is behind (`setBlocking(False)`), and the tracker
-    sees only those it ran, so `ONE_MODEL` falling short is a lower rate and no drop **(seen; the effect deduction)**.
-    `TWO_MODELS` runs its pose model once per detected player, and some of its nodes (depthai_nodes) run on the PC, in
-    Python **(deduction)**.
-  - What the app shows: the camera's `video_fps`, `tracker_fps` and `tracker_latency`, `dropped_tracklets`, the panel's
-    `pose_drops`, and `POSE_LATENCY_RAW` and `POSE_LATENCY_SMOOTH` on the time series; a recording keeps each frame's
-    `pose_latency` and `tracklet_latency`, and a fed frame's source frame, by which the frames of two recordings are
-    matched; `pose_fps` and `pose_min_fps` are pinned in the cadence **(seen)**. No benchmark tool: the camera alone is
-    the probe's.
-  - The runs, by Matthias, which **need the OAK4**: `replay` off, at 50 fps, and `pose_crop.interval` 1, for the
-    comparison alone. The same flow recordings (`20261112-125832_measure_v2`, 35 s, and the first minute of
-    `20261112-130105_show_v2`) through `PC` with `DETECTOR`, `CAMERA` with `ONE_MODEL` and `CAMERA` with `TWO_MODELS`:
-    read `pose_fps` and its minimum, the drops and the latencies, and record 20 s. The quality is the three recordings
-    held side by side, matched by source frame; they hold the video, the tracklets with their keypoints and the player's
-    poses **(seen)**. All see the same decoded video, so the differences come from the models, each way's boxes included
-    **(deduction)**.
-  - Live, one sanity check of about 30 s, once a player is there.
-  - The table, per way: frames sent (those back and `dropped_clips`), frames with boxes, frames with points, `pose_fps`
-    and its minimum, the drops, the pose latency and the box latency (the recorded `tracklet_latency`, as
-    `tracker_latency` is read before the join **(seen)**). Latencies are compared among the fed ways only: a fed frame
-    is stamped at its send, a live one at its capture.
-  - Caveats:
-    - A fed way sees H.264 video where the live camera's models see its raw frame, and a fed camera runs no sensor, so
-      its load is below live's **(deduction)**.
-    - `TWO_MODELS` crops with padding 0.0, the PC with 0.1; `ONE_MODEL` sees 512x288, `DETECTOR` 640x512 **(seen)**.
-    - The PC's rate includes the segmentation's load on the same GPU. In `CAMERA` the pose crop is still cut on the GPU,
-      with nobody reading it **(seen)**.
-    - `TWO_MODELS`' boxes wait in `KeypointJoin` for their keypoints, up to 8 frames, 160 ms at 50 fps **(deduction)**.
-
-  Files: `apps/low_flow/LOW_FLOW.md`, low_flow's document (the comparison).
-  Check: the runs and their table.
-
 ## Open
 
 - deep_flow's motion smoothing to be retuned by eye: since the view takes the frame's own lens (0b55b0ae) its x/y
@@ -89,7 +39,9 @@ keypoints. Left: N4's runs.
   run the same reprojection as a host node on the camera's CPU, whose speed for 144,000 points a frame has not been
   measured. A Script node is too slow for it **(deduction)**. Nothing to do until the OAK App is planned; its first
   step then is that measurement.
-- Topic N's comparison with more players (2 and 3), after the 1-player results, by Matthias's word.
+- The comparison of low_flow's producers of poses ([LOW_FLOW.md](../../apps/low_flow/LOW_FLOW.md)): live, one sanity
+  check of about 30 s, once a player is there.
+- The same comparison with more players (2 and 3), by Matthias's word.
 - A grey OAK4's device warp does not start on RVC4, so it delivers no frames (OAK4 Pro W, depthai 3.12.2:
   "Unsupported interpolation type: -1" without an interpolation, "WRAP: Assert (hWarp != NULL)" with BILINEAR)
   **(seen)**; no app runs one. E6 waits for it: a grey OAK4 with depth drops every depth frame, as `DepthFrames`
@@ -145,7 +97,7 @@ keypoints. Left: N4's runs.
   device reports one, else its arrival
 - `oak_device/` holds only code that reads the same on depthai 2 and depthai 3
 - The OAK-D gets no new stage on its device
-- Prefer a PC stage for every stage a camera runs on its device, depth aside (topic N goes against it on purpose, to compare)
+- Prefer a PC stage for every stage a camera runs on its device, depth aside (low_flow's `CAMERA` goes against it on purpose, to compare)
 - Use the terms in `.claude/rules/glossary.md`
 - Use a `Protocol` for what a consumer needs from a collaborator
 - Run a test of the app or a GPU harness only on the user's go, and only what the plan names
