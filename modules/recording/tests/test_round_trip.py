@@ -1,7 +1,8 @@
 """One camera recorded and played back through the real encoders, the merge and the player, where the
 iGPU is there: a split, the recorded time, color only, two recordings, a chunk's tracks, the straight image's
-tracklets and flag, captures dropped for the bound."""
+tracklets and flag, the depth's unit, captures dropped for the bound."""
 
+import json
 import tempfile
 import time
 import unittest
@@ -14,7 +15,7 @@ from modules import video
 from modules.camera import CameraFrame, CameraTracklets, ClipFrame, ClipInfo, FrameReadings, FrameType, RigCameraReadings, \
     TiltCorrection
 from modules.recording import Container, Track, Player, PlayerSettings, Recorder, RecorderSettings, read_metadata, replay
-from modules.recording.chunk import ChunkInfo, make_chunk_name, make_file_name
+from modules.recording.chunk import ChunkInfo, info_values, make_chunk_name, make_file_name, parse_metadata
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.recorder import RecState
 from modules.recording.tests.recordings import LENS, video_frame, poses, depth_frame, recorder, stream_frames, stream_images, stream_packets, \
@@ -423,6 +424,49 @@ class StraightImageTest(unittest.TestCase):
                          [FrameReadings(15.0 + i, -1.0, 8000, 400) for i in range(10)])
         self.assertEqual(events[0], ClipInfo(0, True, FrameReadings(15.0, -1.0, 8000, 400)))
         self.assertTrue(all(isinstance(event, ClipFrame) for event in events[1:]))
+
+
+@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+class DepthStepTest(unittest.TestCase):
+    def test_a_chunk_plays_its_depth_in_the_unit_it_was_recorded_in(self) -> None:
+        """Recorded in 6 mm steps and played by a reader whose own step is 3: the file's unit is taken."""
+        count: int = 20
+
+        def with_depth(rec: Recorder) -> None:
+            for i in range(count):
+                t: float = 100.0 + i / FPS
+                rec.submit_frame(cam_frame(0, 40, t))
+                rec.submit_frame(CameraFrame(0, FrameType.DEPTH, np.full((120, 160), 3000, np.uint16), t))
+                time.sleep(0.003)
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            root = Path(folder)
+            with patch('modules.video.stream.depth_frame.DEPTH_STEP_MM', 6), patch('modules.recording.recorder.DEPTH_STEP_MM', 6):
+                recording = record(root, [Track.VIDEO, Track.DEPTH], 1, with_depth)
+            info = read_metadata(recording / make_chunk_name(0, 0)).info
+            play = player(root, 1)
+            play.settings.folder = recording.name
+            played: list[Played] = []
+            collect(play, played)
+            play.start()
+            try:
+                deadline = time.perf_counter() + 10.0
+                while len([p for p in played if p[1] == FrameType.DEPTH]) < count and time.perf_counter() < deadline:
+                    time.sleep(0.01)
+            finally:
+                play.settings.stop = True
+                play.stop()
+
+        assert info is not None
+        self.assertEqual(info.depth_step_mm, 6)
+        depths = [p[2] for p in played if p[1] == FrameType.DEPTH]
+        self.assertGreaterEqual(len(depths), count)
+        self.assertLess(abs(float(np.median(depths)) - 3000), 40)
+        values = info_values(info)
+        del values['depth_step_mm']
+        without = parse_metadata(json.dumps(values)).info           # a chunk from before it
+        assert without is not None
+        self.assertEqual(without.depth_step_mm, 3)
 
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')

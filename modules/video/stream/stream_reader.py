@@ -14,7 +14,7 @@ import numpy as np
 
 from modules.utils import Waker
 
-from .depth_frame import DEPTH_PIX_FMT, depth_frame_bytes, p012_to_depth
+from .depth_frame import DEPTH_PIX_FMT, DEPTH_STEP_MM, depth_frame_bytes, p012_to_depth
 from ..hardware import Hardware, hwaccel_args
 from ..probe import probe
 from ..process import ErrorReader, big_pipe, popen, read_exactly
@@ -45,9 +45,10 @@ class FrameSchedule(Protocol):
 class StreamReader:
     def __init__(self, cam_id: int, frame_type: object, frame_callback: StreamFrameCallback, color: bool,
                  decoder: Hardware = Hardware.CPU, fps: float = 0.0, stream: int = 0, depth: bool = False,
-                 schedule: FrameSchedule | None = None, nv12: bool = False) -> None:
+                 schedule: FrameSchedule | None = None, nv12: bool = False, depth_step_mm: int = DEPTH_STEP_MM) -> None:
         """``color``: decode to BGR, or with ``nv12`` to packed NV12 (H * 3 / 2, W); otherwise to gray.
-        ``stream``: which video stream of the file. ``depth``: it holds depth, delivered as uint16 millimeters.
+        ``stream``: which video stream of the file. ``depth``: it holds depth, delivered as uint16 millimeters,
+        stored in steps of ``depth_step_mm``.
         ``schedule``: when each frame is due, in place of every 1 / ``fps`` from the reader's start, for the frames it
         knows."""
         self.frame_callback: StreamFrameCallback = frame_callback
@@ -59,6 +60,7 @@ class StreamReader:
         self.color: bool = color
         self.stream: int = stream
         self.depth: bool = depth
+        self.depth_step_mm: int = depth_step_mm
         self.channels: int = 1
         self.decoder: Hardware = decoder
 
@@ -268,7 +270,7 @@ class StreamReader:
                 break
 
             if self.depth:
-                frame: np.ndarray = p012_to_depth(in_bytes, self.frame_width, self.frame_height)
+                frame: np.ndarray = p012_to_depth(in_bytes, self.frame_width, self.frame_height, self.depth_step_mm)
             elif self.nv12:
                 frame: np.ndarray = np.frombuffer(in_bytes, np.uint8).reshape([self.frame_height * 3 // 2, self.frame_width])
             elif self.channels == 3:

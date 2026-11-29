@@ -17,7 +17,7 @@ from typing import Callable, cast
 
 import numpy as np
 
-from modules.video import Hardware, StreamFrameCallback, StreamReader
+from modules.video import DEPTH_STEP_MM, Hardware, StreamFrameCallback, StreamReader
 
 from ..chunk import ChunkInfo, ChunkMetadata, Track, FrameMetadata, VersionError, chunk_tracks, image_tracks, make_chunk_name, make_file_name, read_metadata
 from .play_clock import PlayClock
@@ -126,12 +126,13 @@ class ChunkReaders:
 
     def _load(self, cam_id: int, track: Track, path: Path, index: int, lo: int, hi: int | None,
               frame_callback: ChunkFrameCallback, decoding: Decoding, clock: PlayClock | None) -> None:
-        """A reader of `track`, the file's stream `index`: the color as decoded, the depth as millimeters, the
-        confidence gray."""
+        """A reader of `track`, the file's stream `index`: the color as decoded, the depth as millimeters, its unit the
+        chunk's, the confidence gray."""
+        info: ChunkInfo | None = self.info(cam_id)
         color: bool = track == Track.VIDEO and not decoding.gray
         reader = StreamReader(cam_id, track, cast(StreamFrameCallback, frame_callback), color, decoding.decoder,
                               decoding.fps, index, track == Track.DEPTH, clock,
-                              color and decoding.nv12)
+                              color and decoding.nv12, info.depth_step_mm if info is not None else DEPTH_STEP_MM)
         reader.load(str(path), self.chunk, lo, hi)
         self._readers.append(reader)
         self.tracks.setdefault(cam_id, set()).add(track)

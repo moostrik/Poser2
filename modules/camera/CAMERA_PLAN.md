@@ -31,10 +31,6 @@ made keeps playing. What a later change may still add is a field or a track; K1 
 `apps/hd_trio/data/test_video` and `apps/white_space/data/recordings`, which are all `<cam>_C_<chunk>.mp4`, hd_trio's
 with `pose_<chunk>.h5` beside **(seen)**.
 
-- **K3. The depth's unit is in the file.** Problem: the depth track holds millimeters in 3 mm steps, a constant in
-  the code (`DEPTH_STEP_MM`, `depth_frame.py`) that the file does not hold **(seen)**; a change of that constant
-  makes every depth recorded before it play at the wrong distance. To do: `depth_step_mm` in the info line, the
-  reader takes the file's, and a chunk without it reads 3. Checked by `test_round_trip.py`. deep_flow's only.
 - **K4. The test recordings are converted to version 2, and the reader keeps two versions.** Problem: beside
   versions 1 and 2 the reader carries the rules of two layouts of the refactor's weeks: the chunks
   with `flip_h`, `rotate90` and `flip_v` (`_older_names`), and the chunks without `straightened`, `tracklets` and

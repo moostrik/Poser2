@@ -36,7 +36,7 @@ from modules.camera import CameraFrame, CameraTracklets, FrameType
 from modules.pose import FrameDict
 from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Waker
-from modules.video import ClipCodec, DEPTH_CODEC, DEPTH_HARDWARE, Hardware, StreamWriter
+from modules.video import ClipCodec, DEPTH_CODEC, DEPTH_HARDWARE, DEPTH_STEP_MM, Hardware, StreamWriter
 
 from .chunk import DEPTH_SUFFIX, IMAGE_TRACKS, ChunkInfo, Track, Container, FrameMetadata, finish_unmerged, frame_line, \
     info_line, keep_chunk, make_chunk_name, make_file_name, make_folder_name, make_metadata_name, merge_chunk
@@ -427,7 +427,7 @@ class Recorder(Thread):
             with_tracklets, with_poses = self.expected.get(cam_id, (False, False))
             file.write(info_line(ChunkInfo(frame.image.shape[1], height, frame.intrinsics, frame.mirror, self.settings.fps,
                                            alignment, capture.depth is not None, self.with_confidence.get(cam_id, False),
-                                           with_tracklets, with_poses, self.straightened)))
+                                           with_tracklets, with_poses, self.straightened, DEPTH_STEP_MM)))
         tracklets: CameraTracklets | None = capture.tracklets
         poses: FramePoses | None = capture.poses
         file.write(frame_line(count, FrameMetadata(

@@ -122,7 +122,8 @@ class ChunkInfo:
     confidence too; `tracklets` and `poses` that it holds those tracks, set at its start from what the
     recorder takes, however many came (`chunk_tracks`). `straightened` says whether the video was straightened when
     delivered (an OAK-D's, by its warp), with the tracklets and poses in the straight image; None for a chunk recorded
-    without it, whose tracklets are as the camera delivered them."""
+    without it, whose tracklets are as the camera delivered them. `depth_step_mm` is the unit of the depth track's
+    values; a chunk without it was recorded in 3 mm."""
     width: int
     height: int
     intrinsics: list[list[float]] | None
@@ -134,6 +135,7 @@ class ChunkInfo:
     tracklets: bool = False
     poses: bool = False
     straightened: bool | None = None
+    depth_step_mm: int = 3
 
 
 def chunk_tracks(info: ChunkInfo | None) -> set[Track]:

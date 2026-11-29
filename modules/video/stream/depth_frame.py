@@ -32,9 +32,9 @@ def depth_to_p012(depth: np.ndarray) -> np.ndarray:
     return frame
 
 
-def p012_to_depth(raw: bytes | bytearray, width: int, height: int) -> np.ndarray:
-    """One `p012le` frame as uint16 millimeters (H, W), 0 where there is no depth."""
+def p012_to_depth(raw: bytes | bytearray, width: int, height: int, step_mm: int = DEPTH_STEP_MM) -> np.ndarray:
+    """One `p012le` frame, its Y plane in steps of `step_mm`, as uint16 millimeters (H, W), 0 where there is no depth."""
     luma: np.ndarray = np.frombuffer(raw, np.uint16, width * height).reshape(height, width)
-    depth: np.ndarray = (luma >> 4) * DEPTH_STEP_MM
+    depth: np.ndarray = (luma >> 4) * step_mm
     depth[depth < NO_DEPTH_MM] = 0
     return depth
