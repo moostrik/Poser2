@@ -23,8 +23,46 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   also shows whether this lens is equidistant as the White Space ones are (measured on those four only). Rule:
   "Fix a problem where it is made, not where it shows".
 
+## E. The camera's pose chain gets faster
+
+Today, fed `20261112-130105_show_v2` at 50 fps with RTMPose-l on both chains, the camera's points arrive 48.5 ms
+after the frame's send, the PC's 21.4 ms; the camera's warp takes 12.8 ms against the PC's 1.2, its YOLO and pose
+take about what the PC's do (4.3 and 8.1 ms) (OAK4.md) **(seen)**. The steps below come from the OAK4 research
+(`/mnt/project-files/oak4/OAK4 on device pose pipeline.md`, with its sources); what they say of depthai's code is
+**(seen there, not yet in ours)**. Each step is measured with D2's probe run and keeps a change only if the camera's
+arrival or its CPU drops and the points stay within D1's 2 % of the PC's.
+
+- **E1. The warp runs on the GPU.** Problem: the warp is the camera's slowest step, and the camera's CPU is 36 % at
+  `DEVICE` against 10 % at `HOST` (OAK4.md) **(seen)**, so the perspective seems to run on the CPU
+  **(deduction)**. To do: set the GPU backend on both warp nodes in `color_warp.py` (`Backend.HW` in depthai 3.12.2 **(deduction)**,
+  checked at the build). Check: the warp's
+  duration and the CPU, D2's run.
+- **E2. Where the other 13 ms go.** Problem: warp, YOLO and pose plus the plain frame's trip add up to about 35 ms,
+  the points arrive at 48.5 **(seen: the sum; that the rest is waits is deduction)**. To do: D2's per-node times
+  read for the waits of the sync, Script, crop and gather nodes; the node that waits longest is fixed where it waits.
+- **E3. The pose crops with the tracker's box and does not wait for YOLO.** Problem: the camera's pose waits for
+  that frame's YOLO, the PC's crops the tracker's predicted box and does not **(seen)**. To do: the crop takes the
+  tracker's last box (depthai-nodes `FrameCropper` without waiting for a config), `GatherData` without keeping
+  order and with about one frame's timeout; `GatherData` and `KeypointJoin` pair the crops with the tracklets by
+  track id, as YOLO's boxes of the same frame no longer come with them **(seen: they pair with `persons.out` today)**;
+  OAK4.md's pose-chain section follows. The RVC4 tracker gives the previous frame's matched box, not a prediction, so
+  a new player gets its first pose a frame later; a prediction is added only if the points suffer.
+- **E4. The NPU runs at full speed.** Problem: the networks run with depthai's default runtime settings **(seen
+  there)**. To do: an A/B of `runtime` `dsp`, `performance_profile` `burst`, `priority_hint` `high` on the pose,
+  and the OS power profile `sustained_nn_heavy`, set by the backend at open, or left out if it can only be set by
+  hand on the camera; each kept only where it measures faster.
+- **E5. 2 and 3 players.** Problem: three RTMPose-l crops at 8.1 ms are about 24 ms of NPU a frame, over a
+  60 fps frame's 16.7 ms **(deduction)**. To do: RTMPose-m Body7 256x192, exported from mmpose's checkpoint with
+  the mean and std inside the model, as the camera's model for more players; the PC app keeps l, and runs m only
+  to compare. Checked on a hd_trio or white_space recording with 2 and 3 players, fed with its own lens; whether
+  one exists is **(not known)**, the flow recordings hold one. Without one, m is checked on the 1-player recording
+  and the 2 and 3 player run waits for such a recording.
+
 ## Open
 
+- Parked (Matthias, 2026-11-30): straightening inside the detector's resize and each pose crop, one resample each,
+  so the pose need not wait for the full-frame warp, which stays for the frame sent to the PC. Looked at again if
+  the warp still holds up the pose after E1.
 - deep_flow's motion smoothing to be retuned by eye: since the view takes the frame's own lens (0b55b0ae) its x/y
   metres are about 1.66x larger live, and the 1€ smoothing opens on the larger of the x/y and z speeds, so its
   `z.rest_speed` and `z.halving_speed` sit differently against the x/y motion (Flow Fluid3D, 2026-11-28)
@@ -41,7 +79,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   step then is that measurement.
 - The comparison of low_flow's producers of poses ([LOW_FLOW.md](../../apps/low_flow/LOW_FLOW.md)): live, one sanity
   check of about 30 s, once a player is there.
-- The same comparison with more players (2 and 3), by Matthias's word.
 - A grey OAK4's device warp does not start on RVC4, so it delivers no frames (OAK4 Pro W, depthai 3.12.2:
   "Unsupported interpolation type: -1" without an interpolation, "WRAP: Assert (hWarp != NULL)" with BILINEAR)
   **(seen)**; no app runs one. Grey with depth waits for it: a grey OAK4 with depth drops every depth frame, as `DepthFrames`
