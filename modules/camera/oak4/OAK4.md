@@ -377,6 +377,54 @@ run **(deduction)** and the pose comes up to 6 ms later. `DEVICE`, `TWO_MODELS`,
 set over SSH on the camera and persists over a reboot (Luxonis's power profiles page). At 50 fps the next frame's upload
 hides most of the gain **(deduction)**. A 10 s run does not show what the profile heats up over hours; that is not measured.
 
+### The pose's CPU
+
+The pose network's CPU rises with its time on the NPU, because at the sustained profile one core is busy while it runs: with
+l and 3 players 91 to 95 % of a core. That core waits by polling **(deduction)**. It is not the conversion of the crop to
+float: the model fed bytes and fed FP16 tensors loads a core alike, and at the default profile, where the conversion is the
+same, no core is busy. depthai's backend properties give the profile, the runtime and the priority only, so the wait cannot
+be set apart from the clocks. The profile stays: at the default, `balanced`, `low_balanced`, `high_power_saver` and
+`system_settings` l does not keep up with 3 players, and m comes 1 to 2 ms later.
+
+Fed at 50 fps, `DEVICE`, 8 s after 3 s, the frames of [2 and 3 players](#2-and-3-players), m bounded, 2026-11-30. `cpu` is
+over all 6 cores, busiest the mean of the busiest core of each reading (6 a run); both runs given where there are two, the
+drops of 550 frames joined. The rows without a busiest core are from an earlier round of the same day:
+
+| Chain and profile              | CPU          | Busiest core | Pose points     | Dropped |
+|--------------------------------|--------------|--------------|-----------------|---------|
+| Frames only                    | 11 %         | 29 %         |                 |         |
+| `DETECTOR`                     | 16 %         | 33 %         |                 |         |
+| l, 1 player, sustained         | 23, 29 %     | 42, 39 %     | 25.2, 26.0 ms   | 0, 0    |
+| l, 3 players, sustained        | 39, 37 %     | 95, 91 %     | 37.7, 36.7 ms   | 0, 0    |
+| l, 1 player, default           | 18 %         | not read     | 26.1 ms         | 0       |
+| l, 3 players, default          | 24 %         | not read     | 170.6 ms        | 269     |
+| l, 1 player, `balanced`        | 18 %         | not read     | 26.5 ms         | 0       |
+| l, 3 players, `balanced`       | 25 %         | not read     | 169.0 ms        | 268     |
+| l, 1 player, `low_balanced`    | 19 %         | not read     | 26.7 ms         | 0       |
+| l, 3 players, `low_balanced`   | 20 %         | not read     | 115.8 ms        | 88      |
+| l, 3, `high_power_saver`       | 25 %         | 37 %         | 187.3 ms        | 315     |
+| l, 3, `system_settings`        | 25 %         | 46 %         | 177.2 ms        | 272     |
+| m, 1 player, sustained         | 20, 21 %     | 30, 38 %     | 17.3, 20.8 ms   | 0, 1    |
+| m, 3 players, sustained        | 26, 28 %     | 47, 51 %     | 27.2, 27.3 ms   | 0, 0    |
+| m, 1 player, default           | 17, 19 %     | 26, 30 %     | 18.6, 20.0 ms   | 0, 0    |
+| m, 3 players, default          | 22, 19 %     | 34, 31 %     | 28.5, 29.2 ms   | 0, 0    |
+| l, 1 player, crop on the GPU   | 25, 21 %     | 45, 37 %     | 22.1, 25.4 ms   | 0, 0    |
+| l, 3 players, crop on the GPU  | 37, 39 %     | 94, 92 %     | 37.4, 37.5 ms   | 1, 2    |
+
+The network alone, one crop sent again and again by a `Script` on the camera at 100 a second, 5 s after 2.5 s, two runs:
+
+| Input and profile      | CPU, l       | Busiest core, l | CPU, m      | Busiest core, m |
+|------------------------|--------------|-----------------|-------------|-----------------|
+| Bytes, sustained       | 11.2, 11.3 % | 54, 62 %        | 7.9, 4.6 %  | 36, 22 %        |
+| FP16 tensor, sustained | 7.9, 10.9 %  | 47, 57 %        | 7.9, 4.6 %  | 21, 21 %        |
+| Bytes, default         | 5.5, 2.3 %   | 19, 6 %         | not run     | not run         |
+| FP16 tensor, default   | 5.3, 2.3 %   | 13, 5 %         | not run     | not run         |
+
+An idle camera reads 1.6 %. The busiest core is of the mean over the run, so a thread that moves between cores shows lower.
+A compile that takes the crop's bytes is not to be had: HubAI's `FP16_STANDARD` job fails on a uint8 input, and the service
+refuses `CUSTOM`. `ImageManip` writes no FP16 frame on this chip, on the GPU or the CPU ("Frame type not supported", all four
+types). Its bytes on the GPU cost as much CPU and dropped frames, so the crop stays on the backend depthai picks.
+
 ### Frame size
 
 `resolution` sets the delivered frame on USB and `ethernet_resolution` the one on Ethernet. The backend reads the link the camera actually opened on, so a fallback to the other link gets that link's frame. Deep Flow runs `P800` on both (`setup/studio.json`).

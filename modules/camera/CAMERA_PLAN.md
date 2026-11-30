@@ -35,12 +35,6 @@ D2's probe run; a step that is slower, or whose points leave D1's 2 % of the PC'
 Frames go to the camera once (fed, in -sim), and results come back once, each output as soon as it is ready: no step in
 between runs on the PC. A join on the PC of results that have arrived (`KeypointJoin`) is fine (Matthias, 2026-11-30).
 
-- **E7. Why the pose costs the camera's CPU.** Problem: the camera's CPU rises with the pose network's time, not with
-  the players alone: l 24, 30, 40 % with 1, 2, 3 players, m 24, 29, 25 %; the sustained profile raised it from about
-  17 to 23 % **(seen)**. Candidates: the runtime waiting on the NPU by polling, and the conversion of the crop to float
-  input on the CPU, which grows with l's 2.25 times larger input **(deduction)**. To do: per-node CPU from depthai's
-  pipeline debugging and the system's per-process load, then the cause fixed where it is made (an 8-bit input, a
-  waiting mode), kept if the points stay within 2 % of the PC's.
 - **E8. The chain with the sensor running.** Problem: every number of topic E is fed, with no sensor, no depth and no
   IMU on the camera **(seen)**; live they share its CPU, GPU and memory. No player is at the studio **(site fact)**, so
   the sensor runs live with depth and IMU as low_flow's live settings ask, while the pose chain is fed the
@@ -49,6 +43,9 @@ between runs on the PC. A join on the PC of results that have arrived (`Keypoint
 
 ## Open
 
+- The fix of the chip's FP16 `Sigmoid` at its root, for l and m (Matthias, 2026-11-30: no clamping as a fix; the OAK4
+  research decides it). Until then m is compiled with its SiLUs' inputs bounded ([OAK4.md](oak4/OAK4.md#l-and-m)), which
+  leaves the compile when the root fix holds; then m's points and l with 3 players at 50 fps are checked again.
 - Parked (Matthias, 2026-11-30): straightening inside the detector's resize and each pose crop, one resample each,
   so the pose need not wait for the full-frame warp, which stays for the frame sent to the PC. Looked at again if
   the warp still holds up the pose after E1.
