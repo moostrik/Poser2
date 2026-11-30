@@ -47,6 +47,7 @@ if __name__ == '__main__':
     try:
         import torch
         torch.backends.cuda.matmul.allow_tf32 = True  # Use TF32 tensor cores for faster matmul on Ampere+ GPUs
+        torch.set_num_threads(1)  # a host copy wakes torch's CPU pool, and its threads then spin until the next
     except ImportError:
         pass
 
