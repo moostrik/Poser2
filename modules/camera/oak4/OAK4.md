@@ -259,6 +259,15 @@ depthai 3.12.2 (`oak4_probe.py`, `--pc` and `--two-models`). Median (p95), ms:
 - The PC poses one frame in 2 (low_flow's `pose_crop.interval`), 250 frames; the rest are of 500. YOLO is of the frames with a box, 500 in both. The PC's crop is the tracker's predicted box and does not wait for YOLO; the camera's is YOLO's own and does, so its pose arrival holds its YOLO.
 - The PC dropped 2 uploads, 1 image set and 2 detections over the 13 s; the durations and the arrivals of the 10 s hold all 500 frames, so the drops fell in the first 3 s **(deduction)**. The camera dropped none. The camera's pose is RTMPose-l in FP16, its points 0.25 % of the box's height off the PC's at the median.
 
+The camera's chain since, on the same feed, each row with the changes of those above it, 2026-11-30. Median (p95), ms:
+
+| Change                     | Warp         | YOLO boxes   | Pose points  | CPU  | Points off the PC's, median (p95) |
+|----------------------------|--------------|--------------|--------------|------|-----------------------------------|
+| None, 3 runs, two modes    | 24.9 to 28.3 | 27.2 to 30.6 | 36.3 to 48.1 | 40 % | 0.25 (1.18) %                     |
+| The color warp on the GPU  | 15.2 (15.8)  | 17.7 (18.7)  | 28.1 (29.1)  | 18 % | 0.24 (1.30) %                     |
+
+On the GPU the warp's two nodes take 0.5 and 4.5 ms, off the CPU 0.7 and 12.1. The dedicated backend (`HW`) sends no frame.
+
 ### Frame size
 
 `resolution` sets the delivered frame on USB and `ethernet_resolution` the one on Ethernet. The backend reads the link the camera actually opened on, so a fallback to the other link gets that link's frame. Deep Flow runs `P800` on both (`setup/studio.json`).
@@ -539,7 +548,7 @@ Depth pixels move by the reprojection, and their values change too. Depth is mea
 
 ### The color warp
 
-At `DEVICE` the color frame goes through two `ImageManip` nodes before the video output and every model (`add_color_warp` in [color_warp.py](color_warp.py)): to BGR, then the perspective transform and back to NV12, black outside. They see the frame the uploader would make, so it goes on with no `reprojection`, no mirror, `straightened` and the straight image's lens.
+At `DEVICE` the color frame goes through two `ImageManip` nodes before the video output and every model (`add_color_warp` in [color_warp.py](color_warp.py)), both on the GPU: to BGR, then the perspective transform and back to NV12, black outside. They see the frame the uploader would make, so it goes on with no `reprojection`, no mirror, `straightened` and the straight image's lens.
 
 - The transform is the PC's own map: `H = K R K'⁻¹` (`PerspectiveReprojection.homography`), the mirror after it, `H · M`. `addTransformPerspective` takes a source pixel to its straight one, its inverse, and counts pixels at their centers, where the map counts edges (`Warp.matrix`). It is cut at the straight image's size, with `setOutputCenter` off, which would otherwise move the picture to the frame's middle.
 - An NV12 frame transformed directly comes out with its chroma misplaced, on every backend and whatever type comes out, and its luma right, so the transform takes BGR.

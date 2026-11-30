@@ -33,11 +33,6 @@ take about what the PC's do (4.3 and 8.1 ms) (OAK4.md) **(seen)**. The steps bel
 measured with D2's probe run; one that is slower, or whose points leave D1's 2 % of the PC's, is fixed at its cause. E2 is
 a measurement and the fix it finds. E4's runtime and power settings are an A/B, kept only where they measure faster.
 
-- **E1. The warp runs on the GPU.** Problem: the warp is the camera's slowest step, and the camera's CPU is 36 % at
-  `DEVICE` against 10 % at `HOST` (OAK4.md) **(seen)**, so the perspective seems to run on the CPU
-  **(deduction)**. To do: set the GPU backend on both warp nodes in `color_warp.py` (`Backend.HW` in depthai 3.12.2 **(deduction)**,
-  checked at the build). Check: the warp's
-  duration and the CPU, D2's run.
 - **E2. Where the other 13 ms go.** Problem: warp, YOLO and pose plus the plain frame's trip add up to about 35 ms,
   the points arrive at 48.5 **(seen: the sum; that the rest is waits is deduction)**. To do: D2's per-node times
   read for the waits of the sync, Script, crop and gather nodes; the node that waits longest is fixed where it waits.

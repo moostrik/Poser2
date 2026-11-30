@@ -76,7 +76,7 @@ class ColorWarpNodes:
 def add_color_warp(pipeline: dai.Pipeline, warp: Warp, size: tuple[int, int]) -> ColorWarpNodes:
     """The nodes that straighten a frame of `size`, by this warp until a config comes: the frame as BGR, then the
     transform back into NV12, as a perspective transform of an NV12 frame misplaces its chroma, whatever the backend and
-    the type out (depthai 3.12.2)."""
+    the type out (depthai 3.12.2); both on the GPU."""
     width, height = size
     to_bgr: dai.node.ImageManip = pipeline.create(dai.node.ImageManip)
     to_bgr.initialConfig.setFrameType(dai.ImgFrame.Type.BGR888i)
@@ -85,6 +85,8 @@ def add_color_warp(pipeline: dai.Pipeline, warp: Warp, size: tuple[int, int]) ->
     _set_warp(transform.initialConfig, warp, size)
     transform.setMaxOutputFrameSize((width + STRIDE_ROOM) * (height + STRIDE_ROOM) * 3 // 2)
     to_bgr.out.link(transform.inputImage)
+    for manip in (to_bgr, transform):
+        manip.setBackend(dai.ImageManipProperties.Backend.GPU)
     for frames in (to_bgr.inputImage, transform.inputImage):    # the newest frame: what waited at the start would wait on
         frames.setBlocking(False)
         frames.setMaxSize(1)
