@@ -5,11 +5,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from threading import Lock
 
-import numpy as np
-
 from .. import CameraTracklet
+from .pose_gather import CropPose
 
-Joined = tuple[float, list[CameraTracklet]]  # a frame's capture time and its tracklets, each with its keypoints
+Joined = tuple[float, list[CameraTracklet]]  # a frame's capture time and its tracklets, each with its keypoints and its slot
 
 
 @dataclass
@@ -18,11 +17,11 @@ class _Halves:
     until that stream's message is in. `timestamp` is the frame's capture time, from either."""
     timestamp: float
     tracklets: list[CameraTracklet] | None = None
-    keypoints: dict[int, np.ndarray] | None = None
+    keypoints: dict[int, CropPose] | None = None
 
 
 class KeypointJoin:
-    """Puts each frame's keypoints on its tracklets, by the frame's sequence number and the player's id, and hands the
+    """Puts each frame's keypoints, and the slots they were cut for, on its tracklets, by the frame's sequence number and the player's id, and hands the
     frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. Each stream is in
     capture order, so a half still missing once its stream brought a newer frame's never comes, nor does one older
     than `keep` newer frames: the frame goes out with what it has, its tracklets without keypoints counted once in
@@ -51,7 +50,7 @@ class KeypointJoin:
             self._newest_tracklets = max(self._newest_tracklets, seq)
             return self._release()
 
-    def put_keypoints(self, seq: int, timestamp: float, keypoints: dict[int, np.ndarray]) -> list[Joined]:
+    def put_keypoints(self, seq: int, timestamp: float, keypoints: dict[int, CropPose]) -> list[Joined]:
         """The keypoints of frame `seq`, captured at `timestamp`, by the id of the player whose crop they were found in;
         the frames that go out after it, in order."""
         with self._lock:
@@ -108,6 +107,8 @@ class KeypointJoin:
         return out
 
 
-def _joined(tracklets: list[CameraTracklet], keypoints: dict[int, np.ndarray]) -> list[CameraTracklet]:
-    """The tracklets, each with the keypoints of its player's crop; without, where no crop was cut of it."""
-    return [replace(t, keypoints=keypoints[t.id]) if t.id in keypoints else t for t in tracklets]
+def _joined(tracklets: list[CameraTracklet], keypoints: dict[int, CropPose]) -> list[CameraTracklet]:
+    """The tracklets, each with the keypoints of its player's crop and the slot it was cut for; without, where no crop
+    was cut of it."""
+    return [replace(t, keypoints=keypoints[t.id].keypoints, track_id=keypoints[t.id].track_id) if t.id in keypoints else t
+            for t in tracklets]

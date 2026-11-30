@@ -22,7 +22,7 @@ from modules.utils import FPS, PerformanceTimer
 from .board import RenderBoard
 from .series import Series, TIMER_SERIES
 from .pose.pipeline import pipeline_spec
-from .pose.producer_type import require_camera_poses, running_producer_type
+from .pose.producer_type import camera_picks, require_camera_poses, running_producer_type
 from .settings import PoseProducerType, Settings, Stage
 from .render import LowFlowRender
 
@@ -84,7 +84,8 @@ class LowFlowMain:
             for i in range(num_cams):           # live, or in -sim fed the recordings
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player,
                                            tracker=self.settings.setup.camera.tracker, max_players=max_players))
-        self.tracker = PerCamTracker(self.settings.setup.camera.tracker, num_cams, max_players)
+        self.tracker = PerCamTracker(self.settings.setup.camera.tracker, num_cams, max_players,
+                                     camera_picks=camera_picks(producer_type, replaying, camera.cam_0.model_chain))
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # INFERENCE — each uploaded image and the tracker's players, through the crop step (the pose model's crops at
         # their interval and the segmentation's every frame, in one pass, from the same images and boxes) to the models

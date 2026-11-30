@@ -30,11 +30,11 @@ class KeypointsInFrameTest(unittest.TestCase):
 
 class UnpackPosesTest(unittest.TestCase):
     def test_each_player_s_points(self) -> None:
-        poses = unpack_poses(struct.pack(POSE_FORMAT, 7, *IN_FRAME) + struct.pack(POSE_FORMAT, 2, *POINTS))
-        self.assertEqual(list(poses), [7, 2])
-        self.assertEqual((poses[7].shape, poses[7].dtype), ((NUM_KEYPOINTS, 3), np.float32))
-        np.testing.assert_allclose(poses[7], [[0.5, 0.375, 0.75]] * NUM_KEYPOINTS)
-        np.testing.assert_allclose(poses[2], [[0.5, 0.25, 0.75]] * NUM_KEYPOINTS)
+        poses = unpack_poses(struct.pack(POSE_FORMAT, 1, 7, *IN_FRAME) + struct.pack(POSE_FORMAT, 0, 2, *POINTS))
+        self.assertEqual({device_id: pose.track_id for device_id, pose in poses.items()}, {7: 1, 2: 0})
+        self.assertEqual((poses[7].keypoints.shape, poses[7].keypoints.dtype), ((NUM_KEYPOINTS, 3), np.float32))
+        np.testing.assert_allclose(poses[7].keypoints, [[0.5, 0.375, 0.75]] * NUM_KEYPOINTS)
+        np.testing.assert_allclose(poses[2].keypoints, [[0.5, 0.25, 0.75]] * NUM_KEYPOINTS)
 
     def test_a_frame_without_players(self) -> None:
         self.assertEqual(unpack_poses(b''), {})

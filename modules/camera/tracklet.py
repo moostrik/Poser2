@@ -26,6 +26,7 @@ class CameraTracklet:
     age: int                                # frames
     timestamp: float                        # its frame's capture, as `CameraFrame.timestamp`
     keypoints: np.ndarray | None = None     # with a pose model on the camera: float32 (17, 3), COCO, x y normalized, score
+    track_id: int | None = None             # with a camera that picks its players: the player's slot; None for nobody's
 
 
 @dataclass(frozen=True)

@@ -59,6 +59,7 @@ from modules.camera.oak4.pipeline import add_camera, add_imu  # noqa: E402
 from modules.camera.oak_device import IrLightControl, has_ir_lights  # noqa: E402
 from modules.camera.oak4.keypoint_join import Joined, KeypointJoin  # noqa: E402
 from modules.camera.oak4.models import POSE_CROP_PADDING  # noqa: E402
+from modules.camera.oak4.pose_gather import CropPose  # noqa: E402
 from modules.inference import CropExtractor, GpuImage, Inference, SerialUploader, person, pose  # noqa: E402
 from modules.inference.preprocessing.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import FrameDict, PoseModel, configure_features, decode_simcc, has_points  # noqa: E402
@@ -197,7 +198,7 @@ class HalfTimes:
         self.boxes: list[tuple[float, float]] = []
         self.keypoints: list[tuple[float, float]] = []
         self.detected: dict[int, tuple[float, list[CameraTracklet]]] = {}       # by frame: its stamp and its tracklets
-        self.found: dict[int, tuple[float, dict[int, np.ndarray]]] = {}         # its stamp, and its keypoints by player
+        self.found: dict[int, tuple[float, dict[int, CropPose]]] = {}           # its stamp, and its poses by player
         put_tracklets, put_keypoints = join.put_tracklets, join.put_keypoints
 
         def on_tracklets(seq: int, timestamp: float, tracklets: list[CameraTracklet]) -> list[Joined]:
@@ -206,7 +207,7 @@ class HalfTimes:
                 self.boxes.append((timestamp, time.perf_counter() - timestamp))
             return put_tracklets(seq, timestamp, tracklets)
 
-        def on_keypoints(seq: int, timestamp: float, keypoints: dict[int, np.ndarray]) -> list[Joined]:
+        def on_keypoints(seq: int, timestamp: float, keypoints: dict[int, CropPose]) -> list[Joined]:
             self.found[seq] = (timestamp, keypoints)
             if keypoints:
                 self.keypoints.append((timestamp, time.perf_counter() - timestamp))
@@ -479,9 +480,9 @@ def report_points(frames: list[tuple[CameraFrame, int]], halves: HalfTimes, pose
     for frame, number in frames:
         tracklets, keypoints = by_stamp.get(frame.timestamp, ([], {}))
         for tracklet in tracklets:
-            points, box = keypoints.get(tracklet.id), tracklet.roi
-            if points is None:
+            if tracklet.id not in keypoints:
                 continue
+            points, box = keypoints[tracklet.id].keypoints, tracklet.roi
             compared += 1
             invalid += int(not np.isfinite(points).all())
             height: int = frame.image.shape[0] * 2 // 3

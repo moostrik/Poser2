@@ -12,6 +12,8 @@ from .tracklet import Tracklet, TrackletDict, TrackletDictCallback
 
 logger = logging.getLogger(__name__)
 
+type TrackValues = tuple[int, int, bool, bool, float, float, float, float]      # a track as the picker takes it
+
 
 class PerCamTrackerSettings(BaseSettings):
     age_filter:               Field[int]   = Field(3,    min=0,   max=9,   step=1,
@@ -37,11 +39,12 @@ def player_gates(settings: PerCamTrackerSettings) -> PlayerGates:
 
 
 class PerCamTracker:
-    """Up to `max_players` players per camera, as the picker picks them (`pick_players`), on its own thread
-    (`utils.Stage`, unbounded: a tracker needs every message): each wake takes every waiting message into the intake, and
-    ticks at the newest bang's time when a bang came."""
+    """Up to `max_players` players per camera, as the picker picks them (`pick_players`), here or with `camera_picks` on
+    the camera, whose tracklets then name their slots; on its own thread (`utils.Stage`, unbounded: a tracker needs every
+    message): each wake takes every waiting message into the intake, and ticks at the newest bang's time when a bang
+    came."""
 
-    def __init__(self, settings: PerCamTrackerSettings, num_cams: int, max_players: int) -> None:
+    def __init__(self, settings: PerCamTrackerSettings, num_cams: int, max_players: int, camera_picks: bool = False) -> None:
         # each camera's messages as they came, and the bangs (their time), converted on this thread
         self._stage: Stage[CameraTracklets | float] = Stage('PerCamTracker', batch=self._run, size=None)
         # One tick: the intake, the expiry and the emission (its callbacks only store)
@@ -50,6 +53,7 @@ class PerCamTracker:
 
         self._num_cams: int = num_cams
         self._max_players: int = max_players
+        self._camera_picks: bool = camera_picks
         self.settings: PerCamTrackerSettings = settings
 
         # The players, keyed by track id; touched only on the tracker thread.
@@ -91,7 +95,10 @@ class PerCamTracker:
         slots = {track_id: held for track_id, held in self._slots(cam_id).items()
                  if track_id not in self._tracklets or not self._tracklets[track_id].is_removed}
         by_id: dict[int, Tracklet[None]] = {t.device_id: t for t in tracklets}
-        picked, found = pick_players(slots, [_track(t) for t in tracklets], player_gates(self.settings), tracklets[0].timestamp)
+        if self._camera_picks:
+            picked, found = _named_players(slots, tracklets)
+        else:
+            picked, found = pick_players(slots, [_track(t) for t in tracklets], player_gates(self.settings), tracklets[0].timestamp)
         for track_id, held in slots.items():
             if track_id in found:
                 self._take(track_id, by_id[found[track_id][0]])
@@ -143,7 +150,25 @@ class PerCamTracker:
         self._stage.submit(cam_tracklets)
 
 
-def _track(tracklet: Tracklet[None]) -> tuple[int, int, bool, bool, float, float, float, float]:
+def _named_players(slots: dict[int, tuple[int, float] | None], tracklets: list[Tracklet[None]]) \
+        -> tuple[dict[int, tuple[int, float] | None], dict[int, TrackValues]]:
+    """What `pick_players` returns, of the slots the camera named on its tracklets. A player ends where its track is
+    removed or where the camera gave its slot to another track, which takes it with the next message."""
+    named: dict[int, Tracklet[None]] = {t.track_id: t for t in tracklets if t.track_id is not None and t.is_active}
+    removed: set[int] = {t.device_id for t in tracklets if t.is_removed}
+    picked: dict[int, tuple[int, float] | None] = dict(slots)
+    found: dict[int, TrackValues] = {}
+    for track_id, held in slots.items():
+        tracklet: Tracklet[None] | None = named.get(track_id)
+        if held is not None and (held[0] in removed or (tracklet is not None and tracklet.device_id != held[0])):
+            picked[track_id] = None
+        elif tracklet is not None:
+            picked[track_id] = tracklet.device_id, tracklet.timestamp
+            found[track_id] = _track(tracklet)
+    return picked, found
+
+
+def _track(tracklet: Tracklet[None]) -> TrackValues:
     """A tracklet as the picker takes it."""
     roi: Rect = tracklet.roi
     return tracklet.device_id, tracklet.device_age, tracklet.is_active, tracklet.is_removed, roi.x, roi.y, roi.width, roi.height

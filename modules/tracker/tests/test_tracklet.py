@@ -1,6 +1,7 @@
 """The tracker's intake: a camera's tracklet becomes the tracker's, with the camera's facts kept."""
 
 import unittest
+from dataclasses import replace
 
 from modules.camera import CameraTracklet, TrackingStatus
 from modules.tracker import Tracklet
@@ -16,7 +17,9 @@ class FromCameraTest(unittest.TestCase):
         self.assertEqual(tracklet.device_age, 12)
         self.assertEqual(tracklet.status, TrackingStatus.LOST)
         self.assertEqual(tracklet.roi, Rect(0.1, 0.2, 0.3, 0.4))
-        self.assertIsNone(tracklet.track_id)                     # the player slot is the tracker's to decide
+        self.assertIsNone(tracklet.track_id)                     # the player slot is the tracker's to decide,
+        picked = replace(reported, track_id=2)                   # unless the camera picked its players
+        self.assertEqual(Tracklet.from_camera(picked).track_id, 2)
         self.assertTrue(tracklet.is_lost)
 
 

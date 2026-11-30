@@ -2,7 +2,7 @@
 
 import unittest
 
-from apps.low_flow.pose.producer_type import require_camera_poses, running_producer_type
+from apps.low_flow.pose.producer_type import camera_picks, require_camera_poses, running_producer_type
 from apps.low_flow.settings import PoseProducerType, Settings
 from modules.camera import ModelChain
 
@@ -27,6 +27,13 @@ class ProducerTypeTest(unittest.TestCase):
         self.assertEqual(len(logs.records), 1)
         with self.assertNoLogs(LOGGER):
             self.assertEqual(running_producer_type(PoseProducerType.PC, replaying=False), PoseProducerType.PC)
+
+
+class CameraPicksTest(unittest.TestCase):
+    def test_only_with_the_poses_of_the_two_model_chain_live_and_fed(self) -> None:
+        picking = [(producer, replaying, chain) for producer in PoseProducerType for replaying in (False, True)
+                   for chain in ModelChain if camera_picks(producer, replaying, chain)]
+        self.assertEqual(picking, [(PoseProducerType.CAMERA, False, ModelChain.TWO_MODELS)])
 
 
 class RequireCameraPosesTest(unittest.TestCase):

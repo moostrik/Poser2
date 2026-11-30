@@ -1,4 +1,4 @@
-"""The two-model chain's join: a tracklet gets the keypoints of its player's crop, whichever of the two streams arrives
+"""The two-model chain's join: a tracklet gets the keypoints and the slot of its player's crop, whichever of the two streams arrives
 second; the frames go out in capture order, each once nothing it waits for may still come. Runs on a depthai 3
 install."""
 
@@ -8,9 +8,11 @@ import numpy as np
 
 from modules.camera import CameraTracklet, TrackingStatus
 from modules.camera.oak4.keypoint_join import KeypointJoin
+from modules.camera.oak4.pose_gather import CropPose
 from modules.utils import Rect
 
 POINTS: np.ndarray = np.full((17, 3), 0.25, dtype=np.float32)
+POSE: CropPose = CropPose(0, POINTS)
 
 
 def tracklet(id: int) -> CameraTracklet:
@@ -23,16 +25,17 @@ class KeypointJoinTest(unittest.TestCase):
         join = KeypointJoin()
         points_far = np.full((17, 3), 0.75, dtype=np.float32)
         self.assertEqual(join.put_tracklets(7, 0.7, [tracklet(2), tracklet(1), tracklet(9)]), [])
-        [(timestamp, joined)] = join.put_keypoints(7, 0.7, {1: POINTS, 2: points_far, 5: POINTS})
+        [(timestamp, joined)] = join.put_keypoints(7, 0.7, {1: POSE, 2: CropPose(1, points_far), 5: POSE})
         self.assertEqual((timestamp, [t.id for t in joined]), (0.7, [2, 1, 9]))
         np.testing.assert_array_equal(joined[0].keypoints, points_far)
         np.testing.assert_array_equal(joined[1].keypoints, POINTS)
         self.assertIsNone(joined[2].keypoints)          # a new player, with no crop yet
+        self.assertEqual([t.track_id for t in joined], [1, 0, None])
         self.assertEqual(join.frames, {})
 
     def test_keypoints_first(self) -> None:
         join = KeypointJoin()
-        self.assertEqual(join.put_keypoints(1, 0.1, {1: POINTS}), [])
+        self.assertEqual(join.put_keypoints(1, 0.1, {1: POSE}), [])
         [(timestamp, joined)] = join.put_tracklets(1, 0.1, [tracklet(1)])
         self.assertEqual(timestamp, 0.1)
         np.testing.assert_array_equal(joined[0].keypoints, POINTS)
@@ -42,7 +45,7 @@ class KeypointJoinTest(unittest.TestCase):
         join = KeypointJoin(on_dropped=counts.append)
         join.put_tracklets(1, 0.1, [tracklet(1)])
         join.put_tracklets(2, 0.2, [tracklet(1)])
-        out = join.put_keypoints(2, 0.2, {1: POINTS})
+        out = join.put_keypoints(2, 0.2, {1: POSE})
         self.assertEqual([(t, [tr.keypoints is not None for tr in tracklets]) for t, tracklets in out],
                          [(0.1, [False]), (0.2, [True])])
         self.assertEqual((join.dropped, counts), (1, [1]))

@@ -6,6 +6,7 @@ import inspect
 import threading
 import time
 import unittest
+from dataclasses import replace
 
 from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus
 from modules.tracker import PerCamTracker, PerCamTrackerSettings, Tracklet, TrackletDict, expired_slots, pick_players, \
@@ -292,6 +293,45 @@ class TestSeveralPlayers(PerCamTrackerCase):
 
     def test_each_camera_has_its_own_slots(self) -> None:
         self.assertEqual(self.ids([make_tracklet(0, 1)], [make_tracklet(1, 1), make_tracklet(1, 2)]), {0: 1, 3: 1, 4: 2})
+
+
+class TestCameraPicks(PerCamTrackerCase):
+    """The camera picks: its tracklets name their slots, and the tracker does not pick."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.tracker = PerCamTracker(self.settings, 1, 2, camera_picks=True)
+        self.tracker.add_tracklet_callback(self.emitted.append)
+
+    def statuses(self, *tracklets: Tracklet[None]) -> dict[int, tuple[int, TrackingStatus]]:
+        return {track_id: (t.device_id, t.status) for track_id, t in self.submit(list(tracklets)).items()}
+
+    def test_the_slots_are_the_camera_s(self) -> None:
+        self.assertEqual(self.statuses(make_tracklet(0, 5), replace(make_tracklet(0, 8, center_x=0.1), track_id=1)),
+                         {1: (8, TrackingStatus.NEW)})
+        self.assertEqual(self.statuses(replace(make_tracklet(0, 5), track_id=0), replace(make_tracklet(0, 8), track_id=1)),
+                         {0: (5, TrackingStatus.NEW), 1: (8, TrackingStatus.TRACKED)})
+
+    def test_a_player_the_camera_did_not_crop_is_lost_and_found_again(self) -> None:
+        self.statuses(replace(make_tracklet(0, 5), track_id=0))
+        self.assertEqual(self.statuses(make_tracklet(0, 5)), {0: (5, TrackingStatus.LOST)})
+        self.assertEqual(self.statuses(replace(make_tracklet(0, 5), track_id=0)), {0: (5, TrackingStatus.TRACKED)})
+
+    def test_a_slot_the_camera_gave_another_ends_its_player_before_it_takes_the_other(self) -> None:
+        self.statuses(replace(make_tracklet(0, 5), track_id=0))
+        other = replace(make_tracklet(0, 6), track_id=0)
+        self.assertEqual(self.statuses(other), {0: (5, TrackingStatus.REMOVED)})
+        self.assertEqual(self.statuses(other), {0: (6, TrackingStatus.NEW)})
+
+    def test_a_removed_track_ends_its_player(self) -> None:
+        self.statuses(replace(make_tracklet(0, 5), track_id=0))
+        removed = make_tracklet(0, 5, status=TrackingStatus.REMOVED)
+        self.assertEqual(self.statuses(removed), {0: (5, TrackingStatus.REMOVED)})
+
+    def test_a_player_never_seen_again_expires(self) -> None:
+        first = self.submit([replace(make_tracklet(0, 5), track_id=0)])[0]
+        out = self.submit(now=first.last_active + self.settings.lost_timeout + 0.1)
+        self.assertEqual(out[0].status, TrackingStatus.REMOVED)
 
 
 class TestPicker(unittest.TestCase):

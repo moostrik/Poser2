@@ -69,6 +69,7 @@ class Tracklet[A: TrackerAnnotation | None]:
         """The tracklet a camera reports, as the tracker takes it in."""
         return Tracklet(
             cam_id=tracklet.cam_id,
+            track_id=tracklet.track_id,
             timestamp=tracklet.timestamp,
             created_at=tracklet.timestamp,
             last_active=tracklet.timestamp,

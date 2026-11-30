@@ -33,7 +33,7 @@ from .messages import packed_nv12
 from .models import tracklet_keypoints
 from .sensor import SENSOR_SOCKET, DepthModel
 from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, delivered_size, PipelineOutputs
-from .pose_gather import unpack_poses
+from .pose_gather import CropPose, unpack_poses
 from .keypoint_join import KeypointJoin
 from .depth_frames import DepthFrames
 from .settings import DepthSettings, Oak4CameraSettings
@@ -572,7 +572,7 @@ class Camera(Thread):
             return
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
-        keypoints: dict[int, ndarray] = unpack_poses(bytes(msg.getData()))
+        keypoints: dict[int, CropPose] = unpack_poses(bytes(msg.getData()))
         for frame_time, joined in self.keypoint_join.put_keypoints(msg.getSequenceNum(), timestamp, keypoints):
             self._emit_tracklets(joined, frame_time, arrival)
 

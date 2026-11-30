@@ -21,6 +21,12 @@ def running_producer_type(saved: PoseProducerType, replaying: bool) -> PoseProdu
     return saved
 
 
+def camera_picks(producer: PoseProducerType, replaying: bool, chain: ModelChain) -> bool:
+    """Whether the camera picks the players: with its poses, where it crops them (`TWO_MODELS`). `ONE_MODEL` poses
+    everybody, and a recording played on the PC names no slots."""
+    return producer == PoseProducerType.CAMERA and not replaying and chain == ModelChain.TWO_MODELS
+
+
 def require_camera_poses(producer: PoseProducerType, replaying: bool, chain: ModelChain, host_detecting: bool) -> None:
     """Refuses, with an error that names both settings, the camera's poses where the camera makes none, and beside the
     PC detector: its players' device ids are the SORT tracker's, so the keypoints would match nobody. A recording played
