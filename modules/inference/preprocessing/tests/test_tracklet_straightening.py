@@ -5,7 +5,7 @@ import unittest
 
 import numpy as np
 
-from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus, Reprojection, \
+from modules.camera import CameraCrop, CameraCrops, CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus, Reprojection, \
     corrected_roi, rotation_reprojection, straight_image
 from modules.utils import Rect
 
@@ -46,6 +46,14 @@ class TrackletStraighteningTest(unittest.TestCase):
         handed = self.straightening.straightened(tracklets(1.0))
         self.assertEqual(handed.tracklets[0].roi, BOX)
         self.assertTrue(handed.straightened)
+
+    def test_pose_crops_take_their_own_frame_s_straightening(self) -> None:
+        self.straightening.note(frame(1.0, reprojection=SHIFT, mirror=True))
+        self.straightening.note(frame(2.0))
+        for timestamp, x in ((1.0, 0.35), (2.0, 0.1)):
+            [crop] = self.straightening.straightened_crops(CameraCrops(0, timestamp, [CameraCrop(3, BOX)]))
+            self.assertEqual(crop.track_id, 3)
+            self.assertAlmostEqual(crop.box.x, x)           # shifted to 0.35, its mirror there too
 
     def test_tracklets_straightened_already_and_a_camera_without_frames_pass(self) -> None:
         message = tracklets(1.0, straightened=True)

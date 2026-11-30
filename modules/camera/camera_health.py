@@ -46,7 +46,7 @@ class CameraHealthSettings(BaseSettings):
 LOW_RATE_FACTOR: float = 0.5
 
 # A rig camera's drop counts, each since the start
-DROP_READINGS: tuple[str, ...] = ('dropped_tracklets', 'dropped_depth', 'dropped_clips')
+DROP_READINGS: tuple[str, ...] = ('dropped_tracklets', 'dropped_crops', 'dropped_depth','dropped_clips')
 
 
 def mount_deviation(camera: RigCameraSettings) -> tuple[float, float]:

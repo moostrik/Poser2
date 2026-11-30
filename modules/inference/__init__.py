@@ -1,7 +1,7 @@
 from .engine import ModelType
 from . import face, person, pose, preprocessing, segmentation
 from .preprocessing import (crop, source, GpuDepth, GpuImage, ImageSnapshot, ImageSnapshotCallback, CropExtractor,
-                            CropExtractorSettings, CutChoice, ImageUpload, SerialUploader, SerialUploaderSettings, BatchUploader, BatchUploaderSettings,
+                            CropExtractorSettings, CutChoice, CameraCropJoin, CameraCropJoinSettings, ImageUpload, SerialUploader, SerialUploaderSettings, BatchUploader, BatchUploaderSettings,
                             DepthAligner, depth_meters, CameraSync, CameraSyncSettings, SyncMessage, SyncSetCallback)
 from .pose import CameraPoses, CameraPosesSettings, PoseEstimatorSettings, PoseSetCallback, PoseTrackFeed, RecordedPoses
 from .person import OptionalPersonDetectorSettings, PersonDetectorSettings

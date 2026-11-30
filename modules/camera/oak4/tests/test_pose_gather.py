@@ -36,7 +36,7 @@ class GatherScriptTest(unittest.TestCase):
 
     def test_a_cut_frame_takes_an_output_a_crop_and_another_none(self) -> None:
         def crops(cut: bool, *players: tuple) -> MagicMock:
-            packed = struct.pack(CROPS_FORMAT, cut) + b''.join(struct.pack(CROP_FORMAT, *player) for player in players)
+            packed = struct.pack(CROPS_FORMAT, 0, cut) + b''.join(struct.pack(CROP_FORMAT, *player) for player in players)
             return MagicMock(**{'getData.return_value': packed})
         whole = (0.5, 0.5, 1.0, 1.0)
         waiting = {CROPS: [crops(True, (0, 7, *whole), (1, 8, 0.5, 0.5, 0.5, 0.5)), crops(False, (0, 7, *whole)), crops(True)],

@@ -103,6 +103,13 @@ class CameraPosesTest(unittest.TestCase):
         self.join.submit_cam_tracklets(message(1.0, tracklet(7, keypoints(), TrackingStatus.LOST)))
         self.assertEqual(self.points(), [True])
 
+    def test_where_the_camera_names_slots_a_pose_takes_its_slot_s_also_without_its_image(self) -> None:
+        self.join.submit(*cut(1.0, 1, cropped=False))
+        mine, other = (replace(tracklet(device_id, keypoints(x)), track_id=slot) for device_id, slot, x in ((9, 1, 0.5), (8, 0, 0.2)))
+        self.join.submit_cam_tracklets(message(1.0, other, mine))
+        self.assertEqual(self.points(), [True])
+        self.assertAlmostEqual(float(self.out[0][1][Points2D].values[0, 0]), 0.5, places=5)
+
     def test_a_player_without_keypoints_goes_on_with_nan_points_in_order(self) -> None:
         cases: list[CameraTracklets] = [message(1.0, tracklet(7, None, TrackingStatus.LOST)),
                                         message(2.0, tracklet(8, keypoints())),

@@ -1,16 +1,18 @@
 """The OAK4's drops on the panel: a frame the keypoint join drops, and a video frame sent without its depth, each count
 in the camera's readings. Runs without a device. On a depthai 3 install (`.venv`)."""
 
+import struct
 import unittest
 from unittest.mock import MagicMock
 
 import depthai as dai
 
-from modules.camera import ModelChain
+from modules.camera import CameraCrops, ModelChain
 from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.depth_match import WAITING, DepthMatch
 from modules.camera.oak4.pipeline import DEPTH_STREAM, CONFIDENCE_STREAM
+from modules.camera.oak4.pose_crop import CROPS_FORMAT
 from modules.tracker import PerCamTrackerSettings
 
 FRAME: float = 1.0 / 60.0
@@ -31,6 +33,17 @@ class DropReadingsTest(unittest.TestCase):
         camera.keypoint_join.put_tracklets(1, 0.0, [])              # its keypoints never come
         camera.keypoint_join.put_keypoints(2, 1.0, {})
         self.assertEqual(camera.readings.dropped_tracklets, 1)
+
+    def test_a_crops_message_that_never_came_is_counted_and_a_frame_not_cut_goes_nowhere(self) -> None:
+        camera = Camera(Oak4CameraSettings())
+        sent: list[CameraCrops] = []
+        camera.add_crops_callback(sent.append)
+        camera.running = True
+        for number, cut in ((0, True), (2, True), (3, False)):
+            message = MagicMock(**{'getData.return_value': struct.pack(CROPS_FORMAT, number, cut),
+                                   'getTimestamp.return_value': dai.Clock.now()})
+            camera._crops_callback('', message)
+        self.assertEqual(([each.crops for each in sent], camera.readings.dropped_crops), ([[], []], 1))
 
     def test_a_depth_frame_before_the_lens_is_known_does_not_go_out(self) -> None:
         camera = Camera(Oak4CameraSettings())

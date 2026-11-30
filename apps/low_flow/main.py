@@ -16,7 +16,7 @@ from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.tracker import PerCamTracker, SortTracker
 from modules.pose import pipeline, FrameDict, configure_features
-from modules.inference import pose, person, segmentation, CameraPoses, CropExtractor, GpuImage, Inference, RecordedPoses, InferenceFrameJoin, Masks, SerialUploader
+from modules.inference import pose, person, segmentation, CameraCropJoin, CameraPoses, CropExtractor, CropExtractorSettings, GpuImage, Inference, RecordedPoses, InferenceFrameJoin, Masks, SerialUploader
 from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
@@ -91,7 +91,7 @@ class LowFlowMain:
         # INFERENCE — each uploaded image and the tracker's players, through the crop step (the pose model's crops at
         # their interval and the segmentation's every frame, in one pass, from the same images and boxes) to the models
         # The producer of the poses (`pose_producer`): the pose model, the recording's poses, which say what is cut, or
-        # the camera's, of its keypoints and the tracker's players
+        # the camera's, of its keypoints and the crops it cut, in replay the tracker's players
         self.recorded_poses: RecordedPoses | None = None
         self.camera_poses: CameraPoses | None = None
         if self.player is not None and producer_type == PoseProducerType.RECORDED:
@@ -101,17 +101,32 @@ class LowFlowMain:
         elif producer_type == PoseProducerType.CAMERA:
             self.camera_poses = CameraPoses(p.camera_poses)
             self.uploader.add_tracklet_callback(self.camera_poses.submit_cam_tracklets)
-            self.tracker.add_tracklet_callback(self.camera_poses.set_tracklets)     # before inference's, which poses them
+            if replaying:       # a recording names no slots: its poses go by the tracker's players
+                self.tracker.add_tracklet_callback(self.camera_poses.set_tracklets)     # before inference's, which poses them
         self.pose_producer: pose.PoseEstimator | RecordedPoses | CameraPoses = (
             self.recorded_poses or self.camera_poses or pose.PoseEstimator(p.pose))
         # Each crop is cut at its model's input size: one antialiased resample from the camera frame
-        self.crops = CropExtractor((p.pose_crop, p.pose.width, p.pose.height),
-                                   (p.segmentation_crop, p.segmentation.width, p.segmentation.height), choice=self.recorded_poses)
+        segmentation_crop = (p.segmentation_crop, p.segmentation.width, p.segmentation.height)
+        self.camera_crop_join: CameraCropJoin | None = None
+        if camera_picks(producer_type, replaying):
+            # The camera cuts the pose crops: the PC's are at its boxes as they are, each frame it posed
+            as_cut = CropExtractorSettings(padding=0.0, max_players=max_players, interval=1)
+            as_cut.initialize()
+            pose_crops = CropExtractor((as_cut, p.pose.width, p.pose.height))
+            pose_crops.add_set_callback(self.pose_producer.submit)
+            self.camera_crop_join = CameraCropJoin(p.camera_crop_join, pose_crops)
+            for camera in self.cameras:
+                assert isinstance(camera, Camera)                   # one that picks its players
+                camera.add_crops_callback(self.camera_crop_join.submit_crops)
+                camera.add_frame_callback(self.camera_crop_join.note_frame)
+            self.crops = CropExtractor(segmentation_crop)
+        else:
+            self.crops = CropExtractor((p.pose_crop, p.pose.width, p.pose.height), segmentation_crop, choice=self.recorded_poses)
+            self.crops.add_set_callback(self.pose_producer.submit)
+            self.pose_producer.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
         # The segmentation, every frame, on its own crops
         self.segmenter = segmentation.Segmenter(p.segmentation)
         self.crops.add_image_callback(self.segmenter.submit, p.segmentation_crop)
-        self.crops.add_set_callback(self.pose_producer.submit)
-        self.pose_producer.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
         self.inference = Inference(p.inference, max_players, self.crops, self.pose_producer, self.person_detector)
         # the image and the mask of one moment, for the render; the poses are not in it: the render takes the
         # interpolated poses at its tick
@@ -163,6 +178,8 @@ class LowFlowMain:
         self.uploader.add_finished_gpu_image_callback(self.inference_frame_join.submit_image)
         self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
         self.uploader.add_finished_gpu_image_callback(self._on_image)
+        if self.camera_crop_join is not None:
+            self.uploader.add_snapshot_callback(self.camera_crop_join.submit_snapshot)
         self.uploader.add_snapshot_callback(self.inference.submit)
         # INFERENCE FRAME JOIN — each uploaded image and its masks, as one frame on the board
         self.segmenter.add_segmentation_callback(self._on_masks)
@@ -200,6 +217,8 @@ class LowFlowMain:
         self.pose_producer.start()
         self.segmenter.start()
         self.pipeline.start()
+        if self.camera_crop_join is not None:
+            self.camera_crop_join.start()
         self.inference.start()
         self.inference_frame_join.start()
         self.tracker.start()
@@ -271,6 +290,8 @@ class LowFlowMain:
             camera.stop()
         self.uploader.stop()
         self.inference.stop()
+        if self.camera_crop_join is not None:
+            self.camera_crop_join.stop()
         self.pipeline.stop()
         self.chunk_timer.stop()
         self.recorder.stop()

@@ -49,9 +49,10 @@ NN_PROFILE: str = 'sustained_high_performance'     # the pose network's clocks: 
 @dataclass
 class ModelChainOutputs:
     """A model chain's outputs and inputs the host reads and writes: its tracklets and its detector's thresholds; of the
-    two-model chain also each frame's gathered poses and the crop Script's settings."""
+    two-model chain also each frame's crops, its gathered poses and the crop Script's settings."""
     tracklets: dai.Node.Output
     detector_config: dai.Node.Input
+    crops: dai.Node.Output | None = None
     poses: dai.Node.Output | None = None
     crop_settings: dai.Node.Input | None = None
 
@@ -232,8 +233,8 @@ def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, detector_arc
                    pose_archive: Path, detector: DetectorSettings, cam_id: int, max_players: int) -> ModelChainOutputs:
     """The two-model chain, all on the device: the detector and its tracker, and beside them a crop of each picked player
     as the PC's crop step cuts it, by the tracker's last box or the last pose (`add_pose_crop`, which the gathered poses
-    go back to), and the top-down pose model on each; the tracklets, all of them, and each frame's gathered poses (`add_pose_gather`), whose keypoints `KeypointJoin` puts
-    on the tracklets."""
+    go back to), and the top-down pose model on each; the tracklets, all of them, each frame's crops as soon as they are
+    cut, and its gathered poses (`add_pose_gather`), whose keypoints `KeypointJoin` puts on the tracklets."""
     detection = add_detector(pipeline, frames, dai.NNArchive(detector_archive), detector)
     tracklets: dai.Node.Output = add_tracker(pipeline, detection.passthrough, detection.out)
     crop: PoseCropNodes = add_pose_crop(pipeline, frames, tracklets, pose_archive, cam_id, max_players)
@@ -244,7 +245,8 @@ def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, detector_arc
     network.input.setBlocking(True)             # each crop has its pose
     poses: dai.Node.Output = add_pose_gather(pipeline, crop.crops, network.out)
     poses.link(crop.last_poses)
-    return ModelChainOutputs(tracklets, detection.detectionParser.inputConfig, poses=poses, crop_settings=crop.settings)
+    return ModelChainOutputs(tracklets, detection.detectionParser.inputConfig, crops=crop.crops, poses=poses,
+                             crop_settings=crop.settings)
 
 
 def add_depth(pipeline: dai.Pipeline, fps: float, model: DepthModel) -> tuple[dai.Node.Output, dai.Node.Input]:

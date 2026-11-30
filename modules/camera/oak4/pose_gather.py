@@ -43,7 +43,7 @@ try:
         crops = node.inputs['{CROPS}'].get()
         packed = b''
         listed = bytes(crops.getData())
-        cut, = struct.unpack_from('{CROPS_FORMAT}', listed)
+        _, cut = struct.unpack_from('{CROPS_FORMAT}', listed)
         for slot, device_id, x, y, width, height in struct.iter_unpack('{CROP_FORMAT}', listed[{struct.calcsize(CROPS_FORMAT)}:]):
             points = [0.0] * {NUM_KEYPOINTS * 3}
             if cut:

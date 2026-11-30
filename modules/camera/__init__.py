@@ -1,8 +1,8 @@
-from .source import         CameraSource, CameraFrameCallback, CameraTrackletCallback, ClipSource, ClipFrame, ClipFrameCallback, \
+from .source import         CameraSource, CameraFrameCallback, CameraTrackletCallback, CameraCropsCallback, ClipSource, ClipFrame, ClipFrameCallback, \
                             ClipInfo, ClipInfoCallback
 from .frame import          FrameType, FrameReadings, SourceFrame, DepthAlignment, CameraFrame, \
                             bgr_frame, straight_image, straight_corners
-from .tracklet import       TrackingStatus, CameraTracklet, CameraTracklets
+from .tracklet import       TrackingStatus, CameraTracklet, CameraTracklets, CameraCrop, CameraCrops
 from .settings import       CameraSettings, CameraReadings, RigCameraSettings, RigCameraReadings, Rotation, Projection, \
                             ReprojectionPlacement, require_placement, ModelChain, require_model_chain
 from .camera_rates import   CameraRates

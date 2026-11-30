@@ -1,12 +1,14 @@
 """The tracklets' straightening in the upload: each camera's frames' reprojection and mirror noted by capture time, and
-the camera's tracklets straightened and mirrored as the frame they were found in, as the uploader makes its image."""
+the camera's tracklets, and its pose crops, straightened and mirrored as the frame they were found in, as the uploader
+makes its image."""
 
 from collections import deque
 from dataclasses import replace
 from threading import Lock
 
-from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, Reprojection, \
+from modules.camera import CameraCrop, CameraCrops, CameraFrame, CameraTracklet, CameraTracklets, Reprojection, \
     corrected_keypoints, corrected_roi, mirror_keypoints, mirror_roi
+from modules.utils import Rect
 
 NOTED: int = 16             # color frames per camera whose straightening is kept for their tracklets, which come about 2 frames later
 
@@ -37,15 +39,24 @@ class TrackletStraightening:
             return cam_tracklets
         return straightened_tracklets(cam_tracklets, *self._straightening_at(cam_tracklets))
 
-    def _straightening_at(self, cam_tracklets: CameraTracklets) -> Straightening:
-        """The straightening of the frame the tracklets were found in, the newest frame's when it is no longer noted;
-        none for a camera without frames yet."""
+    def straightened_crops(self, cam_crops: CameraCrops) -> list[CameraCrop]:
+        """The camera's pose crops in the image the uploader makes, as their frame is straightened and mirrored."""
+        reprojection, mirror = self._straightening_at(cam_crops)
+        crops: list[CameraCrop] = []
+        for each in cam_crops.crops:
+            box: Rect = each.box if reprojection is None else corrected_roi(each.box, reprojection)
+            crops.append(CameraCrop(each.track_id, mirror_roi(box) if mirror else box))
+        return crops
+
+    def _straightening_at(self, message: CameraTracklets | CameraCrops) -> Straightening:
+        """The straightening of the message's frame, the newest frame's when it is no longer noted; none for a camera
+        without frames yet."""
         with self._lock:
-            noted = self._noted.get(cam_tracklets.cam_id)
+            noted = self._noted.get(message.cam_id)
             if not noted:
                 return AS_DELIVERED
             for timestamp, straightening in reversed(noted):
-                if timestamp == cam_tracklets.timestamp:
+                if timestamp == message.timestamp:
                     return straightening
             return noted[-1][1]
 

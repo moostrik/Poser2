@@ -37,3 +37,18 @@ class CameraTracklets:
     tracklets: list[CameraTracklet]         # may be empty: no player is a message too
     arrival: float | None = None            # its hand-over; None where `timestamp` is it
     straightened: bool = False              # in the frame as the uploader makes it, straightened and mirrored
+
+
+@dataclass(frozen=True)
+class CameraCrop:
+    """A player's pose crop as the camera cuts it: the player's slot and the crop's box, normalized to the frame."""
+    track_id: int
+    box: Rect
+
+
+@dataclass(frozen=True)
+class CameraCrops:
+    """A camera's pose crops of one frame it poses, as one message, which comes ahead of their points."""
+    cam_id: int
+    timestamp: float                        # its frame's capture, as `CameraFrame.timestamp`
+    crops: list[CameraCrop]                 # may be empty: no player is a message too

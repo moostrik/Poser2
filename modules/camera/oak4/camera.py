@@ -12,13 +12,13 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
+from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraCrops, CameraTracklet, CameraTracklets, FrameType, CameraCropsCallback, CameraFrameCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ModelChain, ClipFrame, ClipInfo, ClipSource
 from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report, \
     straight_intrinsics
 from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
-    system_readings, device_warp_orientation, calibrate, DetectorSettings, WarpSettings
+    system_readings, device_warp_orientation, calibrate, DetectorSettings, SequenceGaps, WarpSettings
 from modules.pose import PoseModel
 from modules.tracker import PerCamTrackerSettings
 from modules.utils import Broadcast, Waker
@@ -32,7 +32,7 @@ from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
 from .sensor import SENSOR_SOCKET, DepthModel
 from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, delivered_size, ModelChainOutputs, PipelineOutputs
-from .pose_crop import CropSettings
+from .pose_crop import CropSettings, unpack_crops
 from .pose_gather import CropPose, unpack_poses
 from .keypoint_join import KeypointJoin
 from .depth_frames import DepthFrames
@@ -144,6 +144,8 @@ class Camera(Thread):
         # CALLBACKS (run in registration order)
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK4 frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='OAK4 tracklets')
+        self._crops_callbacks: Broadcast[[CameraCrops]] = Broadcast(name='OAK4 crops')
+        self._crop_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} crops', first=0)   # the open device's
 
         self.mount_readout: MountReadout = MountReadout(self.settings.readings, IMU_BOARD_ROLL)
         self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
@@ -216,6 +218,7 @@ class Camera(Thread):
             self.warp.unbind(WarpSettings.straighten, self._on_straighten)
         self._frame_callbacks.clear()
         self._tracklet_callbacks.clear()
+        self._crops_callbacks.clear()
         self._wake.close()
 
     def _last_sign(self) -> float:
@@ -440,12 +443,17 @@ class Camera(Thread):
             self.depth_control = DepthControl(self.depth_settings, outputs.depth_config.createInputQueue())
 
     def _setup_chain(self, chain: ModelChainOutputs) -> None:
-        """The host's ends of the model chain: its tracklets and its poses, and the settings it runs by."""
+        """The host's ends of the model chain: its tracklets, its crops and its poses, and the settings it runs by."""
         assert self.detector is not None            # a chain's, refused without
         tracklets: dai.MessageQueue = chain.tracklets.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
         tracklets.addCallback(self._tracker_callback)
         self.queues.append(tracklets)
         self.detector_control = DetectorControl(self.detector, chain.detector_config.createInputQueue())
+        if chain.crops is not None:
+            self._crop_gaps = SequenceGaps(f'cam {self.cam_id} crops', first=0)
+            crops: dai.MessageQueue = chain.crops.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
+            crops.addCallback(self._crops_callback)
+            self.queues.append(crops)
         if chain.poses is not None:
             poses: dai.MessageQueue = chain.poses.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             poses.addCallback(self._poses_callback)
@@ -587,6 +595,14 @@ class Camera(Thread):
         for frame_time, joined in self.keypoint_join.put_keypoints(msg.getSequenceNum(), timestamp, keypoints):
             self._emit_tracklets(joined, frame_time, arrival)
 
+    def _crops_callback(self, name: str, msg: dai.Buffer) -> None:
+        """The hand-over of one frame's pose crops, ahead of their points; none for a frame whose crops are not cut."""
+        timestamp: float = capture_time(msg, self._clock_offset)
+        number, crops = unpack_crops(bytes(msg.getData()))
+        self.settings.readings.dropped_crops += self._crop_gaps.count(number)
+        if crops is not None and self.running:
+            self._crops_callbacks(CameraCrops(self.cam_id, timestamp, crops))
+
     def _set_dropped_tracklets(self, dropped: int) -> None:
         """The join's drop count, into the readings; called under the join's lock."""
         self.settings.readings.dropped_tracklets = dropped
@@ -638,3 +654,9 @@ class Camera(Thread):
 
     def add_tracklet_callback(self, callback: CameraTrackletCallback) -> None:
         self._tracklet_callbacks.add_callback(callback)
+
+    # ── The two-model chain's crops ────────────────────────────────────
+
+    def add_crops_callback(self, callback: CameraCropsCallback) -> None:
+        """Each posed frame's pose crops, as soon as they are cut."""
+        self._crops_callbacks.add_callback(callback)

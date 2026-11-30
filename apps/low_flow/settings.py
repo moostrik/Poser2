@@ -15,7 +15,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
-from modules.inference import CameraPosesSettings, CropExtractorSettings, InferenceFrameJoinSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
+from modules.inference import CameraCropJoinSettings, CameraPosesSettings, CropExtractorSettings, InferenceFrameJoinSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
     PoseEstimatorSettings, SegmenterSettings, SerialUploaderSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
@@ -150,6 +150,7 @@ class PoseGroup(BaseSettings):
     _feature_share: list = [frequency, output_frequency]
 
     pose           : Group[PoseEstimatorSettings]            = Group(PoseEstimatorSettings, share=_batch_share)
+    camera_crop_join: Group[CameraCropJoinSettings]          = Group(CameraCropJoinSettings)
     camera_poses   : Group[CameraPosesSettings]              = Group(CameraPosesSettings)
     segmentation   : Group[SegmenterSettings]                = Group(SegmenterSettings, share=_batch_share)
     inference      : Group[InferenceSettings]                = Group(InferenceSettings)
