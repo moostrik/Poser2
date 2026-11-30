@@ -66,23 +66,13 @@ Questions:
 - Does a frame that the image branch drops live count? Today the drops of the live warp are not counted **(seen)**, and
   with two branches a frame's image and its poses can be dropped apart. Fed, the image's count in `dropped_clips`, the
   models' show in the join. Rule: "A stage that drops an item shows the count to the user".
+
 ## H. One NPU call for all players' crops (an experiment)
 
-With 3 players the crops run one after another through the pose model: the last crop is done at 8.7 ms with m and
-16.4 ms with l, and about half of m's time is the work around each crop, not the network **(seen, the fed runs of
-2026-11-30)**. The PC already runs its pose model on all crops as one batch **(seen)**. This topic is an experiment: it
-builds nothing into the chain until its numbers are in.
+With 3 players batch 3 and batch 1 of RTMPose-m finish the last crop within 0.2 ms of each other at the median, batch 3 with
+the longer tail, with the same points ([OAK4.md](oak4/OAK4.md#three-crops-in-one-call)) **(seen)**: it does not clearly win,
+and nothing was built into the chain. The points' arrival on the PC and the NPU's execute time a call were not measured.
 
-- **H1. RTMPose-m with three crop inputs, against today's one at a time.** Problem: the per-crop work and the waits are
-  paid once per player. To do: one m model in 8-bit weights and 16-bit activations, compiled as today's, with three
-  inputs `crop0`, `crop1`, `crop2` joined into a batch of 3 inside the graph (Concat on the batch axis), and the points'
-  decode at its end, so its output is (3, 17, 3). Each crop's `ImageManip` feeds its own input (`nn.inputs['crop0']`
-  and so on), as Luxonis's multi-input example on RVC4 does (oak-examples tutorials/custom-models) **(research)**; no
-  Script builds a tensor and nothing goes to the PC. Run fed with 3 players, 3 times each, against today's batch-1 m
-  on the same crops: the last crop's finish, the points' arrival, the NPU's execute time a call, and the points equal to
-  batch 1's. Not verified: that the HTP runs a batch of 3 faster than 3 single calls (AI Hub publishes batch 1 only),
-  and that the network waits for all three inputs before it runs (deduction from its inputs' defaults). The probe and
-  the model stay out of the app; the result goes in `OAK4.md`.
 - **Afterwards, only if batch 3 clearly wins:** the PC's pattern, one archive per player count (1, 2 and 3), all loaded
   at start, and the crop Script sends each frame's crops to the network of its count; deep_flow keeps batch 1. Planned
   as its own topic then.

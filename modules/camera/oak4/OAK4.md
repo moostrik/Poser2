@@ -374,6 +374,29 @@ mean score on the camera, with 1, 2, 3 players and on show_v2, is 0.74, 0.64, 0.
 0.80. The points against the PC's are of 15 to 44 players in 16 frames. Faster than 50 fps is not
 measured with 2 or 3 players.
 
+### Three crops in one call
+
+RTMPose-m with three crop inputs, joined into a batch of 3 in the graph and compiled as the archive is, gives the same points
+as the archive at batch 1 and finishes the last crop no sooner, so the chain runs batch 1. Each crop has its own `ImageManip`,
+linked to its own input of the network, and none of it runs on the PC. Fed at 50 fps over USB, the detector and tracker beside,
+the frames through the warp node, 10 s after 3 s, one run each, 2026-11-30. The frames are 120 of white_space's
+`20260924-161443_3_person_long`, camera 0, chunk 035, scaled to 992x800, looped; the crops are given per frame, the same in both
+runs. Finish is from the crop `Script`'s taking the frame to the last points' arrival in the gather `Script`, on the camera's
+clock:
+
+| Measure                                       | Batch 1          | Batch 3        |
+|-----------------------------------------------|------------------|----------------|
+| Last crop's finish, median (p95), ms          | 8.17 (8.60)      | 7.95 (9.65)    |
+| Last crop's finish, longest, ms               | 9.36             | 13.89          |
+| Frames with points, of those fed              | 770 of 770       | 770 of 770     |
+| Coordinates off batch 1's                     |                  | 0 of 78540     |
+| Scores off batch 1's, largest                 |                  | 0.000031       |
+| Points with a score off batch 1's             |                  | 483 of 39270   |
+| Points 0.5 or more in one run alone           |                  | 0              |
+
+The points off are all in the second crop. In the last 120 frames the crops' pictures of the two runs are byte for byte equal,
+and within a run each frame's points repeat to the bit when it comes round.
+
 ### Both chains per step
 
 The PC's chain straightened at `HOST`, the camera's at `DEVICE` (`TWO_MODELS`), both fed `20261112-130105_show_v2` from frame
