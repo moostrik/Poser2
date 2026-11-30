@@ -51,7 +51,7 @@ class LowFlowRender(Render):
             cam_image =     self.L[ChainLayers.cam_image][i] =   render.camera_image_layer(i, self.board)
             cam_crop =      self.L[ChainLayers.cam_crop][i] =    render.crop_image_layer(i, self.board)
             image =         self.L[ChainLayers.inference_frame_image][i] = render.InferenceFrameImageLayer()
-            self.L[ChainLayers.camera_monitor][i] =              CameraMonitorLayer(image, flow.camera, tracker)
+            self.L[ChainLayers.camera_monitor][i] =              CameraMonitorLayer(i, self.board, image, flow.camera, tracker)
 
             # The stages, each with its monitor, and the pose's monitor
             view =          self.L[ChainLayers.view][i] =        ViewLayer(           flow.view)

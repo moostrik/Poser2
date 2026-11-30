@@ -31,6 +31,11 @@ class TrackletDraw(LayerBase):
         for tracklet in self._tracklets:
             self.draw_tracklet(tracklet, self._shader, self._text, self._width, self._height)
 
+    @property
+    def tracklets(self) -> list[CameraTracklet]:
+        """The tracklets it draws, the board's at the last update."""
+        return self._tracklets
+
     def update(self) -> None:
         tracklets: list[CameraTracklet] | None = self._board.get_camera_tracklets(self._cam_id)
         if tracklets is None:

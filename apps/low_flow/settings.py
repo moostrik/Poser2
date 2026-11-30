@@ -188,8 +188,8 @@ class _PoseCompositorSettings(render.PoseCompositorSettings):
 
 
 class CameraMonitorSettings(BaseSettings):
-    """The camera's monitor: the inference frame's color, and the tracker's areas over it."""
-    areas: Field[bool] = Field(True, description="The tracker's areas over it: the pick-up area white, the hold area green")
+    """The camera's monitor: the inference frame's color, and the tracker's areas and boxes over it."""
+    areas: Field[bool] = Field(True, description="The tracker's boxes and areas over it: the pick-up area white, the hold area green")
 
 
 # The view's layer's settings (render/layers/view)
