@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 PERSON_DETECTOR_ARCHIVE: str = 'yolov8n_coco_640x512_rvc4.tar.xz'     # compiled through HubAI: the zoo has no 5:4 size
 POSE_MODEL: str = 'luxonis/yolov8-nano-pose-estimation:coco-512x288'
 POSE_ARCHIVE: str = 'yolov8n_pose_coco_512x288_rvc4.tar.xz'
-RTMPOSE_ARCHIVES: dict[PoseModel, str] = {      # compiled through HubAI (`scripts/oak4_compile.py`)
+RTMPOSE_ARCHIVES: dict[PoseModel, str] = {      # compiled by `scripts/oak4_compile.py`
     PoseModel.RTMPOSE_L: 'rtmpose_l_384x288_rvc4.tar.xz',
     PoseModel.RTMPOSE_M: 'rtmpose_m_256x192_rvc4.tar.xz',
 }

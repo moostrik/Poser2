@@ -19,7 +19,7 @@ Every number assumes this configuration unless its table says otherwise:
 
 ### First setup
 
-1. Build the venv and the model archives with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)): it runs `scripts/oak4_models.py`, which fetches `ONE_MODEL`'s pose model from the zoo; the person detector and `TWO_MODELS`' pose models, compiled through HubAI ([models.py](models.py), `PERSON_DETECTOR_ARCHIVE` and `RTMPOSE_ARCHIVES`), come with git LFS.
+1. Build the venv and the model archives with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)): it runs `scripts/oak4_models.py`, which fetches `ONE_MODEL`'s pose model from the zoo; the person detector, compiled through HubAI, and `TWO_MODELS`' pose models, compiled by [oak4_compile.py](../../../scripts/oak4_compile.py) ([models.py](models.py), `PERSON_DETECTOR_ARCHIVE` and `RTMPOSE_ARCHIVES`), come with git LFS.
 2. Update the camera to Luxonis OS 1.49.1 with `oakctl device update -d usb:<location> -y`, after `oakctl self-update --skip-usbd` in an Administrator terminal (the USB internet sharing service is not needed). depthai 3.12 fixes a new session taken before the old one has exited only from OS 1.47.0, and on 1.25.3 depthai could not start a session over USB. The `--info` form of the update command needs `-y`, or it waits on a prompt. From 1.47.0 a camera that used a fallback MAC gets a new one, so its Ethernet address can change.
 3. Connect USB. A camera on USB and Ethernet at once is listed twice under one id, so `link` picks the route; when that route is missing, the camera opens on the other with a warning.
 
@@ -187,12 +187,26 @@ order of the crops. `crop_rectangle` is the arithmetic; its source is in the Scr
 PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
 **(deduction)**.
 
-`TWO_MODELS` poses with the PC's RTMPose in FP16 ([oak4_compile.py](../../../scripts/oak4_compile.py)), by `pose_model` l at
-288x384 or m at 192x256 ([l and m](#l-and-m)). Each graph holds the ImageNet normalization: HubAI's FP16 compile leaves out the mean and scale it is asked for, and raw
-pixels give NaN. Its first norm is divided by 16 before the square, as its sum of squares comes within 1.6 % of FP16's
-limit; on the crops the compiled models with and without it come out alike.
+`TWO_MODELS` poses with the PC's RTMPose, by `pose_model` l at 288x384 or m at 192x256 ([l and m](#l-and-m)), compiled
+from the FP32 original in 8-bit weights and 16-bit activations (w8a16, [oak4_compile.py](../../../scripts/oak4_compile.py)),
+calibrated on 126 crops of players cut from recordings ([oak4_crops.py](../../../scripts/oak4_crops.py)): 4 of low_flow's, frames
+40 to 660, and cameras 1 and 3 of white_space's `20260924-161443_3_person_long`. The compile runs here, in
+Luxonis's modelconverter image (SNPE 2.41.0). The graph takes the crop's bytes and holds the ImageNet normalization, its
+scale in the first convolution's weights.
 
-Sixteen crops fed straight into the model, against the FP32 original on the PC, 2026-11-30:
+FP16 is not used: the chip's fused convolution and activation is off in FP16, and with the fusion off l does not keep up
+with 3 players at 50 fps ([l and m](#l-and-m)). The quantizer's own w8a16 gives wrong scores, for two reasons that
+`weight_encodings` answers:
+
+- One pointwise convolution needs 16-bit weights (m `stage2.1.blocks.0.conv2`, l `Conv_71`). In m its largest weights, up to
+  52, lie on input channels that stay near -0.28, beside one whose input is 10: there the 8-bit step moves the output by 0.23
+  at the median, where the output is 0.25 (l: 0.20 and 0.33). In a simulation on the PC it is the only convolution of either
+  model whose weights alone, at 8 bit, lose more than a point (every third of the 82 crops, one layer at a time).
+- A channel whose weights are about 0 and that has a bias only gets a weight step so small that the bias, at 32 bits in the
+  steps of weight times input, saturates: 275 channels in m and 568 in l, most of them in the attention layers (m's first
+  attention layer holds at most 0.077 where a bias is 3.3). Such a channel takes the range its bias needs.
+
+Sixteen crops fed straight into the FP16 model, against the FP32 original on the PC, 2026-11-30:
 
 | Measure                                | Camera, FP16 | Camera, FP16, `tanh` | PC, FP16       |
 |----------------------------------------|--------------|----------------------|----------------|
@@ -200,8 +214,7 @@ Sixteen crops fed straight into the model, against the FP32 original on the PC, 
 | Maxima off FP32, x, bins, median (p95) | 0 (2)        | 0 (1)                | 0 (1)          |
 | Round trip, median                     | 11.4 ms      | 24.6 ms              | not measured   |
 
-The chip's FP16 `Sigmoid` is coarser in this graph than FP16 itself, which is the cause **(deduction)**; the second
-column has `tanh` in its place. The first activation of one crop, for inputs from -2 to 2:
+The second column has `tanh` in the sigmoid's place. The first activation of one crop, for inputs from -2 to 2:
 
 | Measure                                          | Chip   | FP16 itself  |
 |--------------------------------------------------|--------|--------------|
@@ -259,26 +272,51 @@ keypoints land in the delivered frame, on the player in the last frame looked at
 | Off the same model on the PC, % of the box  | 0.30 (1.12) |             | 0.46 (2.00) |             |
 | Points 0.5 on both / PC alone / camera alone| 241 / 0 / 0 |             | 214 / 25 / 2|             |
 
-The PC poses one frame in 2. Of the durations only the PC's is measured here. The camera's m of this table is the one before
-its SiLUs were bounded.
+The PC poses one frame in 2. Of the durations only the PC's is measured here. Both of the camera's are FP16.
 
-m's SiLUs take their input bounded at -10 (`with_bounded_silu` in
-[oak4_compile.py](../../../scripts/oak4_compile.py)). The chip's FP16 `Sigmoid` is off by a little, and the SiLU multiplies that
-by its input; m's inputs go to about -80 **(deduction: from the layers' largest values, up to 94; bounding alone removes
-it)**. l is compiled without: it loses no more than 1 point in 100 to it, and bounded it dropped 109 of 650 frames with 3
-players at 50 fps. 82 crops of show_v2 and of 1, 2 and 3 players, straight into the models, against the FP32 original on the
-PC, 2026-11-30; the round trip is one crop's, at the pose network's profile:
+The FP16 models lose points. SNPE's compiler fuses a convolution with its activation, and the fused kernel is off by an
+amount a SiLU multiplies by its input, down to about -80 **(deduction)**. With
+`--htp_advanced_activation_fusion=false` the points are FP32's; `--htp_high_precision_sigmoid=true` changes nothing in m,
+neither with the fusion nor without. Bounding the SiLU's input removes the loss too, but hides it. 82 crops of show_v2 and of 1, 2 and
+3 players, straight into the models, against the FP32 original on the PC, 2026-11-30. None of these crops calibrated the model;
+the show_v2 ones are of the player in the calibration's frames, the others of white_space's camera 0, which it has none of.
+The round trip is one crop's, at the pose network's profile, and differs by up to 0.5 ms between runs. w8a16 lies further off FP32
+than FP16 with the fusion off, and is the faster:
 
 | Model on the camera         | Round trip | Points 0.5 on FP32 alone | Mean score, FP32's | SimCC off, x, median (p95) |
 |-----------------------------|------------|--------------------------|--------------------|----------------------------|
-| m, as l is compiled         | 4.6 ms     | 62 of 1358               | 0.717, 0.740       | 0.0234 (0.128)             |
+| m, w8a16                    | 4.6 ms     | 2 of 1358                | 0.735, 0.740       | 0.0090 (0.037)             |
+| m, w8a16 of the quantizer   | 4.6 ms     | 1233                     | 0.193, 0.740       | 0.1170 (0.442)             |
+| m, FP16                     | 4.6 ms     | 62                       | 0.717, 0.740       | 0.0234 (0.128)             |
+| m, FP16, high-precision     | 4.6 ms     | 62                       | 0.717, 0.740       | 0.0234 (0.128)             |
+| m, FP16, no fusion          | 5.4 ms     | 1                        | 0.739, 0.740       | 0.0012 (0.006)             |
+| m, both                     | 5.1 ms     | 1                        | 0.739, 0.740       | 0.0012 (0.006)             |
 | m, bounded at -10, `Clip`   | 5.1 ms     | 0                        | 0.739, 0.740       | 0.0020 (0.008)             |
 | m, bounded at -10, `Max`    | 5.8 ms     | 1                        | 0.739, 0.740       | 0.0012 (0.006)             |
 | m, `tanh` in its place      | 6.3 ms     | 1                        | 0.740, 0.740       | 0.0006 (0.003)             |
-| l                           | 9.1 ms     | 10 of 1380               | 0.773, 0.771       | 0.0119 (0.052)             |
+| l, w8a16                    | 7.8 ms     | 2 of 1380                | 0.769, 0.771       | 0.0070 (0.026)             |
+| l, FP16                     | 9.1 ms     | 10                       | 0.773, 0.771       | 0.0119 (0.052)             |
+| l, both                     | 11.2 ms    | 0                        | 0.770, 0.771       | 0.0011 (0.005)             |
 | l, bounded at -10, `Clip`   | 11.1 ms    | 1                        | 0.770, 0.771       | 0.0016 (0.007)             |
 
-m bounded, fed at 50 fps as in the next section and, for show_v2, as above. Median (p95):
+"High-precision" is the sigmoid flag, "both" that flag and no fusion. Fed at 50 fps with 3 players, l with both drops 119 of
+650 frames (2 runs) and l bounded 109.
+
+The w8a16 models fed at 50 fps as in the next section and, for show_v2, as above (from frame 600, which the calibration's
+frames overlap until 660), against the same model on the PC. Two
+runs of l with 3 players, one of the others. No run dropped a frame of 650. Median (p95):
+
+| Measure                           | 1 player    | 2 players   | 3 players          | show_v2, 1 player |
+|-----------------------------------|-------------|-------------|--------------------|-------------------|
+| l, pose points, ms after the send | 24.8 (26.5) | 26.6 (27.6) | 29.4, 28.9 (33.8)  | 26.3 (27.3)       |
+| m, pose points, ms after the send | 17.5 (18.9) | 19.5 (24.2) | 20.8 (25.0)        | 20.2 (22.9)       |
+| Chip CPU, l / m                   | 23 / 23 %   | 30 / 21 %   | 34, 32 / 22 %      | 23 / 20 %         |
+| l off the PC's, % of the box      | 0.26 (0.62) | 0.41 (1.11) | 0.30 (0.86)        | 0.27 (0.67)       |
+| m off the PC's, % of the box      | 0.28 (0.79) | 0.40 (0.94) | 0.33 (0.87)        | 0.35 (1.17)       |
+| Largest off, l / m                | 0.91 / 1.56 | 2.47 / 1.40 | 2.78 / 2.16        | 1.25 / 2.04       |
+| Points 0.5 on the PC alone, l / m | 0 / 1       | 4 / 7       | 0 / 2              | 0 / 0             |
+
+m in FP16, bounded, fed as that:
 
 | Measure                        | 1 player      | 2 players     | 3 players     | show_v2, 1 player |
 |--------------------------------|---------------|---------------|---------------|-------------------|
@@ -289,12 +327,12 @@ m bounded, fed at 50 fps as in the next section and, for show_v2, as above. Medi
 | Points 0.5 on the PC alone     | 0 of 255      | 7 of 478      | 0 of 743      | 0 of 239          |
 
 A frame's points that come between 20 and 26 ms after its send wait for the next frame's upload **(deduction)**, so an
-arrival there moves by more than the model's time. Of the 2 players the 7 points are l's 5 too: the crop of the last box
-against that of the frame's own **(deduction)**.
+arrival there moves by more than the model's time. With 2 players the crop of the last box against that of the frame's own
+**(deduction)** gives the points 0.5 on the PC alone.
 
 ### 2 and 3 players
 
-The m of this section is compiled as l is, its SiLUs not bounded. RTMPose-m Body7 at 192x256 comes from the ONNX that
+The models of this section are FP16, l's and m's SiLUs not bounded. RTMPose-m Body7 at 192x256 comes from the ONNX that
 [export_rtmpose_to_onnx.py](../../../tools/models/export_rtmpose_to_onnx.py) makes of OpenMMLab's checkpoint. Fed at 50 fps over USB, `DEVICE`, 10 s after 3 s, 120 frames looped forth and back, 2026-11-30. The frames are of
 white_space's `20260924-161443_3_person_long`, camera 0, chunks 047, 056 and 035, scaled to 992x800, with no lens or
 readings; the last column is one player of `20261112-130105_show_v2` from frame 600, straightened. One run each, but two
@@ -421,13 +459,12 @@ The network alone, one crop sent again and again by a `Script` on the camera at 
 | FP16 tensor, default   | 5.3, 2.3 %   | 13, 5 %         | not run     | not run         |
 
 An idle camera reads 1.6 %. The busiest core is of the mean over the run, so a thread that moves between cores shows lower.
-A compile that takes the crop's bytes is not to be had: HubAI's `FP16_STANDARD` job fails on a uint8 input, and the service
-refuses `CUSTOM`. `ImageManip` writes no FP16 frame on this chip, on the GPU or the CPU ("Frame type not supported", all four
+The models of this section are FP16, m's bounded. `ImageManip` writes no FP16 frame on this chip, on the GPU or the CPU ("Frame type not supported", all four
 types). Its bytes on the GPU cost as much CPU and dropped frames, so the crop stays on the backend depthai picks.
 
 ### With the sensor running
 
-The color sensor and the IMU run as low_flow's live settings ask (992x800 NV12 at 50 fps, undistorted, auto exposure, the
+The models of this section are FP16, m's bounded. The color sensor and the IMU run as low_flow's live settings ask (992x800 NV12 at 50 fps, undistorted, auto exposure, the
 flood light on, the IMU at 5 Hz) beside the fed chain in one pipeline (`--live-sensor`). The frames of the sensor are
 counted on the camera and go no further, as a live chain has one source, so its color warp, detector and upload to the PC
 run once, on the fed frames. Beside that the feed itself is sent to the camera, which a live chain is not. No player was in
