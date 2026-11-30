@@ -18,7 +18,7 @@ from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary,
     straight_intrinsics
 from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
-    system_readings, device_warp_orientation, calibrate, WarpSettings
+    system_readings, device_warp_orientation, calibrate, DetectorSettings, WarpSettings
 from modules.pose import PoseModel
 from modules.tracker import PerCamTrackerSettings
 from modules.utils import Broadcast, Waker
@@ -26,12 +26,13 @@ from modules.utils import Broadcast, Waker
 from .calibration import read_frame_lens
 from .clip_input import ClipInput, SentClip
 from .color_warp import ColorWarpNodes, Warp, add_color_warp, warp_config
-from .control import DepthControl, Oak4SensorControl, PickerControl
+from .control import DepthControl, DetectorControl, Oak4SensorControl, PoseCropControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
 from .sensor import SENSOR_SOCKET, DepthModel
-from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, delivered_size, PipelineOutputs
+from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, delivered_size, ModelChainOutputs, PipelineOutputs
+from .pose_crop import CropSettings
 from .pose_gather import CropPose, unpack_poses
 from .keypoint_join import KeypointJoin
 from .depth_frames import DepthFrames
@@ -54,17 +55,26 @@ class Camera(Thread):
 
     def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth: DepthSettings | None = None,
                  warp: WarpSettings | None = None, clips: ClipSource | None = None,
-                 tracker: PerCamTrackerSettings | None = None, max_players: int = 1,
                  model_chain: ModelChain = ModelChain.OFF, pose_model: PoseModel = PoseModel.RTMPOSE_L,
+                 detector: DetectorSettings | None = None, tracker: PerCamTrackerSettings | None = None,
+                 crop: CropSettings | None = None, max_players: int = 1,
                  reprojection_placement: ReprojectionPlacement = ReprojectionPlacement.PC) -> None:
         """`depth`: the app's depth group, which the camera delivers depth for; None, no depth. `warp`: the app's
         device warp calibration and Straighten, for a grey camera; None, the warp at 0 and 0 with no Straighten.
-        `model_chain`: the models that run on the camera, `pose_model` the two-model chain's. `tracker`: the app's tracker's thresholds, by which the
-        two-model chain picks the up to `max_players` players it poses. `reprojection_placement`: where the frames are
-        straightened."""
+        `model_chain`: the models that run on the camera, its detector with the thresholds of `detector`; `pose_model`:
+        the two-model chain's, which picks the up to `max_players` players it poses by the thresholds of the app's
+        `tracker` and cuts their crops by `crop`. `reprojection_placement`: where the frames are straightened."""
+        if model_chain != ModelChain.OFF and detector is None:
+            raise ValueError(f'the OAK4: model_chain {model_chain.name} takes the thresholds of a detector, which this '
+                             f'app has not')
         if model_chain == ModelChain.TWO_MODELS and tracker is None:
             raise ValueError('the OAK4: model_chain TWO_MODELS picks its players by the thresholds of a per-camera '
                              'tracker, which this app has not')
+        if model_chain == ModelChain.TWO_MODELS and crop is None:
+            raise ValueError('the OAK4: model_chain TWO_MODELS cuts its players by the settings of a pose crop, which '
+                             'this app has not')
+        self.detector: DetectorSettings | None = detector
+        self.crop: CropSettings | None = crop
         self.tracker: PerCamTrackerSettings | None = tracker
         self.max_players: int = max_players
         self.warp: WarpSettings | None = warp
@@ -120,7 +130,8 @@ class Camera(Thread):
         self.control: Oak4SensorControl | None = None
         self.ir_lights: IrLightControl | None = None
         self.depth_control: DepthControl | None = None
-        self.picker_control: PickerControl | None = None
+        self.crop_control: PoseCropControl | None = None
+        self.detector_control: DetectorControl | None = None
         self.clip_input: ClipInput | None = None    # the open device's clip queue, with clips
         self.rates: CameraRates = CameraRates(settings.readings)
         self.depth: DepthFrames = DepthFrames(settings.readings, self.rates, self.device_id, self._emit_depth)
@@ -286,7 +297,7 @@ class Camera(Thread):
             outputs: PipelineOutputs = build_pipeline(self.pipeline, frames, control, self.fps, self.model_chain,
                                                       Path(self.model_path), pose_model=self.pose_model,
                                                       depth_model=self.depth_model, cam_id=self.cam_id,
-                                                      max_players=self.max_players)
+                                                      max_players=self.max_players, detector=self.detector)
             if self.keypoint_join is not None:
                 self.keypoint_join.clear()          # the new pipeline numbers its frames anew
             self._setup_queues(outputs, clips)
@@ -363,9 +374,12 @@ class Camera(Thread):
         if self.depth_control is not None:
             self.depth_control.close()
             self.depth_control = None
-        if self.picker_control is not None:
-            self.picker_control.close()
-            self.picker_control = None
+        if self.crop_control is not None:
+            self.crop_control.close()
+            self.crop_control = None
+        if self.detector_control is not None:
+            self.detector_control.close()
+            self.detector_control = None
         self.depth.close()
         if self.pipeline is not None:
             try:
@@ -396,16 +410,8 @@ class Camera(Thread):
         video: dai.MessageQueue = outputs.video.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
         video.addCallback(self._video_callback)
         self.queues.append(video)
-        if outputs.tracklets is not None:
-            tracklets: dai.MessageQueue = outputs.tracklets.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-            tracklets.addCallback(self._tracker_callback)
-            self.queues.append(tracklets)
-        if outputs.poses is not None:
-            poses: dai.MessageQueue = outputs.poses.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-            poses.addCallback(self._poses_callback)
-            self.queues.append(poses)
-        if outputs.gates is not None and self.tracker is not None:
-            self.picker_control = PickerControl(self.tracker, outputs.gates.createInputQueue())
+        if outputs.chain is not None:
+            self._setup_chain(outputs.chain)
         if outputs.depth is not None:
             depth: dai.MessageQueue = outputs.depth.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             depth.addCallback(self.depth.depth)
@@ -432,6 +438,21 @@ class Camera(Thread):
             self.ir_lights = IrLightControl(self.settings.ir_lights, self.device)
         if outputs.depth_config is not None and self.depth_settings is not None:
             self.depth_control = DepthControl(self.depth_settings, outputs.depth_config.createInputQueue())
+
+    def _setup_chain(self, chain: ModelChainOutputs) -> None:
+        """The host's ends of the model chain: its tracklets and its poses, and the settings it runs by."""
+        assert self.detector is not None            # a chain's, refused without
+        tracklets: dai.MessageQueue = chain.tracklets.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
+        tracklets.addCallback(self._tracker_callback)
+        self.queues.append(tracklets)
+        self.detector_control = DetectorControl(self.detector, chain.detector_config.createInputQueue())
+        if chain.poses is not None:
+            poses: dai.MessageQueue = chain.poses.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
+            poses.addCallback(self._poses_callback)
+            self.queues.append(poses)
+        if chain.crop_settings is not None:
+            assert self.tracker is not None and self.crop is not None
+            self.crop_control = PoseCropControl(self.tracker, self.crop, chain.crop_settings.createInputQueue())
 
     def _log_frame_geometry(self) -> None:
         """The window the grey frame's warp delivers and where the sensor covers it, pure geometry

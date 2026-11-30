@@ -1,15 +1,15 @@
-"""What the OAK4's own live controls send, without a device: the depth config, the tracker's thresholds and the highest
-ISO. Runs on a depthai 3 install."""
+"""What the OAK4's own live controls send, without a device: the depth config, the tracker's thresholds with the pose
+crop's settings, the detector's thresholds and the highest ISO. Runs on a depthai 3 install."""
 
 import struct
 import unittest
 from unittest.mock import MagicMock, patch
 
-from modules.camera.oak4.control import DepthControl, Oak4SensorControl, PickerControl, part_to_sensor
-from modules.camera.oak4.pose_crop import GATES_FORMAT
+from modules.camera.oak4.control import DepthControl, DetectorControl, Oak4SensorControl, PoseCropControl, part_to_sensor
+from modules.camera.oak4.pose_crop import SETTINGS_FORMAT
 from modules.camera.oak4.sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM, DepthModel
 from modules.camera.oak4.settings import DepthSettings, Oak4CameraSettings
-from modules.settings import Group
+from modules.settings import BaseSettings, Field, Group
 from modules.tracker import PerCamTrackerSettings
 from modules.utils import Rect
 
@@ -64,17 +64,43 @@ class DepthControlTest(unittest.TestCase):
         self.assertEqual(len(self.queue.sent), 1)
 
 
-class PickerControlTest(unittest.TestCase):
-    def test_the_thresholds_go_out_at_the_open_and_on_each_change_until_closed(self) -> None:
-        settings = PerCamTrackerSettings()
+class PcSettings(BaseSettings):
+    """The PC's settings the chain reads, as an app's hold them."""
+    padding:    Field[float] = Field(0.25)
+    interval:   Field[int]   = Field(1)
+    confidence: Field[float] = Field(0.5)
+    overlap:    Field[float] = Field(0.5)
+
+
+class PoseCropControlTest(unittest.TestCase):
+    def test_the_thresholds_and_the_crop_go_out_at_the_open_and_on_each_change_until_closed(self) -> None:
+        tracker, crop = PerCamTrackerSettings(), PcSettings()
         queue = FakeQueue()
-        control = PickerControl(settings, queue)        # pyright: ignore[reportArgumentType]
-        settings.add_center_threshold = 0.45
-        settings.lost_timeout = 1.5
+        control = PoseCropControl(tracker, crop, queue)        # pyright: ignore[reportArgumentType]
+        tracker.add_center_threshold = 0.45
+        tracker.lost_timeout = 1.5
+        crop.padding = 0.5
+        crop.interval = 2
         control.close()
-        settings.age_filter = 9
-        gates = [struct.unpack(GATES_FORMAT, bytes(message.getData())) for message in queue.sent]
-        self.assertEqual([(each[0], each[1], each[6]) for each in gates], [(3, 0.15, 2.0), (3, 0.45, 2.0), (3, 0.45, 1.5)])
+        tracker.age_filter = 9
+        crop.padding = 0.1
+        sent = [struct.unpack(SETTINGS_FORMAT, bytes(message.getData())) for message in queue.sent]
+        self.assertEqual([(each[0], each[1], *each[6:]) for each in sent],
+                         [(3, 0.15, 2.0, 0.25, 1), (3, 0.45, 2.0, 0.25, 1), (3, 0.45, 1.5, 0.25, 1), (3, 0.45, 1.5, 0.5, 1),
+                          (3, 0.45, 1.5, 0.5, 2)])
+
+
+class DetectorControlTest(unittest.TestCase):
+    def test_both_thresholds_go_out_at_the_open_and_on_each_change_until_closed(self) -> None:
+        settings = PcSettings()
+        queue = FakeQueue()
+        control = DetectorControl(settings, queue)      # pyright: ignore[reportArgumentType]
+        settings.confidence = 0.25
+        settings.overlap = 0.75
+        control.close()
+        settings.confidence = 0.1
+        self.assertEqual([(message.getConfidenceThreshold(), message.getIouThreshold()) for message in queue.sent],
+                         [(0.5, 0.5), (0.25, 0.5), (0.25, 0.75)])
 
 
 class Oak4SensorControlTest(unittest.TestCase):

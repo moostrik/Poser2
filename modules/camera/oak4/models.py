@@ -19,7 +19,6 @@ RTMPOSE_ARCHIVES: dict[PoseModel, str] = {      # compiled by `scripts/oak4_comp
     PoseModel.RTMPOSE_M: 'rtmpose_m_256x192_rvc4.tar.xz',
 }
 KEYPOINTS_OUTPUT: str = 'keypoints'     # RTMPose's in its archives, (1, 17, 3): x and y normalized to the crop, and the score
-POSE_CROP_PADDING: float = 0.25         # the crop is the player's box times 1 + this, as the PC's (low_flow's `pose_crop.padding`)
 
 TRACKER_TYPE: dai.TrackerType = dai.TrackerType.SHORT_TERM_IMAGELESS    # this chip has no ZERO_TERM_IMAGELESS, the `oakd` backend's type
 

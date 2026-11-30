@@ -38,6 +38,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 from threading import Thread
+from typing import TypedDict
 
 import cv2
 import depthai as dai
@@ -58,9 +59,9 @@ from modules.camera.oak4.control import Oak4SensorControl  # noqa: E402
 from modules.camera.oak4.pipeline import add_camera, add_imu  # noqa: E402
 from modules.camera.oak_device import IrLightControl, has_ir_lights  # noqa: E402
 from modules.camera.oak4.keypoint_join import Joined, KeypointJoin  # noqa: E402
-from modules.camera.oak4.models import POSE_CROP_PADDING  # noqa: E402
 from modules.camera.oak4.pose_gather import CropPose  # noqa: E402
-from modules.inference import CropExtractor, GpuImage, Inference, SerialUploader, person, pose  # noqa: E402
+from modules.inference import CropExtractor, CropExtractorSettings, GpuImage, Inference, PersonDetectorSettings, SerialUploader, \
+    person, pose  # noqa: E402
 from modules.inference.preprocessing.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import FrameDict, PoseModel, configure_features, decode_simcc, has_points  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
@@ -241,10 +242,19 @@ def low_flow_settings(pose_model: PoseModel):
     return settings
 
 
-def picked_players(pose_model: PoseModel) -> tuple[PerCamTrackerSettings, int]:
-    """What the two-model chain picks its players by: low_flow's tracker settings and its `max_players`."""
+class ChainSettings(TypedDict):
+    """What a model chain runs by, as the camera takes it: low_flow's detector, tracker and pose crop settings and its
+    `max_players`."""
+    detector: PersonDetectorSettings
+    tracker: PerCamTrackerSettings
+    crop: CropExtractorSettings
+    max_players: int
+
+
+def chain_settings(pose_model: PoseModel) -> ChainSettings:
     setup = low_flow_settings(pose_model).setup
-    return setup.camera.tracker, setup.max_players
+    return ChainSettings(detector=setup.camera.person_detector, tracker=setup.camera.tracker, crop=setup.pose.pose_crop,
+                         max_players=setup.max_players)
 
 
 class PcChain:
@@ -448,7 +458,9 @@ class PointsOnPc:
     """The PC's pose model, as low_flow's settings file runs it, on the PC's own crop of a box."""
 
     def __init__(self, pose_model: PoseModel) -> None:
-        self._model = pose.PoseEstimator(low_flow_settings(pose_model).setup.pose.pose)
+        poses = low_flow_settings(pose_model).setup.pose
+        self._padding: float = poses.pose_crop.padding
+        self._model = pose.PoseEstimator(poses.pose)
         self._model._prepare()
 
     def points(self, image: np.ndarray, box: Rect) -> np.ndarray:
@@ -456,7 +468,7 @@ class PointsOnPc:
         rows, width = image.shape[0] * 2 // 3, image.shape[1]
         gpu: torch.Tensor = torch.from_numpy(image).cuda()
         rgb: torch.Tensor = nv12_to_rgb(gpu[:rows], gpu[rows:]).to(dtype=torch.float16)
-        rect: Rect = box.zoom(1.0 + POSE_CROP_PADDING)
+        rect: Rect = box.zoom(1.0 + self._padding)
         model_width, model_height = self._model.settings.width, self._model.settings.height
         roi: Rect = CropExtractor._roi(model_width, model_height, rect, width, rows)
         crop: torch.Tensor = CropExtractor._crop(model_width, model_height, rgb, roi)
@@ -480,9 +492,10 @@ def report_points(frames: list[tuple[CameraFrame, int]], halves: HalfTimes, pose
     for frame, number in frames:
         tracklets, keypoints = by_stamp.get(frame.timestamp, ([], {}))
         for tracklet in tracklets:
-            if tracklet.id not in keypoints:
+            points: np.ndarray | None = keypoints[tracklet.id].keypoints if tracklet.id in keypoints else None
+            if points is None:
                 continue
-            points, box = keypoints[tracklet.id].keypoints, tracklet.roi
+            box: Rect = tracklet.roi
             compared += 1
             invalid += int(not np.isfinite(points).all())
             height: int = frame.image.shape[0] * 2 // 3
@@ -534,9 +547,8 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_
     frames; `sensor`, the sensor running beside."""
     nodes: NodeTimes | None = NodeTimes() if node_times else None
     clips = RecordingClips(folder, settings.fps, WARM_UP + seconds, start, swing)
-    tracker, max_players = picked_players(pose_model)
-    camera = Camera(settings, clips=clips, tracker=tracker, max_players=max_players, model_chain=model_chain,
-                    pose_model=pose_model, reprojection_placement=placement)
+    camera = Camera(settings, clips=clips, model_chain=model_chain, pose_model=pose_model, reprojection_placement=placement,
+                    **chain_settings(pose_model))
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed
     straight: list[tuple[CameraFrame, int]] = []        # the straightened ones to hold against the PC's, after the run
     messages: list[CameraTracklets] = []
@@ -728,9 +740,8 @@ def main(argv: list[str] | None = None) -> int:
     frames: list[CameraFrame] = []
     depths: list[CameraFrame] = []
     tracklets: list[list[CameraTracklet]] = []
-    tracker, max_players = picked_players(pose_model)
-    camera = Camera(settings, depth=depth, tracker=tracker, max_players=max_players, model_chain=model_chain,
-                    pose_model=pose_model, reprojection_placement=placement)
+    camera = Camera(settings, depth=depth, model_chain=model_chain, pose_model=pose_model, reprojection_placement=placement,
+                    **chain_settings(pose_model))
     camera.add_frame_callback(lambda frame: (frames if frame.kind == FrameType.VIDEO else depths).append(frame))
     camera.add_tracklet_callback(lambda message: tracklets.append(message.tracklets))
     camera.start()

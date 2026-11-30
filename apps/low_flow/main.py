@@ -82,8 +82,8 @@ class LowFlowMain:
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player,
-                                           tracker=self.settings.setup.camera.tracker, max_players=max_players,
                                            model_chain=model_chain(producer_type), pose_model=p.pose.pose_model,
+                                           detector=camera.person_detector, tracker=camera.tracker, crop=p.pose_crop, max_players=max_players,
                                            reprojection_placement=reprojection_placement(producer_type)))
         self.tracker = PerCamTracker(self.settings.setup.camera.tracker, num_cams, max_players,
                                      camera_picks=camera_picks(producer_type, replaying))

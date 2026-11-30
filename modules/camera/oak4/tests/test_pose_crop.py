@@ -11,14 +11,15 @@ from unittest.mock import MagicMock
 import depthai as dai
 import numpy as np
 
-from modules.camera.oak4.models import POSE_CROP_PADDING
-from modules.camera.oak4.pose_crop import CROP_FORMAT, CROP_FRAMES, CROPS, FRAMES, GATES, TRACKLETS, crop_rectangle, \
-    crop_script, pack_gates
+from modules.camera.oak4.pose_crop import CROP_FORMAT, CROP_FRAMES, CROPS, CROPS_FORMAT, FRAMES, SETTINGS, TRACKLETS, \
+    crop_rectangle, crop_script, pack_settings
+from modules.settings import BaseSettings, Field
 from modules.tracker import PerCamTrackerSettings
 from modules.utils import Rect
 
 FRAME: tuple[int, int] = (992, 800)
 CROP: tuple[int, int] = (192, 256)
+PADDING: float = 0.25
 BOXES: list[Rect] = [Rect(0.35, 0.15, 0.2, 0.8),        # standing: the height counts
                      Rect(0.1, 0.5, 0.7, 0.2),          # arms out: the width counts
                      Rect(0.77, 0.14, 0.23, 0.86),      # at the frame's edge, its crop past it
@@ -27,14 +28,14 @@ BOXES: list[Rect] = [Rect(0.35, 0.15, 0.2, 0.8),        # standing: the height c
 
 
 def rectangle(box: Rect) -> tuple[float, float, float, float]:
-    return crop_rectangle(box.x, box.y, box.x + box.width, box.y + box.height, *FRAME, *CROP, POSE_CROP_PADDING)
+    return crop_rectangle(box.x, box.y, box.x + box.width, box.y + box.height, *FRAME, *CROP, PADDING)
 
 
 class CropRectangleTest(unittest.TestCase):
     def test_it_is_the_pc_s(self) -> None:
         for box in BOXES:
             with self.subTest(box=box):
-                padded = box.zoom(1.0 + POSE_CROP_PADDING).denormalized(Rect(0.0, 0.0, *map(float, FRAME)))
+                padded = box.zoom(1.0 + PADDING).denormalized(Rect(0.0, 0.0, *map(float, FRAME)))
                 on_pc = Rect(0, 0, *CROP).aspect_fill(padded)       # as `CropExtractor` cuts it
                 x, y, width, height = rectangle(box)
                 np.testing.assert_allclose((x - width / 2.0, y - height / 2.0, width, height),
@@ -53,7 +54,7 @@ class CropRectangleTest(unittest.TestCase):
         exec(source[:source.index('try:')], scope)          # what the device defines before its loop
         for box in BOXES:
             self.assertEqual(scope['crop_rectangle'](box.x, box.y, box.x + box.width, box.y + box.height, *FRAME, *CROP,
-                                                     POSE_CROP_PADDING), rectangle(box))
+                                                     PADDING), rectangle(box))
 
 
 NEW, TRACKED, LOST, REMOVED = (dai.Tracklet.TrackingStatus.NEW, dai.Tracklet.TrackingStatus.TRACKED,
@@ -82,28 +83,44 @@ def tracklets(seconds: float, *found):
     return SimpleNamespace(tracklets=list(found), getTimestamp=lambda: timedelta(seconds=seconds))
 
 
-def gates(settings: PerCamTrackerSettings):
-    return SimpleNamespace(getData=lambda: pack_gates(settings))
+class PoseCropSettings(BaseSettings):
+    """The PC's pose crop's settings, as an app's hold them."""
+    padding:  Field[float] = Field(PADDING)
+    interval: Field[int]   = Field(1)
+
+
+def gates(tracker: PerCamTrackerSettings, crop: PoseCropSettings = PoseCropSettings()):
+    data: bytes = pack_settings(tracker, crop)
+    return SimpleNamespace(getData=lambda: data)
 
 
 class CropScriptTest(unittest.TestCase):
     """The Script run here, its messages faked: whom it crops, frame by frame."""
 
     def crops(self, frames: list[list], max_players: int = 2) -> list[list[tuple[int, int]]]:
-        """Each frame's crops as (slot, device id), of the messages that wait before it: gates and tracklets."""
-        inputs = {name: FakeInput() for name in (FRAMES, GATES, TRACKLETS)}
+        """Each frame's players as (slot, device id), every frame of them cut."""
+        lists = self.lists(frames, max_players)
+        self.assertTrue(all(cut for cut, _ in lists))
+        return [[(slot, device_id) for slot, device_id, *_ in players] for _, players in lists]
+
+    def lists(self, frames: list[list], max_players: int = 2) -> list[tuple[bool, list[tuple]]]:
+        """Each frame's list, whether it is cut and its players, of the messages that wait before it: settings and
+        tracklets."""
+        inputs = {name: FakeInput() for name in (FRAMES, SETTINGS, TRACKLETS)}
         ahead = iter(frames)
         frame = MagicMock(**{'getWidth.return_value': FRAME[0], 'getHeight.return_value': FRAME[1]})
 
         def next_frame():
             for message in next(ahead):
-                inputs[TRACKLETS if hasattr(message, 'tracklets') else GATES].waiting.append(message)
+                inputs[TRACKLETS if hasattr(message, 'tracklets') else SETTINGS].waiting.append(message)
             return frame
         inputs[FRAMES].get = next_frame
-        sent: list[list[tuple[int, int]]] = []
+        sent: list[tuple[bool, list[tuple]]] = []
 
         def on_crops(crops) -> None:
-            sent.append([(slot, device_id) for slot, device_id, *_ in struct.iter_unpack(CROP_FORMAT, crops.setData.call_args[0][0])])
+            data: bytes = crops.setData.call_args[0][0]
+            cut, = struct.unpack_from(CROPS_FORMAT, data)
+            sent.append((cut, list(struct.iter_unpack(CROP_FORMAT, data[struct.calcsize(CROPS_FORMAT):]))))
         outputs: dict = defaultdict(MagicMock)
         outputs[CROPS].send = on_crops
         errors: list[str] = []
@@ -112,8 +129,23 @@ class CropScriptTest(unittest.TestCase):
              {'node': node, 'Tracklet': dai.Tracklet, 'Buffer': MagicMock, 'ImageManipConfig': MagicMock(),
               'RotatedRect': MagicMock(), 'Point2f': MagicMock(), 'Size2f': MagicMock(), 'ImgFrame': MagicMock()})
         self.assertEqual(errors, [''])              # the frames ran out, and nothing else went wrong
-        self.assertEqual(len(outputs[CROP_FRAMES].send.call_args_list), sum(len(each) for each in sent))
+        self.assertEqual(len(outputs[CROP_FRAMES].send.call_args_list), sum(len(each) for cut, each in sent if cut))
         return sent
+
+    def test_every_interval_th_frame_is_cut_and_the_others_list_their_players(self) -> None:
+        found = tracklets(0.0, tracklet(1))
+        sent = self.lists([[gates(PerCamTrackerSettings(), PoseCropSettings(interval=2)), found], [], [], []])
+        self.assertEqual([cut for cut, _ in sent], [True, False, True, False])
+        self.assertEqual([[(slot, device_id) for slot, device_id, *_ in players] for _, players in sent], [[(0, 1)]] * 4)
+        self.assertEqual(sent[1][1][0][2:], (0.0,) * 4)
+
+    def test_a_changed_padding_changes_the_next_crop(self) -> None:
+        found = tracklets(0.0, tracklet(1))
+        tracker = PerCamTrackerSettings()
+        sent = self.lists([[gates(tracker), found], [gates(tracker, PoseCropSettings(padding=0.5))]])
+        heights = [players[0][5] for _, players in sent]
+        self.assertAlmostEqual(heights[0], 0.7 * 1.25, places=5)
+        self.assertAlmostEqual(heights[1], 0.7 * 1.5, places=5)
 
     def test_the_picked_players_of_the_last_tracklets_in_every_frame(self) -> None:
         found = tracklets(0.0, tracklet(1), tracklet(2, age=20), tracklet(3, x=0.0))

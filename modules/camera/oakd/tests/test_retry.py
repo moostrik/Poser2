@@ -20,7 +20,7 @@ class RetryTest(unittest.TestCase):
         self.assertFalse(camera.is_alive())
 
     def _camera(self, open_result) -> Camera:
-        camera = Camera(OakCameraSettings(device_id='TEST'))
+        camera = Camera(OakCameraSettings(device_id='TEST'), detector=mock.MagicMock())
         camera.opens = 0                                            # pyright: ignore[reportAttributeAccessIssue]
         camera.closes = 0                                           # pyright: ignore[reportAttributeAccessIssue]
 

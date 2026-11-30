@@ -164,7 +164,11 @@ class ModelChainTest(unittest.TestCase):
 
     def test_the_detector_and_none_open(self) -> None:
         for chain in (ModelChain.OFF, ModelChain.DETECTOR):
-            self.assertEqual(Camera(OakCameraSettings(device_id='A', model_chain=chain)).model_chain, chain)
+            self.assertEqual(Camera(OakCameraSettings(device_id='A', model_chain=chain), detector=MagicMock()).model_chain, chain)
+
+    def test_the_detector_refuses_an_app_without_its_thresholds(self) -> None:
+        with self.assertRaisesRegex(ValueError, 'DETECTOR takes the thresholds'):
+            Camera(OakCameraSettings(device_id='A', model_chain=ModelChain.DETECTOR))
 
 
 class OrientationAtOpenTest(unittest.TestCase):

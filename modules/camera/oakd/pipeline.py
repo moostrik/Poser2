@@ -8,8 +8,7 @@ import depthai as dai
 
 from .. import ModelChain
 from ..geometry import CameraResolution, MountConfig, mode_size, frame_size
-from ..oak_device import add_system_logger, IMU_RATE_HZ, DETECTOR_CONFIDENCE_THRESHOLD, DETECTOR_OVERLAP_THRESHOLD, \
-    TRACKER_PERSON_LABEL
+from ..oak_device import add_system_logger, DetectorSettings, IMU_RATE_HZ, TRACKER_PERSON_LABEL
 
 from .models import YOLOV8_WIDE_6S, YOLOV8_WIDE_7S, YOLOV8_SQUARE_6S, YOLOV8_SQUARE_7S, detector_input_size, \
     TRACKER_TYPE
@@ -49,8 +48,9 @@ def build_pipeline(
     frame_height: int = 0,
     clips: bool = False,
     warp: bool = True,
+    detector: DetectorSettings | None = None,
 ) -> None:
-    """Build the camera's pipeline into `pipeline`; `clips` takes the frames from the host; `warp` straightens them on
+    """Build the camera's pipeline into `pipeline`; `detector` is the detector's thresholds, with a detector; `clips` takes the frames from the host; `warp` straightens them on
     the device (CAMERA, or a raw clip at CAMERA), else they go out as they come, for the PC to straighten (PC) or
     straight already; `frame_height` is the delivered height (the `frame_height` setting), 0 the mode's rows."""
     src_size: tuple[int, int] = mode_size(resolution)
@@ -65,7 +65,8 @@ def build_pipeline(
     frames: dai.Node.Output = add_warp(pipeline, source, src_size, out_size, color, mount, clips) if warp else source
     add_video_output(pipeline, frames)
     if model_chain == ModelChain.DETECTOR:
-        add_detector(pipeline, frames, square, model_path(models, square, clips))
+        assert detector is not None
+        add_detector(pipeline, frames, square, model_path(models, square, clips), detector)
     if not clips:
         add_imu(pipeline)
     add_system_output(pipeline)
@@ -127,9 +128,10 @@ def add_video_output(pipeline: dai.Pipeline, frames: dai.Node.Output) -> None:
     frames.link(video.input)
 
 
-def add_detector(pipeline: dai.Pipeline, frames: dai.Node.Output, square: bool, blob: Path) -> None:
-    """The detector branch: the frame stretched into the blob (a square one kept), YOLO, the device's object
-    tracker on the network's passthrough, so only on inferred frames, and the tracklet output."""
+def add_detector(pipeline: dai.Pipeline, frames: dai.Node.Output, square: bool, blob: Path, detector: DetectorSettings) -> None:
+    """The detector branch: the frame stretched into the blob (a square one kept), YOLO with the thresholds as they are
+    now, the device's object tracker on the network's passthrough, so only on inferred frames, and the tracklet
+    output."""
     manip: dai.node.ImageManip = pipeline.create(dai.node.ImageManip)
     manip.initialConfig.setFrameType(dai.ImgFrame.Type.BGR888p)
     manip.initialConfig.setResize(*detector_input_size(blob))
@@ -141,8 +143,8 @@ def add_detector(pipeline: dai.Pipeline, frames: dai.Node.Output, square: bool, 
     network.setNumInferenceThreads(2)
     network.setNumClasses(80)
     network.setCoordinateSize(4)
-    network.setConfidenceThreshold(DETECTOR_CONFIDENCE_THRESHOLD)
-    network.setIouThreshold(DETECTOR_OVERLAP_THRESHOLD)
+    network.setConfidenceThreshold(detector.confidence)
+    network.setIouThreshold(detector.overlap)
     network.input.setBlocking(False)
     manip.out.link(network.input)
 

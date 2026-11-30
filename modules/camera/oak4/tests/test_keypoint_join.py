@@ -33,6 +33,12 @@ class KeypointJoinTest(unittest.TestCase):
         self.assertEqual([t.track_id for t in joined], [1, 0, None])
         self.assertEqual(join.frames, {})
 
+    def test_a_frame_whose_crops_are_not_cut_names_its_slots_and_counts_none(self) -> None:
+        join = KeypointJoin()
+        join.put_tracklets(1, 0.1, [tracklet(1)])
+        [(_, joined)] = join.put_keypoints(1, 0.1, {1: CropPose(0, None)})
+        self.assertEqual(([(t.track_id, t.keypoints) for t in joined], join.dropped), ([(0, None)], 0))
+
     def test_keypoints_first(self) -> None:
         join = KeypointJoin()
         self.assertEqual(join.put_keypoints(1, 0.1, {1: POSE}), [])

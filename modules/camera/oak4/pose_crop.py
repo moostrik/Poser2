@@ -4,21 +4,25 @@ players with the tracker's picker (OAK4.md, pose chains)."""
 
 import inspect
 import struct
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Protocol
 
 import depthai as dai
 
+from modules.settings import Field
 from modules.tracker import PerCamTrackerSettings, expired_slots, pick_players, player_gates, player_slots
 
-from .models import nn_frame_type, POSE_CROP_PADDING
+from .models import nn_frame_type
 
-CROP_FORMAT: str = '<ii4f'              # a crop in the frame's list: its slot, its player's device id, its center and size, normalized to the frame
-GATES_FORMAT: str = '<7d'               # the picker's gates and the lost timeout (s)
+CROPS_FORMAT: str = '<?'                # the head of a frame's list: whether its crops are cut
+CROP_FORMAT: str = '<ii4f'              # a player in the list: the slot, the device id, and the crop's center and size, normalized to the frame
+SETTINGS_FORMAT: str = '<8di'           # the picker's gates, the lost timeout (s), the crop's padding and the frames from one cut to the next
 
 FRAMES: str = 'frame'                   # the Script's names
 TRACKLETS: str = 'tracklets'
-GATES: str = 'gates'
+SETTINGS: str = 'settings'
 CROPS: str = 'crops'
 CROP_FRAMES: str = 'crop_frames'
 CROP_CONFIGS: str = 'crop_configs'
@@ -26,13 +30,27 @@ CROP_CONFIGS: str = 'crop_configs'
 TRACKLETS_WAITING: int = 8              # tracklet messages kept for the next frame: the picker needs each, a frame takes the newest
 
 
+class CropSettings(Protocol):
+    """The pose crop's settings, the app's one set for the camera's crops and the PC's: the margin around the box (a
+    fraction of it) and the frames from one cut to the next."""
+    padding:  Field[float]
+    interval: Field[int]
+
+    @property
+    def fields(self) -> dict[str, Field]: ...
+
+    def bind(self, field: Field, callback: Callable[[Any], None]) -> None: ...
+
+    def unbind(self, field: Field, callback: Callable[[Any], None]) -> None: ...
+
+
 @dataclass
 class PoseCropNodes:
-    """The crop's ends in the pipeline: the crops' pictures, one message a frame that lists its crops, and the input of
-    the picker's gates."""
+    """The crop's ends in the pipeline: the crops' pictures, one message a frame that lists its players and their crops,
+    and the input of the picker's and the crop's settings."""
     pictures: dai.Node.Output
     crops: dai.Node.Output
-    gates: dai.Node.Input
+    settings: dai.Node.Input
 
 
 def crop_rectangle(x0, y0, x1, y1, frame_width, frame_height, crop_width, crop_height, padding):
@@ -45,15 +63,15 @@ def crop_rectangle(x0, y0, x1, y1, frame_width, frame_height, crop_width, crop_h
     return (x0 + x1) / 2.0 * frame_width, (y0 + y1) / 2.0 * frame_height, crop_width * scale, crop_height * scale
 
 
-def pack_gates(settings: PerCamTrackerSettings) -> bytes:
-    """The picker's gates and the lost timeout, as the crop Script takes them."""
-    return struct.pack(GATES_FORMAT, *player_gates(settings), settings.lost_timeout)
+def pack_settings(tracker: PerCamTrackerSettings, crop: CropSettings) -> bytes:
+    """The picker's gates, the lost timeout and the crop's settings, as the crop Script takes them."""
+    return struct.pack(SETTINGS_FORMAT, *player_gates(tracker), tracker.lost_timeout, crop.padding, crop.interval)
 
 
 def crop_script(width: int, height: int, frame_type: dai.ImgFrame.Type, cam_id: int, max_players: int) -> str:
-    """The Script's source: for each frame a list of crops, one for each player picked of the last tracklets, without a
-    wait for that frame's own, stamped and numbered as the frame, and for each crop the frame and the config that cuts
-    it. It picks nobody before its first gates."""
+    """The Script's source: for each frame a list of the players picked of the last tracklets, without a wait for that
+    frame's own, stamped and numbered as the frame; on every `interval`-th frame their crops, and for each the frame and
+    the config that cuts it. It picks nobody before its first settings."""
     return f"""
 import struct
 
@@ -68,12 +86,14 @@ import struct
 try:
     slots = player_slots({cam_id}, {max_players})
     gates = None
+    interval = 1
+    number = 0
     players = []
     while True:
         frame = node.inputs['{FRAMES}'].get()
-        message = node.inputs['{GATES}'].tryGet()
+        message = node.inputs['{SETTINGS}'].tryGet()
         if message is not None:
-            *gates, lost_timeout = struct.unpack('{GATES_FORMAT}', bytes(message.getData()))
+            *gates, lost_timeout, padding, interval = struct.unpack('{SETTINGS_FORMAT}', bytes(message.getData()))
         message = node.inputs['{TRACKLETS}'].tryGet()
         while message is not None:
             if gates is not None:
@@ -87,12 +107,17 @@ try:
                     slots[slot] = None
                 players = [(slot, track[0], boxes[track[0]]) for slot, track in found.items()]
             message = node.inputs['{TRACKLETS}'].tryGet()
+        cut = number % interval == 0
+        number += 1
         frame_width, frame_height = frame.getWidth(), frame.getHeight()
-        packed = b''
+        packed = struct.pack('{CROPS_FORMAT}', cut)
         configs = []
         for slot, device_id, box in players:
+            if not cut:
+                packed += struct.pack('{CROP_FORMAT}', slot, device_id, 0.0, 0.0, 0.0, 0.0)
+                continue
             x, y, w, h = crop_rectangle(box.xmin, box.ymin, box.xmax, box.ymax, frame_width, frame_height,
-                                        {width}, {height}, {POSE_CROP_PADDING})
+                                        {width}, {height}, padding)
             config = ImageManipConfig()
             config.addCropRotatedRect(RotatedRect(Point2f(x, y, False), Size2f(w, h, False), 0.0), False)
             config.setOutputSize({width}, {height}, ImageManipConfig.ResizeMode.STRETCH)
@@ -124,7 +149,7 @@ def add_pose_crop(pipeline: dai.Pipeline, frames: dai.Node.Output, tracklets: da
         raise ValueError(f'{archive_path.name} names no input size')
     script: dai.node.Script = pipeline.create(dai.node.Script)
     script.setScript(crop_script(*size, nn_frame_type(archive), cam_id, max_players))
-    for name, waiting in ((FRAMES, 1), (GATES, 1), (TRACKLETS, TRACKLETS_WAITING)):     # the newest, none waited for
+    for name, waiting in ((FRAMES, 1), (SETTINGS, 1), (TRACKLETS, TRACKLETS_WAITING)):  # the newest, none waited for
         script.inputs[name].setBlocking(False)
         script.inputs[name].setMaxSize(waiting)
     frames.link(script.inputs[FRAMES])
@@ -136,4 +161,4 @@ def add_pose_crop(pipeline: dai.Pipeline, frames: dai.Node.Output, tracklets: da
         each.setBlocking(True)
     script.outputs[CROP_CONFIGS].link(manip.inputConfig)
     script.outputs[CROP_FRAMES].link(manip.inputImage)
-    return PoseCropNodes(manip.out, script.outputs[CROPS], script.inputs[GATES])
+    return PoseCropNodes(manip.out, script.outputs[CROPS], script.inputs[SETTINGS])

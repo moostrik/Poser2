@@ -6,7 +6,7 @@ and `setBlobPath` are stubbed; everything else is the real depthai.
 """
 
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import depthai as dai
 
@@ -22,7 +22,7 @@ MOUNT = MountConfig(rotation=0, mirror=True, tilt=0.0, fov=127.0)
 
 def build(**kwargs) -> dai.Pipeline:
     options = dict(models='data/models', fps=30.0, color=False, square=True, model_chain=ModelChain.DETECTOR,
-                   resolution=CameraResolution.P800, mount=MOUNT)
+                   resolution=CameraResolution.P800, mount=MOUNT, detector=MagicMock(confidence=0.4, overlap=0.6))
     options.update(kwargs)
     pipeline = dai.Pipeline()
     with patch.object(oak_pipeline, 'detector_input_size', return_value=(416, 416)), \
@@ -79,6 +79,11 @@ class DevicePipelineTest(unittest.TestCase):
         self.assertNotIn('MonoCamera', node_names(p))
         self.assertIn(('ColorCamera', 'preview', 'Warp', 'inputImage'), links(p))
         self.assertIn(('XLinkIn', 'out', 'ColorCamera', 'inputControl'), links(p))
+
+    def test_the_detector_runs_with_the_thresholds_it_is_given(self) -> None:
+        network = next(node for node in build().getAllNodes() if isinstance(node, dai.node.YoloDetectionNetwork))
+        self.assertAlmostEqual(network.getConfidenceThreshold(), 0.4)
+        self.assertAlmostEqual(network.getIouThreshold(), 0.6)
 
     def test_without_a_model_there_is_no_detector_branch(self) -> None:
         p = build(model_chain=ModelChain.OFF)

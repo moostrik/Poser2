@@ -13,7 +13,7 @@ from modules.camera.oakd import Camera, OakCameraSettings
 
 class SystemReadingsTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.camera = Camera(OakCameraSettings())
+        self.camera = Camera(OakCameraSettings(), detector=MagicMock())
         message: Any = SimpleNamespace(leonCssCpuUsage=SimpleNamespace(average=0.40),
                                        leonMssCpuUsage=SimpleNamespace(average=0.20),
                                        ddrMemoryUsage=SimpleNamespace(used=1, total=4),

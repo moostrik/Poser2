@@ -88,11 +88,11 @@ class WhiteSpaceMain:
             else:
                 for i in range(num_cams):
                     cam = self.settings.setup.camera.cameras[i]
-                    self.cameras.append(Camera(cam, i, clips=self.player, warp=cam.warp))
+                    self.cameras.append(Camera(cam, i, clips=self.player, warp=cam.warp, detector=self.settings.setup.camera.person_detector))
         else:
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(Camera(cam, i, warp=cam.warp))
+                self.cameras.append(Camera(cam, i, warp=cam.warp, detector=self.settings.setup.camera.person_detector))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
         self.uploader = BatchUploader(self.settings.setup.camera.uploader)    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
         self.tracker = PanoramicTracker(self.settings.setup.tracker, max_players, num_cams)

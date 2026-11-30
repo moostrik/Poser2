@@ -108,7 +108,7 @@ class KeypointJoin:
 
 
 def _joined(tracklets: list[CameraTracklet], keypoints: dict[int, CropPose]) -> list[CameraTracklet]:
-    """The tracklets, each with the keypoints of its player's crop and the slot it was cut for; without, where no crop
-    was cut of it."""
+    """The tracklets, each with its player's slot and the keypoints of its crop, none where the frame's crops are not
+    cut; without a slot, where it is nobody's."""
     return [replace(t, keypoints=keypoints[t.id].keypoints, track_id=keypoints[t.id].track_id) if t.id in keypoints else t
             for t in tracklets]

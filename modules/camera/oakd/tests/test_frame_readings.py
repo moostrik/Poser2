@@ -28,7 +28,7 @@ class FrameReadingsTest(unittest.TestCase):
     def setUp(self) -> None:
         settings = OakCameraSettings()
         settings.initialize()
-        self.camera = Camera(settings)
+        self.camera = Camera(settings, detector=MagicMock())
         self.frames: list[CameraFrame] = []
         self.camera.add_frame_callback(self.frames.append)
         self.camera.running = True                          # as an open camera is
