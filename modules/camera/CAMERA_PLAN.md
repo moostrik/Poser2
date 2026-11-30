@@ -41,7 +41,7 @@ for correctness only; nothing is timed here.
   the two, one and the same where no warp runs. The inputs of both branches hold the newest frame and do not block, the
   crop Script's as now. Live the image then has one pass more than today, until G2 takes one away.
   Fed, a recording is NV12, so `to_bgr` stays and the image has three passes for today's two. Checked fed, on the GPU,
-  against the PC's `straight_image`, mount, mirror and tilt as at the warp's own check: every frame back with its number
+  against the PC's `straight_image`, rotation, mirror and tilt as at the warp's own check: every frame back with its number
   and stamp, the image within today's 1.72 levels (1.44 at the median), the boxes and points within today's distance of
   the PC's, the join's drops 0. The points are not expected equal to the bit, as the crops keep their full chroma
   **(deduction)**. Rules: "Prefer the design with the lower latency, measured in the context of the app", "Avoid
