@@ -376,8 +376,9 @@ measured with 2 or 3 players.
 
 ### Three crops in one call
 
-RTMPose-m with three crop inputs, joined into a batch of 3 in the graph and compiled as the archive is, gives the same points
-as the archive at batch 1 and finishes the last crop no sooner, so the chain runs batch 1. Each crop has its own `ImageManip`,
+RTMPose-m with three crop inputs, joined into a batch of 3 in the graph and compiled as the archive is, gives the points of
+the archive at batch 1, its scores at most one 16-bit step off, and finishes the last crop 0.2 ms sooner at the median and
+1.1 ms later at the p95, so the chain runs batch 1. Each crop has its own `ImageManip`,
 linked to its own input of the network, and none of it runs on the PC. Fed at 50 fps over USB, the detector and tracker beside,
 the frames through the warp node, 10 s after 3 s, one run each, 2026-11-30. The frames are 120 of white_space's
 `20260924-161443_3_person_long`, camera 0, chunk 035, scaled to 992x800, looped; the crops are given per frame, the same in both
