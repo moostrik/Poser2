@@ -62,22 +62,31 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   Rules: "Inside a package, code that does the same is written once", "Remove obsolete pathways instead of leaving
   parallel legacy ones".
 
-- **D1b. The NaN is fixed where the model makes it.** Problem: built and run on 2026-11-30, RTMPose-l in FP16 on the
+- **D1b. The NaN is fixed where it is made.** Problem: built and run on 2026-11-30, RTMPose-l in FP16 on the
   camera gives NaN scores on 16 of 16 compared players, and its finite points lie a median 58 % of the box's height
-  from the PC's, so `TWO_MODELS` poses are unusable **(seen)**. `NNData` hands FP16 back exactly **(seen)**, so the
-  NaN comes from the model on the device; that it is the head's norms overflowing FP16 is **(deduction)**. To do:
-  - Find the node: run the FP32 `rtmpose-l_384x288.onnx` on the PC on the 16 compared crops with every intermediate
-    output exposed, and list the nodes whose values pass FP16's limit of 65504; the first of them is where FP16 makes
-    the NaN **(deduction: the method)**.
-  - Fix it in the graph, in `scripts/oak4_compile.py` before the upload: a norm whose sum of squares overflows is
-    rewritten to divide its input by a constant before the square and multiply the result back, the same value in
-    exact arithmetic with every intermediate in FP16 range. Recompile, private on HubAI as in D1. If the first
-    overflowing node is not a norm, the step stops and reports the node and its values.
+  from the PC's, so `TWO_MODELS` poses are unusable **(seen)**. `NNData` hands FP16 back exactly **(seen)**. The FP32
+  model on the PC passes FP16's limit of 65504 at no node on those 16 crops; its highest is the first norm's sum of
+  squares, `ReduceSum_273`, at up to 64476 **(seen)**, so an overflow in the graph's own values does not explain 16
+  of 16 **(deduction)**. Unnormalized or twice-normalized pixels give sums of 2e12 and more on every crop **(seen)**,
+  and the archive names no mean or scale while its DLC holds a `normalized_input` tensor **(seen)**; whether the
+  camera normalizes the crop none, once or twice is **(not known)**. To do:
+  - Split model from input: the probe feeds the 16 crops, cut and normalized on the PC as the PC's `PoseEstimator`
+    does, straight into the archive's `NeuralNetwork` on the camera, and compares its `simcc_x`/`simcc_y` with the
+    FP32 model's on the PC.
+  - If they match, the fault is in the camera's crop chain (`pose_crop.py` to the network): its pixels are dumped
+    for the same frames and compared with the PC's crop, and the normalization is done exactly once, where the
+    archive expects it. Fixed there.
+  - If they do not match, the fault is the compiled model: the compile states the mean and scale explicitly, and the
+    first norm, at 1.6 % under FP16's limit, is rewritten to divide its input by a constant before the square and
+    multiply the result back (same value in exact arithmetic), in `scripts/oak4_compile.py` before the upload.
+    Recompiled private on HubAI as in D1. If the outputs still differ, the step stops and reports the first output
+    that differs.
   - The PC's model stays as it is.
 
-  Check: D1's check, unchanged: the fed run on `20261112-130105_show_v2`, no NaN, the points within about 2 % of the
-  box's height at the median on the 16 compared frames. D1 and D1b are committed together, as D1 alone gives unusable
-  points. Rules: "Fix a problem where it is made, not where it shows".
+  Check: the 16 fed crops' outputs on the camera within FP16's rounding of the PC's FP32 outputs; then D1's check,
+  unchanged: the fed run on `20261112-130105_show_v2`, no NaN, the points within about 2 % of the box's height at the
+  median on the 16 compared frames. D1 and D1b are committed together, as D1 alone gives unusable points. Rules:
+  "Fix a problem where it is made, not where it shows".
 
 - **D2. Both chains are timed per step, in one measure.** Problem: no run gives the two chains' steps side by side: the
   probe gives the camera's arrivals only, and LOW_FLOW.md's latencies are of whole chains, at 50 fps, with two pose
