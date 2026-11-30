@@ -56,8 +56,9 @@ at most that much, ten times a second **(deduction)**.
 The bar above the tabs holds the pinned fields of the whole tree, in the order of the panel's cards; a pinned field
 that is not `visible` is in the bar alone. It has two rows:
 
-- The main row (`Pinned.MAIN`): the controls, then the read-only ones, the status badges first. Every app pins the
-  same ones beside its controls: `Camera`, `Input`, `Output` and `Drops`. `Input` is the rate at which the data
+- The main row (`Pinned.MAIN`): the controls, then the read-only ones, the status badges first. Beside its controls
+  and its show's own readouts every app pins the same ones: `Camera` (but smile), `Input` (but smile), `Output` and
+  `Drops`. `Input` is the rate at which the data
   pipeline hands its result to the output, `Output` the rate of what the show puts out: each is the average and the
   1% low over the last 10 s (`utils.FPS`), green while the average is within 5 % of its target and the 1% low at
   least 90 % of it, and without a color when there is no target. `Drops` is what all stages dropped over the last 10 s.

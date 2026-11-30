@@ -58,9 +58,9 @@ class StateMachineSettings(BaseSettings):
     blackout: Field[bool] = Field(False, pinned=Pinned.MAIN, description="Switch the installation OFF: dark and silent, still sweeping at BEAM")
 
     # Telemetry (read-only) — the show at a glance
-    current:      Field[StateId] = Field(StateId.OFF, access=Field.READ, description="Current show state")
+    current:      Field[StateId] = Field(StateId.OFF, access=Field.READ, description="Current show state", pinned=Pinned.MAIN)
     progress:     Field[float]     = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.READ, description="Active state progress")
-    players: Field[int]       = Field(0, access=Field.READ, description="Live player count")
+    players: Field[int]       = Field(0, access=Field.READ, pinned=Pinned.MAIN, description="Live player count")
 
     # Transition-state durations — one per state. spin_down_seconds is shared (via the
     # root) into the beam_wind_down layer, which runs the S9–S11 wall fade on it; those
