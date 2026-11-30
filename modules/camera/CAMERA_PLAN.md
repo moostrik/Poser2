@@ -23,6 +23,89 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   also shows whether this lens is equidistant as the White Space ones are (measured on those four only). Rule:
   "Fix a problem where it is made, not where it shows".
 
+## D. The camera runs the PC's pose model, and both chains are timed per step
+
+- **D1. `TWO_MODELS` runs RTMPose-l at 288x384.** Problem: `TWO_MODELS` poses with Lite-HRNet 192x256, the PC with
+  RTMPose-l, so a timing of the two chains compares two pose models **(seen)**. The PC runs
+  `data/models/rtmpose-l_384x288_fp16.onnx`, its head's two norms in FP32, made from `rtmpose-l_384x288.onnx`
+  (`inference/pose/settings.py`) **(seen)**. To do:
+  - `hubai-sdk` in the `oak4` install group, if `uv lock` resolves it beside depthai 3.12.2 and the GPU stack **(not
+    known; it is not installed)**. A new `scripts/oak4_compile.py` compiles the FP32 original for RVC4 through HubAI:
+    `client.convert.RVC4` with `FP16_STANDARD`, which takes no calibration images (Luxonis's docs), private, batch 1,
+    the ImageNet mean and std over the BGR crop. The FP32 file and not the PC's, as the conversion makes FP16 itself;
+    the two graphs have the same nodes but for 11 `Cast`s **(seen)**. The key is read from
+    `HUBAI_API_KEY` by name and never printed or logged. The archive, `rtmpose_l_384x288_rvc4.tar.xz`, goes in LFS
+    as the person detector's does, so only a compile needs the key.
+  - `add_pose_chain`: a plain `dai.node.NeuralNetwork` on the archive in place of `ParsingNeuralNetwork`, as
+    depthai-nodes has no SimCC parser **(seen)**; its `NNData` goes to `GatherData`, with its stamp and its crop's
+    transformation, both of which `NNData` carries **(seen: the API; that the node fills the transformation is not
+    known)**.
+  - The decode: one function. `decode_simcc` moves from `modules/inference/pose/decode.py` to `modules/pose`, which
+    both packages may import: it loads only settings and utils, no camera and no torch **(seen)**, and the camera cannot
+    import inference, which imports it. Its tests, now in `test_pose_estimator.py`, move along. `keypoints_in_frame`
+    takes the decoded points, and the output names and layout are checked against the archive, as SNPE may reorder them **(not known)**.
+    `_poses_callback` decodes on the PC's CPU, as the PC does.
+  - Lite-HRNet goes: `TOP_DOWN_MODEL`, `TOP_DOWN_ARCHIVE`, their fetch in `oak4_models.py` and their test, its score
+    threshold, and the comments and docstrings that name it. The measured `TWO_MODELS` tables in OAK4.md and LOW_FLOW.md
+    stay, labeled Lite-HRNet, until a measurement replaces them.
+
+  RTMPose-l is the camera's baseline whatever its speed: its rate and latency are measured and reported, not a gate.
+  Not known: whether FP16 on this chip overflows in the head's norms, which the PC keeps in FP32; and the speed.
+
+  Check: unit tests (the moved decode, `keypoints_in_frame`, the model names), `tests/test_layering.py`, pyright. One
+  compile, reported with its size and time. The probe, fed `20261112-130105_show_v2` from frame 600 at its recorded rate over USB,
+  `DEVICE`, `--swing 5`, 3 s and then 10 s, reporting the frames back, `dropped_clips`, and the frames with
+  boxes that lack keypoints beyond `GatherData`'s losses (OAK4.md). The points
+  scored 0.5 or more on the same 16 compared frames, against the PC's RTMPose-l on the PC's own crop of the same box:
+  within about 2 % of the box's height at the median **(deduction, as a limit)**; a farther one or NaN is a norm
+  overflowing, and the step stops and says so.
+  Rules: "Inside a package, code that does the same is written once", "Remove obsolete pathways instead of leaving
+  parallel legacy ones".
+
+- **D2. Both chains are timed per step, in one measure.** Problem: no run gives the two chains' steps side by side: the
+  probe gives the camera's arrivals only, and LOW_FLOW.md's latencies are of whole chains, at 50 fps, with two pose
+  models **(seen)**. The steps, each as its duration and as its arrival from the frame's send, median and p95:
+
+  | Step | PC, straightened at `HOST`                       | Camera, straightened at `DEVICE`               |
+  |------|--------------------------------------------------|------------------------------------------------|
+  | Warp | `ImageUpload`'s kernel (NV12 to RGB, the warp)   | `color_warp.py`'s `ImageManip`s                |
+  | YOLO | `PersonDetector`, YOLOv8n 640x512, FP16 TensorRT | `DETECTOR`'s YOLOv8n 640x512, INT8             |
+  | Pose | `PoseEstimator`, RTMPose-l, FP16 TensorRT        | RTMPose-l, FP16 (D1)                           |
+
+  The two YOLOv8n differ in precision **(seen: the archive, the engine)**. The pose steps run on different boxes:
+  the PC's crop is the tracker's predicted box and does not wait for YOLO, the camera's is YOLO's own and does
+  **(seen)**, so the camera's pose arrival holds its YOLO time and the PC's does not. The camera's pose and YOLO hold
+  their crop and scaling, as the PC's hold theirs, except the PC's crop (`CropExtractor`), reported on its own line.
+
+  The existing stamps, reused:
+  - PC: `PersonDetector` and `PoseEstimator`'s timers (`Person Detection`; `Pose Estimation`, the model with its batch,
+    copy back and decode) and `SerialUploader`'s (its upload and `Wait upload finished`), read with
+    `PerformanceTimer.add_sample_callback`, which hands every sample, so p95 is of the samples. The callbacks' moments
+    less the frame's stamp give the arrivals: the uploader's finished image callback (the GPU done), `add_detection_callback`,
+    `add_pose_set_callback`. Each frame's stamp is its send, through the camera, as fed.
+  - Camera: the probe's per-stage arrivals: the frame's, the boxes' and the keypoints' at `KeypointJoin` (`HalfTimes`).
+
+  Missing, to add in the probe only, no timers in the pipeline:
+  - The PC's warp on the GPU: a pair of timed CUDA events around `ImageUpload._upload_kernel`, wrapped by the probe.
+    The upload's timer covers the copy and the launch, not the kernel's run **(seen)**.
+  - The camera's durations: depthai 3.3 and later keep them per node (`enablePipelineDebugging` and
+    `getPipelineState().nodes().detailed()`: per node the time in the main loop, its waits for input and its sends
+    **(seen: the API)**). A node's own time is the main loop less those two **(deduction)**, and whether the RVC4 fills
+    them for `ImageManip`, `DetectionNetwork` and `NeuralNetwork` is **(not known)**. It slows the pipeline
+    **(deduction)**, so the durations come from one run with it and the arrivals from one without. If it does not fill
+    them, only the camera's arrivals are reported and its durations are marked not measured.
+
+  To do: the probe gets `--pc`, which puts the PC's stages on the fed frames (`HOST`, `model_chain` `OFF`, `SerialUploader`,
+  `PersonDetector`, the tracker, `CropExtractor`, `PoseEstimator`, wired as low_flow's `main.py`, without its other
+  stages and without the render), so both chains are fed by `RecordingClips` and stamped alike. Its numbers are the
+  chains', not the app's: without the render and the segmentation the PC's GPU is otherwise idle, which the report says.
+
+  Check: three fed runs, `20261112-130105_show_v2` from frame 600, at its recorded rate over USB, `--swing 5`, 3 s and then 10 s:
+  PC; camera `TWO_MODELS`; the camera again with pipeline debugging. The table of both chains goes in OAK4.md, with
+  `DETECTOR`'s YOLO taken from the camera's `TWO_MODELS` run, and the frames with a player apart for YOLO and pose.
+  Rules: "Prefer the design with the lower latency, measured in the context of the app", "Read `time.perf_counter()` for
+  every stamp and duration".
+
 ## Open
 
 - deep_flow's motion smoothing to be retuned by eye: since the view takes the frame's own lens (0b55b0ae) its x/y
@@ -102,6 +185,8 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 - Use a `Protocol` for what a consumer needs from a collaborator
 - Run a test of the app or a GPU harness only on the user's go, and only what the plan names
 - The parts of one capture carry one stamp
+- Prefer the design with the lower latency, measured in the context of the app
+- Read `time.perf_counter()` for every stamp and duration
 - Only the tracker ends a player
 - A stage treats a missing value the same whatever its cause
 - A stage inside the data pipeline has its own thread only when it blocks or would hold up the others
