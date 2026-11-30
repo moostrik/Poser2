@@ -268,6 +268,7 @@ The camera's chain since, on the same feed, each row with the changes of those a
 | The color warp on the GPU  | 15.2 (15.8)  | 17.7 (18.7)  | 28.1 (29.1)  | 18 % | 0.24 (1.30) %                     |
 | The label filter on camera | 14.1 (15.0)  | 15.6 (16.6)  | 26.4 (27.3)  | 16 % | 0.24 (1.30) %                     |
 | Crops by the last boxes    | 16.1 (17.0)  | 16.9 (17.8)  | 26.2 (26.9)  | 17 % | 0.30 (1.12) %                     |
+| Pose profile, 2 runs       | 14.5 to 16.7 | 17.0 to 24.4 | 20.5 to 25.6 | 25 % | 0.30 (1.12) %                     |
 
 On the GPU the warp's two nodes take 0.5 and 4.5 ms, off the CPU 0.7 and 12.1. The dedicated backend (`HW`) sends no frame.
 The label filter was depthai-nodes' `ImgDetectionsFilter`, a host node: each frame's boxes went to the PC and back before
@@ -279,6 +280,25 @@ messages **(deduction)**, and over runs it lies between 24.8 and 29.0 ms. The fi
 500 frames measured lacked one. `20261112-125832_measure_v2` at 60 fps, where a player is found and lost at the edge: 780
 of 780 frames back and joined, none dropped, 3 tracklets without a crop. The points against the PC's are those of the PC's crop of the frame's own box, so they
 hold the lag of the box.
+
+The pose network runs at the `sustained_high_performance` profile, which the chip has for continuous load (`NN_PROFILE`
+in [pipeline.py](pipeline.py)); the detector runs at depthai's default. At the default the clocks settle differently per
+run **(deduction)** and the pose comes up to 6 ms later. `DEVICE`, `TWO_MODELS`, show_v2 from frame 600, 10 s after 3 s,
+2026-11-30, the medians of the tracklet messages' arrival with their keypoints in ms, interleaved runs:
+
+| Setting of the pose network                                | 30 fps, runs                                            | 50 fps, runs | CPU at 30  | Warmest reading |
+|------------------------------------------------------------|---------------------------------------------------------|--------------|------------|-----------------|
+| Default                                                    | 24.5, 31.4, 26.0, 29.1, 29.8, 25.7, 29.3                | 26.1, 26.1   | 13 to 17 % | 27 to 28 °C     |
+| Profile `sustained_high_performance`                       | 23.8, 24.1, 23.7, 23.6                                  | 25.5, 25.7   | 15 to 17 % | 27 to 29 °C     |
+| Profile `burst`                                            | 23.3, 24.0, 23.3                                        | not measured | 14 to 18 % | not read        |
+| Profile `burst`, detector too                              | 24.0, 24.0, 23.5                                        | not measured | 15 to 18 % | 27 °C           |
+| Profile `burst`, detector too; priority `high` on the pose | 25.2, 24.0, 23.6                                        | not measured | 17 to 19 % | 27 °C           |
+| Priority `high`                                            | 24.5, 29.6, 24.4                                        | not measured | 13 to 15 % | 27 °C           |
+| Runtime `dsp`, detector too                                | 29.2, 29.1, 29.2                                        | not measured | 15 to 16 % | not read        |
+
+`burst` is not for a camera that runs continuously. The OS's power profile (`sustained_nn_heavy`) is left as it is: it is
+set over SSH on the camera and persists over a reboot (Luxonis's power profiles page). At 50 fps the next frame's upload
+hides most of the gain **(deduction)**. A 10 s run does not show what the profile heats up over hours; that is not measured.
 
 ### Frame size
 

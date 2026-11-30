@@ -36,10 +36,6 @@ a measurement and the fix it finds. E4's runtime and power settings are an A/B, 
 Frames go to the camera once (fed, in -sim), and results come back once, each output as soon as it is ready: no step in
 between runs on the PC. A join on the PC of results that have arrived (`KeypointJoin`) is fine (Matthias, 2026-11-30).
 
-- **E4. The NPU runs at full speed.** Problem: the networks run with depthai's default runtime settings **(seen
-  there)**. To do: an A/B of `runtime` `dsp`, `performance_profile` `burst`, `priority_hint` `high` on the pose,
-  and the OS power profile `sustained_nn_heavy`, set by the backend at open, or left out if it can only be set by
-  hand on the camera; each kept only where it measures faster.
 - **E5. 2 and 3 players.** Problem: three RTMPose-l crops at 8.1 ms are about 24 ms of NPU a frame, over a
   60 fps frame's 16.7 ms **(deduction)**. To do: RTMPose-m Body7 256x192, exported from mmpose's checkpoint with
   the mean and std inside the model, as the camera's model for more players; the PC app keeps l, and runs m only

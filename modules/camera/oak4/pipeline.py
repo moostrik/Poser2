@@ -42,6 +42,9 @@ while True:
 """
 
 
+NN_PROFILE: str = 'sustained_high_performance'     # the pose network's clocks: the chip's profile for continuous load
+
+
 @dataclass
 class PipelineOutputs:
     """The pipeline's outputs and inputs the host reads and writes; without a sensor no control and no IMU."""
@@ -222,6 +225,7 @@ def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, detector_arc
     archive = dai.NNArchive(pose_archive)
     check_simcc(archive)
     network: dai.node.NeuralNetwork = pipeline.create(dai.node.NeuralNetwork).build(crop.pictures, archive)
+    network.setBackendProperties({'performance_profile': NN_PROFILE})
     network.input.setBlocking(True)             # each crop has its pose
     return tracklets, add_pose_gather(pipeline, crop.crops, network.out)
 
