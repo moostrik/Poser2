@@ -80,7 +80,9 @@
         "engine_path": "apps/deep_flow/data/models",
         "verbose": false,
         "confidence": 0.5,
-        "overlap": 0.5
+        "overlap": 0.5,
+        "interval": 2,
+        "offset": 1
       },
       "control": {},
       "recorder": {
