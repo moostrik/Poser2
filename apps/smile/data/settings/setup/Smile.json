@@ -38,6 +38,7 @@
         "model_chain": "OFF",
         "resolution": "P2160",
         "ethernet_resolution": "P800",
+        "pose_model": "RTMPOSE_L",
         "model_path": "data/models",
         "readings": {
           "roll_offset": 0.0

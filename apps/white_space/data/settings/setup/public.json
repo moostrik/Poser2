@@ -350,7 +350,8 @@
       "engine_path": "apps/white_space/data/models",
       "verbose": false,
       "pose": {
-        "enabled": true
+        "enabled": true,
+        "pose_model": "RTMPOSE_L"
       },
       "inference": {
         "detection_timeout": 1.0

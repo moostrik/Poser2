@@ -4,6 +4,7 @@
         [--link USB|ETHERNET] [--grey] [--mirror] [--view-tilt T]
         [--no-model | --one-model | --two-models] [--depth NEURAL_288|NEURAL_384|NEURAL_480 | --no-depth]
         [--projector I] [--flood-light I] [--placement HOST|DEVICE] [--mount M]
+        [--pose-model RTMPOSE_L|RTMPOSE_M]
         [--recording FOLDER [--start FRAME] [--swing T] [--image PATH] [--pc | --node-times]]
 
 Lists the devices depthai sees, opens the first (or the one named) through `Camera` exactly as an
@@ -20,7 +21,8 @@ the latencies, and checks that each frame back is the one sent, stamped with its
 their player's box; `--image` writes the last frame with its boxes and keypoints. With `--placement DEVICE` each frame
 back is held against the PC's, `straight_image` of the frame sent, which the image then shows beside it; `--swing` adds
 this tilt to every second frame, so a frame warped by another's reading shows. With `--two-models` the points of the
-compared frames are held against the PC's RTMPose-l, with low_flow's settings, on the PC's own crop of that frame's box.
+compared frames are held against the same model (`--pose-model`) on the PC, with low_flow's settings, on the PC's own crop
+of that frame's box.
 With `--pc` the frames the camera hands back, without a model on the camera, go through the PC's stages (`PcChain`),
 and each stage's duration and arrival are reported; `--node-times` asks depthai for the time each of the camera's nodes
 takes, which slows the pipeline, so its arrivals are not the chain's.
@@ -52,7 +54,7 @@ from modules.camera.oak4.keypoint_join import Joined, KeypointJoin  # noqa: E402
 from modules.camera.oak4.models import POSE_CROP_PADDING  # noqa: E402
 from modules.inference import CropExtractor, GpuImage, Inference, SerialUploader, person, pose  # noqa: E402
 from modules.inference.preprocessing.image_upload import nv12_to_rgb  # noqa: E402
-from modules.pose import FrameDict, configure_features, decode_simcc, has_points  # noqa: E402
+from modules.pose import FrameDict, PoseModel, configure_features, decode_simcc, has_points  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
 from modules.settings import SettingsStore  # noqa: E402
@@ -221,11 +223,12 @@ class HalfTimes:
         return lost, uncropped
 
 
-def low_flow_settings():
-    """Low Flow's settings, from its startup settings file."""
+def low_flow_settings(pose_model: PoseModel):
+    """Low Flow's settings, from its startup settings file, with this pose model on the PC."""
     from apps.low_flow.settings import Settings
     settings = Settings()
     SettingsStore(ROOT / 'apps/low_flow/data/settings').load_startup(settings)
+    settings.setup.pose.pose.pose_model = pose_model
     settings.initialize()
     return settings
 
@@ -235,7 +238,7 @@ class PcChain:
     tracker, the crop and the pose model, without its other stages and its render. Each stage's samples and arrivals."""
 
     def __init__(self, camera: Camera) -> None:
-        settings = low_flow_settings()
+        settings = low_flow_settings(camera.pose_model)
         setup, poses = settings.setup, settings.setup.pose
         configure_features(setup.max_players)
         self._samples: dict[str, list[tuple[float, float]]] = {}        # by timer: when it was added and its time (s)
@@ -353,10 +356,10 @@ class NodeTimes:
 
 
 class PointsOnPc:
-    """The PC's RTMPose-l, as low_flow's settings file runs it, on the PC's own crop of a box."""
+    """The PC's pose model, as low_flow's settings file runs it, on the PC's own crop of a box."""
 
-    def __init__(self) -> None:
-        self._model = pose.PoseEstimator(low_flow_settings().setup.pose.pose)
+    def __init__(self, pose_model: PoseModel) -> None:
+        self._model = pose.PoseEstimator(low_flow_settings(pose_model).setup.pose.pose)
         self._model._prepare()
 
     def points(self, image: np.ndarray, box: Rect) -> np.ndarray:
@@ -376,9 +379,9 @@ class PointsOnPc:
         return np.stack([x, y, scores[0]], axis=1)
 
 
-def report_points(frames: list[tuple[CameraFrame, int]], halves: HalfTimes) -> None:
-    """The camera's points of `frames` against the PC's RTMPose-l's, in % of the box's height."""
-    on_pc = PointsOnPc()
+def report_points(frames: list[tuple[CameraFrame, int]], halves: HalfTimes, pose_model: PoseModel) -> None:
+    """The camera's points of `frames` against those of the same model on the PC, in % of the box's height."""
+    on_pc = PointsOnPc(pose_model)
     by_stamp = {stamp: (tracklets, halves.found[seq][1]) for seq, (stamp, tracklets) in halves.detected.items() if seq in halves.found}
     off: list[float] = []
     compared: int = 0
@@ -547,7 +550,7 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
     if halves is not None:
         lost, uncropped = halves.lacking(since)
         logger.info(f'RESULT tracklets without keypoints: {lost} whose frame\'s never came, {uncropped} without a crop')
-        report_points(straight, halves)
+        report_points(straight, halves, camera.pose_model)
     by_stamp: dict[float, CameraFrame] = {frame.timestamp: frame for frame, _ in frames}
     shown = [message for message in pointed or boxed if message.timestamp in by_stamp]
     if image and shown:
@@ -586,6 +589,8 @@ def main(argv: list[str] | None = None) -> int:
     chain.add_argument('--no-model', action='store_true', help='frames only, no model on the device')
     chain.add_argument('--one-model', action='store_true', help='one pose model: boxes and keypoints')
     chain.add_argument('--two-models', action='store_true', help='the detector and the pose model on each crop')
+    parser.add_argument('--pose-model', choices=[m.name for m in PoseModel], default=PoseModel.RTMPOSE_L.name,
+                        help='the pose model of --two-models, and the one on the PC')
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
 
@@ -610,6 +615,7 @@ def main(argv: list[str] | None = None) -> int:
     settings.view_tilt = args.view_tilt or 0.0
     settings.model_chain = (ModelChain.OFF if args.no_model else ModelChain.ONE_MODEL if args.one_model
                             else ModelChain.TWO_MODELS if args.two_models else ModelChain.DETECTOR)
+    settings.pose_model = PoseModel[args.pose_model]
     if args.pc:
         settings.model_chain = ModelChain.OFF
         settings.reprojection_placement = ReprojectionPlacement.HOST

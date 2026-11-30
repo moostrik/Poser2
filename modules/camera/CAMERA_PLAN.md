@@ -29,24 +29,16 @@ Today, fed `20261112-130105_show_v2` at 50 fps with RTMPose-l on both chains, th
 after the frame's send, the PC's 21.4 ms; the camera's warp takes 12.8 ms against the PC's 1.2, its YOLO and pose
 take about what the PC's do (4.3 and 8.1 ms) (OAK4.md) **(seen)**. The steps below come from the OAK4 research
 (`/mnt/project-files/oak4/OAK4 on device pose pipeline.md`, with its sources); what they say of depthai's code is
-**(seen there, not yet in ours)**. E1, E3 and E5 are the pipeline we want: they are built and kept, their numbers
-measured with D2's probe run; one that is slower, or whose points leave D1's 2 % of the PC's, is fixed at its cause. E2 is
-a measurement and the fix it finds. E4's runtime and power settings are an A/B, kept only where they measure faster.
+**(seen there, not yet in ours)**. What is built is kept, its numbers measured with
+D2's probe run; a step that is slower, or whose points leave D1's 2 % of the PC's, is fixed at its cause.
 
 Frames go to the camera once (fed, in -sim), and results come back once, each output as soon as it is ready: no step in
 between runs on the PC. A join on the PC of results that have arrived (`KeypointJoin`) is fine (Matthias, 2026-11-30).
 
-- **E5. The camera runs l or m, by setting.** Problem: RTMPose-m Body7 256x192 is exported, compiled and measured
-  with 1, 2 and 3 players beside l ([OAK4.md](oak4/OAK4.md#2-and-3-players)) **(seen)**, but no chain loads it: the
-  camera always runs l. To do: one camera setting picks the pose model, l or m (Matthias: both options), its archive
-  named per model as the PC's model setting names its file. The PC's pose model setting gets m back as an option
-  (removed earlier), now the same Body7 256x192 as the camera's, in FP16 as its l, kept at least for benchmarking.
-  Check: unit tests, and D2's fed run on show_v2 with each model on both chains, the PC's m in FP16 as its l is, so
-  the camera and the PC compare model for model in time and points.
 - **E6. m's low scores are traced.** Problem: 11 to 25 of m's points a run score under 0.5 on the camera and not on
-  the PC, where l loses 0 or 1, and one point lay 17.8 % of the box's height off **(seen)**; the PC's m ran in FP32,
-  so FP16 on the camera is one candidate **(deduction)**. To do: the PC's m in FP16 against the camera's on the same
-  crops, then the cause fixed where it is made. Check: m's points scored and placed as l's are against the PC.
+  the PC, where l loses 0 or 1, and one point lay 17.8 % of the box's height off, against the PC's m in FP32 and in
+  FP16 alike **(seen)**, so FP16 as such is not the cause **(deduction)**. To do: the PC's m in FP16 against the
+  camera's on the same crops, then the cause fixed where it is made. Check: m's points scored and placed as l's are against the PC.
 - **E7. Why the pose costs the camera's CPU.** Problem: the camera's CPU rises with the pose network's time, not with
   the players alone: l 24, 30, 40 % with 1, 2, 3 players, m 24, 29, 25 %; the sustained profile raised it from about
   17 to 23 % **(seen)**. Candidates: the runtime waiting on the NPU by polling, and the conversion of the crop to float

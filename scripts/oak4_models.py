@@ -10,7 +10,7 @@ it once, with internet: `scripts\\install.bat deep_flow` (or `low_flow`) runs th
 
 Three archives are not fetched here, as they are compiled through Luxonis's HubAI and kept in git LFS:
 `models.PERSON_DETECTOR_ARCHIVE`, at 640x512 from `data/models/base/yolov8n.pt`, as the zoo has no 5:4
-size for this chip, and `models.RTMPOSE_ARCHIVE` and `models.RTMPOSE_M_ARCHIVE` (`scripts/oak4_compile.py`).
+size for this chip, and the two of `models.RTMPOSE_ARCHIVES` (`scripts/oak4_compile.py`).
 """
 
 import argparse

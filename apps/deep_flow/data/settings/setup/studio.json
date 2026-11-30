@@ -19,6 +19,7 @@
         "link": "USB",
         "model_chain": "DETECTOR",
         "ethernet_resolution": "P800",
+        "pose_model": "RTMPOSE_L",
         "readings": {
           "roll_offset": 0.0
         },
@@ -118,7 +119,8 @@
       "output_frequency": 60.0,
       "pose_producer": "PC",
       "pose": {
-        "enabled": true
+        "enabled": true,
+        "pose_model": "RTMPOSE_L"
       },
       "inference": {
         "detection_timeout": 2.0,

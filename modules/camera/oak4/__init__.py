@@ -8,7 +8,7 @@ require_backend('oak4')
 
 from .camera import     Camera
 from .device import     CameraLink, get_device_list
-from .models import POSE_MODEL, POSE_ARCHIVE, RTMPOSE_ARCHIVE, RTMPOSE_M_ARCHIVE
+from .models import POSE_MODEL, POSE_ARCHIVE, RTMPOSE_ARCHIVES
 from .sensor import     DepthModel
 from .settings import   DepthSettings, Oak4CameraSettings
 from ..oak_device import WarpSettings

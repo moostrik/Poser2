@@ -8,7 +8,7 @@ import numpy as np
 import torch
 
 from modules.inference import ModelType, crop, pose
-from modules.pose import BBox, Frame, Points2D, NUM_KEYPOINTS
+from modules.pose import BBox, Frame, Points2D, PoseModel, NUM_KEYPOINTS
 from modules.utils import Rect
 
 
@@ -134,9 +134,14 @@ class PoseEstimatorTest(unittest.TestCase):
 
 
 class ModelFileTest(unittest.TestCase):
-    def test_the_one_model_its_size_and_its_file_in_each_folder(self) -> None:
+    def test_each_model_its_size_and_its_name(self) -> None:
+        for model, size, name in ((PoseModel.RTMPOSE_L, (288, 384), 'rtmpose-l_384x288_fp16'),
+                                  (PoseModel.RTMPOSE_M, (192, 256), 'rtmpose-m_256x192_fp16')):
+            settings = pose.PoseEstimatorSettings(pose_model=model)
+            self.assertEqual((settings.width, settings.height, settings.model), (*size, name))
+
+    def test_its_file_in_each_folder(self) -> None:
         settings = pose.PoseEstimatorSettings(onnx_path='onnx_folder', engine_path='engine_folder')
-        self.assertEqual((settings.width, settings.height), (288, 384))
         self.assertEqual(settings.model_file(settings.model), 'engine_folder/rtmpose-l_384x288_fp16.trt')
         settings.model_type = ModelType.ONNX
         self.assertEqual(settings.model_file(settings.model), 'onnx_folder/rtmpose-l_384x288_fp16.onnx')

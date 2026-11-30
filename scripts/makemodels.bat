@@ -34,6 +34,7 @@ echo.
 echo hd_trio
 call :venv hd_trio || exit /b 0
 call :build "python tools\models\export_rtm_onnx_to_trt.py --onnx data\models\rtmpose-l_384x288_fp16.onnx --output apps\hd_trio\data\models\rtmpose-l_384x288_fp16.trt --opt-batch 3 --max-batch 3"
+call :build "python tools\models\export_rtm_onnx_to_trt.py --onnx data\models\rtmpose-m_256x192_fp16.onnx --output apps\hd_trio\data\models\rtmpose-m_256x192_fp16.trt --opt-batch 3 --max-batch 3"
 call :build "python tools\models\export_rvm_onnx_to_trt.py --onnx data\models\rvm_mobilenetv3_256x192_fp16.onnx --output apps\hd_trio\data\models\rvm_mobilenetv3_256x192_fp16.trt --opt-batch 3 --max-batch 3"
 call :build "python tools\models\export_rvm_onnx_to_trt.py --onnx data\models\rvm_mobilenetv3_384x288_fp16.onnx --output apps\hd_trio\data\models\rvm_mobilenetv3_384x288_fp16.trt --opt-batch 3 --max-batch 3"
 call :build "python tools\models\export_rvm_onnx_to_trt.py --onnx data\models\rvm_mobilenetv3_512x384_fp16.onnx --output apps\hd_trio\data\models\rvm_mobilenetv3_512x384_fp16.trt --opt-batch 3 --max-batch 3"
@@ -47,6 +48,7 @@ echo.
 echo white_space
 call :venv white_space || exit /b 0
 call :build "python tools\models\export_rtm_onnx_to_trt.py --onnx data\models\rtmpose-l_384x288_fp16.onnx --output apps\white_space\data\models\rtmpose-l_384x288_fp16.trt --opt-batch 6 --max-batch 8"
+call :build "python tools\models\export_rtm_onnx_to_trt.py --onnx data\models\rtmpose-m_256x192_fp16.onnx --output apps\white_space\data\models\rtmpose-m_256x192_fp16.trt --opt-batch 6 --max-batch 8"
 
 call :build "python tools\models\export_yolo_onnx_to_trt.py --onnx data\models\yolov8n_coco_512x448.onnx --output apps\white_space\data\models\yolov8n_coco_512x448.trt --opt-batch 4 --max-batch 4"
 exit /b 0
@@ -56,6 +58,7 @@ echo.
 echo deep_flow
 call :venv deep_flow || exit /b 0
 call :build "python tools\models\export_rtm_onnx_to_trt.py --onnx data\models\rtmpose-l_384x288_fp16.onnx --output apps\deep_flow\data\models\rtmpose-l_384x288_fp16.trt --opt-batch 1 --max-batch 1"
+call :build "python tools\models\export_rtm_onnx_to_trt.py --onnx data\models\rtmpose-m_256x192_fp16.onnx --output apps\deep_flow\data\models\rtmpose-m_256x192_fp16.trt --opt-batch 1 --max-batch 1"
 
 call :build "python tools\models\export_rvm_onnx_to_trt.py --onnx data\models\rvm_mobilenetv3_256x192_fp16.onnx --output apps\deep_flow\data\models\rvm_mobilenetv3_256x192_fp16.trt --opt-batch 1 --max-batch 1"
 call :build "python tools\models\export_rvm_onnx_to_trt.py --onnx data\models\rvm_mobilenetv3_384x288_fp16.onnx --output apps\deep_flow\data\models\rvm_mobilenetv3_384x288_fp16.trt --opt-batch 1 --max-batch 1"
@@ -72,6 +75,7 @@ echo.
 echo low_flow
 call :venv low_flow || exit /b 0
 call :build "python tools\models\export_rtm_onnx_to_trt.py --onnx data\models\rtmpose-l_384x288_fp16.onnx --output apps\low_flow\data\models\rtmpose-l_384x288_fp16.trt --opt-batch 1 --max-batch 1"
+call :build "python tools\models\export_rtm_onnx_to_trt.py --onnx data\models\rtmpose-m_256x192_fp16.onnx --output apps\low_flow\data\models\rtmpose-m_256x192_fp16.trt --opt-batch 1 --max-batch 1"
 
 call :build "python tools\models\export_rvm_onnx_to_trt.py --onnx data\models\rvm_mobilenetv3_256x192_fp16.onnx --output apps\low_flow\data\models\rvm_mobilenetv3_256x192_fp16.trt --opt-batch 1 --max-batch 1"
 call :build "python tools\models\export_rvm_onnx_to_trt.py --onnx data\models\rvm_mobilenetv3_384x288_fp16.onnx --output apps\low_flow\data\models\rvm_mobilenetv3_384x288_fp16.trt --opt-batch 1 --max-batch 1"

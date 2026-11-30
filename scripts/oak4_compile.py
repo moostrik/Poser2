@@ -27,7 +27,8 @@ sys.path.insert(0, str(ROOT))
 
 os.environ['LUXONIS_TELEMETRY_ENABLED'] = 'false'
 
-from modules.camera.oak4 import RTMPOSE_ARCHIVE, RTMPOSE_M_ARCHIVE  # noqa: E402
+from modules.camera.oak4 import RTMPOSE_ARCHIVES  # noqa: E402
+from modules.pose import PoseModel  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -54,8 +55,8 @@ class PoseOriginal:
 
 
 ORIGINALS: dict[str, PoseOriginal] = {
-    'l': PoseOriginal('rtmpose-l_384x288.onnx', 'rtmpose-l-384x288', 384, 288, RTMPOSE_ARCHIVE),
-    'm': PoseOriginal('rtmpose-m_256x192.onnx', 'rtmpose-m-256x192', 256, 192, RTMPOSE_M_ARCHIVE),
+    'l': PoseOriginal('rtmpose-l_384x288.onnx', 'rtmpose-l-384x288', 384, 288, RTMPOSE_ARCHIVES[PoseModel.RTMPOSE_L]),
+    'm': PoseOriginal('rtmpose-m_256x192.onnx', 'rtmpose-m-256x192', 256, 192, RTMPOSE_ARCHIVES[PoseModel.RTMPOSE_M]),
 }
 
 

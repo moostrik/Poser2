@@ -191,7 +191,8 @@
       "engine_path": "apps/hd_trio/data/models",
       "verbose": false,
       "pose": {
-        "enabled": true
+        "enabled": true,
+        "pose_model": "RTMPOSE_L"
       },
       "segmentation": {
         "resolution": "EXTREME",

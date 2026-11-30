@@ -6,7 +6,7 @@ import logging
 import depthai as dai
 import numpy as np
 
-from modules.pose import decode_simcc, NUM_KEYPOINTS, SIMCC_SPLIT_RATIO
+from modules.pose import decode_simcc, PoseModel, NUM_KEYPOINTS, SIMCC_SPLIT_RATIO
 
 from .. import ModelChain
 
@@ -15,26 +15,28 @@ from .crop import Crop
 logger = logging.getLogger(__name__)
 
 # The chains' archives in `data/models`, the zoo's fetched by `scripts/oak4_models.py`: DETECTOR YOLOv8n, ONE_MODEL
-# YOLOv8-pose, TWO_MODELS DETECTOR's YOLOv8n and RTMPose-l, the PC's pose model, on each player's crop.
+# YOLOv8-pose, TWO_MODELS DETECTOR's YOLOv8n and RTMPose (`PoseModel`) on each player's crop.
 
 PERSON_DETECTOR_ARCHIVE: str = 'yolov8n_coco_640x512_rvc4.tar.xz'     # compiled through HubAI: the zoo has no 5:4 size
 POSE_MODEL: str = 'luxonis/yolov8-nano-pose-estimation:coco-512x288'
 POSE_ARCHIVE: str = 'yolov8n_pose_coco_512x288_rvc4.tar.xz'
-RTMPOSE_ARCHIVE: str = 'rtmpose_l_384x288_rvc4.tar.xz'      # compiled through HubAI (`scripts/oak4_compile.py`)
-RTMPOSE_M_ARCHIVE: str = 'rtmpose_m_256x192_rvc4.tar.xz'    # likewise, the smaller model
+RTMPOSE_ARCHIVES: dict[PoseModel, str] = {      # compiled through HubAI (`scripts/oak4_compile.py`)
+    PoseModel.RTMPOSE_L: 'rtmpose_l_384x288_rvc4.tar.xz',
+    PoseModel.RTMPOSE_M: 'rtmpose_m_256x192_rvc4.tar.xz',
+}
 SIMCC_OUTPUTS: tuple[str, str] = ('simcc_x', 'simcc_y')     # RTMPose's
 POSE_CROP_PADDING: float = 0.25         # the crop is the player's box times 1 + this, as the PC's (low_flow's `pose_crop.padding`)
 
 TRACKER_TYPE: dai.TrackerType = dai.TrackerType.SHORT_TERM_IMAGELESS    # this chip has no ZERO_TERM_IMAGELESS, the `oakd` backend's type
 
 
-def model_archives(chain: ModelChain) -> tuple[str | None, str | None]:
+def model_archives(chain: ModelChain, pose_model: PoseModel) -> tuple[str | None, str | None]:
     """The (pose, detector) archive names of a chain: `build_pipeline` reads one model off the one
-    that is set, and the two-model chain off both."""
+    that is set, and the two-model chain off both, its pose model `pose_model`."""
     if chain == ModelChain.DETECTOR:
         return None, PERSON_DETECTOR_ARCHIVE
     if chain == ModelChain.TWO_MODELS:
-        return RTMPOSE_ARCHIVE, PERSON_DETECTOR_ARCHIVE
+        return RTMPOSE_ARCHIVES[pose_model], PERSON_DETECTOR_ARCHIVE
     if chain == ModelChain.ONE_MODEL:
         return POSE_ARCHIVE, None
     return None, None

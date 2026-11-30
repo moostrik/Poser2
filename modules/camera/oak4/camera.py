@@ -19,6 +19,7 @@ from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary,
 from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
     system_readings, device_warp_orientation, calibrate, WarpSettings
+from modules.pose import PoseModel
 from modules.utils import Broadcast, FPS, Waker
 
 from .calibration import read_frame_lens
@@ -98,6 +99,7 @@ class Camera(Thread):
         self.frame_size: tuple[int, int] = (0, 0)
         self._set_resolution(settings.resolution)
         self.model_chain: ModelChain = settings.model_chain
+        self.pose_model: PoseModel = settings.pose_model
         self.keypoint_join: KeypointJoin | None = (KeypointJoin(on_dropped=self._set_dropped_tracklets)
                                                    if self.model_chain == ModelChain.TWO_MODELS else None)
 
@@ -274,7 +276,8 @@ class Camera(Thread):
             else:
                 frames, clips = add_clips(self.pipeline)
             outputs: PipelineOutputs = build_pipeline(self.pipeline, frames, control, self.fps, self.model_chain,
-                                                      Path(self.model_path), depth_model=self.depth_model)
+                                                      Path(self.model_path), pose_model=self.pose_model,
+                                                      depth_model=self.depth_model)
             if self.keypoint_join is not None:
                 self.keypoint_join.clear()          # the new pipeline numbers its frames anew
             self._setup_queues(outputs, clips)

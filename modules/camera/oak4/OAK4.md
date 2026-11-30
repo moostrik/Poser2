@@ -19,7 +19,7 @@ Every number assumes this configuration unless its table says otherwise:
 
 ### First setup
 
-1. Build the venv and the model archives with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)): it runs `scripts/oak4_models.py`, which fetches `ONE_MODEL`'s pose model from the zoo; the person detector and `TWO_MODELS`' pose model, compiled through HubAI ([models.py](models.py), `PERSON_DETECTOR_ARCHIVE` and `RTMPOSE_ARCHIVE`), come with git LFS.
+1. Build the venv and the model archives with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)): it runs `scripts/oak4_models.py`, which fetches `ONE_MODEL`'s pose model from the zoo; the person detector and `TWO_MODELS`' pose models, compiled through HubAI ([models.py](models.py), `PERSON_DETECTOR_ARCHIVE` and `RTMPOSE_ARCHIVES`), come with git LFS.
 2. Update the camera to Luxonis OS 1.49.1 with `oakctl device update -d usb:<location> -y`, after `oakctl self-update --skip-usbd` in an Administrator terminal (the USB internet sharing service is not needed). depthai 3.12 fixes a new session taken before the old one has exited only from OS 1.47.0, and on 1.25.3 depthai could not start a session over USB. The `--info` form of the update command needs `-y`, or it waits on a prompt. From 1.47.0 a camera that used a fallback MAC gets a new one, so its Ethernet address can change.
 3. Connect USB. A camera on USB and Ethernet at once is listed twice under one id, so `link` picks the route; when that route is missing, the camera opens on the other with a warning.
 
@@ -187,8 +187,8 @@ order of the crops. `crop_rectangle` is the arithmetic; its source is in the Scr
 PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
 **(deduction)**.
 
-`TWO_MODELS` poses with RTMPose-l at 288x384, the PC's model, in FP16 ([oak4_compile.py](../../../scripts/oak4_compile.py)).
-Its graph holds the ImageNet normalization: HubAI's FP16 compile leaves out the mean and scale it is asked for, and raw
+`TWO_MODELS` poses with the PC's RTMPose in FP16 ([oak4_compile.py](../../../scripts/oak4_compile.py)), by `pose_model` l at
+288x384 or m at 192x256 ([l and m](#l-and-m)). Each graph holds the ImageNet normalization: HubAI's FP16 compile leaves out the mean and scale it is asked for, and raw
 pixels give NaN. Its first norm is divided by 16 before the square, as its sum of squares comes within 1.6 % of FP16's
 limit; on the crops the compiled models with and without it come out alike.
 
@@ -242,11 +242,29 @@ In both runs every frame and every message came back with the stamp of its send 
 keypoints land in the delivered frame, on the player in the last frame looked at. With nobody in view (a stretch of 6 s)
 `TWO_MODELS` joins every frame too.
 
+### l and m
+
+`pose_model` picks the pose model of `TWO_MODELS`; the PC's has the same setting and the same two models in FP16
+([INFERENCE.md](../../inference/INFERENCE.md#the-models-and-their-files)). Both fed `20261112-130105_show_v2` as in
+[Both chains per step](#both-chains-per-step), one run each, 2026-11-30. Median (p95), ms after the send:
+
+| Measure                                     | l, camera   | l, PC       | m, camera   | m, PC       |
+|---------------------------------------------|-------------|-------------|-------------|-------------|
+| Warped frame                                | 16.1 (17.1) | 13.1 (14.1) | 17.5 (20.2) | 13.4 (14.0) |
+| YOLO boxes                                  | 16.7 (25.5) | 16.6 (19.2) | 17.3 (18.6) | 16.8 (18.7) |
+| Pose points                                 | 25.8 (26.7) | 21.8 (23.1) | 18.9 (21.7) | 18.9 (20.4) |
+| Pose model's duration                       | not timed   | 9.0 (10.0)  | not timed   | 6.2 (7.3)   |
+| Chip CPU                                    | 24 %        | 6 %         | 17 %        | 7 %         |
+| Frames back, of 650                         | 650         | 650         | 650         | 650         |
+| Off the same model on the PC, % of the box  | 0.30 (1.12) |             | 0.46 (2.00) |             |
+| Points 0.5 on both / PC alone / camera alone| 241 / 0 / 0 |             | 214 / 25 / 2|             |
+
+The PC poses one frame in 2. Of the durations only the PC's is measured here.
+
 ### 2 and 3 players
 
-RTMPose-m Body7 at 192x256 (`RTMPOSE_M_ARCHIVE`) is compiled as l is, from the ONNX that
-[export_rtmpose_to_onnx.py](../../../tools/models/export_rtmpose_to_onnx.py) makes of OpenMMLab's checkpoint. No chain loads
-it. Fed at 50 fps over USB, `DEVICE`, 10 s after 3 s, 120 frames looped forth and back, 2026-11-30. The frames are of
+RTMPose-m Body7 at 192x256 is compiled as l is, from the ONNX that
+[export_rtmpose_to_onnx.py](../../../tools/models/export_rtmpose_to_onnx.py) makes of OpenMMLab's checkpoint. Fed at 50 fps over USB, `DEVICE`, 10 s after 3 s, 120 frames looped forth and back, 2026-11-30. The frames are of
 white_space's `20260924-161443_3_person_long`, camera 0, chunks 047, 056 and 035, scaled to 992x800, with no lens or
 readings; the last column is one player of `20261112-130105_show_v2` from frame 600, straightened. One run each, but two
 for l on show_v2. m's numbers are with that archive put in l's place. Median (p95), ms after the send:

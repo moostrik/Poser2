@@ -9,6 +9,8 @@ import logging
 
 import depthai as dai
 
+from modules.pose import PoseModel
+
 from .. import ModelChain, Projection, ReprojectionPlacement, require_placement
 from .depth_match import CAPTURE_TOLERANCE
 from ..oak_device import add_system_logger, IMU_RATE_HZ, DETECTOR_CONFIDENCE_THRESHOLD, DETECTOR_OVERLAP_THRESHOLD, \
@@ -132,14 +134,15 @@ def build_pipeline(
     fps: float,
     model_chain: ModelChain,
     models: Path,
+    pose_model: PoseModel = PoseModel.RTMPOSE_L,
     depth_model: DepthModel | None = None,
 ) -> PipelineOutputs:
     """Build the camera's pipeline into `pipeline`, the one bound to its device, on the frames of its source
     (`add_camera`), whose sensor `control` sets, or of a recording (`add_clips`), `control` None: no sensor and so no
-    IMU; the `model_chain` with its archives from `models` (`model_archives`), and the depth of `depth_model`, none for
-    None."""
-    pose, detector = model_archives(model_chain)
-    logger.info("OAK4 pipeline: %s%s", f'model chain {model_chain.name}',
+    IMU; the `model_chain` with its archives from `models` (`model_archives`), the two-model chain's pose model
+    `pose_model`, and the depth of `depth_model`, none for None."""
+    pose, detector = model_archives(model_chain, pose_model)
+    logger.info("OAK4 pipeline: %s%s%s", f'model chain {model_chain.name}', f', {pose}' if pose is not None else '',
                 f', depth {depth_model.name}' if depth_model is not None else '')
     imu: dai.Node.Output | None = add_imu(pipeline) if control is not None else None
     tracklets: dai.Node.Output | None = None
