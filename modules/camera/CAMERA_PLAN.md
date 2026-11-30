@@ -35,14 +35,11 @@ D2's probe run; a step that is slower, or whose points leave D1's 2 % of the PC'
 Frames go to the camera once (fed, in -sim), and results come back once, each output as soon as it is ready: no step in
 between runs on the PC. A join on the PC of results that have arrived (`KeypointJoin`) is fine (Matthias, 2026-11-30).
 
-- **E8. The chain with the sensor running.** Problem: every number of topic E is fed, with no sensor, no depth and no
-  IMU on the camera **(seen)**; live they share its CPU, GPU and memory. No player is at the studio **(site fact)**, so
-  the sensor runs live with depth and IMU as low_flow's live settings ask, while the pose chain is fed the
-  recordings as before, in one pipeline. Check: the arrivals and the CPU against the fed runs, l and m, 1 to 3 players;
-  a live run with players waits for one.
 
 ## Open
 
+- The camera's pose chain live with players, sensor and IMU running (E8's fed runs had no player before the sensor): once
+  one is there.
 - The fix of the chip's FP16 `Sigmoid` at its root, for l and m (Matthias, 2026-11-30: no clamping as a fix; the OAK4
   research decides it). Until then m is compiled with its SiLUs' inputs bounded ([OAK4.md](oak4/OAK4.md#l-and-m)), which
   leaves the compile when the root fix holds; then m's points and l with 3 players at 50 fps are checked again.

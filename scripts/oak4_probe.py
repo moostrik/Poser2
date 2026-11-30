@@ -5,7 +5,8 @@
         [--no-model | --one-model | --two-models] [--depth NEURAL_288|NEURAL_384|NEURAL_480 | --no-depth]
         [--projector I] [--flood-light I] [--placement HOST|DEVICE] [--mount M]
         [--pose-model RTMPOSE_L|RTMPOSE_M]
-        [--recording FOLDER [--start FRAME] [--swing T] [--image PATH] [--pc | --node-times]]
+        [--recording FOLDER [--start FRAME] [--swing T] [--image PATH] [--live-sensor]
+         [--pc | --node-times]]
 
 Lists the devices depthai sees, opens the first (or the one named) through `Camera` exactly as an
 app would, and prints the frame rate, the frame type and size, the tracklets, with their keypoints
@@ -23,6 +24,7 @@ back is held against the PC's, `straight_image` of the frame sent, which the ima
 this tilt to every second frame, so a frame warped by another's reading shows. With `--two-models` the points of the
 compared frames are held against the same model (`--pose-model`) on the PC, with low_flow's settings, on the PC's own crop
 of that frame's box.
+With `--live-sensor` the sensor runs beside the fed chain in one pipeline (`LiveSensor`).
 With `--pc` the frames the camera hands back, without a model on the camera, go through the PC's stages (`PcChain`),
 and each stage's duration and arrival are reported; `--node-times` asks depthai for the time each of the camera's nodes
 takes, which slows the pipeline, so its arrivals are not the chain's.
@@ -50,6 +52,11 @@ from modules.camera import CameraFrame, CameraResolution, CameraTracklet, Camera
     SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, DepthModel, DepthSettings, Oak4CameraSettings, \
     get_device_list  # noqa: E402
+from modules.camera.geometry import MountConfig  # noqa: E402
+from modules.camera.oak4 import camera as oak4_camera  # noqa: E402
+from modules.camera.oak4.control import Oak4SensorControl  # noqa: E402
+from modules.camera.oak4.pipeline import add_camera, add_imu  # noqa: E402
+from modules.camera.oak_device import IrLightControl, has_ir_lights  # noqa: E402
 from modules.camera.oak4.keypoint_join import Joined, KeypointJoin  # noqa: E402
 from modules.camera.oak4.models import POSE_CROP_PADDING  # noqa: E402
 from modules.inference import CropExtractor, GpuImage, Inference, SerialUploader, person, pose  # noqa: E402
@@ -355,6 +362,81 @@ class NodeTimes:
                             f'{len(values)} recent medians')
 
 
+SENSOR_COUNTER: str = """
+import time
+count, since = 0, time.monotonic()
+while True:
+    node.inputs['frames'].get()
+    count += 1
+    now = time.monotonic()
+    if now - since >= 1.0:
+        counted = Buffer()
+        counted.setData(str(count / (now - since)).encode())
+        node.outputs['rate'].send(counted)
+        count, since = 0, now
+"""
+
+
+class LiveSensor:
+    """The sensor running beside the fed chain, in its pipeline, as low_flow's settings file asks for it (its frame size,
+    controls and IR lights), at the feed's rate, with the IMU. The color frames are counted on the camera and go no
+    further, as a live chain takes one source of frames; the IMU comes to the PC as live."""
+
+    def __init__(self, settings: Oak4CameraSettings) -> None:
+        self._settings: Oak4CameraSettings = settings
+        self._live = low_flow_settings(settings.pose_model).setup.camera.cam_0
+        self._colors: list[float] = []                          # the color frames a second, one a second
+        self._imus: list[tuple[float, int]] = []                # each IMU message's arrival and its samples
+        self._queues: list[dai.MessageQueue] = []               # kept, as a queue ends with its object
+        self._control: Oak4SensorControl | None = None
+        self._lights: IrLightControl | None = None
+        build = oak4_camera.build_pipeline
+
+        def with_sensor(pipeline: dai.Pipeline, *args, **options):
+            outputs = build(pipeline, *args, **options)
+            self._add(pipeline)
+            return outputs
+        setattr(oak4_camera, 'build_pipeline', with_sensor)     # the camera builds its pipeline by this name
+
+    def _add(self, pipeline: dai.Pipeline) -> None:
+        live = self._live
+        frames, control = add_camera(pipeline, self._settings.fps, live.color, live.resolution, MountConfig(
+            mount=live.mount, mirror=live.mirror, fov=live.fov, projection=live.projection, view_tilt=live.view_tilt,
+            tilt=live.view_tilt), frame_height=live.frame_height)
+        counter: dai.node.Script = pipeline.create(dai.node.Script)
+        counter.setScript(SENSOR_COUNTER)
+        frames.link(counter.inputs['frames'])
+        self._read(counter.outputs['rate'], self._on_rate)
+        self._read(add_imu(pipeline), self._on_imu)
+        self._control = Oak4SensorControl(live.sensor, live.color_sensor, control.createInputQueue())
+        device: dai.Device = pipeline.getDefaultDevice()    # pyright: ignore[reportCallIssue]  (the stub has no self)
+        if has_ir_lights(device):
+            self._lights = IrLightControl(live.ir_lights, device)
+
+    def _read(self, output: dai.Node.Output, callback) -> None:
+        queue: dai.MessageQueue = output.createOutputQueue(maxSize=4, blocking=False)
+        queue.addCallback(callback)
+        self._queues.append(queue)
+
+    def _on_rate(self, name: str, message: dai.Buffer) -> None:
+        self._colors.append(float(bytes(message.getData()).decode()))
+
+    def _on_imu(self, name: str, message: dai.IMUData) -> None:
+        self._imus.append((time.perf_counter(), len(message.packets)))
+
+    def stop(self) -> None:
+        if self._control is not None:
+            self._control.close()
+        if self._lights is not None:
+            self._lights.close()
+
+    def report(self, since: float, span: float) -> None:
+        """What the sensor gave in the `span` from `since`."""
+        samples: int = sum(count for arrival, count in self._imus if since <= arrival < since + span)
+        colors: list[float] = self._colors[-max(1, round(span)):]
+        logger.info(f'RESULT sensor: color {np.median(colors) if colors else 0.0:.1f}/s, lowest {min(colors, default=0.0):.1f}; IMU {samples / span:.0f}/s')
+
+
 class PointsOnPc:
     """The PC's pose model, as low_flow's settings file runs it, on the PC's own crop of a box."""
 
@@ -440,9 +522,9 @@ def draw(frame: CameraFrame, message: CameraTracklets, path: str, beside: np.nda
 
 
 def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, image: str, start: int | None, swing: float,
-                    with_pc: bool = False, node_times: bool = False) -> int:
+                    with_pc: bool = False, node_times: bool = False, sensor: LiveSensor | None = None) -> int:
     """The camera fed `folder`: `WARM_UP` s, then `seconds` measured and reported; `with_pc`, the PC's stages on its
-    frames."""
+    frames; `sensor`, the sensor running beside."""
     nodes: NodeTimes | None = NodeTimes() if node_times else None
     clips = RecordingClips(folder, settings.fps, WARM_UP + seconds, start, swing)
     camera = Camera(settings, clips=clips)
@@ -494,6 +576,8 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
         dropped = settings.readings.dropped_clips
     finally:
         clips.stop()
+        if sensor is not None:
+            sensor.stop()
         camera.stop()
         camera.join(5.0)
         if chain is not None:
@@ -524,6 +608,8 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
     logger.info(f'RESULT stage YOLO boxes ({len(boxes)} frames): {spread(boxes)}')
     logger.info(f'RESULT stage pose keypoints ({len(keypoints)} frames): {spread(keypoints)}')
     logger.info(f'RESULT stage copy out of the message: {spread([s for stamp, s in handed if stamp >= since])}')
+    if sensor is not None:
+        sensor.report(since, span)
     if chain is not None:
         chain.report(since)
     if nodes is not None:
@@ -581,6 +667,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--start', type=int, default=None, help='with --recording, the first frame fed; left out, the in marker\'s')
     parser.add_argument('--swing', type=float, default=0.0, help='with --recording, added to every second frame\'s tilt (°)')
     parser.add_argument('--recording', default='', help='feed the camera this recording folder at --fps, without depth')
+    parser.add_argument('--live-sensor', action='store_true',
+                        help="with --recording, the sensor and its IMU run beside the fed chain")
     parser.add_argument('--image', default='', help='with --recording, write the last frame with its boxes and keypoints here')
     times = parser.add_mutually_exclusive_group()
     times.add_argument('--pc', action='store_true', help="with --recording, time the PC's stages on the frames, no model on the camera")
@@ -621,8 +709,9 @@ def main(argv: list[str] | None = None) -> int:
         settings.reprojection_placement = ReprojectionPlacement.HOST
     settings.initialize()
     if args.recording:
+        sensor: LiveSensor | None = LiveSensor(settings) if args.live_sensor else None
         return probe_recording(settings, Path(args.recording), args.seconds, args.image, args.start, args.swing,
-                               with_pc=args.pc, node_times=args.node_times)
+                               with_pc=args.pc, node_times=args.node_times, sensor=sensor)
     depth: DepthSettings | None = None
     if not args.no_depth:
         depth = DepthSettings(depth_model=DepthModel[args.depth])

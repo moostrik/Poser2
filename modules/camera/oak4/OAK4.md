@@ -425,6 +425,31 @@ A compile that takes the crop's bytes is not to be had: HubAI's `FP16_STANDARD` 
 refuses `CUSTOM`. `ImageManip` writes no FP16 frame on this chip, on the GPU or the CPU ("Frame type not supported", all four
 types). Its bytes on the GPU cost as much CPU and dropped frames, so the crop stays on the backend depthai picks.
 
+### With the sensor running
+
+The color sensor and the IMU run as low_flow's live settings ask (992x800 NV12 at 50 fps, undistorted, auto exposure, the
+flood light on, the IMU at 5 Hz) beside the fed chain in one pipeline (`--live-sensor`). The frames of the sensor are
+counted on the camera and go no further, as a live chain has one source, so its color warp, detector and upload to the PC
+run once, on the fed frames. Beside that the feed itself is sent to the camera, which a live chain is not. No player was in
+front of the sensor, and a live run with players is not measured. Fed at 50 fps, `DEVICE`, USB, the clips of
+[2 and 3 players](#2-and-3-players) 8 s and show_v2 10 s after 3 s, one run each, 2026-11-30. Arrivals are the median (p95) in
+ms after the send; CPU is over all 6 cores; the sensor gave 50.0 frames a second and the IMU 4 to 5 messages in every run:
+
+| Model, players     | Pose points, fed | Pose points, sensor | CPU, fed | CPU, sensor | Dropped, fed / sensor |
+|--------------------|------------------|---------------------|----------|-------------|-----------------------|
+| l, 1               | 20.0 (25.4)      | 25.5 (26.9)         | 25 %     | 30 %        | 0 / 0 of 550          |
+| l, 2               | 28.3 (29.1)      | 26.8 (28.3)         | 32 %     | 35 %        | 0 / 0 of 550          |
+| l, 3               | 36.3 (48.1)      | 38.3 (41.5)         | 37 %     | 43 %        | 0 / 1 of 550          |
+| l, 1, show_v2      | 25.7 (26.4)      | 26.1 (27.0)         | 21 %     | 34 %        | 0 / 0 of 650          |
+| m, 1               | 19.3 (20.6)      | 17.2 (18.4)         | 23 %     | 25 %        | 0 / 0 of 550          |
+| m, 2               | 26.2 (27.2)      | 21.5 (25.4)         | 23 %     | 28 %        | 0 / 0 of 550          |
+| m, 3               | 26.9 (28.1)      | 27.5 (28.7)         | 28 %     | 33 %        | 1 / 0 of 550          |
+| m, 1, show_v2      | 25.1 (26.2)      | 24.3 (26.5)         | 26 %     | 23 %        | 0 / 0 of 650          |
+
+The points against the PC's are the fed runs' in every pair. The sensor costs about 2 to 6 points of CPU on the clips (13 and
+-3 on show_v2); the arrivals stay within the spread between runs, about 6 ms, as a frame's points between 20 and 26 ms
+wait for the next upload **(deduction)**.
+
 ### Frame size
 
 `resolution` sets the delivered frame on USB and `ethernet_resolution` the one on Ethernet. The backend reads the link the camera actually opened on, so a fallback to the other link gets that link's frame. Deep Flow runs `P800` on both (`setup/studio.json`).
