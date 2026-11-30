@@ -16,7 +16,7 @@ Item = TypeVar('Item')
 
 class _Dropped(Protocol):
     """The monitor each worker's settings declare last, beside the base's fields, as read on an instance."""
-    dropped: int        # items replaced by a newer one before the model ran them
+    dropped: int        # items without a result: replaced by a newer one, or failed
 
 
 Settings = TypeVar('Settings', bound=ModelWorkerSettings)       # with a `dropped` field
@@ -27,11 +27,12 @@ class ModelWorker(ABC, Generic[Item, Settings]):
     item waiting per key.
 
     `_put` queues an item under a key: one key keeps a single slot (a batch of players), one per camera keeps each
-    camera's newest image. A newer item drops the one still waiting under its key, counted in `settings.dropped`,
-    and the dropped one goes to `_drop` in its place, which hands on its result with its data None or NaN, so what the
+    camera's newest image. A newer item drops the one still waiting under its key, and a run that raises drops its
+    items; they are counted in `settings.dropped`, and
+    the dropped one goes to `_drop` in its place, which hands on its result with its data None or NaN, so what the
     worker hands on stays in capture order. The
     thread sets the model up first (`_setup`, on its stream), then takes every waiting item and runs them
-    (`_process`). Each worker keeps its model's steps and its callbacks.
+    (`_process`, which hands its results on last). Each worker keeps its model's steps and its callbacks.
     """
 
     def __init__(self, settings: Settings, name: str) -> None:

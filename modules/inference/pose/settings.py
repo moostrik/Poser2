@@ -26,7 +26,7 @@ class PoseEstimatorSettings(ModelWorkerSettings):
     enabled:   Field[bool]       = Field(True)
     pose_model: Field[PoseModel] = Field(PoseModel.RTMPOSE_L, access=Field.INIT, description="Pose model")
     max_players:  Field[int]        = Field(1, min=1, max=16, access=Field.INIT)
-    dropped:    Field[int]        = Field(0, access=Field.READ, description="Batches replaced by a newer one before the model ran them")
+    dropped:    Field[int]        = Field(0, access=Field.READ, description="Batches without a result: replaced by a newer one, or failed")
     dropped_players: Field[int]   = Field(0, access=Field.READ, description="Players past the largest batch, handed on without points")
 
     @property

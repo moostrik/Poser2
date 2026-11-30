@@ -8,7 +8,7 @@ crossing's ``InterpolatorTracker`` as ``Pose interpolate``.
 
 The frame domain is one stage of the data pipeline (``utils.Stage``): a frame source's push (the poses of one capture
 time) is queued for its own thread, which runs the source's stage and the frame-domain stages that read it. Its slot
-holds one push: a newer one drops the waiting one, counted in ``settings.dropped``, and the dropped push goes on in its place:
+holds one push: a newer one drops the waiting one, counted in ``settings.dropped`` as one whose steps failed, and the dropped push goes on in its place:
 its players' poses with NaN points and score 0.0 run through the steps like any push and out through the
 same callbacks, in order. A moment dropped before the pipeline comes as such a push already. A push before ``start``
 is an error, one after ``stop`` is let go.
@@ -332,7 +332,10 @@ class PosePipeline:
             stage.outputs(frames)
             stage.group_outputs(group)
             if stage.window is not None:
-                stage.window.process(frames)
+                try:
+                    stage.window.process(frames)
+                except Exception:       # caught: the stage's frames are handed on already
+                    logger.exception("Error in the window of pose stage %s", stage.name)
             for reader in stage.readers:
                 try:
                     reader(frames, group)

@@ -33,7 +33,7 @@ SyncSetCallback = Callable[[dict[int, M]], None]
 
 class CameraSyncSettings(BaseSettings):
     fps:     Field[float] = Field(30.0, access=Field.INIT, visible=False)
-    dropped: Field[int]   = Field(0, access=Field.READ, description="Messages dropped while the sync fell behind")
+    dropped: Field[int]   = Field(0, access=Field.READ, description="Messages dropped: the sync fell behind, or failed")
 
 
 class CameraSync(Generic[M]):

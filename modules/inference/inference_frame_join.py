@@ -53,7 +53,7 @@ class InferenceFrameJoinSettings(BaseSettings):
     pose_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's poses, from its capture to the join (ms)")
     mask_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's masks, from its capture to the join (ms)")
     crop_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's crops, from its capture to the join (ms)")
-    dropped:       Field[int]   = Field(0, access=Field.READ, description="Items dropped while the join fell behind")
+    dropped:       Field[int]   = Field(0, access=Field.READ, description="Items dropped: the join fell behind, or failed")
 
 
 LATENCIES: dict[type[InferenceResult], str] = {Depth: 'depth_latency', Poses: 'pose_latency', Masks: 'mask_latency',

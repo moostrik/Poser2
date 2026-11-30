@@ -273,6 +273,35 @@ class TestThread(InferenceCase):
                          [('cut', 10.0, {0}), ('none', 10.1, {0}), ('cut', 10.2, {0})])
         self.assertEqual(self.settings.dropped, 0)
 
+    def test_a_failed_crop_step_hands_its_set_on_once_with_its_images_none_and_counts_it_once(self) -> None:
+        process = self.crops.process
+
+        def failing(frames: FrameDict, snapshot: tuple, lost: Mapping[int, float], index: int) -> None:
+            if snapshot[1][0] == 10.1 and snapshot[0][0] is not None:
+                raise ValueError("fails")
+            process(frames, snapshot, lost, index)
+        self.crops.process = failing
+        self.inference.start()
+        with self.assertLogs('modules.utils.stage', 'ERROR'):
+            for t in (10.0, 10.1, 10.2):
+                self.inference.submit(image_set(t))
+                self.assertTrue(self.inference._stage.settle())
+        self.assertEqual([(kind, round(t, 3)) for kind, t, _, _ in self.crops.heard], [('cut', 10.0), ('none', 10.1), ('cut', 10.2)])
+        self.assertEqual((self.crops.indices, self.settings.dropped), ([0, 1, 2], 1))
+
+    def test_a_detector_that_fails_sends_the_set_no_second_time(self) -> None:
+        detector = FakeDetector(self.crops)
+
+        def fail(_image) -> None:
+            raise ValueError("fails")
+        detector.submit = fail
+        self.inference = Inference(self.settings, 4, self.crops, FakePoses(), detector)
+        self.inference.start()
+        with self.assertLogs('modules.inference.inference', 'ERROR'):
+            self.inference.submit(image_set(10.0))
+            self.assertTrue(self.inference._stage.settle())
+        self.assertEqual((len(self.crops.heard), self.settings.dropped), (1, 0))
+
     def test_the_detector_gets_each_image_after_the_crops_and_none_for_a_dropped_one(self) -> None:
         self.inference.stop()
         detector = FakeDetector(self.crops)

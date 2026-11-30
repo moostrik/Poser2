@@ -11,6 +11,7 @@ import torch
 
 from modules.camera import CameraFrame, FrameType
 from modules.inference import CropExtractor, CropExtractorSettings, ImageSnapshot, SerialUploader, SerialUploaderSettings, crop, pose
+from modules.inference.tests.wait import FailingStream
 from modules.pose import BBox, Frame, PointLandmark, Points2D
 from modules.utils import Rect
 
@@ -202,6 +203,17 @@ class CropStepTest(unittest.TestCase):
         crops.add_finished_image_callback(on_finished)
         crops.process({0: self.pose}, self.upload_two())
         self.assertEqual(finished, [True])
+
+    def test_a_failed_wait_for_the_stream_hands_the_finished_crops_on_none_and_the_crops_once(self) -> None:
+        crops = CropExtractor(crop_of())
+        cut: list = []
+        finished: list = []
+        crops.add_image_callback(lambda frames, images: cut.append(images))
+        crops.add_finished_image_callback(lambda frames, images: finished.append((set(frames), images[0].crop)))
+        crops._stream = FailingStream()
+        with self.assertLogs('modules.inference.preprocessing.crop_extractor', 'ERROR'):
+            crops.process({0: self.pose}, self.upload_two())
+        self.assertEqual((len(cut), cut[0][0].crop is None, finished), (1, False, [({0}, None)]))
 
     def test_with_the_host_model_off_every_player_goes_on_without_points(self) -> None:
         pose_settings = pose.PoseEstimatorSettings()

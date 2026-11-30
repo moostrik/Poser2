@@ -90,6 +90,27 @@ class SegmenterTest(unittest.TestCase):
         self.assertEqual(states.resets, 1)                     # at the second batch
 
 
+    def test_a_failed_run_is_counted_and_goes_on_once_with_its_masks_none(self) -> None:
+        settings = segmentation.SegmenterSettings(model_type=ModelType.ONNX)
+        settings.initialize()
+        segmenter = segmentation.Segmenter(settings)
+
+        def fail(images, track_ids, ready) -> tuple[torch.Tensor, torch.Tensor, torch.cuda.Event]:
+            raise ValueError("fails")
+        segmenter._setup = lambda: None
+        segmenter._infer = fail
+        told: list = []
+        segmenter.add_segmentation_callback(lambda poses, masks: told.append(masks))
+        segmenter.start()
+        try:
+            with self.assertLogs('modules.utils.stage', 'ERROR'):
+                segmenter.submit({0: Frame(track_id=0, cam_id=0, timestamp=1.0)}, {0: crop_image()})
+                self.assertTrue(segmenter._stage.settle())
+        finally:
+            segmenter.stop()
+        self.assertEqual((len(told), told[0][0].mask, settings.dropped), (1, None, 1))
+
+
 class ModelFileTest(unittest.TestCase):
     def test_the_resolution_and_the_runtime_pick_the_file_each_in_its_own_folder(self) -> None:
         settings = segmentation.SegmenterSettings(resolution=segmentation.Resolution.HIGH, onnx_path='onnx_folder',

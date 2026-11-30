@@ -14,6 +14,7 @@ from onnx import TensorProto, helper, numpy_helper
 from modules.inference import GpuImage, ModelType
 from modules.inference.person import PersonDetector, Resolution, PersonDetectorSettings
 from modules.inference.tests.wait import wait_for
+from modules.tracker import OcSortTracker
 from modules.utils import Rect
 
 WIDTH, HEIGHT = 512, 448
@@ -104,6 +105,22 @@ class PersonDetectorTest(unittest.TestCase):
     def test_a_dropped_image_goes_on_as_an_empty_detection(self) -> None:
         self.detector._drop(0, uploaded(0, 448, 512, 1.0))      # as its stage hands on a dropped one
         self.assertEqual([(d.cam_id, d.timestamp, d.boxes) for d in self.detections], [(0, 1.0, [])])
+
+    def test_a_failed_run_is_counted_and_ticks_the_tracker_with_no_boxes(self) -> None:
+        tracker = OcSortTracker(0)
+        heard: list[tuple[float, int]] = []
+        tracker.add_tracklet_callback(lambda message: heard.append((message.timestamp, len(message.tracklets))))
+        self.detector.add_detection_callback(tracker.submit_detection)
+        infer = self.detector._infer
+
+        def fail(batch: torch.Tensor) -> np.ndarray:
+            raise ValueError("fails")
+        self.detector._infer = fail
+        with self.assertLogs('modules.utils.stage', 'ERROR'):
+            self.detector.submit(uploaded(0, 448, 512, 1.0))
+            self.assertTrue(wait_for(lambda: len(heard) == 1))
+        self.detector._infer = infer
+        self.assertEqual((heard, len(self.detections), self.settings.dropped), ([(1.0, 0)], 1, 1))
 
     def test_the_threshold_is_read_at_use(self) -> None:
         self.settings.confidence = 0.1

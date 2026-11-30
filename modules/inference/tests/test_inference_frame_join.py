@@ -144,6 +144,29 @@ class InferenceFrameJoinTest(unittest.TestCase):
         self.assertGreater(self.settings.pose_latency, 0.0)
         self.assertGreater(self.settings.mask_latency, 0.0)
 
+    def test_a_failed_match_goes_through_again_and_every_moment_goes_out_once(self) -> None:
+        """The item is in its stream already when the match fails; its drop puts it there again."""
+        match = self.join._match
+        for failing in range(4):                                # the ask, the image, the depth, the result
+            calls: list[int] = []
+
+            def fail(cam_id: int, calls: list[int] = calls, failing: int = failing) -> list[InferenceFrame]:
+                calls.append(cam_id)
+                if len(calls) == failing + 1:
+                    raise ValueError("fails")
+                return match(cam_id)
+            t: float = 1.0 + failing
+            with self.subTest(failing=failing), self.assertLogs('modules.utils.stage', 'ERROR'):
+                self.join._match = fail
+                self.moment(t, True)
+                self.join.submit(poses(t), masks(t))
+                self.handed()
+                self.join._match = match
+                self.moment(t + 0.5, True)
+                self.join.submit(poses(t + 0.5), masks(t + 0.5))
+                self.assertEqual([f.timestamp for f in self.handed()][-2:], [t, t + 0.5])
+        self.assertEqual((len(self.frames), self.settings.dropped), (8, 4))
+
     def test_cameras_are_matched_apart(self) -> None:
         self.moment(1.0, False, cam_id=1)
         self.moment(1.0, True, cam_id=0)

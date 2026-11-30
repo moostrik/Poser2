@@ -30,10 +30,11 @@ class Stage(Generic[T]):
     place: the thread hands it to `drop` where it would have run, which hands on the stage's result of it with its data
     None or NaN, so what the stage hands on stays in the order the items came. The thread hands its job the items one
     by one (`job`), or all that wait as one batch (`batch`), the dropped ones of that batch to `drop` first, as each is
-    older than the waiting ones of its key. The thread
-    runs `setup` first (a model loaded on it); the items that come meanwhile wait, and a failing setup ends it. A failing
-    item is logged and the next taken. The drops are counted (`dropped`, `on_dropped` with each new total) and warned
-    of from the thread (`DropWarning`)."""
+    older than the waiting ones of its key. A job or batch that raises is logged, and each of its items is dropped in
+    its place: counted and handed to `drop`; a job therefore sends last, so nothing is sent twice. A `drop` that raises is
+    logged, and the next item taken. The thread
+    runs `setup` first (a model loaded on it); the items that come meanwhile wait, and a failing setup ends it. The
+    drops are counted (`dropped`, `on_dropped` with each new total) and warned of from the thread (`DropWarning`)."""
 
     def __init__(self, name: str, *, job: Callable[[T], None] | None = None,
                  batch: Callable[[list[T]], None] | None = None, drop: Callable[[T], None] | None = None,
@@ -170,15 +171,24 @@ class Stage(Generic[T]):
         kept: list[T] = [entry.item for entry in entries if not entry.dropped]
         if not kept:
             return
-        if self._batch is not None:
-            self._call(self._batch, kept)
-        else:
-            self._call(self._job, kept[0])
-
-    def _call(self, function: Callable[..., None] | None, value: object) -> None:
-        if function is None:
+        done: bool = self._call(self._batch, kept) if self._batch is not None else self._call(self._job, kept[0])
+        if done:
             return
+        with self._wake:
+            self.dropped += len(kept)
+            self._drop_warning.add(len(kept))
+            if self._on_dropped is not None:
+                self._call(self._on_dropped, self.dropped)
+        for item in kept:
+            self._call(self._drop, item)
+
+    def _call(self, function: Callable[..., None] | None, value: object) -> bool:
+        """Whether `function` ran through; one that raises is logged."""
+        if function is None:
+            return True
         try:
             function(value)
         except Exception:
             logger.exception("%s: an item failed", self.name)
+            return False
+        return True

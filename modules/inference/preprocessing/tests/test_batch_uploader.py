@@ -8,7 +8,7 @@ import numpy as np
 import torch
 
 from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus
-from modules.inference.tests.wait import wait_for
+from modules.inference.tests.wait import FailingStream, wait_for
 from modules.utils import Rect
 
 from .. import BatchUploader, BatchUploaderSettings, GpuImage, ImageSnapshot
@@ -73,6 +73,28 @@ class BatchUploaderTest(unittest.TestCase):
         self.assertEqual(self.uploader.settings.dropped, 2)
         self.assertTrue(all(len(snapshot[0]) == 4 for snapshot, _ in self.snapshots))      # never a set cut short
 
+
+    def test_a_failed_upload_goes_on_once_with_its_images_none(self) -> None:
+        def fail(*_args) -> None:
+            raise ValueError("fails")
+        self.uploader._image_upload.upload = fail       # pyright: ignore[reportAttributeAccessIssue]
+        self.uploader.start()
+        with self.assertLogs('modules.utils.stage', 'ERROR'):
+            self.uploader.submit_set(_set(1.0, cams=2))
+            self.assertTrue(self.uploader._stage.settle())
+        self.assertEqual([snapshot for snapshot, _ in self.snapshots], [({0: None, 1: None}, {0: 1.0, 1: 1.001}, None)])
+        self.assertEqual(self.uploader.settings.dropped, 1)
+
+    def test_a_failed_wait_for_the_stream_sends_the_set_no_second_time(self) -> None:
+        finished: list[GpuImage] = []
+        self.uploader.add_finished_gpu_image_callback(finished.append)
+        self.uploader._stream = FailingStream()
+        self.uploader.start()
+        with self.assertLogs('modules.inference.preprocessing.batch_uploader', 'ERROR'):
+            self.uploader.submit_set(_set(1.0, cams=2))
+            self.assertTrue(self.uploader._stage.settle())
+        self.assertEqual((len(self.snapshots), len(self.images), finished), (1, 2, []))
+        self.assertEqual(self.uploader.settings.dropped, 0)
 
     def test_tracklets_are_straightened_as_their_frames_in_the_set(self) -> None:
         handed: list[CameraTracklets] = []

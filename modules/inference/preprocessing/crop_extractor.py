@@ -154,12 +154,21 @@ class CropExtractor:
 
         finished: list[int] = [id(settings) for settings, _, _ in due if self._finished_callbacks[id(settings)]]
         if finished:
-            start: float = time.perf_counter()
+            written: bool = self._finish()
+            for key in finished:
+                cropped, crops = cut[key]
+                self._finished_callbacks[key](cropped, crops if written else {track_id: Image(crop=None) for track_id in crops})
+
+    def _finish(self) -> bool:
+        """The caller's thread waits for the crop stream: whether what it queued is written."""
+        start: float = time.perf_counter()
+        try:
             self._stream.synchronize()
-            self._finish_timer.add_time((time.perf_counter() - start) * 1000.0, report=False)
-        for key in finished:
-            cropped, crops = cut[key]
-            self._finished_callbacks[key](cropped, crops)
+        except Exception:
+            logger.exception("CropExtractor: the wait for its stream failed")
+            return False
+        self._finish_timer.add_time((time.perf_counter() - start) * 1000.0, report=False)
+        return True
 
     def _pose_boxes(self, lost: Mapping[int, float]) -> dict[int, Rect]:
         """The box of each lost player's last pose, where it is the player's own: not from before the player's birth."""

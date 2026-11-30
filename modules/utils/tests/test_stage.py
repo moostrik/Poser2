@@ -1,5 +1,5 @@
 """Stage: a full inbox drops and counts, a dropped item goes to `drop` in its place, one by one or as a batch, a
-failing item does not stop the next, and the drops are warned of at most once a second."""
+failing item is dropped too and does not stop the next, and the drops are warned of at most once a second."""
 
 import threading
 import unittest
@@ -116,6 +116,72 @@ class StageTest(unittest.TestCase):
         finally:
             stage.stop()
         self.assertEqual(heard, [1])
+
+    def test_a_job_that_raises_drops_its_item_in_place_and_counts_it(self) -> None:
+        gate, done = _Gate(), threading.Event()
+        heard: list[str] = []
+        totals: list[int] = []
+
+        def job(item: int) -> None:
+            gate.hold()
+            if item == 1:
+                raise ValueError("fails")
+            heard.append(f'job {item}')
+            if item == 2:
+                done.set()
+
+        stage: Stage[int] = Stage('test', job=job, drop=lambda item: heard.append(f'dropped {item}'), size=None,
+                                  on_dropped=totals.append)
+        with self.assertLogs('modules.utils', 'ERROR'):
+            self._run(stage, [0, 1, 2], gate, done)
+        self.assertEqual(heard, ['job 0', 'dropped 1', 'job 2'])
+        self.assertEqual((stage.dropped, totals), (1, [1]))
+
+    def test_a_batch_that_raises_drops_each_of_its_items_in_place_and_counts_them(self) -> None:
+        gate, done = _Gate(), threading.Event()
+        heard: list[str] = []
+        totals: list[int] = []
+
+        def batch(items: list[int]) -> None:
+            gate.hold()
+            if 4 in items:
+                raise ValueError("fails")
+            heard.append(f'batch {items}')
+
+        def drop(item: int) -> None:
+            heard.append(f'dropped {item}')
+            if item == 4:
+                done.set()
+
+        stage: Stage[int] = Stage('test', batch=batch, drop=drop, size=2, on_dropped=totals.append)
+        with self.assertLogs('modules.utils', 'ERROR'):
+            self._run(stage, [0, 1, 2, 3, 4], gate, done)
+        self.assertEqual(heard, ['batch [0]', 'dropped 1', 'dropped 2', 'dropped 3', 'dropped 4'])
+        self.assertEqual((stage.dropped, totals), (4, [1, 2, 4]))
+
+    def test_a_drop_that_raises_does_not_stop_the_next(self) -> None:
+        done = threading.Event()
+        heard: list[int] = []
+
+        def job(item: int) -> None:
+            if item == 0:
+                raise ValueError("fails")
+            heard.append(item)
+            done.set()
+
+        def drop(item: int) -> None:
+            raise ValueError("fails too")
+
+        stage: Stage[int] = Stage('test', job=job, drop=drop, size=None)
+        stage.start()
+        try:
+            with self.assertLogs('modules.utils.stage', 'ERROR') as logs:
+                stage.submit(0)
+                stage.submit(1)
+                self.assertTrue(done.wait(2.0))
+        finally:
+            stage.stop()
+        self.assertEqual((heard, stage.dropped, len(logs.output)), ([1], 1, 2))
 
     def test_the_setup_runs_on_the_thread_first_and_the_items_wait_for_it(self) -> None:
         opened, done = threading.Event(), threading.Event()

@@ -81,6 +81,28 @@ class PoseEstimatorTest(unittest.TestCase):
         self.assertTrue(np.allclose(points[0], [0.25, 0.5]))   # 72 of 288, 192 of 384
         self.assertTrue(np.all(np.isnan(points[1])))           # the dropped pose's points
 
+    def test_a_failed_run_is_counted_and_goes_on_once_with_nan_points(self) -> None:
+        settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX)
+        settings.initialize()
+        estimator = pose.PoseEstimator(settings)
+
+        def fail(images, ready) -> tuple[np.ndarray, np.ndarray]:
+            raise ValueError("fails")
+        estimator._setup = lambda: None
+        estimator._infer = fail
+        told: list = []
+        estimator.add_pose_set_callback(lambda frames, timestamps: told.append((frames, timestamps)))
+        estimator.start()
+        try:
+            with self.assertLogs('modules.utils.stage', 'ERROR'):
+                frame = Frame(track_id=0, cam_id=0, timestamp=1.0)
+                estimator.submit({0: frame}, {0: crop_image()}, {0: 1.0})
+                self.assertTrue(estimator._stage.settle())
+        finally:
+            estimator.stop()
+        self.assertEqual((len(told), told[0][1], settings.dropped), (1, {0: 1.0}, 1))
+        self.assertTrue(np.all(np.isnan(told[0][0][0][Points2D].values)))
+
     def test_a_player_past_the_largest_batch_is_counted_and_goes_on_without_points(self) -> None:
         settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX, max_players=2)
         settings.initialize()

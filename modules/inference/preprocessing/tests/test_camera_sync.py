@@ -143,6 +143,27 @@ class CameraSyncThreadTest(unittest.TestCase):
         self.wait_for(1)
         self.assertEqual(self.fired, [(1.0, 'CameraSync frame_sync')])
 
+    def test_a_failed_message_takes_its_part_in_its_round_and_the_rounds_go_on(self) -> None:
+        sets: list[list[float]] = []
+        self.sync.add_set_callback(lambda items: sets.append([items[cam].timestamp for cam in sorted(items)]))
+        cut = self.sync._cut
+
+        def fail(live: set[int]) -> float:              # after the message's phase and time are noted
+            self.sync._cut = cut
+            raise ValueError("fails")
+        for moment in range(6):
+            if moment == 3:
+                self.sync._cut = fail
+                with self.assertLogs('modules.utils.stage', 'ERROR'):
+                    self.sync.submit(frame(0, 1.3))
+                    self.assertTrue(self.sync._stage.settle())
+            else:
+                self.sync.submit(frame(0, 1.0 + moment * 0.1))
+            self.sync.submit(frame(1, 1.01 + moment * 0.1))
+            self.assertTrue(self.sync._stage.settle())
+        self.assertEqual([[round(t, 2) for t in s] for s in sets[-4:]], [[1.2, 1.21], [1.31], [1.4, 1.41], [1.5, 1.51]])
+        self.assertEqual(self.sync.settings.dropped, 1)
+
     def test_beyond_sixteen_waiting_a_cameras_oldest_is_dropped_and_counted(self) -> None:
         release: threading.Event = threading.Event()
         held: threading.Event = threading.Event()

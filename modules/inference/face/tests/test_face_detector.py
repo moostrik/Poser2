@@ -7,6 +7,7 @@ import os
 import time
 import threading
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -87,7 +88,37 @@ class FaceDetectorTest(unittest.TestCase):
     def test_on_tensorrt_it_finds_what_the_cpu_path_found(self) -> None:
         self.run_on(ModelType.TRT)
 
-    def test_a_newer_image_replaces_one_waiting(self) -> None:
+    def test_a_failed_run_goes_on_without_faces_once_per_image(self) -> None:
+        faces = detector(ModelType.ONNX)
+        frames: list[FaceFrame] = []
+        faces.add_face_callback(frames.append)
+        good= FaceFrame(cam_id=0, timestamp=1.0, width=512, height=640, faces=(), image=uploaded(self.image, 1.0))
+
+        def detect(image: GpuImage) -> FaceFrame:
+            if image.cam_id == 1:
+                raise ValueError("fails")
+            return good
+        faces.detect = detect
+        opened = threading.Event()
+
+        def held_setup() -> None:                       # both images in one batch
+            opened.wait(5.0)
+        faces._setup = held_setup
+        faces.start()
+        try:
+            with self.assertLogs('modules.utils.stage', 'ERROR'):
+                faces.submit(uploaded(self.image, 1.0))
+                faces.submit(replace(uploaded(self.image, 2.0), cam_id=1))
+                opened.set()
+                end = time.perf_counter() + 5.0
+                while len(frames) < 2 and time.perf_counter() < end:
+                    time.sleep(0.01)
+        finally:
+            faces.stop()
+        self.assertEqual([(frame.cam_id, frame.timestamp, frame.faces) for frame in frames], [(0, 1.0, ()), (1, 2.0, ())])
+        self.assertEqual(faces.settings.dropped, 2)
+
+    def test_a_newer_image_drops_one_waiting_which_goes_on_without_faces(self) -> None:
         faces = detector(ModelType.ONNX)
         setup, opened = faces._setup, threading.Event()
 
@@ -104,11 +135,11 @@ class FaceDetectorTest(unittest.TestCase):
             self.assertEqual(faces.settings.dropped, 1)
             opened.set()
             end = time.perf_counter() + 30.0
-            while not frames and time.perf_counter() < end:
+            while len(frames) < 2 and time.perf_counter() < end:
                 time.sleep(0.05)
         finally:
             faces.stop()
-        self.assertEqual([frame.timestamp for frame in frames], [2.0])
+        self.assertEqual([(frame.timestamp, bool(frame.faces)) for frame in frames], [(1.0, False), (2.0, True)])
 
 
 class ModelFileTest(unittest.TestCase):

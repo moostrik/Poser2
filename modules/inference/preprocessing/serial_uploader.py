@@ -4,6 +4,7 @@ arrival order."""
 
 import time
 import logging
+from dataclasses import replace
 
 import numpy as np
 import torch
@@ -24,7 +25,7 @@ _Item = tuple[CameraFrame | CameraTracklets, float]     # a frame or a tracklet 
 
 
 def _key(item: _Item) -> tuple[int, FrameType] | str:
-    """A frame's camera and kind, each with its own room; the tracklet messages one key, never full."""
+    """A frame's camera and kind, each with its own room; the tracklet messages one key."""
     value = item[0]
     return (value.cam_id, value.kind) if isinstance(value, CameraFrame) else 'tracklets'
 
@@ -32,7 +33,7 @@ def _key(item: _Item) -> tuple[int, FrameType] | str:
 class SerialUploaderSettings(BaseSettings):
     """How the serial uploader does its GPU work, and its monitor."""
     depth_kernels: Field[bool] = Field(True, description="Align the depth with CUDA kernels compiled at runtime; off, with torch ops as a CUDA graph")
-    dropped:       Field[int]  = Field(0, access=Field.READ, description="Frames dropped: the queue full, or a depth without a confidence")
+    dropped:       Field[int]  = Field(0, access=Field.READ, description="Frames and tracklet messages dropped: the queue full, failed, or a depth without a confidence")
 
 
 class SerialUploader:
@@ -48,8 +49,8 @@ class SerialUploader:
     waits for this thread (`utils.Stage`) in a queue of `QUEUED` per camera and kind; a frame that finds it full drops
     the oldest of its kind (`dropped`), so a thread that cannot keep up loses frames instead of falling behind, and the
     dropped frame goes on in its place through the same callbacks, its image or depth None (a color one as a snapshot,
-    a depth as a `GpuDepth`). A depth without a confidence is a fault: it is dropped and counted in the same way, and
-    logged once. Frames and tracklet messages are taken in the order they came.
+    a depth as a `GpuDepth`); a dropped tracklet message goes on empty. A depth without a confidence is a fault: it is
+    dropped and counted in the same way, and logged once. Frames and tracklet messages are taken in the order they came.
 
     The camera's tracklets come here too (`submit_tracklets`), as its model found them in the frame as delivered: this
     thread straightens and mirrors them as the frame they were found in, whose reprojection and mirror
@@ -82,7 +83,7 @@ class SerialUploader:
         self._frame_wait: PerformanceTimer = PerformanceTimer(name="Wait upload")
         self._tracklet_wait: PerformanceTimer = PerformanceTimer(name="Wait upload tracklets")
         self._straightening: TrackletStraightening = TrackletStraightening()
-        # Frames by camera and kind, `QUEUED` each; tracklet messages never dropped: a tracker needs every one
+        # Frames by camera and kind and tracklet messages, `QUEUED` each
         self._stage: Stage[_Item] = Stage('SerialUploader', job=self._run, drop=self._dropped, key=_key,
                                           size=QUEUED, on_dropped=self._count_dropped)
         self._fault_warning: DropWarning = DropWarning('SerialUploader depth without a confidence')
@@ -133,10 +134,12 @@ class SerialUploader:
         self.settings.dropped = total + self._faulty
 
     def _dropped(self, item: _Item) -> None:
-        """A dropped frame (tracklets are never dropped), in its place: a color one as a snapshot whose image is None, a
-        depth as a `GpuDepth` whose depth is None, to the depth callbacks and the finished ones."""
+        """A dropped item, in its place: a color frame as a snapshot whose image is None, a depth as a `GpuDepth` whose
+        depth is None, to the depth callbacks and the finished ones; a tracklet message as an empty one, as no players
+        seen."""
         frame = item[0]
         if not isinstance(frame, CameraFrame):
+            self._tracklet_callbacks(replace(frame, tracklets=[], straightened=True))
             return
         if frame.kind == FrameType.VIDEO:
             self._snapshot_callbacks(({frame.cam_id: None}, {frame.cam_id: frame.timestamp}, None))
@@ -163,11 +166,16 @@ class SerialUploader:
         """Every uploaded depth frame, written, on this thread, after the depth callbacks."""
         self._finished_depth_callbacks.add_callback(callback)
 
-    def _finish(self) -> None:
-        """This thread waits for its stream: what it queued is written."""
+    def _finish(self) -> bool:
+        """This thread waits for its stream: whether what it queued is written."""
         start: float = time.perf_counter()
-        self._stream.synchronize()
+        try:
+            self._stream.synchronize()
+        except Exception:
+            logger.exception("SerialUploader: the wait for its stream failed")
+            return False
         self._finish_timer.add_time((time.perf_counter() - start) * 1000.0, report=False)
+        return True
 
     def add_gpu_depth_callback(self, callback: GpuDepthCallback) -> None:
         """Every uploaded depth frame, in its place among the images, with the event that says it is written, on this thread."""
@@ -186,8 +194,7 @@ class SerialUploader:
         snapshot: ImageSnapshot = ({cam_id: rgb}, {cam_id: frame.timestamp}, ready)
         self._gpu_image_callbacks(gpu_image)
         self._snapshot_callbacks(snapshot)
-        if self._finished_image_callbacks:
-            self._finish()
+        if self._finished_image_callbacks and self._finish():
             self._finished_image_callbacks(gpu_image)
 
     def _upload_depth(self, frame: CameraFrame) -> None:
@@ -223,5 +230,4 @@ class SerialUploader:
         gpu_depth: GpuDepth = GpuDepth(cam_id, frame.timestamp, depth, ready)
         self._gpu_depth_callbacks(gpu_depth)
         if self._finished_depth_callbacks:
-            self._finish()
-            self._finished_depth_callbacks(gpu_depth)
+            self._finished_depth_callbacks(gpu_depth if self._finish() else GpuDepth(cam_id, frame.timestamp, None, None))

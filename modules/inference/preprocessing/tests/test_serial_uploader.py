@@ -13,7 +13,7 @@ import torch
 from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus, rotation_reprojection, \
     straight_image
 from modules.utils import Rect
-from modules.inference.tests.wait import wait_for
+from modules.inference.tests.wait import FailingStream, wait_for
 
 from .. import GpuDepth, GpuImage, ImageSnapshot, ImageUpload, SerialUploader, SerialUploaderSettings
 from ..image_upload import nv12_to_rgb
@@ -159,6 +159,48 @@ class HandOffTest(unittest.TestCase):
                              [(1.0, False), (2.0, True), (3.0, True), (4.0, False)])
         self.assertEqual(self.uploader.settings.dropped, 2)
         self.assertEqual(len(logs.output), 1)
+
+    def test_a_failed_item_goes_on_once_as_missing(self) -> None:
+        snapshots: list[ImageSnapshot] = []
+        depths: list[GpuDepth] = []
+        messages: list[CameraTracklets] = []
+        self.uploader.add_snapshot_callback(snapshots.append)
+        self.uploader.add_gpu_depth_callback(depths.append)
+        self.uploader.add_tracklet_callback(messages.append)
+
+        def fail(*_args) -> None:
+            raise ValueError("fails")
+        self.uploader._upload = fail
+        self.uploader._upload_depth = fail
+        self.uploader._straightening.straightened = fail    # pyright: ignore[reportAttributeAccessIssue]
+        self.uploader.start()
+        with self.assertLogs('modules.utils.stage', 'ERROR'):
+            self.uploader.submit_frame(_color(1.0))
+            self.uploader.submit_frame(_depth(1.0))
+            self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [_tracklet(Rect(0.1, 0.2, 0.3, 0.4), 1.0)]))
+            self.assertTrue(self.uploader._stage.settle())
+        self.assertEqual(snapshots, [({0: None}, {0: 1.0}, None)])
+        self.assertEqual([(d.timestamp, d.depth) for d in depths], [(1.0, None)])
+        self.assertEqual(messages, [CameraTracklets(0, 1.0, [], straightened=True)])
+        self.assertEqual(self.uploader.settings.dropped, 3)
+
+    def test_a_failed_wait_for_the_stream_sends_nothing_a_second_time(self) -> None:
+        snapshots: list[ImageSnapshot] = []
+        finished: list[GpuImage] = []
+        finished_depths: list[GpuDepth] = []
+        self.uploader.add_snapshot_callback(snapshots.append)
+        self.uploader.add_finished_gpu_image_callback(finished.append)
+        self.uploader.add_finished_gpu_depth_callback(finished_depths.append)
+        self.uploader._stream = FailingStream()
+        self.uploader.start()
+        with self.assertLogs('modules.inference.preprocessing.serial_uploader', 'ERROR'):
+            self.uploader.submit_frame(_color(1.0))
+            self.uploader.submit_frame(_depth(1.0))
+            self.assertTrue(self.uploader._stage.settle())
+        self.assertEqual([(kind, t) for kind, t, _ in self.handed], [('image', 1.0), ('depth', 1.0)])
+        self.assertEqual((len(snapshots), finished), (1, []))
+        self.assertEqual([(d.timestamp, d.depth) for d in finished_depths], [(1.0, None)])
+        self.assertEqual(self.uploader.settings.dropped, 0)
 
     def test_tracklets_are_straightened_with_their_own_frame(self) -> None:
         handed: list[CameraTracklets] = []

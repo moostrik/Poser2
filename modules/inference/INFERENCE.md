@@ -143,7 +143,8 @@ in any order unless they are synchronized so
   camera's image, their capture times, the event (`preprocessing/source.py`). Then, for the readers outside the
   package, it waits for its stream and hands the images and the depth on written (`add_finished_gpu_image_callback`,
   `add_finished_gpu_depth_callback`), only when such a callback is registered. The readers in the package are queued
-  before that wait, so none of them waits for it.
+  before that wait, so none of them waits for it. A wait that fails is logged, and the finished callbacks get the item
+  as dropped, as the crop step's do.
 - The crop step takes the frames with the snapshot they are for, from the inference stage, and cuts from exactly
   those images at each size it was made with (the pose model's, and where a segmentation runs, its own), from one box
   per player. A size's padding is one value for both axes: the crop is grown to the output's aspect, which
@@ -173,7 +174,8 @@ in any order unless they are synchronized so
 
 `ModelWorker` is a model on its own thread and stream, a stage of the data pipeline (`utils.Stage`). A worker queues
 an item under a key and returns: the newest item per key waits, and one it replaces is counted in the worker's
-`settings.dropped` and handed to its `_drop` in its place, so what it hands on stays in capture order. The pose
+`settings.dropped` and handed to its `_drop` in its place, as is each item of a run that fails, so what it hands on
+stays in capture order and a failed run goes on as missing. A run hands its results on last, once all are made. The pose
 estimator and the segmenter keep one key, the batch of players; the detectors one per camera, each
 camera's newest image. The thread loads its model on its stream, runs it once at its largest batch so no kernel is
 made while running, and then runs every waiting item; items that come meanwhile wait. Each worker keeps its model's
@@ -182,7 +184,8 @@ own steps (the pose's ImageNet normalization and SimCC decode, the segmentation'
 A player past a size's `max_players` (the crop step's `dropped_players`) or past the pose model's largest batch
 (the pose estimator's `dropped_players`) is counted, warned of at most once a second, and goes on without its crop or
 points. With the pose model off (`enabled`) every pose goes on without points. A batch dropped or without crops goes on through the usual callbacks: the pose estimator's poses without points
-(NaN, score 0), the segmenter's players with their masks None, the person detector's image as an empty detection. A
+(NaN, score 0), the segmenter's players with their masks None, the person detector's image as an empty detection, the
+face detector's as a frame without faces. A
 reader that keeps the latest masks or crops keeps a player's last one over a None, and clears them only when there are
 no players, so they do not blank for a frame. The segmenter's players' recurrent states are cleared each
 `reset_interval` batches, a failsafe against a state gone wrong. The person detector stretches each image whole into its input, as the device

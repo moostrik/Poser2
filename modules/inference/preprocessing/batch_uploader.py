@@ -47,7 +47,7 @@ def _key(item: _Item) -> Hashable:
 
 class BatchUploaderSettings(BaseSettings):
     """The batch uploader's monitor."""
-    dropped: Field[int] = Field(0, access=Field.READ, description="Camera sets and tracklet messages dropped, the queue full")
+    dropped: Field[int] = Field(0, access=Field.READ, description="Camera sets and tracklet messages dropped: the queue full, or failed")
 
 
 class BatchUploader:
@@ -157,7 +157,11 @@ class BatchUploader:
         if not self._finished_image_callbacks:
             return
         finish_start: float = time.perf_counter()
-        self._stream.synchronize()
+        try:
+            self._stream.synchronize()
+        except Exception:       # the set is handed on already; its images are not finished
+            logger.exception("BatchUploader: the wait for its stream failed")
+            return
         self._finish_timer.add_time((time.perf_counter() - finish_start) * 1000.0, report=False)
         for gpu_image in gpu_images:
             self._finished_image_callbacks(gpu_image)

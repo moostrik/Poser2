@@ -5,7 +5,8 @@ It takes the uploaded images (`GpuImage`), so nothing of an image is worked on t
 640 input on the GPU (scaled to fit, top left, as insightface letterboxes it), and each face's square crop of 1.5
 times its box, leveled by its roll, is cut for the landmarks on the GPU too, all of an image's faces as one batch.
 Out goes a `FaceFrame` per image: its faces with what their points measure (`measures`), and the image they were
-found in, carried unread. A newer image of a camera replaces one still waiting: the latest wins."""
+found in, carried unread. A newer image of a camera drops one still waiting, and the dropped one's frame goes on
+without faces in its place."""
 
 import logging
 import time
@@ -63,13 +64,14 @@ class FaceDetector(ModelWorker[GpuImage, FaceDetectorSettings]):
         self._put(image.cam_id, image)
 
     def _process(self, items: dict[int, GpuImage]) -> None:
-        for image in items.values():
-            try:
-                frame: FaceFrame = self.detect(image)
-            except Exception:
-                logger.exception("Face detector error")
-                continue
+        frames: list[FaceFrame] = [self.detect(image) for image in items.values()]
+        for frame in frames:
             self._callbacks(frame)
+
+    def _drop(self, key: int, item: GpuImage) -> None:
+        """A dropped image: its frame, without faces."""
+        height, width = int(item.image.shape[1]), int(item.image.shape[2])
+        self._callbacks(FaceFrame(cam_id=item.cam_id, timestamp=item.timestamp, width=width, height=height, faces=(), image=item))
 
     def _setup(self) -> None:
         assert self._stream is not None

@@ -22,7 +22,7 @@ from modules.pose.features import (
     Azimuth, BBox, BBoxAzimuth, LeaderScore, LegDeviation, MotionGate, MotionTime, PointLandmark, Points2D,
     ShoulderDifference, Similarity, TorsoTilt,
 )
-from modules.pose.frame import FrameDict
+from modules.pose.frame import FrameDict, GroupRecord, replace
 from modules.pose.nodes import (
     AgeExtractor, AngleCalibrator, AngleCalibratorSettings, AngleExtractor, AngleExtractorSettings,
     AngleMotionExtractor, AngleMotionExtractorSettings, AngleSymmetryExtractor, AngleVelocityExtractor,
@@ -335,6 +335,74 @@ class PipelineStagesTest(unittest.TestCase):
         self.assertAlmostEqual(before, 0.6, places=2)
         self.assertTrue(math.isnan(during))
         self.assertTrue(math.isnan(at_lerp))
+
+
+class FailedPushTest(unittest.TestCase):
+    """A push whose steps fail runs through them again with its points NaN: every stage emits it once, and the next
+    push as a push after a missing one."""
+
+    def run_through(self, dropped: int | None, fail: bool) -> list[FrameDict]:
+        """SMOOTH's poses of 20 pushes, push `dropped` failed after its steps have run (`fail`) or come missing."""
+        stages = _Stages()
+        out: list[FrameDict] = []
+        stages.out = {name: [] for name in STAGES}
+        stages.pipeline.add_frames_callback(Stage.SMOOTH, out.append)
+        raw = stages.pipeline._stages[Stage.RAW]
+        entry = raw.entry
+        assert entry is not None
+        stages.pipeline.start()
+        try:
+            for i in range(20):
+                push: FrameDict = _raw(i)
+                if i == dropped and not fail:
+                    push = {tid: replace(f, {Points2D: Points2D.create_dummy()}) for tid, f in push.items()}
+                if i == dropped and fail:
+                    def failing(frames: FrameDict, group: GroupRecord) -> None:
+                        raw.entry = entry
+                        raise ValueError("fails")
+                    raw.entry = failing
+                    with self.assertLogs('modules.utils.stage', 'ERROR'):
+                        stages.source.emit(push)
+                        assert stages.pipeline.settle()
+                else:
+                    stages.source.emit(push)
+                    assert stages.pipeline.settle()
+        finally:
+            stages.pipeline.stop()
+        self.assertEqual(stages.pipeline.settings.dropped, 1 if fail and dropped is not None else 0)
+        return out
+
+    def test_a_failed_push_is_as_a_missing_one(self) -> None:
+        failed, missing = self.run_through(10, True), self.run_through(10, False)
+        self.assertEqual(len(failed), 20)
+        for a, b in zip(failed, missing):
+            np.testing.assert_allclose(a[0][Points2D].values, b[0][Points2D].values, equal_nan=True)
+            np.testing.assert_allclose(a[0][AngleVelocity].values, b[0][AngleVelocity].values, equal_nan=True)
+
+    def test_steps_run_twice_on_one_push_leave_the_next_ones_finite(self) -> None:
+        """A step that fails leaves the steps before it run: the same push, missing, runs them again."""
+        stages = _Stages()
+        out: list[FrameDict] = []
+        stages.out = {name: [] for name in STAGES}
+        stages.pipeline.add_frames_callback(Stage.CLEAN, out.append)
+        clean = stages.pipeline._trackers[Stage.CLEAN][0]
+        process = clean.process
+        stages.pipeline.start()
+        try:
+            for i in range(20):
+                if i == 10:
+                    def twice(frames: FrameDict) -> FrameDict:
+                        process(frames)
+                        return process({tid: replace(f, {Points2D: Points2D.create_dummy()}) for tid, f in frames.items()})
+                    clean.process = twice
+                stages.source.emit(_raw(i))
+                assert stages.pipeline.settle()
+                clean.process = process
+        finally:
+            stages.pipeline.stop()
+        self.assertEqual(len(out), 20)
+        for frames in out[11:]:
+            self.assertTrue(np.all(np.isfinite(frames[0][Angles].values[frames[0][Angles].scores > 0.0])))
 
 
 if __name__ == "__main__":

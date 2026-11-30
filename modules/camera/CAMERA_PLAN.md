@@ -17,28 +17,6 @@ the two ways differ; white_space poses until 1.0 s and ends a player at 2.0 s, o
 (`LOST_TIME`) and after 120 frames, 2.4 s at 50 fps, on the OAK4 (depthai's default, as `setTrackletMaxLifespan` is not
 called) **(seen)**. A REMOVED ends the player in every way, whatever `lost_timeout` says **(seen)**.
 
-- **A0.** A failed run is handed on as missing, by every stage; A1 needs it. Problem: `Stage` logs an item whose job
-  raises and sends nothing (`_call`), so what waits for it gets no message: a detector that keeps failing never ticks the
-  tracker, and a pose or a mask is missing without a word **(seen)**. To do:
-  - `Stage` hands each item of a job or batch that raised to `drop`, in its place, and counts it as dropped. A `drop`
-    that raises is logged, and the next item is taken.
-  - A run that failed halfway sends nothing twice: a job sends last, once all of its items are made. `Broadcast` catches a
-    failing callback, so nothing raises after the first send. What does not do so today **(seen)**:
-    - `FaceDetector` sends camera by camera, skips one that fails itself, and has no `_drop`: it makes every frame first
-      and sends them then, with a `_drop` that sends no faces.
-    - The wait for the stream (`_finish` and the same wait in `BatchUploader` and `CropExtractor`) comes after the first
-      callbacks and can raise: it is caught and logged there, and the finished callbacks get the item as dropped.
-    - `Inference` counts its set before the job is done, so its `drop` would count it again: it counts it last.
-    - `SerialUploader._dropped` sends nothing for tracklets: an empty message, as `BatchUploader`'s.
-  - `CameraSync`, `InferenceFrameJoin` and the pose pipeline's frame stage run the same code again in their `drop`, after
-    a failed job may have changed their state; that it does no harm is a **(deduction)**, so each has a test.
-  - The joins without a `drop` (`CameraPoses`, `CameraCropJoin`, `RecordingJoin`) and the trackers stay: a later item
-    says that one never comes **(deduction)**. A failed setup still ends its stage.
-  - `dropped`'s descriptions that say why ("replaced by a newer one") name the failed ones too; the docstring of `Stage`
-    and [INFERENCE.md](../inference/INFERENCE.md#the-model-workers) follow.
-
-  Check: tests. `Stage`: a job and a batch that raise, in place and counted; `drop` raising. Per user above: a failure
-  before the first send gives one result, missing; one after it gives no second. The tracker ticks on a failed detector run.
 - **A1.** The flow apps have one timeout: both ways crop a lost player until the tracker ends it (`tracker.lost_timeout`).
   To do:
   - `InferenceSettings` is no longer a `FreshnessSettings`; `BoxPredictionInferenceSettings` still is, through

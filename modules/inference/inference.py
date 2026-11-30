@@ -57,7 +57,7 @@ class BoxPredictionSettings(FreshnessSettings):
 
 class InferenceSettings(FreshnessSettings):
     """The inference stage's."""
-    dropped:           Field[int]   = Field(0, access=Field.READ, description="Image sets dropped while inference fell behind")
+    dropped:           Field[int]   = Field(0, access=Field.READ, description="Image sets dropped: inference fell behind, or failed")
 
 
 class BoxPredictionInferenceSettings(InferenceSettings, BoxPredictionSettings):
@@ -167,21 +167,26 @@ class Inference:
     def _run(self, snapshot: ImageSnapshot) -> None:
         images, timestamps, ready = snapshot
         index: int = self._index
-        self._index += 1
         for cam_id, image in images.items():
             if image is not None:
                 self._sizes[cam_id] = (int(image.shape[2]), int(image.shape[1]))
         with self._lock:
             tracklets: dict[int, Tracklet[TrackerAnnotation | None]] = dict(self._tracklets)
         lost: dict[int, float] = {track_id: tracklet.created_at for track_id, tracklet in tracklets.items() if tracklet.is_lost}
-        self._crops.process(self.frames(timestamps, self._sizes, tracklets), snapshot, lost, index)
+        detected: list[GpuImage] = []
         if self._detector is not None and ready is not None and self._detector.is_due(index):
-            for cam_id, image in images.items():
-                if image is not None:
-                    self._detector.submit(GpuImage(cam_id, timestamps[cam_id], image, ready))
+            detected = [GpuImage(cam_id, timestamps[cam_id], image, ready) for cam_id, image in images.items() if image is not None]
+        self._crops.process(self.frames(timestamps, self._sizes, tracklets), snapshot, lost, index)
+        self._index += 1        # counted once: a set whose crop step failed comes again, dropped
+        for gpu_image in detected:
+            try:
+                assert self._detector is not None
+                self._detector.submit(gpu_image)
+            except Exception:       # caught: the set is handed on already
+                logger.exception("Inference: the detector took no image of camera %d", gpu_image.cam_id)
 
     def _dropped(self, snapshot: ImageSnapshot) -> None:
-        """A set dropped here: on in its place with its images None."""
+        """A set dropped here, or one that failed: on in its place with its images None."""
         images, timestamps, _ = snapshot
         self._run(({cam_id: None for cam_id in images}, timestamps, None))
 

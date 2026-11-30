@@ -36,7 +36,7 @@ class SegmenterSettings(ModelWorkerSettings):
     resolution:     Field[Resolution] = Field(Resolution.STANDARD, access=Field.INIT)
     enabled:        Field[bool]       = Field(True)
     reset_interval: Field[int]        = Field(60, min=1, access=Field.INIT)
-    dropped:        Field[int]        = Field(0, access=Field.READ, description="Batches replaced by a newer one before the model ran them")
+    dropped:        Field[int]        = Field(0, access=Field.READ, description="Batches without a result: replaced by a newer one, or failed")
 
     @property
     def width(self) -> int:
