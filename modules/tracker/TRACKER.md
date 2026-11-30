@@ -70,22 +70,53 @@ removed, its slot taken with the next message. low_flow's does so with `pose_pro
 
 ## The OC-SORT tracker
 
-`OcSortTracker` (`oc_sort_tracker.py`) is the camera's `ObjectTracker` in software, for host detection: one per camera,
-fed the person detector's detections, the last model of inference
-([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage)). Like the device (`ZERO_TERM_IMAGELESS`) it
-matches each run's boxes to its tracks with a Hungarian assignment on their overlap (at least `MIN_OVERLAP`, SORT's
-0.3), with a Kalman filter per track ([`utils.BoxKalmanFilter`](../utils/UTILS.md#box-prediction), its noise the
-constants `JITTER` and `LEVEL`, counted in the box's size) stepped by each detection's capture time and used only
-to associate: a track hands on its detected box, and a LOST one its last. Ids are the smallest free ones, as the
-device's `SMALLEST_ID`.
+`OcSortTracker` (`oc_sort_tracker.py`) stands in for the camera's `ObjectTracker` where the detector runs on the host:
+one per camera, fed the person detector's detections, the last model of inference
+([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage)). It is the OAK4's algorithm: OC-SORT, by its authors'
+Python (noahcao/OC_SORT), with the parameters and the track's life of depthai-core 3.12.2 (`OCSTracker`,
+`src/utility/ObjectTrackerImpl.cpp`); the notices are in `LICENSE_OC_SORT`. It is checked run by run against depthai's
+own tracker on the host (`test_oc_sort_reference.py`). Whether the firmware runs the same source is not measured
+**(deduction)**.
 
-- A track ends by time: REMOVED `LOST_TIME` (2 s) after its last match. A run without boxes, whether the detector
-  found no one or its run was dropped (an empty `Detection`), is the same to it.
-- `age` counts the detector's runs since the track's birth, dropped runs included, as the device counts frames, so
-  the host tracker's `age_filter` reads it alike.
+A run's boxes are matched to the tracks in two rounds, a track hands on the box it was matched with, and a LOST one its
+last:
+
+- Round 1: the overlap (IoU) of each box with the box each track's filter predicts (`OcSortFilter`), plus the momentum
+  (OCM): how well the way from the track's last box to this one continues the way to its last box, weighted by the box's
+  score and `INERTIA`.
+- Round 2, for what round 1 leaves (OCR): the overlap with the track's last box. LOST tracks take part as well, and a
+  NEW one without a match has none.
+- A pair overlapping less than `IOU_THRESHOLD` is never matched, and one that costs more than `COST_LIMIT` is left.
+- After a loss the filter goes back to the state it had and is walked in a straight line from the last box to the new
+  one (the re-update, ORU).
+
+| constant          | value     | depthai's                                                       | what it is                           |
+|-------------------|-----------|-----------------------------------------------------------------|--------------------------------------|
+| `IOU_THRESHOLD`   | 0.2       | `occlusionRatioThreshold`, its default                          | the least overlap of a match         |
+| `BIRTH_THRESHOLD` | 3         | `trackletBirthThreshold`, its default                           | the match that makes a track TRACKED |
+| `INERTIA`         | 0.3941737 | fixed in `OCSTracker::init`                                     | the weight of the momentum           |
+| `COST_LIMIT`      | 0.01      | fixed, `execLapjv`                                              | the cost a pair is left at           |
+| `FRAME`           | 640 x 512 | the frame the OAK4's tracker sees, the network's **(deduction)** | the pixels the filter counts in      |
+| `LOST_TIME`       | 2 s       | `trackletMaxLifespan`, 120 frames                               | how long a track is LOST             |
+
+Constants not listed are the algorithm's own (the filter's noise) or have no effect here: depthai's `trackerThreshold`
+(0), its maximum of 60 objects, and its BYTE round, which its detection threshold of 0 leaves without boxes.
+
+- A track is NEW until its third match and REMOVED at its first miss before that, then TRACKED, LOST, and REMOVED
+  `LOST_TIME` after its last match; a miss of a NEW track starts its pick-up again. A run without boxes, whether the
+  detector found no one or its run was dropped (an empty `Detection`), is a miss.
+- `age` counts the track's matches, the birth the first, as the device counts them, and stands still while the track is
+  LOST, so the host tracker's `age_filter` reads it alike.
+- Ids are the smallest free ones, as the device's `SMALLEST_ID`; one is free the run after its REMOVED.
+- Limits: the filter steps once a detector run and not by capture time, and counts in pixels of one frame size, whatever
+  the app's detector; both are the OAK4's. The white_space and hd_trio cameras, the OAK-D, run another tracker
+  (`ZERO_TERM_IMAGELESS`) than this one.
+- Where depthai's code errs the original stands, so the two can differ after a loss: the re-update steps y the right
+  way, and keeps the box a track was found with.
 - It runs on the detector's thread with no thread of its own, as it does not block, and hands each run's tracklets
   on stamped with the image's capture time and marked `straightened`. The app hands its host tracker these or the
-  camera's tracklets, never both.
+  camera's tracklets, never both. An update takes about 0.08 ms with one person and 0.15 ms with three, and a return
+  after a 2 s loss at 50 runs a second 2 ms, once **(measured on the development PC)**.
 
 ---
 
