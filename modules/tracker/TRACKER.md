@@ -62,6 +62,12 @@ hold area is the looser `update_center_threshold` and `update_height_threshold`,
 crouching stays. Of two tracks equally old the one nearest the area's center is first, then the lowest device id. A
 player not detected for `lost_timeout` is removed. A person past `max_players` is ignored until a slot is free.
 
+Each chain has one decision. With `camera_picks` the OAK4 picks, before its crops, with the same function on the same
+thresholds ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)): its tracklets name their slots (`CameraTracklet.track_id`)
+and the tracker takes those. A player whose tracklet names none is LOST, and one whose slot names another track is
+removed, its slot taken with the next message. low_flow's does so with `pose_producer` `CAMERA` and `model_chain`
+`TWO_MODELS`; a recording played on the PC names no slots, so there the tracker picks.
+
 ## The SORT tracker
 
 `SortTracker` (`sort_tracker.py`) is the camera's `ObjectTracker` in software, for host detection: one per camera,

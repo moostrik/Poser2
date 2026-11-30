@@ -177,17 +177,37 @@ A frame goes to the camera once, fed, and its results come back once: no step of
 of results that have arrived (`KeypointJoin`). The depthai-nodes library is not used, as its nodes run on the PC and each
 one between two steps of the camera is a trip to it and back.
 
+`TWO_MODELS` picks its players on the camera, before the crops, as each crop costs a pose: the crop `Script` holds the
+per-camera tracker's picker ([TRACKER.md](../../tracker/TRACKER.md#the-per-camera-tracker)), whose source is in it, and its
+`max_players` slots, and picks from every tracklet message. The thresholds are the tracker's settings; `PickerControl` sends
+them at the open and on each change, to an input of the Script that it reads without waiting, and nobody is picked before
+they come. They judge the boxes in the frame as it is on the camera: straight at `DEVICE`, as the sensor took it at `HOST`.
+Every tracklet still goes to the PC. A chain without a per-camera tracker's settings is refused.
+
 `TWO_MODELS` detects with `DETECTOR`'s YOLOv8n and tracks on its boxes. Beside them it cuts each player's crop as the PC's
 crop step does: the box times 1.25, filled out to 3:4 with picture, black past the frame (`add_pose_crop` in
 [pose_crop.py](pose_crop.py)). The box is the tracker's last one, so the pose does not wait for the frame's own detection:
 a new player gets its first pose a frame later, and a player the tracker lost has none. A `Script` lists the frame's crops
-with their players' ids, stamped and numbered as the frame, and sends an `ImageManip` each crop's config; a second one
+with their players' slots and device ids, stamped and numbered as the frame, and sends an `ImageManip` each crop's config; a second one
 takes the list and the pose model's output of each crop, as the model gives them in the order of the crops, puts their
-points into the frame and sends one message a frame (`add_pose_gather` in [pose_gather.py](pose_gather.py)): each player's id
-and 17 points, x, y and score. So the points leave the camera finished; the PC unpacks them (`unpack_poses`) and puts them on
-the tracklets (`KeypointJoin`). `crop_rectangle` and `keypoints_in_frame` are the Scripts' arithmetic; their source is in the
+points into the frame and sends one message a frame (`add_pose_gather` in [pose_gather.py](pose_gather.py)): each player's slot,
+device id and 17 points, x, y and score. So the points leave the camera finished; the PC unpacks them (`unpack_poses`) and puts
+them, with the slot as `track_id`, on the tracklets (`KeypointJoin`); a frame whose points never came names no slots, so its
+players are LOST for that frame. `crop_rectangle` and `keypoints_in_frame` are the Scripts' arithmetic; their source is in the
 Scripts, and their tests hold it against the PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
 **(deduction)**.
+
+The picks on the camera against the same picker run on the PC over the same tracklets. low_flow fed at 50 fps, `DEVICE`,
+RTMPose-l, `max_players` 3, the thresholds widened to the whole width and a tenth of the height, white_space's
+`20260924-161443_3_person_long`, camera 0, from chunk 032, scaled to 992x800, 1831 messages, 2026-11-30. The slots a frame
+names are the picks of the tracklets one message before it, as the crops are cut by the last boxes:
+
+| Measure                                             | Value                 |
+|-----------------------------------------------------|-----------------------|
+| Slots named as picked 1 / 2 messages before / other | 1830 / 1 / 0 messages |
+| Tracklets with points / of those without a slot     | 4071 / 0              |
+| Camera's slot is the PC tracker's                   | 3970 of 3970          |
+| Join, clips and pose sets dropped                   | 0                     |
 
 `TWO_MODELS` poses with the PC's RTMPose, by `pose_model` l at 288x384 or m at 192x256 ([l and m](#l-and-m)), compiled
 from the FP32 original in 8-bit weights and 16-bit activations (w8a16, [oak4_compile.py](../../../scripts/oak4_compile.py)),
