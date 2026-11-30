@@ -47,7 +47,7 @@ the oldest is dropped, counted in `dropped`, and goes on in its place with every
 their results (NaN points, masks and crops None) in capture order.
 
 - Its slots are `max_players`, keyed by the tracker's `track_id`; a key at or above it produces no pose and is
-  logged. The one-per-camera apps hold `max_players` = `num_cams`.
+  logged. The per-camera tracker's apps hold `max_players` = its players per camera × `num_cams`.
 - Only the tracker ends a player: a slot goes on as long as the tracker hands it on. Freshness is judged here: inside
   `detection_timeout` a player the detector dropped keeps being cropped at their last box, so a missed detection
   neither interrupts their pose nor resets the filters downstream; past it their box is NaN, so they are cut from
@@ -89,7 +89,7 @@ so the keypoints are put in that box, where the PC's pose model would put its ow
 - A pose goes on with the keypoints of its device id's NEW or TRACKED tracklet, normalized to its box. Without keypoints,
   a tracklet, a player or a crop it goes on with NaN points, as with a LOST tracklet, whose source detection may be an old
   one **(deduction)**.
-- After a lost id the poses are NaN up to the one-per-camera tracker's `lost_timeout`, as it holds the player on the
+- After a lost id the poses are NaN up to the per-camera tracker's `lost_timeout`, as it holds the player on the
   lost id and takes no new one until then. The PC's pose model cuts the old box in that time, until `detection_timeout`.
 - The submits queue for its own thread. Past 16 waiting sets the oldest goes on with the points that came, counted in
   `dropped` (`CameraPosesSettings`).

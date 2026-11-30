@@ -10,7 +10,7 @@ from modules.recording import ChunkTimer, ChunkTimerSettings, Player, Recorder, 
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
-from modules.tracker import OnePerCamTracker, SortTracker
+from modules.tracker import PerCamTracker, SortTracker
 from modules.pose import nodes, features, analytics, pipeline, FrameDict, PoseRecorder, PoseRecorderSettings
 from modules.inference import pose, segmentation, person, crop, BatchUploader, CameraSync, CropExtractor, Crops, Inference, InferenceFrameJoin, Masks, Poses
 from modules.sequencer import SequencerState
@@ -109,7 +109,7 @@ class HDTrioMain:
                 self.cameras.append(Camera(cam, i, color_sensor=cam.color_sensor, warp=cam.warp))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
         self.uploader = BatchUploader()          # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
-        self.tracker = OnePerCamTracker(self.settings.setup.camera.tracker, num_cams)
+        self.tracker = PerCamTracker(self.settings.setup.camera.tracker, num_cams, max_players=1)
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # INFERENCE — each uploaded set and the tracker's players, through the crop step (the pose model's crops and the
         # segmentation's, in one pass, from the same images and boxes) to the models

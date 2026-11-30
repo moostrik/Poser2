@@ -13,7 +13,7 @@ from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
-from modules.tracker import OnePerCamTracker, SortTracker
+from modules.tracker import PerCamTracker, SortTracker
 from modules.pose import pipeline, FrameDict, configure_features
 from modules.inference import pose, person, CropExtractor, GpuDepth, GpuImage, Inference, RecordedPoses, Depth, InferenceFrame, InferenceFrameJoin, SerialUploader
 from modules.utils import FPS, PerformanceTimer
@@ -78,7 +78,7 @@ class DeepFlowMain:
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
                 self.cameras.append(Camera(cam, cam_id=i, depth=cam.depth))
-        self.tracker = OnePerCamTracker(self.settings.setup.camera.tracker, num_cams)
+        self.tracker = PerCamTracker(self.settings.setup.camera.tracker, num_cams, max_players=1)
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # INFERENCE — each uploaded image and the tracker's players, through the crop step to the pose model
         # The producer of the poses (`pose_producer`): the pose model, or the recording's poses, which say what is cut

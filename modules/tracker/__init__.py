@@ -4,5 +4,5 @@ from .panoramic.panoramic_tracker import PanoramicTracker
 from .panoramic.settings import PanoramicTrackerSettings
 from .panoramic.projection import azimuth_to_camera_x, camera_azimuth, camera_bearing, camera_local_to_azimuth, \
     center_distance, elevation_from_row, focus_distance, row_from_elevation, row_model, wrap180
-from .one_per_cam_tracker import OnePerCamTracker, OnePerCamTrackerSettings
+from .per_cam_tracker import PerCamTracker, PerCamTrackerSettings
 from .sort_tracker import SortTracker, Track

@@ -13,7 +13,7 @@ from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
-from modules.tracker import OnePerCamTrackerSettings
+from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, trackers, window
 from modules.inference import CropExtractorSettings, InferenceFrameJoinSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
     PoseEstimatorSettings, SerialUploaderSettings
@@ -92,7 +92,7 @@ class Oak4Group(BaseSettings):
     person_detector: Group[PersonDetectorSettings] = Group(PersonDetectorSettings)   # the PC detector, live and in playback
     control        : Group[ChunkTimerSettings]             = Group(ChunkTimerSettings, share=[start, stop, split, split_seconds])
     recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[num_cams, fps, keyframe_interval, start, stop, split])
-    tracker        : Group[OnePerCamTrackerSettings]       = Group(OnePerCamTrackerSettings)
+    tracker        : Group[PerCamTrackerSettings]       = Group(PerCamTrackerSettings)
 
     @property
     def cameras(self) -> list[DeepFlowCameraSettings]:

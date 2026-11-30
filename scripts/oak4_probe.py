@@ -65,7 +65,7 @@ from modules.pose import FrameDict, PoseModel, configure_features, decode_simcc,
 from modules.recording import read_metadata  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
 from modules.settings import SettingsStore  # noqa: E402
-from modules.tracker import OnePerCamTracker, SortTracker  # noqa: E402
+from modules.tracker import PerCamTracker, SortTracker  # noqa: E402
 from modules.utils import Broadcast, PerformanceTimer, Rect, Waker  # noqa: E402
 from modules.video import Hardware, StreamReader  # noqa: E402
 
@@ -254,7 +254,7 @@ class PcChain:
         self._interval: int = poses.pose_crop.interval
         self.detector = person.PersonDetector(setup.camera.person_detector)
         self.sort = SortTracker(0)
-        self.tracker = OnePerCamTracker(setup.camera.tracker, 1)
+        self.tracker = PerCamTracker(setup.camera.tracker, 1, setup.max_players)
         self.uploader = SerialUploader(setup.camera.uploader)
         self.poses = pose.PoseEstimator(poses.pose)
         self.crops = CropExtractor((poses.pose_crop, poses.pose.width, poses.pose.height))

@@ -14,7 +14,7 @@ from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
-from modules.tracker import OnePerCamTracker, SortTracker
+from modules.tracker import PerCamTracker, SortTracker
 from modules.pose import pipeline, FrameDict, configure_features, has_points
 from modules.inference import pose, person, segmentation, CameraPoses, CropExtractor, GpuImage, Inference, RecordedPoses, InferenceFrame, InferenceFrameJoin, Masks, SerialUploader
 from modules.utils import FPS, PerformanceTimer
@@ -83,7 +83,7 @@ class LowFlowMain:
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player))
-        self.tracker = OnePerCamTracker(self.settings.setup.camera.tracker, num_cams)
+        self.tracker = PerCamTracker(self.settings.setup.camera.tracker, num_cams, max_players)
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # INFERENCE — each uploaded image and the tracker's players, through the crop step (the pose model's crops at
         # their interval and the segmentation's every frame, in one pass, from the same images and boxes) to the models

@@ -1,6 +1,6 @@
 # Tracker
 
-How the cameras' detections become players: the two tiers, the one-per-camera tracker and the panoramic tracker,
+How the cameras' detections become players: the two tiers, the per-camera tracker and the panoramic tracker,
 which inference turns into the pose pipeline's frames ([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage)). The code-side rules
 are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
 
@@ -12,9 +12,9 @@ are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
 
 | app         | tracker            | players                            |
 |-------------|--------------------|------------------------------------|
-| hd_trio     | `OnePerCamTracker` | one per camera                     |
-| deep_flow   | `OnePerCamTracker` | one per camera                     |
-| low_flow    | `OnePerCamTracker` | one per camera                     |
+| hd_trio     | `PerCamTracker`    | one per camera                     |
+| deep_flow   | `PerCamTracker`    | one per camera                     |
+| low_flow    | `PerCamTracker`    | up to `max_players` per camera     |
 | white_space | `PanoramicTracker` | up to `max_players` across the rig |
 
 ---
@@ -40,25 +40,27 @@ measured live.
 Both host trackers run one thread. A camera's message is queued (`submit_cam_tracklets`); the tracklet bang (`update`) wakes it for a tick at the time of the message that triggered
 it. A tick takes the queued messages through the intake, expires, and emits a `TrackletDict` keyed by player slot.
 `Tracklet.track_id` is that slot. A `Tracklet` is generic over its annotation: `Tracklet[None]` as the camera
-reports it and in the one-per-camera tracker, `Tracklet[PanoramicAnnotation]` in the panoramic store and on its
+reports it and in the per-camera tracker, `Tracklet[PanoramicAnnotation]` in the panoramic store and on its
 channels; inference takes either, reading only the `TrackerAnnotation` protocol.
 
-## The one-per-camera tracker
+## The per-camera tracker
 
-`OnePerCamTracker` (`one_per_cam_tracker.py`) holds one player per camera, on the slot of its cam id; the app
-passes `num_cams`. Each camera message is handled whole:
+`PerCamTracker` (`per_cam_tracker.py`) holds up to `max_players` players per camera, each on a slot of its own: the
+slots of a camera follow those of the camera before, so with one player a slot is its camera's id. The app passes
+`num_cams` and `max_players`. Which tracks are the players is the picker's, a plain function without state
+(`pick_players` in `player_picker.py`). Each camera message is handled whole, slot by slot:
 
-| the message                                      | result                                                     |
-|--------------------------------------------------|------------------------------------------------------------|
-| holds the camera's player, REMOVED               | the player is removed after this tick                      |
-| holds the player, LOST or past an `update_*` one | the player goes LOST, box and `last_active` kept           |
-| holds the player                                 | the player's box is refreshed, `created_at` kept           |
-| no player, a track passes every add filter       | the oldest such track (`device_age`) becomes the player    |
+| the message                                        | result                                               |
+|----------------------------------------------------|------------------------------------------------------|
+| holds the slot's player, REMOVED                   | the player is removed after this tick                |
+| holds the player, LOST or outside the hold area    | the player goes LOST, box and `last_active` kept     |
+| holds the player                                   | the player's box is refreshed, `created_at` kept     |
+| the slot was free, a track is in the pick-up area  | the oldest such track (`device_age`) takes the slot  |
 
-The add filters are `age_filter`, `add_center_threshold`, `add_height_threshold` and `add_bottom_threshold`; a
-tracked player is held by the looser `update_center_threshold` and `update_height_threshold`, so a player moving
-off center or crouching stays. A player not detected for `lost_timeout` is removed. A second player in the
-camera's view is ignored while the camera has a player.
+The pick-up area is `add_center_threshold`, `add_height_threshold` and `add_bottom_threshold`, with `age_filter`; the
+hold area is the looser `update_center_threshold` and `update_height_threshold`, so a player moving off center or
+crouching stays. Of two tracks equally old the one nearest the area's center is first, then the lowest device id. A
+player not detected for `lost_timeout` is removed. A person past `max_players` is ignored until a slot is free.
 
 ## The SORT tracker
 

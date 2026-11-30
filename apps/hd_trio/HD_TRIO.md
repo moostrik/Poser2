@@ -8,7 +8,7 @@ move alike (the similarity).
 
 hd_trio's input is white_space's: the cameras' frames of one moment travel as one set, synced by the frames'
 `CameraSync`, uploaded as one batch by a `BatchUploader`, and handed to inference with exactly those images
-([INPUT_THREADS.md](../../modules/flow/INPUT_THREADS.md)). The tracker is `OnePerCamTracker`: one player per
+([INPUT_THREADS.md](../../modules/flow/INPUT_THREADS.md)). The tracker is `PerCamTracker`: one player per
 camera. The camera's thread only hands its frames and tracklets over; every receiver works on its own thread.
 
 The crops are two, cut by the crop step (`CropExtractor`) in one pass from the same images and boxes: `pose_crop` at the pose model's input

@@ -11,7 +11,7 @@ from modules.inference import CameraPoses, CameraPosesSettings
 from modules.inference.pose.camera_poses import WAITING
 from modules.inference.preprocessing.crop import Image
 from modules.pose import BBox, Frame, FrameDict, Points2D, has_points
-from modules.tracker import OnePerCamTracker, OnePerCamTrackerSettings, Tracklet
+from modules.tracker import PerCamTracker, PerCamTrackerSettings, Tracklet
 from modules.utils import Rect
 
 SIZE: tuple[int, int] = (1000, 800)                 # a 5:4 image
@@ -131,8 +131,8 @@ class CameraPosesTest(unittest.TestCase):
         self.assertEqual(self.points(), [False])
 
     def test_after_a_lost_id_its_poses_are_nan_until_lost_timeout_ends_it(self) -> None:
-        settings = OnePerCamTrackerSettings()
-        tracker = OnePerCamTracker(settings, 1)
+        settings = PerCamTrackerSettings()
+        tracker = PerCamTracker(settings, 1, 1)
         tracker.add_tracklet_callback(self.join.set_tracklets)
         held: list[set[int]] = []
         tracker.add_tracklet_callback(lambda players: held.append(set(players)))
