@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 import logging
-import os
 
 import depthai as dai
 
@@ -19,7 +18,8 @@ from ..geometry import CameraResolution, MountConfig, frame_size, mode_size, WAR
 from .clip_input import FRAME_STREAM, WARP_STREAM
 from .color_warp import ColorWarpNodes
 from .models import model_archives, nn_frame_type, check_simcc, TRACKER_TYPE
-from .pose_crop import add_pose_crop
+from .pose_crop import add_pose_crop, PoseCropNodes
+from .pose_gather import add_pose_gather
 from .sensor import SENSOR_SOCKET, STEREO_SOCKETS, STEREO_SIZE, DEPTH_MODELS, DepthModel, direct_size
 
 logger = logging.getLogger(__name__)
@@ -143,7 +143,7 @@ def build_pipeline(
     poses: dai.Node.Output | None = None
     if model_chain == ModelChain.TWO_MODELS:
         assert pose is not None and detector is not None
-        tracklets, poses = add_pose_chain(pipeline, frames, fps, models / detector, models / pose)
+        tracklets, poses = add_pose_chain(pipeline, frames, models / detector, models / pose)
     elif model_chain in (ModelChain.ONE_MODEL, ModelChain.DETECTOR):
         model: str | None = pose or detector
         assert model is not None
@@ -210,29 +210,20 @@ def add_tracker(pipeline: dai.Pipeline, frames: dai.Node.Output, detections: dai
     return tracker.out
 
 
-def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, fps: float, detector_archive: Path,
+def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, detector_archive: Path,
                    pose_archive: Path) -> tuple[dai.Node.Output, dai.Node.Output]:
-    """The two-model chain (depthai-nodes): the detector, a crop per player cut on the device as the PC's crop step cuts
-    it (`add_pose_crop`), the top-down pose model on each, and its outputs gathered per frame beside
-    their detections; returns the tracklets and the gathered outputs, whose keypoints `KeypointJoin` puts on the
-    tracklets."""
-    level: str | None = os.environ.pop('DEPTHAI_LEVEL', None)   # depthai_nodes rejects depthai's `error` at import
-    try:
-        from depthai_nodes.node import GatherData
-    finally:
-        if level is not None:
-            os.environ['DEPTHAI_LEVEL'] = level
-
+    """The two-model chain, all on the device: the detector and its tracker, and beside them a crop of each tracked player
+    as the PC's crop step cuts it, by the tracker's last box (`add_pose_crop`), and the top-down pose model on each;
+    returns the tracklets and each frame's gathered poses (`add_pose_gather`), whose keypoints `KeypointJoin` puts on
+    the tracklets."""
     detector = add_detector(pipeline, frames, dai.NNArchive(detector_archive))
-    crops: dai.Node.Output = add_pose_crop(pipeline, frames, detector.out, pose_archive)
+    tracklets: dai.Node.Output = add_tracker(pipeline, detector.passthrough, detector.out)
+    crop: PoseCropNodes = add_pose_crop(pipeline, frames, tracklets, pose_archive)
     archive = dai.NNArchive(pose_archive)
     check_simcc(archive)
-    network: dai.node.NeuralNetwork = pipeline.create(dai.node.NeuralNetwork).build(crops, archive)
-    gather: GatherData = pipeline.create(GatherData).build(
-        int(round(fps)), network.out, detector.out, lambda found: sum(each.label == TRACKER_PERSON_LABEL for each in found.detections))
-
-    tracklets: dai.Node.Output = add_tracker(pipeline, detector.passthrough, detector.out)
-    return tracklets, gather.out
+    network: dai.node.NeuralNetwork = pipeline.create(dai.node.NeuralNetwork).build(crop.pictures, archive)
+    network.input.setBlocking(True)             # each crop has its pose
+    return tracklets, add_pose_gather(pipeline, crop.crops, network.out)
 
 
 def add_depth(pipeline: dai.Pipeline, fps: float, model: DepthModel) -> tuple[dai.Node.Output, dai.Node.Input]:

@@ -20,7 +20,7 @@ the latencies, and checks that each frame back is the one sent, stamped with its
 their player's box; `--image` writes the last frame with its boxes and keypoints. With `--placement DEVICE` each frame
 back is held against the PC's, `straight_image` of the frame sent, which the image then shows beside it; `--swing` adds
 this tilt to every second frame, so a frame warped by another's reading shows. With `--two-models` the points of the
-compared frames are held against the PC's RTMPose-l, with low_flow's settings, on the PC's own crop of the same box.
+compared frames are held against the PC's RTMPose-l, with low_flow's settings, on the PC's own crop of that frame's box.
 With `--pc` the frames the camera hands back, without a model on the camera, go through the PC's stages (`PcChain`),
 and each stage's duration and arrival are reported; `--node-times` asks depthai for the time each of the camera's nodes
 takes, which slows the pipeline, so its arrivals are not the chain's.
@@ -45,10 +45,10 @@ sys.path.insert(0, str(ROOT))
 
 from modules.camera import CameraFrame, CameraResolution, CameraTracklet, CameraTracklets, ClipFrame, \
     ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameReadings, FrameType, ModelChain, ReprojectionPlacement, \
-    SourceFrame, TiltCorrection, straight_image  # noqa: E402
+    SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, DepthModel, DepthSettings, Oak4CameraSettings, \
     get_device_list  # noqa: E402
-from modules.camera.oak4.keypoint_join import Box, Joined, KeypointJoin  # noqa: E402
+from modules.camera.oak4.keypoint_join import Joined, KeypointJoin  # noqa: E402
 from modules.camera.oak4.models import POSE_CROP_PADDING  # noqa: E402
 from modules.inference import CropExtractor, GpuImage, Inference, SerialUploader, person, pose  # noqa: E402
 from modules.inference.preprocessing.image_upload import nv12_to_rgb  # noqa: E402
@@ -66,7 +66,7 @@ WARM_UP: float = 3.0            # s fed before the measured stretch, while the m
 OPEN_WAIT: float = 60.0         # s the camera takes at most to open and be booted
 CHECK_EVERY: int = 40           # frames from one frame back compared with the one sent to the next
 MIN_SCORE: float = 0.5          # a keypoint scored lower is not expected in its player's box
-WORKING_NODES: tuple[str, ...] = ('ImageManip', 'NeuralNetwork', 'DetectionParser', 'ImgDetectionsFilter', 'ObjectTracker')   # the others wait or send
+WORKING_NODES: tuple[str, ...] = ('ImageManip', 'NeuralNetwork', 'DetectionParser', 'ObjectTracker')   # the others wait or send
 SAME_PICTURE: float = 3.0       # levels a straightened frame may be off the PC's, on average over its picture, in BGR
 
 
@@ -187,33 +187,38 @@ class HalfTimes:
     def __init__(self, join: KeypointJoin) -> None:
         self.boxes: list[tuple[float, float]] = []
         self.keypoints: list[tuple[float, float]] = []
-        self.detected: dict[int, tuple[float, int]] = {}                                # by frame: its stamp and its tracklets
-        self.found: dict[int, tuple[float, list[Box], list[np.ndarray | None]]] = {}    # its stamp, boxes and keypoints
+        self.detected: dict[int, tuple[float, list[CameraTracklet]]] = {}       # by frame: its stamp and its tracklets
+        self.found: dict[int, tuple[float, dict[int, np.ndarray]]] = {}         # its stamp, and its keypoints by player
         put_tracklets, put_keypoints = join.put_tracklets, join.put_keypoints
 
-        def on_tracklets(seq: int, timestamp: float, tracklets: list[CameraTracklet], boxes: list[Box]) -> list[Joined]:
-            self.detected[seq] = (timestamp, len(tracklets))
+        def on_tracklets(seq: int, timestamp: float, tracklets: list[CameraTracklet]) -> list[Joined]:
+            self.detected[seq] = (timestamp, tracklets)
             if tracklets:
                 self.boxes.append((timestamp, time.perf_counter() - timestamp))
-            return put_tracklets(seq, timestamp, tracklets, boxes)
+            return put_tracklets(seq, timestamp, tracklets)
 
-        def on_keypoints(seq: int, timestamp: float, boxes: list[Box], keypoints: list[np.ndarray | None]) -> list[Joined]:
-            self.found[seq] = (timestamp, boxes, keypoints)
-            if any(points is not None for points in keypoints):
+        def on_keypoints(seq: int, timestamp: float, keypoints: dict[int, np.ndarray]) -> list[Joined]:
+            self.found[seq] = (timestamp, keypoints)
+            if keypoints:
                 self.keypoints.append((timestamp, time.perf_counter() - timestamp))
-            return put_keypoints(seq, timestamp, boxes, keypoints)
+            return put_keypoints(seq, timestamp, keypoints)
 
         join.put_tracklets, join.put_keypoints = on_tracklets, on_keypoints
 
-    def lacking(self, since: float) -> tuple[int, int, int]:
-        """The frames since `since` with boxes but without keypoints: those `GatherData` let go of, just before a frame
-        without a detection, the others whose keypoints never came, and those whose crop gave none."""
-        gone: list[int] = [seq for seq, (stamp, count) in self.detected.items()
-                           if count and stamp >= since and seq not in self.found]
-        overtaken: int = sum(1 for seq in gone if seq + 1 in self.found and not self.found[seq + 1][1])
-        empty: int = sum(1 for stamp, _, keypoints in self.found.values()
-                         if stamp >= since and any(points is None for points in keypoints))
-        return overtaken, len(gone) - overtaken, empty
+    def lacking(self, since: float) -> tuple[int, int]:
+        """The tracklets since `since` of a player found in their frame that have no keypoints: those of a frame whose
+        keypoints never came, and those without a crop, as the player was not in the last tracklets."""
+        lost: int = 0
+        uncropped: int = 0
+        for seq, (stamp, tracklets) in self.detected.items():
+            found = [t for t in tracklets if t.status in (TrackingStatus.NEW, TrackingStatus.TRACKED)]
+            if stamp < since:
+                continue
+            if seq not in self.found:
+                lost += len(found)
+            else:
+                uncropped += sum(t.id not in self.found[seq][1] for t in found)
+        return lost, uncropped
 
 
 def low_flow_settings():
@@ -354,12 +359,12 @@ class PointsOnPc:
         self._model = pose.PoseEstimator(low_flow_settings().setup.pose.pose)
         self._model._prepare()
 
-    def points(self, image: np.ndarray, box: Box) -> np.ndarray:
+    def points(self, image: np.ndarray, box: Rect) -> np.ndarray:
         """The points (17, 3) of the player in `box` of the NV12 `image`: x and y normalized to it, and the score."""
         rows, width = image.shape[0] * 2 // 3, image.shape[1]
         gpu: torch.Tensor = torch.from_numpy(image).cuda()
         rgb: torch.Tensor = nv12_to_rgb(gpu[:rows], gpu[rows:]).to(dtype=torch.float16)
-        rect: Rect = Rect(box[0], box[1], box[2] - box[0], box[3] - box[1]).zoom(1.0 + POSE_CROP_PADDING)
+        rect: Rect = box.zoom(1.0 + POSE_CROP_PADDING)
         model_width, model_height = self._model.settings.width, self._model.settings.height
         roi: Rect = CropExtractor._roi(model_width, model_height, rect, width, rows)
         crop: torch.Tensor = CropExtractor._crop(model_width, model_height, rgb, roi)
@@ -374,14 +379,16 @@ class PointsOnPc:
 def report_points(frames: list[tuple[CameraFrame, int]], halves: HalfTimes) -> None:
     """The camera's points of `frames` against the PC's RTMPose-l's, in % of the box's height."""
     on_pc = PointsOnPc()
-    by_stamp = {stamp: (boxes, keypoints) for stamp, boxes, keypoints in halves.found.values()}
+    by_stamp = {stamp: (tracklets, halves.found[seq][1]) for seq, (stamp, tracklets) in halves.detected.items() if seq in halves.found}
     off: list[float] = []
     compared: int = 0
     invalid: int = 0
     only_pc: int = 0
     only_camera: int = 0
     for frame, number in frames:
-        for box, points in zip(*by_stamp.get(frame.timestamp, ([], []))):
+        tracklets, keypoints = by_stamp.get(frame.timestamp, ([], {}))
+        for tracklet in tracklets:
+            points, box = keypoints.get(tracklet.id), tracklet.roi
             if points is None:
                 continue
             compared += 1
@@ -392,7 +399,7 @@ def report_points(frames: list[tuple[CameraFrame, int]], halves: HalfTimes) -> N
             both = (points[:, 2] >= MIN_SCORE) & (reference[:, 2] >= MIN_SCORE)
             only_pc += int(((reference[:, 2] >= MIN_SCORE) & ~both).sum())
             only_camera += int(((points[:, 2] >= MIN_SCORE) & ~both).sum())
-            apart = np.linalg.norm((points[both, :2] - reference[both, :2]) * size, axis=1) / ((box[3] - box[1]) * height) * 100.0
+            apart = np.linalg.norm((points[both, :2] - reference[both, :2]) * size, axis=1) / (box.height * height) * 100.0
             off.extend(float(value) for value in apart)
             logger.info(f'points of frame {number}: {both.sum()} on both, off by {np.median(apart) if len(apart) else math.nan:.2f} % at the median, '
                         f'scores {points[:, 2].mean():.2f} on the camera, {reference[:, 2].mean():.2f} on the PC')
@@ -538,8 +545,8 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
     if counts:
         logger.info(f'RESULT keypoints scored {MIN_SCORE} or more in their box: {sum(i for i, _ in counts)} of {sum(n for _, n in counts)}')
     if halves is not None:
-        overtaken, lost, empty = halves.lacking(since)
-        logger.info(f'RESULT frames with boxes without keypoints: {overtaken} let go by GatherData, {lost} others never came, {empty} with an empty crop')
+        lost, uncropped = halves.lacking(since)
+        logger.info(f'RESULT tracklets without keypoints: {lost} whose frame\'s never came, {uncropped} without a crop')
         report_points(straight, halves)
     by_stamp: dict[float, CameraFrame] = {frame.timestamp: frame for frame, _ in frames}
     shown = [message for message in pointed or boxed if message.timestamp in by_stamp]

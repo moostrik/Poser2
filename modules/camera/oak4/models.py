@@ -10,6 +10,8 @@ from modules.pose import decode_simcc, NUM_KEYPOINTS, SIMCC_SPLIT_RATIO
 
 from .. import ModelChain
 
+from .crop import Crop
+
 logger = logging.getLogger(__name__)
 
 # The chains' archives in `data/models`, the zoo's fetched by `scripts/oak4_models.py`: DETECTOR YOLOv8n, ONE_MODEL
@@ -75,20 +77,8 @@ def simcc_keypoints(message: dai.NNData) -> tuple[np.ndarray, np.ndarray]:
     return points[0] / crop_size, scores[0]
 
 
-def keypoints_in_frame(points: np.ndarray, scores: np.ndarray, crop: dai.ImgTransformation | None,
-                       frame: dai.ImgTransformation | None) -> np.ndarray | None:
-    """A crop's points, normalized to it, and their scores in the delivered frame, as the contract
-    carries them: (17, 3) float32, x and y normalized to the frame, and the score. `crop` is the crop's
-    transformation, `frame` the delivered frame's (both descend from the same sensor, so depthai remaps
-    one into the other); None without one to remap through."""
-    if crop is None or frame is None:
-        return None
-    width, height = frame.getSize()
-    rows: list[tuple[float, float, float]] = []
-    for (x, y), score in zip(points.tolist(), scores.tolist()):
-        q = crop.remapPointTo(frame, dai.Point2f(x, y, True))
-        if q.isNormalized():
-            rows.append((q.x, q.y, score))
-        else:
-            rows.append((q.x / width, q.y / height, score))
-    return np.array(rows, dtype=np.float32)
+def keypoints_in_frame(points: np.ndarray, scores: np.ndarray, crop: Crop) -> np.ndarray:
+    """A crop's points, normalized to it, and their scores in the delivered frame, as the contract carries them: (17, 3)
+    float32, x and y normalized to the frame, and the score."""
+    center, size = np.array([crop.x, crop.y], np.float32), np.array([crop.width, crop.height], np.float32)
+    return np.column_stack((center + (points - 0.5) * size, scores)).astype(np.float32)

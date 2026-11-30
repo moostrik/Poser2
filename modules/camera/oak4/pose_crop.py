@@ -1,23 +1,28 @@
-"""The two-model chain's crop of each player, as the PC's crop step cuts it: the box enlarged and filled out to the pose
-model's aspect with picture, made on the device by a `Script` and an `ImageManip` (OAK4.md, pose chains)."""
+"""The two-model chain's crop of each player, as the PC's crop step cuts it: the tracker's last box enlarged and filled
+out to the pose model's aspect with picture, made on the device by a `Script` and an `ImageManip` (OAK4.md, pose
+chains)."""
 
 import inspect
-from datetime import timedelta
+from dataclasses import dataclass
 from pathlib import Path
 
 import depthai as dai
 
-from ..oak_device import TRACKER_PERSON_LABEL
-
+from .crop import CROP_FORMAT
 from .models import nn_frame_type, POSE_CROP_PADDING
 
-FRAMES: str = 'frame'                   # the Sync's and the Script's names
-DETECTIONS: str = 'detections'
-SYNCED: str = 'synced'
+FRAMES: str = 'frame'                   # the Script's names
+TRACKLETS: str = 'tracklets'
+CROPS: str = 'crops'
 CROP_FRAMES: str = 'crop_frames'
 CROP_CONFIGS: str = 'crop_configs'
 
-SYNC_THRESHOLD: timedelta = timedelta(milliseconds=10)      # a frame and its detections carry one stamp
+
+@dataclass
+class PoseCropNodes:
+    """The crop's ends in the pipeline: the crops' pictures, and one message a frame that lists its crops."""
+    pictures: dai.Node.Output
+    crops: dai.Node.Output
 
 
 def crop_rectangle(x0, y0, x1, y1, frame_width, frame_height, crop_width, crop_height, padding):
@@ -31,29 +36,44 @@ def crop_rectangle(x0, y0, x1, y1, frame_width, frame_height, crop_width, crop_h
 
 
 def crop_script(width: int, height: int, frame_type: dai.ImgFrame.Type) -> str:
-    """The Script's source: for each player of a synced pair the frame and the config that crops it, stamped and
-    numbered as the detections, which the crop's reader matches it by."""
+    """The Script's source: for each frame a list of crops, one for each player of the last tracklets, without a wait for
+    that frame's own, stamped and numbered as the frame, and for each crop the frame and the config that cuts it."""
     return f"""
+import struct
+
 {inspect.getsource(crop_rectangle)}
 
 try:
+    tracklets = []
     while True:
-        pair = node.inputs['{SYNCED}'].get()
-        frame = pair['{FRAMES}']
-        found = pair['{DETECTIONS}']
-        for box in found.detections:
-            if box.label != {TRACKER_PERSON_LABEL}:
+        frame = node.inputs['{FRAMES}'].get()
+        newest = node.inputs['{TRACKLETS}'].tryGet()
+        if newest is not None:
+            tracklets = newest.tracklets
+        frame_width, frame_height = frame.getWidth(), frame.getHeight()
+        packed = b''
+        configs = []
+        for tracklet in tracklets:
+            if tracklet.status not in (Tracklet.TrackingStatus.NEW, Tracklet.TrackingStatus.TRACKED):
                 continue
-            x, y, w, h = crop_rectangle(box.xmin, box.ymin, box.xmax, box.ymax, frame.getWidth(), frame.getHeight(),
+            box = tracklet.srcImgDetection
+            x, y, w, h = crop_rectangle(box.xmin, box.ymin, box.xmax, box.ymax, frame_width, frame_height,
                                         {width}, {height}, {POSE_CROP_PADDING})
             config = ImageManipConfig()
             config.addCropRotatedRect(RotatedRect(Point2f(x, y, False), Size2f(w, h, False), 0.0), False)
             config.setOutputSize({width}, {height}, ImageManipConfig.ResizeMode.STRETCH)
             config.setBackgroundColor(0, 0, 0)
             config.setFrameType(ImgFrame.Type.{frame_type.name})
-            config.setTimestamp(found.getTimestamp())
-            config.setTimestampDevice(found.getTimestampDevice())
-            config.setSequenceNum(found.getSequenceNum())
+            configs.append(config)
+            packed += struct.pack('{CROP_FORMAT}', tracklet.id, x / frame_width, y / frame_height,
+                                  w / frame_width, h / frame_height)
+        crops = Buffer()
+        crops.setData(packed)
+        crops.setTimestamp(frame.getTimestamp())
+        crops.setTimestampDevice(frame.getTimestampDevice())
+        crops.setSequenceNum(frame.getSequenceNum())
+        node.outputs['{CROPS}'].send(crops)
+        for config in configs:
             node.outputs['{CROP_CONFIGS}'].send(config)
             node.outputs['{CROP_FRAMES}'].send(frame)
 except Exception as e:
@@ -61,24 +81,24 @@ except Exception as e:
 """
 
 
-def add_pose_crop(pipeline: dai.Pipeline, frames: dai.Node.Output, detections: dai.Node.Output,
-                  archive_path: Path) -> dai.Node.Output:
-    """The crops of the detected players, at the input size and type of the model at `archive_path`."""
+def add_pose_crop(pipeline: dai.Pipeline, frames: dai.Node.Output, tracklets: dai.Node.Output,
+                  archive_path: Path) -> PoseCropNodes:
+    """The crops of the tracked players, at the input size and type of the model at `archive_path`."""
     archive = dai.NNArchive(archive_path)
     size: tuple[int, int] | None = archive.getInputSize()
     if size is None:
         raise ValueError(f'{archive_path.name} names no input size')
-    sync: dai.node.Sync = pipeline.create(dai.node.Sync)
-    sync.setSyncThreshold(SYNC_THRESHOLD)
-    sync.setSyncAttempts(-1)
-    frames.link(sync.inputs[FRAMES])
-    detections.link(sync.inputs[DETECTIONS])
     script: dai.node.Script = pipeline.create(dai.node.Script)
     script.setScript(crop_script(*size, nn_frame_type(archive)))
-    sync.out.link(script.inputs[SYNCED])
+    for name, output in ((FRAMES, frames), (TRACKLETS, tracklets)):     # the newest of each
+        script.inputs[name].setBlocking(False)
+        script.inputs[name].setMaxSize(1)
+        output.link(script.inputs[name])
     manip: dai.node.ImageManip = pipeline.create(dai.node.ImageManip)
     manip.setMaxOutputFrameSize(size[0] * size[1] * 3)
     manip.inputConfig.setWaitForMessage(True)           # one config a crop
+    for each in (manip.inputConfig, manip.inputImage):  # none dropped without the other
+        each.setBlocking(True)
     script.outputs[CROP_CONFIGS].link(manip.inputConfig)
     script.outputs[CROP_FRAMES].link(manip.inputImage)
-    return manip.out
+    return PoseCropNodes(manip.out, script.outputs[CROPS])

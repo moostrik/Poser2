@@ -18,12 +18,13 @@ from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary,
     straight_intrinsics
 from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
-    system_readings, device_warp_orientation, calibrate, WarpSettings, TRACKER_PERSON_LABEL
+    system_readings, device_warp_orientation, calibrate, WarpSettings
 from modules.utils import Broadcast, FPS, Waker
 
 from .calibration import read_frame_lens
 from .clip_input import ClipInput, SentClip
 from .color_warp import ColorWarpNodes, Warp, add_color_warp, warp_config
+from .crop import unpack_crops
 from .control import DepthControl, Oak4SensorControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
@@ -31,7 +32,8 @@ from .messages import packed_nv12
 from .models import tracklet_keypoints, keypoints_in_frame, simcc_keypoints
 from .sensor import SENSOR_SOCKET, DepthModel
 from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, delivered_size, PipelineOutputs
-from .keypoint_join import KeypointJoin, Box
+from .pose_gather import CROPS
+from .keypoint_join import KeypointJoin
 from .depth_frames import DepthFrames
 from .settings import DepthSettings, Oak4CameraSettings
 
@@ -543,28 +545,24 @@ class Camera(Thread):
         if self.keypoint_join is None:
             self._emit_tracklets(tracklets, timestamp, arrival)
             return
-        boxes: list[Box] = [(t.srcImgDetection.xmin, t.srcImgDetection.ymin, t.srcImgDetection.xmax,
-                             t.srcImgDetection.ymax) for t in msg.tracklets]
-        for frame_time, joined in self.keypoint_join.put_tracklets(msg.getSequenceNum(), timestamp, tracklets, boxes):
+        for frame_time, joined in self.keypoint_join.put_tracklets(msg.getSequenceNum(), timestamp, tracklets):
             self._emit_tracklets(joined, frame_time, arrival)
 
-    def _poses_callback(self, name: str, msg) -> None:
-        """The two-model chain's poses: depthai-nodes' `GatheredData`, the players' detections of one
-        frame (`reference_data`) with the pose model's outputs per player (`items`, in the same order),
-        each decoded and remapped from its crop into the delivered frame through the detections' own transformation, as the color
-        warp changes with the tilt."""
+    def _poses_callback(self, name: str, msg: dai.MessageGroup) -> None:
+        """The two-model chain's poses of one frame (`add_pose_gather`): its crops, and the pose model's output of each,
+        decoded and put from its crop into the delivered frame."""
         if self.keypoint_join is None:
             return
         arrival: float = time.perf_counter()
-        detections = msg.reference_data
-        boxes: list[Box] = [(d.xmin, d.ymin, d.xmax, d.ymax) for d in detections.detections if d.label == TRACKER_PERSON_LABEL]
-        transformation: dai.ImgTransformation | None = detections.getTransformation()
-        keypoints = [keypoints_in_frame(*simcc_keypoints(item), item.getTransformation(), transformation) for item in msg.items]
-        if len(keypoints) != len(boxes):
-            logger.debug(f'{self.device_id} frame {detections.getSequenceNum()}: {len(keypoints)} poses for {len(boxes)} players')
-            keypoints = (keypoints + [None] * len(boxes))[:len(boxes)]
-        timestamp: float = capture_time(detections, self._clock_offset)
-        for frame_time, joined in self.keypoint_join.put_keypoints(detections.getSequenceNum(), timestamp, boxes, keypoints):
+        crops: dai.ADatatype = msg[CROPS]
+        assert isinstance(crops, dai.Buffer)
+        timestamp: float = capture_time(crops, self._clock_offset)
+        keypoints: dict[int, ndarray] = {}
+        for index, crop in enumerate(unpack_crops(bytes(crops.getData()))):
+            pose: dai.ADatatype = msg[str(index)]
+            assert isinstance(pose, dai.NNData)
+            keypoints[crop.track_id] = keypoints_in_frame(*simcc_keypoints(pose), crop)
+        for frame_time, joined in self.keypoint_join.put_keypoints(crops.getSequenceNum(), timestamp, keypoints):
             self._emit_tracklets(joined, frame_time, arrival)
 
     def _set_dropped_tracklets(self, dropped: int) -> None:

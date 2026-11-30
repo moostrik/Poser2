@@ -173,10 +173,17 @@ The detector is 640x512 so a frame goes in at its own 5:4 shape and a player kee
 
 ### Pose chains
 
-`TWO_MODELS` detects with `DETECTOR`'s YOLOv8n and cuts each player's crop as the PC's crop step does: the box times
-1.25, filled out to 3:4 with picture, black past the frame (`add_pose_crop` in [pose_crop.py](pose_crop.py)). A `Sync`
-pairs the frame with its detections, a `Script` makes a crop config of each player's, stamped and numbered as they are, and an
-`ImageManip` cuts it. `crop_rectangle` is the arithmetic; its source is in the Script, and its test holds it against the
+A frame goes to the camera once, fed, and its results come back once: no step of the chain runs on the PC, only the join
+of results that have arrived (`KeypointJoin`). The depthai-nodes library is not used, as its nodes run on the PC and each
+one between two steps of the camera is a trip to it and back.
+
+`TWO_MODELS` detects with `DETECTOR`'s YOLOv8n and tracks on its boxes. Beside them it cuts each player's crop as the PC's
+crop step does: the box times 1.25, filled out to 3:4 with picture, black past the frame (`add_pose_crop` in
+[pose_crop.py](pose_crop.py)). The box is the tracker's last one, so the pose does not wait for the frame's own detection:
+a new player gets its first pose a frame later, and a player the tracker lost has none. A `Script` lists the frame's crops
+with their players' ids, stamped and numbered as the frame, and sends an `ImageManip` each crop's config; a second one
+gathers the list and the pose model's outputs into one message a frame (`add_pose_gather`), as the model gives them in the
+order of the crops. `crop_rectangle` is the arithmetic; its source is in the Script, and its test holds it against the
 PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
 **(deduction)**.
 
@@ -235,12 +242,6 @@ In both runs every frame and every message came back with the stamp of its send 
 keypoints land in the delivered frame, on the player in the last frame looked at. With nobody in view (a stretch of 6 s)
 `TWO_MODELS` joins every frame too.
 
-depthai-nodes' `GatherData` hands a frame without a detection on at once and lets go of every older frame still waiting
-for its keypoints, so a frame the detector finds a player in just before one it finds none in can go out without them
-(`dropped_tracklets`). At `DEVICE`, where the keypoints come later, a stretch with a player at the edge, found and lost
-again (24 of 780 frames without a detection), lost those of 0 to 8 frames in each of eleven runs at 60 fps, and none in
-one at `HOST`; in the run looked at, each lost frame came just before one without a detection.
-
 ### Both chains per step
 
 The PC's chain straightened at `HOST`, the camera's at `DEVICE` (`TWO_MODELS`), both fed `20261112-130105_show_v2` from frame
@@ -266,11 +267,18 @@ The camera's chain since, on the same feed, each row with the changes of those a
 | None, 3 runs, two modes    | 24.9 to 28.3 | 27.2 to 30.6 | 36.3 to 48.1 | 40 % | 0.25 (1.18) %                     |
 | The color warp on the GPU  | 15.2 (15.8)  | 17.7 (18.7)  | 28.1 (29.1)  | 18 % | 0.24 (1.30) %                     |
 | The label filter on camera | 14.1 (15.0)  | 15.6 (16.6)  | 26.4 (27.3)  | 16 % | 0.24 (1.30) %                     |
+| Crops by the last boxes    | 16.1 (17.0)  | 16.9 (17.8)  | 26.2 (26.9)  | 17 % | 0.30 (1.12) %                     |
 
 On the GPU the warp's two nodes take 0.5 and 4.5 ms, off the CPU 0.7 and 12.1. The dedicated backend (`HW`) sends no frame.
 The label filter was depthai-nodes' `ImgDetectionsFilter`, a host node: each frame's boxes went to the PC and back before
 the tracker and the crop, and their arrival had a p95 of up to 26 ms. The runs of 36 to 48 ms are the CPU warp's
-competition for the camera's CPU **(deduction: they went with it)**.
+competition for the camera's CPU **(deduction: they went with it)**. With crops by the last boxes the pose no longer waits
+for YOLO: on the camera 7.4 to 10.3 ms pass from the frame in the crop Script to its gathered poses (five runs), 8.6 at
+50 fps. Its arrival does not show it at 50 fps, as the next frame's upload, 20 to 26 ms after the send, holds up the small
+messages **(deduction)**, and over runs it lies between 24.8 and 29.0 ms. The first frame has no crop; after it none of the
+500 frames measured lacked one. `20261112-125832_measure_v2` at 60 fps, where a player is found and lost at the edge: 780
+of 780 frames back and joined, none dropped, 3 tracklets without a crop. The points against the PC's are those of the PC's crop of the frame's own box, so they
+hold the lag of the box.
 
 ### Frame size
 
@@ -412,10 +420,11 @@ the color warp at `DEVICE` ([The color warp](#the-color-warp)): the model chain 
 It reads the frames, the tracklets and the IMU through queues on the node outputs, on depthai's callback thread,
 where they become the contract's and get their capture time. The device runs the chain `model_chain` names:
 `DETECTOR` gives boxes only; with a pose chain a tracklet carries its keypoints, from its own detection in the
-one-model chain, or in the two-model chain from its crop's pose, put on it per frame by `KeypointJoin`. The join
-hands the frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. A frame whose
-keypoints have not come within `keep` newer frames goes out with its tracklets without keypoints and counts once in
-`dropped_tracklets`; one whose tracklets never came lost them upstream, goes out with nothing and is not counted; a
+one-model chain, or in the two-model chain from its player's crop, put on it per frame by `KeypointJoin`, by track id.
+The join hands the frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. A frame
+whose keypoints have not come while a newer frame's have, or within `keep` newer frames, goes out with its tracklets
+without keypoints and counts once in `dropped_tracklets`; one whose tracklets never came lost them upstream, goes out with
+nothing and is not counted; a
 half that comes after its frame went out is turned away. The two halves come on two queues' callback threads, and the
 join hands on each new count under its lock, so an older count never overwrites a newer one. The join is emptied at each open, as a new pipeline numbers
 its frames anew; a frame it held with its tracklets counts as dropped. Given a
@@ -558,7 +567,7 @@ At `DEVICE` the color frame goes through two `ImageManip` nodes before the video
 - An NV12 frame transformed directly comes out with its chroma misplaced, on every backend and whatever type comes out, and its luma right, so the transform takes BGR.
 - An exact identity is no transform to the node, which then wrote nothing into the frame; the matrix keeps a perspective of 1e-9.
 - Each new reprojection of `TiltCorrection` (`TILT_STEP`) sends a whole config, which the node keeps for the frames after it. Live each node takes the newest frame only: frames that wait at the start would wait on, 160 ms of them. Fed, a frame and its own config go in as one message, which a `Script` splits, so no frame is straightened by another's reading ([Fed a recording](#fed-a-recording)).
-- The frame's transformation holds the warp. The two-model chain's keypoints map back through their own detections', as it changes with the tilt, and the exposure region is placed off the part of the sensor the frame is cut from.
+- The frame's transformation holds the warp. The exposure region is placed off the part of the sensor the frame is cut from.
 
 Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a player in view, 10 s after 3 s, every second frame's tilt 5° further, 2026-11-29, depthai 3.12.2:
 

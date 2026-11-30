@@ -36,13 +36,6 @@ a measurement and the fix it finds. E4's runtime and power settings are an A/B, 
 Frames go to the camera once (fed, in -sim), and results come back once, each output as soon as it is ready: no step in
 between runs on the PC. A join on the PC of results that have arrived (`KeypointJoin`) is fine (Matthias, 2026-11-30).
 
-- **E3. The pose crops with the tracker's box and does not wait for YOLO.** Problem: the camera's pose waits for
-  that frame's YOLO, the PC's crops the tracker's predicted box and does not **(seen)**. To do: the crop takes the
-  tracker's last box (depthai-nodes `FrameCropper` without waiting for a config), `GatherData` without keeping
-  order and with about one frame's timeout; `GatherData` and `KeypointJoin` pair the crops with the tracklets by
-  track id, as YOLO's boxes of the same frame no longer come with them **(seen: they pair with `persons.out` today)**;
-  OAK4.md's pose-chain section follows. The RVC4 tracker gives the previous frame's matched box, not a prediction, so
-  a new player gets its first pose a frame later; a prediction is added only if the points suffer.
 - **E4. The NPU runs at full speed.** Problem: the networks run with depthai's default runtime settings **(seen
   there)**. To do: an A/B of `runtime` `dsp`, `performance_profile` `burst`, `priority_hint` `high` on the pose,
   and the OS power profile `sustained_nn_heavy`, set by the backend at open, or left out if it can only be set by
