@@ -11,12 +11,13 @@ from modules.video import ScreenRecorderSettings
 from modules.flow import Port, hold_tick
 from modules.inference import InferenceFrame
 from modules.pose import Frame, FrameDict
+from modules.tracker import PerCamTrackerSettings
 from modules import render
 from modules.utils import FPS, Color, Rect, Point2f, fit
 
 from ..board import RenderBoard
 from ..settings import FlowSettings, PoseFrame, RenderSettings, Stage, WindowsSettings
-from .layers import InferenceFrameMonitorLayer, ViewInput, ViewOutput, ViewLayer, PoseMonitorCompositor
+from .layers import CameraMonitorLayer, ViewInput, ViewOutput, ViewLayer, PoseMonitorCompositor
 from .chain import ChainLayers, Size, TICK_LAYERS, INFERENCE_FRAME_LAYERS, MONITORS, POSE_SHAPES, shown, size_of, layers_of, shape_of
 
 
@@ -29,8 +30,9 @@ BORDER_WIDTH: float = 2.0       # px
 
 class DeepFlowRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, windows: WindowsSettings, recorder_settings: ScreenRecorderSettings, screen_recordings: str,
-                 num_cams: int = 1, max_players: int = 1) -> None:
-        """`flow` is the flow chain's settings; `recorder_settings` the screen recorder's, `screen_recordings` the folder its recordings go to."""
+                 tracker: PerCamTrackerSettings, num_cams: int = 1, max_players: int = 1) -> None:
+        """`flow` is the flow chain's settings; `recorder_settings` the screen recorder's, `screen_recordings` the folder its recordings go to;
+        `tracker` the tracker's, whose areas the camera's monitor shows."""
         super().__init__(windows)
         self.max_players: int = max_players
         self.num_cams: int = num_cams
@@ -58,9 +60,9 @@ class DeepFlowRender(Render):
             self.L[ChainLayers.motion][i] =                      render.Motion3DLayer(       i, flow.motion)
             self.L[ChainLayers.bridge][i] =                      render.Bridge3DLayer(       flow.bridge)
             fluid =         self.L[ChainLayers.fluid][i] =       render.Fluid3DLayer(        flow.fluid)
-            self.L[ChainLayers.inference_frame_monitor][i] = InferenceFrameMonitorLayer(cast(render.InferenceFrameImageLayer, self.L[ChainLayers.inference_frame_image][i]),
-                                                                    cast(render.InferenceFrameDepthLayer, self.L[ChainLayers.inference_frame_depth][i]),
-                                                                    flow.inference_frame, flow.view.crop)
+            self.L[ChainLayers.camera_monitor][i] = CameraMonitorLayer(cast(render.InferenceFrameImageLayer, self.L[ChainLayers.inference_frame_image][i]),
+                                                                       cast(render.InferenceFrameDepthLayer, self.L[ChainLayers.inference_frame_depth][i]),
+                                                                       flow.camera, flow.view.crop, tracker)
             # each stage's main monitor in self.L, shown in the main panel; its debug monitor in self._debug_monitors,
             # shown in the debug panel; the flat stages' flat, the fluid's 3D
             for key, stage, flat in ((ChainLayers.view_monitor, render.FlowStage.VIEW, flow.view),

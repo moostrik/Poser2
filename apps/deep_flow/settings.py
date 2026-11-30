@@ -39,7 +39,7 @@ class Stage(IntEnum):
 
 class Layers(IntEnum):
     """What a panel can show, in the chain's order: each stage's monitor, the show, the timings and the pose."""
-    inference_frame = 0
+    camera = 0
     view =          auto()
     color =         auto()
     motion =        auto()
@@ -219,17 +219,19 @@ class ViewLayerSettings(render.StageLayerSettings):
     monitor_debug: Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, last=True, tint=render.DEBUG_TINT)
 
 
-class InferenceFrameView(IntEnum):
-    """What the frame's monitor shows."""
-    COLOR = 0       # the frame's color image
+class CameraMonitorView(IntEnum):
+    """What the camera's monitor shows of the inference frame."""
+    COLOR = 0       # its color image
     DEPTH = 1       # its depth, in the colormap
     BOTH = 2        # its depth in the colormap over its color image
 
 
-class InferenceFrameMonitorSettings(BaseSettings):
-    """The frame's monitor: the color, the depth or both, the depth in `colormap` from the view's near to its far."""
-    show:     Field[InferenceFrameView] = Field(InferenceFrameView.BOTH, description="What is shown: the color, the depth or both")
+class CameraMonitorSettings(BaseSettings):
+    """The camera's monitor: the color, the depth or both, the depth in `colormap` from the view's near to its far, and
+    the tracker's areas over them."""
+    show:     Field[CameraMonitorView] = Field(CameraMonitorView.BOTH, description="What is shown: the color, the depth or both")
     colormap: Field[Colormap]    = Field(Colormap.JET, description="The depth's colors, from the view's near to its far")
+    areas:    Field[bool]        = Field(True, description="The tracker's areas over it: the pick-up area white, the hold area green")
 
 
 class PoseFrame(IntEnum):
@@ -318,7 +320,7 @@ class FlowSettings(BaseSettings):
     """The flow chain, in its order: the inference frame it takes in, the view, the color, the motion, the bridge and
     the fluid."""
     input_fps: Field[float]                      = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
-    inference_frame: Group[InferenceFrameMonitorSettings] = Group(InferenceFrameMonitorSettings)
+    camera : Group[CameraMonitorSettings] = Group(CameraMonitorSettings)
     view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
     color  : Group[render.ColorLayerSettings]    = Group(render.ColorLayerSettings)
     motion : Group[render.Motion3DLayerSettings] = Group(render.Motion3DLayerSettings, share=[input_fps.as_('fps')])

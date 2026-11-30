@@ -1,5 +1,5 @@
 {
-  "inference_frame": {
+  "camera": {
     "show": "BOTH",
     "colormap": "JET"
   },

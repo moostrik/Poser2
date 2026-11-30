@@ -11,12 +11,13 @@ from modules.video import ScreenRecorderSettings
 from modules.flow import Port, hold_tick
 from modules.inference import InferenceFrame, Masks, segmentation
 from modules.pose import Frame, FrameDict
+from modules.tracker import PerCamTrackerSettings
 from modules import render
 from modules.utils import FPS, Color, Rect, Point2f, fit
 
 from ..board import RenderBoard
 from ..settings import FlowSettings, PoseFrame, RenderSettings, WindowsSettings
-from .layers import InferenceFrameMonitorLayer, ViewInput, ViewOutput, ViewLayer, PoseMonitorCompositor
+from .layers import CameraMonitorLayer, ViewInput, ViewOutput, ViewLayer, PoseMonitorCompositor
 from .chain import ChainLayers, Size, TICK_LAYERS, INFERENCE_FRAME_LAYERS, MONITORS, POSE_SHAPES, shown, size_of, layers_of, shape_of
 
 
@@ -29,9 +30,9 @@ BORDER_WIDTH: float = 2.0       # px
 
 class LowFlowRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, windows: WindowsSettings, recorder_settings: ScreenRecorderSettings, screen_recordings: str,
-                 num_cams: int = 1, max_players: int = 1) -> None:
+                 tracker: PerCamTrackerSettings, num_cams: int = 1, max_players: int = 1) -> None:
         """`flow` is the flow chain's settings; `recorder_settings` the screen recorder's, `screen_recordings` the folder
-        its recordings go to."""
+        its recordings go to; `tracker` the tracker's, whose areas the camera's monitor shows."""
         super().__init__(windows)
         self.max_players: int = max_players
         self.num_cams: int = num_cams
@@ -50,7 +51,7 @@ class LowFlowRender(Render):
             cam_image =     self.L[ChainLayers.cam_image][i] =   render.camera_image_layer(i, self.board)
             cam_crop =      self.L[ChainLayers.cam_crop][i] =    render.crop_image_layer(i, self.board)
             image =         self.L[ChainLayers.inference_frame_image][i] = render.InferenceFrameImageLayer()
-            self.L[ChainLayers.inference_frame_monitor][i] =     InferenceFrameMonitorLayer(image)
+            self.L[ChainLayers.camera_monitor][i] =              CameraMonitorLayer(image, flow.camera, tracker)
 
             # The stages, each with its monitor, and the pose's monitor
             view =          self.L[ChainLayers.view][i] =        ViewLayer(           flow.view)

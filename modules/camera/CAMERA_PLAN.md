@@ -111,9 +111,11 @@ before the crops (Matthias, 2026-11-30).
   pose nobody shows **(deduction)**. To do: `KeypointJoin` puts each crop's slot on its tracklet as its `track_id`, and
   with the camera's poses the PC tracker takes those slots and does not pick itself; with the PC's poses it picks with
   the same function. Rule: no redundant parallel systems.
-- **I4. The areas in the debug view.** Problem: the gates are numbers on the panel, and nobody can see where a newcomer
-  is picked up. To do: a layer in low_flow's debug panel (`low_flow_render.py`) draws the pick-up and hold areas over
-  the camera image.
+- **I4. The areas on the camera's monitor.** Problem: the gates are numbers on the panel, and nobody can see where a
+  newcomer is picked up. To do: the layer that shows the inference frame, low_flow's and deep_flow's, is called
+  `camera` (its enum member, its settings and panel name, its class, the settings files; `InferenceFrame` keeps its
+  name) and draws the pick-up and hold areas over the frame, with a switch in its settings (`areas`); the areas are a
+  `Draw` of the tracker's in `modules/render`, as two apps use it.
 - **Checked:** fed, white_space 3_person_long (2 to 3 players) through low_flow's camera chain at `max_players` 3:
   each player keeps one slot, the slots follow their person, and points arrive for the slotted players only; deep_flow
   -sim 20261112-125832_measure_v2 picks its one player as today. A 4th person in view needs a recording that holds one

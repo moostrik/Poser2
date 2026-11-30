@@ -11,7 +11,7 @@ from .modules.pose import       DataLayerSettings, ScalarFeatureSelect, LayerMod
                                 ViewPoseLayer, ViewPoseLayerSettings, PosePlacement, landmark_midpoint, \
                                 SimilaritySilhouetteLayer, SimilaritySilhouetteLayerSettings, PosePointLines
 from .modules.camera import     camera_image_layer, CameraReadingsDraw
-from .modules.tracker import    TrackerCompositor, TrackerCompositorSettings, TrackletDraw, \
+from .modules.tracker import    TrackerCompositor, TrackerCompositorSettings, TrackletDraw, PlayerAreasDraw, \
                                 PanoramaCompositor, PanoramaCompositorSettings, PanoramaBlend, Part, \
                                 GridDraw, LabelDraw, MarkDraw, SeamDraw, \
                                 StitchDraw, Mark, MarkContext, build_marks, strip_spans

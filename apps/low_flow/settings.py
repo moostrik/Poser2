@@ -38,7 +38,7 @@ class Stage(IntEnum):
 
 class Layers(IntEnum):
     """What a panel can show, in the chain's order: each stage's monitor, the timings and the pose."""
-    inference_frame = 0
+    camera = 0
     view =          auto()
     color =         auto()
     motion =        auto()
@@ -50,7 +50,7 @@ class Layers(IntEnum):
 
 class LayerSettings(BaseSettings):
     """The two panels' layers, each drawn in order: `main` is the show and what the screen recording records."""
-    main:  Field[list[Layers]] = Field([Layers.inference_frame], description="Layers drawn in the main panel, the show", widget=Widget.playlist)
+    main:  Field[list[Layers]] = Field([Layers.camera], description="Layers drawn in the main panel, the show", widget=Widget.playlist)
     debug: Field[list[Layers]] = Field([Layers.pose], description="Layers drawn in the debug panel", widget=Widget.playlist)
 
 
@@ -190,6 +190,11 @@ class _PoseCompositorSettings(render.PoseCompositorSettings):
     front_stage: Field[Stage] = Field(Stage.LERP, description="Pipeline stage of the front line (track color)")
 
 
+class CameraMonitorSettings(BaseSettings):
+    """The camera's monitor: the inference frame's color, and the tracker's areas over it."""
+    areas: Field[bool] = Field(True, description="The tracker's areas over it: the pick-up area white, the hold area green")
+
+
 # The view's layer's settings (render/layers/view)
 class ViewCropSettings(BaseSettings):
     """ViewCrop, the window the view cuts from the camera image: its center and its height."""
@@ -294,8 +299,10 @@ class SetupSettings(BaseSettings):
 
 
 class FlowSettings(BaseSettings):
-    """The flow chain, in its order: the view, the color, the motion, the bridge and the fluid."""
+    """The flow chain, in its order: the inference frame it takes in, the view, the color, the motion, the bridge and
+    the fluid."""
     input_fps: Field[float]                      = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
+    camera : Group[CameraMonitorSettings] = Group(CameraMonitorSettings)
     view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
     color  : Group[render.ColorLayerSettings]    = Group(render.ColorLayerSettings)
     motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings, share=[input_fps.as_('fps')])

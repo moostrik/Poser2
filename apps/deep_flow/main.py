@@ -151,7 +151,7 @@ class DeepFlowMain:
 
         # RENDER
         self.render = DeepFlowRender(self.board, self.settings.setup.render, self.settings.flow, self.settings.setup.windows, self.settings.setup.screen_recorder, f'{DATA_PATH}/screen_recordings',
-                                     num_cams=len(self.cameras), max_players=max_players)
+                                     self.settings.setup.camera.tracker, num_cams=len(self.cameras), max_players=max_players)
         self.render.add_exit_callback(self.stop)
         self.render.add_update_callback(self.camera_health.update)
 
