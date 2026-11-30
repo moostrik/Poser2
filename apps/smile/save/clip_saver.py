@@ -13,7 +13,7 @@ from . import share
 from ..paths import OUTPUT
 from .record import embed_jpeg
 from modules import video
-from modules.settings import BaseSettings, Field
+from modules.settings import BaseSettings, Field, Pinned
 from modules.utils import Broadcast
 
 logger = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ STYLES: tuple[str, ...] = ('A', 'B')
 
 class ClipSaverSettings(BaseSettings):
     """Whether each finished visitor is saved, and the chip its grin clip is encoded on."""
-    enabled: Field[bool]           = Field(True, pinned=True, label="Save visitors", description="Save each finished visitor's grin, capture and portrait to output/")
+    enabled: Field[bool]           = Field(True, pinned=Pinned.MAIN, label="Save visitors", description="Save each finished visitor's grin, capture and portrait to output/")
     encoder: Field[video.Hardware] = Field(video.Hardware.AUTO, access=Field.INIT, label="Encoder", description="The chip the grin clip is encoded on (Auto tries the iGPU, the GPU, the CPU)")
 
 

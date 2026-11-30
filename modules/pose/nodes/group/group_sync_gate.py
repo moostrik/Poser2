@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import math
 
-from modules.settings import BaseSettings, Field, Widget
+from modules.settings import BaseSettings, Field, Pinned, Widget
 
 from ...analytics import GroupSimilarityMode, group_similarity_level, similarity_matrix
 from ...features import GroupSimilarity, GroupSync
@@ -27,7 +27,7 @@ class GroupSyncSettings(BaseSettings):
     on_at:  Field[float] = Field(0.95, min=0.0, max=1.0, step=0.01, description="Group sync comes on when the level reads at least this")
     off_at: Field[float] = Field(0.90, min=0.0, max=1.0, step=0.01, description="Group sync goes off when the level falls below this")
     level:  Field[float] = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.READ, description="The group's similarity level; 0 when it cannot be read")
-    on:     Field[bool]  = Field(False, access=Field.READ, pinned=True, label="Group Sync", description="The gate is open: the group is in sync")
+    on:     Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, label="Group Sync", description="The gate is open: the group is in sync")
 
 
 class GroupSyncGate(GroupNode):

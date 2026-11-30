@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Generic, TypeVar, overload, Any, cast, get_origin, get_args
 
+from .pinned import Pinned
 from .widget import Widget
 
 logger = logging.getLogger(__name__)
@@ -75,7 +76,7 @@ class Field(Generic[T]):
         width: int | None = None,        # UI hint only — Tailwind width step for a fixed-width control
         access: Access = Access.WRITE,
         visible: bool = True,
-        pinned: bool = False,
+        pinned: Pinned | None = None,    # UI hint only — the row of the pinned bar it is in too
         joined: bool = False,            # UI hint only — in a chip, after a '/' in the one of the field before it
         newline: bool = False,
         widget: Widget = Widget.default,

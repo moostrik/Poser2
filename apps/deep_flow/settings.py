@@ -6,7 +6,7 @@ Its root ``Settings`` holds ``setup`` and ``flow``; each root group's files are 
 
 from enum import IntEnum, auto
 
-from modules.settings import BaseSettings, Field, Group, Widget
+from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
 from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
@@ -274,17 +274,17 @@ class RenderSettings(BaseSettings):
 class CadenceSettings(BaseSettings):
     """Pinned beside the camera's video rates: the frames that get past the camera, so a frame lost on its
     way to the flow shows where (the join's frames, then the motion's measures), with the drops counted where they happen."""
-    inference_frame_fps:     Field[int] = Field(0, access=Field.READ, pinned=True, label="Inference frames",
+    inference_frame_fps:     Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Inference frames",
                                           description="Inference frames the sync hands on: average / 1% low (fps)")
     inference_frame_low_fps: Field[int] = Field(0, access=Field.READ, joined=True, description="Inference frames the sync hands on, 1% low (fps)")
-    motion_fps:     Field[int] = Field(0, access=Field.READ, pinned=True, label="Motion",
+    motion_fps:     Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Motion",
                                           description="Frames the motion measures: average / 1% low (fps)")
     motion_low_fps: Field[int] = Field(0, access=Field.READ, joined=True, description="Frames the motion measures, 1% low (fps)")
-    upload_drops:    Field[int]   = Field(0, access=Field.READ, pinned=True, label="Upload drops",
+    upload_drops:    Field[int]   = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Upload drops",
                                           description="Camera frames the uploader dropped, its queue full")
-    inference_frame_drops:   Field[int]   = Field(0, access=Field.READ, pinned=True, label="Inference frame drops",
+    inference_frame_drops:   Field[int]   = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Inference frame drops",
                                           description="Inference frames dropped before the render took them")
-    pose_drops:      Field[int]   = Field(0, access=Field.READ, pinned=True, label="Pose drops",
+    pose_drops:      Field[int]   = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Pose drops",
                                           description="Image sets, pose batches and pose pipeline pushes dropped, handed on as missing")
 
 

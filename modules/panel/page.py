@@ -17,12 +17,12 @@ from typing import Callable, NamedTuple
 from nicegui import ui
 
 from modules.utils import LogRingBuffer
-from modules.settings import BaseSettings, Field, Access, Group, SettingsStore, Widget
+from modules.settings import BaseSettings, Field, Access, Group, Pinned, SettingsStore, Widget
 
 from .controls import DEPTH_BG, ActionButton, Control, PinnedReadout, access_css_class, build_control, build_entry, generate_label
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .file_controls import SettingsLink, file_controls
-from .state import PanelState
+from .state import LATENCY_KEY, PanelState
 
 logger = logging.getLogger(__name__)
 
@@ -294,19 +294,20 @@ def header(groups: list[str], link: SettingsLink, store: SettingsStore, *, title
             ).tooltip("Exit application")
 
 
-def pinned_bar(root: BaseSettings, controls: list[Control]) -> None:
-    """The pinned fields of the whole tree above the tabs, scaled down: a row of what can be
-    changed and a row of what can only be read, status badges first. Nothing when nothing is pinned."""
+def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -> None:
+    """The pinned fields of the whole tree above the tabs, scaled down: the main ones (`Pinned.MAIN`), a row of what
+    can be changed and a row of what can only be read, status badges first, then the latencies (`Pinned.LATENCY`), a
+    row that folds. Nothing when nothing is pinned."""
     fields: list[tuple[BaseSettings, str, Field]] = []
     actions: list[tuple[BaseSettings, str, Field]] = []
 
     def collect(settings: BaseSettings) -> None:
         for name, field in settings.fields.items():
             # a button is in `fields` too; it goes to the actions only
-            if field.pinned and field.visible and not field.joined and field.widget is not Widget.button:
+            if field.pinned is not None and field.visible and not field.joined and field.widget is not Widget.button:
                 fields.append((settings, name, field))
         for name, field in settings.actions.items():
-            if field.pinned and field.visible:
+            if field.pinned is not None and field.visible:
                 actions.append((settings, name, field))
         for child in settings.children.values():
             collect(child)
@@ -316,7 +317,9 @@ def pinned_bar(root: BaseSettings, controls: list[Control]) -> None:
         return
 
     inputs = [p for p in fields if p[2].access in (Access.WRITE, Access.READWRITE)]
-    readouts = [p for p in fields if p[2].access in (Access.READ, Access.INIT)]
+    read_only = [p for p in fields if p[2].access in (Access.READ, Access.INIT)]
+    readouts = [p for p in read_only if p[2].pinned is Pinned.MAIN]
+    latencies = [p for p in read_only if p[2].pinned is Pinned.LATENCY]
     readouts.sort(key=lambda p: p[2].widget is not Widget.status)   # stable: tree order otherwise
     # The frame follows the bar's scaled height (see .poser-pinned in panel.css).
     ui.add_head_html("<script>panel.watchPinnedFrame();</script>")
@@ -331,12 +334,24 @@ def pinned_bar(root: BaseSettings, controls: list[Control]) -> None:
                 for settings, name, field in actions:
                     ActionButton(settings, name, field)
         if readouts:
-            with ui.row().classes("w-full gap-3 flex-wrap items-center"):
-                for settings, name, field in readouts:
-                    if field.widget is Widget.status:
-                        controls.append(build_control(settings, name, field))
-                    else:
-                        controls.append(PinnedReadout(settings, name, field))
+            _readout_row(readouts, controls)
+        if latencies:
+            latency = ui.expansion("Latency", value=state.card_open(LATENCY_KEY)).props(
+                "duration=0 dense dense-toggle").classes("w-full")
+            latency.on("show", lambda: state.set_card_open(LATENCY_KEY, True))
+            latency.on("hide", lambda: state.set_card_open(LATENCY_KEY, False))
+            with latency:
+                _readout_row(latencies, controls)
+
+
+def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list[Control]) -> None:
+    """A row of the pinned bar: each read-only field's status badge or chip."""
+    with ui.row().classes("w-full gap-3 flex-wrap items-center"):
+        for settings, name, field in readouts:
+            if field.widget is Widget.status:
+                controls.append(build_control(settings, name, field))
+            else:
+                controls.append(PinnedReadout(settings, name, field))
 
 
 # -- the tabs ----------------------------------------------------------------------------
@@ -448,7 +463,7 @@ def build_page(root: BaseSettings, state: PanelState, *, title: str, port: int,
 
     with ui.column().classes("w-full sticky top-0 z-50 bg-[#121212] text-white gap-2 px-3 pt-3 pb-2"):
         header(list(root.children), link, store, title=title, port=port, on_exit=on_exit, toggle_log=toggle_log)
-        pinned_bar(root, controls)
+        pinned_bar(root, controls, state)
         if entries:
             tab_bar = TabBar(entries, state)
         else:

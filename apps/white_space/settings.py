@@ -5,7 +5,7 @@ Its root ``Settings`` holds ``setup``, whose files are in ``apps/white_space/dat
 
 from enum import IntEnum, auto
 
-from modules.settings import BaseSettings, Field, Group, Widget
+from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, ModelChain
 from modules.camera.oakd import OakCameraSettings, WarpSettings
@@ -133,7 +133,7 @@ class OakGroup(BaseSettings):
 
 class _OscSoundSettings(OscSoundSettings):
     stage: Field[Stage] = Field(Stage.LERP, description="Pipeline stage to read poses from")
-    volume: Field[float] = Field(1.0, min=0.0, max=1.0, step=0.01, newline=True, pinned=True, description="Main sound volume — sent to Max on /global/volume")
+    volume: Field[float] = Field(1.0, min=0.0, max=1.0, step=0.01, newline=True, pinned=Pinned.MAIN, description="Main sound volume — sent to Max on /global/volume")
     speaker_offset: Field[float] = Field(0.0, min=0.0, max=360.0, step=1.0, description="Azimuth of speaker 0, added in Max's panner (°); 0 = placed by the layout")
 
 
@@ -384,13 +384,13 @@ class RenderSettings(BaseSettings):
 
 class CadenceSettings(BaseSettings):
     """Pinned: the drops counted where they happen, on the way from the cameras to the poses."""
-    frame_sync_drops:    Field[int] = Field(0, access=Field.READ, pinned=True, label="Frame sync drops",
+    frame_sync_drops:    Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Frame sync drops",
                                             description="Camera frames the frames' sync dropped, its queue full")
-    tracklet_sync_drops: Field[int] = Field(0, access=Field.READ, pinned=True, label="Tracklet sync drops",
+    tracklet_sync_drops: Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Tracklet sync drops",
                                             description="Tracklet messages the tracklets' sync dropped, its queue full")
-    upload_drops:        Field[int] = Field(0, access=Field.READ, pinned=True, label="Upload drops",
+    upload_drops:        Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Upload drops",
                                             description="Camera sets the uploader dropped whole, its queue full")
-    pose_drops:          Field[int] = Field(0, access=Field.READ, pinned=True, label="Pose drops",
+    pose_drops:          Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Pose drops",
                                             description="Image sets, pose batches and pose pipeline pushes dropped, handed on as missing")
 
 

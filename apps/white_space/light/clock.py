@@ -17,7 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from time import perf_counter
 
-from modules.settings import BaseSettings, Field
+from modules.settings import BaseSettings, Field, Pinned
 from modules.utils import FPS, Waker
 
 # Seconds before each deadline the Waker's wait ends and the busy-spin takes over: a spin this long
@@ -32,12 +32,12 @@ _STATS_INTERVAL: float = 1.0
 class ClockSettings(BaseSettings):
     light_rate:  Field[float] = Field(32.0, min=1.0, max=120.0, description="Light tick rate (fps, shared from the light settings)")
     time:        Field[float] = Field(0.0, access=Field.READ, description="Elapsed wall-clock time (s)")
-    avg_fps:     Field[int]   = Field(0, access=Field.READ, pinned=True, label="Clock", description="Light tick rate: average / 1% low (fps)")
+    avg_fps:     Field[int]   = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Clock", description="Light tick rate: average / 1% low (fps)")
     low_fps:     Field[int]   = Field(0, access=Field.READ, joined=True, description="Light tick rate, 1% low (fps)")
     late_max_ms: Field[float] = Field(0.0, access=Field.READ, label="Clock late", unit="ms", description="Worst tick lateness vs. its deadline over the last second (ms)")
     dt_max_ms:   Field[float] = Field(0.0, access=Field.READ, description="Longest tick interval over the last second (ms)")
     busy_max_ms: Field[float] = Field(0.0, access=Field.READ, label="Clock busy", unit="ms", description="Longest tick work (return → next call) over the last second (ms)")
-    overruns:    Field[int]   = Field(0,   access=Field.READ, pinned=True, label="Clock overruns", description="Ticks that ran more than one interval late and resynced (cumulative)")
+    overruns:    Field[int]   = Field(0,   access=Field.READ, pinned=Pinned.MAIN, label="Clock overruns", description="Ticks that ran more than one interval late and resynced (cumulative)")
 
 
 @dataclass

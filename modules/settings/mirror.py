@@ -12,6 +12,7 @@ from modules.utils import Color, Point2f, Rect
 from .base_settings import BaseSettings
 from .field import Access, Field
 from .group import Group
+from .pinned import Pinned
 from .widget import Widget
 
 logger = logging.getLogger(__name__)
@@ -28,9 +29,10 @@ _TYPE_VALUES: dict[str, Callable[[], Any]] = {
 }
 _ELEMENT_KINDS = ("bool", "int", "float", "str", "enum")
 
-# The Field parameters carried as they are, and the ones that name another field of the same instance.
-_HINTS = ("min", "max", "step", "description", "label", "unit", "row_label", "width", "visible", "pinned",
-          "joined", "newline", "color", "saved")
+# The Field parameters carried as they are, and the ones that name another field of the same instance; `pinned`
+# goes by its member's name.
+_HINTS = ("min", "max", "step", "description", "label", "unit", "row_label", "width", "visible", "joined",
+          "newline", "color", "saved")
 _REFERENCES = ("options", "drag", "seek")
 
 _NO_WIRING: tuple[bool, bool, str | None] = (False, False, None)
@@ -127,7 +129,7 @@ def _describe_field(settings: BaseSettings, name: str, field: Field, enums: dict
         "access": field.access.name,
         "widget": field.widget.name if kind != "other" else Widget.default.name,
         "default": encode_value(field, field.default),
-        "hints": {hint: getattr(field, hint) for hint in _HINTS},
+        "hints": {hint: getattr(field, hint) for hint in _HINTS} | {"pinned": field.pinned.name if field.pinned is not None else None},
         "references": {ref: other.name if other is not None else None for ref, other in references.items()},
         "wiring": [settings.is_shared(name), settings.is_share_source(name), settings.wiring_label(name)],
     }
@@ -181,8 +183,10 @@ def _make_field(description: dict[str, Any], enums: dict[str, type[Enum]]) -> Fi
         type_value = Shown("")
     else:
         type_value = _TYPE_VALUES[kind]()
+    hints: dict[str, Any] = dict(description["hints"])
+    pinned: str | None = hints.pop("pinned")
     field: Field = Field(type_value, access=Access[description["access"]], widget=Widget[description["widget"]],
-                         **description["hints"])
+                         pinned=Pinned[pinned] if pinned is not None else None, **hints)
     default: Any = description["default"]
     field.default = Shown(default) if kind == "other" else field._coerce(default)
     return field

@@ -2,7 +2,7 @@ from enum import Enum
 
 from ..credit import LINE as CREDIT_LINE, LINES as CREDIT_LINES, NAME as CREDIT_NAME, URL as CREDIT_URL
 from ..credit_scroll import DEFAULT_GAP_PX as CREDIT_SCROLL_GAP, DEFAULT_ROWS as CREDIT_SCROLL_ROWS
-from modules.settings import BaseSettings, Field, Group
+from modules.settings import BaseSettings, Field, Group, Pinned
 from modules.utils import Color
 from modules.window import WindowManagerSettings, WindowSettings
 
@@ -30,7 +30,7 @@ class FaceEffect(Enum):
 
 
 class RenderSettings(BaseSettings):
-    show_camera:   Field[bool]  = Field(False, description="Draw the raw camera image on top; no sequence starts", pinned=True)
+    show_camera:   Field[bool]  = Field(False, description="Draw the raw camera image on top; no sequence starts", pinned=Pinned.MAIN)
     face_marks:    Field[bool]  = Field(False, description="Draw the faces' outlines, dots and reject reasons on the camera")
     face_color:    Field[Color] = Field(Color(0.2, 1.0, 0.2), description="Color of the chosen face's box and dots")
     face_fill:     Field[FaceFill] = Field(FaceFill.FADE, description="How the chosen face's box turns to color as its charge fills")

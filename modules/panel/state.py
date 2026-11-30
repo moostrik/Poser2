@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 STATE_FILE = ".ui_state.json"
 ACTIVE_TAB_KEY = "__active_tab__"
+LATENCY_KEY = "__latency__"         # the pinned bar's latency row, open or folded as a card
 
 
 class PanelState:

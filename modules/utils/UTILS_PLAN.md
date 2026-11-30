@@ -6,12 +6,6 @@ utils'.
 
 ## A. Readouts: rates, pinned bar, drops
 
-A3. Two pinned rows. Today `pinned` is one flag, so every readout anyone pinned lands in one long row **(seen)**.
-`pinned` becomes an IntEnum in `modules/settings`, `Pinned.MAIN` or `Pinned.LATENCY` (off by default). The panel draws
-MAIN in today's row and LATENCY in a second row under it, "Latency", folded by default (`ui.expansion`, as `card()`
-does). The 53 `pinned=True` call sites move to `Pinned.MAIN` or off (A4): camera_health 8, window_settings 2,
-group_sync_gate 1, low_flow 9, deep_flow 7, white_space 15, smile 6, hd_trio 5. Check: `test_mirror` with the enum.
-
 A4. The main row: controls, status badges and three readouts, the same in every app. Today deep_flow alone pins about
 15 read-only chips **(seen)**.
 - Output: the rate of what the show puts out: Render in deep_flow, low_flow, hd_trio and smile; in white_space the

@@ -3,7 +3,7 @@
 from enum import IntEnum, auto
 from typing import Any
 
-from modules.settings import BaseSettings, Field, Group, Widget
+from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, ModelChain
 from modules.camera.oakd import ColorSensorSettings, OakCameraSettings, WarpSettings
@@ -306,7 +306,7 @@ class SessionGroup(BaseSettings):
     num_cams:   Field[int]   = Field(1, access=Field.INIT, description="Number of cameras")
     fps:           Field[float] = Field(30.0, access=Field.INIT, description="Camera frame rate")
 
-    start:         Field[bool]  = Field(False, widget=Widget.button, description="Start session", pinned=True)
+    start:         Field[bool]  = Field(False, widget=Widget.button, description="Start session", pinned=Pinned.MAIN)
     stop:          Field[bool]  = Field(False, widget=Widget.button, description="Stop session")
     output_path:   Field[str]   = Field("recordings", access=Field.INIT, description="Recordings output directory")
     name:          Field[str]   = Field("", widget=Widget.input, description="Recording group ID", access=Field.READWRITE)
@@ -510,13 +510,13 @@ class RenderSettings(BaseSettings):
 
 class CadenceSettings(BaseSettings):
     """Pinned: the drops counted where they happen, on the way from the cameras to the poses."""
-    frame_sync_drops:    Field[int] = Field(0, access=Field.READ, pinned=True, label="Frame sync drops",
+    frame_sync_drops:    Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Frame sync drops",
                                             description="Camera frames the frames' sync dropped, its queue full")
-    tracklet_sync_drops: Field[int] = Field(0, access=Field.READ, pinned=True, label="Tracklet sync drops",
+    tracklet_sync_drops: Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Tracklet sync drops",
                                             description="Tracklet messages the tracklets' sync dropped, its queue full")
-    upload_drops:        Field[int] = Field(0, access=Field.READ, pinned=True, label="Upload drops",
+    upload_drops:        Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Upload drops",
                                             description="Camera sets the uploader dropped whole, its queue full")
-    pose_drops:          Field[int] = Field(0, access=Field.READ, pinned=True, label="Pose drops",
+    pose_drops:          Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Pose drops",
                                             description="Image sets, pose batches and pose pipeline pushes dropped, handed on as missing")
 
 

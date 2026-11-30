@@ -3,7 +3,7 @@
 import math
 from collections.abc import Sequence
 
-from modules.settings import BaseSettings, Field, Widget
+from modules.settings import BaseSettings, Field, Pinned, Widget
 from modules.utils import DropWarning
 
 from .geometry import TILT_STEP, correction_roll, wrapped_angle
@@ -15,21 +15,21 @@ FPS_TOLERANCE: float = 0.05
 
 class CameraHealthSettings(BaseSettings):
     """The pinned verdicts on the cameras' mount and rate, and the worst of their readings."""
-    mount:           Field[bool]  = Field(True, access=Field.READ, pinned=True, widget=Widget.status,
+    mount:           Field[bool]  = Field(True, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status,
                                           description=f"Each camera's tilt and roll within {TILT_STEP:g}° of its correction; Straighten fixes one off")
-    camera_fps:      Field[bool]  = Field(False, access=Field.READ, pinned=True, widget=Widget.status,
+    camera_fps:      Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status,
                                           description=f"Camera frame rates within {FPS_TOLERANCE:.0%} of fps; each camera view shows its rate")
-    video_rate:      Field[bool]  = Field(False, access=Field.READ, pinned=True, widget=Widget.status, label="Video",
+    video_rate:      Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, label="Video",
                                           description="Every camera's 1% low video rate at least half its fps")
-    video_fps_avg:   Field[int]   = Field(0, access=Field.READ, pinned=True, label="Video",
+    video_fps_avg:   Field[int]   = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Video",
                                           description="Slowest camera's video rate: average / 1% low (fps)")
     video_low_fps:   Field[int]   = Field(0, access=Field.READ, joined=True,
                                           description="Slowest camera's video rate, 1% low (fps)")
-    video_latency:   Field[int]   = Field(0, access=Field.READ, pinned=True, label="Video latency", unit="ms",
+    video_latency:   Field[int]   = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Video latency", unit="ms",
                                           description="Slowest camera's frame capture to arrival on the PC")
-    depth_latency:   Field[int]   = Field(0, access=Field.READ, pinned=True, label="Depth latency", unit="ms",
+    depth_latency:   Field[int]   = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Depth latency", unit="ms",
                                           description="Slowest camera's depth capture to arrival on the PC")
-    link:            Field[str]   = Field("", access=Field.READ, pinned=True, label="Link", description="How the cameras reach the PC")
+    link:            Field[str]   = Field("", access=Field.READ, pinned=Pinned.MAIN, label="Link", description="How the cameras reach the PC")
 
 # The fraction of its configured `fps` a camera's 1% low video rate may dip to before it warns
 # (delivery stutter, which the average hides).

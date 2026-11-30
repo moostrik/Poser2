@@ -32,7 +32,7 @@ from typing import Callable
 import numpy as np
 
 from modules.pose import features, analytics, nodes, BaseScalarFeature, Frame, FrameDict, GroupRecord, replace_group
-from modules.settings import BaseSettings, Field, Widget
+from modules.settings import BaseSettings, Field, Pinned, Widget
 
 from .hit import Hit
 from .neutral_weight import NeutralWeightSettings
@@ -72,7 +72,7 @@ class HitStreak(BaseScalarFeature[HitStreakElement]):
 class HitSyncSettings(BaseSettings):
     """The sync condition's telemetry and its age gate; its other tunable is the posture similarity's
     ``angle_tolerance``."""
-    hits:     Field[int]   = Field(0, access=Field.READ, pinned=True, description="Hits in a row that struck alike poses, this round")
+    hits:     Field[int]   = Field(0, access=Field.READ, pinned=Pinned.MAIN, description="Hits in a row that struck alike poses, this round")
     distance: Field[float] = Field(0.0, min=0.0, max=180.0, widget=Widget.number, access=Field.READ, description="Largest distance (°) between the hits in the streak; 0 with fewer than two")
     min_age_seconds: Field[float] = Field(2.0, min=0.0, max=10.0, step=0.5, description="Pose age before its hits count in the streak (s); 0 counts every hit")
 

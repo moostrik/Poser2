@@ -9,7 +9,7 @@ with ``min_players``.
 
 from enum import IntEnum, auto
 
-from modules.settings import BaseSettings, Field, Group, Widget
+from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 
 
 class StateId(IntEnum):
@@ -55,12 +55,12 @@ class StateMachineSettings(BaseSettings):
     # Blackout — the installation's big switch. Pinning it is OFF's entry door (from any
     # state, beating hold and goto); leaving OFF is a normal condition: once unpinned and
     # the playhead lock holds, OffState wakes through OFF_IDLE.
-    blackout: Field[bool] = Field(False, pinned=True, description="Switch the installation OFF: dark and silent, still sweeping at BEAM")
+    blackout: Field[bool] = Field(False, pinned=Pinned.MAIN, description="Switch the installation OFF: dark and silent, still sweeping at BEAM")
 
     # Telemetry (read-only) — the show at a glance
-    current:      Field[StateId] = Field(StateId.OFF, access=Field.READ, description="Current show state", pinned=True)
+    current:      Field[StateId] = Field(StateId.OFF, access=Field.READ, description="Current show state", pinned=Pinned.MAIN)
     progress:     Field[float]     = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.READ, description="Active state progress")
-    players: Field[int]       = Field(0, access=Field.READ, pinned=True, description="Live player count")
+    players: Field[int]       = Field(0, access=Field.READ, pinned=Pinned.MAIN, description="Live player count")
 
     # Transition-state durations — one per state. spin_down_seconds is shared (via the
     # root) into the beam_wind_down layer, which runs the S9–S11 wall fade on it; those

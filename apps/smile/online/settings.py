@@ -1,4 +1,4 @@
-from modules.settings import BaseSettings, Field, Widget
+from modules.settings import BaseSettings, Field, Pinned, Widget
 
 from ..paths import DATA
 
@@ -6,7 +6,7 @@ TOKEN_FILE: str = f"{DATA}/online_token.txt"
 
 
 class OnlineSettings(BaseSettings):
-    enabled:        Field[bool]  = Field(False, widget=Widget.switch, pinned=True, description="SMILE Online: take turns from people outside, through the relay")
+    enabled:        Field[bool]  = Field(False, widget=Widget.switch, pinned=Pinned.MAIN, description="SMILE Online: take turns from people outside, through the relay")
     relay:          Field[str]   = Field("ws://127.0.0.1:8800/ws/smile", description="The relay's websocket address (wss:// on the VPS)")
     token_file:     Field[str]   = Field(TOKEN_FILE, access=Field.INIT, description="File with the relay's token (one line, not in git)")
     turn_window:    Field[float] = Field(10.0, min=3.0, max=60.0, step=1.0, description="Seconds a turn has to show a qualifying face, else it passes")

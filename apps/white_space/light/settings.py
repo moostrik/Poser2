@@ -1,5 +1,5 @@
 from enum import IntEnum, auto
-from modules.settings import BaseSettings, Field, Group
+from modules.settings import BaseSettings, Field, Group, Pinned
 
 
 from .clock import ClockSettings
@@ -120,15 +120,15 @@ class LightSettings(BaseSettings):
     fov: Field[float] = Field(110.0, access=Field.INIT, description="Camera horizontal FOV (°), relay from root; set on the camera panel")
     spin_down_seconds: Field[float] = Field(10.0, min=1.0, max=60.0, step=0.5, visible=False, description="S9–S11 wall fade (s), hidden relay from states into wind_down")
 
-    brightness:     Field[float] = Field(1.0, min=0.0, max=1.0, step=0.01, description="Main brightness of the composite (gamma and floor: light sender)", newline=True, pinned=True)
+    brightness:     Field[float] = Field(1.0, min=0.0, max=1.0, step=0.01, description="Main brightness of the composite (gamma and floor: light sender)", newline=True, pinned=Pinned.MAIN)
 
     # Debug override — a first-class select ABOVE the state machine: choosing a layer IS
     # turning debug on. The Compositor draws that one layer solo (full weight) and the
     # motor auto-follows its mode (ProjectionLayer → PROJECTION, BeamLayer → BEAM); OFF returns the
     # show where it would have been. Comes back as saved: a projection layer saved with a real
     # motor spins the fixture up at power-on, and the Conductor warns about it in the log.
-    debug: Field[DebugLayer] = Field(DebugLayer.OFF, description="Layer shown solo, the motor following its mode (OFF = show runs)", pinned=True)
-    motor_simulate: Field[bool] = Field(False, description="Simulate the motor + fall sensor; while on, nothing is sent to the fixture", pinned=True)
+    debug: Field[DebugLayer] = Field(DebugLayer.OFF, description="Layer shown solo, the motor following its mode (OFF = show runs)", pinned=Pinned.MAIN)
+    motor_simulate: Field[bool] = Field(False, description="Simulate the motor + fall sensor; while on, nothing is sent to the fixture", pinned=Pinned.MAIN)
 
     clock:        Group[ClockSettings]        = Group(ClockSettings, share=[light_rate])
     motor:        Group[MotorSettings]        = Group(MotorSettings, share=[motor_simulate.as_('simulate'), light_rate])

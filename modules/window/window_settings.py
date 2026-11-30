@@ -1,4 +1,4 @@
-from modules.settings import BaseSettings, Field, Widget
+from modules.settings import BaseSettings, Field, Pinned, Widget
 from .monitor import MonitorId
 
 
@@ -16,7 +16,7 @@ class WindowSettings(BaseSettings):
 class WindowManagerSettings(BaseSettings):
     """The window loop and its windows: an app's `windows` group subclasses it and declares its windows as
     `window_0`, `window_1`, … (`Group(WindowSettings)`), their number fixed at start."""
-    avg_fps:           Field[int]  = Field(60, access=Field.READ, pinned=True, label="Render", description="Render rate: average / 1% low (fps)")
+    avg_fps:           Field[int]  = Field(60, access=Field.READ, pinned=Pinned.MAIN, label="Render", description="Render rate: average / 1% low (fps)")
     low_fps:           Field[int]  = Field(60, access=Field.READ, joined=True, description="Render rate, 1% low (fps)")
     monitors:          Field[str]  = Field("", access=Field.READ, description="The connected monitors: id, name, resolution")
     title:             Field[str]  = Field("Poser", access=Field.INIT, visible=False)

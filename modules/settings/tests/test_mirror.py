@@ -5,7 +5,7 @@ import unittest
 from enum import Enum, IntEnum
 from pathlib import Path
 
-from modules.settings import BaseSettings, Field, Group, Widget, mirror
+from modules.settings import BaseSettings, Field, Group, Pinned, Widget, mirror
 from modules.utils import Color, Point2f, Rect
 
 
@@ -31,7 +31,7 @@ class Child(BaseSettings):
 
 class Probe(BaseSettings):
     rate = Field(30.0)
-    flag = Field(True, pinned=True)
+    flag = Field(True, pinned=Pinned.MAIN)
     count = Field(3, access=Field.INIT)
     name = Field("abc", newline=True, row_label="Name")
     mode = Field(Mode.B, min=1, max=2)
@@ -43,6 +43,7 @@ class Probe(BaseSettings):
     area = Field(Rect(0.0, 0.0, 1.0, 1.0))
     fps = Field(0.0, access=Field.READ, saved=False)
     low_fps = Field(0.0, access=Field.READ, joined=True)
+    latency = Field(0, access=Field.READ, pinned=Pinned.LATENCY)
     reset = Field(False, widget=Widget.button)
     position = Field([0.0, 10.0], visible=False)
     drag = Field(-1.0, visible=False)
