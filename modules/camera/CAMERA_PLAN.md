@@ -85,6 +85,14 @@ the `pose` layer when its frame is CAMERA, so on the camera view you can't see w
 - **I1.** The `camera` layer draws the tracker's boxes (`TrackletDraw`) together with the areas: `cam_id` and the board
   passed through its constructor, alpha blending on, and a redraw when new tracklets arrive (otherwise the boxes lag a
   frame). Check: low_flow -sim on 20261130-170446_LowMeasure shows boxes on the player in the camera layer.
+- **I2.** low_flow and deep_flow: the two layers split by stage. The same boxes are drawn in both layers, and the pose layer's
+  CAMERA frame mixes what the camera delivered with the pose after the pipeline. The `camera` layer shows what the
+  camera delivered: the image (deep_flow's color, depth or both), the tracker's boxes, the areas, and on top the raw
+  pose's points (`PoseDraw` at the RAW stage). The `pose` layer shows the pose after the pipeline only, on the crop or
+  the view: its CAMERA frame goes, with its settings group and `TrackerCompositor.image`, which only it used;
+  `TrackerCompositor` stays for white_space and hd_trio. The setup files lose `render.pose.camera`; a `frame` of CAMERA
+  becomes VIEW. Check: low_flow and deep_flow -sim: the camera layer shows boxes and raw points on the image; the pose
+  layer has no CAMERA frame and still shows the processed pose.
 
 ## J. Camera rotation is a choice of four
 
