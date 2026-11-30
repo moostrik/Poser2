@@ -2,7 +2,7 @@
 
     .venv/Scripts/python scripts/oak4_probe.py [device_id] [-s SECONDS] [--fps FPS] [--resolution P720|P800|P1080|P2160]
         [--link USB|ETHERNET] [--grey] [--mirror] [--view-tilt T]
-        [--no-model | --one-model | --two-models] [--depth NEURAL_288|NEURAL_384|NEURAL_480 | --no-depth]
+        [--no-model | --two-models] [--depth NEURAL_288|NEURAL_384|NEURAL_480 | --no-depth]
         [--projector I] [--flood-light I] [--placement PC|CAMERA] [--rotation R]
         [--pose-model RTMPOSE_L|RTMPOSE_M]
         [--recording FOLDER [--start FRAME] [--swing T] [--image PATH] [--live-sensor]
@@ -12,7 +12,7 @@ Lists the devices depthai sees, opens the first (or the one named) through `Came
 app would, and prints the frame rate, the frame type and size, the tracklets, with their keypoints
 under a pose chain, the depth, and the readings (exposure readback, tilt and roll from the IMU, the
 lens) at the end. With no flags it runs Deep Flow's setup: color at P720 and 60 fps, the detector
-alone (`--no-model` leaves it out, `--one-model` and `--two-models` run a pose chain) and depth at
+alone (`--no-model` leaves it out, `--two-models` runs the pose chain) and depth at
 NEURAL_480. A failure names the depthai call, not an app.
 
 With `--recording` the camera is fed the folder's first chunk from its in marker (or `--start`), decoded into memory as
@@ -684,7 +684,6 @@ def main(argv: list[str] | None = None) -> int:
     times.add_argument('--node-times', action='store_true', help="with --recording, report the time each of the camera's nodes takes")
     chain = parser.add_mutually_exclusive_group()
     chain.add_argument('--no-model', action='store_true', help='frames only, no model on the device')
-    chain.add_argument('--one-model', action='store_true', help='one pose model: boxes and keypoints')
     chain.add_argument('--two-models', action='store_true', help='the detector and the pose model on each crop')
     parser.add_argument('--pose-model', choices=[m.name for m in PoseModel], default=PoseModel.RTMPOSE_L.name,
                         help='the pose model of --two-models, and the one on the PC')
@@ -710,8 +709,8 @@ def main(argv: list[str] | None = None) -> int:
                                        else ReprojectionPlacement.CAMERA if args.grey else ReprojectionPlacement.PC)
     settings.tilt_correction = args.view_tilt is not None
     settings.view_tilt = args.view_tilt or 0.0
-    settings.model_chain = (ModelChain.OFF if args.no_model else ModelChain.ONE_MODEL if args.one_model
-                            else ModelChain.TWO_MODELS if args.two_models else ModelChain.DETECTOR)
+    settings.model_chain = (ModelChain.OFF if args.no_model else ModelChain.TWO_MODELS if args.two_models
+                            else ModelChain.DETECTOR)
     settings.pose_model = PoseModel[args.pose_model]
     if args.pc:
         settings.model_chain = ModelChain.OFF

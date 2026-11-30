@@ -1,10 +1,8 @@
-"""The models on the OAK4 and its tracker: which chain runs, their archives, and their output as the contract
-carries it."""
+"""The models on the OAK4 and its tracker: which chain runs, and their archives."""
 
 import logging
 
 import depthai as dai
-import numpy as np
 
 from modules.pose import PoseModel, NUM_KEYPOINTS
 
@@ -12,12 +10,10 @@ from .. import ModelChain
 
 logger = logging.getLogger(__name__)
 
-# The chains' archives in `data/models`, the zoo's fetched by `scripts/oak4_models.py`: DETECTOR YOLOv8n, ONE_MODEL
-# YOLOv8-pose, TWO_MODELS DETECTOR's YOLOv8n and RTMPose (`PoseModel`) on each player's crop.
+# The chains' archives in `data/models`: DETECTOR YOLOv8n, TWO_MODELS DETECTOR's YOLOv8n and RTMPose (`PoseModel`) on
+# each player's crop.
 
 PERSON_DETECTOR_ARCHIVE: str = 'yolov8n_coco_640x512_rvc4.tar.xz'     # compiled through HubAI: the zoo has no 5:4 size
-POSE_MODEL: str = 'luxonis/yolov8-nano-pose-estimation:coco-512x288'
-POSE_ARCHIVE: str = 'yolov8n_pose_coco_512x288_rvc4.tar.xz'
 RTMPOSE_ARCHIVES: dict[PoseModel, str] = {      # compiled by `scripts/oak4_compile.py`
     PoseModel.RTMPOSE_L: 'rtmpose_l_384x288_rvc4.tar.xz',
     PoseModel.RTMPOSE_M: 'rtmpose_m_256x192_rvc4.tar.xz',
@@ -29,14 +25,11 @@ TRACKER_TYPE: dai.TrackerType = dai.TrackerType.SHORT_TERM_IMAGELESS    # this c
 
 
 def model_archives(chain: ModelChain, pose_model: PoseModel) -> tuple[str | None, str | None]:
-    """The (pose, detector) archive names of a chain: `build_pipeline` reads one model off the one
-    that is set, and the two-model chain off both, its pose model `pose_model`."""
+    """The (pose, detector) archive names of a chain, the two-model chain's pose model `pose_model`."""
     if chain == ModelChain.DETECTOR:
         return None, PERSON_DETECTOR_ARCHIVE
     if chain == ModelChain.TWO_MODELS:
         return RTMPOSE_ARCHIVES[pose_model], PERSON_DETECTOR_ARCHIVE
-    if chain == ModelChain.ONE_MODEL:
-        return POSE_ARCHIVE, None
     return None, None
 
 
@@ -55,13 +48,3 @@ def check_keypoints(archive: dai.NNArchive) -> None:
     outputs: dict[str, list[int]] = {str(o.name): list(o.shape or ()) for o in archive.getConfig().model.outputs}
     if outputs != {KEYPOINTS_OUTPUT: [1, NUM_KEYPOINTS, 3]}:
         raise ValueError(f"the pose model's output is not its points: {outputs}")
-
-
-def tracklet_keypoints(detection: dai.ImgDetection) -> np.ndarray | None:
-    """The detection's landmarks as the contract carries them: (17, 3) float32, x and y normalized
-    to the frame the detector saw (the delivered frame, stretched into the model), and the score;
-    None when the detection carries none."""
-    points = detection.getKeypoints()
-    if len(points) != NUM_KEYPOINTS:
-        return None
-    return np.array([(p.imageCoordinates.x, p.imageCoordinates.y, p.confidence) for p in points], dtype=np.float32)

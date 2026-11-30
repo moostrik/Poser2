@@ -31,8 +31,7 @@ class ModelChain(IntEnum):
     """The models on the camera."""
     OFF = 0             # no model on the camera: frames only
     DETECTOR = 1        # a YOLO detector: boxes only
-    ONE_MODEL = 2       # YOLOv8-pose: boxes and keypoints in one pass
-    TWO_MODELS = 3      # a detector, then a pose model on each player's crop
+    TWO_MODELS = 2      # a detector, then a pose model on each player's crop
 
 
 def require_model_chain(chain: ModelChain, runs: set[ModelChain], camera: str) -> None:
@@ -111,6 +110,6 @@ class RigCameraSettings(CameraSettings):
     tilt_correction: Field[bool] = Field(True, access=Field.INIT,
                                          description="Straighten the frames for the IMU's tilt and roll; off: the view at view_tilt, roll 0")
     model_chain:   Field[ModelChain] = Field(ModelChain.DETECTOR, access=Field.INIT,
-                                         description="Models on the camera: none, a detector alone, one pose model, or a detector and a pose model on each crop")
+                                         description="Models on the camera: none, a detector alone, or a detector and a pose model on each crop")
 
     readings:     Group[RigCameraReadings]  = Group(RigCameraReadings)

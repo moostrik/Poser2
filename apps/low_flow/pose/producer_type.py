@@ -9,8 +9,6 @@ from ..settings import PoseProducerType
 
 logger = logging.getLogger(__name__)
 
-POSE_CHAINS: tuple[ModelChain, ...] = (ModelChain.ONE_MODEL, ModelChain.TWO_MODELS)     # the chains with keypoints
-
 
 def running_producer_type(saved: PoseProducerType, replaying: bool) -> PoseProducerType:
     """The producer that runs for `pose_producer`; without a recording played on the PC (`replaying`) `RECORDED` is the
@@ -22,8 +20,8 @@ def running_producer_type(saved: PoseProducerType, replaying: bool) -> PoseProdu
 
 
 def camera_picks(producer: PoseProducerType, replaying: bool, chain: ModelChain) -> bool:
-    """Whether the camera picks the players: with its poses, where it crops them (`TWO_MODELS`). `ONE_MODEL` poses
-    everybody, and a recording played on the PC names no slots."""
+    """Whether the camera picks the players: with its poses, where it crops them (`TWO_MODELS`). A recording played on
+    the PC names no slots."""
     return producer == PoseProducerType.CAMERA and not replaying and chain == ModelChain.TWO_MODELS
 
 
@@ -33,10 +31,9 @@ def require_camera_poses(producer: PoseProducerType, replaying: bool, chain: Mod
     on the PC (`replaying`) brings its own keypoints, whatever the chain."""
     if producer != PoseProducerType.CAMERA:
         return
-    if not replaying and chain not in POSE_CHAINS:
-        names: str = ' or '.join(c.name for c in POSE_CHAINS)
+    if not replaying and chain != ModelChain.TWO_MODELS:
         raise ValueError(f'pose_producer CAMERA takes the poses of the camera, which makes none with model_chain {chain.name}: '
-                         f'set model_chain to {names}')
+                         f'set model_chain to {ModelChain.TWO_MODELS.name}')
     if host_detecting:
         raise ValueError("pose_producer CAMERA takes the camera's players, where person_detector.enabled finds its own: "
                          "turn one of the two off")

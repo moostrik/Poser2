@@ -154,10 +154,9 @@ def build_pipeline(
     if model_chain == ModelChain.TWO_MODELS:
         assert pose is not None and detector is not None
         tracklets, poses, gates = add_pose_chain(pipeline, frames, models / detector, models / pose, cam_id, max_players)
-    elif model_chain in (ModelChain.ONE_MODEL, ModelChain.DETECTOR):
-        model: str | None = pose or detector
-        assert model is not None
-        tracklets = add_one_model_chain(pipeline, frames, models / model)
+    elif model_chain == ModelChain.DETECTOR:
+        assert detector is not None
+        tracklets = add_detector_chain(pipeline, frames, models / detector)
     depth: dai.Node.Output | None = None
     depth_config: dai.Node.Input | None = None
     if depth_model is not None:
@@ -180,9 +179,9 @@ def add_warp(pipeline: dai.Pipeline, source: dai.Node.Output, src_size: tuple[in
     return warp.out
 
 
-def add_one_model_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, archive_path: Path) -> dai.Node.Output:
-    """The model on the delivered frame, decoded by its archive's config, and the device's tracker on its detections;
-    returns the tracklets, with a pose model's keypoints in their source detections."""
+def add_detector_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, archive_path: Path) -> dai.Node.Output:
+    """The detector on the delivered frame, decoded by its archive's config, and the device's tracker on its detections;
+    returns the tracklets."""
     network = add_detector(pipeline, frames, dai.NNArchive(archive_path))
     return add_tracker(pipeline, network.passthrough, network.out)
 

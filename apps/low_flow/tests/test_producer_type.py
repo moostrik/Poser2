@@ -39,10 +39,9 @@ class CameraPicksTest(unittest.TestCase):
 class RequireCameraPosesTest(unittest.TestCase):
     def test_the_camera_s_poses_need_a_pose_chain_live_and_fed(self) -> None:
         for chain in (ModelChain.OFF, ModelChain.DETECTOR):
-            with self.assertRaisesRegex(ValueError, f'pose_producer CAMERA.*model_chain {chain.name}.*ONE_MODEL or TWO_MODELS'):
+            with self.assertRaisesRegex(ValueError, f'pose_producer CAMERA.*model_chain {chain.name}.*TWO_MODELS'):
                 require_camera_poses(PoseProducerType.CAMERA, False, chain, False)
-        for chain in (ModelChain.ONE_MODEL, ModelChain.TWO_MODELS):
-            require_camera_poses(PoseProducerType.CAMERA, False, chain, False)
+        require_camera_poses(PoseProducerType.CAMERA, False, ModelChain.TWO_MODELS, False)
 
     def test_a_replay_on_the_pc_asks_no_model_chain(self) -> None:
         for chain in ModelChain:
@@ -51,7 +50,7 @@ class RequireCameraPosesTest(unittest.TestCase):
     def test_the_camera_s_poses_beside_the_pc_detector_are_refused(self) -> None:
         for replaying in (False, True):
             with self.assertRaisesRegex(ValueError, 'pose_producer CAMERA.*person_detector.enabled'):
-                require_camera_poses(PoseProducerType.CAMERA, replaying, ModelChain.ONE_MODEL, True)
+                require_camera_poses(PoseProducerType.CAMERA, replaying, ModelChain.TWO_MODELS, True)
 
     def test_another_producer_takes_any_chain_and_the_pc_detector(self) -> None:
         for producer in (PoseProducerType.PC, PoseProducerType.RECORDED):

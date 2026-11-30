@@ -19,7 +19,7 @@ Every number assumes this configuration unless its table says otherwise:
 
 ### First setup
 
-1. Build the venv and the model archives with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)): it runs `scripts/oak4_models.py`, which fetches `ONE_MODEL`'s pose model from the zoo; the person detector, compiled through HubAI, and `TWO_MODELS`' pose models, compiled by [oak4_compile.py](../../../scripts/oak4_compile.py) ([models.py](models.py), `PERSON_DETECTOR_ARCHIVE` and `RTMPOSE_ARCHIVES`), come with git LFS.
+1. Build the venv with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)). The model archives come with git LFS: the person detector, compiled through HubAI, and `TWO_MODELS`' pose models, compiled by [oak4_compile.py](../../../scripts/oak4_compile.py) ([models.py](models.py), `PERSON_DETECTOR_ARCHIVE` and `RTMPOSE_ARCHIVES`).
 2. Update the camera to Luxonis OS 1.49.1 with `oakctl device update -d usb:<location> -y`, after `oakctl self-update --skip-usbd` in an Administrator terminal (the USB internet sharing service is not needed). depthai 3.12 fixes a new session taken before the old one has exited only from OS 1.47.0, and on 1.25.3 depthai could not start a session over USB. The `--info` form of the update command needs `-y`, or it waits on a prompt. From 1.47.0 a camera that used a fallback MAC gets a new one, so its Ethernet address can change.
 3. Connect USB. A camera on USB and Ethernet at once is listed twice under one id, so `link` picks the route; when that route is missing, the camera opens on the other with a warning.
 
@@ -270,25 +270,25 @@ RTMPose-l on its own crop of the same box:
 | Points scored 0.5 or more on both                      | 256               |
 | Off the PC's, % of the box's height, median (p95), max | 0.25 (1.18), 3.32 |
 
-Both pose chains hold 60 fps on one player, fed `20261112-125832_measure_v2` (992x800 NV12 sent at 60 fps over USB, no
-depth, no sensor running, straightened on the PC) by the probe, 10 s each after 3 s, 2026-11-29, `TWO_MODELS` after its
+The pose chain holds 60 fps on one player, fed `20261112-125832_measure_v2` (992x800 NV12 sent at 60 fps over USB, no
+depth, no sensor running, straightened on the PC) by the probe, 10 s after 3 s, 2026-11-29, after its
 detector and its crop became those above. Latency is send to arrival on the PC, median
 (p95); a fed camera runs no sensor, so its load is below live's **(deduction)**:
 
-| Measure                                        | `ONE_MODEL`       | `TWO_MODELS`      |
-|------------------------------------------------|-------------------|-------------------|
-| Pose model                                     | YOLOv8n-pose      | Lite-HRNet        |
-| Frames sent / back                             | 780 / 780         | 780 / 780         |
-| `dropped_clips`                                | 0                 | 0                 |
-| Messages with boxes                            | 60.0 a second     | 60.0 a second     |
-| Messages with keypoints                        | 60.0 a second     | 59.1 a second     |
-| `KeypointJoin` joined / dropped                |                   | 780 / 0           |
-| Frame latency                                  | 10.5 (11.7) ms    | 9.0 (10.1) ms     |
-| Latency of the boxes with their keypoints      | 10.3 (11.3) ms    | 25.6 (26.9) ms    |
-| Keypoints scored 0.5 or more, in their box     | 10229 of 10234    | 8431 of 8437      |
-| Chip CPU                                       | 9 to 12 %         | 14 %              |
+| Measure                                        | `TWO_MODELS`      |
+|------------------------------------------------|-------------------|
+| Pose model                                     | Lite-HRNet        |
+| Frames sent / back                             | 780 / 780         |
+| `dropped_clips`                                | 0                 |
+| Messages with boxes                            | 60.0 a second     |
+| Messages with keypoints                        | 59.1 a second     |
+| `KeypointJoin` joined / dropped                | 780 / 0           |
+| Frame latency                                  | 9.0 (10.1) ms     |
+| Latency of the boxes with their keypoints      | 25.6 (26.9) ms    |
+| Keypoints scored 0.5 or more, in their box     | 8431 of 8437      |
+| Chip CPU                                       | 14 %              |
 
-In both runs every frame and every message came back with the stamp of its send and its own number, through the
+Every frame and every message came back with the stamp of its send and its own number, through the
 `Script` node, the chain and the tracker, and the frames compared were the ones sent, byte for byte. The crops'
 keypoints land in the delivered frame, on the player in the last frame looked at. With nobody in view (a stretch of 6 s)
 `TWO_MODELS` joins every frame too.
@@ -688,8 +688,8 @@ The pipeline is built on one frames source, `add_camera`'s sensor output with it
 the color warp at `CAMERA` ([The color warp](#the-color-warp)): the model chain and the video output all take that one output.
 It reads the frames, the tracklets and the IMU through queues on the node outputs, on depthai's callback thread,
 where they become the contract's and get their capture time. The device runs the chain `model_chain` names:
-`DETECTOR` gives boxes only; with a pose chain a tracklet carries its keypoints, from its own detection in the
-one-model chain, or in the two-model chain from its player's crop, put on it per frame by `KeypointJoin`, by track id.
+`DETECTOR` gives boxes only; in the two-model chain a tracklet carries its keypoints, from its player's crop, put on it
+per frame by `KeypointJoin`, by track id.
 The join hands the frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. A frame
 whose keypoints have not come while a newer frame's have, or within `keep` newer frames, goes out with its tracklets
 without keypoints and counts once in `dropped_tracklets`; one whose tracklets never came lost them upstream, goes out with
@@ -840,15 +840,15 @@ At `CAMERA` the color frame goes through two `ImageManip` nodes before the video
 
 Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a player in view, 10 s after 3 s, every second frame's tilt 5° further, 2026-11-29, depthai 3.12.2:
 
-| Measure                                | `DETECTOR`, `PC`   | `DETECTOR`, `CAMERA` | `ONE_MODEL`, `CAMERA` | `TWO_MODELS`, `CAMERA` |
-|----------------------------------------|--------------------|----------------------|-----------------------|------------------------|
-| Pose model                             | none               | none                 | YOLOv8n-pose          | Lite-HRNet             |
-| Frames sent / back                     | 780 / 780          | 780 / 780            | 780 / 780             | 780 / 780              |
-| `dropped_clips`                        | 0                  | 0                    | 0                     | 0                      |
-| Send to arrival, frames, median (p95)  | 10.0 (11.3) ms     | 25.0 (27.0) ms       | 25.4 (27.3) ms        | 25.0 (31.0) ms         |
-| Send to arrival, boxes, median (p95)   | 10.4 (11.5) ms     | 26.1 (32.6) ms       | 25.1 (26.9) ms        | 49.0 (61.7) ms         |
-| Camera CPU                             | 10 %               | 36 %                 | 38 %                  | 46 %                   |
-| Off the PC's frame, BGR levels, median | none               | 1.44                 | 1.44                  | 1.44                   |
+| Measure                                | `DETECTOR`, `PC`   | `DETECTOR`, `CAMERA` | `TWO_MODELS`, `CAMERA` |
+|----------------------------------------|--------------------|----------------------|------------------------|
+| Pose model                             | none               | none                 | Lite-HRNet             |
+| Frames sent / back                     | 780 / 780          | 780 / 780            | 780 / 780              |
+| `dropped_clips`                        | 0                  | 0                    | 0                      |
+| Send to arrival, frames, median (p95)  | 10.0 (11.3) ms     | 25.0 (27.0) ms       | 25.0 (31.0) ms         |
+| Send to arrival, boxes, median (p95)   | 10.4 (11.5) ms     | 26.1 (32.6) ms       | 49.0 (61.7) ms         |
+| Camera CPU                             | 10 %               | 36 %                 | 46 %                   |
+| Off the PC's frame, BGR levels, median | none               | 1.44                 | 1.44                   |
 
 A straightened frame is held against `straight_image` of the one sent, 16 of each run, at most 1.72 levels off; the frame as it is, through the same nodes, is 1.12 off. At rotation 90, with the mirror alone, with neither and at a tilt of 27° it holds alike, 4 s each. Live at 60 fps (`P800`, `DETECTOR`, 600 frames) the capture-to-PC latency is 39.3 ms at `CAMERA`, 28.0 at `PC`, and no frame is skipped after the first.
 

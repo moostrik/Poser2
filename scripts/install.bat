@@ -2,8 +2,7 @@
 @REM Installs Poser2 on this PC: the PC part every app needs, then the venv.
 @REM   scripts\install.bat          the PC part and .venv (depthai 3, the OAK4 apps and smile)
 @REM   scripts\install.bat oakd     the PC part and .venv-oakd (depthai 2, white_space and hd_trio)
-@REM   scripts\install.bat APP      the PC part, the app's venv (scripts\app_venv.bat), its TensorRT engines and, for
-@REM                                the OAK4 apps, the OAK4's archives
+@REM   scripts\install.bat APP      the PC part, the app's venv (scripts\app_venv.bat) and its TensorRT engines
 @REM   scripts\install.bat APP --startup   the same, and a shortcut to the app's start script in the Startup folder
 @REM The PC part offers what winget can install when it is missing (asked, Y/N) and checks what it cannot.
 setlocal EnableDelayedExpansion
@@ -131,8 +130,6 @@ echo.
 
 if defined APP (
     echo [44m Models: %APP% [0m
-    if /i "%APP%"=="deep_flow" call :oak4_archives || goto endofscript
-    if /i "%APP%"=="low_flow"  call :oak4_archives || goto endofscript
     set "NOPAUSE=1"
     call scripts\makemodels.bat %APP%
     echo.
@@ -171,15 +168,6 @@ if !errorlevel! neq 0 (
     exit /b 0
 )
 echo [92mStartup: Poser2 %~1 starts %START% at login[0m
-exit /b 0
-
-@REM The OAK4's archives from Luxonis's zoo, the ones not there yet (scripts\oak4_models.py).
-:oak4_archives
-.venv\Scripts\python.exe scripts\oak4_models.py
-if !errorlevel! neq 0 (
-    echo [91mThe OAK4's archives could not all be fetched ^(internet?^)[0m
-    exit /b 1
-)
 exit /b 0
 
 :endofscript

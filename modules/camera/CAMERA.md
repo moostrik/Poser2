@@ -417,7 +417,7 @@ OAK4's color frame; it has no Straighten. The exposure region is in the sensor's
 
 **The detector.** `model_chain` is a rig camera's setting, the same on both OAKs (`ModelChain`): the OAK-D runs
 `OFF` or `DETECTOR`, its YOLO and the device's tracker, `square` picking the blob, and refuses a pose chain at construction
-(`require_model_chain`); the OAK4 runs all four ([OAK4.md](oak4/OAK4.md)). The wide blobs are built on tools.luxonis.com from the stock ultralytics yolov8n weights,
+(`require_model_chain`); the OAK4 runs all three ([OAK4.md](oak4/OAK4.md)). The wide blobs are built on tools.luxonis.com from the stock ultralytics yolov8n weights,
 OpenVINO 2022.1, at 512 x 448 for the tall cylindrical frame (1280 x 1152 at P800 is 1.111; 512 x 448 is 1.143; the
 P720 frame of 1280 x 960 is 1.333, a 17 % mismatch a 512 x 384 blob would close). They have the pixel count of the
 640 x 352 they replaced (229 k against 225 k), so the same inference cost, confirmed on the rig with `tracker_fps` at
@@ -496,8 +496,8 @@ Kept, and listed so a reader knows what is live:
 
 | Code                             | Runs when                                            | In a settings file |
 |----------------------------------|------------------------------------------------------|-------------|
-| `KeypointJoin`, `add_pose_chain` | OAK4 `model_chain` is the detector plus a pose model | none        |
-| `add_one_model_chain`            | OAK4 `model_chain` is one pose model                 | none        |
+| `KeypointJoin`, `add_pose_chain` | OAK4 `model_chain` is the detector plus a pose model | low_flow    |
+| `add_detector_chain`             | OAK4 `model_chain` is the detector alone             | none        |
 | `vimba`, `webcam`                | smile's image source                                 | smile       |
 | `oakd.Camera` with `clips`       | hd_trio and white_space in -sim, `replay` off        | both        |
 | `oak4.Camera` with `clips`       | low_flow in -sim, `replay` off                       | none        |

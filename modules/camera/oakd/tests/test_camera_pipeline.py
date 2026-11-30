@@ -159,9 +159,8 @@ class RefusalTest(unittest.TestCase):
 
 class ModelChainTest(unittest.TestCase):
     def test_a_pose_chain_refuses_at_open(self) -> None:
-        for chain in (ModelChain.ONE_MODEL, ModelChain.TWO_MODELS):
-            with self.assertRaisesRegex(ValueError, f'OAK-D A: model_chain {chain.name} is not built; it runs OFF, DETECTOR only'):
-                Camera(OakCameraSettings(device_id='A', model_chain=chain))
+        with self.assertRaisesRegex(ValueError, 'OAK-D A: model_chain TWO_MODELS is not built; it runs OFF, DETECTOR only'):
+            Camera(OakCameraSettings(device_id='A', model_chain=ModelChain.TWO_MODELS))
 
     def test_the_detector_and_none_open(self) -> None:
         for chain in (ModelChain.OFF, ModelChain.DETECTOR):

@@ -30,7 +30,6 @@ from .control import DepthControl, Oak4SensorControl, PickerControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
-from .models import tracklet_keypoints
 from .sensor import SENSOR_SOCKET, DepthModel
 from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, delivered_size, PipelineOutputs
 from .pose_gather import CropPose, unpack_poses
@@ -540,16 +539,13 @@ class Camera(Thread):
         self._emit_frame(FrameType.DEPTH, image, timestamp, arrival, alignment=alignment, confidence=confidence)
 
     def _tracker_callback(self, name: str, msg: dai.Tracklets) -> None:
-        """The hand-over of the device's tracklets: the contract's, with the keypoints the pose model
-        found for each, and the capture time of the frame they were found in. In the two-model chain
-        the keypoints come with the poses (`_poses_callback`), and the tracklets wait in the join for them."""
+        """The hand-over of the device's tracklets: the contract's, with the capture time of the frame they were found
+        in. In the two-model chain the keypoints come with the poses (`_poses_callback`), and the tracklets wait in the
+        join for them."""
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
         self.rates.add_tracklets(arrival, timestamp)
-        one_model: bool = self.keypoint_join is None
-        tracklets: list[CameraTracklet] = [
-            camera_tracklet(t, self.cam_id, timestamp, tracklet_keypoints(t.srcImgDetection) if one_model else None)
-            for t in msg.tracklets]
+        tracklets: list[CameraTracklet] = [camera_tracklet(t, self.cam_id, timestamp) for t in msg.tracklets]
         self.settings.readings.tracklets = len(tracklets)
         if self.keypoint_join is None:
             self._emit_tracklets(tracklets, timestamp, arrival)

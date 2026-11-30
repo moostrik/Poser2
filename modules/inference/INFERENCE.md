@@ -83,7 +83,7 @@ so the keypoints are put in that box, where the PC's pose model would put its ow
 - It takes the crop step's poses with their crops, the uploader's straightened tracklets, and the tracker's players,
   which give a `track_id` its device id. The device id is taken when the pose is submitted, as the device hands a
   freed id to its next player.
-- An image's tracklets come around its crops, the two-model chain's later **(deduction)**, so a pose waits for the
+- An image's tracklets come later than its crops **(deduction)**, so a pose waits for the
   message of its own capture, or for a later one, which says it never comes. A set of several cameras goes on whole,
   once each of its cameras has its message or a later one; an empty set goes on in its place.
 - A pose goes on with the keypoints of its device id's NEW or TRACKED tracklet, normalized to its box. Without keypoints,
@@ -101,7 +101,7 @@ so the keypoints are put in that box, where the PC's pose model would put its ow
 | `pose_producer` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)): `model_chain`, the producer | -sim on `replay.Camera`                 |
 |-----------------|----------------------------------------------------------------------------------------------|-----------------------------------------|
 | `PC`            | any with boxes (its file: `DETECTOR`), the PC's model                                        | the PC's model on the replayed video    |
-| `CAMERA`        | `ONE_MODEL` or `TWO_MODELS`, `CameraPoses`                                                   | `CameraPoses` on the recorded tracklets |
+| `CAMERA`        | `TWO_MODELS`, `CameraPoses`                                                                  | `CameraPoses` on the recorded tracklets |
 | `RECORDED`      | as `PC`, with one warning                                                                    | `RecordedPoses` on the poses track      |
 
 A wrong pair is refused at start, before anything is made, with an error that names both settings
