@@ -23,12 +23,78 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   also shows whether this lens is equidistant as the White Space ones are (measured on those four only). Rule:
   "Fix a problem where it is made, not where it shows".
 
+## G. Fewer color conversions on the OAK4
+
+At `DEVICE` a live color frame goes NV12 (sensor) → BGR (`to_bgr`) → straightened NV12 (the transform, in one pass), and
+that NV12 goes to the PC, the detector's resize and each pose crop. Those two write BGR888i, what both models' archives
+take, so each converts again, inside its own resize and not as a pass of its own **(seen)**. The warp stays on the
+camera (Matthias). The image to the PC comes first: for the flow apps its latency matters most, even over the pose's
+(Matthias). At `HOST`, on the grey frame, and for a recording sent straight, the pipeline stays as it is. The checks are
+for correctness only; nothing is timed here.
+
+- **G1. The warped BGR goes to two branches.** Problem: the warp hands out only NV12, so the models convert a frame back
+  that was BGR before, with half its chroma gone, and the image shares its output with them **(seen)**. A `send` waits
+  for a blocking input that is full, so a slow model could hold the image; the detector's resize leaves its input at
+  depthai's default, which is not read **(deduction)**. To do: the transform hands out BGR888i (its output size from 3/2
+  to 3 bytes a pixel); one more `ImageManip`, on the GPU, makes it NV12 for the PC; the detector's resize and the crop
+  Script take the BGR. `ColorWarpNodes` then has two outputs, the image's and the models', and `build_pipeline` takes
+  the two, one and the same where no warp runs. The inputs of both branches hold the newest frame and do not block, the
+  crop Script's as now. Live the image then has one pass more than today, until G2 takes one away.
+  Fed, a recording is NV12, so `to_bgr` stays and the image has three passes for today's two. Checked fed, on the GPU,
+  against the PC's `straight_image`, mount, mirror and tilt as at the warp's own check: every frame back with its number
+  and stamp, the image within today's 1.72 levels (1.44 at the median), the boxes and points within today's distance of
+  the PC's, the join's drops 0. The points are not expected equal to the bit, as the crops keep their full chroma
+  **(deduction)**. Rules: "Prefer the design with the lower latency, measured in the context of the app", "Avoid
+  unnecessary copies", "A stage hands on its items in capture order".
+- **G2. The sensor hands out BGR.** Problem: live, `to_bgr` converts each frame before the warp, as a perspective
+  transform misplaces an NV12 frame's chroma **(seen)**. To do: at `DEVICE` `add_camera` requests BGR888i, undistorted,
+  in place of NV12, and the warp is built without `to_bgr`; with clips it keeps it. The image then has the same two
+  passes as today, the transform and one conversion, and the models none. Not verified: that the OAK4's Camera node
+  gives BGR888i at 992x800, 50 and 60 fps, with undistortion; the Camera node's page names BGR as a type but no limits
+  for RVC4 **(research)**. One older measurement speaks against it: "BGR, then `ImageManip`" came 9 ms later on USB than
+  NV12 (33.9, 24.9 ms, 720x720), but that path also held the `ImageManip`, so it does not say which part cost it
+  **(seen; the cause is a deduction)**. Checked live, once a go names the run: frames arrive at the set rate, NV12 on the
+  PC; the picture is today's, by eye and in the straight edges' places; the lens the frames' transformation carries is
+  still `read_frame_lens`'s; the exposure region and the exposure's readback are today's. If the sensor does not give it,
+  `to_bgr` stays for live too, and G1 stands alone. Rule: "Avoid unnecessary copies".
+
+Questions:
+
+- Does the GPU's turn-taking delay the image? Its conversion shares the GPU with the detector's resize and the crops,
+  which depthai runs on the GPU where it can (`AUTO`, **(research)**); no priority among them is known. The end
+  measurement answers it.
+- Does a frame that the image branch drops live count? Today the drops of the live warp are not counted **(seen)**, and
+  with two branches a frame's image and its poses can be dropped apart. Fed, the image's count in `dropped_clips`, the
+  models' show in the join. Rule: "A stage that drops an item shows the count to the user".
+## H. One NPU call for all players' crops (an experiment)
+
+With 3 players the crops run one after another through the pose model: the last crop is done at 8.7 ms with m and
+16.4 ms with l, and about half of m's time is the work around each crop, not the network **(seen, the fed runs of
+2026-11-30)**. The PC already runs its pose model on all crops as one batch **(seen)**. This topic is an experiment: it
+builds nothing into the chain until its numbers are in.
+
+- **H1. RTMPose-m with three crop inputs, against today's one at a time.** Problem: the per-crop work and the waits are
+  paid once per player. To do: one m model in 8-bit weights and 16-bit activations, compiled as today's, with three
+  inputs `crop0`, `crop1`, `crop2` joined into a batch of 3 inside the graph (Concat on the batch axis), and the points'
+  decode at its end, so its output is (3, 17, 3). Each crop's `ImageManip` feeds its own input (`nn.inputs['crop0']`
+  and so on), as Luxonis's multi-input example on RVC4 does (oak-examples tutorials/custom-models) **(research)**; no
+  Script builds a tensor and nothing goes to the PC. Run fed with 3 players, 3 times each, against today's batch-1 m
+  on the same crops: the last crop's finish, the points' arrival, the NPU's execute time a call, and the points equal to
+  batch 1's. Not verified: that the HTP runs a batch of 3 faster than 3 single calls (AI Hub publishes batch 1 only),
+  and that the network waits for all three inputs before it runs (deduction from its inputs' defaults). The probe and
+  the model stay out of the app; the result goes in `OAK4.md`.
+- **Afterwards, only if batch 3 clearly wins:** the PC's pattern, one archive per player count (1, 2 and 3), all loaded
+  at start, and the crop Script sends each frame's crops to the network of its count; deep_flow keeps batch 1. Planned
+  as its own topic then.
+
 ## Open
 
 - One measurement, after the remaining camera work (Matthias, 2026-11-30): the points finished on the camera
-  ([OAK4.md](oak4/OAK4.md#pose-chains)), fed at 50 fps with 3 players, l and m. Checked: the points against the PC's,
-  0 drops, the pose's arrival in ms against the w8a16 runs before (l 29.4, m 20.8) and the camera's CPU; and the crop's time
-  split, at the sustained and the default profile: the NPU's own time from the device's DEBUG log ("NeuralNetwork inference
+  ([OAK4.md](oak4/OAK4.md#pose-chains)) and topic G, fed at 50 fps with 3 players, l and m, and live at `DEVICE` for
+  the sensor's BGR. Checked: the image's arrival on the PC in ms against the runs before (fed, l, 14.5 to 17.5
+  **(seen)**; live 39.3 at 60 fps **(seen)**, but from before the warp went to the GPU **(deduction, from its date)**, so
+  the live comparison also needs a run of the code before G), with and without the models beside it; the points against the PC's, 0 drops, the pose's arrival
+  in ms against the w8a16 runs before (l 29.4, m 20.8) and the camera's CPU; and the crop's time split, at the sustained and the default profile: the NPU's own time from the device's DEBUG log ("NeuralNetwork inference
   took", **(seen)**) against the crop's, which also holds its ImageManip, its waits and the input's conversion. Qualcomm AI
   Hub lists RTMPose-m at 1.75 ms on this chip's NPU, the round trip here is 4.1 to 4.6 ms a crop **(research)**; no rebuild
   follows from it. The numbers go in `OAK4.md`.
@@ -114,6 +180,7 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 - Run a test of the app or a GPU harness only on the user's go, and only what the plan names
 - The parts of one capture carry one stamp
 - Prefer the design with the lower latency, measured in the context of the app
+- Avoid unnecessary copies
 - Read `time.perf_counter()` for every stamp and duration
 - Only the tracker ends a player
 - A stage treats a missing value the same whatever its cause
