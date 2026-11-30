@@ -29,8 +29,9 @@ Today, fed `20261112-130105_show_v2` at 50 fps with RTMPose-l on both chains, th
 after the frame's send, the PC's 21.4 ms; the camera's warp takes 12.8 ms against the PC's 1.2, its YOLO and pose
 take about what the PC's do (4.3 and 8.1 ms) (OAK4.md) **(seen)**. The steps below come from the OAK4 research
 (`/mnt/project-files/oak4/OAK4 on device pose pipeline.md`, with its sources); what they say of depthai's code is
-**(seen there, not yet in ours)**. Each step is measured with D2's probe run and keeps a change only if the camera's
-arrival or its CPU drops and the points stay within D1's 2 % of the PC's.
+**(seen there, not yet in ours)**. E1, E3 and E5 are the pipeline we want: they are built and kept, their numbers
+measured with D2's probe run; one that is slower, or whose points leave D1's 2 % of the PC's, is fixed at its cause. E2 is
+a measurement and the fix it finds. E4's runtime and power settings are an A/B, kept only where they measure faster.
 
 - **E1. The warp runs on the GPU.** Problem: the warp is the camera's slowest step, and the camera's CPU is 36 % at
   `DEVICE` against 10 % at `HOST` (OAK4.md) **(seen)**, so the perspective seems to run on the CPU
