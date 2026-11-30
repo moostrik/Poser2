@@ -1,5 +1,6 @@
 """The cameras' health: what they report about themselves against what the settings file says they should be."""
 
+import logging
 import math
 from collections.abc import Sequence
 
@@ -9,17 +10,22 @@ from modules.utils import DropWarning
 from .geometry import TILT_STEP, correction_roll, wrapped_angle
 from .settings import RigCameraSettings
 
+logger = logging.getLogger(__name__)
+
 # The fraction a camera's measured frame rate may drift from its configured `fps` before it warns.
 FPS_TOLERANCE: float = 0.05
 
 
 class CameraHealthSettings(BaseSettings):
-    """The pinned verdicts on the cameras' mount and rate, and the worst of their readings."""
-    mount:           Field[bool]  = Field(True, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status,
+    """The pinned verdict on the cameras, the verdicts it is made of, on their mount and rate, and the worst of their
+    readings."""
+    camera:          Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status,
+                                          description="Every camera at its rate, without stutter, its mount as corrected; the log names the one off")
+    mount:           Field[bool]  = Field(True, access=Field.READ, widget=Widget.status,
                                           description=f"Each camera's tilt and roll within {TILT_STEP:g}° of its correction; Straighten fixes one off")
-    camera_fps:      Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status,
+    camera_fps:      Field[bool]  = Field(False, access=Field.READ, widget=Widget.status,
                                           description=f"Camera frame rates within {FPS_TOLERANCE:.0%} of fps; each camera view shows its rate")
-    video_rate:      Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, label="Video",
+    video_rate:      Field[bool]  = Field(False, access=Field.READ, widget=Widget.status, label="Video",
                                           description="Every camera's 1% low video rate at least half its fps")
     video_fps_avg:   Field[int]   = Field(0, access=Field.READ, label="Video",
                                           description="Slowest camera's video rate: average / 1% low (fps)")
@@ -64,9 +70,31 @@ class CameraHealth:
             {reading: DropWarning(f"Camera {index} {reading}") for reading in DROP_READINGS} for index in range(len(cameras))]
         self._drops_seen: list[dict[str, int]] = [{reading: 0 for reading in DROP_READINGS} for _ in cameras]
 
+    def _off(self, camera: RigCameraSettings) -> list[str]:
+        """The checks this camera fails, as the log names them."""
+        readings = camera.readings
+        checks: list[str] = []
+        deviations: tuple[float, float] = mount_deviation(camera)
+        if any(abs(value) > TILT_STEP for value in deviations if not math.isnan(value)):
+            checks.append(f"mount {deviations[0]:+.2f}° tilt, {deviations[1]:+.2f}° roll off its correction")
+        if abs(fps_deviation(camera)) > FPS_TOLERANCE:
+            checks.append(f"rate {readings.video_fps:.1f} fps of {camera.fps:g}")
+        if readings.video_low_fps < LOW_RATE_FACTOR * camera.fps:
+            checks.append(f"1% low {readings.video_low_fps:.1f} fps of {camera.fps:g}")
+        return checks
+
+    def _judge(self) -> None:
+        """The cameras' verdict; as it turns red, one line in the log with each camera and the checks it fails."""
+        s = self.settings
+        ok: bool = s.mount and s.camera_fps and s.video_rate
+        if s.camera and not ok:
+            logger.warning("Camera health: %s", '; '.join(f"camera {index}: {', '.join(checks)}" for index, checks in
+                                                          enumerate(map(self._off, self._cameras)) if checks))
+        s.camera = ok
+
     def update(self, now: float) -> None:
-        """Recompute the three verdicts (`mount`, `camera_fps`, `video_rate`) and the worst readings, and warn of the
-        drop counts' rise. Cheap; call it on the render tick, whose time (`now`, s) paces the warnings."""
+        """Recompute the three verdicts (`mount`, `camera_fps`, `video_rate`), the one they make (`camera`) and the worst
+        readings, and warn of the drop counts' rise. Cheap; call it on the render tick, whose time (`now`, s) paces the warnings."""
         self._warn_drops(now)
         mount_deviations: list[float] = [abs(value) for camera in self._cameras
                                          for value in mount_deviation(camera) if not math.isnan(value)]
@@ -78,6 +106,7 @@ class CameraHealth:
         self.settings.video_rate = all(low >= LOW_RATE_FACTOR * camera.fps for camera, low in zip(self._cameras, lows))
         self.settings.video_latency = round(max((camera.readings.video_latency for camera in self._cameras), default=0.0))
         self.settings.depth_latency = round(max((camera.readings.depth_latency for camera in self._cameras), default=0.0))
+        self._judge()
         self.settings.link = ', '.join(sorted({camera.readings.link for camera in self._cameras if camera.readings.link}))
 
     def _warn_drops(self, now: float) -> None:

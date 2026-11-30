@@ -58,11 +58,6 @@ class LayerSettings(BaseSettings):
 #  OAK4 camera group (1 camera)
 # ---------------------------------------------------------------------------
 
-class _CameraHealthSettings(CameraHealthSettings):
-    """No mount verdict here: tilt and roll are read in the camera's own `readings`."""
-    mount:           Field[bool]  = Field(True, access=Field.READ, visible=False)
-
-
 class Oak4Group(BaseSettings):
     num_cams:       Field[int]               = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     fps:                Field[float]             = Field(60.0, min=1.0, max=120.0, access=Field.INIT, description="Camera frame rate")
@@ -80,7 +75,7 @@ class Oak4Group(BaseSettings):
 
     _cam_share: list = [fps, color, resolution, model_path]
     cam_0          : Group[Oak4CameraSettings]             = Group(Oak4CameraSettings, share=_cam_share)
-    camera_health  : Group[_CameraHealthSettings]          = Group(_CameraHealthSettings)
+    camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings)
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[num_cams, fps], defaults={
         "expected_tracks": [Track.VIDEO, Track.TRACKLETS, Track.POSES]})
     uploader       : Group[SerialUploaderSettings] = Group(SerialUploaderSettings)

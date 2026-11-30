@@ -6,14 +6,6 @@ utils'.
 
 ## A. Readouts: rates, pinned bar, drops
 
-A5. One camera badge. Today CameraHealth pins three badges, `mount`, `camera_fps` and `video_rate`; deep_flow and
-low_flow hide `mount` with an override of their own **(seen)**. They become one status badge, `Camera`: OK when every
-camera's rate is within 5% of `fps`, its 1% low at least half of `fps`, and its measured tilt and roll within 0.25° of
-what its image is corrected for; a camera without a reading or a correction is skipped, as today (NaN) **(seen)**.
-When it turns red, one log line names the camera and the failed check. The three verdicts stay as monitors in
-CameraHealth's group. deep_flow's and low_flow's hidden `mount` goes once the build has read why it was hidden.
-Check: `test_camera_health`.
-
 A6. The latency row: each step's latency since capture, average/99th percentile in ms (`Poses 38/45`), in the order
 the chain runs; the last chip is the end-to-end latency, the gap between two chips that step's own time. Today
 latencies are measured in a few places, each its own way (smoothed, last frame only, or drawn series) **(seen)**. A
