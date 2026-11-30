@@ -4,7 +4,7 @@
         [--link USB|ETHERNET] [--grey] [--mirror] [--view-tilt T]
         [--no-model | --one-model | --two-models] [--depth NEURAL_288|NEURAL_384|NEURAL_480 | --no-depth]
         [--projector I] [--flood-light I] [--placement HOST|DEVICE] [--mount M]
-        [--recording FOLDER [--start FRAME] [--swing T] [--image PATH]]
+        [--recording FOLDER [--start FRAME] [--swing T] [--image PATH] [--pc | --node-times]]
 
 Lists the devices depthai sees, opens the first (or the one named) through `Camera` exactly as an
 app would, and prints the frame rate, the frame type and size, the tracklets, with their keypoints
@@ -21,6 +21,9 @@ their player's box; `--image` writes the last frame with its boxes and keypoints
 back is held against the PC's, `straight_image` of the frame sent, which the image then shows beside it; `--swing` adds
 this tilt to every second frame, so a frame warped by another's reading shows. With `--two-models` the points of the
 compared frames are held against the PC's RTMPose-l, with low_flow's settings, on the PC's own crop of the same box.
+With `--pc` the frames the camera hands back, without a model on the camera, go through the PC's stages (`PcChain`),
+and each stage's duration and arrival are reported; `--node-times` asks depthai for the time each of the camera's nodes
+takes, which slows the pipeline, so its arrivals are not the chain's.
 """
 
 import argparse
@@ -33,6 +36,7 @@ from pathlib import Path
 from threading import Thread
 
 import cv2
+import depthai as dai
 import numpy as np
 import torch
 
@@ -46,13 +50,14 @@ from modules.camera.oak4 import Camera, CameraLink, DepthModel, DepthSettings, O
     get_device_list  # noqa: E402
 from modules.camera.oak4.keypoint_join import Box, Joined, KeypointJoin  # noqa: E402
 from modules.camera.oak4.models import POSE_CROP_PADDING  # noqa: E402
-from modules.inference import CropExtractor, pose  # noqa: E402
+from modules.inference import CropExtractor, GpuImage, Inference, SerialUploader, person, pose  # noqa: E402
 from modules.inference.preprocessing.image_upload import nv12_to_rgb  # noqa: E402
-from modules.pose import decode_simcc  # noqa: E402
+from modules.pose import FrameDict, configure_features, decode_simcc, has_points  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
 from modules.settings import SettingsStore  # noqa: E402
-from modules.utils import Broadcast, Rect, Waker  # noqa: E402
+from modules.tracker import OnePerCamTracker, SortTracker  # noqa: E402
+from modules.utils import Broadcast, PerformanceTimer, Rect, Waker  # noqa: E402
 from modules.video import Hardware, StreamReader  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -61,6 +66,7 @@ WARM_UP: float = 3.0            # s fed before the measured stretch, while the m
 OPEN_WAIT: float = 60.0         # s the camera takes at most to open and be booted
 CHECK_EVERY: int = 40           # frames from one frame back compared with the one sent to the next
 MIN_SCORE: float = 0.5          # a keypoint scored lower is not expected in its player's box
+WORKING_NODES: tuple[str, ...] = ('ImageManip', 'NeuralNetwork', 'DetectionParser', 'ImgDetectionsFilter', 'ObjectTracker')   # the others wait or send
 SAME_PICTURE: float = 3.0       # levels a straightened frame may be off the PC's, on average over its picture, in BGR
 
 
@@ -210,15 +216,142 @@ class HalfTimes:
         return overtaken, len(gone) - overtaken, empty
 
 
+def low_flow_settings():
+    """Low Flow's settings, from its startup settings file."""
+    from apps.low_flow.settings import Settings
+    settings = Settings()
+    SettingsStore(ROOT / 'apps/low_flow/data/settings').load_startup(settings)
+    settings.initialize()
+    return settings
+
+
+class PcChain:
+    """The PC's stages on the camera's frames, as low_flow's `main.py` wires them: the uploader, the person detector, the
+    tracker, the crop and the pose model, without its other stages and its render. Each stage's samples and arrivals."""
+
+    def __init__(self, camera: Camera) -> None:
+        settings = low_flow_settings()
+        setup, poses = settings.setup, settings.setup.pose
+        configure_features(setup.max_players)
+        self._samples: dict[str, list[tuple[float, float]]] = {}        # by timer: when it was added and its time (s)
+        self._arrivals: dict[str, list[tuple[float, float]]] = {}       # by stage: the frame's stamp and its latency (s)
+        self._kernels: list[tuple[float, torch.cuda.Event, torch.cuda.Event]] = []
+        self._interval: int = poses.pose_crop.interval
+        self.detector = person.PersonDetector(setup.camera.person_detector)
+        self.sort = SortTracker(0)
+        self.tracker = OnePerCamTracker(setup.camera.tracker, 1)
+        self.uploader = SerialUploader(setup.camera.uploader)
+        self.poses = pose.PoseEstimator(poses.pose)
+        self.crops = CropExtractor((poses.pose_crop, poses.pose.width, poses.pose.height))
+        self.inference = Inference(poses.inference, setup.max_players, self.crops, self.poses, self.detector)
+        self._stages = (self.detector, self.poses, self.inference, self.tracker, self.uploader)
+
+        camera.add_frame_callback(self.uploader.submit_frame)
+        self.detector.add_detection_callback(lambda found: self._arrived('YOLO', found.timestamp) if found.boxes else None)
+        self.detector.add_detection_callback(self.sort.submit_detection)
+        self.sort.add_tracklet_callback(self.uploader.submit_tracklets)
+        self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
+        self.uploader.add_tracklet_callback(lambda tracklets: self.tracker.update(tracklets.timestamp))
+        self.tracker.add_tracklet_callback(self.inference.set_tracklets)
+        self.crops.add_set_callback(self.poses.submit)
+        self.uploader.add_finished_gpu_image_callback(self._on_image)
+        self.uploader.add_snapshot_callback(self.inference.submit)
+        self.poses.add_pose_set_callback(self._on_poses)
+        upload, process = self.uploader._image_upload._upload_kernel, self.crops.process
+
+        def on_upload(gpu: torch.Tensor, frames: list[CameraFrame], stream: torch.cuda.Stream) -> list[torch.Tensor]:
+            before, after = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+            before.record(stream)
+            images = upload(gpu, frames, stream)
+            after.record(stream)
+            self._kernels.append((frames[0].timestamp, before, after))
+            return images
+
+        def on_crops(frames: FrameDict, snapshot) -> None:
+            start: float = time.perf_counter()
+            process(frames, snapshot)
+            if frames:
+                self._on_sample('Crop', (time.perf_counter() - start) * 1000.0, time.perf_counter())
+        self.uploader._image_upload._upload_kernel = on_upload
+        self.crops.process = on_crops
+
+    def _arrived(self, stage: str, timestamp: float) -> None:
+        self._arrivals.setdefault(stage, []).append((timestamp, time.perf_counter() - timestamp))
+
+    def _on_image(self, image: GpuImage) -> None:
+        self._arrived('warp', image.timestamp)
+
+    def _on_poses(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
+        if any(has_points(each) for each in poses.values()):
+            self._arrived('pose', timestamps[0])
+
+    def _on_sample(self, name: str, time_ms: float, timestamp: float) -> None:
+        self._samples.setdefault(name, []).append((timestamp, time_ms / 1000.0))
+
+    def start(self) -> None:
+        PerformanceTimer.add_sample_callback(self._on_sample)
+        for stage in self._stages:
+            stage.start()
+
+    def stop(self) -> None:
+        PerformanceTimer.remove_sample_callback(self._on_sample)
+        for stage in reversed(self._stages):
+            stage.stop()
+
+    def report(self, since: float) -> None:
+        """Each stage's durations and arrivals of the frames sent from `since`."""
+        logger.info(f'RESULT PC: the pose model on one frame in {self._interval}; dropped: {self.uploader.dropped} uploads, '
+                    f'{self.inference.settings.dropped} image sets, {self.poses.settings.dropped} pose sets, '
+                    f'{self.detector.settings.dropped} detections; no render and no segmentation beside it')
+        warps: list[float] = [before.elapsed_time(after) / 1000.0 for stamp, before, after in self._kernels if stamp >= since]
+        logger.info(f'RESULT PC duration warp kernel on the GPU ({len(warps)}): {spread(warps)}')
+        for name, samples in sorted(self._samples.items()):
+            late: list[float] = [each for stamp, each in samples if stamp >= since]
+            logger.info(f'RESULT PC duration {name} ({len(late)}): {spread(late)}')
+        for stage in ('warp', 'YOLO', 'pose'):
+            late = [each for stamp, each in self._arrivals.get(stage, []) if stamp >= since]
+            logger.info(f'RESULT PC arrival {stage} ({len(late)} frames): {spread(late)}')
+
+
+class NodeTimes:
+    """The time each of the camera's nodes takes per message, as depthai's pipeline debugging gives it: its main loop
+    less its waits for input and its sends."""
+
+    def __init__(self) -> None:
+        self._times: dict[tuple[int, str], list[float]] = {}
+        self._pipeline: dai.Pipeline | None = None
+        made = dai.Pipeline
+
+        def debugged(device: dai.Device) -> dai.Pipeline:
+            self._pipeline = made(device)
+            self._pipeline.enablePipelineDebugging(True)
+            return self._pipeline
+        setattr(dai, 'Pipeline', debugged)      # the camera makes its pipeline by this name
+
+    def read(self) -> None:
+        """One reading of the nodes' recent medians."""
+        assert self._pipeline is not None
+        names: dict[int, str] = {node.id: node.getName() for node in self._pipeline.getAllNodes()}
+        for key, state in self._pipeline.getPipelineState().nodes().detailed().nodeStates.items():
+            if not state.mainLoopTiming.isValid():
+                continue
+            loop, waits, sends = [timing.durationStats.medianMicrosRecent / 1e6 if timing.isValid() else 0.0
+                                  for timing in (state.mainLoopTiming, state.inputsGetTiming, state.outputsSendTiming)]
+            self._times.setdefault((key, names.get(key, '?')), []).append(loop - waits - sends)
+
+    def report(self) -> None:
+        """The median of the readings; depthai gives no p95, and the medians' spread is not the messages'."""
+        for (key, name), values in sorted(self._times.items()):
+            if name.startswith(WORKING_NODES):
+                logger.info(f'RESULT node {key} {name}: {np.median(values) * 1000.0:.1f} ms, the median of '
+                            f'{len(values)} recent medians')
+
+
 class PointsOnPc:
     """The PC's RTMPose-l, as low_flow's settings file runs it, on the PC's own crop of a box."""
 
     def __init__(self) -> None:
-        from apps.low_flow.settings import Settings
-        settings = Settings()
-        SettingsStore(ROOT / 'apps/low_flow/data/settings').load_startup(settings)
-        settings.initialize()
-        self._model = pose.PoseEstimator(settings.setup.pose.pose)
+        self._model = pose.PoseEstimator(low_flow_settings().setup.pose.pose)
         self._model._prepare()
 
     def points(self, image: np.ndarray, box: Box) -> np.ndarray:
@@ -296,8 +429,11 @@ def draw(frame: CameraFrame, message: CameraTracklets, path: str, beside: np.nda
     cv2.imwrite(path, image)
 
 
-def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, image: str, start: int | None, swing: float) -> int:
-    """The camera fed `folder`: `WARM_UP` s, then `seconds` measured and reported."""
+def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, image: str, start: int | None, swing: float,
+                    with_pc: bool = False, node_times: bool = False) -> int:
+    """The camera fed `folder`: `WARM_UP` s, then `seconds` measured and reported; `with_pc`, the PC's stages on its
+    frames."""
+    nodes: NodeTimes | None = NodeTimes() if node_times else None
     clips = RecordingClips(folder, settings.fps, WARM_UP + seconds, start, swing)
     camera = Camera(settings, clips=clips)
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed
@@ -318,8 +454,11 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
         frames.append((frame, differs))
     camera.add_frame_callback(on_frame)
     camera.add_tracklet_callback(messages.append)
+    chain: PcChain | None = PcChain(camera) if with_pc else None
     link: str = ''
     dropped: int = 0
+    if chain is not None:
+        chain.start()
     camera.start()
     try:
         clips.hand_info()
@@ -336,6 +475,8 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
         while not clips.done and camera.is_alive() and time.perf_counter() < deadline:
             time.sleep(0.5)
             load.append(settings.readings.cpu)
+            if nodes is not None and len(clips.sent) >= WARM_UP * settings.fps:
+                nodes.read()
             logger.info(f'sent {len(clips.sent)}, back {len(frames)}, {settings.readings.video_fps:.1f} fps, '
                         f'{len(messages)} tracklet messages, {settings.readings.tracker_fps:.1f}/s, '
                         f'cpu {settings.readings.cpu:.0f} %, {settings.readings.temperature:.0f} C')
@@ -345,6 +486,8 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
         clips.stop()
         camera.stop()
         camera.join(5.0)
+        if chain is not None:
+            chain.stop()
     if not frames:
         logger.error('no frame came back')
         return 1
@@ -371,6 +514,10 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
     logger.info(f'RESULT stage YOLO boxes ({len(boxes)} frames): {spread(boxes)}')
     logger.info(f'RESULT stage pose keypoints ({len(keypoints)} frames): {spread(keypoints)}')
     logger.info(f'RESULT stage copy out of the message: {spread([s for stamp, s in handed if stamp >= since])}')
+    if chain is not None:
+        chain.report(since)
+    if nodes is not None:
+        nodes.report()
     if camera.keypoint_join is not None:
         logger.info(f'RESULT keypoint join: {camera.keypoint_join.joined} joined, {camera.keypoint_join.dropped} dropped')
     off = [frame.timestamp - clips.sent[number][0] for frame, number in back
@@ -425,6 +572,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--swing', type=float, default=0.0, help='with --recording, added to every second frame\'s tilt (°)')
     parser.add_argument('--recording', default='', help='feed the camera this recording folder at --fps, without depth')
     parser.add_argument('--image', default='', help='with --recording, write the last frame with its boxes and keypoints here')
+    times = parser.add_mutually_exclusive_group()
+    times.add_argument('--pc', action='store_true', help="with --recording, time the PC's stages on the frames, no model on the camera")
+    times.add_argument('--node-times', action='store_true', help="with --recording, report the time each of the camera's nodes takes")
     chain = parser.add_mutually_exclusive_group()
     chain.add_argument('--no-model', action='store_true', help='frames only, no model on the device')
     chain.add_argument('--one-model', action='store_true', help='one pose model: boxes and keypoints')
@@ -453,9 +603,13 @@ def main(argv: list[str] | None = None) -> int:
     settings.view_tilt = args.view_tilt or 0.0
     settings.model_chain = (ModelChain.OFF if args.no_model else ModelChain.ONE_MODEL if args.one_model
                             else ModelChain.TWO_MODELS if args.two_models else ModelChain.DETECTOR)
+    if args.pc:
+        settings.model_chain = ModelChain.OFF
+        settings.reprojection_placement = ReprojectionPlacement.HOST
     settings.initialize()
     if args.recording:
-        return probe_recording(settings, Path(args.recording), args.seconds, args.image, args.start, args.swing)
+        return probe_recording(settings, Path(args.recording), args.seconds, args.image, args.start, args.swing,
+                               with_pc=args.pc, node_times=args.node_times)
     depth: DepthSettings | None = None
     if not args.no_depth:
         depth = DepthSettings(depth_model=DepthModel[args.depth])

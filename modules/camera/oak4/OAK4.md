@@ -181,8 +181,8 @@ PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 le
 **(deduction)**.
 
 `TWO_MODELS` poses with RTMPose-l at 288x384, the PC's model, in FP16 ([oak4_compile.py](../../../scripts/oak4_compile.py)).
-Its graph holds the ImageNet normalization: HubAI's FP16 compile left out the mean and scale it was asked for, so the
-model took raw pixels and gave NaN on 16 of 16 crops. Its first norm is divided by 16 before the square, as its sum of
+Its graph holds the ImageNet normalization: HubAI's FP16 compile leaves out the mean and scale it is asked for, and raw
+pixels give NaN. Its first norm is divided by 16 before the square, as its sum of
 squares, 64476, lies at FP16's limit; on the crops the compiled models with and without it come out alike.
 
 On 16 crops fed straight into it the camera's SimCC values lie 0.011 off the FP32 model's at the median and at most
@@ -221,6 +221,24 @@ for its keypoints, so a frame the detector finds a player in just before one it 
 (`dropped_tracklets`). At `DEVICE`, where the keypoints come later, a stretch with a player at the edge, found and lost
 again (24 of 780 frames without a detection), lost those of 0 to 8 frames in each of eleven runs at 60 fps, and none in
 one at `HOST`; in the run looked at, each lost frame came just before one without a detection.
+
+### Both chains per step
+
+The PC's chain straightened at `HOST`, the camera's at `DEVICE` (`TWO_MODELS`), both fed `20261112-130105_show_v2` from frame
+600 at 50 fps over USB, every second frame's tilt 5° further, 10 s after 3 s, one player in every frame, 2026-11-30,
+depthai 3.12.2 (`oak4_probe.py`, `--pc` and `--two-models`). Median (p95), ms:
+
+| Step | PC, duration     | PC, arrival | Camera, duration | Camera, arrival |
+|------|------------------|-------------|------------------|-----------------|
+| Warp | 1.2 (2.0)        | 12.6 (13.5) | 12.8             | 27.1 (29.9)     |
+| YOLO | 4.2 (7.3)        | 16.2 (19.4) | 4.3              | 30.7 (33.9)     |
+| Pose | 9.1 (10.9)       | 21.4 (23.1) | 8.1              | 48.5 (51.6)     |
+
+- An arrival is from the frame's send through the camera, so both hold the trip to the camera and back: at `HOST` the frame itself arrives at 9.8 (10.2) ms. Neither holds the sensor. The PC's warp arrives once written (`Wait upload finished`, 1.0 (1.7) ms), the upload's copy and launch being 1.3 (1.5) ms.
+- The PC's durations are the warp kernel's on the GPU, between two timed CUDA events, and `PersonDetector` and `PoseEstimator`'s timers. Its crop is queued in 0.1 (0.4) ms on the CPU; its GPU run is not timed apart, and what of it the pose model waits for is in the pose's duration. The PC was without the render and the segmentation, so its GPU was otherwise idle.
+- The camera's durations are depthai's pipeline debugging, a node's main loop less its waits and sends **(deduction)**, summed over the step's nodes: warp 0.7 + 12.1, YOLO 1.4 (scaling) + 2.6 (network) + 0.3 (parser), pose 0.7 (crop) + 7.4 (network). Each is the median of 21 recent medians. Their p95 is not measured, as depthai gives none. The debugging run's arrivals are those of the run without it within 2 ms (27.0, 30.3, 46.7).
+- The PC poses one frame in 2 (low_flow's `pose_crop.interval`), 250 frames; the rest are of 500. YOLO is of the frames with a box, 500 in both. The PC's crop is the tracker's predicted box and does not wait for YOLO; the camera's is YOLO's own and does, so its pose arrival holds its YOLO.
+- The PC dropped 2 uploads, 1 image set and 2 detections over the 13 s; the durations and the arrivals of the 10 s hold all 500 frames, so the drops fell in the first 3 s **(deduction)**. The camera dropped none. The camera's pose is RTMPose-l in FP16, its points 0.25 % of the box's height off the PC's at the median.
 
 ### Frame size
 
