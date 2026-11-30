@@ -30,7 +30,7 @@ are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
 
 With the PC detector (live and in playback; white_space's and hd_trio's by `person_detector.enabled`, the flow apps'
 by where their poses are made), the first tier runs on the host instead: inference's person detector and the
-SORT tracker ([below](#the-sort-tracker)) stand in for the camera's YOLO and `ObjectTracker`, and their tracklets
+OC-SORT tracker ([below](#the-oc-sort-tracker)) stand in for the camera's YOLO and `ObjectTracker`, and their tracklets
 take the camera's place. One rule holds live and in playback: the camera's tracklets are the source's boxes, the
 device's YOLO live and the recorded tracklets in playback, and the PC detector on wins over them. With both on, the
 source's tracklets still arrive and go unused, at next to no cost **(deduction)**; with both off (`camera.model_chain`
@@ -68,9 +68,9 @@ thresholds ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)): its tracklets name t
 and the tracker takes those. A player whose tracklet names none is LOST, and one whose slot names another track is
 removed, its slot taken with the next message. low_flow's does so with `pose_producer` `CAMERA`; a recording played on the PC names no slots, so there the tracker picks.
 
-## The SORT tracker
+## The OC-SORT tracker
 
-`SortTracker` (`sort_tracker.py`) is the camera's `ObjectTracker` in software, for host detection: one per camera,
+`OcSortTracker` (`oc_sort_tracker.py`) is the camera's `ObjectTracker` in software, for host detection: one per camera,
 fed the person detector's detections, the last model of inference
 ([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage)). Like the device (`ZERO_TERM_IMAGELESS`) it
 matches each run's boxes to its tracks with a Hungarian assignment on their overlap (at least `MIN_OVERLAP`, SORT's

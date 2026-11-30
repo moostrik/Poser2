@@ -75,8 +75,8 @@ their results (NaN points, masks and crops None) in capture order.
 - With the PC detector (a `PersonDetector` given; white_space and hd_trio build it when its `enabled` is on, INIT, live
   and in playback, deep_flow always, low_flow unless the poses are the camera's, and no model is loaded without it), the detector is the last model: after the
   crops, each image of the set goes to it (a None image of a dropped set to none), on the same upload and in submission order
-  behind the crop models. Its boxes serve the images after this one, through the SORT tracker
-  ([TRACKER.md](../tracker/TRACKER.md#the-sort-tracker)) and the host tracker, so no image waits for detection; they
+  behind the crop models. Its boxes serve the images after this one, through the OC-SORT tracker
+  ([TRACKER.md](../tracker/TRACKER.md#the-oc-sort-tracker)) and the host tracker, so no image waits for detection; they
   come late as a camera's do. Its input size is the pipeline's, which the app passes it (`Resolution`). Whether ONNX
   Runtime and TensorRT honour a CUDA stream priority, which could put the crop models before it on the GPU as well,
   is not checked.

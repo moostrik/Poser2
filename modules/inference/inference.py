@@ -11,7 +11,7 @@ the tracker's boxes, each at its own capture time (`utils.BoxKalmanFilter`, its 
 hands the frames, the players the tracker has lost and the set to the crop step, which cuts them, a None image's players
 with crops None, and hands each size's crops to its models, which hand those players on without results in order. A host person detector, when one is given, is the
 last model: it gets each image of a set that is due to it after the crops, and its boxes serve the images after it
-(through the SORT tracker and the host tracker). The stage counts its sets, dropped ones included: the crop step and
+(through the OC-SORT tracker and the host tracker). The stage counts its sets, dropped ones included: the crop step and
 the detector read their turns from that one count.
 
 The producer's poses come out of here (`add_frames_callback`, the pose pipeline's frame source), and with their set's

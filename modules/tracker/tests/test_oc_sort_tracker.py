@@ -1,4 +1,4 @@
-"""Tests for the SORT tracker: the assignment, the life of a track (NEW, TRACKED, LOST, REMOVED by seconds), ids that
+"""Tests for the OC-SORT tracker: the assignment, the life of a track (NEW, TRACKED, LOST, REMOVED by seconds), ids that
 stay with the person and are reused smallest first, the age, the matching (the prediction, the last box, the way after
 a loss) and the tracklets handed on with their image's capture time."""
 
@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from modules.camera import CameraTracklets, TrackingStatus
-from modules.tracker import SortTracker, Track
-from modules.tracker.sort_tracker import FRAME, LOST_TIME, assign, assign_within, overlap
+from modules.tracker import OcSortTracker, Track
+from modules.tracker.oc_sort_tracker import FRAME, LOST_TIME, assign, assign_within, overlap
 from modules.utils import Rect
 
 NEW, TRACKED, LOST, REMOVED = TrackingStatus.NEW, TrackingStatus.TRACKED, TrackingStatus.LOST, TrackingStatus.REMOVED
@@ -62,7 +62,7 @@ class Runs:
     """A tracker fed a run at a time, 25 a second."""
 
     def __init__(self, lost_time: float = LOST_TIME) -> None:
-        self.tracker = SortTracker(0, lost_time)
+        self.tracker = OcSortTracker(0, lost_time)
         self.count: int = 0
 
     def update(self, boxes: list[Rect]) -> list[Track]:
@@ -188,7 +188,7 @@ class MatchTest(unittest.TestCase):
 
 class HandOnTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.tracker = SortTracker(1, lost_time=1.0)
+        self.tracker = OcSortTracker(1, lost_time=1.0)
         self.messages: list[CameraTracklets] = []
         self.tracker.add_tracklet_callback(self.messages.append)
 

@@ -67,7 +67,7 @@ from modules.pose import FrameDict, PoseModel, configure_features, decode_simcc,
 from modules.recording import read_metadata  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
 from modules.settings import SettingsStore  # noqa: E402
-from modules.tracker import PerCamTracker, PerCamTrackerSettings, SortTracker  # noqa: E402
+from modules.tracker import PerCamTracker, PerCamTrackerSettings, OcSortTracker  # noqa: E402
 from modules.utils import Broadcast, PerformanceTimer, Rect, Waker  # noqa: E402
 from modules.video import Hardware, StreamReader  # noqa: E402
 
@@ -270,7 +270,7 @@ class PcChain:
         self._kernels: list[tuple[float, torch.cuda.Event, torch.cuda.Event]] = []
         self._interval: int = poses.pose_crop.interval
         self.detector = person.PersonDetector(setup.camera.person_detector, person.Resolution.R640X512)
-        self.sort = SortTracker(0)
+        self.oc_sort = OcSortTracker(0)
         self.tracker = PerCamTracker(setup.camera.tracker, 1, setup.max_players)
         self.uploader = SerialUploader(setup.camera.uploader)
         self.poses = pose.PoseEstimator(poses.pose)
@@ -280,8 +280,8 @@ class PcChain:
 
         camera.add_frame_callback(self.uploader.submit_frame)
         self.detector.add_detection_callback(lambda found: self._arrived('YOLO', found.timestamp) if found.boxes else None)
-        self.detector.add_detection_callback(self.sort.submit_detection)
-        self.sort.add_tracklet_callback(self.uploader.submit_tracklets)
+        self.detector.add_detection_callback(self.oc_sort.submit_detection)
+        self.oc_sort.add_tracklet_callback(self.uploader.submit_tracklets)
         self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
         self.uploader.add_tracklet_callback(lambda tracklets: self.tracker.update(tracklets.timestamp))
         self.tracker.add_tracklet_callback(self.inference.set_tracklets)

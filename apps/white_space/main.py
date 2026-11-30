@@ -13,7 +13,7 @@ from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
-from modules.tracker import PanoramicTracker, SortTracker
+from modules.tracker import PanoramicTracker, OcSortTracker
 from modules.pose import FrameDict, features, pipeline
 from modules.inference import pose, person, crop, BatchUploader, CameraSync, CropExtractor, Inference
 
@@ -71,12 +71,12 @@ class WhiteSpaceMain:
         self.cameras: list[CameraSource] = []
         self.player: Player | None = None
         self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of inference
-        self.sort_trackers: list[SortTracker] = []                     # its boxes into each camera's tracklets
+        self.oc_sort_trackers: list[OcSortTracker] = []                     # its boxes into each camera's tracklets
         if self.settings.setup.camera.person_detector.enabled:
             self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector, person.Resolution.R512X448)     # the OAK-D's
-            self.sort_trackers = [SortTracker(i) for i in range(num_cams)]
-            for sort_tracker in self.sort_trackers:
-                self.person_detector.add_detection_callback(sort_tracker.submit_detection)
+            self.oc_sort_trackers = [OcSortTracker(i) for i in range(num_cams)]
+            for oc_sort_tracker in self.oc_sort_trackers:
+                self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
         if self.settings.setup.camera.sim_enabled:
             # The rig is uniform: mono cameras decode their clips straight to gray
             gray = not self.settings.setup.camera.cameras[0].color
@@ -106,13 +106,13 @@ class WhiteSpaceMain:
 
         # The camera's thread only hands its frames and tracklets over: the frames to the recorder and the frames'
         # sync, the tracklets to the uploader, which straightens them and hands them to the tracker, the board, the tracklets' sync, the recorder and the
-        # journal. The tracklets are the camera's, or with the PC detector on the SORT trackers': the tracker gets one source
+        # journal. The tracklets are the camera's, or with the PC detector on the OC-SORT trackers': the tracker gets one source
         for camera in self.cameras:
             camera.add_frame_callback(self.frame_sync.submit)          # the live path first, the recorder after it
             camera.add_frame_callback(self.video_recorder.submit_frame)
             camera.add_tracklet_callback(self.uploader.submit_tracklets)
-        for sort_tracker in self.sort_trackers:
-            sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
+        for oc_sort_tracker in self.oc_sort_trackers:
+            oc_sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
         # What each camera's captures wait for from the first: tracklets with the PC detector on, or with the
         # device's YOLO on, live and through the clip camera (a replay's where the recording holds them,
         # `_expect_held_tracklets`), and the poses of each image set. The tracklets go through the uploader, which straightens
@@ -259,7 +259,7 @@ class WhiteSpaceMain:
             self._hand_over_tracklets(cam_tracklets)
 
     def _on_detected_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The SORT trackers' tracklets, on the detector's thread, while the PC detector is on."""
+        """The OC-SORT trackers' tracklets, on the detector's thread, while the PC detector is on."""
         if self._host_detecting():
             self._hand_over_tracklets(cam_tracklets)
 

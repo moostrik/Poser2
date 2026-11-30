@@ -23,7 +23,7 @@ Per thread, the callbacks in the order they are registered (`apps/deep_flow/main
 | inference's (`Inference`)                         | a pose per player, its predicted box, the crops                | nothing                                    |
 | the pose model's (`pose.PoseEstimator`)           | RTMPose on the crops, queues the poses for the pipeline        | its own model                              |
 | the pipeline's (`PosePipeline raw`)               | RAW, CLEAN, SMOOTH and their users, one capture time waiting   | nothing                                    |
-| the detector's (-sim, host detection)             | YOLOv8n on inference's image after its crops, then SORT        | its own model                              |
+| the detector's (-sim, host detection)             | YOLOv8n on inference's image after its crops, then OC-SORT     | its own model                              |
 | the inference frame join's (`InferenceFrameJoin`) | joins the image and its depth, hands the frame on              | the next item                              |
 | the render                                        | every capture since the last tick, then the fluid              | the GPU, in a copy while its queue is full |
 

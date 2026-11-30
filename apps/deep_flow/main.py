@@ -13,7 +13,7 @@ from modules.recording import ChunkTimer, Player, Recorder, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
-from modules.tracker import PerCamTracker, SortTracker
+from modules.tracker import PerCamTracker, OcSortTracker
 from modules.pose import pipeline, FrameDict, configure_features
 from modules.inference import pose, person, CropExtractor, GpuDepth, GpuImage, Inference, RecordedPoses, Depth, InferenceFrameJoin, SerialUploader
 from modules.utils import PerformanceTimer
@@ -62,9 +62,9 @@ class DeepFlowMain:
         self.chunk_timer = ChunkTimer(self.settings.setup.camera.control)       # splits the recording into chunks
         # The PC detector, live and in playback, the last model of inference, and its boxes into each camera's tracklets
         self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector, person.Resolution.R640X512)     # the OAK4's
-        self.sort_trackers: list[SortTracker] = [SortTracker(i) for i in range(num_cams)]
-        for sort_tracker in self.sort_trackers:
-            self.person_detector.add_detection_callback(sort_tracker.submit_detection)
+        self.oc_sort_trackers: list[OcSortTracker] = [OcSortTracker(i) for i in range(num_cams)]
+        for oc_sort_tracker in self.oc_sort_trackers:
+            self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
             # the recordings on the host, without a device
@@ -96,13 +96,13 @@ class DeepFlowMain:
         self.inference = Inference(p.inference, max_players, self.crops, self.pose_producer, self.person_detector)
         self.inference_frame_join = InferenceFrameJoin(p.inference_frame_join, (Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
 
-        # The camera's thread only hands its frames over, to the uploader and to the recorder as they came. The SORT
+        # The camera's thread only hands its frames over, to the uploader and to the recorder as they came. The OC-SORT
         # trackers' tracklets go to the uploader, which hands them to the tracker, the board and the recorder.
         for camera in self.cameras:
             camera.add_frame_callback(self.uploader.submit_frame)           # the live path first, the recorder after it
             camera.add_frame_callback(self.recorder.submit_frame)
-        for sort_tracker in self.sort_trackers:
-            sort_tracker.add_tracklet_callback(self.uploader.submit_tracklets)
+        for oc_sort_tracker in self.oc_sort_trackers:
+            oc_sort_tracker.add_tracklet_callback(self.uploader.submit_tracklets)
         # What each camera's frames wait for from the first: tracklets, and the poses of each image set
         for i in range(num_cams):
             self.recorder.expect_tracks(i, tracklets=True, poses=True)

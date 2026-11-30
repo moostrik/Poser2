@@ -1,5 +1,5 @@
 """The schedule of the inference stage's models: the sets the crop step cuts and the sets the person detector runs, by
-their intervals and the detector's offset, and the SORT tracker behind the detector, which hears nothing of a set the
+their intervals and the detector's offset, and the OC-SORT tracker behind the detector, which hears nothing of a set the
 detector skips. The stage's job is called on the test's thread, with the detector's stub model (ONNX Runtime's CUDA
 provider)."""
 
@@ -13,7 +13,7 @@ from modules.inference import CropExtractor, CropExtractorSettings, Inference, I
 from modules.inference.person import PersonDetector, PersonDetectorSettings, Resolution
 from modules.inference.person.tests.test_person_detector import MODEL_FILE, uploaded, write_stub_model
 from modules.inference.pose.pose_set import PoseSetCallbackMixin
-from modules.tracker import SortTracker
+from modules.tracker import OcSortTracker
 
 from .wait import wait_for
 
@@ -32,7 +32,7 @@ class ScheduleTest(unittest.TestCase):
         self.settings = PersonDetectorSettings(onnx_path=folder)
         self.settings.initialize()
         self.detector = PersonDetector(self.settings, Resolution.R512X448)
-        tracker = SortTracker(0)
+        tracker = OcSortTracker(0)
         self.heard: list[tuple[float, int]] = []                # each message's capture time and its track's age
         tracker.add_tracklet_callback(lambda message: self.heard.append((message.timestamp, message.tracklets[0].age)))
         self.detector.add_detection_callback(tracker.submit_detection)

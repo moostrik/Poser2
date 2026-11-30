@@ -1,5 +1,5 @@
-"""SortTracker: a host person detector's boxes of one camera into the camera's tracklets, by the OAK4's algorithm, OC-SORT,
-with depthai's parameters and track life (TRACKER.md, *The SORT tracker*). Adapted from noahcao/OC_SORT and
+"""OcSortTracker: a host person detector's boxes of one camera into the camera's tracklets, by the OAK4's algorithm, OC-SORT,
+with depthai's parameters and track life (TRACKER.md, *The OC-SORT tracker*). Adapted from noahcao/OC_SORT and
 depthai-core's `OCSTracker`; the notices are in `LICENSE_OC_SORT`.
 
 A run's boxes are matched to the tracks twice: to the boxes the tracks' filters predict (`OcSortFilter`), by overlap and
@@ -173,14 +173,14 @@ class _Tracked:
         self.status = TrackingStatus.REMOVED if self.status == TrackingStatus.NEW else TrackingStatus.LOST
 
 
-class SortTracker:
+class OcSortTracker:
     """One camera's tracks from a host detector's boxes; see the module docstring."""
 
     def __init__(self, cam_id: int, lost_time: float = LOST_TIME) -> None:
         self.cam_id: int = cam_id
         self.lost_time: float = lost_time
         self._tracks: list[_Tracked] = []
-        self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='SORT tracklets')
+        self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='OC-SORT tracklets')
 
     def add_tracklet_callback(self, callback: CameraTrackletCallback) -> None:
         """Each run's tracklets of this camera, from the thread that submitted the detection."""

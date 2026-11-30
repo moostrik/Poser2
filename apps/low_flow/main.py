@@ -14,7 +14,7 @@ from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
-from modules.tracker import PerCamTracker, SortTracker
+from modules.tracker import PerCamTracker, OcSortTracker
 from modules.pose import pipeline, FrameDict, configure_features
 from modules.inference import pose, person, segmentation, CameraCropJoin, CameraPoses, CropExtractor, CropExtractorSettings, GpuImage, Inference, RecordedPoses, InferenceFrameJoin, Masks, SerialUploader
 from modules.utils import PerformanceTimer
@@ -65,12 +65,12 @@ class LowFlowMain:
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, data_path=DATA_PATH)
         self.chunk_timer = ChunkTimer(self.settings.setup.camera.control)       # splits the recording into chunks
         self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of inference
-        self.sort_trackers: list[SortTracker] = []                     # its boxes into each camera's tracklets
+        self.oc_sort_trackers: list[OcSortTracker] = []                     # its boxes into each camera's tracklets
         if host_detects(producer_type):
             self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector, person.Resolution.R640X512)     # the OAK4's
-            self.sort_trackers = [SortTracker(i) for i in range(num_cams)]
-            for sort_tracker in self.sort_trackers:
-                self.person_detector.add_detection_callback(sort_tracker.submit_detection)
+            self.oc_sort_trackers = [OcSortTracker(i) for i in range(num_cams)]
+            for oc_sort_tracker in self.oc_sort_trackers:
+                self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
         if self.player is not None and replaying:
@@ -135,14 +135,14 @@ class LowFlowMain:
         # The camera's thread only hands its frames and tracklets over: the frames to the uploader and to the recorder
         # as they came, the tracklets to the uploader, which straightens them with their frame and hands them to the
         # tracker, the board and the recorder.
-        # The tracklets are the SORT trackers', or with the camera's poses the camera's: the tracker gets one source
+        # The tracklets are the OC-SORT trackers', or with the camera's poses the camera's: the tracker gets one source
         for camera in self.cameras:
             camera.add_frame_callback(self.uploader.submit_frame)           # the live path first, the recorder after it
             camera.add_frame_callback(self.recorder.submit_frame)
             if not host_detects(producer_type):
                 camera.add_tracklet_callback(self.uploader.submit_tracklets)
-        for sort_tracker in self.sort_trackers:
-            sort_tracker.add_tracklet_callback(self.uploader.submit_tracklets)
+        for oc_sort_tracker in self.oc_sort_trackers:
+            oc_sort_tracker.add_tracklet_callback(self.uploader.submit_tracklets)
         # What each camera's frames wait for from the first: tracklets, of a replay with the camera's poses where the
         # recording holds them (`_expect_held_tracklets`), and the poses of each image set
         recorded_tracklets: bool = replaying and not host_detects(producer_type)

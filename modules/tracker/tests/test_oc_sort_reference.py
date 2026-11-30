@@ -1,4 +1,4 @@
-"""The SORT tracker against depthai 3's own OC-SORT (`ObjectTracker.setRunOnHost`, no camera): the same boxes in, the same
+"""The OC-SORT tracker against depthai 3's own OC-SORT (`ObjectTracker.setRunOnHost`, no camera): the same boxes in, the same
 ids, statuses, ages and boxes out, run by run. Its two errors (TRACKER_PLAN.md, Open) are kept out of the sequences:
 nobody comes back at another height, or is found for one run between two losses."""
 
@@ -8,8 +8,8 @@ from typing import Any
 
 import numpy as np
 
-from modules.tracker import SortTracker
-from modules.tracker.sort_tracker import FRAME
+from modules.tracker import OcSortTracker
+from modules.tracker.oc_sort_tracker import FRAME
 from modules.utils import Rect
 
 dai: Any = None
@@ -64,7 +64,7 @@ def depthai_rows(sequence: list[Found]) -> list[list[Row]]:
 @unittest.skipUnless(dai is not None, 'needs depthai 3')
 class ReferenceTest(unittest.TestCase):
     def check(self, sequence: list[Found]) -> None:
-        tracker = SortTracker(0, LIFESPAN)
+        tracker = OcSortTracker(0, LIFESPAN)
         for n, (found, expected) in enumerate(zip(sequence, depthai_rows(sequence), strict=True)):
             out = tracker.update([roi for roi, _ in found], [score for _, score in found], n / RUNS_PER_SECOND)
             self.assertEqual([(t.id, t.status.name, t.age) for t in out], [row[:3] for row in expected], f'run {n}')

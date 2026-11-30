@@ -1,4 +1,4 @@
-`oc_sort_filter.py` and `sort_tracker.py` are adapted from:
+`oc_sort_filter.py` and `oc_sort_tracker.py` are adapted from:
 
 - OC_SORT, https://github.com/noahcao/OC_SORT, Copyright (c) 2021 Yifu Zhang
 - filterpy, https://github.com/rlabbe/filterpy, Copyright (c) 2015 Roger R. Labbe Jr (the filter in OC_SORT's
