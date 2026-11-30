@@ -7,6 +7,7 @@ that every tick those happen exactly once, in exactly that order, on one thread 
 forwards the finished LightFrame to the board and the output callbacks (UDP sender, audio, render).
 """
 
+import time
 from threading import Event, Thread
 from typing import Any, Callable
 
@@ -189,7 +190,7 @@ class Conductor(Thread):
 
         self._board.set_light_frame(frame)
         self._notify_light_frame(frame)
-        self.fps_counter.processed()
+        self.fps_counter.processed(time.perf_counter())
 
     # ------------------------------------------------------------------
     # Callbacks
@@ -227,4 +228,4 @@ class Conductor(Thread):
 
     @property
     def fps(self) -> float:
-        return self.fps_counter.get_rate_average()
+        return self.fps_counter.get_rate_average(time.perf_counter())

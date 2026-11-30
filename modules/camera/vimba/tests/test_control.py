@@ -158,28 +158,23 @@ class TestSensorControl(unittest.TestCase):
 
     def test_the_frame_rate_and_the_dropped_frames_are_counted(self):
         self.control.update(self.camera)
-        self.assertEqual(self.settings.readings.video_fps, 0.0)     # no interval yet
-        for _ in range(15):
-            self.control.count_frame(time.perf_counter())
+        for i in range(16):
+            self.control.count_frame(i / 30.0)
         for _ in range(3):
             self.control.count_frame(time.perf_counter(), False)    # incomplete: skipped
-        self.control._frames_time -= 0.5                     # half a second ago
         self.control._read_next = 0.0
         self.control.update(self.camera)
+        self.control.rates.update(15 / 30.0)
         self.assertAlmostEqual(self.settings.readings.video_fps, 30.0, delta=0.5)
         self.assertEqual(self.settings.dropped_frames, 3)
 
-    def test_the_worst_gap_between_frames_is_the_minimum_rate(self):
+    def test_the_longest_gap_of_a_few_is_the_low_rate(self):
         for arrival in (0.0, 0.02, 0.12, 0.14):
             self.control.count_frame(arrival)                # gaps of 20, 100 and 20 ms
-        self.control._frames_time = 0.0                      # a read interval has passed
-        self.control._read_next = 0.0
-        self.control.update(self.camera)
+        self.control.rates.update(0.14)
         self.assertEqual(self.settings.readings.video_min_fps, 10.0)
-        self.control._frames_time -= 0.5                    # another interval, without frames
-        self.control._read_next = 0.0
-        self.control.update(self.camera)
-        self.assertEqual(self.settings.readings.video_min_fps, 0.0)    # no frames since: no gap
+        self.control.rates.update(10.2)
+        self.assertEqual(self.settings.readings.video_min_fps, 0.0)    # no frames since
 
     def test_clamps_to_the_range_of_the_feature(self):
         self.settings.gamma = 3.0

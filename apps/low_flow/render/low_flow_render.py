@@ -1,5 +1,6 @@
 """Low Flow render — split-view layer graph with the 2D flow: view, color, motion, bridge and fluid."""
 
+import time
 from threading import Event
 from typing import Callable, cast
 
@@ -278,7 +279,7 @@ class LowFlowRender(Render):
         bridge = cast(render.Bridge2DLayer, self.L[ChainLayers.bridge][i])
         interval: float = render.camera_frame_interval(frame.timestamp, self._inference_frame_timestamps.get(i), self.flow.motion.fps, self._dt, self._dt)
         self._inference_frame_timestamps[i] = frame.timestamp
-        self.motion_rates.setdefault(i, FPS()).processed()
+        self.motion_rates.setdefault(i, FPS()).processed(time.perf_counter())
         output: ViewOutput = view.output
         motion.set_input(render.MotionInput(output.image, frame.timestamp, interval, mask=output.mask))
         motion.update()

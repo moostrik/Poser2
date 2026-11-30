@@ -233,10 +233,10 @@ class WindowManager:
 
     def _update(self) -> None:
         """The frame's update: the update callbacks with the frame's stamp, then the renderer's."""
-        self._fps.processed()
-        self.settings.avg_fps = int(self._fps.get_rate_average())
-        self.settings.min_fps = int(self._fps.get_rate_minimum())
         start = perf_counter()
+        self._fps.processed(start)
+        self.settings.avg_fps = round(self._fps.get_rate_average(start))
+        self.settings.min_fps = round(self._fps.get_rate_low(start))
         self.frame_interval = start - self.frame_timestamp if self.frame_count else 0.0
         if self.frame_count:
             self._interval_timer.add_time(self.frame_interval * 1000.0, report=False)

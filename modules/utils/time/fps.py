@@ -1,71 +1,59 @@
-import time
+"""FPS: a rate of events, from the gaps between their arrivals."""
+
 import threading
-from collections import deque
 
 import numpy as np
 
-WINDOW: float = 2.0     # s a rate is taken over: 120 frames at 60 fps
+from .recent_values import RecentValues, percentile_99
+
+RATE_TOLERANCE: float = 0.05    # the share of its target an average rate may differ from it
+LOW_SHARE: float = 0.9          # the share of its target a 1% low is at least
 
 
 class FPS:
-    """A rate of events (frames, captures) over the last `window` seconds, in events per second: its average, its
-    lowest and its highest, from the gaps between their arrivals (`perf_counter`). The gap reaching into the window
-    from before it counts, so a pause shows in the lowest rate for the window after it."""
+    """A rate of events (frames, captures), in events per second, over the last `WINDOW` seconds: its average, and its
+    1% low, the rate at the 99th percentile of the gaps, as RTSS and CapFrameX give it. Both are read at a given moment
+    (`now`, perf_counter) and count the gap still open then, so a stream that stopped falls to 0."""
 
-    def __init__(self, window: float = WINDOW) -> None:
-        self.window: float = window
-        self.count_processed = -1
-        self.count_dropped = 0
-        self._stamps: deque[float] = deque()
-        self.mutex = threading.Lock()
+    def __init__(self) -> None:
+        self._gaps: RecentValues = RecentValues()       # each gap at the moment it ended
+        self._last: float | None = None
+        self._lock: threading.Lock = threading.Lock()
 
-    def _gaps(self) -> np.ndarray:
-        return np.diff(np.fromiter(self._stamps, dtype=float, count=len(self._stamps)))
+    def processed(self, now: float) -> None:
+        """An event, at `now`."""
+        with self._lock:
+            if self._last is not None:
+                self._gaps.add(now, now - self._last)
+            self._last = now
 
-    def get_rate_minimum(self) -> float:
-        with self.mutex:
-            if len(self._stamps) < 2:
+    def get_rate_average(self, now: float) -> float:
+        """The gaps in the window over the time they span; of the first, the part in the window."""
+        with self._lock:
+            times, gaps = self._gaps.recent(now)
+            if self._last is None or not len(gaps):
                 return 0.0
-            longest: float = float(self._gaps().max())
-            return 1.0 / longest if longest > 0.0 else 1000000.0
+            start: float = max(float(times[0] - gaps[0]), now - self._gaps.window)
+            span: float = max(now, self._last) - start
+            first: float = float((times[0] - start) / gaps[0]) if gaps[0] > 0.0 else 1.0
+            return (len(gaps) - 1 + first) / span if span > 0.0 else 0.0
 
-    def get_rate_maximum(self) -> float:
-        with self.mutex:
-            if len(self._stamps) < 2:
+    def get_rate_low(self, now: float) -> float:
+        """The rate at the 99th percentile of the gaps."""
+        with self._lock:
+            _, gaps = self._gaps.recent(now)
+            if self._last is None or not len(gaps):
                 return 0.0
-            shortest: float = float(self._gaps().min())
-            return 1.0 / shortest if shortest > 0.0 else 1000000.0
-
-    def get_rate_average(self) -> float:
-        """The gaps in the window over the time they span: one over their mean."""
-        with self.mutex:
-            if len(self._stamps) < 2:
-                return 0.0
-            span: float = self._stamps[-1] - self._stamps[0]
-            return (len(self._stamps) - 1) / span if span > 0.0 else 1000000.0
-
-    def get_count_processed(self) -> int:
-        return self.count_processed
-
-    def get_count_dropped(self) -> int:
-        return self.count_dropped
-
-    def processed(self) -> None:
-        with self.mutex:
-            # perf_counter, not time.time: Windows' ~16 ms time() resolution would drown the
-            # frame-gap jitter these gaps measure
-            now: float = time.perf_counter()
-            self.count_processed += 1
-            self._stamps.append(now)
-            start: float = now - self.window
-            while len(self._stamps) > 2 and self._stamps[1] <= start:
-                self._stamps.popleft()
-
-    def dropped(self) -> None:
-        self.count_dropped += 1
+            longest: float = percentile_99(np.append(gaps, max(0.0, now - self._last)))
+            return 1.0 / longest if longest > 0.0 else 0.0
 
     def reset(self) -> None:
-        with self.mutex:
-            self._stamps.clear()
-            self.count_dropped = 0
-            self.count_processed = -1
+        with self._lock:
+            self._gaps.clear()
+            self._last = None
+
+
+def on_target(average: float, low: float, target: float) -> bool:
+    """Whether a rate keeps its target: its average within `RATE_TOLERANCE` of it, its 1% low at least `LOW_SHARE`
+    of it."""
+    return abs(average - target) <= RATE_TOLERANCE * target and low >= LOW_SHARE * target

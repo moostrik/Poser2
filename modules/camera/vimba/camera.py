@@ -63,6 +63,10 @@ class Camera(Thread):
     def connected(self) -> bool:
         return self.camera is not None
 
+    def update(self, now: float) -> None:
+        """The rates at `now` (perf_counter) into the readings, on the app's tick."""
+        self.control.rates.update(now)
+
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
         self._frame_callbacks.add_callback(callback)
 

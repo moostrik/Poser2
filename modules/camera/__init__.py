@@ -5,6 +5,7 @@ from .frame import          FrameType, FrameReadings, SourceFrame, DepthAlignmen
 from .tracklet import       TrackingStatus, CameraTracklet, CameraTracklets
 from .settings import       CameraSettings, CameraReadings, RigCameraSettings, RigCameraReadings, Projection, \
                             ReprojectionPlacement, require_placement, ModelChain, require_model_chain
+from .camera_rates import   CameraRates
 from .camera_health import  CameraHealth, CameraHealthSettings, FPS_TOLERANCE, mount_deviation, fps_deviation
 from .geometry import       CameraResolution, frame_size, mode_size, full_frame_height, degrees_per_pixel, \
                             FrameWindow, frame_window, warp_reprojection, warp_mesh, frame_coverage, \

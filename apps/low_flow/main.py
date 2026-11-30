@@ -175,6 +175,8 @@ class LowFlowMain:
         self.render = LowFlowRender(self.board, self.settings.setup.render, self.settings.flow, self.settings.setup.windows, self.settings.setup.screen_recorder, f'{DATA_PATH}/screen_recordings',
                                             self.settings.setup.camera.tracker, num_cams=len(self.cameras), max_players=max_players)
         self.render.add_exit_callback(self.stop)
+        for camera in self.cameras:
+            self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
 
         self.render.add_update_callback(self._update_poses)
@@ -261,15 +263,15 @@ class LowFlowMain:
         self.tracker.update(cam_tracklets.timestamp)
 
     def _on_inference_frame(self, frame: InferenceFrame) -> None:
-        self.inference_frame_rate.processed()
         self.board.set_inference_frame(frame)
         now: float = time.perf_counter()        # when the frame reaches the board: the end of the latency
+        self.inference_frame_rate.processed(now)
         self.board.set_time_sample(Series.CAPTURE_LATENCY, (now - frame.timestamp) * 1000.0, now)
 
     def _on_pose_frames(self, series: Series, poses: FrameDict) -> None:
         """A stage's poses as they come out: how long after their capture, and at RAW a set with points counted."""
         if series == Series.POSE_LATENCY_RAW and any(has_points(pose) for pose in poses.values()):
-            self.pose_rate.processed()
+            self.pose_rate.processed(time.perf_counter())
         if not poses:
             return
         now: float = time.perf_counter()        # when the poses come out of the stage: the end of the latency
@@ -285,13 +287,13 @@ class LowFlowMain:
         """The panel's cadence: the frames the sync hands on, the frames the motion measures, the slowest camera's, the
         pose sets with points, and the drops."""
         cadence = self.settings.setup.cadence
-        cadence.inference_frame_fps = round(self.inference_frame_rate.get_rate_average(), 1)
-        cadence.inference_frame_min_fps = round(self.inference_frame_rate.get_rate_minimum(), 1)
+        cadence.inference_frame_fps = round(self.inference_frame_rate.get_rate_average(now), 1)
+        cadence.inference_frame_min_fps = round(self.inference_frame_rate.get_rate_low(now), 1)
         rates = list(self.render.motion_rates.values())
-        cadence.motion_fps = round(min((rate.get_rate_average() for rate in rates), default=0.0), 1)
-        cadence.motion_min_fps = round(min((rate.get_rate_minimum() for rate in rates), default=0.0), 1)
-        cadence.pose_fps = round(self.pose_rate.get_rate_average(), 1)
-        cadence.pose_min_fps = round(self.pose_rate.get_rate_minimum(), 1)
+        cadence.motion_fps = round(min((rate.get_rate_average(now) for rate in rates), default=0.0), 1)
+        cadence.motion_min_fps = round(min((rate.get_rate_low(now) for rate in rates), default=0.0), 1)
+        cadence.pose_fps = round(self.pose_rate.get_rate_average(now), 1)
+        cadence.pose_min_fps = round(self.pose_rate.get_rate_low(now), 1)
         cadence.upload_drops = self.uploader.dropped
         cadence.inference_frame_drops = self.board.get_dropped_inference_frames()
         p = self.settings.setup.pose

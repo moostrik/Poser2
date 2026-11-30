@@ -1,5 +1,6 @@
 """Deep Flow render — split-view layer graph with the 3D flow: view, color, motion, bridge and the volumetric fluid."""
 
+import time
 from threading import Event
 from typing import Callable, cast
 
@@ -324,7 +325,7 @@ class DeepFlowRender(Render):
 
         interval: float = render.camera_frame_interval(frame.timestamp, self._inference_frame_timestamps.get(i), self.flow.motion.fps, self._dt, self._dt)
         self._inference_frame_timestamps[i] = frame.timestamp
-        self.motion_rates.setdefault(i, FPS()).processed()
+        self.motion_rates.setdefault(i, FPS()).processed(time.perf_counter())
         output: ViewOutput = view.output
         motion.set_input(render.MotionInput(output.image, frame.timestamp, interval, output.depth, output.mask))
         motion.update()

@@ -10,9 +10,8 @@ from typing import cast
 import depthai as dai
 from numpy import ndarray
 
-from .. import DepthAlignment, RigCameraReadings
+from .. import CameraRates, DepthAlignment, RigCameraReadings
 from ..oak_device import capture_time, smoothed_latency
-from modules.utils import FPS
 
 from .depth_match import DepthMatch
 from .pipeline import DEPTH_STREAM, CONFIDENCE_STREAM
@@ -28,12 +27,12 @@ class DepthFrames:
     and stamped and handed to `emit`; its rate, latency and drops into the readings. The video frames tell it their
     capture (`video`) and, once per open, their lens (`set_lens`)."""
 
-    def __init__(self, readings: RigCameraReadings, device_id: str, emit: DepthEmit) -> None:
+    def __init__(self, readings: RigCameraReadings, rates: CameraRates, device_id: str, emit: DepthEmit) -> None:
         self.readings: RigCameraReadings = readings
         self.device_id: str = device_id
         self._emit: DepthEmit = emit
         self.match: DepthMatch = DepthMatch()
-        self.fps: FPS = FPS()
+        self.rates: CameraRates = rates
         self.enabled: bool = False                  # the open pipeline sends depth
         self._clock_offset: float = 0.0
         # The video frames' transformation and lens, and the depth's alignment made from them and the first depth
@@ -48,11 +47,10 @@ class DepthFrames:
         self.enabled = True
 
     def close(self) -> None:
-        """The camera closed: no frame waits for its depth any more, and the rate and latency read 0; the drop count
-        stays."""
+        """The camera closed: no frame waits for its depth any more, and the latency reads 0; the drop count stays."""
         self.enabled = False
         self.match.clear()
-        self.readings.depth_fps = self.readings.depth_latency = 0.0
+        self.readings.depth_latency = 0.0
 
     def set_lens(self, transformation: dai.ImgTransformation, intrinsics: list[list[float]],
                  frame_size: tuple[int, int]) -> None:
@@ -81,8 +79,7 @@ class DepthFrames:
         msg: dai.ImgFrame = cast(dai.ImgFrame, group[DEPTH_STREAM])
         confidence: dai.ImgFrame = cast(dai.ImgFrame, group[CONFIDENCE_STREAM])
         self.readings.depth_latency = smoothed_latency(self.readings.depth_latency, msg)
-        self.fps.processed()
-        self.readings.depth_fps = self.fps.get_rate_average()
+        self.rates.add_depth(arrival)
         alignment: DepthAlignment | None = self._depth_alignment(msg)
         if alignment is None:
             return                  # its video frame counts as one without depth

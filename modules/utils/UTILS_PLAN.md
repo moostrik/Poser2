@@ -6,13 +6,6 @@ utils'.
 
 ## A. Readouts: rates, pinned bar, drops
 
-A1. One rate record. Today `utils.FPS` keeps 2 s of stamps and its minimum is one over the single worst gap, so one
-hiccup swings it; when a stream stops, its last average and minimum stay on the panel **(seen**, `fps.py`**)**.
-`FPS` keeps 10 s of frame gaps (600 at 60 fps) and gives two readings, both taken at a given `now`: the average, and
-the 1% low, the rate at the 99th percentile gap, as RTSS and CapFrameX give it. The open gap since the last frame
-counts, so a stopped stream falls to 0. The minimum, the maximum and the unused `get_count_processed`,
-`get_count_dropped`, `dropped()` go. Check: `test_fps` on made-up stamps (steady, one hiccup, stopped).
-
 A2. Each stream's rate is one chip, `<Stream> <average>/<1% low>`, e.g. `Render 60/58`, no unit on the chip; its
 description gives the two numbers and the unit. Today every minimum is a chip of its own and all chips look alike, so a
 stream's two chips can't be told from the next stream's **(seen)**. Renamed to the low: window `min_fps` → `low_fps`,

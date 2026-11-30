@@ -153,6 +153,8 @@ class DeepFlowMain:
         self.render = DeepFlowRender(self.board, self.settings.setup.render, self.settings.flow, self.settings.setup.windows, self.settings.setup.screen_recorder, f'{DATA_PATH}/screen_recordings',
                                      self.settings.setup.camera.tracker, num_cams=len(self.cameras), max_players=max_players)
         self.render.add_exit_callback(self.stop)
+        for camera in self.cameras:
+            self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
 
         self.render.add_update_callback(self._update_poses)
@@ -233,9 +235,9 @@ class DeepFlowMain:
         self.inference_frame_join.submit(Depth.of(depth))
 
     def _on_inference_frame(self, frame: InferenceFrame) -> None:
-        self.inference_frame_rate.processed()
         self.board.set_inference_frame(frame)
         now: float = time.perf_counter()        # when the frame reaches the board: the end of the latency
+        self.inference_frame_rate.processed(now)
         self.board.set_time_sample(Series.CAPTURE_LATENCY, (now - frame.timestamp) * 1000.0, now)
 
     def _on_pose_frames(self, series: Series, poses: FrameDict) -> None:
@@ -254,11 +256,11 @@ class DeepFlowMain:
     def _update_cadence(self, now: float) -> None:
         """The panel's cadence: the frames the sync hands on and the frames the motion measures, the slowest camera's, and the drops."""
         cadence = self.settings.setup.cadence
-        cadence.inference_frame_fps = round(self.inference_frame_rate.get_rate_average(), 1)
-        cadence.inference_frame_min_fps = round(self.inference_frame_rate.get_rate_minimum(), 1)
+        cadence.inference_frame_fps = round(self.inference_frame_rate.get_rate_average(now), 1)
+        cadence.inference_frame_min_fps = round(self.inference_frame_rate.get_rate_low(now), 1)
         rates = list(self.render.motion_rates.values())
-        cadence.motion_fps = round(min((rate.get_rate_average() for rate in rates), default=0.0), 1)
-        cadence.motion_min_fps = round(min((rate.get_rate_minimum() for rate in rates), default=0.0), 1)
+        cadence.motion_fps = round(min((rate.get_rate_average(now) for rate in rates), default=0.0), 1)
+        cadence.motion_min_fps = round(min((rate.get_rate_low(now) for rate in rates), default=0.0), 1)
         cadence.upload_drops = self.uploader.dropped
         cadence.inference_frame_drops = self.board.get_dropped_inference_frames()
         cadence.pose_drops = self.settings.setup.pose.inference.dropped + self.settings.setup.pose.pose.dropped + self.pipeline.dropped

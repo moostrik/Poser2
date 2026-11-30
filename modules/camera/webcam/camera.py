@@ -10,9 +10,9 @@ from threading import Thread
 import cv2
 import numpy as np
 
-from .. import CameraFrame, CameraReadings, CameraSettings, FrameType, CameraFrameCallback, CameraTrackletCallback, \
+from .. import CameraFrame, CameraRates, CameraReadings, CameraSettings, FrameType, CameraFrameCallback, CameraTrackletCallback, \
     ReprojectionPlacement, mount_reprojection, require_placement
-from modules.utils import Broadcast, FPS, Waker
+from modules.utils import Broadcast, Waker
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ class Camera(Thread):
         require_placement(settings.reprojection_placement, {ReprojectionPlacement.PC}, 'the webcam')
 
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='webcam frame')
-        self.video_fps: FPS = FPS()
+        self.rates: CameraRates = CameraRates(settings.readings)
 
         self.running: bool = False
         self._waker: Waker = Waker()            # set by stop: ends the wait after a failed read at once
@@ -46,6 +46,10 @@ class Camera(Thread):
     @property
     def connected(self) -> bool:
         return self._capture is not None
+
+    def update(self, now: float) -> None:
+        """The rates at `now` (perf_counter) into the readings, on the app's tick."""
+        self.rates.update(now)
 
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
         self._frame_callbacks.add_callback(callback)
@@ -98,10 +102,9 @@ class Camera(Thread):
     def _emit(self, image: np.ndarray) -> None:
         """The frame becomes the contract's: as delivered, its mount's turn and its mirror to do, with its host time on
         the one clock."""
-        self.video_fps.processed()
-        self.settings.readings.video_fps = self.video_fps.get_rate_average()
-        self.settings.readings.video_min_fps = self.video_fps.get_rate_minimum()
+        arrival: float = time.perf_counter()
+        self.rates.add_video(arrival)
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=FrameType.VIDEO, image=image,
-                                         timestamp=time.perf_counter(),
+                                         timestamp=arrival,
                                          reprojection=mount_reprojection((image.shape[1], image.shape[0]), self.mount),
                                          mirror=self.settings.mirror))

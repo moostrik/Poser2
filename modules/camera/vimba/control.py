@@ -6,6 +6,7 @@ from threading import Event, Lock
 from time import perf_counter
 from typing import Any, Callable
 
+from .. import CameraRates
 from .settings import VimbaCameraSettings
 
 logger = logging.getLogger(__name__)
@@ -13,7 +14,6 @@ logger = logging.getLogger(__name__)
 RATIO_FEATURES: tuple[str, ...] = ('BalanceRatioAbs', 'BalanceRatio')   # GigE models, USB models
 MEASURE_TIMEOUT: float = 5.0    # seconds the camera gets to find its white balance
 READ_INTERVAL: float = 0.5      # seconds between reads of the actual exposure and gain
-RATE_SMOOTHING: float = 0.2     # share of the newest half second in the frame rate readout
 
 
 class SensorControl:
@@ -29,13 +29,9 @@ class SensorControl:
         self._measure: Event = Event()
         self._measure_end: float | None = None  # set while the camera measures its white balance
         self._read_next: float = 0.0            # time of the next read of the actual values
-        self._frames: int = 0                   # complete frames received since the last read
+        self.rates: CameraRates = CameraRates(settings.readings)     # the complete frames'
         self._dropped: int = 0                  # incomplete frames skipped since the start
         self._frames_lock: Lock = Lock()
-        self._frames_time: float | None = None  # time of the last read
-        self._frame_rate: float | None = None   # smoothed frames per second
-        self._frame_at: float | None = None     # when the last complete frame arrived
-        self._worst_gap: float = 0.0            # longest wait between two complete frames since the last read
 
         self.settings.bind(VimbaCameraSettings.measure_balance, self._on_measure_balance)
 
@@ -56,14 +52,11 @@ class SensorControl:
     def count_frame(self, arrival: float, complete: bool = True) -> None:
         """A frame arrived from the camera at `arrival` (perf_counter, any thread): counted for the frame rate
         readout, or as dropped when it is incomplete (network packets lost) and skipped."""
+        if complete:
+            self.rates.add_video(arrival)
+            return
         with self._frames_lock:
-            if complete:
-                self._frames += 1
-                if self._frame_at is not None:
-                    self._worst_gap = max(self._worst_gap, arrival - self._frame_at)
-                self._frame_at = arrival
-            else:
-                self._dropped += 1
+            self._dropped += 1
 
     def update(self, camera: Any) -> None:
         """Send what changed. Call on the camera thread, with the camera open."""
@@ -89,7 +82,7 @@ class SensorControl:
             self._sync(key, value, lambda v: self._set(camera, feature, v))
 
     def _read_actual(self, camera: Any) -> None:
-        """The frame rate, and under auto the exposure, gain and white balance the camera uses now, into their fields."""
+        """The dropped frames, and under auto the exposure, gain and white balance the camera uses now, into their fields."""
         now: float = perf_counter()
         if now < self._read_next:
             return
@@ -97,17 +90,7 @@ class SensorControl:
         s: VimbaCameraSettings = self.settings
 
         with self._frames_lock:
-            frames: int = self._frames
-            worst_gap: float = self._worst_gap
-            self._frames = 0
-            self._worst_gap = 0.0
             s.dropped_frames = self._dropped
-        if self._frames_time is not None and now > self._frames_time:
-            rate: float = frames / (now - self._frames_time)
-            self._frame_rate = rate if self._frame_rate is None else self._frame_rate + RATE_SMOOTHING * (rate - self._frame_rate)
-            s.readings.video_fps = round(self._frame_rate, 1)
-            s.readings.video_min_fps = round(1.0 / worst_gap, 1) if worst_gap > 0.0 else 0.0
-        self._frames_time = now
 
         if s.auto_exposure:
             exposure: float | None = self._read(camera, 'ExposureTimeAbs')

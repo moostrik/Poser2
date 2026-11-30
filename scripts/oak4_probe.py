@@ -574,6 +574,7 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
         deadline = time.perf_counter() + 2.0 * (WARM_UP + seconds)
         while not clips.done and camera.is_alive() and time.perf_counter() < deadline:
             time.sleep(0.5)
+            camera.update(time.perf_counter())
             load.append(settings.readings.cpu)
             if nodes is not None and len(clips.sent) >= WARM_UP * settings.fps:
                 nodes.read()
@@ -741,6 +742,7 @@ def main(argv: list[str] | None = None) -> int:
     depth_fps: float = 0.0
     while time.perf_counter() - started < args.seconds and camera.is_alive():
         time.sleep(0.5)
+        camera.update(time.perf_counter())
         video_fps, depth_fps = settings.readings.video_fps, settings.readings.depth_fps
         video_latency.append(settings.readings.video_latency)
         tracker_latency.append(settings.readings.tracker_latency)

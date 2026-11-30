@@ -37,6 +37,9 @@ class FakeDevice:
     def join(self, timeout=None) -> None:
         self.joined = True
 
+    def update(self, now: float) -> None:
+        pass
+
     def add_frame_callback(self, callback) -> None:
         self.callbacks.append(callback)
 

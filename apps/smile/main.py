@@ -184,6 +184,7 @@ class SmileMain():
 
         # last: the render's frames drive the sequencer, which drives everything else; the launcher runs it after start()
         self.render.add_exit_callback(self.stop)
+        self.render.add_update_callback(self.camera.update)
         self.sequencer.add_message_callback(self.sequence_callback)
         if any(window.enabled for window in self.settings.setup.windows.windows[1:]):
             self.clip_player.start()

@@ -197,6 +197,8 @@ class HDTrioMain:
         self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.windows, self.settings.setup.camera.cameras,
                                    data_path=DATA_PATH)
         self.settings.setup.windows.bind(WindowManagerSettings.avg_fps, self._on_render_fps)
+        for camera in self.cameras:
+            self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
         self.render.add_update_callback(self._update_drops)
         self.render.add_update_callback(self.sequencer.update)

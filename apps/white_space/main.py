@@ -201,6 +201,8 @@ class WhiteSpaceMain:
         # RENDER
         self.render = WhiteSpaceRender(self.board, self.settings.setup.render, self.settings.setup.windows, self.settings.setup.tracker,
                                        self.settings.setup.camera.cameras, ps.angle_extractor)
+        for camera in self.cameras:
+            self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
         self.render.add_update_callback(self._update_drops)
         # In order: LERP first, which stamps this tick's hit on the poses and writes the streak and the group

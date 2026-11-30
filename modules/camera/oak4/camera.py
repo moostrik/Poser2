@@ -12,7 +12,7 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
+from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ModelChain, ClipFrame, ClipInfo, ClipSource
 from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report, \
     straight_intrinsics
@@ -21,7 +21,7 @@ from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens
     system_readings, device_warp_orientation, calibrate, WarpSettings
 from modules.pose import PoseModel
 from modules.tracker import PerCamTrackerSettings
-from modules.utils import Broadcast, FPS, Waker
+from modules.utils import Broadcast, Waker
 
 from .calibration import read_frame_lens
 from .clip_input import ClipInput, SentClip
@@ -120,16 +120,13 @@ class Camera(Thread):
         self.depth_control: DepthControl | None = None
         self.picker_control: PickerControl | None = None
         self.clip_input: ClipInput | None = None    # the open device's clip queue, with clips
-        self.depth: DepthFrames = DepthFrames(settings.readings, self.device_id, self._emit_depth)
+        self.rates: CameraRates = CameraRates(settings.readings)
+        self.depth: DepthFrames = DepthFrames(settings.readings, self.rates, self.device_id, self._emit_depth)
         self._warp_queue: dai.InputQueue | None = None          # the open device's color warp, live
         self._warped_by: Reprojection | None = None             # the reprojection it was last sent
         # The mirror of the color frames and their boxes, or the recording's: the color warp's where the camera
         # straightens them (`warps`), else left to the frame's flag; the grey frame's warp mirrors on the device
         self.mirror: bool = self.color and settings.mirror
-
-        # FPS
-        self.video_fps: FPS = FPS()
-        self.tracker_fps: FPS = FPS()
 
         # CALLBACKS (run in registration order)
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK4 frame')
@@ -386,8 +383,8 @@ class Camera(Thread):
             self.device = None
 
         readings: RigCameraReadings = self.settings.readings        # they update on a frame, and none come now
-        readings.video_fps = readings.video_min_fps = readings.video_latency = 0.0
-        readings.tracker_fps = readings.tracker_latency = 0.0
+        self.rates.reset()
+        readings.video_latency = readings.tracker_latency = 0.0
         readings.cpu = readings.memory = readings.temperature = 0.0
         readings.link = ''
         readings.tracklets = 0
@@ -514,9 +511,7 @@ class Camera(Thread):
             readings.dropped_clips += clip_input.returned.count(msg.getSequenceNum())
             sent = clip_input.take(msg.getSequenceNum())
         readings.video_latency = smoothed_latency(readings.video_latency, msg)
-        self.video_fps.processed()
-        readings.video_fps = self.video_fps.get_rate_average()
-        readings.video_min_fps = self.video_fps.get_rate_minimum()
+        self.rates.add_video(arrival)
         if self.control is not None:
             self.control.readback(msg)
         if self._transformation is None:
@@ -553,8 +548,7 @@ class Camera(Thread):
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
         self.settings.readings.tracker_latency = smoothed_latency(self.settings.readings.tracker_latency, msg)
-        self.tracker_fps.processed()
-        self.settings.readings.tracker_fps = self.tracker_fps.get_rate_average()
+        self.rates.add_tracklets(arrival)
         one_model: bool = self.keypoint_join is None
         tracklets: list[CameraTracklet] = [
             camera_tracklet(t, self.cam_id, timestamp, tracklet_keypoints(t.srcImgDetection) if one_model else None)
@@ -617,6 +611,10 @@ class Camera(Thread):
                                                 arrival=arrival))
 
     # ── CameraSource ───────────────────────────────────────────────────
+
+    def update(self, now: float) -> None:
+        """The rates at `now` (perf_counter) into the readings, on the app's tick."""
+        self.rates.update(now)
 
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
         self._frame_callbacks.add_callback(callback)

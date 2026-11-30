@@ -45,7 +45,7 @@ def require_placement(placement: ReprojectionPlacement, runs: set[ReprojectionPl
 class CameraReadings(BaseSettings):
     """What every camera reports back: the rate its frames arrive at. Read-only; a backend fills it."""
     video_fps:        Field[float] = Field(0.0, access=Field.READ, description="Video FPS")
-    video_min_fps:    Field[float] = Field(0.0, access=Field.READ, description="Lowest momentary video rate: 1 / the worst gap between frames (fps)")
+    video_min_fps:    Field[float] = Field(0.0, access=Field.READ, description="Video rate, 1% low (fps): at the 99th percentile gap between frames")
     video_latency:    Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to arrival on the PC")
 
 

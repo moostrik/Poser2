@@ -24,8 +24,8 @@ from threading import Lock, Thread
 from typing import Callable, Protocol
 
 from modules.camera import CameraFrame, CameraTracklet, ClipFrame, ClipFrameCallback, CameraTracklets, CameraFrameCallback, DepthAlignment, FrameReadings, FrameType, \
-    RigCameraReadings, TiltCorrection, CameraTrackletCallback, Reprojection, mount_reprojection
-from modules.utils import FPS, Broadcast, Waker
+    CameraRates, RigCameraReadings, TiltCorrection, CameraTrackletCallback, Reprojection, mount_reprojection
+from modules.utils import Broadcast, Waker
 
 from ..chunk import ChunkInfo, FrameMetadata
 
@@ -61,8 +61,7 @@ class Camera:
         self._waker: Waker = Waker()
         self._thread: Thread | None = None
 
-        self.video_fps: FPS = FPS()
-        self.tracker_fps: FPS = FPS()
+        self.rates: CameraRates = CameraRates(readings)
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='replay frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='replay tracklets')
 
@@ -94,6 +93,10 @@ class Camera:
                 return
         self._waker.close()
 
+    def update(self, now: float) -> None:
+        """The rates at `now` (perf_counter) into the readings, on the app's tick."""
+        self.rates.update(now)
+
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
         if self.running:
             logger.warning('cannot add callback while camera is running')
@@ -122,10 +125,10 @@ class Camera:
         info: ChunkInfo | None = self.player.get_chunk_info(self.cam_id)
         if frame_type == FrameType.VIDEO:
             self._video_timestamp = captured if captured is not None else arrival
-            self.video_fps.processed()
-            self.readings.video_fps = self.video_fps.get_rate_average()
-            self.readings.video_min_fps = self.video_fps.get_rate_minimum()
+            self.rates.add_video(arrival)
             self._update_tilt(metadata.readings if metadata is not None else None, info)
+        else:
+            self.rates.add_depth(arrival)
         # The player hands a frame's tracks with one stamp; without metadata the depth takes its video's
         timestamp: float = captured if captured is not None else self._video_timestamp if self._video_timestamp is not None else arrival
         straight: bool = info is not None and info.straightened        # straightened when delivered
@@ -201,7 +204,7 @@ class Camera:
                 logger.exception("Replay camera %d: tracklets not sent", self.cam_id)
 
     def _emit_tracklets(self, message: CameraTracklets) -> None:
-        self.tracker_fps.processed()
-        self.readings.tracker_fps = self.tracker_fps.get_rate_average()
+        if message.arrival is not None:
+            self.rates.add_tracklets(message.arrival)
         self.readings.tracklets = len(message.tracklets)
         self._tracklet_callbacks(message)

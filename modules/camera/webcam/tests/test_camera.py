@@ -78,6 +78,7 @@ class TestWebCamera(unittest.TestCase):
         self.assertEqual(frame.cam_id, 0)
         self.assertEqual(frame.image.shape, (4, 6, 3))
         self.assertGreaterEqual(frame.timestamp, before)
+        self.camera.update(time.perf_counter())
         self.assertGreater(self.settings.readings.video_fps, 0.0)
         self.assertGreater(self.settings.readings.video_min_fps, 0.0)
 

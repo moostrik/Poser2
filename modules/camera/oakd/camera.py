@@ -10,7 +10,7 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraResolution, ReprojectionPlacement, Reprojection, ModelChain, require_model_chain, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
+from .. import CameraRates, CameraResolution, ReprojectionPlacement, Reprojection, ModelChain, require_model_chain, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
@@ -18,7 +18,7 @@ from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens
     imu_rotation_to_camera, log_connected_sensors, SensorControl, ColorSensorControl, ColorSensorSettings, WarpSettings, IrLightControl, \
     has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
     calibrate
-from modules.utils import Broadcast, FPS, Waker
+from modules.utils import Broadcast, Waker
 
 from .clip_input import ClipInput
 from .device import get_device_list
@@ -97,9 +97,7 @@ class Camera(Thread):
         self.ir_lights: IrLightControl | None = None
         self.clip_input: ClipInput | None = None       # the open device's clip queue, with clips
 
-        # FPS
-        self.video_fps: FPS = FPS()
-        self.tracker_fps: FPS = FPS()
+        self.rates: CameraRates = CameraRates(settings.readings)
 
         # CALLBACKS (run in registration order)
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK-D frame')
@@ -393,9 +391,7 @@ class Camera(Thread):
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
         readings: RigCameraReadings = self.settings.readings
-        self.video_fps.processed()
-        readings.video_fps = self.video_fps.get_rate_average()
-        readings.video_min_fps = self.video_fps.get_rate_minimum()
+        self.rates.add_video(arrival)
         readings.video_latency = smoothed_latency(readings.video_latency, msg)
         clip_input: ClipInput | None = self.clip_input
         if clip_input is not None:
@@ -411,8 +407,7 @@ class Camera(Thread):
         their capture (`capture_time`)."""
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
-        self.tracker_fps.processed()
-        self.settings.readings.tracker_fps = self.tracker_fps.get_rate_average()
+        self.rates.add_tracklets(arrival)
         self.settings.readings.tracker_latency = smoothed_latency(self.settings.readings.tracker_latency, msg)
         tracklets: list[CameraTracklet] = [camera_tracklet(t, self.cam_id, timestamp) for t in msg.tracklets]
         self.settings.readings.tracklets = len(tracklets)
@@ -457,6 +452,10 @@ class Camera(Thread):
                                                 arrival=arrival))
 
     # ── CameraSource ───────────────────────────────────────────────────
+
+    def update(self, now: float) -> None:
+        """The rates at `now` (perf_counter) into the readings, on the app's tick."""
+        self.rates.update(now)
 
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
         self._frame_callbacks.add_callback(callback)
