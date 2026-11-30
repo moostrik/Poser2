@@ -1,5 +1,5 @@
-"""The top-down pose model's output as the contract carries it: its SimCC bins as points in the crop, and those in the
-delivered frame. Runs on a depthai 3 install."""
+"""The top-down pose model's output as the contract carries it: its points in the crop, and those in the delivered frame.
+Runs on a depthai 3 install."""
 
 import struct
 import unittest
@@ -8,20 +8,17 @@ from unittest.mock import Mock
 import numpy as np
 
 from modules.camera.oak4.crop import CROP_FORMAT, unpack_crops
-from modules.camera.oak4.models import keypoints_in_frame, simcc_keypoints
+from modules.camera.oak4.models import crop_keypoints, keypoints_in_frame
 from modules.pose import NUM_KEYPOINTS
 
 
-class SimccKeypointsTest(unittest.TestCase):
-    def test_the_bins_normalized_to_the_crop(self) -> None:
-        simcc = {'simcc_x': np.zeros((1, NUM_KEYPOINTS, 576), np.float16), 'simcc_y': np.zeros((1, NUM_KEYPOINTS, 768), np.float16)}
-        simcc['simcc_x'][:, :, 144] = 0.75
-        simcc['simcc_y'][:, :, 384] = 0.5
+class CropKeypointsTest(unittest.TestCase):
+    def test_the_points_and_their_scores(self) -> None:
         message = Mock()
-        message.getTensor = lambda name, dequantize: simcc[name]
-        points, scores = simcc_keypoints(message)
-        self.assertTrue(np.allclose(points, [0.25, 0.5]))       # 72 of 288, 192 of 384
-        self.assertTrue(np.allclose(scores, 0.5))
+        message.getTensor = lambda name, dequantize: np.full((1, NUM_KEYPOINTS, 3), [0.25, 0.5, 0.75], np.float32)
+        points, scores = crop_keypoints(message)
+        self.assertTrue(np.allclose(points, [0.25, 0.5]))
+        self.assertTrue(np.allclose(scores, 0.75))
 
 
 class KeypointsInFrameTest(unittest.TestCase):

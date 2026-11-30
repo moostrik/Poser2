@@ -3,9 +3,9 @@
     .venv/Scripts/python scripts/oak4_compile.py --crops <folder> [--size l|m] [--models data/models] [--docker docker]
 
 Takes the original, RTMPose-l 384x288 or RTMPose-m 256x192 (`PoseOriginal`), with the ImageNet normalization in its graph
-(`with_normalization`), and compiles it at batch 1 for the BGR crop's bytes, in 8-bit weights and 16-bit activations but
-for `wide_weights` (`weight_encodings`), calibrated on the crops of `scripts/oak4_crops.py`. It writes the archive, which
-git LFS keeps: only a compile needs Docker and the image.
+(`with_normalization`) and the decode of its SimCC outputs to the points (`with_decode`), and compiles it at batch 1 for
+the BGR crop's bytes, in 8-bit weights and 16-bit activations but for `wide_weights` (`weight_encodings`), calibrated on
+the crops of `scripts/oak4_crops.py`. It writes the archive, which git LFS keeps: only a compile needs Docker and the image.
 """
 
 import argparse
@@ -29,8 +29,8 @@ from onnx import helper, numpy_helper
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from modules.camera.oak4 import RTMPOSE_ARCHIVES  # noqa: E402
-from modules.pose import PoseModel  # noqa: E402
+from modules.camera.oak4 import KEYPOINTS_OUTPUT, RTMPOSE_ARCHIVES  # noqa: E402
+from modules.pose import NUM_KEYPOINTS, PoseModel  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,7 @@ IMAGE: str = 'ghcr.io/luxonis/modelconverter-rvc4:2.41.0-latest'      # SNPE 2.4
 MODEL_FOLDER: str = '/app/shared_with_container'    # the folders in the container
 CROP_FOLDER: str = '/app/crops'
 OUTPUT_FOLDER: str = '/app/output'
+SIMCC_OUTPUTS: tuple[str, str] = ('simcc_x', 'simcc_y')     # the original's
 MEAN: tuple[float, float, float] = (123.675, 116.28, 103.53)     # ImageNet's, RGB, 0 to 255
 STD: tuple[float, float, float] = (58.395, 57.12, 57.375)
 BIAS_LIMIT: float = 2.0 ** 30       # a bias's largest step count: half of its 32 bits
@@ -86,6 +87,52 @@ def with_normalization(model: onnx.ModelProto) -> None:
     first.input[0] = 'centered'
     graph.initializer.append(numpy_helper.from_array(np.array(MEAN, np.float32).reshape(1, 3, 1, 1), 'pixel_mean'))
     graph.node.insert(0, helper.make_node('Sub', [name, 'pixel_mean'], ['centered'], 'normalize_mean'))
+
+
+def _encoding(low: float, high: float) -> list[dict[str, Any]]:
+    """The 16-bit encoding of an activation between `low` and `high`, with 0 on one of its steps."""
+    scale: float = (high - low) / 65535
+    offset: int = round(low / scale)
+    return [{'bitwidth': 16, 'dtype': 'int', 'is_symmetric': 'False', 'min': offset * scale, 'max': (offset + 65535) * scale,
+             'scale': scale, 'offset': offset}]
+
+
+def with_decode(model: onnx.ModelProto) -> dict[str, list[dict[str, Any]]]:
+    """Puts `decode_simcc` behind the SimCC outputs: the model then has the one output `KEYPOINTS_OUTPUT`, each point's x
+    and y normalized to the crop and its score. Returns the encodings of what it adds, which the calibration's crops need
+    not reach to the ends of: a bin past their farthest, or a point without score."""
+    graph = model.graph
+    bins: dict[str, int] = {each.name: each.type.tensor_type.shape.dim[2].dim_value for each in graph.output}
+    if tuple(bins) != SIMCC_OUTPUTS:
+        raise ValueError(f'the outputs are {tuple(bins)}: not the pose model this script knows')
+    ranges: dict[str, tuple[float, float]] = {'score': (0.0, 1.0), KEYPOINTS_OUTPUT: (-1.0, 1.0)}
+
+    def constant(name: str, value: np.ndarray) -> str:
+        graph.initializer.append(numpy_helper.from_array(value, name))
+        return name
+
+    def add(operator: str, inputs: list[str], output: str, **attributes: Any) -> str:
+        graph.node.append(helper.make_node(operator, inputs, [output], f'decode_{output}', **attributes))
+        return output
+
+    low, high = constant('score_low', np.array(0.0, np.float32)), constant('score_high', np.array(1.0, np.float32))
+    for output, axis in zip(SIMCC_OUTPUTS, 'xy'):
+        add('ArgMax', [output], f'bin_{axis}', axis=2, keepdims=1)
+        add('Cast', [f'bin_{axis}'], f'place_{axis}', to=onnx.TensorProto.FLOAT)
+        add('Mul', [f'place_{axis}', constant(f'bin_{axis}_width', np.array(1.0 / bins[output], np.float32))], axis)
+        add('ReduceMax', [output], f'maximum_{axis}', axes=[2], keepdims=1)
+        add('Clip', [f'maximum_{axis}', low, high], f'score_{axis}')
+        ranges |= {f'place_{axis}': (0.0, float(bins[output])), axis: (0.0, 1.0), f'score_{axis}': (0.0, 1.0)}
+    add('Min', ['score_x', 'score_y'], 'score')
+    add('Greater', ['score', low], 'scored')
+    without = constant('without_score', np.array(-1.0, np.float32))
+    for axis in 'xy':
+        add('Where', ['scored', axis, without], f'point_{axis}')
+        ranges[f'point_{axis}'] = (-1.0, 1.0)
+    add('Concat', ['point_x', 'point_y', 'score'], KEYPOINTS_OUTPUT, axis=2)
+    del graph.output[:]
+    graph.output.append(helper.make_tensor_value_info(KEYPOINTS_OUTPUT, onnx.TensorProto.FLOAT, ['batch', NUM_KEYPOINTS, 3]))
+    return {name: _encoding(*limits) for name, limits in ranges.items()}
 
 
 def input_ranges(model: onnx.ModelProto, crops: list[Path]) -> dict[str, float]:
@@ -139,6 +186,7 @@ def compile_pose(models: Path, original: PoseOriginal, crops: Path, docker: str)
     start: float = time.perf_counter()
     model: onnx.ModelProto = onnx.load(models / original.file)
     with_normalization(model)
+    activations = with_decode(model)
     onnx.checker.check_model(model)
     encodings = weight_encodings(model, original.wide_weights, input_ranges(model, images))
     target: Path = models / original.archive
@@ -148,7 +196,7 @@ def compile_pose(models: Path, original: PoseOriginal, crops: Path, docker: str)
         output.mkdir()
         onnx.save(model, source / original.file)
         (source / 'encodings.json').write_text(json.dumps(
-            {'version': '0.6.1', 'activation_encodings': {}, 'param_encodings': encodings}))
+            {'version': '0.6.1', 'activation_encodings': activations, 'param_encodings': encodings}))
         (source / 'config.yaml').write_text(json.dumps({    # JSON is YAML
             'name': Path(original.file).stem, 'input_model': f'{MODEL_FOLDER}/{original.file}', 'inputs': [original.input],
             'rvc4': {'quantization_mode': 'INT8_INT16_MIXED', 'encodings': f'{MODEL_FOLDER}/encodings.json',

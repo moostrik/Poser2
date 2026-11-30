@@ -19,7 +19,7 @@ from ..geometry import CameraResolution, MountConfig, frame_size, mode_size, WAR
 
 from .clip_input import FRAME_STREAM, WARP_STREAM
 from .color_warp import ColorWarpNodes
-from .models import model_archives, nn_frame_type, check_simcc, TRACKER_TYPE
+from .models import model_archives, nn_frame_type, check_keypoints, TRACKER_TYPE
 from .pose_crop import add_pose_crop, PoseCropNodes
 from .pose_gather import add_pose_gather
 from .sensor import SENSOR_SOCKET, STEREO_SOCKETS, STEREO_SIZE, DEPTH_MODELS, DepthModel, direct_size
@@ -226,7 +226,7 @@ def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, detector_arc
     tracklets: dai.Node.Output = add_tracker(pipeline, detector.passthrough, detector.out)
     crop: PoseCropNodes = add_pose_crop(pipeline, frames, tracklets, pose_archive)
     archive = dai.NNArchive(pose_archive)
-    check_simcc(archive)
+    check_keypoints(archive)
     network: dai.node.NeuralNetwork = pipeline.create(dai.node.NeuralNetwork).build(crop.pictures, archive)
     network.setBackendProperties({'performance_profile': NN_PROFILE})
     network.input.setBlocking(True)             # each crop has its pose

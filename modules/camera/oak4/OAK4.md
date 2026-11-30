@@ -194,6 +194,21 @@ calibrated on 126 crops of players cut from recordings ([oak4_crops.py](../../..
 Luxonis's modelconverter image (SNPE 2.41.0). The graph takes the crop's bytes and holds the ImageNet normalization, its
 scale in the first convolution's weights.
 
+The graph ends in `decode_simcc` (`with_decode`): its output is each point's x and y, normalized to the crop, and its score,
+16 bits each between -1 and 1; a point without score is at -1. What the decode adds has encodings of its own, as the
+calibration's crops need not hold a point in the last bin or one without score. The chip's ArgMax gives the first of tied
+bins, as numpy's. The archives against `decode_simcc` on the arrays of the same compile without the decode, 2026-11-30:
+
+| Measure                                                     | l            | m            |
+|-------------------------------------------------------------|--------------|--------------|
+| Coordinates in another bin, 82 crops                        | 0 of 2788    | 0 of 2788    |
+| Coordinates whose maximum bins tie                          | 25           | 15           |
+| Off within the bin, largest, bins                           | 0.018        | 0.008        |
+| Scores off, largest                                         | 0.000023     | 0.000024     |
+| Coordinates in another bin, 40 noisy, shifted or dark crops | 0 of 1360    | 0 of 1360    |
+| Points at -1, with 0.6 taken off each bin before the decode | not run      | 126 of 126   |
+| Round trip of one crop, with / without the decode           | 7.3 / 7.4 ms | 4.2 / 4.4 ms |
+
 FP16 is not used: the chip's fused convolution and activation is off in FP16, and with the fusion off l does not keep up
 with 3 players at 50 fps ([l and m](#l-and-m)). The quantizer's own w8a16 gives wrong scores, for two reasons that
 `weight_encodings` answers:

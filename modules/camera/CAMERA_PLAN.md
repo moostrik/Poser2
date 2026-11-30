@@ -26,34 +26,25 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 ## F. Each player's points finished on the camera
 
 The camera sends each frame's tracklets, and one message with each crop's pose model output (`add_pose_gather`)
-**(seen)**. Today that output is RTMPose's two SimCC arrays, 17 × (576 + 768) values a crop for l and 17 × (384 + 512)
-for m, and the PC turns them into points: it takes the arrays (`simcc_keypoints`, `getTensor` dequantized to float32),
-finds each maximum (`decode_simcc`) and puts the points from the crop into the frame (`keypoints_in_frame`) **(seen)**.
-About 90 KB a crop for l crosses to float32 on the PC, 270 KB a frame with 3 players **(deduction)**; its CPU time on the
-PC is not measured. The OAK4 is to run standalone as an OAK App, with no PC to finish its points **(site fact)**. After
-this topic the camera sends each frame's finished points once, and the PC's `KeypointJoin` puts them on the tracklets
-as now.
+**(seen)**. That output is each crop's points, 17 × (x, y, score) normalized to the crop, and the PC puts them into the
+frame (`keypoints_in_frame`) **(seen)**. The OAK4 is to run standalone as an OAK App, with no PC to finish its points
+**(site fact)**. After this topic the camera sends each frame's finished points once, and the PC's `KeypointJoin` puts
+them on the tracklets as now.
 
-- **F1. The decode inside the camera's model.** Problem: the decode is done on the PC, on arrays 100 to 400 times the
-  size of the points. To do: `scripts/oak4_compile.py` appends to the original, before compiling, what
-  `decode_simcc` does, as MMPose's `get_simcc_maximum`: per axis ArgMax and ReduceMax over the bins, the score the
-  lower of the two maxima, x and y the bin divided by the bins of its axis, so normalized to the crop; one output
-  (1, 17, 3), x, y, score. A point without score is -1 and the score clipped to 0..1, in the graph too, so nothing of
-  the decode stays behind. The PC's own RTMPose keeps its SimCC outputs: only the camera's compile changes. Not
-  verified: that ArgMax and ReduceMax run on the HTP in 8-bit weights and 16-bit activations; `snpe-dlc-info` shows
-  where each op runs, and an op the HTP does not take fails the graph's preparing. Qualcomm's LiteHRNet takes its keypoint maximum inside the graph on their NPU, in float; no in-graph SimCC in w8a16 is known **(research)**. No softmax goes before the ArgMax, as `decode_simcc` uses none and the HTP fails on a quantized softmax at the output **(research)**. Should the HTP refuse ArgMax, the decode runs in the gather Script on the camera instead (F2), still without the PC. Checked on the 82 crops of
-  `scripts/oak4_crops.py`: the compiled model's points against `decode_simcc` on today's archive's arrays, equal but
-  where two bins tie, which ArgMax gives as the first. `check_simcc` checks the new output instead of the arrays.
 - **F2. The points put into the frame on the camera.** Problem: the PC puts each crop's points into the frame. To do:
   the gather Script (`pose_gather.py`) takes each crop's (17, 3), puts its points into the frame with its crop's
   center and size from the crops' list (center + (p − 0.5) · size, the arithmetic of `keypoints_in_frame`, written
   once as plain arithmetic and put into the Script's source as `crop_rectangle` is), and sends one message a frame:
   per player its `track_id` and 17 × (x, y, score), stamped and numbered as the frame. The PC unpacks it and hands it
-  to `KeypointJoin`; `simcc_keypoints` and the PC's `keypoints_in_frame` go. Not verified: that a Script reads an
+  to `KeypointJoin`; `crop_keypoints` and the PC's `keypoints_in_frame` go. Not verified: that a Script reads an
   `NNData`'s tensor on RVC4. `OAK4.md` describes the chain as built.
 - **F3. Measured.** Today's runs again (2026-11-30, w8a16), fed at 50 fps: 1, 2 and 3 players and show_v2, with l and m. Checked: the
-  points equal to today's within the tie above, 0 drops, the pose's arrival in ms against today's (l 24.8 / 26.6 / 29.4,
-  m 17.5 / 19.5 / 20.8), and the camera's CPU with the Scripts in it. The numbers go in `OAK4.md`.
+  points equal to today's, 0 drops, the pose's arrival in ms against today's (l 24.8 / 26.6 / 29.4,
+  m 17.5 / 19.5 / 20.8), and the camera's CPU with the Scripts in it. And the crop's time split (Matthias, 2026-11-30):
+  for l and m, at the sustained profile and once at the default, the NPU's own execute time from the device's DEBUG log
+  ("Executing the model took: X ms") against the crop's, which also holds its ImageManip, its waits and the input's
+  conversion. Why: Qualcomm AI Hub lists RTMPose-m at 1.75 ms on this chip's NPU, ours takes 4.1 to 4.6 ms a crop
+  **(research)**; no rebuild follows from it. The numbers go in `OAK4.md`.
 
 ## Open
 

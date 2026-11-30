@@ -6,7 +6,7 @@ import logging
 import depthai as dai
 import numpy as np
 
-from modules.pose import decode_simcc, PoseModel, NUM_KEYPOINTS, SIMCC_SPLIT_RATIO
+from modules.pose import PoseModel, NUM_KEYPOINTS
 
 from .. import ModelChain
 
@@ -24,7 +24,7 @@ RTMPOSE_ARCHIVES: dict[PoseModel, str] = {      # compiled by `scripts/oak4_comp
     PoseModel.RTMPOSE_L: 'rtmpose_l_384x288_rvc4.tar.xz',
     PoseModel.RTMPOSE_M: 'rtmpose_m_256x192_rvc4.tar.xz',
 }
-SIMCC_OUTPUTS: tuple[str, str] = ('simcc_x', 'simcc_y')     # RTMPose's
+KEYPOINTS_OUTPUT: str = 'keypoints'     # RTMPose's in its archives, (1, 17, 3): x and y normalized to the crop, and the score
 POSE_CROP_PADDING: float = 0.25         # the crop is the player's box times 1 + this, as the PC's (low_flow's `pose_crop.padding`)
 
 TRACKER_TYPE: dai.TrackerType = dai.TrackerType.SHORT_TERM_IMAGELESS    # this chip has no ZERO_TERM_IMAGELESS, the `oakd` backend's type
@@ -52,13 +52,11 @@ def nn_frame_type(archive: dai.NNArchive) -> dai.ImgFrame.Type:
         return dai.ImgFrame.Type.BGR888i
 
 
-def check_simcc(archive: dai.NNArchive) -> None:
-    """Refuses a top-down pose model whose outputs are not RTMPose's, by the archive's config."""
-    size: tuple[int, int] | None = archive.getInputSize()
+def check_keypoints(archive: dai.NNArchive) -> None:
+    """Refuses a top-down pose model whose output is not the decoded points, by the archive's config."""
     outputs: dict[str, list[int]] = {str(o.name): list(o.shape or ()) for o in archive.getConfig().model.outputs}
-    if size is None or any(outputs.get(name) != [1, NUM_KEYPOINTS, round(side * SIMCC_SPLIT_RATIO)]
-                           for name, side in zip(SIMCC_OUTPUTS, size)):
-        raise ValueError(f"the pose model's outputs are not RTMPose's: input {size}, outputs {outputs}")
+    if outputs != {KEYPOINTS_OUTPUT: [1, NUM_KEYPOINTS, 3]}:
+        raise ValueError(f"the pose model's output is not its points: {outputs}")
 
 
 def tracklet_keypoints(detection: dai.ImgDetection) -> np.ndarray | None:
@@ -71,13 +69,10 @@ def tracklet_keypoints(detection: dai.ImgDetection) -> np.ndarray | None:
     return np.array([(p.imageCoordinates.x, p.imageCoordinates.y, p.confidence) for p in points], dtype=np.float32)
 
 
-def simcc_keypoints(message: dai.NNData) -> tuple[np.ndarray, np.ndarray]:
+def crop_keypoints(message: dai.NNData) -> tuple[np.ndarray, np.ndarray]:
     """A crop's points from the top-down pose model, (17, 2) normalized to the crop, and their scores (17)."""
-    simcc_x, simcc_y = [np.asarray(message.getTensor(name, True), np.float32).reshape(1, NUM_KEYPOINTS, -1)
-                        for name in SIMCC_OUTPUTS]
-    points, scores = decode_simcc(simcc_x, simcc_y)
-    crop_size = np.array([simcc_x.shape[2], simcc_y.shape[2]], np.float32) / SIMCC_SPLIT_RATIO
-    return points[0] / crop_size, scores[0]
+    keypoints = np.asarray(message.getTensor(KEYPOINTS_OUTPUT, True), np.float32).reshape(NUM_KEYPOINTS, 3)
+    return keypoints[:, :2], keypoints[:, 2]
 
 
 def keypoints_in_frame(points: np.ndarray, scores: np.ndarray, crop: Crop) -> np.ndarray:

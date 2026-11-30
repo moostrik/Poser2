@@ -30,7 +30,7 @@ from .control import DepthControl, Oak4SensorControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
-from .models import tracklet_keypoints, keypoints_in_frame, simcc_keypoints
+from .models import tracklet_keypoints, keypoints_in_frame, crop_keypoints
 from .sensor import SENSOR_SOCKET, DepthModel
 from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, delivered_size, PipelineOutputs
 from .pose_gather import CROPS
@@ -564,7 +564,7 @@ class Camera(Thread):
         for index, crop in enumerate(unpack_crops(bytes(crops.getData()))):
             pose: dai.ADatatype = msg[str(index)]
             assert isinstance(pose, dai.NNData)
-            keypoints[crop.track_id] = keypoints_in_frame(*simcc_keypoints(pose), crop)
+            keypoints[crop.track_id] = keypoints_in_frame(*crop_keypoints(pose), crop)
         for frame_time, joined in self.keypoint_join.put_keypoints(crops.getSequenceNum(), timestamp, keypoints):
             self._emit_tracklets(joined, frame_time, arrival)
 
