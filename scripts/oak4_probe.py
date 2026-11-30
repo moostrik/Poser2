@@ -42,6 +42,7 @@ from modules.camera import CameraFrame, CameraResolution, CameraTracklet, Camera
     SourceFrame, TiltCorrection, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, DepthModel, DepthSettings, Oak4CameraSettings, \
     get_device_list  # noqa: E402
+from modules.camera.oak4.keypoint_join import Box, Joined, KeypointJoin  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
 from modules.utils import Broadcast, Waker  # noqa: E402
@@ -166,6 +167,28 @@ def spread(values: list[float]) -> str:
     return f'median {np.median(ms):.1f}, p95 {np.percentile(ms, 95):.1f}, max {ms.max():.1f} ms'
 
 
+class HalfTimes:
+    """Wraps the camera's own `KeypointJoin`: each half's capture time with its latency, from the stamp to the join, of
+    the frames with a player, so the boxes and the keypoints are timed each on their own."""
+
+    def __init__(self, join: KeypointJoin) -> None:
+        self.boxes: list[tuple[float, float]] = []
+        self.keypoints: list[tuple[float, float]] = []
+        put_tracklets, put_keypoints = join.put_tracklets, join.put_keypoints
+
+        def on_tracklets(seq: int, timestamp: float, tracklets: list[CameraTracklet], boxes: list[Box]) -> list[Joined]:
+            if tracklets:
+                self.boxes.append((timestamp, time.perf_counter() - timestamp))
+            return put_tracklets(seq, timestamp, tracklets, boxes)
+
+        def on_keypoints(seq: int, timestamp: float, boxes: list[Box], keypoints: list[np.ndarray | None]) -> list[Joined]:
+            if any(points is not None for points in keypoints):
+                self.keypoints.append((timestamp, time.perf_counter() - timestamp))
+            return put_keypoints(seq, timestamp, boxes, keypoints)
+
+        join.put_tracklets, join.put_keypoints = on_tracklets, on_keypoints
+
+
 def points_in_box(tracklet: CameraTracklet) -> tuple[int, int]:
     """Its keypoints scored `MIN_SCORE` or more: how many lie in its box, a tenth of it wider on each side, and how
     many there are."""
@@ -200,8 +223,12 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed
     straight: list[tuple[CameraFrame, int]] = []        # the straightened ones to hold against the PC's, after the run
     messages: list[CameraTracklets] = []
+    handed: list[tuple[float, float]] = []              # each frame's stamp, and from its arrival to here: the copy out of its message
+    halves: HalfTimes | None = HalfTimes(camera.keypoint_join) if camera.keypoint_join is not None else None
 
     def on_frame(frame: CameraFrame) -> None:
+        if frame.arrival is not None:
+            handed.append((frame.timestamp, time.perf_counter() - frame.arrival))
         source: SourceFrame | None = frame.source_frame
         checked: bool = source is not None and source.number % (CHECK_EVERY + 1) == 0     # an odd step: every swing's
         if camera.warps and source is not None and checked:
@@ -257,6 +284,13 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
     logger.info(f'RESULT messages {len(late) / span:.2f}/s, with boxes {len(boxed) / span:.2f}/s, with keypoints {len(pointed) / span:.2f}/s')
     logger.info(f'RESULT send to arrival: frames {spread([f.arrival - f.timestamp for f, _ in measured if f.arrival is not None])}; '
                 f'messages {spread([m.arrival - m.timestamp for m in late if m.arrival is not None])}')
+    boxes, keypoints = [[m.arrival - m.timestamp for m in some if m.arrival is not None] for some in (boxed, pointed)]
+    if halves is not None:
+        boxes, keypoints = [[s for stamp, s in half if stamp >= since] for half in (halves.boxes, halves.keypoints)]
+    logger.info(f'RESULT stage warped frame: {spread([f.arrival - f.timestamp for f, _ in measured if f.arrival is not None])}')
+    logger.info(f'RESULT stage YOLO boxes ({len(boxes)} frames): {spread(boxes)}')
+    logger.info(f'RESULT stage pose keypoints ({len(keypoints)} frames): {spread(keypoints)}')
+    logger.info(f'RESULT stage copy out of the message: {spread([s for stamp, s in handed if stamp >= since])}')
     if camera.keypoint_join is not None:
         logger.info(f'RESULT keypoint join: {camera.keypoint_join.joined} joined, {camera.keypoint_join.dropped} dropped')
     off = [frame.timestamp - clips.sent[number][0] for frame, number in back
@@ -387,6 +421,12 @@ def main(argv: list[str] | None = None) -> int:
                     f'{depth_fps:.1f} fps, worst gap {max(depth_gaps, default=0.0) * 1000:.1f} ms, '
                     f'latency mean {sum(settled_depth) / len(settled_depth):.1f} ms, max {max(settled_depth):.1f}')
     gaps = [b.timestamp - a.timestamp for a, b in zip(frames, frames[1:])]
+    settled = [frame for frame in frames if frame.timestamp >= first.timestamp + WARM_UP]
+    if len(settled) > 1:
+        span: float = settled[-1].timestamp - settled[0].timestamp
+        skipped: int = sum(round((b.timestamp - a.timestamp) * settings.fps) - 1 for a, b in zip(settled, settled[1:]))
+        logger.info(f'RESULT live, {len(settled)} frames after {WARM_UP:.0f} s: {(len(settled) - 1) / span:.2f}/s, {skipped} skipped, capture to '
+                    f'arrival {spread([f.arrival - f.timestamp for f in settled if f.arrival is not None])}')
     logger.info(f'{len(frames)} frames of {first.image.shape} {first.image.dtype}; '
                 f'{video_fps:.1f} fps average, worst gap {max(gaps) * 1000:.1f} ms' if gaps else 'one frame')
     people = [t for message in tracklets for t in message]
