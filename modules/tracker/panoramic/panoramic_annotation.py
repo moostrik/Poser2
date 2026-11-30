@@ -6,7 +6,7 @@ from enum import IntEnum, auto
 
 class Rejection(IntEnum):
     """Why the tracker did not count a detection this frame: one member per filter in the intake."""
-    YOUNG = auto()       # the device has not held it for `age_filter` frames yet
+    YOUNG = auto()       # the device has not matched it `age_filter` times yet
     SMALL = auto()       # its box is shorter than `height_filter`
     DEAD_ZONE = auto()   # a new arrival inside `seam.dead_zone` of a field edge
     PAST_EDGE = auto()   # past `rig.zone_max_radius`, with `zone_filter` on

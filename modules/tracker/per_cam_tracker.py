@@ -17,7 +17,7 @@ type TrackValues = tuple[int, int, bool, bool, float, float, float, float]      
 
 class PerCamTrackerSettings(BaseSettings):
     age_filter:               Field[int]   = Field(3,    min=0,   max=9,   step=1,
-                                                   description="Minimum device track age (frames) before a detection counts")
+                                                   description="Minimum device track age (matches) before a detection counts")
     add_center_threshold:     Field[float] = Field(0.15, min=0.0, max=1.0, step=0.05,
                                                    description="Largest offset of a new player's box center from the frame center (fraction of width)")
     update_center_threshold:  Field[float] = Field(0.3,  min=0.0, max=1.0, step=0.05,

@@ -62,7 +62,7 @@ class PanoramicTrackerSettings(BaseSettings):
     frame_height: Field[int] = Field(0, min=0, step=16, access=Field.INIT, description="Rows of the cameras' frame (px), shared; 0 = the sensor mode's rows")
     # The intake's filters
     age_filter: Field[int] = Field(3, min=0, max=9, step=1,
-                                   description="Minimum device track age (frames) before a detection counts")
+                                   description="Minimum device track age (matches) before a detection counts")
     height_filter: Field[float] = Field(0.25, min=0.0, max=1.0, step=0.05,
                                         description="Minimum box height (fraction of frame) before a detection counts")
     zone_filter: Field[bool] = Field(True, widget=Widget.switch,

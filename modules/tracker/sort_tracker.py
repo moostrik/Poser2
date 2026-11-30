@@ -1,14 +1,17 @@
-"""SortTracker: a host person detector's boxes of one camera into the camera's tracklets, as the device's object
-tracker makes them, in SORT's shape (TRACKER.md, *The SORT tracker*).
+"""SortTracker: a host person detector's boxes of one camera into the camera's tracklets, by the OAK4's algorithm, OC-SORT,
+with depthai's parameters and track life (TRACKER.md, *The SORT tracker*). Adapted from noahcao/OC_SORT and
+depthai-core's `OCSTracker`; the notices are in `LICENSE_OC_SORT`.
 
-The device (`ZERO_TERM_IMAGELESS`) matches each frame's detections to its tracks by box position and shape with a
-Hungarian assignment, with a Kalman filter per track; so does this, the filter stepped by each detection's capture time
-(`utils.BoxKalmanFilter`) and used only to associate: a track hands on its detected box. A track is NEW the run it is
-first seen, TRACKED while a detection matches it, LOST while none does (its last box stands, nothing is extrapolated:
-zero-term), and REMOVED, reported once, `lost_time` seconds after its last match. A run without detections, whether the
-detector found no one or its run was dropped, is the same to it: nothing matches at that moment. Ids are the smallest
-free ones, as the pipeline builder sets on the device (`SMALLEST_ID`); `age` counts the detector's runs since the track
-was born, the device's unit. Boxes are fractions of the frame throughout.
+A run's boxes are matched to the tracks twice: to the boxes the tracks' filters predict (`OcSortFilter`), by overlap and
+by how well the way to the box continues the track's (momentum, OCM), and what is left to the last detected boxes of
+the tracks left (recovery, OCR). A track hands on its detected box. It is NEW until its third match and REMOVED at its
+first miss; then TRACKED, LOST while nothing matches (its last box stands), and REMOVED, reported once, `lost_time`
+seconds after its last match. A run without detections, whether the detector found no one or its run was dropped, is
+the same to it: nothing matches. Ids are the smallest free ones, one free the run after its REMOVED (`SMALLEST_ID`);
+`age` counts the matches.
+
+The filter and the matching work in pixels of `FRAME`, the OAK4's, and the filter steps once a run, as the camera's: not
+by capture time. Boxes in and out are fractions of the frame.
 
 It runs on the thread that hands it the detections (the detector's), with no thread of its own, and hands each run's
 tracklets on, stamped with the image's capture time and marked straightened, as the detector's images are."""
@@ -20,12 +23,18 @@ from typing import Protocol
 import numpy as np
 
 from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus, CameraTrackletCallback
-from modules.utils import BoxKalmanFilter, Broadcast, Rect
+from modules.utils import Broadcast, Rect
 
-LOST_TIME: float = 2.0      # s; the device's count is in its firmware, in frames (v3 documents 120)
-MIN_OVERLAP: float = 0.3    # a detection and a track overlapping less (IoU) are never matched, SORT's value
-JITTER: float = 0.005       # the wobble of a still player's box, as a fraction of its size
-LEVEL: float = 2.0          # the acceleration the filter expects, in box sizes per second squared
+from .oc_sort_filter import OcSortFilter
+
+LOST_TIME: float = 2.0          # s a lost track is kept; the camera counts frames (`trackletMaxLifespan`, 120)
+
+# depthai 3.12.2's, as the OAK4's tracker runs with them
+IOU_THRESHOLD: float = 0.2      # `occlusionRatioThreshold`: a detection and a track overlapping less are never matched
+BIRTH_THRESHOLD: int = 3        # `trackletBirthThreshold`: the match that makes a NEW track TRACKED
+INERTIA: float = 0.3941737      # the weight of the momentum in the first round
+COST_LIMIT: float = 0.01        # the assignment leaves a pair that costs more unmatched
+FRAME: tuple[int, int] = (640, 512)     # px, the frame the OAK4's tracker sees, the detector's model input
 
 
 class Detection(Protocol):
@@ -36,6 +45,8 @@ class Detection(Protocol):
     def timestamp(self) -> float: ...
     @property
     def boxes(self) -> list[Rect]: ...
+    @property
+    def scores(self) -> list[float]: ...
 
 
 @dataclass(frozen=True)
@@ -116,26 +127,58 @@ def assign(cost: np.ndarray) -> list[tuple[int, int]]:
     return sorted(pairs)
 
 
+def assign_within(cost: np.ndarray, limit: float) -> list[tuple[int, int]]:
+    """`assign`, with a pair that costs more than `limit` left unmatched."""
+    n, m = cost.shape
+    padded: np.ndarray = np.full((n + m, n + m), limit / 2)
+    padded[n:, m:] = 0.0
+    padded[:n, :m] = cost
+    return [(row, column) for row, column in assign(padded) if row < n and column < m]
+
+
+def direction(start: np.ndarray, end: np.ndarray) -> np.ndarray:
+    """The unit vector from the center of the box `start` to that of `end`, boxes (..., 4): (..., 2)."""
+    way: np.ndarray = (end[..., :2] + end[..., 2:]) / 2 - (start[..., :2] + start[..., 2:]) / 2
+    return way / (np.linalg.norm(way, axis=-1, keepdims=True) + 1e-6)
+
+
 @dataclass
 class _Tracked:
     id: int
-    box: np.ndarray                     # the last detected box
+    box: np.ndarray                     # the last detected box, px
+    roi: Rect                           # the same, as the detector gave it
     timestamp: float                    # the capture time of its last match
-    filter: BoxKalmanFilter = field(init=False)
+    filter: OcSortFilter = field(init=False)
+    way: np.ndarray = field(default_factory=lambda: np.zeros(2))    # the direction from the box before its last to its last
+    observed: bool = False              # whether `box` counts as a last box: the birth's does not
     age: int = 1                        # the birth run counts
     status: TrackingStatus = TrackingStatus.NEW
 
     def __post_init__(self) -> None:
-        self.filter = BoxKalmanFilter(self.box, self.timestamp, JITTER, LEVEL)
+        self.filter = OcSortFilter(self.box)
+
+    def match(self, box: np.ndarray, roi: Rect, timestamp: float, birth: int) -> None:
+        """A run's box is this track's; a NEW track is TRACKED from its match number `birth`."""
+        self.filter.update(box)
+        if self.observed:
+            self.way = direction(self.box, box)
+        self.box, self.roi, self.timestamp, self.observed = box, roi, timestamp, True
+        self.age += 1
+        if self.status == TrackingStatus.LOST or self.age >= birth:
+            self.status = TrackingStatus.TRACKED
+
+    def miss(self) -> None:
+        """A run without a box."""
+        self.filter.miss()
+        self.status = TrackingStatus.REMOVED if self.status == TrackingStatus.NEW else TrackingStatus.LOST
 
 
 class SortTracker:
     """One camera's tracks from a host detector's boxes; see the module docstring."""
 
-    def __init__(self, cam_id: int, lost_time: float = LOST_TIME, min_overlap: float = MIN_OVERLAP) -> None:
+    def __init__(self, cam_id: int, lost_time: float = LOST_TIME) -> None:
         self.cam_id: int = cam_id
         self.lost_time: float = lost_time
-        self.min_overlap: float = min_overlap
         self._tracks: list[_Tracked] = []
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='SORT tracklets')
 
@@ -151,48 +194,72 @@ class SortTracker:
         timestamp: float = detection.timestamp
         tracklets: list[CameraTracklet] = [
             CameraTracklet(cam_id=self.cam_id, id=t.id, status=t.status, roi=t.roi, age=t.age, timestamp=timestamp)
-            for t in self.update(detection.boxes, timestamp)]
+            for t in self.update(detection.boxes, detection.scores, timestamp)]
         self._tracklet_callbacks(CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets,
                                                  arrival=time.perf_counter(), straightened=True))
 
-    def update(self, boxes: list[Rect], timestamp: float) -> list[Track]:
+    def update(self, rois: list[Rect], scores: list[float], timestamp: float) -> list[Track]:
         """A run's detections in, found on the image captured at `timestamp` (s), the tracks out, in id order; a
         removed track is in the list once more, as REMOVED, and gone the run after."""
-        detections: np.ndarray = np.array([[r.x, r.y, r.x + r.width, r.y + r.height] for r in boxes], dtype=np.float64).reshape(-1, 4)
+        found: list[int] = [n for n, roi in enumerate(rois) if roi.width > 0 and roi.height > 0]
+        rois, scores = [rois[n] for n in found], [scores[n] for n in found]
+        boxes: np.ndarray = np.array([_to_pixels(roi) for roi in rois]).reshape(-1, 4)
         self._tracks = [t for t in self._tracks if t.status != TrackingStatus.REMOVED]
-        predicted: np.ndarray = np.array([t.filter.predict(timestamp) for t in self._tracks]).reshape(-1, 4)
-        matched_tracks: set[int] = set()
-        matched_detections: set[int] = set()
-        if len(self._tracks) and len(detections):
-            iou: np.ndarray = overlap(predicted, detections)
-            for row, column in assign(1.0 - iou):
-                if iou[row, column] >= self.min_overlap:
-                    matched_tracks.add(row)
-                    matched_detections.add(column)
-                    track = self._tracks[row]
-                    track.filter.update(detections[column], timestamp)
-                    track.box = detections[column]
-                    track.timestamp = timestamp
-                    track.status = TrackingStatus.TRACKED
-        for row, track in enumerate(self._tracks):
-            track.age += 1
-            if row in matched_tracks:
-                continue
-            track.status = TrackingStatus.REMOVED if timestamp - track.timestamp > self.lost_time else TrackingStatus.LOST
-        for column in range(len(detections)):
-            if column not in matched_detections:
-                self._tracks.append(_Tracked(self._free_id(), detections[column], timestamp))
-        self._tracks.sort(key=lambda t: t.id)
-        return [Track(id=t.id, status=t.status, roi=_to_rect(t.box), age=t.age) for t in self._tracks]
+        predicted: np.ndarray = np.array([t.filter.predict() for t in self._tracks]).reshape(-1, 4)
+        tracks, detections = list(range(len(self._tracks))), list(range(len(rois)))
+
+        # round 1: the predicted boxes, with the momentum
+        iou: np.ndarray = overlap(predicted, boxes)
+        for n, d in _pairs(iou, iou + self._momentum(boxes, np.array(scores))):
+            self._tracks[n].match(boxes[d], rois[d], timestamp, BIRTH_THRESHOLD)
+            tracks.remove(n)
+            detections.remove(d)
+
+        # round 2: the last boxes of what is left; depthai counts a NEW track's matches without its birth here
+        last: np.ndarray = np.array([self._tracks[n].box for n in tracks]).reshape(-1, 4)
+        iou = overlap(last, boxes[detections])
+        iou[[not self._tracks[n].observed for n in tracks]] = 0.0
+        rows, columns = list(tracks), list(detections)
+        for row, column in _pairs(iou, iou):
+            n, d = rows[row], columns[column]
+            self._tracks[n].match(boxes[d], rois[d], timestamp, BIRTH_THRESHOLD + 1)
+            tracks.remove(n)
+            detections.remove(d)
+
+        for n in tracks:
+            self._tracks[n].miss()
+        for d in detections:
+            self._tracks.append(_Tracked(self._free_id(), boxes[d], rois[d], timestamp))
+        for track in self._tracks:
+            if timestamp - track.timestamp > self.lost_time:
+                track.status = TrackingStatus.REMOVED
+        return [Track(id=t.id, status=t.status, roi=t.roi, age=t.age) for t in sorted(self._tracks, key=lambda t: t.id)]
+
+    def _momentum(self, boxes: np.ndarray, scores: np.ndarray) -> np.ndarray:
+        """How well the way from each track's last box to each of `boxes` continues the track's own, weighted: (N, M)."""
+        if not len(self._tracks) or not len(boxes):
+            return np.zeros((len(self._tracks), len(boxes)))
+        last: np.ndarray = np.array([t.box for t in self._tracks])
+        ways: np.ndarray = np.array([t.way for t in self._tracks])
+        angle: np.ndarray = np.arccos(np.clip(np.sum(ways[:, None] * direction(last[:, None], boxes[None]), axis=-1), -1.0, 1.0))
+        observed: np.ndarray = np.array([t.observed for t in self._tracks])
+        return (np.pi / 2 - angle) / np.pi * INERTIA * scores * observed[:, None]
 
     def _free_id(self) -> int:
-        taken: set[int] = {t.id for t in self._tracks if t.status != TrackingStatus.REMOVED}
+        taken: set[int] = {t.id for t in self._tracks}
         id: int = 0
         while id in taken:
             id += 1
         return id
 
 
-def _to_rect(box: np.ndarray) -> Rect:
-    x0, y0, x1, y1 = (float(v) for v in box)
-    return Rect(x0, y0, x1 - x0, y1 - y0)
+def _pairs(iou: np.ndarray, score: np.ndarray) -> list[tuple[int, int]]:
+    """The (track, detection) pairs with the highest score in all, of those that overlap enough."""
+    if iou.size == 0:
+        return []
+    return [(n, d) for n, d in assign_within(-score, COST_LIMIT) if iou[n, d] >= IOU_THRESHOLD]
+
+
+def _to_pixels(roi: Rect) -> tuple[float, float, float, float]:
+    width, height = FRAME
+    return roi.x * width, roi.y * height, (roi.x + roi.width) * width, (roi.y + roi.height) * height
