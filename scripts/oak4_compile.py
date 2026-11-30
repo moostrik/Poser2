@@ -3,9 +3,9 @@
     .venv/Scripts/python scripts/oak4_compile.py [--size l|m] [--models data/models]
 
 Uploads the original, RTMPose-l 384x288 or RTMPose-m 256x192 (`PoseOriginal`), as a private model, with the ImageNet
-normalization in its graph (`with_normalization`) and its head's first norm within FP16 (`with_scaled_norm`), compiles it
-in FP16 (no calibration images), at batch 1, for the BGR crop's bytes, and writes its archive, which git LFS keeps: only a
-compile needs `hubai-sdk` and a Hub API key, in `HUBAI_API_KEY`.
+normalization in its graph (`with_normalization`), its head's first norm within FP16 (`with_scaled_norm`) and m's SiLUs'
+inputs bounded (`with_bounded_silu`), compiles it in FP16 (no calibration images), at batch 1, for the BGR crop's bytes,
+and writes its archive, which git LFS keeps: only a compile needs `hubai-sdk` and a Hub API key, in `HUBAI_API_KEY`.
 """
 
 import argparse
@@ -36,16 +36,20 @@ KEY: str = 'HUBAI_API_KEY'
 MEAN: tuple[float, float, float] = (123.675, 116.28, 103.53)     # ImageNet's, RGB, 0 to 255
 STD: tuple[float, float, float] = (58.395, 57.12, 57.375)
 NORM_SCALE: float = 16.0        # the first norm's input divided by it: its sum of squares, 64476, lies at FP16's limit
+SILU_LOW: float = -10.0         # a SiLU's smallest input
+SILU_HIGH: float = 1000.0       # no activation is as large: the Clip with both ends runs faster on the chip than the Max
 
 
 @dataclass(frozen=True)
 class PoseOriginal:
-    """A pose model's FP32 original, its name on HubAI, its input's height and width, and the archive compiled from it."""
+    """A pose model's FP32 original, its name on HubAI, its input's height and width, the archive compiled from it, and
+    whether its SiLUs' inputs are bounded: l's scores hold without, and bounded it does not keep up with 3 players at 50 fps."""
     file: str
     name: str
     height: int
     width: int
     archive: str
+    bounded: bool
 
     @property
     def input(self) -> dict[str, object]:
@@ -55,8 +59,8 @@ class PoseOriginal:
 
 
 ORIGINALS: dict[str, PoseOriginal] = {
-    'l': PoseOriginal('rtmpose-l_384x288.onnx', 'rtmpose-l-384x288', 384, 288, RTMPOSE_ARCHIVES[PoseModel.RTMPOSE_L]),
-    'm': PoseOriginal('rtmpose-m_256x192.onnx', 'rtmpose-m-256x192', 256, 192, RTMPOSE_ARCHIVES[PoseModel.RTMPOSE_M]),
+    'l': PoseOriginal('rtmpose-l_384x288.onnx', 'rtmpose-l-384x288', 384, 288, RTMPOSE_ARCHIVES[PoseModel.RTMPOSE_L], False),
+    'm': PoseOriginal('rtmpose-m_256x192.onnx', 'rtmpose-m-256x192', 256, 192, RTMPOSE_ARCHIVES[PoseModel.RTMPOSE_M], True),
 }
 
 
@@ -92,9 +96,39 @@ def with_scaled_norm(model: onnx.ModelProto) -> None:
     nodes.insert(total - 1, helper.make_node('Mul', [values, 'norm_down'], ['norm_input'], 'norm_scale_down'))
 
 
-def prepared(original: Path) -> onnx.ModelProto:
-    """The original as it is compiled."""
-    model: onnx.ModelProto = onnx.load(original)
+def with_bounded_silu(model: onnx.ModelProto) -> None:
+    """Bounds each SiLU's input at `SILU_LOW`, where the SiLU is 0 within 0.0005: the chip's FP16 Sigmoid is off by an
+    amount that a large negative input would multiply."""
+    graph = model.graph
+    silus: dict[str, str] = {node.output[0]: node.input[0] for node in graph.node if node.op_type == 'Sigmoid'}
+    nodes: list[onnx.NodeProto] = []
+    bounded: int = 0
+    for node in graph.node:
+        if node.op_type == 'Sigmoid':               # put back at its SiLU, after the bound
+            continue
+        sigmoid: str | None = next((name for name in node.input if name in silus), None)
+        if sigmoid is not None:
+            if node.op_type != 'Mul' or silus[sigmoid] not in node.input:
+                raise ValueError(f'{node.name} takes a Sigmoid and is no SiLU: not a pose model this script knows')
+            low: str = f'{silus[sigmoid]}_bounded'
+            nodes.append(helper.make_node('Clip', [silus[sigmoid], 'silu_low', 'silu_high'], [low], f'{low}_clip'))
+            nodes.append(helper.make_node('Sigmoid', [low], [sigmoid], f'{low}_sigmoid'))
+            node.input[:] = [low, sigmoid]
+            bounded += 1
+        nodes.append(node)
+    if bounded != len(silus):
+        raise ValueError(f'{bounded} SiLUs of {len(silus)} Sigmoids: not a pose model this script knows')
+    graph.initializer.extend([numpy_helper.from_array(np.array(value, np.float32), name)
+                              for name, value in (('silu_low', SILU_LOW), ('silu_high', SILU_HIGH))])
+    del graph.node[:]
+    graph.node.extend(nodes)
+
+
+def prepared(models: Path, original: PoseOriginal) -> onnx.ModelProto:
+    """The original in `models` as it is compiled."""
+    model: onnx.ModelProto = onnx.load(models / original.file)
+    if original.bounded:
+        with_bounded_silu(model)
     with_scaled_norm(model)
     with_normalization(model)
     onnx.checker.check_model(model)
@@ -116,7 +150,7 @@ def compile_pose(models: Path, original: PoseOriginal) -> int:
     start: float = time.perf_counter()
     with tempfile.TemporaryDirectory() as folder:
         source: Path = Path(folder) / original.file
-        onnx.save(prepared(models / original.file), source)
+        onnx.save(prepared(models, original), source)
         result = client.convert.RVC4(path=str(source), name=original.name, model_id=model.id, is_public=False,
                                      quantization_mode='FP16_STANDARD', opts={'inputs': [original.input]}, output_dir=folder)
         shutil.copyfile(result.downloaded_path, target)

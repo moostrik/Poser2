@@ -35,10 +35,6 @@ D2's probe run; a step that is slower, or whose points leave D1's 2 % of the PC'
 Frames go to the camera once (fed, in -sim), and results come back once, each output as soon as it is ready: no step in
 between runs on the PC. A join on the PC of results that have arrived (`KeypointJoin`) is fine (Matthias, 2026-11-30).
 
-- **E6. m's low scores are traced.** Problem: 11 to 25 of m's points a run score under 0.5 on the camera and not on
-  the PC, where l loses 0 or 1, and one point lay 17.8 % of the box's height off, against the PC's m in FP32 and in
-  FP16 alike **(seen)**, so FP16 as such is not the cause **(deduction)**. To do: the PC's m in FP16 against the
-  camera's on the same crops, then the cause fixed where it is made. Check: m's points scored and placed as l's are against the PC.
 - **E7. Why the pose costs the camera's CPU.** Problem: the camera's CPU rises with the pose network's time, not with
   the players alone: l 24, 30, 40 % with 1, 2, 3 players, m 24, 29, 25 %; the sustained profile raised it from about
   17 to 23 % **(seen)**. Candidates: the runtime waiting on the NPU by polling, and the conversion of the crop to float

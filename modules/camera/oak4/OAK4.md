@@ -259,11 +259,42 @@ keypoints land in the delivered frame, on the player in the last frame looked at
 | Off the same model on the PC, % of the box  | 0.30 (1.12) |             | 0.46 (2.00) |             |
 | Points 0.5 on both / PC alone / camera alone| 241 / 0 / 0 |             | 214 / 25 / 2|             |
 
-The PC poses one frame in 2. Of the durations only the PC's is measured here.
+The PC poses one frame in 2. Of the durations only the PC's is measured here. The camera's m of this table is the one before
+its SiLUs were bounded.
+
+m's SiLUs take their input bounded at -10 (`with_bounded_silu` in
+[oak4_compile.py](../../../scripts/oak4_compile.py)). The chip's FP16 `Sigmoid` is off by a little, and the SiLU multiplies that
+by its input; m's inputs go to about -80 **(deduction: from the layers' largest values, up to 94; bounding alone removes
+it)**. l is compiled without: it loses no more than 1 point in 100 to it, and bounded it dropped 109 of 650 frames with 3
+players at 50 fps. 82 crops of show_v2 and of 1, 2 and 3 players, straight into the models, against the FP32 original on the
+PC, 2026-11-30; the round trip is one crop's, at the pose network's profile:
+
+| Model on the camera         | Round trip | Points 0.5 on FP32 alone | Mean score, FP32's | SimCC off, x, median (p95) |
+|-----------------------------|------------|--------------------------|--------------------|----------------------------|
+| m, as l is compiled         | 4.6 ms     | 62 of 1358               | 0.717, 0.740       | 0.0234 (0.128)             |
+| m, bounded at -10, `Clip`   | 5.1 ms     | 0                        | 0.739, 0.740       | 0.0020 (0.008)             |
+| m, bounded at -10, `Max`    | 5.8 ms     | 1                        | 0.739, 0.740       | 0.0012 (0.006)             |
+| m, `tanh` in its place      | 6.3 ms     | 1                        | 0.740, 0.740       | 0.0006 (0.003)             |
+| l                           | 9.1 ms     | 10 of 1380               | 0.773, 0.771       | 0.0119 (0.052)             |
+| l, bounded at -10, `Clip`   | 11.1 ms    | 1                        | 0.770, 0.771       | 0.0016 (0.007)             |
+
+m bounded, fed at 50 fps as in the next section and, for show_v2, as above. Median (p95):
+
+| Measure                        | 1 player      | 2 players     | 3 players     | show_v2, 1 player |
+|--------------------------------|---------------|---------------|---------------|-------------------|
+| Pose points, ms after the send | 16.0 (17.4)   | 25.4 (26.4)   | 27.6 (28.7)   | 21.6 (25.8)       |
+| Chip CPU                       | 20 %          | 25 %          | 28 %          | 22 %              |
+| Off the PC's m, % of the box   | 0.27 (0.62)   | 0.40 (1.00)   | 0.31 (0.74)   | 0.34 (1.08)       |
+| Largest off, % of the box      | 0.89          | 1.56          | 2.16          | 1.89              |
+| Points 0.5 on the PC alone     | 0 of 255      | 7 of 478      | 0 of 743      | 0 of 239          |
+
+A frame's points that come between 20 and 26 ms after its send wait for the next frame's upload **(deduction)**, so an
+arrival there moves by more than the model's time. Of the 2 players the 7 points are l's 5 too: the crop of the last box
+against that of the frame's own **(deduction)**.
 
 ### 2 and 3 players
 
-RTMPose-m Body7 at 192x256 is compiled as l is, from the ONNX that
+The m of this section is compiled as l is, its SiLUs not bounded. RTMPose-m Body7 at 192x256 comes from the ONNX that
 [export_rtmpose_to_onnx.py](../../../tools/models/export_rtmpose_to_onnx.py) makes of OpenMMLab's checkpoint. Fed at 50 fps over USB, `DEVICE`, 10 s after 3 s, 120 frames looped forth and back, 2026-11-30. The frames are of
 white_space's `20260924-161443_3_person_long`, camera 0, chunks 047, 056 and 035, scaled to 992x800, with no lens or
 readings; the last column is one player of `20261112-130105_show_v2` from frame 600, straightened. One run each, but two
