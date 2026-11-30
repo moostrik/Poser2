@@ -3,7 +3,7 @@
 import numpy as np
 
 from ..frame import DepthAlignment
-from .reprojection import Reprojection, mounted_size
+from .reprojection import Reprojection, rotated_size
 
 
 def depth_projection(alignment: DepthAlignment | None, size: tuple[int, int]) -> tuple[np.ndarray, np.ndarray]:
@@ -30,8 +30,8 @@ def aligned_depth_size(size: tuple[int, int], alignment: DepthAlignment | None) 
 
 def straight_depth_size(size: tuple[int, int], reprojection: Reprojection) -> tuple[int, int]:
     """The size of depth aligned at `size` on the video's view, straightened: the straight image at the depth's
-    density on each of its sides, the sides turned by the mount."""
-    aligned: tuple[int, int] = mounted_size(size, reprojection.mount)
-    source: tuple[int, int] = mounted_size(reprojection.source_size, reprojection.mount)
+    density on each of its sides, the sides turned by the rotation."""
+    aligned: tuple[int, int] = rotated_size(size, reprojection.rotation)
+    source: tuple[int, int] = rotated_size(reprojection.source_size, reprojection.rotation)
     width, height = reprojection.size
     return (round(width * aligned[0] / source[0]), round(height * aligned[1] / source[1]))

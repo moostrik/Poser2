@@ -8,7 +8,7 @@ from .tilt_correction import TILT_STEP, TiltCorrection, corrected_roi, corrected
                             cylindrical_view, moved_a_step, straight_intrinsics
 from .flips import          mirror_roi, mirror_keypoints
 from .reprojection import   Lens, EquidistantLens, FlatLens, camera_rotation, Reprojection, \
-                            CylindricalReprojection, PerspectiveReprojection, mounted_size, \
-                            mount_reprojection, straight_field
+                            CylindricalReprojection, PerspectiveReprojection, rotated_size, \
+                            rotation_reprojection, straight_field
 from .depth_projection import depth_projection, aligned_depth_size, straight_depth_size
 from .mount import          MountConfig, warp_reprojection_of, frame_summary, lens_reach_report, missing_lens_report

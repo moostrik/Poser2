@@ -1,7 +1,7 @@
 """Does `gl.Image` with a `src` draw as it must: the identity `src` as the plain upload, and a camera frame's
 `straight_corners` as the plain upload of its `straight_image`?
 
-An odd-sized BGR image (rows of 21 bytes, not a multiple of 4) through every mount and mirror; each texture is read
+An odd-sized BGR image (rows of 21 bytes, not a multiple of 4) through every rotation and mirror; each texture is read
 back and compared exactly.
 
     python scripts/gl_image_check.py
@@ -15,7 +15,7 @@ import numpy as np  # noqa: E402
 from OpenGL.GL import glFinish  # noqa: E402
 
 import monitor_harness as mh  # noqa: E402
-from modules.camera import CameraFrame, FrameType, mount_reprojection, straight_corners, straight_image  # noqa: E402
+from modules.camera import CameraFrame, FrameType, rotation_reprojection, straight_corners, straight_image  # noqa: E402
 from modules.gl import ChannelOrder, Image  # noqa: E402
 
 
@@ -33,15 +33,15 @@ def uploaded(image: np.ndarray, frame: CameraFrame | None = None) -> np.ndarray:
 window = mh.context()
 image = np.random.default_rng(0).integers(0, 255, (5, 7, 3), np.uint8)
 failed = 0
-for mount in (0, 90, 180, 270):
+for rotation in (0, 90, 180, 270):
     for mirror in (False, True):
-        frame = CameraFrame(0, FrameType.VIDEO, image, 0.0, reprojection=mount_reprojection((7, 5), mount),
+        frame = CameraFrame(0, FrameType.VIDEO, image, 0.0, reprojection=rotation_reprojection((7, 5), rotation),
                             mirror=mirror)
         expected = uploaded(np.ascontiguousarray(straight_image(frame)))
         drawn = uploaded(image, frame)
         same = drawn.shape == expected.shape and np.array_equal(drawn, expected)
         failed += not same
-        print(f'mount {mount:3} mirror {mirror!s:5}: {drawn.shape} '
+        print(f'rotation {rotation:3} mirror {mirror!s:5}: {drawn.shape} '
               f'{"same" if same else "DIFFERENT"} (largest {int(np.abs(drawn.astype(int) - expected.astype(int)).max()) if drawn.shape == expected.shape else "-"})')
 print('all the same' if not failed else f'{failed} different')
 sys.exit(1 if failed else 0)

@@ -45,13 +45,13 @@ def clip_warp_mesh(
     mode_width: int,
     mount: MountConfig,
 ) -> tuple[list[dai.Point2f], int, int]:
-    """The warp mesh for a raw clip (`ChunkInfo.straightened` False), with its mesh size: a raw clip is the sensor through the mount and
+    """The warp mesh for a raw clip (`ChunkInfo.straightened` False), with its mesh size: a raw clip is the sensor through the rotation and
     the mirror it was shot with, so its mesh is the live one read through those, at the mount's tilt and roll. A
-    quarter-turn mount refuses: a raw clip is the sensor's size."""
-    if round(mount.mount / 90.0) % 2:
-        raise ValueError(f"a raw clip at mount {mount.mount} is not built: a quarter turn changes the clip's size")
+    quarter turn refuses: a raw clip is the sensor's size."""
+    if round(mount.rotation / 90.0) % 2:
+        raise ValueError(f"a raw clip at rotation {mount.rotation} is not built: a quarter turn changes the clip's size")
     src_w, src_h = src_size
-    upside_down: bool = round(mount.mount / 180.0) % 2 == 1
+    upside_down: bool = round(mount.rotation / 180.0) % 2 == 1
     mesh: list[dai.Point2f] = []
     for point in find_warp(src_size, out_size, mode_width, mount):
         x, y = point.x, point.y

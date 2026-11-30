@@ -44,12 +44,12 @@ CAM_HEIGHT = 0.5            # lens above the floor, m
 PERSON = 1.9                # reference person, m
 
 
-def mesh(tilt: float, *, mirror: bool = False, mount: float = 0.0,
+def mesh(tilt: float, *, mirror: bool = False, rotation: float = 0.0,
          src: tuple[int, int] = (MONO_W, MONO_H), out: tuple[int, int] | None = None,
          mode_width: int = MONO_W, fov: float = MONO_FOV,
          mesh_w: int = WARP_MESH, mesh_h: int = WARP_MESH,
          lens: tuple[float, float, float] | None = None) -> np.ndarray:
-    reprojection = warp_reprojection(src, out or src, mode_width, fov, tilt, lens, mount)
+    reprojection = warp_reprojection(src, out or src, mode_width, fov, tilt, lens, rotation)
     return np.array(warp_mesh(reprojection, mirror, mesh_w, mesh_h))
 
 
@@ -242,12 +242,12 @@ class WarpMeshProjectionTest(unittest.TestCase):
         mirrored = mesh(0.0, mirror=True, mesh_w=n, mesh_h=n).reshape(n, n, 2)
         np.testing.assert_allclose(mirrored, base[:, ::-1, :], atol=1e-6)
 
-    def test_mount_180_reads_the_sensor_turned_about_its_center(self) -> None:
+    def test_rotation_180_reads_the_sensor_turned_about_its_center(self) -> None:
         n = 9
         for tilt in (0.0, 16.0):
             with self.subTest(tilt=tilt):
                 base = mesh(tilt, mesh_w=n, mesh_h=n).reshape(n, n, 2)
-                upside_down = mesh(tilt, mount=180.0, mesh_w=n, mesh_h=n).reshape(n, n, 2)
+                upside_down = mesh(tilt, rotation=180.0, mesh_w=n, mesh_h=n).reshape(n, n, 2)
                 np.testing.assert_allclose(upside_down, np.array([MONO_W - 1.0, MONO_H - 1.0]) - base, atol=1e-6)
 
     def test_mesh_length_matches_the_grid(self) -> None:
@@ -301,11 +301,11 @@ class PerspectiveWarpTest(unittest.TestCase):
         handed_on = self.reprojection(0.0, lens=None)
         corners = np.array([[0.0, 0.0], [719.0, 719.0]])
         np.testing.assert_allclose(handed_on.source_points(corners), [[280.0, 0.0], [999.0, 719.0]], atol=1e-9)
-        self.assertIsNotNone(missing_lens_report(MountConfig(mount=0, mirror=False, fov=95.0,
+        self.assertIsNotNone(missing_lens_report(MountConfig(rotation=0, mirror=False, fov=95.0,
                                                              projection=Projection.PERSPECTIVE)))
 
     def test_the_lens_reach_speaks_for_a_strip_only(self) -> None:
-        narrow = dict(mount=0, mirror=False, fov=140.0, lens=self.LENS)
+        narrow = dict(rotation=0, mirror=False, fov=140.0, lens=self.LENS)
         self.assertIsNone(lens_reach_report(self.SRC, self.SRC[0], MountConfig(**narrow, projection=Projection.PERSPECTIVE)))
         self.assertIsNotNone(lens_reach_report(self.SRC, self.SRC[0], MountConfig(**narrow, projection=Projection.CYLINDRICAL)))
 

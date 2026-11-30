@@ -29,8 +29,8 @@ def settings_file(root: Path, camera: dict) -> Path:
     return path
 
 
-FLOW: dict = {'cam_0': {'mount': 0, 'projection': 'PERSPECTIVE', 'tilt_correction': True, 'view_tilt': 5.0}}
-SMILE: dict = {'mount': 90, 'projection': 'PERSPECTIVE'}
+FLOW: dict = {'cam_0': {'rotation': 'DEG_0','projection': 'PERSPECTIVE', 'tilt_correction': True, 'view_tilt': 5.0}}
+SMILE: dict = {'rotation': 'DEG_90','projection': 'PERSPECTIVE'}
 
 
 def feed(rec) -> None:
@@ -144,9 +144,9 @@ class ConvertTest(unittest.TestCase):
                        correction=TiltCorrection(True, 5.0, 0, Projection.PERSPECTIVE), mirror=True)
 
     def test_an_mp4_chunk_of_smile_s_transpose(self) -> None:
-        """`rotate90` toggles the mirror, and the tracklets turn with the mount alone."""
+        """`rotate90` toggles the mirror, and the tracklets turn with the rotation alone."""
         self.converted({'flip_h': False, 'rotate90': True, 'flip_v': False}, SMILE, Container.MP4,
-                       TiltCorrection(False, mount=90), mirror=True)
+                       TiltCorrection(False, rotation=90), mirror=True)
 
 
 if __name__ == '__main__':

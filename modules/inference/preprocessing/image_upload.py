@@ -2,7 +2,7 @@
 
 One frame, or a stack of frames of one size, layout and straight size, goes through a pinned staging buffer to the
 GPU, is converted there (NV12, BGR or mono) to float16 RGB CHW in [0, 1], straightened by its camera's reprojection
-(its mount among it), then mirrored as its frame says (`CameraFrame`'s order), and comes out at its straight size
+(its rotation among it), then mirrored as its frame says (`CameraFrame`'s order), and comes out at its straight size
 (`straight_size`) with one event recorded after it on the caller's stream. A stack is one copy and one CUDA kernel
 compiled at runtime (`SOURCE`, `cuda_kernels`), which does it all per output pixel. Where the kernel cannot be
 compiled (logged once), or with `kernel` off, the same runs as torch ops: the conversion and the straightening over

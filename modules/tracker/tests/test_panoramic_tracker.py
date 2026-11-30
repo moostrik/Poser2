@@ -1513,7 +1513,7 @@ class TestLifecycle(unittest.TestCase):
 
 
 class TestUpsideDown(unittest.TestCase):
-    """A camera hung upside down delivers its straight image upright: its mount turns the sensor in the warp. So a
+    """A camera hung upside down delivers its straight image upright: its rotation turns the sensor in the warp. So a
     player's feet land on the same delivered row as an upright camera's, and the tracker reads its boxes as any."""
 
     def test_an_upside_down_camera_s_players_are_where_an_upright_camera_s_are(self) -> None:
@@ -1522,9 +1522,9 @@ class TestUpsideDown(unittest.TestCase):
         src = mode_size(settings.resolution)
         rows: int = frame_size(settings.resolution, height=settings.frame_height)[1]
 
-        def column(mount: float) -> list[tuple[float, float]]:
+        def column(rotation: float) -> list[tuple[float, float]]:
             """The sensor pixel each delivered row of the center column reads."""
-            mesh = warp_mesh(warp_reprojection(src, (src[0], rows), src[0], FOV, settings.view_tilt, mount=mount),
+            mesh = warp_mesh(warp_reprojection(src, (src[0], rows), src[0], FOV, settings.view_tilt, rotation=rotation),
                              mesh_w=3, mesh_h=rows)
             return [mesh[row * 3 + 1] for row in range(rows)]
 

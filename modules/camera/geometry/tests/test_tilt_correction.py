@@ -8,7 +8,7 @@ import numpy as np
 
 from modules.camera import Projection
 from modules.camera.geometry import PerspectiveReprojection, TiltCorrection, camera_rotation, corrected_keypoints, \
-    corrected_roi, mount_reprojection, straight_intrinsics
+    corrected_roi, rotation_reprojection, straight_intrinsics
 from modules.utils import Rect
 
 FOCAL: float = 538.0
@@ -16,10 +16,10 @@ LENS: list[list[float]] = [[FOCAL, 0.0, 450.0], [0.0, FOCAL, 360.0], [0.0, 0.0, 
 SIZE: tuple[int, int] = (900, 720)
 
 
-def frame_pixel(point: tuple[float, float, float], tilt: float, roll: float = 0.0, mount: float = 0.0) -> np.ndarray:
-    """A level-frame point (x right, y down, z ahead) as a camera `tilt` (°) up and turned by `mount` plus `roll`
+def frame_pixel(point: tuple[float, float, float], tilt: float, roll: float = 0.0, rotation: float = 0.0) -> np.ndarray:
+    """A level-frame point (x right, y down, z ahead) as a camera `tilt` (°) up and turned by `rotation` plus `roll`
     (°), as its IMU reads them, puts it in its frame, whose rows run opposite to the lens's."""
-    x, y, z = camera_rotation(mount, tilt, roll) @ np.array(point, dtype=np.float64)
+    x, y, z = camera_rotation(rotation, tilt, roll) @ np.array(point, dtype=np.float64)
     return np.array([FOCAL * x / z + 450.0, SIZE[1] - (FOCAL * y / z + 360.0)])
 
 
@@ -72,14 +72,14 @@ class TiltCorrectionTest(unittest.TestCase):
         self.assertTrue(np.all(np.diff(straight[:, 1]) > 0.0))      # higher up is higher in the frame's rows
 
     def test_a_rolled_camera_s_horizontal_line_comes_out_level(self) -> None:
-        for mount in (0.0, 180.0):
-            with self.subTest(mount=mount):
-                correction = TiltCorrection(True, mount=mount)
-                correction.update(-20.0, mount + 6.0, LENS, SIZE)       # the IMU's roll holds the mount
+        for rotation in (0.0, 180.0):
+            with self.subTest(rotation=rotation):
+                correction = TiltCorrection(True, rotation=rotation)
+                correction.update(-20.0, rotation + 6.0, LENS, SIZE)       # the IMU's roll holds the rotation
                 reprojection = correction.reprojection
                 assert reprojection is not None
                 self.assertAlmostEqual(correction.roll, 6.0)
-                seen = np.array([frame_pixel((x, 0.4, 3.0), -20.0, 6.0, mount) for x in (-1.0, 0.0, 1.0)])
+                seen = np.array([frame_pixel((x, 0.4, 3.0), -20.0, 6.0, rotation) for x in (-1.0, 0.0, 1.0)])
                 straight = reprojection.straight_points(seen)
                 self.assertAlmostEqual(float(np.ptp(straight[:, 1])), 0.0, places=6)
                 self.assertGreater(float(np.ptp(seen[:, 1])), 20.0)     # tilted by the roll before
@@ -107,9 +107,9 @@ class TiltCorrectionTest(unittest.TestCase):
 
     def test_another_lens_or_size_makes_a_new_reprojection(self) -> None:
         other: list[list[float]] = [[FOCAL + 1.0, 0.0, 450.0], [0.0, FOCAL, 360.0], [0.0, 0.0, 1.0]]
-        for tilt in (-30.0, math.nan):                              # with a tilt, and by the mount alone
+        for tilt in (-30.0, math.nan):                              # with a tilt, and by the rotation alone
             with self.subTest(tilt=tilt):
-                correction = TiltCorrection(True, mount=90)
+                correction = TiltCorrection(True, rotation=90)
                 correction.update(tilt, 90.0, LENS, SIZE)
                 first = correction.reprojection
                 assert isinstance(first, PerspectiveReprojection)
@@ -122,8 +122,8 @@ class TiltCorrectionTest(unittest.TestCase):
                 correction.update(tilt, 90.0, other, (640, 480))
                 self.assertIsNot(correction.reprojection, second)
 
-    def test_a_mount_turn_is_the_camera_s_lens_s_and_without_one_its_pixels(self) -> None:
-        correction = TiltCorrection(True, mount=90)
+    def test_a_rotation_is_the_camera_s_lens_s_and_without_one_its_pixels(self) -> None:
+        correction = TiltCorrection(True, rotation=90)
         correction.update(math.nan, math.nan, None, SIZE)
         assert correction.reprojection is not None
         self.assertFalse(correction.reprojection.has_lens)
@@ -145,7 +145,7 @@ class StraightIntrinsicsTest(unittest.TestCase):
     OFF_CENTER: list[list[float]] = [[FOCAL, 0.0, 441.0], [0.0, FOCAL, 372.0], [0.0, 0.0, 1.0]]
 
     def test_a_straight_frame_s_lens_is_its_view_s_and_a_mirror_turns_its_center(self) -> None:
-        correction = TiltCorrection(True, mount=90)
+        correction = TiltCorrection(True, rotation=90)
         correction.update(-20.0, 90.0, self.OFF_CENTER, SIZE)
         reprojection = correction.reprojection
         assert isinstance(reprojection, PerspectiveReprojection)
@@ -163,7 +163,7 @@ class StraightIntrinsicsTest(unittest.TestCase):
         assert mirrored is not None
         self.assertEqual(mirrored[0][2], SIZE[0] - 441.0)
         self.assertIsNone(straight_intrinsics(None, None, False, SIZE))
-        self.assertIsNone(straight_intrinsics(self.OFF_CENTER, mount_reprojection(SIZE, 90.0), False, SIZE))
+        self.assertIsNone(straight_intrinsics(self.OFF_CENTER, rotation_reprojection(SIZE, 90.0), False, SIZE))
 
 
 class CorrectedPointsTest(unittest.TestCase):

@@ -192,7 +192,7 @@ class SerialUploader:
 
     def _upload_depth(self, frame: CameraFrame) -> None:
         """A depth frame to the GPU: meters and its confidence, moved onto the color's straight view at its own grid,
-        its sides swapped with the color's for a quarter-turn mount, and handed on."""
+        its sides swapped with the color's for a quarter turn, and handed on."""
         assert frame.confidence is not None        # one without was dropped (`_run`)
         cam_id: int = frame.cam_id
         image: np.ndarray = frame.image

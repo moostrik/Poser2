@@ -2,7 +2,7 @@
   "setup": {
     "camera": {
       "fps": 30.0,
-      "mount": 90,
+      "rotation": "DEG_90",
       "mirror": true,
       "projection": "PERSPECTIVE",
       "reprojection_placement": "PC",
@@ -27,7 +27,7 @@
       "readings": {},
       "oak4": {
         "fps": 30.0,
-        "mount": 0,
+        "rotation": "DEG_0",
         "mirror": false,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "PC",
@@ -77,7 +77,7 @@
         }
       },
       "webcam": {
-        "mount": 0,
+        "rotation": "DEG_0",
         "mirror": false,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "PC",

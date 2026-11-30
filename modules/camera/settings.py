@@ -1,8 +1,16 @@
-"""A camera's settings and readings, and a rig camera's on top: its mount and its view."""
+"""A camera's settings and readings, and a rig camera's on top: its rotation and its view."""
 
 from enum import IntEnum
 
 from modules.settings import BaseSettings, Field, Group
+
+
+class Rotation(IntEnum):
+    """The camera's turn about its lens axis (°), in the roll's direction."""
+    DEG_0 = 0
+    DEG_90 = 90
+    DEG_180 = 180
+    DEG_270 = 270
 
 
 class Projection(IntEnum):
@@ -68,19 +76,18 @@ class RigCameraReadings(CameraReadings):
     dropped_clips:  Field[int]   = Field(0, access=Field.READ, description="Clip frames dropped before the device took them, since the start")
     # The mount as the board reports it: NaN until measured, and on a board without an IMU.
     tilt_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) from the camera's own IMU")
-    roll_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, `roll_offset` subtracted; holds the mount")
+    roll_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, `roll_offset` subtracted; holds the rotation")
     # The reading the straight image is corrected for: NaN while nothing corrects it.
     tilt_corrected: Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) the straight image is corrected for")
-    roll_corrected: Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) past the mount the straight image is corrected for")
+    roll_corrected: Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) past the rotation the straight image is corrected for")
     # No min/max, so the panel shows a number box: it is typed in or zeroed, never dragged.
     roll_offset:    Field[float] = Field(0.0, description="What this camera reads when level (°); the straight image follows, on the device at the next open")
     fov_factory:    Field[float] = Field(float('nan'), access=Field.READ, description="Horizontal field (°) this unit's own calibration spans across the frame")
 
 
 class CameraSettings(BaseSettings):
-    """The camera as every app knows it: its mount, its mirror and its readings; a backend's settings extend it."""
-    mount:         Field[int]   = Field(0, min=0, max=270, step=90, access=Field.INIT,
-                                         description="Camera turned about its lens axis (°): 0, 90, 180 or 270")
+    """The camera as every app knows it: its rotation, its mirror and its readings; a backend's settings extend it."""
+    rotation:       Field[Rotation] = Field(Rotation.DEG_0, access=Field.INIT, description="Camera turned about its lens axis (°)")
     mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
     projection:     Field[Projection] = Field(Projection.PERSPECTIVE, access=Field.INIT,
                                          description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
@@ -91,7 +98,7 @@ class CameraSettings(BaseSettings):
 
 
 class RigCameraSettings(CameraSettings):
-    """A camera of a tracking rig, as the tracker and the render know it: its rate, its mount, its field and its
+    """A camera of a tracking rig, as the tracker and the render know it: its rate, its rotation, its field and its
     readings."""
     fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera FPS")
     # Relayed down from the camera group so the warp can turn a tilt into pixels.

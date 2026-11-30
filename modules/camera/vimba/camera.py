@@ -11,7 +11,7 @@ import numpy as np
 from modules.utils import Broadcast, Waker
 
 from .. import CameraFrame, CameraReadings, FrameType, CameraFrameCallback, CameraTrackletCallback, ReprojectionPlacement, \
-    mount_reprojection, require_placement
+    rotation_reprojection, require_placement
 
 from . import device
 from .control import SensorControl
@@ -29,14 +29,14 @@ SMALL_PACKET: int = 1500        # bytes: the packet size without jumbo frames on
 
 
 class Camera(Thread):
-    """A `CameraSource` on a Vimba camera. Every frame carries its mount's turn as its reprojection and the settings'
+    """A `CameraSource` on a Vimba camera. Every frame carries its rotation as its reprojection and the settings'
     mirror. No detector: no tracklets."""
 
     def __init__(self, settings: VimbaCameraSettings, cam_id: int = 0) -> None:
         super().__init__(name='VimbaCamera', daemon=True)
         self.settings: VimbaCameraSettings = settings
         self.cam_id: int = cam_id
-        self.mount: int = settings.mount            # how the camera is mounted, fixed at start
+        self.rotation: int = int(settings.rotation)     # ° the camera is turned about its lens axis, fixed at start
         require_placement(settings.reprojection_placement, {ReprojectionPlacement.PC}, 'the Vimba camera')
         self.serial: str | None = None          # the camera's serial; None: the first camera found
 
@@ -206,8 +206,8 @@ class Camera(Thread):
             logger.warning('Vimba camera: failed to grab a frame: %s', e)
 
     def _emit(self, image: np.ndarray, arrival: float) -> None:
-        """The frame becomes the contract's: as delivered, its mount's turn and its mirror to do, stamped with its
+        """The frame becomes the contract's: as delivered, its rotation and its mirror to do, stamped with its
         arrival."""
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=FrameType.VIDEO, image=image, timestamp=arrival,
-                                         reprojection=mount_reprojection((image.shape[1], image.shape[0]), self.mount),
+                                         reprojection=rotation_reprojection((image.shape[1], image.shape[0]), self.rotation),
                                          mirror=self.settings.mirror))

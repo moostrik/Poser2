@@ -11,7 +11,7 @@
       "model_path": "data/models",
       "split_seconds": 60,
       "cam_0": {
-        "mount": 0,
+        "rotation": "DEG_0",
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "PC",
@@ -19,7 +19,7 @@
         "view_tilt": 0.0,
         "frame_height": 0,
         "tilt_correction": true,
-        "model_chain": "DETECTOR",
+        "model_chain": "OFF",
         "device_id": "",
         "link": "USB",
         "ethernet_resolution": "P800",
@@ -82,7 +82,7 @@
         "onnx_path": "data/models",
         "engine_path": "apps/deep_flow/data/models",
         "verbose": false,
-        "enabled": false,
+        "enabled": true,
         "resolution": "R640X512",
         "confidence": 0.5,
         "overlap": 0.5
@@ -112,7 +112,6 @@
         "add_bottom_threshold": 1.0
       }
     },
-    "cadence": {},
     "pose": {
       "model_type": "TRT",
       "onnx_path": "data/models",

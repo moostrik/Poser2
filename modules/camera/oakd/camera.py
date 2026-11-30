@@ -75,7 +75,7 @@ class Camera(Thread):
 
         # The tilt and roll the warp undoes are set at each open (`_set_orientation`).
         self.mount_config: MountConfig = MountConfig(
-            mount=settings.mount,
+            rotation=int(settings.rotation),
             mirror=settings.mirror,
             fov=settings.fov,
             projection=settings.projection,
@@ -296,7 +296,7 @@ class Camera(Thread):
 
     def _set_orientation(self) -> None:
         """The tilt and roll the warp undoes, for this open: on the device the calibration Straighten wrote, the roll
-        less `roll_offset` and the mount (`calibrated_orientation`); at PC `view_tilt` and roll 0 until the IMU reads
+        less `roll_offset` and the rotation (`calibrated_orientation`); at PC `view_tilt` and roll 0 until the IMU reads
         (`_follow_imu`); with raw clips (`raw_clips`), the reading of the recording's first frame. Into the readings as
         what the straight image is corrected for. With `tilt_correction` off, `view_tilt` and roll 0, nothing
         corrected. At PC the frames carry the reprojection and the mirror, where they are raw."""
@@ -321,13 +321,13 @@ class Camera(Thread):
         self.mount_config = device_warp_orientation(self.settings, self.warp, self.mount_config, self.device_id)
 
     def _set_clip_orientation(self) -> None:
-        """The tilt and roll a raw clip's warp undoes: its first frame's recorded reading, the roll less the mount;
+        """The tilt and roll a raw clip's warp undoes: its first frame's recorded reading, the roll less the rotation;
         without one `view_tilt` and roll 0."""
         info: ClipInfo | None = self.clip_info
         readings: FrameReadings | None = info.readings if info is not None else None
         tilt, roll = self.mount_config.view_tilt, 0.0
         if self.raw_clips and readings is not None and not math.isnan(readings.tilt):
-            tilt, roll = readings.tilt, correction_roll(readings.roll, self.mount_config.mount)
+            tilt, roll = readings.tilt, correction_roll(readings.roll, self.mount_config.rotation)
             logger.info(f"{self.device_id} raw clips warped from the recording's IMU reading: tilt {tilt:+.2f}, roll {roll:+.2f}")
         elif self.raw_clips:
             logger.info(f'{self.device_id} no IMU reading recorded: raw clips warped at view tilt {tilt:+.2f}, roll 0')
@@ -420,10 +420,10 @@ class Camera(Thread):
     def _imu_callback(self, msg) -> None:
         tilt: float | None = self.mount_readout.update(accelerometer_samples(msg))
         if tilt is not None and self._reprojection is not None and self.tilt_correction:
-            self._follow_imu(tilt, correction_roll(self.settings.readings.roll_measured, self.mount_config.mount))
+            self._follow_imu(tilt, correction_roll(self.settings.readings.roll_measured, self.mount_config.rotation))
 
     def _follow_imu(self, tilt: float, roll: float) -> None:
-        """At PC, a new reprojection when the IMU's tilt or roll moved `TILT_STEP`, the roll past the mount."""
+        """At PC, a new reprojection when the IMU's tilt or roll moved `TILT_STEP`, the roll past the rotation."""
         readings: RigCameraReadings = self.settings.readings
         if not math.isnan(readings.tilt_corrected) and not moved_a_step(tilt, roll, self.mount_config.tilt, self.mount_config.roll):
             return

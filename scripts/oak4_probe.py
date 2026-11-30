@@ -3,7 +3,7 @@
     .venv/Scripts/python scripts/oak4_probe.py [device_id] [-s SECONDS] [--fps FPS] [--resolution P720|P800|P1080|P2160]
         [--link USB|ETHERNET] [--grey] [--mirror] [--view-tilt T]
         [--no-model | --one-model | --two-models] [--depth NEURAL_288|NEURAL_384|NEURAL_480 | --no-depth]
-        [--projector I] [--flood-light I] [--placement PC|CAMERA] [--mount M]
+        [--projector I] [--flood-light I] [--placement PC|CAMERA] [--rotation R]
         [--pose-model RTMPOSE_L|RTMPOSE_M]
         [--recording FOLDER [--start FRAME] [--swing T] [--image PATH] [--live-sensor]
          [--pc | --node-times]]
@@ -49,7 +49,7 @@ sys.path.insert(0, str(ROOT))
 
 from modules.camera import CameraFrame, CameraResolution, CameraTracklet, CameraTracklets, ClipFrame, \
     ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameReadings, FrameType, ModelChain, ReprojectionPlacement, \
-    SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
+    Rotation, SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, DepthModel, DepthSettings, Oak4CameraSettings, \
     get_device_list  # noqa: E402
 from modules.camera.geometry import MountConfig  # noqa: E402
@@ -156,7 +156,7 @@ class StraightOnPc:
         self._clips: RecordingClips = clips
         settings = camera.settings
         assert clips.info.size is not None
-        correction = TiltCorrection(settings.tilt_correction, settings.view_tilt, settings.mount, settings.projection)
+        correction = TiltCorrection(settings.tilt_correction, settings.view_tilt, int(settings.rotation), settings.projection)
         correction.update(math.nan, math.nan, clips.info.intrinsics, clips.info.size)
         self.reprojections = []
         for readings in clips.readings[:len(clips.images)]:     # in order, as a reading within TILT_STEP keeps the last's
@@ -408,7 +408,7 @@ class LiveSensor:
     def _add(self, pipeline: dai.Pipeline) -> None:
         live = self._live
         frames, control = add_camera(pipeline, self._settings.fps, live.color, live.resolution, MountConfig(
-            mount=live.mount, mirror=live.mirror, fov=live.fov, projection=live.projection, view_tilt=live.view_tilt,
+            rotation=int(live.rotation), mirror=live.mirror, fov=live.fov, projection=live.projection, view_tilt=live.view_tilt,
             tilt=live.view_tilt), frame_height=live.frame_height)
         counter: dai.node.Script = pipeline.create(dai.node.Script)
         counter.setScript(SENSOR_COUNTER)
@@ -672,7 +672,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--mirror', action='store_true')
     parser.add_argument('--view-tilt', type=float, default=None, help='turn the tilt correction on, the view at this tilt (°)')
     parser.add_argument('--placement', choices=[p.name for p in ReprojectionPlacement], default='', help='where the frame is straightened; left out, color on the PC and grey on the camera')
-    parser.add_argument('--mount', type=int, choices=(0, 90, 180, 270), default=0)
+    parser.add_argument('--rotation', type=int, choices=[int(r) for r in Rotation], default=int(Rotation.DEG_0))
     parser.add_argument('--start', type=int, default=None, help='with --recording, the first frame fed; left out, the in marker\'s')
     parser.add_argument('--swing', type=float, default=0.0, help='with --recording, added to every second frame\'s tilt (°)')
     parser.add_argument('--recording', default='', help='feed the camera this recording folder at --fps, without depth')
@@ -705,7 +705,7 @@ def main(argv: list[str] | None = None) -> int:
     settings.ir_lights.dot_projector = args.projector
     settings.ir_lights.flood_light = args.flood_light
     settings.mirror = args.mirror
-    settings.mount = args.mount
+    settings.rotation = Rotation(args.rotation)
     settings.reprojection_placement = (ReprojectionPlacement[args.placement] if args.placement
                                        else ReprojectionPlacement.CAMERA if args.grey else ReprojectionPlacement.PC)
     settings.tilt_correction = args.view_tilt is not None

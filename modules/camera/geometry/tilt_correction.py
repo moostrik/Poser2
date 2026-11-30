@@ -11,7 +11,7 @@ from ..settings import Projection
 from .frame_window import FrameWindow, centered_window
 from .orientation import correction_roll, wrapped_angle
 from .reprojection import CylindricalReprojection, FlatLens, PerspectiveReprojection, Reprojection, \
-    mount_reprojection, mounted_size, turns
+    rotation_reprojection, rotated_size, turns
 
 TILT_STEP: float = 0.25             # ° the tilt moves before the frames are straightened anew
 EDGE_POINTS: int = 9                # points per edge a box is moved by: its edges bend under a map that is no homography
@@ -54,17 +54,17 @@ def corrected_keypoints(keypoints: np.ndarray | None, reprojection: Reprojection
 
 
 class TiltCorrection:
-    """The current reprojection of a camera's frames from its flat lens through its `mount` (°), in its `projection`:
+    """The current reprojection of a camera's frames from its flat lens through its `rotation` (°), in its `projection`:
     perspective fitted to the frame (`PerspectiveReprojection.fitted`) or cylindrical (`cylindrical_view`), looking at
-    `view_tilt` (°); with `enabled` off, the mount alone. A new one only for a real change, so a consumer rebuilds what
-    it derives only then. `tilt` and `roll` are the reading it was made for, the roll less the mount
-    (`correction_roll`); NaN for the mount alone."""
+    `view_tilt` (°); with `enabled` off, the rotation alone. A new one only for a real change, so a consumer rebuilds what
+    it derives only then. `tilt` and `roll` are the reading it was made for, the roll less the rotation
+    (`correction_roll`); NaN for the rotation alone."""
 
-    def __init__(self, enabled: bool, view_tilt: float = 0.0, mount: float = 0.0,
+    def __init__(self, enabled: bool, view_tilt: float = 0.0, rotation: float = 0.0,
                  projection: Projection = Projection.PERSPECTIVE) -> None:
         self.enabled: bool = enabled
         self.view_tilt: float = view_tilt
-        self.mount: float = mount
+        self.rotation: float = rotation
         self.projection: Projection = projection
         self.reprojection: Reprojection | None = None
         self.tilt: float = math.nan
@@ -74,9 +74,9 @@ class TiltCorrection:
         self._intrinsics: list[list[float]] | None = None
 
     def update(self, tilt: float, roll: float, intrinsics: list[list[float]] | None, size: tuple[int, int]) -> None:
-        """`tilt` and `roll` are the IMU's, the roll holding the mount, NaN without a reading; with no tilt, no lens
-        or the correction off, the frames are turned by the mount alone, about their lens or without one as pixels
-        (`mount_reprojection`), and pass as they are at mount 0. A new reprojection when the tilt or the roll moves
+        """`tilt` and `roll` are the IMU's, the roll holding the rotation, NaN without a reading; with no tilt, no lens
+        or the correction off, the frames are turned by the rotation alone, about their lens or without one as pixels
+        (`rotation_reprojection`), and pass as they are at rotation 0. A new reprojection when the tilt or the roll moves
         `TILT_STEP`, and for another lens or size."""
         changed: bool = self._size != size or self._intrinsics != intrinsics
         # The frame's rows run opposite to the lens's and the IMU's: in the frame's rows a tilt is the opposite tilt
@@ -86,14 +86,14 @@ class TiltCorrection:
                 self.tilt = self.roll = math.nan
                 self._size, self._intrinsics = size, intrinsics
                 if intrinsics is None:
-                    self.reprojection = mount_reprojection(size, -self.mount)
-                elif turns(self.mount):
-                    self.reprojection = PerspectiveReprojection.fitted(_lens_in_rows(intrinsics, size), size, mount=-self.mount)
+                    self.reprojection = rotation_reprojection(size, -self.rotation)
+                elif turns(self.rotation):
+                    self.reprojection = PerspectiveReprojection.fitted(_lens_in_rows(intrinsics, size), size, rotation=-self.rotation)
                 else:
                     self.reprojection = None
             return
         angle: float = tilt - self.view_tilt
-        turn: float = correction_roll(roll, self.mount)
+        turn: float = correction_roll(roll, self.rotation)
         if changed or math.isnan(self.tilt) or moved_a_step(angle, turn, self._angle, self.roll):
             self.tilt = tilt
             self.roll = turn
@@ -101,9 +101,9 @@ class TiltCorrection:
             self._size, self._intrinsics = size, intrinsics
             lens: FlatLens = _lens_in_rows(intrinsics, size)
             if self.projection == Projection.CYLINDRICAL:
-                self.reprojection = cylindrical_view(lens, size, mount=-self.mount, tilt=-angle, roll=-turn)
+                self.reprojection = cylindrical_view(lens, size, rotation=-self.rotation, tilt=-angle, roll=-turn)
             else:
-                self.reprojection = PerspectiveReprojection.fitted(lens, size, mount=-self.mount, tilt=-angle, roll=-turn)
+                self.reprojection = PerspectiveReprojection.fitted(lens, size, rotation=-self.rotation, tilt=-angle, roll=-turn)
 
 
 def _lens_in_rows(intrinsics: list[list[float]], size: tuple[int, int]) -> FlatLens:
@@ -130,10 +130,10 @@ def straight_intrinsics(intrinsics: list[list[float]] | None, reprojection: Repr
     return lens.tolist()
 
 
-def cylindrical_view(lens: FlatLens, size: tuple[int, int], mount: float = 0.0, tilt: float = 0.0,
+def cylindrical_view(lens: FlatLens, size: tuple[int, int], rotation: float = 0.0, tilt: float = 0.0,
                      roll: float = 0.0) -> CylindricalReprojection:
     """A flat frame of `size` shown as a panorama at its lens's focal, its center row the elevation the camera looks
-    at; the straight image is `size`, its sides swapped for a quarter-turn mount."""
-    out_w, out_h = mounted_size(size, mount)
+    at; the straight image is `size`, its sides swapped for a quarter-turn rotation."""
+    out_w, out_h = rotated_size(size, rotation)
     window: FrameWindow = centered_window(float(lens.intrinsics[0, 0]), out_h, tilt)
-    return CylindricalReprojection(lens, (out_w, out_h), window, mount=mount, tilt=tilt, roll=roll, source_size=size)
+    return CylindricalReprojection(lens, (out_w, out_h), window, rotation=rotation, tilt=tilt, roll=roll, source_size=size)

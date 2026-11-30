@@ -9,18 +9,18 @@ logger = logging.getLogger(__name__)
 _malformed_warned: bool = False # a malformed IMU-to-camera matrix is logged once per run
 
 
-def correction_roll(roll: float, mount: float) -> float:
-    """The roll (°) a correction undoes: a roll reading, which holds the mount, less the mount, wrapped to ±180;
+def correction_roll(roll: float, rotation: float) -> float:
+    """The roll (°) a correction undoes: a roll reading, which holds the rotation, less the rotation, wrapped to ±180;
     0 for NaN."""
     if math.isnan(roll):
         return 0.0
-    return wrapped_angle(roll - mount)
+    return wrapped_angle(roll - rotation)
 
 
-def calibrated_orientation(tilt: float, roll: float, roll_offset: float, mount: float) -> tuple[float, float]:
+def calibrated_orientation(tilt: float, roll: float, roll_offset: float, rotation: float) -> tuple[float, float]:
     """The tilt and roll (°) a device warp undoes from its calibration, the IMU's raw reading at Straighten: the
-    tilt as read, the roll less `roll_offset` and the mount (`correction_roll`)."""
-    return tilt, correction_roll(roll - roll_offset, mount)
+    tilt as read, the roll less `roll_offset` and the rotation (`correction_roll`)."""
+    return tilt, correction_roll(roll - roll_offset, rotation)
 
 
 def wrapped_angle(angle: float) -> float:

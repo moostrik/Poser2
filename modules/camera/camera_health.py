@@ -51,10 +51,10 @@ DROP_READINGS: tuple[str, ...] = ('dropped_tracklets', 'dropped_depth', 'dropped
 
 def mount_deviation(camera: RigCameraSettings) -> tuple[float, float]:
     """The camera's signed (tilt, roll) deviation (°): the measured tilt and roll less what the straight image is
-    corrected for, the roll past the mount; NaN without a reading or a correction."""
+    corrected for, the roll past the rotation; NaN without a reading or a correction."""
     readings = camera.readings
     roll: float = (math.nan if math.isnan(readings.roll_measured) or math.isnan(readings.roll_corrected)
-                   else wrapped_angle(correction_roll(readings.roll_measured, camera.mount) - readings.roll_corrected))
+                   else wrapped_angle(correction_roll(readings.roll_measured, int(camera.rotation)) - readings.roll_corrected))
     return (readings.tilt_measured - readings.tilt_corrected, roll)
 
 

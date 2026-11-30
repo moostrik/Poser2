@@ -25,22 +25,22 @@ ever chosen; the generator: the flash stays), so its loop logs what its work rai
 
 `cam/camera.py` is the one source the app reads: it wraps the device, a camera backend of `modules/camera/` on the
 camera contract (`modules.camera.vimba.Camera` default, `modules.camera.webcam.Camera` with `-wc`,
-`modules.camera.oak4.Camera` with `-oak`; each reads its `mount` from its own settings, how it is mounted, and the
+`modules.camera.oak4.Camera` with `-oak`; each reads its `rotation` from its own settings, its turn about the lens axis, and the
 portrait mode decides only the screen: the Vimba camera from `camera`, turned on its side so it delivers an upright
 portrait frame in either screen mode, the webcam from `camera.webcam`, the OAK4 from `camera.oak4`, both upright, whose
 landscape frame the view cuts the portrait from; the OAK4's settings also hold no model and no depth on the camera,
-`P2160`, its own mount, mirror and rate, its color frames NV12, which `bgr_frame` converts for the portrait crop), and an image source from `data/input/` that the panel's `use_image` switch puts in
+`P2160`, its own rotation, mirror and rate, its color frames NV12, which `bgr_frame` converts for the portrait crop), and an image source from `data/input/` that the panel's `use_image` switch puts in
 place of the device frames at any time. The device and the phone only hand their newest frame over; `Camera`'s own
 thread hands it on whole as a `CameraFrame` (`CameraFrameCallback`): to the render's camera image, and, while the
-camera states run, to the uploader of the faces. A device frame keeps its mount's turn as its reprojection and its
+camera states run, to the uploader of the faces. A device frame keeps its rotation as its reprojection and its
 mirror as a flag: the render's camera image applies them in its upload, the uploader on the GPU, and the capture
-turns its CPU frame once (`straight_image`). The Vimba's mount 90 with the mirror is the transpose its frames had. What the
+turns its CPU frame once (`straight_image`). The Vimba's rotation 90 with the mirror is the transpose its frames had. What the
 screen shows of a frame is the view (`view.py`): its middle, covering the render size, no distortion. The camera
 layer draws the view on the GPU (`view_rect`); the face finder judges the faces, found on the whole frame, in the
 view, counting a face only inside it and measuring its crop against the view's edge; the portrait is cut from the
 whole frame, and a capture without a face is the view fitted on the host once (`cover`). The camera's `start` and `stop` record the device's frames as they came, after the
 live path took them (`Camera.add_device_frame_callback`), with `modules/recording`'s `Recorder`: an `MP4` chunk any
-player plays with its metadata beside it, the mirror as a flag and the turn the replay's from the app's mount, split into chunks of `split_seconds` by a
+player plays with its metadata beside it, the mirror as a flag and the turn the replay's from the app's rotation, split into chunks of `split_seconds` by a
 `ChunkTimer` (`camera.control`), in `data/recordings/`. `-sim` plays a recording in the device's place: a recording
 `Player` (`camera.simulator`, its folder chosen in the panel) feeds a `replay.Camera` (`camera.replay`), whose
 frames come as the camera delivered them; a recorded face qualifies by itself, so the whole sequence runs. A missing

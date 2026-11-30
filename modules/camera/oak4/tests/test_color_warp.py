@@ -13,9 +13,9 @@ SIZE: tuple[int, int] = (992, 800)
 LENS: list[list[float]] = [[597.9, 0.0, 497.5], [0.0, 597.8, 410.9], [0.0, 0.0, 1.0]]
 
 
-def reprojection(mount: int, tilt: float, roll: float, lens: list[list[float]] | None = LENS) -> Reprojection | None:
-    correction = TiltCorrection(True, mount=mount)
-    correction.update(tilt, mount + roll, lens, SIZE)
+def reprojection(rotation: int, tilt: float, roll: float, lens: list[list[float]] | None = LENS) -> Reprojection | None:
+    correction = TiltCorrection(True, rotation=rotation)
+    correction.update(tilt, rotation + roll, lens, SIZE)
     return correction.reprojection
 
 
@@ -34,12 +34,12 @@ class WarpMatrixTest(unittest.TestCase):
         np.testing.assert_allclose(read[:, :2] / read[:, 2:], source - 0.5, atol=1e-3)
 
     def test_it_is_the_reprojection_s_map_mirrored_last(self) -> None:
-        for mount in (0, 90, 180, 270):
+        for rotation in (0, 90, 180, 270):
             for tilt, roll in ((math.nan, 0.0), (30.0, 0.0), (-20.0, 5.0)):
                 for lens in (LENS, None):
                     for mirror in (False, True):
-                        with self.subTest(mount=mount, tilt=tilt, roll=roll, lens=lens is not None, mirror=mirror):
-                            self.check(reprojection(mount, tilt, roll, lens), mirror)
+                        with self.subTest(rotation=rotation, tilt=tilt, roll=roll, lens=lens is not None, mirror=mirror):
+                            self.check(reprojection(rotation, tilt, roll, lens), mirror)
 
     def test_without_a_reprojection_it_is_the_mirror_alone(self) -> None:
         np.testing.assert_allclose(Warp(None, True).matrix(SIZE), [[-1.0, 0.0, 991.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], atol=1e-9)

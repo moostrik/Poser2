@@ -3,7 +3,7 @@ webcam, `modules/camera/`), or, with `use_image` on, an image from `input/`, whe
 found or not; or, during an online turn, the frames of a phone (`set_online`, `submit_online_frame`: SMILE
 Online, `online/`). The device and the phone only hand their newest frame over; this one's own thread hands
 the live one on whole, as a `CameraFrame`, to the callbacks, and paces the image input. A device frame keeps its
-reprojection (its mount's turn) and its mirror, which who shows it applies; what the screen shows of a frame is the view (`view.py`).
+reprojection (its rotation) and its mirror, which who shows it applies; what the screen shows of a frame is the view (`view.py`).
 Every device frame also goes, as it came, to the device frame callbacks (the recorder), after the live path took it.
 A missing device is a warning and the `device` readout says `none`; there is no automatic fallback to the image, so
 a failed camera on site stays visible. The device is kept when it did not connect: one that keeps trying

@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from .. import CameraFrame, CameraRates, CameraReadings, CameraSettings, FrameType, CameraFrameCallback, CameraTrackletCallback, \
-    ReprojectionPlacement, mount_reprojection, require_placement
+    ReprojectionPlacement, rotation_reprojection, require_placement
 from modules.utils import Broadcast, Waker
 
 logger = logging.getLogger(__name__)
@@ -21,14 +21,14 @@ ASKED_FPS: float = 1000.0       # the rate asked of the driver, above any webcam
 
 
 class Camera(Thread):
-    """A `CameraSource` on a webcam. Every frame carries its mount's turn as its reprojection and the settings' mirror.
+    """A `CameraSource` on a webcam. Every frame carries its rotation as its reprojection and the settings' mirror.
     No detector: no tracklets."""
 
     def __init__(self, settings: CameraSettings, cam_id: int = 0, index: int = 0) -> None:
         super().__init__(name='WebCamera', daemon=True)
         self.settings: CameraSettings = settings
         self.cam_id: int = cam_id
-        self.mount: int = settings.mount            # how the camera is mounted, fixed at start
+        self.rotation: int = int(settings.rotation)     # ° the camera is turned about its lens axis, fixed at start
         self.index: int = index                 # the device's index for OpenCV
         require_placement(settings.reprojection_placement, {ReprojectionPlacement.PC}, 'the webcam')
 
@@ -100,11 +100,11 @@ class Camera(Thread):
             capture.release()
 
     def _emit(self, image: np.ndarray) -> None:
-        """The frame becomes the contract's: as delivered, its mount's turn and its mirror to do, with its host time on
+        """The frame becomes the contract's: as delivered, its rotation and its mirror to do, with its host time on
         the one clock."""
         arrival: float = time.perf_counter()
         self.rates.add_video(arrival, arrival)
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=FrameType.VIDEO, image=image,
                                          timestamp=arrival,
-                                         reprojection=mount_reprojection((image.shape[1], image.shape[0]), self.mount),
+                                         reprojection=rotation_reprojection((image.shape[1], image.shape[0]), self.rotation),
                                          mirror=self.settings.mirror))

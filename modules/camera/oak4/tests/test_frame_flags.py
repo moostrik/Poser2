@@ -1,5 +1,5 @@
 """What a frame carries: the mirror the camera leaves to the host, and the reprojection, the tilt correction's through
-the mount. Runs without a device. On a depthai 3 install (`.venv`)."""
+the rotation. Runs without a device. On a depthai 3 install (`.venv`)."""
 
 import unittest
 from datetime import timedelta
@@ -30,18 +30,18 @@ class FrameFlagsTest(unittest.TestCase):
         camera.mirror = True
         self.assertTrue(emitted(camera).mirror)
 
-    def test_a_camera_at_mount_0_sends_no_reprojection_without_a_tilt(self) -> None:
+    def test_a_camera_at_rotation_0_sends_no_reprojection_without_a_tilt(self) -> None:
         self.assertIsNone(emitted(Camera(Oak4CameraSettings())).reprojection)
 
-    def test_a_color_camera_turned_sends_its_mount_s_turn(self) -> None:
-        camera = Camera(Oak4CameraSettings(mount=180))
+    def test_a_color_camera_turned_sends_its_rotation(self) -> None:
+        camera = Camera(Oak4CameraSettings(rotation=180))
         camera.tilt_correction.update(float('nan'), float('nan'), None, (4, 4))
         reprojection = emitted(camera).reprojection
         assert reprojection is not None
-        self.assertEqual(reprojection.mount, -180)      # the frame's rows run against the lens's
+        self.assertEqual(reprojection.rotation, -180)      # the frame's rows run against the lens's
 
-    def test_a_tilt_goes_through_the_mount(self) -> None:
-        camera = Camera(Oak4CameraSettings(mount=90, tilt_correction=True))
+    def test_a_tilt_goes_through_the_rotation(self) -> None:
+        camera = Camera(Oak4CameraSettings(rotation=90, tilt_correction=True))
         camera.tilt_correction.update(-20.0, 90.0, [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]], (640, 480))
         reprojection = emitted(camera).reprojection
         assert reprojection is not None

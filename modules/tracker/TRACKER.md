@@ -318,7 +318,7 @@ for the reference reach (`HANDS_HEIGHT`, 2.2 m: a 1.8 m player with arms up), th
 sensor's top edge falls toward the seams. They are the numbers a tilt is chosen by.
 
 The row model is the delivered frame's, upright on every camera: a camera hung upside down delivers its straight
-image upright, as its mount turns it in the warp ([CAMERA.md](../camera/CAMERA.md)), so its boxes are read as any.
+image upright, as its rotation turns it in the warp ([CAMERA.md](../camera/CAMERA.md)), so its boxes are read as any.
 
 Nothing about the player enters it: raised arms or bending over change a box's height, not its feet. The tilt is
 inside the window, so the horizon is not the center row, and none of it holds on footage that has not been through

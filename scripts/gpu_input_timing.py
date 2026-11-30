@@ -122,15 +122,15 @@ def main() -> int:
     live += timed('NV12 to RGB half', convert_nv12, args.runs)
     print(f'  {"live (NV12), with straighten and mirror":44} {live + total - timed("(BGR copy and convert, again)", lambda: (pinned_bgr.cuda(non_blocking=True), convert_bgr()), args.runs):6.3f} ms')
 
-    # The upload as one kernel against its torch ops: the same frames, straightened through each mount, then mirrored
+    # The upload as one kernel against its torch ops: the same frames, straightened through each rotation, then mirrored
     # or not, the image's largest difference (1/255 is one step of the camera's 8 bits) and each one's GPU time from
     # the staging copy on
     upload = ImageUpload()
     stream = torch.cuda.current_stream()
-    print('the upload, one kernel against torch ops (straightened through the mount, then mirrored)')
-    for mount, mirrored in ((0, True), (90, False), (270, True), (180, False)):
-        label: str = f'mount {mount}' + (' + mirror' if mirrored else '')
-        turned = TiltCorrection(True, mount=mount)
+    print('the upload, one kernel against torch ops (straightened through the rotation, then mirrored)')
+    for rotation, mirrored in ((0, True), (90, False), (270, True), (180, False)):
+        label: str = f'rotation {rotation}' + (' + mirror' if mirrored else '')
+        turned = TiltCorrection(True, rotation=rotation)
         turned.update(readings.tilt if readings is not None else 0.0, readings.roll if readings is not None else 0.0,
                       info.intrinsics, (width, height))
         for name, image, nv12_layout in (('BGR', bgr, False), ('NV12', nv12, True)):

@@ -14,7 +14,7 @@
       "model_path": "data/models",
       "cam_0": {
         "device_id": "14442C101136D1D200",
-        "mount": 0,
+        "rotation": "DEG_0",
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
@@ -43,7 +43,7 @@
       },
       "cam_1": {
         "device_id": "14442C10F124D9D600",
-        "mount": 0,
+        "rotation": "DEG_0",
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
@@ -72,7 +72,7 @@
       },
       "cam_2": {
         "device_id": "14442C10110AD3D200",
-        "mount": 0,
+        "rotation": "DEG_0",
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",

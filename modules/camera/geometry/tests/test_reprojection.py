@@ -1,4 +1,4 @@
-"""The reprojection: the fitted level picture, straight lines, the mount, the roll, the bearing of a column, the depth
+"""The reprojection: the fitted level picture, straight lines, the rotation, the roll, the bearing of a column, the depth
 scale and points both ways. The forward model of a camera (a point in space through a turned lens) is
 written here in its plain form, so the module cannot pass by agreeing with itself."""
 
@@ -8,7 +8,7 @@ import unittest
 import numpy as np
 
 from modules.camera.geometry import frame_window, source_lens, CylindricalReprojection, EquidistantLens, FlatLens, PerspectiveReprojection, \
-    mount_reprojection, straight_field
+    rotation_reprojection, straight_field
 
 MONO: tuple[int, int] = (1280, 800)
 MONO_FOV_H: float = 127.0
@@ -19,10 +19,10 @@ FOCAL: float = 538.0
 INTRINSICS: np.ndarray = np.array([[FOCAL, 0.0, 450.0], [0.0, FOCAL, 360.0], [0.0, 0.0, 1.0]])
 
 
-def turned(point: np.ndarray, mount: float, tilt: float, roll: float) -> np.ndarray:
+def turned(point: np.ndarray, rotation: float, tilt: float, roll: float) -> np.ndarray:
     """A level-frame point (x right, y down, z ahead) in the frame of a camera aimed `tilt` (°) up and then turned
-    about its axis by `mount` + `roll` (°), gravity toward its +x."""
-    t, r = math.radians(tilt), math.radians(mount + roll)
+    about its axis by `rotation` + `roll` (°), gravity toward its +x."""
+    t, r = math.radians(tilt), math.radians(rotation + roll)
     x, y, z = point
     y, z = y * math.cos(t) + z * math.sin(t), -y * math.sin(t) + z * math.cos(t)
     return np.array([x * math.cos(r) + y * math.sin(r), -x * math.sin(r) + y * math.cos(r), z])
@@ -38,10 +38,10 @@ def equidistant_pixel(point: np.ndarray, focal: float, cx: float, cy: float) -> 
     return np.array([cx + focal * angle * math.cos(psi), cy + focal * angle * math.sin(psi)])
 
 
-def mono_cylindrical(tilt: float, mount: float = 0.0, roll: float = 0.0) -> CylindricalReprojection:
+def mono_cylindrical(tilt: float, rotation: float = 0.0, roll: float = 0.0) -> CylindricalReprojection:
     lens = EquidistantLens(*source_lens(MONO, MONO[0], MONO_FOV_H, LENS))
     window = frame_window(MONO, MONO, MONO[0], MONO_FOV_H, tilt)
-    return CylindricalReprojection(lens, MONO, window, mount, tilt, roll, source_size=MONO)
+    return CylindricalReprojection(lens, MONO, window, rotation, tilt, roll, source_size=MONO)
 
 
 class FittedPerspectiveTest(unittest.TestCase):
@@ -110,20 +110,20 @@ class StraightLinesTest(unittest.TestCase):
                 np.testing.assert_allclose(columns, (COLOR[0] - 1) / 2.0 + b * window.focal, atol=1e-6)
 
 
-class MountTest(unittest.TestCase):
-    def test_mount_180_is_both_flips(self) -> None:
+class RotationTest(unittest.TestCase):
+    def test_rotation_180_is_both_flips(self) -> None:
         reprojection = PerspectiveReprojection(FlatLens(INTRINSICS), COLOR, INTRINSICS, source_size=COLOR)
-        upside_down = PerspectiveReprojection(FlatLens(INTRINSICS), COLOR, INTRINSICS, mount=180.0, source_size=COLOR)
+        upside_down = PerspectiveReprojection(FlatLens(INTRINSICS), COLOR, INTRINSICS, rotation=180.0, source_size=COLOR)
         xs, ys = np.linspace(0.0, 900.0, 7), np.linspace(0.0, 720.0, 5)
         upright = reprojection.map(xs, ys)
         np.testing.assert_allclose(upside_down.map(xs, ys), upright[::-1, ::-1], atol=1e-9)
         np.testing.assert_allclose(upside_down.map(xs, ys), np.array([900.0, 720.0]) - upright, atol=1e-9)
 
-    def test_mount_90_is_a_quarter_turn(self) -> None:
-        """A point a camera mounted on its side sees: the source pixel the map reads for it, turned a quarter
+    def test_rotation_90_is_a_quarter_turn(self) -> None:
+        """A point a camera on its side sees: the source pixel the map reads for it, turned a quarter
         about the lens center, is where an upright camera sees it."""
         square: np.ndarray = np.array([[FOCAL, 0.0, 360.0], [0.0, FOCAL, 360.0], [0.0, 0.0, 1.0]])
-        sideways = PerspectiveReprojection(FlatLens(square), (720, 720), square, mount=90.0, source_size=(720, 720))
+        sideways = PerspectiveReprojection(FlatLens(square), (720, 720), square, rotation=90.0, source_size=(720, 720))
         upright = PerspectiveReprojection(FlatLens(square), (720, 720), square, source_size=(720, 720))
         points = np.array([[100.0, 200.0], [360.0, 360.0], [650.0, 90.0]])
         turned_source = sideways.source_points(points) - 360.0
@@ -134,8 +134,8 @@ class MountTest(unittest.TestCase):
         """A lens of two focals and a center off the frame's, and no lens: a turn of the frame's pixels."""
         width, height = COLOR
         off = PerspectiveReprojection.fitted(FlatLens(np.array([[538.0, 0.0, 441.0], [0.0, 551.0, 372.0], [0.0, 0.0, 1.0]])),
-                                             COLOR, mount=90.0)
-        pixels = mount_reprojection(COLOR, 90.0)
+                                             COLOR, rotation=90.0)
+        pixels = rotation_reprojection(COLOR, 90.0)
         assert pixels is not None
         source = np.array([[0.0, 0.0], [width, 0.0], [width, height], [0.0, height], [123.0, 456.0]])
         turned = np.column_stack([height - source[:, 1], source[:, 0]])
@@ -147,14 +147,14 @@ class MountTest(unittest.TestCase):
                 np.testing.assert_allclose(straight, first, atol=1e-9)
 
     def test_a_point_lands_where_the_turned_camera_sees_it(self) -> None:
-        for mount in (0.0, 90.0, 180.0, 270.0):
-            reprojection = PerspectiveReprojection(FlatLens(INTRINSICS), COLOR, INTRINSICS, mount=mount, tilt=8.0,
+        for rotation in (0.0, 90.0, 180.0, 270.0):
+            reprojection = PerspectiveReprojection(FlatLens(INTRINSICS), COLOR, INTRINSICS, rotation=rotation, tilt=8.0,
                                                    source_size=COLOR)
             for point in (np.array([0.4, -0.3, 3.0]), np.array([-0.9, 0.5, 2.0])):
-                with self.subTest(mount=mount, point=point):
+                with self.subTest(rotation=rotation, point=point):
                     level = flat_pixel(point)
                     np.testing.assert_allclose(reprojection.source_points(level[None])[0],
-                                               flat_pixel(turned(point, mount, 8.0, 0.0)), atol=1e-9)
+                                               flat_pixel(turned(point, rotation, 8.0, 0.0)), atol=1e-9)
 
 
 class RollTest(unittest.TestCase):
@@ -195,9 +195,9 @@ class DepthScaleTest(unittest.TestCase):
 class PointsTest(unittest.TestCase):
     def test_points_there_and_back(self) -> None:
         points = np.array([[50.0, 40.0], [640.0, 400.0], [1200.0, 760.0]])
-        for reprojection in (mono_cylindrical(16.0, roll=3.0), mono_cylindrical(-5.0, mount=180.0),
-                             PerspectiveReprojection.fitted(FlatLens(INTRINSICS), COLOR, mount=90.0, tilt=10.0)):
-            with self.subTest(reprojection=type(reprojection).__name__, mount=reprojection.mount):
+        for reprojection in (mono_cylindrical(16.0, roll=3.0), mono_cylindrical(-5.0, rotation=180.0),
+                             PerspectiveReprojection.fitted(FlatLens(INTRINSICS), COLOR, rotation=90.0, tilt=10.0)):
+            with self.subTest(reprojection=type(reprojection).__name__, rotation=reprojection.rotation):
                 inside = points * np.array(reprojection.size) / np.array(MONO)
                 np.testing.assert_allclose(reprojection.straight_points(reprojection.source_points(inside)), inside,
                                            atol=1e-6)
@@ -205,12 +205,12 @@ class PointsTest(unittest.TestCase):
 
 class HomographyTest(unittest.TestCase):
     def test_it_is_the_homogeneous_map(self) -> None:
-        """At the straight image's corners and center, for every mount, level, tilted and rolled, up to one scale."""
+        """At the straight image's corners and center, for every rotation, level, tilted and rolled, up to one scale."""
         lens = FlatLens(np.array([[538.0, 0.0, 441.0], [0.0, 551.0, 372.0], [0.0, 0.0, 1.0]]))
-        for mount in (0.0, 90.0, 180.0, 270.0):
+        for rotation in (0.0, 90.0, 180.0, 270.0):
             for tilt, roll in ((0.0, 0.0), (-30.0, 0.0), (25.0, 4.0)):
-                with self.subTest(mount=mount, tilt=tilt, roll=roll):
-                    reprojection = PerspectiveReprojection.fitted(lens, COLOR, mount, tilt, roll)
+                with self.subTest(rotation=rotation, tilt=tilt, roll=roll):
+                    reprojection = PerspectiveReprojection.fitted(lens, COLOR, rotation, tilt, roll)
                     width, height = reprojection.size
                     xs, ys = np.array([0.0, width / 2.0, width]), np.array([0.0, height / 2.0, height])
                     points = np.stack([*np.meshgrid(xs, ys), np.ones((3, 3))], axis=-1).reshape(-1, 3)
@@ -236,16 +236,16 @@ class StraightFieldTest(unittest.TestCase):
         expected = self.pinhole(float(fitted.intrinsics[0, 0]), COLOR[0])
         self.assertAlmostEqual(straight_field(fitted, self.LIST, COLOR[0]), expected, places=9)
 
-    def test_a_mount_turn_is_the_lens_s_turned(self) -> None:
-        for mount, focal in ((90.0, FOCAL + 7.0), (180.0, FOCAL), (270.0, FOCAL + 7.0)):
-            with self.subTest(mount=mount):
+    def test_a_rotation_is_the_lens_s_turned(self) -> None:
+        for rotation, focal in ((90.0, FOCAL + 7.0), (180.0, FOCAL), (270.0, FOCAL + 7.0)):
+            with self.subTest(rotation=rotation):
                 lens = FlatLens(np.array([[FOCAL, 0.0, 450.0], [0.0, FOCAL + 7.0, 360.0], [0.0, 0.0, 1.0]]))
-                turned = PerspectiveReprojection.fitted(lens, COLOR, mount=mount)
+                turned = PerspectiveReprojection.fitted(lens, COLOR, rotation=rotation)
                 self.assertAlmostEqual(straight_field(turned, self.LIST, turned.size[0]),
                                        self.pinhole(focal, turned.size[0]), places=9)
 
     def test_a_turn_without_a_lens_has_no_field(self) -> None:
-        turned = mount_reprojection(COLOR, 90.0)
+        turned = rotation_reprojection(COLOR, 90.0)
         assert turned is not None
         self.assertFalse(turned.has_lens)
         self.assertTrue(math.isnan(straight_field(turned, self.LIST, turned.size[0])))

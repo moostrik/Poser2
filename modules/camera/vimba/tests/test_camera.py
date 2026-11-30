@@ -1,5 +1,5 @@
 """Tests for the Vimba frame path against a fake frame (no camera, no thread started), and for the
-thread that opens the camera again against a fake camera (no Vimba system started). All but the mount's need the
+thread that opens the camera again against a fake camera (no Vimba system started). All but the rotation's need the
 binding, so they run where the Vimba SDK is installed."""
 
 import contextlib
@@ -38,11 +38,11 @@ class FakeCamera:
         self.queued.append(frame)
 
 
-class TestMount(unittest.TestCase):
-    """The hand-over's flags, without the SDK: the frame keeps its pixels and carries the settings' mount."""
+class TestRotation(unittest.TestCase):
+    """The hand-over's flags, without the SDK: the frame keeps its pixels and carries the settings' rotation."""
 
-    def test_the_mount_s_turn_goes_on_the_frame_with_its_pixels_as_delivered(self):
-        settings = VimbaCameraSettings(mount=90)
+    def test_the_rotation_goes_on_the_frame_with_its_pixels_as_delivered(self):
+        settings = VimbaCameraSettings(rotation=90)
         settings.initialize()
         cam = Camera(settings)
         frames: list[CameraFrame] = []
@@ -56,12 +56,12 @@ class TestMount(unittest.TestCase):
         self.assertEqual(len(frames), 1)
         reprojection = frames[0].reprojection
         assert reprojection is not None
-        self.assertEqual((reprojection.mount, reprojection.size), (90, (4, 6)))
+        self.assertEqual((reprojection.rotation, reprojection.size), (90, (4, 6)))
         np.testing.assert_array_equal(frames[0].image, image)
 
-    def test_smile_s_mount_90_and_mirror_show_today_s_transpose(self):
-        """smile's Vimba was `rotate90`, a transpose: mount 90 with the mirror shows the same image."""
-        settings = VimbaCameraSettings(mount=90, mirror=True)
+    def test_smile_s_rotation_90_and_mirror_show_today_s_transpose(self):
+        """smile's Vimba was `rotate90`, a transpose: rotation 90 with the mirror shows the same image."""
+        settings = VimbaCameraSettings(rotation=90, mirror=True)
         settings.initialize()
         cam = Camera(settings)
         frames: list[CameraFrame] = []
@@ -101,8 +101,8 @@ class TestVimbaCam(unittest.TestCase):
         self.assertGreaterEqual(self.frames[0].timestamp, before)
         self.assertLessEqual(self.frames[0].timestamp, time.perf_counter())
 
-    def test_the_frame_carries_its_mount_and_mirror(self):
-        self.cam.mount = 90
+    def test_the_frame_carries_its_rotation_and_mirror(self):
+        self.cam.rotation = 90
         self.settings.mirror = True
         buffer = FakeFrame(0)
         buffer.buffer[0, 0] = 7                             # top left

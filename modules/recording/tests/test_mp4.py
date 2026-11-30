@@ -81,9 +81,9 @@ class Mp4Test(unittest.TestCase):
         captures = np.array([p[4] for p in first[5:]], dtype=np.float64)       # on the play's clock, 1/60 s apart
         np.testing.assert_allclose(np.diff(captures), 1.0 / FPS, atol=1e-6)
 
-    def test_the_mirror_comes_back_with_the_app_s_mount(self) -> None:
+    def test_the_mirror_comes_back_with_the_app_s_rotation(self) -> None:
         """Mirrored frames, as smile's camera delivers them, are stored as delivered and play out of the replay camera
-        mirrored and turned by the app's mount: smile's transpose."""
+        mirrored and turned by the app's rotation: smile's transpose."""
         def turned(rec) -> None:
             for i in range(COUNT):
                 rec.submit_frame(replace(cam_frame(0, 100, 100.0 + i / FPS), mirror=True))
@@ -101,7 +101,7 @@ class Mp4Test(unittest.TestCase):
             play.settings.folder = recording.name
             readings = RigCameraReadings()
             readings.initialize()
-            camera = Camera(play, readings, mount=90)
+            camera = Camera(play, readings, rotation=90)
             frames: list[CameraFrame] = []
             camera.add_frame_callback(frames.append)
             camera.start()
@@ -140,7 +140,7 @@ class Mp4Test(unittest.TestCase):
             play.settings.folder = recording.name
             readings = RigCameraReadings()
             readings.initialize()
-            camera = Camera(play, readings, tilt_correction=TiltCorrection(True), mount=90)
+            camera = Camera(play, readings, tilt_correction=TiltCorrection(True), rotation=90)
             frames: list[CameraFrame] = []
             messages: list[CameraTracklets] = []
             camera.add_frame_callback(frames.append)

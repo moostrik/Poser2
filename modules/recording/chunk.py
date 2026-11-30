@@ -7,7 +7,7 @@ are `Track`'s, each its stream in the `.mkv`: 0 color, 1 depth, 2 the depth's co
 
 The frames are as the camera delivered them: `straightened` says whether the camera straightened them itself, and
 `mirror` that they are still to be mirrored, as `CameraFrame`'s does; a replay straightens one not straightened
-again from its readings and the app's mount. The tracklets and the poses are in the straight image, the one the
+again from its readings and the app's rotation. The tracklets and the poses are in the straight image, the one the
 models see: straightened and mirrored.
 One line per frame, in the frames' order, so a line's place is its frame's number.
 

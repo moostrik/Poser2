@@ -142,7 +142,7 @@ class ClipCameraTest(unittest.TestCase):
         np.testing.assert_allclose(frames[0].intrinsics, LENS)  # pyright: ignore[reportArgumentType]
         np.testing.assert_array_equal(frames[2].image, nv12(2))
 
-    def test_a_frame_s_recorded_tilt_and_roll_straighten_it_and_the_mount_alone_without(self) -> None:
+    def test_a_frame_s_recorded_tilt_and_roll_straighten_it_and_the_rotation_alone_without(self) -> None:
         camera, queue, frames = self.camera(info())
         for number, read in enumerate((readings(10.0, 2.0), readings(20.0, 3.0), None)):
             camera._clip_callback(clip(number, read=read))
@@ -179,7 +179,7 @@ class ClipCameraTest(unittest.TestCase):
             camera._video_callback('video', cast(dai.ImgFrame, group[FRAME_STREAM]))
         self.assertTrue(all((f.reprojection, f.mirror, f.straightened) == (None, False, True) for f in frames))
         lenses = [f.intrinsics[0][0] for f in frames if f.intrinsics is not None]
-        self.assertEqual(len(set(lenses)), 3)                       # each its own view's, the last the mount's alone
+        self.assertEqual(len(set(lenses)), 3)                       # each its own view's, the last the rotation's alone
         self.assertEqual(lenses[2], LENS[0][0])
 
     def test_at_camera_a_straight_recording_gets_no_warp_and_keeps_its_own_mirror(self) -> None:

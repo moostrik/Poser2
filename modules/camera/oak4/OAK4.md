@@ -717,11 +717,11 @@ IMU, no Neural Depth (depth is not fed) and no IR control. low_flow does so in -
   the recorded latency to every latency measured. Latencies compare among fed frames only.
 - A frame goes in as packed NV12, as the player hands it (`Player(nv12=True)`) and as the camera's own frame comes, so
   nothing converts or scales it. The recording's lens and size go in as its `ImgTransformation`; the camera's lens is
-  the recording's, from its clip info, and one that holds none is turned by the mount alone. At 50 fps the 992x800 frame is 476 Mbit/s to the device and as much back,
+  the recording's, from its clip info, and one that holds none is turned by the rotation alone. At 50 fps the 992x800 frame is 476 Mbit/s to the device and as much back,
   so it is fed over USB **(deduction)**.
 - A frame back goes on with its own recorded tilt and roll (into `TiltCorrection`), exposure, ISO and source frame
   (`SourceFrame`, its chunk and number), and the recording's lens and mirror; the sender keeps them by number, as an
-  `ImgFrame` takes no exposure and no ISO. A frame without a reading gets the mount alone, a recording straightened
+  `ImgFrame` takes no exposure and no ISO. A frame without a reading gets the rotation alone, a recording straightened
   when delivered no reprojection. At `CAMERA` the correction follows the reading before the frame is sent, with its warp
   beside it; a straight recording gets no warp, and its frames keep its mirror flag.
 - The first open waits for the recording's `ClipInfo`. A frame of another size than it names is warned of once and not
@@ -756,7 +756,7 @@ That gives a view of about 79.6° by 67.6° **(deduction)**, and `readings.fov_f
 
 The color frame's lens is the unit's own, read off its calibration at the open, before the pipeline is built (`read_frame_lens` in [calibration.py](calibration.py)): the 3x3 of the part of the sensor the frame is cut from, the most of it at the frame's aspect, centered, scaled to the frame. At every resolution, at 30 and 60 fps, it is the lens the frames' transformation carries, to 0.0002 px (2026-11-29, OAK-4-PRO-W, depthai 3.12.2). Asked at the frame's size, `getCameraIntrinsics` leaves the width's crop out of cx: 37.3 px at 992x800. The grey frame's warp takes the unit's factory lens as one focal (`read_lens_calibration`), and `fov` for a CYLINDRICAL strip. The color sensor spans 95° and the stereo pair 127° (Luxonis docs), so the whole frame has depth. Depth has about 291 rows of real detail inside the 720 rows, since the frame spans about 775 of the 800 mono rows **(deduction)**.
 
-`HORIZONTAL_MIRROR` has no effect on this camera: the flipped frame matches the plain one. So a color frame at `PC` leaves its mount and mirror to the PC: the mount goes into the frame's reprojection, with the tilt correction when it is on (`TiltCorrection`), the mirror on the frame as its flag, and the uploader straightens and mirrors the image, boxes and keypoints to match. The tilt holds on any mount: it is the optical axis's, whatever the turn about it. The grey frame's device warp takes the mount and the mirror itself.
+`HORIZONTAL_MIRROR` has no effect on this camera: the flipped frame matches the plain one. So a color frame at `PC` leaves its rotation and mirror to the PC: the rotation goes into the frame's reprojection, with the tilt correction when it is on (`TiltCorrection`), the mirror on the frame as its flag, and the uploader straightens and mirrors the image, boxes and keypoints to match. The tilt holds at any rotation: it is the optical axis's, whatever the turn about it. The grey frame's device warp takes the rotation and the mirror itself.
 
 ## Depth
 
@@ -815,7 +815,7 @@ The filter's latency is the latency of a message: a moving body's depth lags by 
 
 For a camera above a big screen, looking down. A tilt is a pure rotation about the camera, so where a pixel lands does not depend on its distance. One reprojection therefore serves color, depth and boxes, with no point cloud and no holes.
 
-A pixel goes `K' R K⁻¹`: a `PerspectiveReprojection` from the delivered flat lens `K`, level by `R`, the tilt and the roll past the mount, refitted to the frame as `K'` (`PerspectiveReprojection.fitted`, held by `TiltCorrection` in [tilt_correction.py](../geometry/tilt_correction.py)). The frame's rows run opposite to the lens's and the IMU's **(site fact)**, so `TiltCorrection` makes it on the lens with its center row flipped, the opposite tilt and the opposite roll; that the columns do not also run opposite, which would keep the roll's sign, is not checked on the camera **(deduction)**. `K'` refits the picture to the frame, because plain `K` at 30° moves the frame's center by 0.58 focal lengths, about 310 of 720 rows.
+A pixel goes `K' R K⁻¹`: a `PerspectiveReprojection` from the delivered flat lens `K`, level by `R`, the tilt and the roll past the rotation, refitted to the frame as `K'` (`PerspectiveReprojection.fitted`, held by `TiltCorrection` in [tilt_correction.py](../geometry/tilt_correction.py)). The frame's rows run opposite to the lens's and the IMU's **(site fact)**, so `TiltCorrection` makes it on the lens with its center row flipped, the opposite tilt and the opposite roll; that the columns do not also run opposite, which would keep the roll's sign, is not checked on the camera **(deduction)**. `K'` refits the picture to the frame, because plain `K` at 30° moves the frame's center by 0.58 focal lengths, about 310 of 720 rows.
 
 Depth pixels move by the reprojection, and their values change too. Depth is measured along the tilted axis, so a standing player of 1.8 m at 30° reads as leaning by 0.9 m. The corrected depth is `z' = z × s`, with `s` the reprojection's depth scale, the distance along the level axis.
 
@@ -850,7 +850,7 @@ Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a pl
 | Camera CPU                             | 10 %               | 36 %                 | 38 %                  | 46 %                   |
 | Off the PC's frame, BGR levels, median | none               | 1.44                 | 1.44                  | 1.44                   |
 
-A straightened frame is held against `straight_image` of the one sent, 16 of each run, at most 1.72 levels off; the frame as it is, through the same nodes, is 1.12 off. At mount 90, with the mirror alone, with neither and at a tilt of 27° it holds alike, 4 s each. Live at 60 fps (`P800`, `DETECTOR`, 600 frames) the capture-to-PC latency is 39.3 ms at `CAMERA`, 28.0 at `PC`, and no frame is skipped after the first.
+A straightened frame is held against `straight_image` of the one sent, 16 of each run, at most 1.72 levels off; the frame as it is, through the same nodes, is 1.12 off. At rotation 90, with the mirror alone, with neither and at a tilt of 27° it holds alike, 4 s each. Live at 60 fps (`P800`, `DETECTOR`, 600 frames) the capture-to-PC latency is 39.3 ms at `CAMERA`, 28.0 at `PC`, and no frame is skipped after the first.
 
 The picture's height fills the frame's, so every row has picture: the wide end is cropped at the sides and the narrow end leaves wedges without picture beside it. On the 992x800 frame at 30° the narrow end is 518 px wide, so the flow's centered 448x800 window has no black; from about 34° the wedges reach it, and past about 56° a frame corner passes the horizon (`MIN_CORNER_SCALE`) **(deduction, from the lens)**. The angle is not capped, so a mount that is too steep shows as wedges. The feet end is enlarged most and the far end squeezed most, so the far end loses the most detail **(deduction)**. The camera's height above the screen is not corrected in the image, since that would need reprojection and leave holes.
 

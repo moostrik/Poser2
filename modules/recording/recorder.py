@@ -19,7 +19,7 @@ the session hears the folder of a recording that started, each cut's capture tim
 still waiting are settled by the parts that still come, for at most `STOP_WAIT`. Recordings hold the frames as the camera delivered them,
 `straightened` by the camera itself or not (`ChunkInfo.straightened`, its first frame's), and the tracklets and
 poses in the straight image the models see; `mirror` says the frames are still to be mirrored, and replay applies it
-with the app's mount. What a
+with the app's rotation. What a
 capture went without was lost upstream and is not counted here. Every image track shares `keyframe_interval`. The depth's
 confidence rides on its depth frame and goes into a track of its own, which every chunk with depth has
 (`ChunkInfo.confidence`); a depth that came without one is a fault, and its capture is dropped whole."""

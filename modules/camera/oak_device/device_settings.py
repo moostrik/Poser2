@@ -14,10 +14,10 @@ class OakDeviceSettings(RigCameraSettings):
 
 class WarpSettings(BaseSettings):
     """A device warp's calibration: Straighten, and the IMU's raw reading it took, the roll before `roll_offset` and
-    holding the mount; 0 and 0 until it is pressed."""
+    holding the rotation; 0 and 0 until it is pressed."""
     straighten:      Field[bool]  = Field(False, widget=Widget.button,
                                           description="Rebuild the warp from the current IMU reading (reopens the camera)")
     tilt_calibrated: Field[float] = Field(0.0, access=Field.READWRITE,
                                           description="Up-tilt (°) the device warp undoes, from the IMU at Straighten")
     roll_calibrated: Field[float] = Field(0.0, access=Field.READWRITE,
-                                          description="Roll (°) the device warp undoes, from the IMU at Straighten, the mount held")
+                                          description="Roll (°) the device warp undoes, from the IMU at Straighten, the rotation held")

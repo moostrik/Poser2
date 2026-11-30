@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus, Reprojection, \
-    corrected_roi, mount_reprojection, straight_image
+    corrected_roi, rotation_reprojection, straight_image
 from modules.utils import Rect
 
 from ..tracklet_straightening import NOTED, TrackletStraightening, straightened_tracklets
@@ -75,17 +75,17 @@ class StraightenedTrackletsTest(unittest.TestCase):
         np.testing.assert_array_almost_equal(keypoints, np.full((17, 3), (1.0 - 0.35, 0.5, 0.9)))
 
     def test_turned_and_mirrored_as_the_image_is(self) -> None:
-        """A box and a keypoint land where `straight_image` puts the pixels under them, for every mount and mirror."""
+        """A box and a keypoint land where `straight_image` puts the pixels under them, for every rotation and mirror."""
         height, width = 20, 40
         roi = Rect(0.1, 0.2, 0.3, 0.4)
         point = np.full((17, 3), (5.5 / 40, 12.5 / 20, 0.9), dtype=np.float32)      # the center of pixel (12, 5)
         image = np.zeros((height, width), dtype=np.uint8)
         image[int(roi.y * height):int((roi.y + roi.height) * height), int(roi.x * width):int((roi.x + roi.width) * width)] = 1
         image[int(point[0, 1] * height), int(point[0, 0] * width)] = 2
-        for mount in (0, 90, 180, 270):
+        for rotation in (0, 90, 180, 270):
             for mirror in (False, True):
-                flags = (mount, mirror)
-                reprojection = mount_reprojection((width, height), mount)
+                flags = (rotation, mirror)
+                reprojection = rotation_reprojection((width, height), rotation)
                 oriented = straight_image(CameraFrame(0, FrameType.VIDEO, image, 0.0, reprojection=reprojection, mirror=mirror))
                 h, w = oriented.shape
                 result = straightened_tracklets(message(roi, point), reprojection, mirror).tracklets[0]

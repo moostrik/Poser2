@@ -6,19 +6,19 @@ from dataclasses import dataclass
 from ..settings import Projection
 from .warp import coverage_summary, frame_coverage, warp_reprojection
 from .frame_window import FrameWindow, centered_window, frame_window
-from .reprojection import Reprojection, mounted_size
+from .reprojection import Reprojection, rotated_size
 
 
 @dataclass
 class MountConfig:
     """How a camera is mounted and what its lens is, as the warp and the correction need it."""
-    mount: float                # ° the camera is turned about its lens axis: 0, 90, 180 or 270
+    rotation: float             # ° the camera is turned about its lens axis: 0, 90, 180 or 270
     mirror: bool                # the straight image mirrored left to right, last
     fov: float                # ° a CYLINDRICAL frame spans, quoted for the un-cropped sensor width
     projection: Projection = Projection.CYLINDRICAL
     view_tilt: float = 0.0      # ° the virtual camera looks up, sizing the frame
     tilt: float = 0.0           # ° the camera is aimed up, the IMU's, which the warp undoes
-    roll: float = 0.0           # ° the camera is turned about its lens axis past the mount, which the warp undoes
+    roll: float = 0.0           # ° the camera is turned about its lens axis past the rotation, which the warp undoes
     lens: tuple[float, float, float] | None = None  # the unit's lens (focal px/rad, cx, cy) at the sensor mode; None,
                                                     # the nominal one from `fov` (`source_lens`), and a PERSPECTIVE
                                                     # frame handed on as it is
@@ -27,7 +27,7 @@ class MountConfig:
 def warp_reprojection_of(src_size: tuple[int, int], out_size: tuple[int, int], mode_width: int,
                          mount: MountConfig) -> Reprojection:
     """The warp's reprojection for this mount, on the device as its mesh or on the PC."""
-    return warp_reprojection(src_size, out_size, mode_width, mount.fov, mount.view_tilt, mount.lens, mount.mount,
+    return warp_reprojection(src_size, out_size, mode_width, mount.fov, mount.view_tilt, mount.lens, mount.rotation,
                              mount.tilt, mount.roll, mount.projection)
 
 
@@ -49,7 +49,7 @@ def _window(src_size: tuple[int, int], out_size: tuple[int, int], mount: MountCo
         if mount.lens is None or mount.lens[0] <= 0.0:
             return FrameWindow(0.0, 0.0, (out_size[1] - 1) / 2.0, 0.0)
         return centered_window(mount.lens[0], out_size[1], mount.view_tilt)
-    return frame_window(mounted_size(src_size, mount.mount), out_size, src_size[0], mount.fov, mount.view_tilt)
+    return frame_window(rotated_size(src_size, mount.rotation), out_size, src_size[0], mount.fov, mount.view_tilt)
 
 
 def missing_lens_report(mount: MountConfig) -> str | None:

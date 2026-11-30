@@ -32,11 +32,11 @@ class PublishedLinkTest(unittest.TestCase):
 
 
 def _cameras(readings: list[tuple[float, float]], corrected: tuple[float, float] = (12.0, 0.5),
-             mount: int = 0) -> list[RigCameraSettings]:
-    """Cameras whose straight image is corrected for `corrected` (tilt, roll past the mount), reading `readings`."""
+             rotation: int = 0) -> list[RigCameraSettings]:
+    """Cameras whose straight image is corrected for `corrected` (tilt, roll past the rotation), reading `readings`."""
     cameras: list[RigCameraSettings] = []
     for tilt_measured, roll_measured in readings:
-        camera = RigCameraSettings(mount=mount)
+        camera = RigCameraSettings(rotation=rotation)
         camera.readings.tilt_corrected, camera.readings.roll_corrected = corrected
         camera.readings.tilt_measured = tilt_measured
         camera.readings.roll_measured = roll_measured
@@ -70,8 +70,8 @@ class TestMountCheck(unittest.TestCase):
         self.assertAlmostEqual(tilt, -1.5)
         self.assertAlmostEqual(roll, -2.0)
 
-    def test_the_roll_deviation_is_past_the_mount(self) -> None:
-        tilt, roll = mount_deviation(_cameras([(12.0, -179.0)], mount=180)[0])     # the IMU's roll holds the mount
+    def test_the_roll_deviation_is_past_the_rotation(self) -> None:
+        tilt, roll = mount_deviation(_cameras([(12.0, -179.0)], rotation=180)[0])     # the IMU's roll holds the rotation
         self.assertAlmostEqual(tilt, 0.0)
         self.assertAlmostEqual(roll, 0.5)
 

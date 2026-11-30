@@ -26,11 +26,11 @@ One job: hand an app a camera. That is three things.
   rides on it, on the depth's own view, never as a frame of its own; every depth frame has one, and the uploader and
   the recorder drop one without.
 - A camera hands its frames and its model's boxes and keypoints as delivered: the uploader straightens them on the
-  GPU by the frame's `reprojection`, its mount among it, then mirrors them by `mirror`, in that order, into the
+  GPU by the frame's `reprojection`, its rotation among it, then mirrors them by `mirror`, in that order, into the
   straight image the models see, where tracklets and poses live from then on and are recorded
   ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's and an OAK4's frames and boxes at `CAMERA` are straight as
   delivered (no `reprojection`, no mirror, `straightened`). Off the GPU `straight_image` applies the reprojection and the mirror in
-  the frame's own layout (NV12's luma as a plain array, its chroma as one pixel a pair), a mount alone as an exact
+  the frame's own layout (NV12's luma as a plain array, its chroma as one pixel a pair), a rotation alone as an exact
   turn of the pixels, `bgr_frame` converts an NV12 frame (the OAK4's color) to BGR, and `straight_corners` gives a
   drawing the same reprojection and mirror. One
   `reprojection` object stands for one correction, so a consumer keeps what it derives from it until the object
@@ -44,15 +44,15 @@ One job: hand an app a camera. That is three things.
 - A backend's settings extend `CameraSettings` or `RigCameraSettings` with its device's fields, so the settings file keys
   stay flat: `cam_0.fov` and `cam_0.readings.roll_offset` are the same keys for every rig backend. A backend whose
   device takes a field live redeclares it without `Field.INIT`; the panel shows the backend's fields first.
-- `CameraSettings` holds what every camera has: `mount`, the camera's turn about its lens axis (0, 90, 180 or 270°,
-  in the roll's direction), and `mirror`, the straight image mirrored left to right, last; a view choice. The mount
+- `CameraSettings` holds what every camera has: `rotation`, the camera's turn about its lens axis (0, 90, 180 or 270°,
+  in the roll's direction), and `mirror`, the straight image mirrored left to right, last; a view choice. The rotation
   is a part of the reprojection's orientation, never a transpose after it: a quarter turn swaps the straight image's
-  sides and its lens's focals (`mounted_size`), and a mount alone turns the pixels exactly: about the camera's lens
+  sides and its lens's focals (`rotated_size`), and a rotation alone turns the pixels exactly: about the camera's lens
   (`PerspectiveReprojection.fitted`, by `TiltCorrection`), or, where the lens is not known, as pixels with no lens and
-  so no field (`mount_reprojection`, `has_lens` False). Mount 180 with the mirror
-  is a flip top to bottom, mount 90 with the mirror a transpose. The OAK-D bakes both into its warp; the OAK4's grey
+  so no field (`rotation_reprojection`, `has_lens` False). Rotation 180 with the mirror
+  is a flip top to bottom, rotation 90 with the mirror a transpose. The OAK-D bakes both into its warp; the OAK4's grey
   frame into its device warp and its color at `CAMERA` into its color warp; the OAK4's color at `PC`, the webcam and
-  the Vimba carry the mount in the frame's reprojection and the mirror as its flag.
+  the Vimba carry the rotation in the frame's reprojection and the mirror as its flag.
 - `projection` picks the straight image by use, not by camera: `CYLINDRICAL`, a panorama whose column is a bearing
   (white_space), or `PERSPECTIVE`, one view with straight lines straight (hd_trio, deep_flow, low_flow).
   `reprojection_placement` places the reprojection, a stage of the data pipeline: `CAMERA`, the camera's own mesh
@@ -63,14 +63,14 @@ One job: hand an app a camera. That is three things.
   do; deep_flow on the PC, where its depth is aligned (Matthias, 2026-11-29).
   white_space at `PC` runs no camera YOLO on the unstraightened image and uses the PC detector on the straight one,
   its settings choice. A reprojection carries its source's size (`Reprojection.source_size`), as the OAK-D's raw
-  frame is not its straight image's size through the mount; the boxes, the image and the depth are moved by it.
+  frame is not its straight image's size through the rotation; the boxes, the image and the depth are moved by it.
   Tracklets are straightened in the upload, by the reprojection and mirror of the frame they were found in
   (`TrackletStraightening`, the SerialUploader's and the BatchUploader's alike); a camera that straightens on the
   device hands them on straight already. Recording follows the
   placement ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)). A backend runs the placement its device can
   and refuses another at open with an error that names it
   (`require_placement`): the OAK4's grey frame is straightened on the device only, its color at `CAMERA` not as a
-  panorama and not with depth (`check_placement`), and the PC builds no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its mount alone, whatever
+  panorama and not with depth (`check_placement`), and the PC builds no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its rotation alone, whatever
   its projection.
 - Nothing in the show reads a rig camera's readings: they are for setting the rig up. A backend fills what its
   device measures and leaves the rest at its default, NaN for the angles. `roll_offset` sits with the readings,
@@ -82,7 +82,7 @@ One job: hand an app a camera. That is three things.
 ## The sensor mode and the frame's size
 
 One setting, the sensor mode (`resolution`, `CameraResolution`), sets every width, height, aspect and buffer size
-in the pipeline and the render, with the mount. It is a setting and not a constant because everything
+in the pipeline and the render, with the rotation. It is a setting and not a constant because everything
 frame-relative in a settings file is tuned against one frame, and a constant in code with its dependants in a settings file is
 two sources that can disagree; it also lets a recording play right: a clip shot at 720 rows runs through an 800-row
 pipeline with `vfov`, the distance and the panorama all wrong, and a playback settings file saying `P720` fixes them at
@@ -172,7 +172,7 @@ reach on the center column of a camera aimed at `view_tilt`, and the rows run up
 what the tilt rule pins (the distance reads off the feet) and the tangent spends rows at the top: 800 rows at
 `view_tilt` 16 reach 43°, 1152 rows the sensor's own 57°. The horizon may lie outside
 the frame. Rows are tangents, so `(row - horizon_row) * k` is never an angle: a consumer turns a row into an
-elevation through `FrameWindow`. The rows are upright on any mount: the mount turns the sensor in the warp.
+elevation through `FrameWindow`. The rows are upright at any rotation: the rotation turns the sensor in the warp.
 
 ## The warp
 
@@ -185,10 +185,10 @@ column is one azimuth at every height, every row one elevation at every column, 
 
 The warp is a reprojection (`geometry/reprojection.py`): a camera's frame shown as a level virtual camera sees it,
 from three parts. The lens is the source's projection, equidistant (`EquidistantLens`, `source_lens`'s three
-numbers) or flat (`FlatLens`, 3x3 intrinsics). The orientation is the camera's turn from level, its mount, tilt and
+numbers) or flat (`FlatLens`, 3x3 intrinsics). The orientation is the camera's turn from level, its quarter turn (`rotation`), tilt and
 roll as one rotation (`camera_rotation`), the tilt and roll its IMU's ([the mount readout](#the-mount-readout)). The
-IMU's roll holds the mount, so the roll the map undoes is the reading less the mount, wrapped to ±180°
-(`correction_roll`); a tilt then holds on any mount. The projection is the virtual camera's: `CylindricalReprojection`, a
+IMU's roll holds the quarter turn, so the roll the map undoes is the reading less `rotation`, wrapped to ±180°
+(`correction_roll`); a tilt then holds at any rotation. The projection is the virtual camera's: `CylindricalReprojection`, a
 column a bearing and a row a tangent of elevation (`FrameWindow`), its depth the radius, the horizontal distance
 from the camera; or `PerspectiveReprojection`, one level view with straight lines straight, its depth the z-depth
 along the level forward axis. A `Reprojection` gives the map, the source pixel each straight pixel reads, at any
@@ -221,7 +221,7 @@ Every camera constant is measured with a tape (the camera's radius, the lens's h
 (`fov`), except the camera's tilt and roll, a hand adjustment on a tripod head. The IMU measures both, and the
 reprojection undoes them, so the straight image is level whatever the tripod: a rolled camera would tilt the
 horizon, which in the panorama looks exactly like a wrong tilt. A few hertz is enough, every value may be missing
-(the camera's mount alone then), and a wrong reading tilts the image, which `roll_offset` and the cameras' health
+(the camera's rotation alone then), and a wrong reading tilts the image, which `roll_offset` and the cameras' health
 catch.
 
 `orientation_from_gravity` is separable: pure tilt gives roll 0 and pure roll tilt 0 at any size, so a mount error is
@@ -240,7 +240,7 @@ board's extrinsics.
 A tilt and a roll are rotations about the camera, so where a pixel lands does not depend on its distance: one
 reprojection straightens a frame, the depth aligned to it and its boxes and keypoints. `TiltCorrection` holds it,
 from the frame's flat lens, so an undistorted frame, for the IMU's tilt past `view_tilt` and its roll less the
-mount; its `tilt` and `roll` are the reading it was made for, which the backend puts in the readings
+rotation; its `tilt` and `roll` are the reading it was made for, which the backend puts in the readings
 (`tilt_corrected`, `roll_corrected`). Every rig camera has the two settings, fixed at the start: `view_tilt`, where
 the straight image looks, and `tilt_correction`; off, the view is at `view_tilt` with roll 0 and nothing is
 corrected. The OAK-D's warp undoes its IMU's tilt and looks at `view_tilt` ([the warp](#the-warp)), the OAK4's
@@ -290,7 +290,7 @@ The Vimba backend runs one Allied Vision Mako G-125C over GigE through the Vimba
 `vendor/vimbapython/` at the repository root, which needs the Vimba 6 SDK (`VIMBA_HOME`, VimbaC). Its thread keeps the camera: `start()`
 makes the first try, the thread searches again every `RETRY_INTERVAL` while there is none, and opens it again (user
 set, packet size, the panel's values) when no complete frame came for `FRAME_TIMEOUT`; `connected` follows it. The
-frames come on Vimba's own thread, which copies them, gives them their mount's turn as their reprojection and the
+frames come on Vimba's own thread, which copies them, gives them their rotation as their reprojection and the
 settings' mirror, stamps them with their arrival and hands them over; the camera's thread sends the panel's values to the camera and watches that frames arrive.
 Without the SDK the binding cannot load: `start()` logs an error and the camera stays unconnected, so an app with
 another image source still runs.
@@ -320,7 +320,7 @@ value is off is drawn on that camera's own view too (`CameraReadingsDraw`).
 
 - A camera without an IMU is left out of `mount`: that is the board, nothing to fix on site; its view says `no IMU`.
 - The deviation is the live reading less the one the straight image is corrected for (`tilt_corrected`,
-  `roll_corrected`), the roll past the mount, so a camera off it is straightened by the wrong amount. A camera that
+  `roll_corrected`), the roll past the rotation, so a camera off it is straightened by the wrong amount. A camera that
   follows its IMU stays within the step; a device warp, fixed at open, warns when its tripod moved, and Straighten
   fixes it ([The OAK-D](#the-oak-d)). A camera without a correction is left out.
 - A camera that delivers no frames reads 0 and fails `camera_fps`.
@@ -385,8 +385,8 @@ tilt change on a cylinder is no homography, so ImageManip's live homography cann
 warp is calibrated explicitly, in the warp's own group (`WarpSettings`, `warp`), which an app's camera class adds
 when its warp runs on the device (white_space's and hd_trio's OAK-Ds at `CAMERA`; a grey OAK4) and passes to the
 camera: `straighten`, a button per camera, writes the IMU's raw reading, the roll before `roll_offset` and holding the
-mount, into `tilt_calibrated` and `roll_calibrated`, and reopens that camera only, the others running on; the
-settings file keeps them when saved. Every open builds its mesh from them, `roll_offset` and the mount applied
+rotation, into `tilt_calibrated` and `roll_calibrated`, and reopens that camera only, the others running on; the
+settings file keeps them when saved. Every open builds its mesh from them, `roll_offset` and the rotation applied
 (`calibrated_orientation`): the OAK-D's warp and the OAK4's grey one. A camera never straightened, or without the
 group, opens at 0 and 0. The callback only sets an event; the camera's thread writes the fields, closes and opens
 (about 8 s on the OAK-D). With no IMU reading, with clips or with `tilt_correction` off it logs and does nothing.
@@ -396,13 +396,13 @@ fires every camera (`Field.fire`); white_space's and hd_trio's camera group has 
 turn. The IMU keeps being read while running, and the health's `mount` warns when the tripod moved since the
 calibration.
 
-**Raw clips.** A clip comes off the video output, after the warp, so it carries the mount, the mirror and the
+**Raw clips.** A clip comes off the video output, after the warp, so it carries the rotation, the mirror and the
 square crop it was shot with. A chunk says whether its frames are straight (`ChunkInfo.straightened`); at `CAMERA` the
 OAK-D warps one whose `straightened` is False and logs it, and takes None as straight, as it always straightened on the
-device. A raw clip (equidistant, before the warp reprojected) is the sensor through the mount and the mirror it was
+device. A raw clip (equidistant, before the warp reprojected) is the sensor through the rotation and the mirror it was
 shot with, so its mesh is the live one read through those
 (`clip_warp_mesh`): one rule for the live and the clip warp. It is warped at the tilt and roll its first frame
-recorded (`ClipInfo.readings`, the roll less the mount), and at `view_tilt` and roll 0 where none was recorded. A raw clip at a quarter-turn mount is not built, as the
+recorded (`ClipInfo.readings`, the roll less the rotation), and at `view_tilt` and roll 0 where none was recorded. A raw clip at a quarter turn is not built, as the
 clip has the sensor's size. The geometry a clip was shot with is not stored with it.
 
 **The lens's reach.** `fov` is a cylindrical frame's span, and the lens must reach half of it on each side of its own center,
@@ -459,7 +459,7 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `SourceFrame`, `DepthAlignment`,                |
 |                      | `straight_image`, `straight_corners`, `bgr_frame`                                            |
 | `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `TrackingStatus`                                        |
-| `settings.py`        | `CameraSettings`, `RigCameraSettings` and their readings, `Projection`,                      |
+| `settings.py`        | `CameraSettings`, `RigCameraSettings` and their readings, `Rotation`, `Projection`,          |
 |                      | `ReprojectionPlacement`, `require_placement`, `ModelChain`, `require_model_chain`            |
 | `camera_rates.py`    | `CameraRates`                                                                                |
 | `camera_health.py`   | `CameraHealth`, `CameraHealthSettings`                                                       |

@@ -10,7 +10,7 @@ import unittest
 import numpy as np
 import torch
 
-from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus, mount_reprojection, \
+from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus, rotation_reprojection, \
     straight_image
 from modules.utils import Rect
 from modules.inference.tests.wait import wait_for
@@ -182,13 +182,13 @@ class HandOffTest(unittest.TestCase):
         self.uploader.add_tracklet_callback(handed.append)
         self.uploader.start()
         self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0,
-                                               reprojection=mount_reprojection((64, 48), 90), mirror=True))
+                                               reprojection=rotation_reprojection((64, 48), 90), mirror=True))
         self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [_tracklet(Rect(0.1, 0.2, 0.3, 0.4), 1.0)]))
         end = time.perf_counter() + 5.0
         while not handed and time.perf_counter() < end:
             time.sleep(0.005)
         roi = handed[0].tracklets[0].roi
-        self.assertAlmostEqual(roi.x, 0.2, places=6)       # mount 90 and the mirror: a transpose, x the delivered y
+        self.assertAlmostEqual(roi.x, 0.2, places=6)       # rotation 90 and the mirror: a transpose, x the delivered y
         self.assertAlmostEqual(roi.y, 0.1, places=6)
 
     def test_a_turned_depth_frame_comes_out_at_the_turned_size(self) -> None:
@@ -197,7 +197,7 @@ class HandOffTest(unittest.TestCase):
         self.uploader.start()
         self.uploader.submit_frame(CameraFrame(0, FrameType.DEPTH, np.full((30, 40), 1500, np.uint16), 1.0,
                                                confidence=np.full((30, 40), 255, np.uint8),
-                                               reprojection=mount_reprojection((40, 30), 90)))
+                                               reprojection=rotation_reprojection((40, 30), 90)))
         end = time.perf_counter() + 5.0
         while not depths and time.perf_counter() < end:
             time.sleep(0.005)
@@ -263,14 +263,14 @@ class ImageUploadTest(unittest.TestCase):
         bgr = rng.integers(0, 255, (6, 10, 3), np.uint8)
         stream = torch.cuda.Stream()
         upload = ImageUpload()
-        for mount, mirror in ((90, False), (180, True), (270, True), (0, True)):
-            frame = CameraFrame(0, FrameType.VIDEO, bgr, 1.0, reprojection=mount_reprojection((10, 6), mount), mirror=mirror)
+        for rotation, mirror in ((90, False), (180, True), (270, True), (0, True)):
+            frame = CameraFrame(0, FrameType.VIDEO, bgr, 1.0, reprojection=rotation_reprojection((10, 6), rotation), mirror=mirror)
             expected = torch.from_numpy(straight_image(frame)[..., ::-1].copy()).permute(2, 0, 1).float() / 255.0     # RGB CHW
             for kernel in (False, True):
                 images, ready = upload.upload([frame], stream, kernel=kernel)
                 ready.synchronize()
                 self.assertEqual(tuple(images[0].shape), tuple(expected.shape))
-                self.assertTrue(torch.allclose(images[0].float().cpu(), expected, atol=1e-3), (mount, mirror, kernel))
+                self.assertTrue(torch.allclose(images[0].float().cpu(), expected, atol=1e-3), (rotation, mirror, kernel))
 
     def test_the_kernel_straightens_and_mirrors_as_the_torch_path_does(self) -> None:
         rng = np.random.default_rng(3)
@@ -279,7 +279,7 @@ class ImageUploadTest(unittest.TestCase):
         upload = ImageUpload()
         for image, nv12 in ((rng.integers(0, 255, (48, 64, 3), np.uint8), False), (rng.integers(0, 255, (72, 64), np.uint8), True)):
             for mirror in (False, True):
-                for reprojection in (None, shift, mount_reprojection((64, 48), 90)):
+                for reprojection in (None, shift, rotation_reprojection((64, 48), 90)):
                     frame = CameraFrame(0, FrameType.VIDEO, image, 1.0, nv12=nv12, reprojection=reprojection, mirror=mirror)
                     by_kernel, ready = upload.upload([frame], stream, kernel=True)
                     by_torch, torch_ready = upload.upload([frame], stream, kernel=False)

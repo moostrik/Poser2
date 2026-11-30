@@ -78,8 +78,8 @@ class LowFlowMain:
             # the recordings on the host, without a device
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                correction = TiltCorrection(cam.tilt_correction, cam.view_tilt, cam.mount, cam.projection)
-                self.cameras.append(replay.Camera(self.player, cam.readings, i, correction, cam.mount))
+                correction = TiltCorrection(cam.tilt_correction, cam.view_tilt, int(cam.rotation), cam.projection)
+                self.cameras.append(replay.Camera(self.player, cam.readings, i, correction, int(cam.rotation)))
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player,

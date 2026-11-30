@@ -82,8 +82,8 @@ class TestWebCamera(unittest.TestCase):
         self.assertGreater(self.settings.readings.video_fps, 0.0)
         self.assertGreater(self.settings.readings.video_low_fps, 0.0)
 
-    def test_the_frame_carries_its_mount_and_mirror(self):
-        settings = CameraSettings(mount=270, mirror=True)
+    def test_the_frame_carries_its_rotation_and_mirror(self):
+        settings = CameraSettings(rotation=270, mirror=True)
         settings.initialize()
         self.camera = Camera(settings)
         self.camera.add_frame_callback(self.frames.append)
@@ -94,7 +94,7 @@ class TestWebCamera(unittest.TestCase):
         self.assertEqual(int(frame.image[0, 0, 0]), 255)
         reprojection = frame.reprojection
         assert reprojection is not None
-        self.assertEqual((reprojection.mount, reprojection.size), (270, (4, 6)))
+        self.assertEqual((reprojection.rotation, reprojection.size), (270, (4, 6)))
         self.assertTrue(frame.mirror)
 
     def test_it_asks_the_driver_for_its_highest_rate(self):

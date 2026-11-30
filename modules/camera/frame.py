@@ -47,7 +47,7 @@ class DepthAlignment:
 @dataclass(frozen=True)
 class CameraFrame:
     """One frame from one camera, as delivered. Who shows it applies what it carries, in this order: the reprojection
-    (the mount among it), then `mirror` (left to right)."""
+    (the rotation among it), then `mirror` (left to right)."""
     cam_id: int
     kind: FrameType
     image: np.ndarray                       # BGR uint8 (H, W, 3) or gray (H, W); NV12 (H * 3 / 2, W) with `nv12`; DEPTH: uint16 mm, 0 none
@@ -74,7 +74,7 @@ def bgr_frame(frame: CameraFrame) -> CameraFrame:
 
 def straight_image(frame: CameraFrame) -> np.ndarray:
     """The frame's image straightened by its reprojection and mirrored, in the frame's own layout: NV12 stays NV12,
-    its chroma pairs kept pairs. A mount alone turns the pixels exactly; another reprojection is drawn through its
+    its chroma pairs kept pairs. A rotation alone turns the pixels exactly; another reprojection is drawn through its
     map, bilinear. A new array where there is something to do."""
     if frame.reprojection is None and not frame.mirror:
         return frame.image
@@ -88,7 +88,7 @@ def straight_image(frame: CameraFrame) -> np.ndarray:
 
 
 def _straight(image: np.ndarray, frame: CameraFrame) -> np.ndarray:
-    """`image` (rows, columns, ...) straightened and mirrored as the frame says: a view for a mount alone."""
+    """`image` (rows, columns, ...) straightened and mirrored as the frame says: a view for a rotation alone."""
     if frame.reprojection is not None:
         turns: int | None = _quarter_turns(frame.reprojection)
         if turns is not None:

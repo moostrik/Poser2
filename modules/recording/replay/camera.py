@@ -3,7 +3,7 @@ delivered them, and the players in them as the camera's tracklets.
 
 A frame is stamped with its capture on the play's clock (`PlayClock`), arriving as late after it as it
 came live, and goes on as the camera delivered it: the mirror as recorded, depth frames with the recorded
-alignment, and the reprojection in the app's `projection` through its `mount` (the recording keeps neither), with
+alignment, and the reprojection in the app's `projection` through its `rotation` (the recording keeps neither), with
 the app's `tilt_correction` of the recorded tilt past the app's `view_tilt` and the recorded roll on the recorded
 lens, for a chunk
 whose video was not straightened when delivered (`ChunkInfo.straightened`). It carries the recorded readings and
@@ -24,7 +24,7 @@ from threading import Lock, Thread
 from typing import Callable, Protocol
 
 from modules.camera import CameraFrame, CameraTracklet, ClipFrame, ClipFrameCallback, CameraTracklets, CameraFrameCallback, DepthAlignment, FrameReadings, FrameType, \
-    CameraRates, RigCameraReadings, TiltCorrection, CameraTrackletCallback, Reprojection, mount_reprojection
+    CameraRates, RigCameraReadings, TiltCorrection, CameraTrackletCallback, Reprojection, rotation_reprojection
 from modules.utils import Broadcast, Waker
 
 from ..chunk import ChunkInfo, FrameMetadata
@@ -43,14 +43,14 @@ class PlayerFeed(Protocol):
 
 class Camera:
     def __init__(self, player: PlayerFeed, readings: RigCameraReadings, cam_id: int = 0,
-                 tilt_correction: TiltCorrection | None = None, mount: int = 0) -> None:
-        """`tilt_correction`: the app camera's, its mount and projection the app's; `mount` the app's, for a chunk
+                 tilt_correction: TiltCorrection | None = None, rotation: int = 0) -> None:
+        """`tilt_correction`: the app camera's, its rotation and projection the app's; `rotation` the app's, for a chunk
         played without one."""
         self.cam_id: int = cam_id
         self.readings: RigCameraReadings = readings     # its only settings: the lens comes with the recording
         self.player: PlayerFeed = player
         self.running: bool = False
-        self.mount: int = mount                         # the app's: the recording keeps no mount, nor projection
+        self.rotation: int = rotation                         # the app's: the recording keeps no rotation, nor projection
         self.tilt_correction: TiltCorrection | None = tilt_correction
         self._video_timestamp: float | None = None     # the stamp of the recorded frame being handed over
 
@@ -135,7 +135,7 @@ class Camera:
         reprojection: Reprojection | None = None
         if info is not None and not straight:
             reprojection = (self.tilt_correction.reprojection if self.tilt_correction is not None
-                            else mount_reprojection((info.width, info.height), self.mount))
+                            else rotation_reprojection((info.width, info.height), self.rotation))
         alignment: DepthAlignment | None = info.depth_alignment if frame_type == FrameType.DEPTH and info is not None else None
         mirror: bool = info.mirror if info is not None else False
         readings: FrameReadings | None = metadata.readings if frame_type == FrameType.VIDEO and metadata is not None else None
@@ -149,7 +149,7 @@ class Camera:
             self._queue_recorded(metadata, timestamp)
 
     def _update_tilt(self, readings: FrameReadings | None, info: ChunkInfo | None) -> None:
-        """The recorded tilt and roll on the recorded lens, through the app's mount; the mount alone without a
+        """The recorded tilt and roll on the recorded lens, through the app's rotation; the rotation alone without a
         reading."""
         if info is None:
             return

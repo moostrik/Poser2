@@ -7,11 +7,11 @@ metadata lines.
 
 The layouts it reads, which have metadata and no `version`:
 
-- `flip_h` is the mirror, toggled under `rotate90`: that transpose gives way to the app's mount, which for smile's
-  (mount 90) is the turn with the mirror toggled. `flip_v` goes, as no host-flipped chunk has it.
+- `flip_h` is the mirror, toggled under `rotate90`: that transpose gives way to the app's rotation, which for smile's
+  (rotation 90) is the turn with the mirror toggled. `flip_v` goes, as no host-flipped chunk has it.
 - A chunk without `tracklets` holds those its lines have, as the camera delivered them. They are straightened and
   mirrored here as their frame is in the upload: by its recorded tilt and roll on the recorded lens, through the
-  settings file's mount, projection, `view_tilt` and `tilt_correction` (`TiltCorrection`); by the mount alone where a
+  settings file's rotation, projection, `view_tilt` and `tilt_correction` (`TiltCorrection`); by the rotation alone where a
   camera of the settings file has no `tilt_correction`.
 - A chunk without `poses` plays none: its lines' poses are left out.
 
@@ -30,7 +30,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from modules.camera import CameraTracklet, Projection, TiltCorrection, corrected_keypoints, corrected_roi, \
+from modules.camera import CameraTracklet, Projection, Rotation, TiltCorrection, corrected_keypoints, corrected_roi, \
     mirror_keypoints, mirror_roi  # noqa: E402
 from modules.recording.chunk import IMAGE_TRACKS, VERSION, ChunkInfo, Container, FrameMetadata, chunk_info, frame_line, info_line, \
     make_metadata_name, metadata_args, metadata_text, parse_metadata, parse_name, tags_info  # noqa: E402
@@ -59,7 +59,7 @@ def tilt_correction(settings_file: Path, cam_id: int) -> TiltCorrection:
     """The camera's correction as the app's -sim makes it, from its settings file."""
     camera: dict = json.loads(settings_file.read_text(encoding='utf-8'))['setup']['camera']
     settings: dict = camera.get(f'cam_{cam_id}', camera)
-    return TiltCorrection(settings.get('tilt_correction', False), settings.get('view_tilt', 0.0), settings.get('mount', 0),
+    return TiltCorrection(settings.get('tilt_correction', False), settings.get('view_tilt', 0.0), int(Rotation[settings.get('rotation', Rotation.DEG_0.name)]),
                           Projection[settings.get('projection', Projection.PERSPECTIVE.name)])
 
 

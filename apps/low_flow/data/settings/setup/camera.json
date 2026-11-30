@@ -12,7 +12,7 @@
       "model_path": "data/models",
       "split_seconds": 60,
       "cam_0": {
-        "mount": 0,
+        "rotation": "DEG_0",
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
@@ -102,7 +102,6 @@
         "add_bottom_threshold": 1.0
       }
     },
-    "cadence": {},
     "pose": {
       "model_type": "TRT",
       "onnx_path": "data/models",

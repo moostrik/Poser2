@@ -11,7 +11,7 @@ import numpy as np
 
 from apps.smile.cam.camera import Camera, list_images
 from apps.smile.cam.settings import CameraSettings
-from modules.camera import CameraFrame, FrameType, mount_reprojection
+from modules.camera import CameraFrame, FrameType, rotation_reprojection
 
 
 class FakeDevice:
@@ -43,9 +43,9 @@ class FakeDevice:
     def add_frame_callback(self, callback) -> None:
         self.callbacks.append(callback)
 
-    def push(self, image: np.ndarray, mount: int = 0, mirror: bool = False) -> None:
+    def push(self, image: np.ndarray, rotation: int = 0, mirror: bool = False) -> None:
         frame = CameraFrame(cam_id=0, kind=FrameType.VIDEO, image=image, timestamp=time.perf_counter(),
-                            reprojection=mount_reprojection((image.shape[1], image.shape[0]), mount), mirror=mirror)
+                            reprojection=rotation_reprojection((image.shape[1], image.shape[0]), rotation), mirror=mirror)
         for c in self.callbacks:
             c(frame)
 
@@ -105,7 +105,7 @@ class TestCamera(unittest.TestCase):
     def test_a_turned_frame_is_handed_on_whole_with_its_turn_and_mirror(self):
         device = FakeDevice()
         self.make(device)
-        device.push(np.zeros((16, 12, 3), dtype=np.uint8), mount=90, mirror=True)
+        device.push(np.zeros((16, 12, 3), dtype=np.uint8), rotation=90, mirror=True)
         self.assertTrue(wait_for(lambda: len(self.frames) == 1))
         frame = self.frames[0]
         self.assertEqual(frame.image.shape, (16, 12, 3))
@@ -117,9 +117,9 @@ class TestCamera(unittest.TestCase):
         self.make(device)
         self.camera.add_device_frame_callback(recorded.append)
         image = np.zeros((16, 12, 3), dtype=np.uint8)
-        device.push(image, mount=90)
+        device.push(image, rotation=90)
         self.settings.use_image = True          # the live path shows the image: the device is still recorded
-        device.push(image, mount=90)
+        device.push(image, rotation=90)
         self.assertEqual(len(recorded), 2)
         self.assertTrue(all(frame.image is image and frame.reprojection is not None for frame in recorded))
 

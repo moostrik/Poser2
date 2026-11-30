@@ -95,7 +95,7 @@ class Camera(Thread):
             require_resolution(self.color, resolution, f'OAK4 {self.device_id}')
 
         self.mount_config: MountConfig = MountConfig(
-            mount=settings.mount,
+            rotation=int(settings.rotation),
             mirror=settings.mirror,
             fov=settings.fov,
             projection=settings.projection,
@@ -139,7 +139,7 @@ class Camera(Thread):
         self._intrinsics: list[list[float]] | None = None
         # the grey frame comes turned by the device's warp
         self.tilt_correction: TiltCorrection = TiltCorrection(settings.tilt_correction, settings.view_tilt,
-                                                              settings.mount if self.color else 0, settings.projection)
+                                                              int(settings.rotation) if self.color else 0, settings.projection)
 
         # The delivered frame's transformation, off the first frame of an open, for the depth's alignment.
         self._transformation: dai.ImgTransformation | None = None
@@ -486,7 +486,7 @@ class Camera(Thread):
         self._wake.set()
 
     def _follow_clip(self, readings: FrameReadings | None) -> None:
-        """A clip frame's own recorded tilt and roll, into the readings and the correction; the mount alone without
+        """A clip frame's own recorded tilt and roll, into the readings and the correction; the rotation alone without
         them."""
         tilt, roll = (readings.tilt, readings.roll) if readings is not None else (math.nan, math.nan)
         self.settings.readings.tilt_measured = tilt
