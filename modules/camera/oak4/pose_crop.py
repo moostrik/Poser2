@@ -19,7 +19,7 @@ from modules.utils import Rect
 from .. import CameraCrop
 from .models import nn_frame_type
 
-CROPS_FORMAT: str = '<I?'               # the head of a frame's list: its number, from 0, and whether its crops are cut
+CROPS_FORMAT: str = '<?'                # the head of a frame's list: whether its crops are cut
 CROP_FORMAT: str = '<ii4f'              # a player in the list: the slot, the device id, and the crop's center and size, normalized to the frame
 POSE_FORMAT: str = f'<ii?{NUM_KEYPOINTS * 3}f'  # a player's gathered pose: the slot, the device id, whether the crop was cut, and the points
 SETTINGS_FORMAT: str = '<8di'          # the picker's gates, the lost timeout (s), the crop's padding and the frames from one cut to the next
@@ -75,13 +75,13 @@ def pack_settings(tracker: PerCamTrackerSettings, crop: CropSettings) -> bytes:
     return struct.pack(SETTINGS_FORMAT, *player_gates(tracker), tracker.lost_timeout, crop.padding, crop.interval)
 
 
-def unpack_crops(data: bytes) -> tuple[int, list[CameraCrop] | None]:
-    """A frame's list as the crop Script packed it: its number, and its players' crops, None where they are not cut."""
-    number, cut = struct.unpack_from(CROPS_FORMAT, data)
+def unpack_crops(data: bytes) -> list[CameraCrop] | None:
+    """A frame's players' crops as the crop Script packed them, None where they are not cut."""
+    cut, = struct.unpack_from(CROPS_FORMAT, data)
     if not cut:
-        return number, None
-    return number, [CameraCrop(slot, Rect(x - width / 2.0, y - height / 2.0, width, height))
-                    for slot, _, x, y, width, height in struct.iter_unpack(CROP_FORMAT, data[struct.calcsize(CROPS_FORMAT):])]
+        return None
+    return [CameraCrop(slot, Rect(x - width / 2.0, y - height / 2.0, width, height))
+            for slot, _, x, y, width, height in struct.iter_unpack(CROP_FORMAT, data[struct.calcsize(CROPS_FORMAT):])]
 
 
 def crop_script(width: int, height: int, frame_type: dai.ImgFrame.Type, cam_id: int, max_players: int) -> str:
@@ -141,9 +141,9 @@ try:
                     last_poses[slot] = device_id, list(zip(points[0::3], points[1::3], points[2::3]))
             message = node.inputs['{LAST_POSES}'].tryGet()
         cut = number % interval == 0
-        frame_width, frame_height = frame.getWidth(), frame.getHeight()
-        packed = struct.pack('{CROPS_FORMAT}', number, cut)
         number += 1
+        frame_width, frame_height = frame.getWidth(), frame.getHeight()
+        packed = struct.pack('{CROPS_FORMAT}', cut)
         configs = []
         for slot, (device_id, box, found_now) in sorted(boxes.items()):
             if not cut:

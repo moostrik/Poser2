@@ -34,16 +34,16 @@ class DropReadingsTest(unittest.TestCase):
         camera.keypoint_join.put_keypoints(2, 1.0, {})
         self.assertEqual(camera.readings.dropped_tracklets, 1)
 
-    def test_a_crops_message_that_never_came_is_counted_and_a_frame_not_cut_goes_nowhere(self) -> None:
+    def test_a_frame_whose_crops_never_came_is_counted_and_one_not_cut_is_handed_on(self) -> None:
         camera = Camera(Oak4CameraSettings())
         sent: list[CameraCrops] = []
         camera.add_crops_callback(sent.append)
         camera.running = True
-        for number, cut in ((0, True), (2, True), (3, False)):
-            message = MagicMock(**{'getData.return_value': struct.pack(CROPS_FORMAT, number, cut),
-                                   'getTimestamp.return_value': dai.Clock.now()})
+        for number, cut in ((7, True), (9, True), (10, False)):
+            message = MagicMock(**{'getData.return_value': struct.pack(CROPS_FORMAT, cut),
+                                   'getSequenceNum.return_value': number, 'getTimestamp.return_value': dai.Clock.now()})
             camera._crops_callback('', message)
-        self.assertEqual(([each.crops for each in sent], camera.readings.dropped_crops), ([[], []], 1))
+        self.assertEqual(([each.crops for each in sent], camera.readings.dropped_crops), ([[], [], None], 1))
 
     def test_a_depth_frame_before_the_lens_is_known_does_not_go_out(self) -> None:
         camera = Camera(Oak4CameraSettings())

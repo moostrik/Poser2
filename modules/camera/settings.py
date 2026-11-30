@@ -68,7 +68,7 @@ class RigCameraReadings(CameraReadings):
     tracker_latency:  Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the tracklets' arrival on the PC, average")
     tracklets:      Field[int]   = Field(0, access=Field.READ, description="Active tracklets")
     dropped_tracklets: Field[int] = Field(0, access=Field.READ, description="Tracklet messages handed on without their keypoints, since the start")
-    dropped_crops:  Field[int]   = Field(0, access=Field.READ, description="Pose crops' messages dropped before the PC took them, since the start")
+    dropped_crops:  Field[int]   = Field(0, access=Field.READ, description="Frames whose pose crops were dropped before the PC took them, since the start")
     depth_fps:        Field[float] =Field(0.0, access=Field.READ, description="Depth FPS")
     depth_latency:    Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the depth's arrival on the PC, average")
     depth_latency_p99: Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the depth's arrival on the PC, 99th percentile")

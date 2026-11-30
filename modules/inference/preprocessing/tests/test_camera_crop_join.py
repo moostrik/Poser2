@@ -77,11 +77,39 @@ class CameraCropJoinTest(unittest.TestCase):
         self.assertEqual(self.heard(), [(0.0, {0}, None)])
         self.assertEqual(self.settings.dropped, 1)
 
-    def test_an_image_without_crops_goes_nowhere(self) -> None:
-        self.join.submit_snapshot(snapshot(1.0))
-        self.join.submit_snapshot(snapshot(2.0))
-        self.join.submit_crops(crops(2.0, 0))
-        self.assertEqual(self.heard(), [(2.0, {0}, 'image')])
+    def test_an_image_before_the_first_crops_goes_nowhere(self) -> None:
+        for n in range(WAITING + 3):
+            self.join.submit_snapshot(snapshot(float(n)))
+        self.join.submit_crops(crops(float(WAITING + 2), 0))
+        self.assertEqual(self.heard(), [(float(WAITING + 2), {0}, 'image')])
+        self.assertEqual(self.settings.dropped, 0)
+
+    def test_a_frame_whose_crops_never_come_goes_on_in_its_place_with_its_players_missing(self) -> None:
+        self.join.submit_crops(crops(1.0, 0, 2))
+        for timestamp in (1.0, 2.0, 3.0):
+            self.join.submit_snapshot(snapshot(timestamp))
+        self.join.submit_crops(crops(3.0, 0))
+        self.assertEqual(self.heard(), [(1.0, {0, 2}, 'image'), (2.0, {0, 2}, 'image'), (3.0, {0}, 'image')])
+        missing = self.crop_step.heard[1][0]
+        self.assertTrue(all(pose.timestamp == 2.0 and pose[BBox].valid_count == 0 for pose in missing.values()))
+        self.assertEqual(self.settings.dropped, 0)          # the camera counts it
+
+    def test_a_frame_the_camera_does_not_pose_goes_nowhere(self) -> None:
+        self.join.submit_crops(crops(1.0, 0))
+        self.join.submit_crops(CameraCrops(0, 2.0, None))
+        for timestamp in (1.0, 2.0, 3.0):
+            self.join.submit_snapshot(snapshot(timestamp))
+        self.join.submit_crops(crops(3.0, 0))
+        self.assertEqual(self.heard(), [(1.0, {0}, 'image'), (3.0, {0}, 'image')])
+
+    def test_past_the_bound_the_oldest_image_goes_on_without_its_crops_which_then_come_too_late(self) -> None:
+        self.join.submit_crops(crops(0.0, 0))
+        for n in range(WAITING + 2):
+            self.join.submit_snapshot(snapshot(float(n)))
+        self.assertEqual([(t, players) for t, players, _ in self.heard()], [(0.0, {0}), (1.0, {0})])
+        self.join.submit_crops(crops(1.0, 0))
+        self.assertEqual(len(self.heard()), 2)
+        self.assertEqual(self.settings.dropped, 1)
 
 
 if __name__ == '__main__':

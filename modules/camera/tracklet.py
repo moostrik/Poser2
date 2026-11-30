@@ -48,7 +48,7 @@ class CameraCrop:
 
 @dataclass(frozen=True)
 class CameraCrops:
-    """A camera's pose crops of one frame it poses, as one message, which comes ahead of their points."""
+    """A camera's pose crops of one frame, as one message, which comes ahead of their points."""
     cam_id: int
     timestamp: float                        # its frame's capture, as `CameraFrame.timestamp`
-    crops: list[CameraCrop]                 # may be empty: no player is a message too
+    crops: list[CameraCrop] | None          # empty with nobody in the frame; None for a frame the camera does not pose

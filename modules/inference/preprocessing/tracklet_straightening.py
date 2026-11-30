@@ -43,7 +43,7 @@ class TrackletStraightening:
         """The camera's pose crops in the image the uploader makes, as their frame is straightened and mirrored."""
         reprojection, mirror = self._straightening_at(cam_crops)
         crops: list[CameraCrop] = []
-        for each in cam_crops.crops:
+        for each in cam_crops.crops or []:
             box: Rect = each.box if reprojection is None else corrected_roi(each.box, reprojection)
             crops.append(CameraCrop(each.track_id, mirror_roi(box) if mirror else box))
         return crops

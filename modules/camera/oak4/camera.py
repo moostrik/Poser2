@@ -145,7 +145,7 @@ class Camera(Thread):
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK4 frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='OAK4 tracklets')
         self._crops_callbacks: Broadcast[[CameraCrops]] = Broadcast(name='OAK4 crops')
-        self._crop_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} crops', first=0)   # the open device's
+        self._crop_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} crops')   # the open device's
 
         self.mount_readout: MountReadout = MountReadout(self.settings.readings, IMU_BOARD_ROLL)
         self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
@@ -450,7 +450,7 @@ class Camera(Thread):
         self.queues.append(tracklets)
         self.detector_control = DetectorControl(self.detector, chain.detector_config.createInputQueue())
         if chain.crops is not None:
-            self._crop_gaps = SequenceGaps(f'cam {self.cam_id} crops', first=0)
+            self._crop_gaps = SequenceGaps(f'cam {self.cam_id} crops')
             crops: dai.MessageQueue = chain.crops.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             crops.addCallback(self._crops_callback)
             self.queues.append(crops)
@@ -596,12 +596,12 @@ class Camera(Thread):
             self._emit_tracklets(joined, frame_time, arrival)
 
     def _crops_callback(self, name: str, msg: dai.Buffer) -> None:
-        """The hand-over of one frame's pose crops, ahead of their points; none for a frame whose crops are not cut."""
+        """The hand-over of one frame's pose crops, ahead of their points. They are numbered as their frame, so a number
+        skipped is a frame whose crops were dropped."""
         timestamp: float = capture_time(msg, self._clock_offset)
-        number, crops = unpack_crops(bytes(msg.getData()))
-        self.settings.readings.dropped_crops += self._crop_gaps.count(number)
-        if crops is not None and self.running:
-            self._crops_callbacks(CameraCrops(self.cam_id, timestamp, crops))
+        self.settings.readings.dropped_crops += self._crop_gaps.count(msg.getSequenceNum())
+        if self.running:
+            self._crops_callbacks(CameraCrops(self.cam_id, timestamp, unpack_crops(bytes(msg.getData()))))
 
     def _set_dropped_tracklets(self, dropped: int) -> None:
         """The join's drop count, into the readings; called under the join's lock."""
@@ -658,5 +658,5 @@ class Camera(Thread):
     # ── The two-model chain's crops ────────────────────────────────────
 
     def add_crops_callback(self, callback: CameraCropsCallback) -> None:
-        """Each posed frame's pose crops, as soon as they are cut."""
+        """Each frame's pose crops, as soon as they are cut."""
         self._crops_callbacks.add_callback(callback)

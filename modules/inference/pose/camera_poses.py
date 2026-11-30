@@ -4,7 +4,7 @@ camera's own pose model makes (INFERENCE.md, *The camera's poses*).
 It takes the crop step's poses with their crops (`submit`, a `crop.SetCallback`), each pose's box the window cut at its
 image's capture, and the uploader's straightened tracklets (`submit_cam_tracklets`), kept per camera by capture time. A
 pose goes on with the keypoints of its slot's tracklet of its own capture, a lost one's too, normalized to its box; with
-NaN points where there are none: no tracklet, or one without keypoints. A recording's tracklets name no slot: a pose that
+NaN points where there are none: no box, no tracklet, or one without keypoints. A recording's tracklets name no slot: a pose that
 was cut takes its device id's, by the tracker's players (`set_tracklets`) when it is submitted, as the device reuses its
 ids.
 
@@ -127,7 +127,7 @@ class CameraPoses(PoseSetCallbackMixin):
         keypoints: np.ndarray | None = next(
             (tracklet.keypoints for tracklet in tracklets
              if (tracklet.id == device_id if tracklet.track_id is None else tracklet.track_id == pose.track_id)), None)
-        if keypoints is None:
+        if keypoints is None or pose[BBox].valid_count < len(BBox.enum()):
             return without_points(pose)
         return replace(pose, {Points2D: points_in_box(keypoints, pose[BBox].to_rect())})
 

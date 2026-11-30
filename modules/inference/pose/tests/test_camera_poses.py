@@ -110,6 +110,12 @@ class CameraPosesTest(unittest.TestCase):
         self.assertEqual(self.points(), [True])
         self.assertAlmostEqual(float(self.out[0][1][Points2D].values[0, 0]), 0.5, places=5)
 
+    def test_a_pose_without_a_box_takes_no_points(self) -> None:
+        self.join.submit({0: Frame(0, 0, 1.0)}, {0: Image(crop=None)}, {0: 1.0})
+        self.join.submit_cam_tracklets(message(1.0, replace(tracklet(7, keypoints()), track_id=0)))
+        self.assertEqual(self.points(), [False])
+        self.assertEqual(float(self.out[0][0][Points2D].scores.max()), 0.0)
+
     def test_a_player_without_keypoints_goes_on_with_nan_points_in_order(self) -> None:
         cases: list[CameraTracklets] = [message(1.0, tracklet(7, None, TrackingStatus.LOST)),
                                         message(2.0, tracklet(8, keypoints())),

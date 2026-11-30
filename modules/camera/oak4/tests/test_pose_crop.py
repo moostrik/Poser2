@@ -104,13 +104,13 @@ def gathered(slot: int, device_id: int, points: list[float] | None):
 
 class UnpackCropsTest(unittest.TestCase):
     def test_each_player_s_crop_by_its_slot(self) -> None:
-        data: bytes = struct.pack(CROPS_FORMAT, 5, True) + struct.pack(CROP_FORMAT, 1, 7, 0.5, 0.25, 0.5, 0.125)
-        self.assertEqual(unpack_crops(data), (5, [CameraCrop(1, Rect(0.25, 0.1875, 0.5, 0.125))]))
+        data: bytes = struct.pack(CROPS_FORMAT, True) + struct.pack(CROP_FORMAT, 1, 7, 0.5, 0.25, 0.5, 0.125)
+        self.assertEqual(unpack_crops(data), [CameraCrop(1, Rect(0.25, 0.1875, 0.5, 0.125))])
 
     def test_a_frame_not_cut_is_not_one_without_players(self) -> None:
         player: bytes = struct.pack(CROP_FORMAT, 1, 7, 0.0, 0.0, 0.0, 0.0)
-        self.assertEqual(unpack_crops(struct.pack(CROPS_FORMAT, 6, False) + player), (6, None))
-        self.assertEqual(unpack_crops(struct.pack(CROPS_FORMAT, 7, True)), (7, []))
+        self.assertIsNone(unpack_crops(struct.pack(CROPS_FORMAT, False) + player))
+        self.assertEqual(unpack_crops(struct.pack(CROPS_FORMAT, True)), [])
 
 
 class CropScriptTest(unittest.TestCase):
@@ -138,8 +138,7 @@ class CropScriptTest(unittest.TestCase):
 
         def on_crops(crops) -> None:
             data: bytes = crops.setData.call_args[0][0]
-            number, cut = struct.unpack_from(CROPS_FORMAT, data)
-            self.assertEqual(number, len(sent))
+            cut, = struct.unpack_from(CROPS_FORMAT, data)
             sent.append((cut, list(struct.iter_unpack(CROP_FORMAT, data[struct.calcsize(CROPS_FORMAT):]))))
         outputs: dict = defaultdict(MagicMock)
         outputs[CROPS].send = on_crops
