@@ -182,9 +182,11 @@ crop step does: the box times 1.25, filled out to 3:4 with picture, black past t
 [pose_crop.py](pose_crop.py)). The box is the tracker's last one, so the pose does not wait for the frame's own detection:
 a new player gets its first pose a frame later, and a player the tracker lost has none. A `Script` lists the frame's crops
 with their players' ids, stamped and numbered as the frame, and sends an `ImageManip` each crop's config; a second one
-gathers the list and the pose model's outputs into one message a frame (`add_pose_gather`), as the model gives them in the
-order of the crops. `crop_rectangle` is the arithmetic; its source is in the Script, and its test holds it against the
-PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
+takes the list and the pose model's output of each crop, as the model gives them in the order of the crops, puts their
+points into the frame and sends one message a frame (`add_pose_gather` in [pose_gather.py](pose_gather.py)): each player's id
+and 17 points, x, y and score. So the points leave the camera finished; the PC unpacks them (`unpack_poses`) and puts them on
+the tracklets (`KeypointJoin`). `crop_rectangle` and `keypoints_in_frame` are the Scripts' arithmetic; their source is in the
+Scripts, and their tests hold it against the PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
 **(deduction)**.
 
 `TWO_MODELS` poses with the PC's RTMPose, by `pose_model` l at 288x384 or m at 192x256 ([l and m](#l-and-m)), compiled

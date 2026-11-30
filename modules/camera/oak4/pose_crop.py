@@ -8,8 +8,9 @@ from pathlib import Path
 
 import depthai as dai
 
-from .crop import CROP_FORMAT
 from .models import nn_frame_type, POSE_CROP_PADDING
+
+CROP_FORMAT: str = '<i4f'               # a crop in the frame's list: its player's id, its center and size, normalized to the frame
 
 FRAMES: str = 'frame'                   # the Script's names
 TRACKLETS: str = 'tracklets'

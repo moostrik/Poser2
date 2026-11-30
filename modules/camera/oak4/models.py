@@ -10,8 +10,6 @@ from modules.pose import PoseModel, NUM_KEYPOINTS
 
 from .. import ModelChain
 
-from .crop import Crop
-
 logger = logging.getLogger(__name__)
 
 # The chains' archives in `data/models`, the zoo's fetched by `scripts/oak4_models.py`: DETECTOR YOLOv8n, ONE_MODEL
@@ -67,16 +65,3 @@ def tracklet_keypoints(detection: dai.ImgDetection) -> np.ndarray | None:
     if len(points) != NUM_KEYPOINTS:
         return None
     return np.array([(p.imageCoordinates.x, p.imageCoordinates.y, p.confidence) for p in points], dtype=np.float32)
-
-
-def crop_keypoints(message: dai.NNData) -> tuple[np.ndarray, np.ndarray]:
-    """A crop's points from the top-down pose model, (17, 2) normalized to the crop, and their scores (17)."""
-    keypoints = np.asarray(message.getTensor(KEYPOINTS_OUTPUT, True), np.float32).reshape(NUM_KEYPOINTS, 3)
-    return keypoints[:, :2], keypoints[:, 2]
-
-
-def keypoints_in_frame(points: np.ndarray, scores: np.ndarray, crop: Crop) -> np.ndarray:
-    """A crop's points, normalized to it, and their scores in the delivered frame, as the contract carries them: (17, 3)
-    float32, x and y normalized to the frame, and the score."""
-    center, size = np.array([crop.x, crop.y], np.float32), np.array([crop.width, crop.height], np.float32)
-    return np.column_stack((center + (points - 0.5) * size, scores)).astype(np.float32)

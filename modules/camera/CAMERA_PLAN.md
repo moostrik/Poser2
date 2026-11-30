@@ -25,19 +25,9 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## F. Each player's points finished on the camera
 
-The camera sends each frame's tracklets, and one message with each crop's pose model output (`add_pose_gather`)
-**(seen)**. That output is each crop's points, 17 × (x, y, score) normalized to the crop, and the PC puts them into the
-frame (`keypoints_in_frame`) **(seen)**. The OAK4 is to run standalone as an OAK App, with no PC to finish its points
-**(site fact)**. After this topic the camera sends each frame's finished points once, and the PC's `KeypointJoin` puts
-them on the tracklets as now.
+The camera sends each frame's finished points ([OAK4.md](oak4/OAK4.md#pose-chains)), as it is to run standalone as an OAK
+App, with no PC to finish them **(site fact)**.
 
-- **F2. The points put into the frame on the camera.** Problem: the PC puts each crop's points into the frame. To do:
-  the gather Script (`pose_gather.py`) takes each crop's (17, 3), puts its points into the frame with its crop's
-  center and size from the crops' list (center + (p − 0.5) · size, the arithmetic of `keypoints_in_frame`, written
-  once as plain arithmetic and put into the Script's source as `crop_rectangle` is), and sends one message a frame:
-  per player its `track_id` and 17 × (x, y, score), stamped and numbered as the frame. The PC unpacks it and hands it
-  to `KeypointJoin`; `crop_keypoints` and the PC's `keypoints_in_frame` go. Not verified: that a Script reads an
-  `NNData`'s tensor on RVC4. `OAK4.md` describes the chain as built.
 - **F3. Measured.** Today's runs again (2026-11-30, w8a16), fed at 50 fps: 1, 2 and 3 players and show_v2, with l and m. Checked: the
   points equal to today's, 0 drops, the pose's arrival in ms against today's (l 24.8 / 26.6 / 29.4,
   m 17.5 / 19.5 / 20.8), and the camera's CPU with the Scripts in it. And the crop's time split (Matthias, 2026-11-30):

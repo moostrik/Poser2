@@ -25,15 +25,14 @@ from modules.utils import Broadcast, FPS, Waker
 from .calibration import read_frame_lens
 from .clip_input import ClipInput, SentClip
 from .color_warp import ColorWarpNodes, Warp, add_color_warp, warp_config
-from .crop import unpack_crops
 from .control import DepthControl, Oak4SensorControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
-from .models import tracklet_keypoints, keypoints_in_frame, crop_keypoints
+from .models import tracklet_keypoints
 from .sensor import SENSOR_SOCKET, DepthModel
 from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, delivered_size, PipelineOutputs
-from .pose_gather import CROPS
+from .pose_gather import unpack_poses
 from .keypoint_join import KeypointJoin
 from .depth_frames import DepthFrames
 from .settings import DepthSettings, Oak4CameraSettings
@@ -551,21 +550,14 @@ class Camera(Thread):
         for frame_time, joined in self.keypoint_join.put_tracklets(msg.getSequenceNum(), timestamp, tracklets):
             self._emit_tracklets(joined, frame_time, arrival)
 
-    def _poses_callback(self, name: str, msg: dai.MessageGroup) -> None:
-        """The two-model chain's poses of one frame (`add_pose_gather`): its crops, and the pose model's output of each,
-        decoded and put from its crop into the delivered frame."""
+    def _poses_callback(self, name: str, msg: dai.Buffer) -> None:
+        """The two-model chain's poses of one frame (`add_pose_gather`): its players' points in the delivered frame."""
         if self.keypoint_join is None:
             return
         arrival: float = time.perf_counter()
-        crops: dai.ADatatype = msg[CROPS]
-        assert isinstance(crops, dai.Buffer)
-        timestamp: float = capture_time(crops, self._clock_offset)
-        keypoints: dict[int, ndarray] = {}
-        for index, crop in enumerate(unpack_crops(bytes(crops.getData()))):
-            pose: dai.ADatatype = msg[str(index)]
-            assert isinstance(pose, dai.NNData)
-            keypoints[crop.track_id] = keypoints_in_frame(*crop_keypoints(pose), crop)
-        for frame_time, joined in self.keypoint_join.put_keypoints(crops.getSequenceNum(), timestamp, keypoints):
+        timestamp: float = capture_time(msg, self._clock_offset)
+        keypoints: dict[int, ndarray] = unpack_poses(bytes(msg.getData()))
+        for frame_time, joined in self.keypoint_join.put_keypoints(msg.getSequenceNum(), timestamp, keypoints):
             self._emit_tracklets(joined, frame_time, arrival)
 
     def _set_dropped_tracklets(self, dropped: int) -> None:

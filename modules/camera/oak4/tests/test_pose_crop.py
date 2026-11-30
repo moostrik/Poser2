@@ -8,7 +8,6 @@ import numpy as np
 
 from modules.camera.oak4.models import POSE_CROP_PADDING
 from modules.camera.oak4.pose_crop import crop_rectangle, crop_script
-from modules.camera.oak4.pose_gather import GATHER_SCRIPT
 from modules.utils import Rect
 
 FRAME: tuple[int, int] = (992, 800)
@@ -43,7 +42,6 @@ class CropRectangleTest(unittest.TestCase):
     def test_the_script_runs_the_function_tested(self) -> None:
         source: str = crop_script(*CROP, dai.ImgFrame.Type.BGR888i)
         compile(source, 'script', 'exec')
-        compile(GATHER_SCRIPT, 'script', 'exec')
         scope: dict = {}
         exec(source[:source.index('try:')], scope)          # what the device defines before its loop
         for box in BOXES:
