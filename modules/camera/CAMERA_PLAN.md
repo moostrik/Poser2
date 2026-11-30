@@ -23,18 +23,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   also shows whether this lens is equidistant as the White Space ones are (measured on those four only). Rule:
   "Fix a problem where it is made, not where it shows".
 
-## E. The camera's pose chain gets faster
-
-Today, fed `20261112-130105_show_v2` at 50 fps with RTMPose-l on both chains, the camera's points arrive 48.5 ms
-after the frame's send, the PC's 21.4 ms; the camera's warp takes 12.8 ms against the PC's 1.2, its YOLO and pose
-take about what the PC's do (4.3 and 8.1 ms) (OAK4.md) **(seen)**. The steps below come from the OAK4 research
-(`/mnt/project-files/oak4/OAK4 on device pose pipeline.md`, with its sources); what they say of depthai's code is
-**(seen there, not yet in ours)**. What is built is kept, its numbers measured with
-D2's probe run; a step that is slower, or whose points leave D1's 2 % of the PC's, is fixed at its cause.
-
-Frames go to the camera once (fed, in -sim), and results come back once, each output as soon as it is ready: no step in
-between runs on the PC. A join on the PC of results that have arrived (`KeypointJoin`) is fine (Matthias, 2026-11-30).
-
 ## Open
 
 - The camera's pose chain live with players, sensor and IMU running (E8's fed runs had no player before the sensor): once

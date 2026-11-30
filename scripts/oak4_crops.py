@@ -19,7 +19,8 @@ import torch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from modules.inference import CropExtractor  # noqa: E402
+from modules.inference import crop, CropExtractor, CropExtractorSettings  # noqa: E402
+from modules.pose import BBox, Frame, FrameDict  # noqa: E402
 from modules.utils import Rect  # noqa: E402
 from scripts.oak4_compile import ORIGINALS  # noqa: E402
 
@@ -30,7 +31,8 @@ DETECTOR_SIZE: tuple[int, int] = (640, 512)
 FRAME: tuple[int, int] = (992, 800)     # the delivered frame, width and height
 CONFIDENCE: float = 0.5                 # a box's
 OVERLAP: float = 0.5                    # of two boxes of one player
-PADDING: float = 1.25                   # the crop is the box times this
+PADDING: float = 0.25                   # the crop is the box times 1 + this
+MAX_PLAYERS: int = 16
 
 
 def player_boxes(detector: onnxruntime.InferenceSession, image: np.ndarray) -> list[Rect]:
@@ -45,7 +47,7 @@ def player_boxes(detector: onnxruntime.InferenceSession, image: np.ndarray) -> l
             for i in np.asarray(kept, int).reshape(-1)]
 
 
-def write_crops(detector: onnxruntime.InferenceSession, clip: Path, frames: range, output: Path, first: int) -> int:
+def write_crops(detector: onnxruntime.InferenceSession, extractor: CropExtractor, clip: Path, frames: range, first: int) -> int:
     """Writes the crops of a clip's frames, numbered from `first`, and returns the next number."""
     capture = cv2.VideoCapture(str(clip))
     number: int = first
@@ -57,16 +59,33 @@ def write_crops(detector: onnxruntime.InferenceSession, clip: Path, frames: rang
         if image.shape[1::-1] != FRAME:
             image = cv2.resize(image, FRAME, interpolation=cv2.INTER_AREA)
         rgb = torch.from_numpy(image[:, :, ::-1].copy()).cuda().permute(2, 0, 1).half() / 255
-        for box in player_boxes(detector, image):
-            for size, original in ORIGINALS.items():
-                width, height = original.width, original.height
-                roi = CropExtractor._roi(width, height, box.zoom(PADDING), *FRAME)
-                crop = CropExtractor._crop(width, height, rgb, roi)
-                picture: np.ndarray = (crop.float().clamp(0, 1) * 255).round().byte().cpu().numpy().transpose(1, 2, 0)
-                cv2.imwrite(str(output / size / f'{number:04d}.png'), picture[:, :, ::-1])
-            number += 1
+        poses: FrameDict = {number + i: Frame(track_id=number + i, cam_id=0, timestamp=0.0, features={BBox: BBox.from_rect(box)})
+                            for i, box in enumerate(player_boxes(detector, image))}
+        ready = torch.cuda.Event()
+        ready.record()
+        extractor.process(poses, ({0: rgb}, {0: 0.0}, ready))
+        number += len(poses)
     logger.info(f'{clip}: {number - first} crops')
     return number
+
+
+def crop_step(output: Path) -> CropExtractor:
+    """The crop step at each model's size, whose crops are written to the size's folder under their player's id."""
+    settings: dict[str, CropExtractorSettings] = {
+        size: CropExtractorSettings(padding=PADDING, max_players=MAX_PLAYERS) for size in ORIGINALS}
+    extractor = CropExtractor(*((settings[size], original.width, original.height) for size, original in ORIGINALS.items()))
+
+    def writer(folder: Path) -> crop.ImageCallback:
+        def write(_: FrameDict, images: crop.CropImageDict) -> None:
+            for track_id, image in images.items():
+                if image.crop is not None:
+                    picture: np.ndarray = (image.crop.float().clamp(0, 1) * 255).round().byte().cpu().numpy().transpose(1, 2, 0)
+                    cv2.imwrite(str(folder / f'{track_id:04d}.png'), picture[:, :, ::-1])
+        return write
+
+    for size in ORIGINALS:
+        extractor.add_finished_image_callback(writer(output / size), settings[size])
+    return extractor
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -80,9 +99,10 @@ def main(argv: list[str] | None = None) -> int:
     for size in ORIGINALS:
         (output / size).mkdir(parents=True, exist_ok=True)
     detector = onnxruntime.InferenceSession(str(Path(args.models) / DETECTOR), providers=['CPUExecutionProvider'])
+    extractor = crop_step(output)
     number: int = 0
     for file, first, end, step in args.clip:
-        number = write_crops(detector, Path(file), range(int(first), int(end), int(step)), output, number)
+        number = write_crops(detector, extractor, Path(file), range(int(first), int(end), int(step)), number)
     logger.info(f'{number} crops at each size in {output}')
     return 0 if number else 1
 
