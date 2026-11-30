@@ -1,12 +1,18 @@
 # low_flow
 
-This document holds the comparison of low_flow's producers of poses (`pose_producer`). How the camera's poses are made
-is in [INFERENCE.md](../../modules/inference/INFERENCE.md#the-cameras-poses), its chains alone in
+This document holds the comparison of low_flow's producers of poses (`pose_producer`). What each runs on the camera and
+on the PC, and how the camera's poses are made, is in
+[INFERENCE.md](../../modules/inference/INFERENCE.md#the-cameras-poses), its chains alone in
 [OAK4.md](../../modules/camera/oak4/OAK4.md#pose-chains). What is next is in [LOW_FLOW_PLAN.md](LOW_FLOW_PLAN.md).
 
 **(deduction)** marks what is inferred; the rest is measured or in the code.
 
 ## The producers of poses compared
+
+Both ways run on one set of settings (the detector's thresholds, the tracker's, the crop's padding and interval), so
+they compare. The measurements below are of a pipeline since changed: the frame straightened on the camera in both ways,
+the camera's detector in both, the box predicted on the PC, a lost player posed only on the PC, the camera's points in
+the PC's crops, and Lite-HRNet on the camera.
 
 The camera straightens and mirrors the frame in both ways, and `PC` and `TWO_MODELS` detect with the same model and
 cut the same crop, so they differ in the pose model and the tracker. Both ways hold 50 poses a second on one

@@ -11,7 +11,7 @@ Every number assumes this configuration unless its table says otherwise:
 | Software | OS 1.45.0, depthai 3.11; runs OS 1.49.1, depthai 3.12.2 |
 | Link     | USB, reading 5 Gbps                                     |
 | Frame    | `P720`, 60 fps, 896x720 NV12, undistorted               |
-| Boxes    | `model_chain` `DETECTOR`: yolov8n, 640x512              |
+| Boxes    | model chain `DETECTOR`: yolov8n, 640x512                |
 | Depth    | `depth_model` `NEURAL_480`, 480x300, aligned on the GPU |
 | PC       | i7-13700K with UHD 770, RTX 4090                        |
 
@@ -37,9 +37,10 @@ The pinned bar shows one badge, `Camera`, and the latency row capture to arrival
 | Depth latency     | 42 to 52 ms  | Moves between phases of a run; this is normal  |
 | Link              | USB          | Fell back to Ethernet                          |
 | Dropped tracklets | 0            | The pose crops do not keep up with the tracker |
+| Dropped crops     | 0            | The crop `Script` skipped the frame, or its message was lost |
 | Dropped depth     | Few per open | Rises with every frame: grey with depth        |
 
-The two drop counts run since the start and stay over a reopen. Dropped depth counts the video frames sent without
+The drop counts run since the start and stay over a reopen. Dropped depth counts the video frames sent without
 their depth, and the depth sent without its video frame: the camera matches each depth to the video frame that went
 out before it, by capture time, and holds no frame back (`depth_match.py`). Depth arrives within one frame of its color frame (about 13 ms, see
 [what arrives](#what-arrives)), so a video frame counts once a later depth went out, or once two newer video frames
@@ -180,16 +181,23 @@ one between two steps of the camera is a trip to it and back.
 
 `TWO_MODELS` picks its players on the camera, before the crops, as each crop costs a pose: the crop `Script` holds the
 per-camera tracker's picker ([TRACKER.md](../../tracker/TRACKER.md#the-per-camera-tracker)), whose source is in it, and its
-`max_players` slots, and picks from every tracklet message. The thresholds are the tracker's settings; `PickerControl` sends
-them at the open and on each change, to an input of the Script that it reads without waiting, and nobody is picked before
-they come. They judge the boxes in the frame as it is on the camera: straight at `CAMERA`, as the sensor took it at `PC`.
-Every tracklet still goes to the PC. A chain without a per-camera tracker's settings is refused.
+`max_players` slots, and picks from every tracklet message. Every tracklet still goes to the PC.
+
+Both chains run on the settings the PC's stages run on, the app's one set, passed to the camera's constructor: the person
+detector's `confidence` and `overlap`, the tracker's thresholds and `lost_timeout`, and the pose crop's `padding` and
+`interval`. A chain without the settings it needs is refused. `DetectorControl` and `PoseCropControl` send them at the open
+and on each change, to inputs the nodes read without waiting; nobody is picked before they come. The thresholds judge the
+boxes in the frame as it is on the camera: straight at `CAMERA`, as the sensor took it at `PC`.
 
 `TWO_MODELS` detects with `DETECTOR`'s YOLOv8n and tracks on its boxes. Beside them it cuts each player's crop as the PC's
-crop step does: the box times 1.25, filled out to 3:4 with picture, black past the frame (`add_pose_crop` in
-[pose_crop.py](pose_crop.py)). The box is the tracker's last one, so the pose does not wait for the frame's own detection:
-a new player gets its first pose a frame later, and a player the tracker lost has none. A `Script` lists the frame's crops
-with their players' slots and device ids, stamped and numbered as the frame, and sends an `ImageManip` each crop's config; a second one
+crop step does: the box times 1 + `padding`, filled out to 3:4 with picture, black past the frame, every `interval`-th
+frame (`add_pose_crop` in [pose_crop.py](pose_crop.py)). The box is the tracker's last one, so the pose does not wait for
+the frame's own detection: a new player gets its first pose a frame later. A player the tracker has lost is cut at the box
+around all the points of the last pose (`pose_box`), as MMPose's real-time pose tracker cuts each next crop, or without a
+pose of its own at the last box detected, until the tracker ends it. The crop `Script` takes those points of the gathered
+poses without leaving the camera. It lists the frame's crops
+with their players' slots and device ids, stamped and numbered as the frame, one list a frame, cut or not, which goes to the
+PC at once, ahead of the points (`CameraCrops`), and sends an `ImageManip` each crop's config; a second one
 takes the list and the pose model's output of each crop, as the model gives them in the order of the crops, puts their
 points into the frame and sends one message a frame (`add_pose_gather` in [pose_gather.py](pose_gather.py)): each player's slot,
 device id and 17 points, x, y and score. So the points leave the camera finished; the PC unpacks them (`unpack_poses`) and puts
@@ -210,7 +218,7 @@ names are the picks of the tracklets one message before it, as the crops are cut
 | Camera's slot is the PC tracker's                   | 3970 of 3970          |
 | Join, clips and pose sets dropped                   | 0                     |
 
-`TWO_MODELS` poses with the PC's RTMPose, by `pose_model` l at 288x384 or m at 192x256 ([l and m](#l-and-m)), compiled
+`TWO_MODELS` poses with the PC's RTMPose, by the app's `pose.pose_model` l at 288x384 or m at 192x256 ([l and m](#l-and-m)), compiled
 from the FP32 original in 8-bit weights and 16-bit activations (w8a16, [oak4_compile.py](../../../scripts/oak4_compile.py)),
 calibrated on 126 crops of players cut from recordings ([oak4_crops.py](../../../scripts/oak4_crops.py)): 4 of low_flow's, frames
 40 to 660, and cameras 1 and 3 of white_space's `20260924-161443_3_person_long`. The compile runs here, in
@@ -295,7 +303,7 @@ keypoints land in the delivered frame, on the player in the last frame looked at
 
 ### l and m
 
-`pose_model` picks the pose model of `TWO_MODELS`; the PC's has the same setting and the same two models in FP16
+`pose.pose_model` picks the pose model on the camera and on the PC, which has the same two models in FP16
 ([INFERENCE.md](../../inference/INFERENCE.md#the-models-and-their-files)). Both fed `20261112-130105_show_v2` as in
 [Both chains per step](#both-chains-per-step), one run each, 2026-11-30. Median (p95), ms after the send:
 
@@ -687,8 +695,9 @@ Each camera opens its own device and builds its own pipeline on it, as a depthai
 The pipeline is built on one frames source, `add_camera`'s sensor output with its control input or `add_clips`'s, through
 the color warp at `CAMERA` ([The color warp](#the-color-warp)): the model chain and the video output all take that one output.
 It reads the frames, the tracklets and the IMU through queues on the node outputs, on depthai's callback thread,
-where they become the contract's and get their capture time. The device runs the chain `model_chain` names:
-`DETECTOR` gives boxes only; in the two-model chain a tracklet carries its keypoints, from its player's crop, put on it
+where they become the contract's and get their capture time. The device runs the model chain its app passes to the
+constructor, which follows from where the poses are made: `OFF` in deep_flow and, at `pose_producer` `PC`, in low_flow,
+`TWO_MODELS` at `CAMERA`; no setting of the camera says so beside it, so the two cannot disagree. `DETECTOR` gives boxes only; in the two-model chain a tracklet carries its keypoints, from its player's crop, put on it
 per frame by `KeypointJoin`, by track id.
 The join hands the frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. A frame
 whose keypoints have not come while a newer frame's have, or within `keep` newer frames, goes out with its tracklets
@@ -826,7 +835,7 @@ Depth pixels move by the reprojection, and their values change too. Depth is mea
 | Depth | `DepthAligner`, two CUDA kernels          |
 | Boxes | `corrected_roi` and `corrected_keypoints` |
 
-`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. `reprojection_placement` says where the color frame is corrected: `PC`, on the PC, as deep_flow, or `CAMERA`, on the camera, as low_flow, so the camera's models see the straight, mirrored frame the PC's do. The grey frame's is `CAMERA`, its Warp, which warps grey only (Luxonis docs); `PC` refuses at open. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC for the color frame and in the device warp for the grey one. `CAMERA` refuses two things on the color frame at open (`check_placement`): `CYLINDRICAL`, which is no homography, and depth, which is aligned to the frame as the sensor took it.
+`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. The constructor's `reprojection_placement` says where the color frame is corrected: `PC`, on the PC, as deep_flow and low_flow with the PC's poses, or `CAMERA`, on the camera, as low_flow with the camera's, so its models see the straight, mirrored frame the PC's do. The grey frame's is `CAMERA`, its Warp, which warps grey only (Luxonis docs); `PC` refuses at open. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC for the color frame and in the device warp for the grey one. `CAMERA` refuses two things on the color frame at open (`check_placement`): `CYLINDRICAL`, which is no homography, and depth, which is aligned to the frame as the sensor took it.
 
 ### The color warp
 
@@ -921,11 +930,11 @@ The iGPU decodes both `P720` streams together at more than 670 fps color and 170
 
 ### Detector in replay
 
-Replay finds players on the PC with [`PersonDetector`](../../inference/person/person_detector.py). Its `resolution` is set to match `PERSON_DETECTOR_ARCHIVE` on the camera, and its `model_type` picks ONNX Runtime or TensorRT. It takes the uploaded images (`GpuImage`), so a frame goes to the GPU once: both runtimes stretch it into the model on the GPU and hand back only the box and person rows. The uploaded image is straightened, so the boxes are found in the straightened frame and need no `corrected_roi`, where the camera's detector looks at the frame before the correction.
+Replay finds players on the PC with [`PersonDetector`](../../inference/person/person_detector.py). Its resolution, which the app passes it, is that of `PERSON_DETECTOR_ARCHIVE` on the camera, and its `model_type` picks ONNX Runtime or TensorRT. It takes the uploaded images (`GpuImage`), so a frame goes to the GPU once: both runtimes stretch it into the model on the GPU and hand back only the box and person rows. The uploaded image is straightened, so the boxes are found in the straightened frame and need no `corrected_roi`, where the camera's detector looks at the frame before the correction.
 
 Time per frame on an empty `P1080` frame, 500 runs each, batch 1, FP32, GPU otherwise idle, with the frame resized and converted on the CPU:
 
-| `resolution` | ONNX, back to back | TensorRT, back to back | ONNX, at 60 Hz | TensorRT, at 60 Hz |
+| Resolution   | ONNX, back to back | TensorRT, back to back | ONNX, at 60 Hz | TensorRT, at 60 Hz |
 |--------------|--------------------|------------------------|----------------|--------------------|
 | `R640X512`   | 5.6 ms             | 4.6 ms                 | 10.1 ms        | 9.0 ms             |
 | `R512X416`   | 4.6 ms             | 4.0 ms                 | 8.4 ms         | 8.1 ms             |

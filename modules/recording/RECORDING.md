@@ -250,7 +250,7 @@ from the IMU's newest tilt and roll, the recording keeps those read with the fra
 
 Its tracklets are the recorded ones, at their frame's stamp plus their `tracklet_latency`: the same messages at the
 same timing as live, marked `straightened` ([What is recorded](#what-is-recorded)). They go out from the camera's own thread, so nothing but the hand-over runs on the player's. It
-makes no data of its own and does not know what is used: an app with the PC detector on (`person_detector.enabled`)
+makes no data of its own and does not know what is used: an app with the PC detector
 hands its tracker the SORT trackers' tracklets in their place ([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage),
 [TRACKER.md](../tracker/TRACKER.md#the-sort-tracker)), another model, timing and GPU load than live.
 
@@ -259,10 +259,10 @@ hands its tracker the SORT trackers' tracklets in their place ([INFERENCE.md](..
 `RecordedPoses` (`modules/inference`) is the producer of poses an app makes in -sim with its `pose_producer` at
 `RECORDED`, in place of the pose model, which is then not made and not loaded. One rule for every track: the app's
 settings say whose data is used, and the recording's never mixes with a model's; the PC detector's boxes over the
-camera's or the recorded tracklets (`person_detector.enabled`), the PC's poses or the recorded ones (`pose_producer`,
-deep_flow's and low_flow's). Live, or fed to the camera, `RECORDED` runs the PC's pose model and logs one warning.
+camera's or the recorded tracklets (white_space's and hd_trio's `person_detector.enabled`; deep_flow's always, low_flow's
+unless `pose_producer` is `CAMERA`), the PC's poses or the recorded ones (`pose_producer`, deep_flow's and low_flow's). Live, or fed to the camera, `RECORDED` runs the PC's pose model and logs one warning.
 low_flow's `pose_producer` `CAMERA` plays the recorded tracklets' keypoints in -sim
-([INFERENCE.md](../inference/INFERENCE.md#the-cameras-poses)); a recording made with `DETECTOR` has none, so its players
+([INFERENCE.md](../inference/INFERENCE.md#the-cameras-poses)); a recording made without the camera's pose chain has none, so its players
 go on without points.
 
 A replay cuts exactly the frames the recording has a poses entry of: the crop step asks `RecordedPoses` per camera and

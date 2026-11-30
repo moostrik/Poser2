@@ -39,6 +39,9 @@ One job: hand an app a camera. That is three things.
 - The tracklet callback gets every message, an empty one too: no player is a tick as well; a camera without a
   detector never calls it. A consumer reads the tracklets as the latest value. An OAK's detector skips the
   frames it has no time for; they show as `video_fps` against `tracker_fps`.
+- A camera that poses its players (the OAK4's two-model chain) also hands over each frame's pose crops, as it cuts them
+  (`CameraCrops`, by `add_crops_callback`), ahead of their points: each player's slot and the crop's box, empty with
+  nobody in the frame, None for a frame it does not pose.
 - `connected` says whether the device is open now: a backend that keeps looking for its device (Vimba, both OAKs) is started
   without one and connects when it is there.
 - A backend's settings extend `CameraSettings` or `RigCameraSettings` with its device's fields, so the settings file keys
@@ -58,9 +61,10 @@ One job: hand an app a camera. That is three things.
   `reprojection_placement` places the reprojection, a stage of the data pipeline: `CAMERA`, the camera's own mesh
   (the OAK-D's warp, the OAK4's grey frame) or homography (the OAK4's color, [OAK4.md](oak4/OAK4.md#the-color-warp)),
   or `PC`, the uploader's GPU grid (the OAK-D's and the OAK4's color
-  frames, the webcam, the Vimba). white_space and hd_trio place it on the device, as their detector runs on the
-  OAK-D and hd_trio's recordings come from its warp; low_flow on the device, so the camera's models see what the PC's
-  do; deep_flow on the PC, where its depth is aligned (Matthias, 2026-11-29).
+  frames, the webcam, the Vimba). It is a setting of the OAK-D (`reprojection_placement`); on the OAK4 the app passes it
+  to the constructor. white_space and hd_trio place it on the device, as their detector runs on the
+  OAK-D and hd_trio's recordings come from its warp; low_flow where its poses are made (`pose_producer`), so the
+  models see the straight image on either side; deep_flow on the PC, where its depth is aligned (Matthias, 2026-11-29).
   white_space at `PC` runs no camera YOLO on the unstraightened image and uses the PC detector on the straight one,
   its settings choice. A reprojection carries its source's size (`Reprojection.source_size`), as the OAK-D's raw
   frame is not its straight image's size through the rotation; the boxes, the image and the depth are moved by it.
@@ -327,7 +331,7 @@ value is off is drawn on that camera's own view too (`CameraReadingsDraw`).
 - `video_rate` catches what the average hides: late frames, which a viewer sees as stutter.
 - A camera writes its rates and latencies into its readings on the app's tick (`CameraRates`), so a stream that
   stopped falls to 0 there. The worst camera's, and each link, are published without a verdict.
-- Each camera's drop counts (`dropped_tracklets`, `dropped_depth`, `dropped_clips`) are warned of on the tick, as a
+- Each camera's drop counts (`dropped_tracklets`, `dropped_crops`, `dropped_depth`, `dropped_clips`) are warned of on the tick, as a
   stage's drops are: their rise, at most once a second with its sum (`utils.DropWarning`).
 - `fov_factory` is not judged: it describes the build, not how the tripod was set this
   morning, and a warning at every launch teaches the operator to ignore warnings.
@@ -415,9 +419,12 @@ and carries the warp's reprojection (`warp_reprojection_of`) and the mirror, for
 at `view_tilt`, roll 0, until the IMU reads, and is made anew when the IMU's tilt or roll moves `TILT_STEP`, as the
 OAK4's color frame; it has no Straighten. The exposure region is in the sensor's own frame.
 
-**The detector.** `model_chain` is a rig camera's setting, the same on both OAKs (`ModelChain`): the OAK-D runs
-`OFF` or `DETECTOR`, its YOLO and the device's tracker, `square` picking the blob, and refuses a pose chain at construction
-(`require_model_chain`); the OAK4 runs all three ([OAK4.md](oak4/OAK4.md)). The wide blobs are built on tools.luxonis.com from the stock ultralytics yolov8n weights,
+**The detector.** What runs on the device is a model chain (`ModelChain`). It is a setting of the OAK-D
+(`model_chain`), which runs `OFF` or `DETECTOR`, its YOLO and the device's tracker, `square` picking the blob, and
+refuses a pose chain at construction (`require_model_chain`); the OAK4's app passes it to the constructor, as it follows
+from where the poses are made ([OAK4.md](oak4/OAK4.md#the-backend)). A chain's detector takes its confidence and its
+overlap (IoU) from the app's person detector settings (`DetectorSettings`), the PC detector's: the OAK-D at each open,
+as depthai 2 fixes them in the pipeline, the OAK4 live. The wide blobs are built on tools.luxonis.com from the stock ultralytics yolov8n weights,
 OpenVINO 2022.1, at 512 x 448 for the tall cylindrical frame (1280 x 1152 at P800 is 1.111; 512 x 448 is 1.143; the
 P720 frame of 1280 x 960 is 1.333, a 17 % mismatch a 512 x 384 blob would close). They have the pixel count of the
 640 x 352 they replaced (229 k against 225 k), so the same inference cost, confirmed on the rig with `tracker_fps` at
@@ -458,7 +465,7 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | `source.py`          | `CameraSource`, `ClipSource`, `ClipFrame`, `ClipInfo` and their callbacks                    |
 | `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `SourceFrame`, `DepthAlignment`,                |
 |                      | `straight_image`, `straight_corners`, `bgr_frame`                                            |
-| `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `TrackingStatus`                                        |
+| `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `CameraCrop`, `CameraCrops`, `TrackingStatus`           |
 | `settings.py`        | `CameraSettings`, `RigCameraSettings` and their readings, `Rotation`, `Projection`,          |
 |                      | `ReprojectionPlacement`, `require_placement`, `ModelChain`, `require_model_chain`            |
 | `camera_rates.py`    | `CameraRates`                                                                                |
@@ -496,8 +503,8 @@ Kept, and listed so a reader knows what is live:
 
 | Code                             | Runs when                                            | In a settings file |
 |----------------------------------|------------------------------------------------------|-------------|
-| `KeypointJoin`, `add_pose_chain` | OAK4 `model_chain` is the detector plus a pose model | low_flow    |
-| `add_detector_chain`             | OAK4 `model_chain` is the detector alone             | none        |
+| `KeypointJoin`, `add_pose_chain` | low_flow's `pose_producer` `CAMERA`                  | low_flow    |
+| `add_detector_chain`             | an app passes the OAK4 `DETECTOR`; none does         | none        |
 | `vimba`, `webcam`                | smile's image source                                 | smile       |
 | `oakd.Camera` with `clips`       | hd_trio and white_space in -sim, `replay` off        | both        |
 | `oak4.Camera` with `clips`       | low_flow in -sim, `replay` off                       | none        |

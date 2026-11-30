@@ -25,6 +25,7 @@ models share; each model has its package; the inference frame and its join, whic
 | `Inference`                          | `inference.py`                                      | its own        | each image set and the players: a frame each, their boxes, the crops |
 | `CropExtractor`                      | `preprocessing/crop_extractor.py`, `crop.py`        | inference's    | every player's box cut at every size, in one pass                  |
 | `PoseEstimator`                      | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
+| `CameraCropJoin`                     | `preprocessing/camera_crop_join.py`                 | its own        | the PC's pose crops at the boxes of the camera's                   |
 | `CameraPoses`                        | `pose/camera_poses.py`                              | its own        | the poses with the keypoints of the camera's own pose model        |
 | `RecordedPoses`                      | `pose/recorded_poses.py`                            | its own        | the poses recorded with the video, played back in -sim             |
 | `Segmenter`                          | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
@@ -53,61 +54,78 @@ their results (NaN points, masks and crops None) in capture order.
   neither interrupts their pose nor resets the filters downstream; past it their box is NaN, so they are cut from
   nothing and go on with NaN points until the tracker ends them. It is not set below a few frames: a fresh
   detection is already some milliseconds old when its image is cropped, so at 0 nobody would be posed.
-- The tracker's boxes come late: a box is measured on an earlier image than the one it is cut from. With
+- A player the tracker has lost keeps being posed: the pose crop is cut around all the points of their last pose
+  (`pose_box`), or at the tracker's frozen box where there is none, plus the padding, as on the camera
+  ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)). The stage tells the crop step who is lost and since when they are a
+  player; the producer hands its poses back to it (`set_last_poses`). In low_flow and deep_flow; the segmentation's crop
+  stays at the tracker's box.
+- The tracker's boxes come late: a box is measured on an earlier image than the one it is cut from. An app whose
+  detector falls behind its images takes `BoxPredictionInferenceSettings` (hd_trio, white_space). With its
   `box_prediction`, each player's box is predicted to the image's capture time by a Kalman filter on the tracker's
   boxes, each at its own capture time ([`utils.BoxKalmanFilter`](../utils/UTILS.md#box-prediction)), which takes
   the box as it comes, in fractions of the frame. `jitter` and `level` are its noise, counted in the box's size;
   the `nis` readout, the mean over the boxes of the last second, is 1.0 on a still player when `jitter` fits. A
   new player on a slot (another `created_at`) starts a new filter. Without it the tracker's latest box stands.
-  deep_flow, low_flow and hd_trio predict; white_space does not. This is the one place the box is estimated: the
-  pose pipeline hands it on as it is.
-- A camera that runs the pose model itself (OAK4) hands its keypoints over in its tracklets; its players' boxes are
-  predicted like any other's ([the camera's poses](#the-cameras-poses)).
+  hd_trio predicts; white_space has it off. This is the one place the box is predicted: the pose pipeline hands it on
+  as it is.
+- A camera that runs the pose model itself (OAK4) cuts its own pose crops and hands its keypoints over in its tracklets
+  ([the camera's poses](#the-cameras-poses)).
 - A tracker annotation (`TrackerAnnotation`) adds `BBoxAzimuth` from its `world_angle`, and `Distance` from its
   `zone_distance` when that is a reading.
-- With the PC detector (a `PersonDetector` given; the app builds it when its `enabled` is on, INIT, live and in
-  playback, and loads no model when it is off), the detector is the last model: after the
+- With the PC detector (a `PersonDetector` given; white_space and hd_trio build it when its `enabled` is on, INIT, live
+  and in playback, deep_flow always, low_flow unless the poses are the camera's, and no model is loaded without it), the detector is the last model: after the
   crops, each image of the set goes to it (a None image of a dropped set to none), on the same upload and in submission order
   behind the crop models. Its boxes serve the images after this one, through the SORT tracker
   ([TRACKER.md](../tracker/TRACKER.md#the-sort-tracker)) and the host tracker, so no image waits for detection; they
-  come late as a camera's do, and the box prediction above takes them at their image's capture time. Whether ONNX
+  come late as a camera's do. Its input size is the pipeline's, which the app passes it (`Resolution`). Whether ONNX
   Runtime and TensorRT honour a CUDA stream priority, which could put the crop models before it on the GPU as well,
   is not checked.
 
 ## The camera's poses
 
-`CameraPoses` is a join (`pose/camera_poses.py`): the crop step's poses and the keypoints the camera's own pose model
-found in the same capture, for an OAK4 that runs a pose chain. Only the crop step knows the window a pose was cut at,
+With an OAK4 that runs a pose chain, live or fed, the camera's crops decide the poses: which frames are posed, whom, and
+in which box. Two joins bring them together.
+
+`CameraCropJoin` (`preprocessing/camera_crop_join.py`) takes the camera's pose crops, one message a frame, which come
+ahead of their points (`CameraCrops`), and the uploaded images. Each frame's crops go on to a crop step of its own as
+poses whose box is the camera's, straightened as their image, which cuts the PC's pose crops there as they are: no
+padding and no interval of its own, as the camera's boxes have both.
+
+- A frame's crops wait for the image of their capture, or for a later one, which says it never comes: then they go on
+  with their image None, as the camera has posed them all the same.
+- An image whose crops never come, as a later frame's have, goes on with the players of the frame before, missing (NaN).
+  The camera counts it (`dropped_crops`). A frame it does not pose, by the `interval`, makes no set.
+
+`CameraPoses` (`pose/camera_poses.py`) takes the crop step's poses and the keypoints the camera's pose model
+found in the same capture. Only the crop's box says where the points lie in the crop,
 so the keypoints are put in that box, where the PC's pose model would put its own.
 
-- It takes the crop step's poses with their crops, the uploader's straightened tracklets, and the tracker's players,
-  which give a `track_id` its device id. The device id is taken when the pose is submitted, as the device hands a
+- It takes the crop step's poses with their crops and the uploader's straightened tracklets. A tracklet names its
+  player's slot, the pose's `track_id`. A recording's names none: there the poses are the PC crop step's, and the
+  tracker's players give a `track_id` its device id, taken when the pose is submitted, as the device hands a
   freed id to its next player.
-- An image's tracklets come later than its crops **(deduction)**, so a pose waits for the
+- A frame's tracklets come later than its crops **(deduction)**, so a pose waits for the
   message of its own capture, or for a later one, which says it never comes. A set of several cameras goes on whole,
   once each of its cameras has its message or a later one; an empty set goes on in its place.
-- A pose goes on with the keypoints of its device id's NEW or TRACKED tracklet, normalized to its box. Without keypoints,
-  a tracklet, a player or a crop it goes on with NaN points, as with a LOST tracklet, whose source detection may be an old
-  one **(deduction)**.
-- After a lost id the poses are NaN up to the per-camera tracker's `lost_timeout`, as it holds the player on the
-  lost id and takes no new one until then. The PC's pose model cuts the old box in that time, until `detection_timeout`.
+- A pose goes on with the keypoints of its tracklet, a LOST one's too, normalized to its box, and with NaN points without
+  keypoints, a tracklet or a box.
+- After a lost id the player keeps the points of the crop around their last pose, up to the per-camera tracker's
+  `lost_timeout`, as it holds the player on the lost id and takes no new one until then.
+- The tracklet's box stays the tracker's, and the segmentation's crops are the inference stage's, at the tracker's box.
 - The submits queue for its own thread. Past 16 waiting sets the oldest goes on with the points that came, counted in
   `dropped` (`CameraPosesSettings`).
 - low_flow takes them with `pose_producer` `CAMERA`, to compare with the PC's model, against "Prefer a PC stage for every
-  stage a camera runs on its device" on purpose. The camera runs its model on every frame, whatever the pose crop's
-  `interval`; its poses come at the interval, and the keypoints between are not used. `pose.enabled` does nothing
-  unless `PC`.
+  stage a camera runs on its device" on purpose. `pose.enabled` does nothing unless `PC`.
 
-| `pose_producer` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)): `model_chain`, the producer | -sim on `replay.Camera`                 |
-|-----------------|----------------------------------------------------------------------------------------------|-----------------------------------------|
-| `PC`            | any with boxes (its file: `DETECTOR`), the PC's model                                        | the PC's model on the replayed video    |
-| `CAMERA`        | `TWO_MODELS`, `CameraPoses`                                                                  | `CameraPoses` on the recorded tracklets |
-| `RECORDED`      | as `PC`, with one warning                                                                    | `RecordedPoses` on the poses track      |
+`pose_producer` is the one choice of where the poses are made; all that goes with it follows
+(`apps/low_flow/pose/producer_type.py`): the camera's model chain, the PC detector, where the frames are straightened,
+and who picks the players.
 
-A wrong pair is refused at start, before anything is made, with an error that names both settings
-(`require_camera_poses`): `CAMERA` live or fed with another `model_chain`, and `CAMERA` with the PC detector on, as the
-players' device ids would be the SORT tracker's, so the keypoints would match nobody, or the wrong player
-**(deduction)**.
+| `pose_producer` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                 |
+|-----------------|-----------------------------------------------------------------|-----------------------------------------|
+| `PC`            | no chain, the PC detector and the PC's model                    | the same on the replayed video          |
+| `CAMERA`        | `TWO_MODELS`, `CameraCropJoin` and `CameraPoses`                | `CameraPoses` on the recorded tracklets |
+| `RECORDED`      | as `PC`, with one warning                                       | `RecordedPoses` on the poses track      |
 
 ## From the frame to the model
 
@@ -133,7 +151,7 @@ in any order unless they are synchronized so
   for a wide one (arms out, crouching); RTMPose was trained on boxes padded by 0.25, scale-jittered around that. A
   crop larger than the output is scaled down antialiased: plain bilinear would sample only a 2x2 neighborhood of each
   output pixel and alias. All sizes share one `crops_ready` event; each size has its own callbacks, and its finished callbacks
-  for readers outside the package, called after the crop stream has run. It cuts the inference stage's predicted
+  for readers outside the package, called after the crop stream has run. It cuts the inference stage's
   box, so it runs on that stage's thread, not in the upload. A size is cut
   every `interval`-th set (the pose's every other frame, the segmentation's every frame), the first one, with a
   `CutChoice`, for the cameras that says in place of it (a replay's recorded poses,
