@@ -200,6 +200,15 @@ class TestWindowManager(unittest.TestCase):
         self.manager.settings.v_sync_window = 'window_1'
         self.assertEqual(self.manager._v_sync_index(), 1)
 
+    def test_the_target_is_the_refresh_rate_of_the_monitor_the_v_sync_window_is_on(self):
+        self.with_windows()
+        self.manager._monitors = [Monitor('primary', 0, 0, 1920, 1080, mock.Mock(), 60),
+                                  Monitor('second', 1920, 0, 1920, 1080, mock.Mock(), 144)]
+        for monitor, target in ((MonitorId.M0, 60), (MonitorId.M1, 144), (MonitorId.M2, 60)):     # M2 missing: on the primary
+            self.manager.window_settings[0].monitor = monitor
+            self.manager._write_rate(0.0)
+            self.assertEqual(self.manager.settings.target_fps, target)
+
     def test_f_toggles_the_fullscreen_of_the_window_with_focus_and_esc_closes(self):
         F, ESCAPE, PRESS = 70, 256, 1
         self.glfw.KEY_F, self.glfw.KEY_ESCAPE, self.glfw.PRESS = F, ESCAPE, PRESS

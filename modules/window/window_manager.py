@@ -255,7 +255,9 @@ class WindowManager:
         target: int = max(0, s.fps_limit)
         if self._v_synced():
             monitor: int = self.window_settings[self._v_sync_index()].monitor
-            target = self._monitors[monitor].refresh_rate if 0 <= monitor < len(self._monitors) else 0
+            if not 0 <= monitor < len(self._monitors):
+                monitor = 0                 # its monitor missing, the window waits on the primary (`Window.placement`)
+            target = self._monitors[monitor].refresh_rate if self._monitors else 0
         s.avg_fps, s.low_fps, s.target_fps = round(average), round(low), target
         s.output = on_target(average, low, target)
 
