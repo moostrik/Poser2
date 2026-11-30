@@ -300,9 +300,9 @@ class PcChain:
             self._kernels.append((frames[0].timestamp, before, after))
             return images
 
-        def on_crops(frames: FrameDict, snapshot, lost=None) -> None:
+        def on_crops(frames: FrameDict, snapshot, lost=None, index=0) -> None:
             start: float = time.perf_counter()
-            process(frames, snapshot, lost)
+            process(frames, snapshot, lost, index)
             if frames:
                 self._on_sample('Crop', (time.perf_counter() - start) * 1000.0, time.perf_counter())
         self.uploader._image_upload._upload_kernel = on_upload

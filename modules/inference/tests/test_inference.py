@@ -1,6 +1,6 @@
 """Tests for Inference: which of the tracker's players become frames, what they carry, the box predicted to the
 image's capture time, and the thread that hands each image set to the crop step in order, a dropped one with its
-images None."""
+images None; the turns of the crop step and the detector, from one count."""
 
 import math
 import threading
@@ -42,10 +42,12 @@ class FakeCrops:
     def __init__(self) -> None:
         self.heard: list[tuple[str, float, str, FrameDict]] = []
         self.lost: dict[int, float] = {}
+        self.indices: list[int] = []
         self.hold: threading.Event | None = None
         self.held: threading.Event = threading.Event()
 
-    def process(self, frames: FrameDict, snapshot: tuple, lost: Mapping[int, float]) -> None:
+    def process(self, frames: FrameDict, snapshot: tuple, lost: Mapping[int, float], index: int) -> None:
+        self.indices.append(index)
         self.lost = dict(lost)
         if self.hold is not None and not self.held.is_set():
             self.held.set()
@@ -60,6 +62,9 @@ class FakeDetector:
     def __init__(self, crops: FakeCrops) -> None:
         self.crops: FakeCrops = crops
         self.heard: list[tuple[str, int, float, int]] = []
+
+    def is_due(self, index: int) -> bool:
+        return True
 
     def submit(self, image) -> None:
         self.heard.append(('run', image.cam_id, image.timestamp, len(self.crops.heard)))

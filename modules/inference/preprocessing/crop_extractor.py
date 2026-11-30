@@ -45,8 +45,8 @@ class CropExtractor:
     outside the package get them finished (`add_finished_image_callback`): after the other callbacks the crop stream
     is waited for, only when a crop that is cut has such a callback.
 
-    A crop is cut every `interval`-th process and handed on only then; with a `choice`, the first is cut for the
-    cameras whose image it says, in place of its interval. After the crops, each one's asked callbacks
+    A crop is cut every `interval`-th set, by its caller's count, and handed on only then; with a `choice`, the first
+    is cut for the cameras whose image it says, in place of its interval. After the crops, each one's asked callbacks
     hear, per camera in the capture times, its capture time and the poses cut for its image, none with nobody in it:
     None for an image not cut, so a consumer that waits for the results knows none come. An image that is None (an upload or a
     set dropped before) is cut from nothing: its poses go on with their crops None, and the models hand them on
@@ -63,7 +63,6 @@ class CropExtractor:
         self.settings: CropExtractorSettings = crops[0][0]
         self._choice: CutChoice | None = choice
         self._crops: tuple[tuple[CropExtractorSettings, int, int], ...] = crops
-        self._processed: int = 0                        # the processes taken, for each crop's `interval`
         self._cut_warning: DropWarning = DropWarning("Crop: players past max_players")
         # each crop's callbacks, by its settings' id
         self._callbacks: dict[int, Broadcast[[FrameDict, CropImageDict]]] = {
@@ -121,12 +120,14 @@ class CropExtractor:
         with self._lock:
             self._last_poses.update(boxes)
 
-    def process(self, frames: FrameDict, snapshot: ImageSnapshot, lost: Mapping[int, float] | None = None) -> None:
+    def process(self, frames: FrameDict, snapshot: ImageSnapshot, lost: Mapping[int, float] | None = None,
+                index: int = 0) -> None:
         """Cut the poses' boxes from the snapshot's images, every crop whose turn it is, and hand each one's crops
         on, then tell each one's asked callbacks, on the caller's thread and without waiting for the GPU unless a
-        finished callback is due. `lost`: the birth of each player the tracker has lost, by track_id."""
+        finished callback is due. `lost`: the birth of each player the tracker has lost, by track_id.
+        `index`: the set's number in its caller's count; every crop is cut at 0."""
         current, timestamps, ready = snapshot
-        cams: dict[int, set[int]] = self._due(timestamps)
+        cams: dict[int, set[int]] = self._due(timestamps, index)
         due: list[tuple[CropExtractorSettings, int, int]] = [c for c in self._crops if cams[id(c[0])]]
         crops_ready: torch.cuda.Event = torch.cuda.Event()      # recorded after the last crop, before anyone reads one
         cut: dict[int, tuple[FrameDict, CropImageDict]] = {}
@@ -166,15 +167,14 @@ class CropExtractor:
             kept: dict[int, tuple[float, Rect]] = {track_id: self._last_poses[track_id] for track_id in lost if track_id in self._last_poses}
         return {track_id: box for track_id, (timestamp, box) in kept.items() if timestamp >= lost[track_id]}
 
-    def _due(self, timestamps: dict[int, float]) -> dict[int, set[int]]:
-        """The cameras each crop is cut for, by its settings' id: all when its turn comes by its `interval`, counting
-        this set, or the ones the choice says."""
-        due: dict[int, set[int]] = {id(settings): set(timestamps) if self._processed % settings.interval == 0 else set()
+    def _due(self, timestamps: dict[int, float], index: int) -> dict[int, set[int]]:
+        """The cameras each crop is cut for, by its settings' id: all when set `index` is its turn by its
+        `interval`, or the ones the choice says."""
+        due: dict[int, set[int]] = {id(settings): set(timestamps) if index % settings.interval == 0 else set()
                                     for settings, _, _ in self._crops}
         if self._choice is not None:
             due[id(self.settings)] = {cam_id for cam_id, timestamp in timestamps.items()
                                       if self._choice.cuts(cam_id, timestamp)}
-        self._processed += 1
         return due
 
     def _tell_asked(self, timestamps: dict[int, float], cams: dict[int, set[int]],

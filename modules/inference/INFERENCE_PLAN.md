@@ -23,15 +23,6 @@ CUDA stream priority can't reorder that (research thread). A pose crop uses the 
 detector on odd frames and a pose on even ones keeps the pose's box as fresh as today **(seen**: `_run` copies the
 tracker's last boxes before it submits this set's detection**)**.
 
-C1. The detector gets a schedule. Today it has none, and the crop counts its own sets (`CropExtractor._processed`,
-`crop_extractor.py:66, 169-178`, one count for all cameras, never reset) **(seen)**. `Inference._run` keeps the one
-set count and passes it to the crop step and the detector: the crop keeps its `interval` (unchanged, so the OAK4's
-on-camera crop, which reads the same settings, is untouched); `PersonDetectorSettings` gains `interval` and `offset`,
-due when `(index + offset) % interval == 0`, default 1 and 0 so every app runs as today. A skipped run submits
-nothing to the detector: the tracker gets no message, never an empty detection, which SORT would count as a miss
-**(seen**: `sort_tracker.py:9-10`, `person_detector.py:49-51`**)**. Check: a test of the schedule (intervals 1 and 2,
-offsets 0 and 1: which sets run each step, and that a skipped set sends the tracker nothing).
-
 C2. deep_flow alternates: detector interval 2 offset 1, the crop's interval 2, in its settings files. A track's `age`
 counts detector runs, so `age_filter` 3 now waits 3 runs of 40 ms, pick-up 60 → 120 ms **(deduction)**; `age_filter`
 stays 3 and its description says "runs", not "frames". Recordings made this way hold tracklets on every other frame;

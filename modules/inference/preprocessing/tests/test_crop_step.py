@@ -83,8 +83,8 @@ class CropStepTest(unittest.TestCase):
         asked: list[set | None] = []
         crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append(None if poses is None else set(poses)))
         snapshot: ImageSnapshot = self.upload_two()
-        for _ in range(4):
-            crops.process({0: self.pose}, snapshot)
+        for index in range(4):
+            crops.process({0: self.pose}, snapshot, index=index)
         self.assertEqual(cut, {'pose': 2, 'segmentation': 4})
         self.assertEqual(asked, [{0}, None, {0}, None])
 
@@ -124,8 +124,8 @@ class CropStepTest(unittest.TestCase):
         asked: list[set | None] = []
         crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append(None if poses is None else set(poses)))
         snapshot: ImageSnapshot = self.upload_two()
-        for _ in range(2):
-            crops.process({}, snapshot)
+        for index in range(2):
+            crops.process({}, snapshot, index=index)
         self.assertEqual((cut, asked), ([{}], [set(), None]))
         self.assertEqual(captured, [{0: 1.0}])                  # the set with nobody in it names its image
 

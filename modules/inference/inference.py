@@ -10,8 +10,9 @@ latest, or, with `BoxPredictionInferenceSettings` and `box_prediction` on, predi
 the tracker's boxes, each at its own capture time (`utils.BoxKalmanFilter`, its noise counted in the box's size). It
 hands the frames, the players the tracker has lost and the set to the crop step, which cuts them, a None image's players
 with crops None, and hands each size's crops to its models, which hand those players on without results in order. A host person detector, when one is given, is the
-last model: it gets each image of the set after the crops, and its boxes serve the images after it (through the SORT
-tracker and the host tracker).
+last model: it gets each image of a set that is due to it after the crops, and its boxes serve the images after it
+(through the SORT tracker and the host tracker). The stage counts its sets, dropped ones included: the crop step and
+the detector read their turns from that one count.
 
 The producer's poses come out of here (`add_frames_callback`, the pose pipeline's frame source), and with their set's
 capture times by camera (`add_pose_set_callback`)."""
@@ -72,11 +73,12 @@ class PoseProducer(Protocol):
 
 class CropStep(Protocol):
     """The crop step that hands the frames to the models (`CropExtractor`)."""
-    def process(self, frames: FrameDict, snapshot: ImageSnapshot, lost: Mapping[int, float]) -> None: ...
+    def process(self, frames: FrameDict, snapshot: ImageSnapshot, lost: Mapping[int, float], index: int) -> None: ...
 
 
 class Detector(Protocol):
     """A model on the whole images, run last (`person.PersonDetector`)."""
+    def is_due(self, index: int) -> bool: ...
     def submit(self, image: GpuImage) -> None: ...
 
 
@@ -97,6 +99,7 @@ class Inference:
         # per player, on the thread: the filter and the birth of the tracklet it follows
         self._filters: dict[int, tuple[float, BoxKalmanFilter]] = {}
         self._sizes: dict[int, tuple[int, int]] = {}         # each camera's image width and height, on the thread
+        self._index: int = 0        # the sets run, on the thread: the count the models' turns are read from
         # The nis readout, on the thread: a running sum over the boxes since the last write
         self._nis_sum: float = 0.0
         self._nis_count: int = 0
@@ -163,14 +166,16 @@ class Inference:
 
     def _run(self, snapshot: ImageSnapshot) -> None:
         images, timestamps, ready = snapshot
+        index: int = self._index
+        self._index += 1
         for cam_id, image in images.items():
             if image is not None:
                 self._sizes[cam_id] = (int(image.shape[2]), int(image.shape[1]))
         with self._lock:
             tracklets: dict[int, Tracklet[TrackerAnnotation | None]] = dict(self._tracklets)
         lost: dict[int, float] = {track_id: tracklet.created_at for track_id, tracklet in tracklets.items() if tracklet.is_lost}
-        self._crops.process(self.frames(timestamps, self._sizes, tracklets), snapshot, lost)
-        if self._detector is not None and ready is not None:
+        self._crops.process(self.frames(timestamps, self._sizes, tracklets), snapshot, lost, index)
+        if self._detector is not None and ready is not None and self._detector.is_due(index):
             for cam_id, image in images.items():
                 if image is not None:
                     self._detector.submit(GpuImage(cam_id, timestamps[cam_id], image, ready))

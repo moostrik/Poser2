@@ -42,6 +42,10 @@ class PersonDetector(ModelWorker[GpuImage, PersonDetectorSettings]):
     def add_detection_callback(self, callback: DetectionCallback) -> None:
         self._callbacks.add_callback(callback)
 
+    def is_due(self, index: int) -> bool:
+        """Whether set `index`, by the inference stage's count, is one to look at."""
+        return (index + self.settings.offset) % self.settings.interval == 0
+
     def submit(self, image: GpuImage) -> None:
         """An uploaded image to look at (from the inference stage, after its crops); the newest per camera is kept."""
         self._put(image.cam_id, image)
