@@ -7,6 +7,8 @@ from pathlib import Path
 
 import depthai as dai
 
+from ..oak_device import TRACKER_PERSON_LABEL
+
 from .models import nn_frame_type, POSE_CROP_PADDING
 
 FRAMES: str = 'frame'                   # the Sync's and the Script's names
@@ -29,7 +31,7 @@ def crop_rectangle(x0, y0, x1, y1, frame_width, frame_height, crop_width, crop_h
 
 
 def crop_script(width: int, height: int, frame_type: dai.ImgFrame.Type) -> str:
-    """The Script's source: for each detection of a synced pair the frame and the config that crops it, stamped and
+    """The Script's source: for each player of a synced pair the frame and the config that crops it, stamped and
     numbered as the detections, which the crop's reader matches it by."""
     return f"""
 {inspect.getsource(crop_rectangle)}
@@ -40,6 +42,8 @@ try:
         frame = pair['{FRAMES}']
         found = pair['{DETECTIONS}']
         for box in found.detections:
+            if box.label != {TRACKER_PERSON_LABEL}:
+                continue
             x, y, w, h = crop_rectangle(box.xmin, box.ymin, box.xmax, box.ymax, frame.getWidth(), frame.getHeight(),
                                         {width}, {height}, {POSE_CROP_PADDING})
             config = ImageManipConfig()

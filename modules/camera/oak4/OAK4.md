@@ -175,7 +175,7 @@ The detector is 640x512 so a frame goes in at its own 5:4 shape and a player kee
 
 `TWO_MODELS` detects with `DETECTOR`'s YOLOv8n and cuts each player's crop as the PC's crop step does: the box times
 1.25, filled out to 3:4 with picture, black past the frame (`add_pose_crop` in [pose_crop.py](pose_crop.py)). A `Sync`
-pairs the frame with its detections, a `Script` makes a crop config of each, stamped and numbered as they are, and an
+pairs the frame with its detections, a `Script` makes a crop config of each player's, stamped and numbered as they are, and an
 `ImageManip` cuts it. `crop_rectangle` is the arithmetic; its source is in the Script, and its test holds it against the
 PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
 **(deduction)**.
@@ -265,8 +265,12 @@ The camera's chain since, on the same feed, each row with the changes of those a
 |----------------------------|--------------|--------------|--------------|------|-----------------------------------|
 | None, 3 runs, two modes    | 24.9 to 28.3 | 27.2 to 30.6 | 36.3 to 48.1 | 40 % | 0.25 (1.18) %                     |
 | The color warp on the GPU  | 15.2 (15.8)  | 17.7 (18.7)  | 28.1 (29.1)  | 18 % | 0.24 (1.30) %                     |
+| The label filter on camera | 14.1 (15.0)  | 15.6 (16.6)  | 26.4 (27.3)  | 16 % | 0.24 (1.30) %                     |
 
 On the GPU the warp's two nodes take 0.5 and 4.5 ms, off the CPU 0.7 and 12.1. The dedicated backend (`HW`) sends no frame.
+The label filter was depthai-nodes' `ImgDetectionsFilter`, a host node: each frame's boxes went to the PC and back before
+the tracker and the crop, and their arrival had a p95 of up to 26 ms. The runs of 36 to 48 ms are the CPU warp's
+competition for the camera's CPU **(deduction: they went with it)**.
 
 ### Frame size
 

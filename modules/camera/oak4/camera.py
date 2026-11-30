@@ -18,7 +18,7 @@ from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary,
     straight_intrinsics
 from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
-    system_readings, device_warp_orientation, calibrate, WarpSettings
+    system_readings, device_warp_orientation, calibrate, WarpSettings, TRACKER_PERSON_LABEL
 from modules.utils import Broadcast, FPS, Waker
 
 from .calibration import read_frame_lens
@@ -557,7 +557,7 @@ class Camera(Thread):
             return
         arrival: float = time.perf_counter()
         detections = msg.reference_data
-        boxes: list[Box] = [(d.xmin, d.ymin, d.xmax, d.ymax) for d in detections.detections]
+        boxes: list[Box] = [(d.xmin, d.ymin, d.xmax, d.ymax) for d in detections.detections if d.label == TRACKER_PERSON_LABEL]
         transformation: dai.ImgTransformation | None = detections.getTransformation()
         keypoints = [keypoints_in_frame(*simcc_keypoints(item), item.getTransformation(), transformation) for item in msg.items]
         if len(keypoints) != len(boxes):

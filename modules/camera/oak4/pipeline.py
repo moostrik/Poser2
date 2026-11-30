@@ -218,22 +218,20 @@ def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, fps: float, 
     tracklets."""
     level: str | None = os.environ.pop('DEPTHAI_LEVEL', None)   # depthai_nodes rejects depthai's `error` at import
     try:
-        from depthai_nodes.node import ImgDetectionsFilter, GatherData
+        from depthai_nodes.node import GatherData
     finally:
         if level is not None:
             os.environ['DEPTHAI_LEVEL'] = level
 
     detector = add_detector(pipeline, frames, dai.NNArchive(detector_archive))
-    persons: ImgDetectionsFilter = pipeline.create(ImgDetectionsFilter).build(detector.out)
-    persons.keepLabels([TRACKER_PERSON_LABEL])
-
-    crops: dai.Node.Output = add_pose_crop(pipeline, frames, persons.out, pose_archive)
+    crops: dai.Node.Output = add_pose_crop(pipeline, frames, detector.out, pose_archive)
     archive = dai.NNArchive(pose_archive)
     check_simcc(archive)
     network: dai.node.NeuralNetwork = pipeline.create(dai.node.NeuralNetwork).build(crops, archive)
-    gather: GatherData = pipeline.create(GatherData).build(int(round(fps)), network.out, persons.out)
+    gather: GatherData = pipeline.create(GatherData).build(
+        int(round(fps)), network.out, detector.out, lambda found: sum(each.label == TRACKER_PERSON_LABEL for each in found.detections))
 
-    tracklets: dai.Node.Output = add_tracker(pipeline, detector.passthrough, persons.out)
+    tracklets: dai.Node.Output = add_tracker(pipeline, detector.passthrough, detector.out)
     return tracklets, gather.out
 
 
