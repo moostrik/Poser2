@@ -4,9 +4,10 @@ step to the models (INFERENCE.md).
 `submit` takes an uploader's image set (`ImageSnapshot`, its snapshot callback) for this stage's own thread
 (`utils.Stage`): at most `WAITING` wait, beyond that the oldest is dropped, counted in `dropped`, and goes on in its
 place with its images None, as an uploader hands on an upload it dropped. The thread makes a Frame per player
-(`frames`): a player whose camera is in the set, with its box at that camera's capture time, or NaN once its last
-detection is past `detection_timeout`, so it goes on with NaN points until the tracker ends it. The box is the tracker's
-latest, or, with `BoxPredictionInferenceSettings` and `box_prediction` on, predicted to that time by a Kalman filter on
+(`frames`): a player whose camera is in the set, with its box at that camera's capture time, until the tracker ends it. With
+`BoxPredictionInferenceSettings` the box is NaN once its last detection is past `detection_timeout`, so the player goes
+on with NaN points until then. The box is the tracker's
+latest, or, with those settings and `box_prediction` on, predicted to that time by a Kalman filter on
 the tracker's boxes, each at its own capture time (`utils.BoxKalmanFilter`, its noise counted in the box's size). It
 hands the frames, the players the tracker has lost and the set to the crop step, which cuts them, a None image's players
 with crops None, and hands each size's crops to its models, which hand those players on without results in order. A host person detector, when one is given, is the
@@ -55,13 +56,13 @@ class BoxPredictionSettings(FreshnessSettings):
                                             description="Acceleration the box filter expects (box sizes per second squared)")
 
 
-class InferenceSettings(FreshnessSettings):
+class InferenceSettings(BaseSettings):
     """The inference stage's."""
     dropped:           Field[int]   = Field(0, access=Field.READ, description="Image sets dropped: inference fell behind, or failed")
 
 
 class BoxPredictionInferenceSettings(InferenceSettings, BoxPredictionSettings):
-    """The stage's, with box prediction; its fields in the order of the bases: freshness, prediction, monitors."""
+    """The stage's, with the freshness and the box prediction; its fields in the order of the bases: freshness, prediction, monitors."""
     nis:              Field[float] = Field(0.0, access=Field.READ, description="Mean normalized innovation squared of the boxes over the last second; 1.0 on a still player when jitter is set right")
 
 
@@ -193,14 +194,15 @@ class Inference:
     def frames(self, timestamps: dict[int, float], sizes: dict[int, tuple[int, int]],
                tracklets: dict[int, Tracklet[TrackerAnnotation | None]]) -> FrameDict:
         """A Frame per player whose camera is in the set (`timestamps`, each camera's capture time; `sizes`, each
-        camera's image width and height in pixels; `tracklets`, the players), with its box at that time; a player whose
-        last detection is past `detection_timeout` with its box NaN."""
+        camera's image width and height in pixels; `tracklets`, the players), with its box at that time; with
+        `BoxPredictionInferenceSettings` a player whose last detection is past `detection_timeout` with its box NaN."""
         for track_id in [k for k in self._filters if k not in tracklets]:
             del self._filters[track_id]
 
         frames: FrameDict = {}
         # Checked on every image, not when the tracker last published: a latched box goes stale between tracker ticks
-        detection_timeout: float = self.settings.detection_timeout
+        settings: InferenceSettings = self.settings
+        detection_timeout: float = settings.detection_timeout if isinstance(settings, BoxPredictionInferenceSettings) else math.inf
         for track_id, tracklet in tracklets.items():
             if tracklet.cam_id not in timestamps or tracklet.cam_id not in sizes:
                 continue                    # its camera has no image in this set to crop it from
@@ -212,8 +214,9 @@ class Inference:
         return frames
 
     def _frame(self, track_id: int, tracklet: Tracklet[TrackerAnnotation | None], timestamp: float, expired: bool) -> Frame:
-        """The player's Frame at `timestamp`; `expired`, its last detection past `detection_timeout`: its box and points
-        NaN, so it is cut from nothing and goes on with NaN points until the tracker ends it."""
+        """The player's Frame at `timestamp`; `expired`, its last detection past `detection_timeout`
+        (`BoxPredictionInferenceSettings`): its box and points NaN, so it is cut from nothing and goes on with NaN points
+        until the tracker ends it."""
         features: dict = {}
         if not expired:
             features[BBox] = BBox.from_rect(self._box(track_id, tracklet, timestamp))

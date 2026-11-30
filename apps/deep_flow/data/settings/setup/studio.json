@@ -120,9 +120,7 @@
         "enabled": true,
         "pose_model": "RTMPOSE_L"
       },
-      "inference": {
-        "detection_timeout": 2.0
-      },
+      "inference": {},
       "pose_crop": {
         "padding": 0.25,
         "interval": 2

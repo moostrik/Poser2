@@ -137,6 +137,17 @@ class TestDetectionTimeout(InferenceCase):
         self.assertEqual(set(self.frames({0: 10.0})), {0})
 
 
+class TestWithoutDetectionTimeout(InferenceCase):
+    """With `InferenceSettings` the tracker's `lost_timeout` is the one timeout."""
+
+    def test_a_stale_box_is_still_cropped_until_the_tracker_ends_the_player(self) -> None:
+        inference = Inference(InferenceSettings(), 4, self.crops, FakePoses())
+        inference.set_tracklets({0: tracklet(0, 1.0), 1: tracklet(1, 10.0)})
+        self.assertEqual(boxed(self.frames({0: 10.0}, inference)), {0, 1})
+        inference.set_tracklets({1: tracklet(1, 10.0)})                     # the tracker ended player 0
+        self.assertEqual(set(self.frames({0: 10.1}, inference)), {1})
+
+
 class TestFrameContents(InferenceCase):
 
     def test_the_box_the_world_azimuth_and_the_images_time_are_carried(self) -> None:

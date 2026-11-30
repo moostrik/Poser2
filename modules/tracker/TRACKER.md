@@ -61,7 +61,8 @@ slots of a camera follow those of the camera before, so with one player a slot i
 The pick-up area is `add_center_threshold`, `add_height_threshold` and `add_bottom_threshold`, with `age_filter`; the
 hold area is the looser `update_center_threshold` and `update_height_threshold`, so a player moving off center or
 crouching stays. Of two tracks equally old the one nearest the area's center is first, then the lowest device id. A
-player not detected for `lost_timeout` is removed. A person past `max_players` is ignored until a slot is free.
+player not detected for `lost_timeout` is removed, which in deep_flow and low_flow also ends their pose, as inference
+has no timeout of its own there. A person past `max_players` is ignored until a slot is free.
 
 Each chain has one decision. With `camera_picks` the OAK4 picks, before its crops, with the same function on the same
 thresholds ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)): its tracklets name their slots (`CameraTracklet.track_id`)
@@ -246,7 +247,8 @@ A freed slot is reused last, and a merge keeps a slot if either world held one: 
 takes the dropped world's slot even past an older waiter, so a player already on the channel stays on it through a
 split repair.
 
-The tracker filters nothing on freshness; how stale is too stale is each consumer's call (inference's `detection_timeout`).
+The tracker filters nothing on freshness; how stale is too stale is each consumer's call (inference's
+`detection_timeout`, with `BoxPredictionInferenceSettings`).
 
 ---
 

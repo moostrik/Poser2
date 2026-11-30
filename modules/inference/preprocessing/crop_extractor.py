@@ -200,7 +200,7 @@ class CropExtractor:
              current: dict[int, torch.Tensor | None], timestamps: dict[int, float],
              crops_ready: torch.cuda.Event) -> tuple[FrameDict, CropImageDict]:
         """One crop of every pose, `width` x `height`, around its box in `boxes`, else its own, queued on the crop stream; a pose whose image is None (dropped
-        before), whose box is NaN (its last detection past `detection_timeout`) or that comes past `max_players`
+        before), whose box is NaN (an expired player, `Inference.frames`) or that comes past `max_players`
         (counted) goes on with its crop None, stamped with its image's capture time."""
         cropped: FrameDict = {}
         crops: CropImageDict = {}

@@ -49,10 +49,12 @@ their results (NaN points, masks and crops None) in capture order.
 
 - Its slots are `max_players`, keyed by the tracker's `track_id`; a key at or above it produces no pose and is
   logged. The per-camera tracker's apps hold `max_players` = its players per camera × `num_cams`.
-- Only the tracker ends a player: a slot goes on as long as the tracker hands it on. Freshness is judged here: inside
-  `detection_timeout` a player the detector dropped keeps being cropped at their last box, so a missed detection
-  neither interrupts their pose nor resets the filters downstream; past it their box is NaN, so they are cut from
-  nothing and go on with NaN points until the tracker ends them. It is not set below a few frames: a fresh
+- Only the tracker ends a player: a slot goes on as long as the tracker hands it on. A player the detector dropped keeps
+  being cropped at their last box, so a missed detection neither interrupts their pose nor resets the filters
+  downstream. With `InferenceSettings` (deep_flow, low_flow) that lasts until the tracker ends them, its `lost_timeout`
+  the one timeout, as on the camera. `BoxPredictionInferenceSettings` (white_space, hd_trio) judges freshness here too:
+  past `detection_timeout` their box is NaN, so they are cut from
+  nothing and go on with NaN points until then. It is not set below a few frames: a fresh
   detection is already some milliseconds old when its image is cropped, so at 0 nobody would be posed.
 - A player the tracker has lost keeps being posed: the pose crop is cut around all the points of their last pose
   (`pose_box`), or at the tracker's frozen box where there is none, plus the padding, as on the camera

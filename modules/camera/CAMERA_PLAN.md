@@ -10,29 +10,11 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## A. One timeout for a lost player
 
-Two settings end the posing of a lost player: the PC's crop step stops at `inference.detection_timeout`, the camera's
-crop Script at the tracker's `lost_timeout`. In the flow apps both are 2.0 s, so the second adds nothing and can only make
-the two ways differ; white_space poses until 1.0 s and ends a player at 2.0 s, on purpose; hd_trio has 2.0 s for both
-**(seen)**. Under them lies a third time, the device tracker's: a track ends 2.0 s after its last match on the PC
+In the flow apps the tracker's `lost_timeout` ends the posing of a lost player. Under it lies a second time, the device
+tracker's: a track ends 2.0 s after its last match on the PC
 (`LOST_TIME`) and after 120 frames, 2.4 s at 50 fps, on the OAK4 (depthai's default, as `setTrackletMaxLifespan` is not
 called) **(seen)**. A REMOVED ends the player in every way, whatever `lost_timeout` says **(seen)**.
 
-- **A1.** The flow apps have one timeout: both ways crop a lost player until the tracker ends it (`tracker.lost_timeout`).
-  To do:
-  - `InferenceSettings` is no longer a `FreshnessSettings`; `BoxPredictionInferenceSettings` still is, through
-    `BoxPredictionSettings`, so `detection_timeout` is in the settings white_space and hd_trio use, at its place and value.
-  - `Inference.frames` judges the age only with those settings, as `_box` does its prediction, and passes `expired` to
-    `_frame`; without them it is False.
-  - `TestDetectionTimeout` stays (it runs on `BoxPredictionInferenceSettings`); a new test: with `InferenceSettings` a
-    stale box is still cropped until the tracker ends the player.
-  - The texts follow: the docstrings of `inference.py`, `_frame` and `CropExtractor._cut`,
-    [INFERENCE.md](../inference/INFERENCE.md#the-inference-stage) and [TRACKER.md](../tracker/TRACKER.md).
-  - `detection_timeout` leaves deep_flow's `studio.json` and low_flow's `studio.json` and `camera.json`.
-
-  Check: low_flow fed 20261130-170446_LowMeasure with `lost_timeout` 1.5, at `CAMERA` and at `PC`: the poses with points
-  stop 1.5 s after the last detection, each way counted from its own. The run takes the stamps from the tracklet and
-  the pose set callbacks, and sets 1.5 in the run only, never in a settings file. The recording holds one such loss, 3.4 s from
-  24.2 s on **(seen: its tracklets)**.
 - **A2.** One lost time for the device's tracks, 2.0 s (Matthias, 2026-11-30). To do:
   - It is built after [TRACKER_PLAN.md](../tracker/TRACKER_PLAN.md) A, so the PC's tracker is `OcSortTracker`. `LOST_TIME`,
     in its file, is the one constant, exported by `modules/tracker`; OC-SORT uses it in seconds, as now.
