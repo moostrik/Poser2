@@ -21,17 +21,19 @@ from ..engine import Engine, ModelWorker, make_engine
 from ..preprocessing import GpuImage
 from .decode import PERSON_ROWS, normalize, person_boxes
 from .detection import Detection, DetectionCallback
+from .resolution import Resolution
 from .settings import PersonDetectorSettings
 
 logger = logging.getLogger(__name__)
 
 
 class PersonDetector(ModelWorker[GpuImage, PersonDetectorSettings]):
-    def __init__(self, settings: PersonDetectorSettings) -> None:
+    def __init__(self, settings: PersonDetectorSettings, resolution: Resolution) -> None:
         super().__init__(settings, "PersonDetector")
-        self.width: int = settings.width
-        self.height: int = settings.height
-        self._engine: Engine = make_engine(settings.model_type, settings.model_file(settings.model))
+        self.resolution: Resolution = resolution
+        self.width: int = resolution.width
+        self.height: int = resolution.height
+        self._engine: Engine = make_engine(settings.model_type, settings.model_file(resolution.model))
 
         self._callbacks: Broadcast[[Detection]] = Broadcast(name="detection")
 
@@ -54,7 +56,7 @@ class PersonDetector(ModelWorker[GpuImage, PersonDetectorSettings]):
         with torch.cuda.stream(self._stream):
             warm_up: torch.Tensor = torch.zeros((1, 3, self.height, self.width), dtype=torch.float32, device='cuda')
         self._infer(warm_up)
-        logger.info("Person detector: %s ready", self.settings.model)
+        logger.info("Person detector: %s ready", self.resolution.model)
 
     def _process(self, items: dict[int, GpuImage]) -> None:
         """The waiting images, one per camera, as one batch. They are held until the model has synchronized its

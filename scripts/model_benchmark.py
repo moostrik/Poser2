@@ -21,6 +21,7 @@ import sys
 import time
 from argparse import ArgumentParser
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from threading import Event
 from typing import Any, Callable
@@ -77,8 +78,6 @@ def _worker(package: Any, *names: str) -> type:
     raise AttributeError(names)
 
 
-_person_package: Any = getattr(inference, 'person', None) or getattr(inference, 'detection')
-
 # name (the settings group), the worker class, how its results are registered and read
 MODELS: list[tuple[str, type, Callable[[Any, Callable[[Any], None]], None], Callable[[Any], dict[str, np.ndarray]]]] = [
     ('pose', _worker(pose, 'PoseEstimator', 'Predictor'), lambda p, cb: p.add_pose_set_callback(lambda poses, _timestamps: cb(poses)), _pose_output),
@@ -86,7 +85,7 @@ MODELS: list[tuple[str, type, Callable[[Any, Callable[[Any], None]], None], Call
 ]
 # name (the camera's settings group), the worker class, how its results are registered and read; on a whole image
 DETECTORS: list[tuple[str, str, type, Callable[[Any, Callable[[Any], None]], None], Callable[[Any], dict[str, np.ndarray]]]] = [
-    ('person', 'person_detector', _person_package.PersonDetector, lambda p, cb: p.add_detection_callback(cb), _person_output),
+    ('person', 'person_detector', inference.person.PersonDetector, lambda p, cb: p.add_detection_callback(cb), _person_output),
     ('face', 'face_detector', inference.face.FaceDetector, lambda p, cb: p.add_face_callback(cb), _face_output),
 ]
 DETECTOR_IMAGE: Path = Path('modules/inference/face/tests/data/face.jpg')
@@ -193,7 +192,7 @@ def detector_settings(app_group: BaseSettings, model_type: ModelType) -> BaseSet
     """A standalone copy of a detector's settings with the requested model type: its model files as the app's, its
     thresholds as the settings file's, on."""
     copy = type(app_group)()
-    for name in ('resolution', 'onnx_path', 'engine_path', 'confidence', 'overlap', 'threshold', 'pitch_zero'):
+    for name in ('onnx_path', 'engine_path', 'confidence', 'overlap', 'threshold', 'pitch_zero'):
         if hasattr(app_group, name):
             setattr(copy, name, getattr(app_group, name))
     copy.model_type = model_type
@@ -215,7 +214,7 @@ def uploaded_image(path: Path) -> GpuImage:
     return GpuImage(0, 1.0, images[0], ready, frame)
 
 
-def run_detector(name: str, worker_class: type, add_callback: Callable, read_output: Callable, settings: BaseSettings,
+def run_detector(name: str, worker_class: Callable[..., Any], add_callback: Callable, read_output: Callable, settings: BaseSettings,
                  warmup: int, iterations: int, image_path: Path) -> tuple[dict[str, np.ndarray], float, dict[str, dict[str, float]]]:
     """Time one detector on one uploaded image a run, as `run_model` times a crop model."""
     label = f"{name} {settings.model_type.name} image"
@@ -279,6 +278,8 @@ def main() -> None:
     parser.add_argument('--image', type=Path, default=None, help='a photo to crop from instead of seeded noise')
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--models', nargs='*', default=None, help='the models to run, enabled or not (pose, segmentation, person, face); default the enabled crop models')
+    parser.add_argument('--person-resolution', default='R640X512', choices=[r.name for r in inference.person.Resolution],
+                        help="the person detector's input size")
     parser.add_argument('--detector-image', type=Path, default=DETECTOR_IMAGE, help='the photo the detectors run on')
     parser.add_argument('--reference', type=Path, default=None, help='an earlier .npz to compare the outputs with')
     args = parser.parse_args()
@@ -308,8 +309,10 @@ def main() -> None:
         if group is None or args.models is None or name not in args.models:
             continue
         settings = detector_settings(group, model_type)
+        worker: Callable[..., Any] = partial(worker_class, resolution=inference.person.Resolution[args.person_resolution]) \
+            if name == 'person' else worker_class
         logger.info("%s: %s, image %s", name, type(settings).__name__, args.detector_image)
-        model_outputs, memory_mb, model_stats = run_detector(name, worker_class, add_callback, read_output, settings,
+        model_outputs, memory_mb, model_stats = run_detector(name, worker, add_callback, read_output, settings,
                                                              args.warmup, args.iterations, args.detector_image)
         stats.update(model_stats)
         memory[name] = memory_mb

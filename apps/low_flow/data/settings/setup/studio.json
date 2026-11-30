@@ -70,7 +70,6 @@
         "onnx_path": "data/models",
         "engine_path": "apps/low_flow/data/models",
         "verbose": false,
-        "resolution": "R640X512",
         "confidence": 0.5,
         "overlap": 0.5
       },

@@ -61,7 +61,7 @@ class DeepFlowMain:
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, data_path=DATA_PATH)
         self.chunk_timer = ChunkTimer(self.settings.setup.camera.control)       # splits the recording into chunks
         # The PC detector, live and in playback, the last model of inference, and its boxes into each camera's tracklets
-        self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector)
+        self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector, person.Resolution.R640X512)     # the OAK4's
         self.sort_trackers: list[SortTracker] = [SortTracker(i) for i in range(num_cams)]
         for sort_tracker in self.sort_trackers:
             self.person_detector.add_detection_callback(sort_tracker.submit_detection)

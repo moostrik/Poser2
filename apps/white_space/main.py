@@ -73,7 +73,7 @@ class WhiteSpaceMain:
         self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of inference
         self.sort_trackers: list[SortTracker] = []                     # its boxes into each camera's tracklets
         if self.settings.setup.camera.person_detector.enabled:
-            self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector)
+            self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector, person.Resolution.R512X448)     # the OAK-D's
             self.sort_trackers = [SortTracker(i) for i in range(num_cams)]
             for sort_tracker in self.sort_trackers:
                 self.person_detector.add_detection_callback(sort_tracker.submit_detection)

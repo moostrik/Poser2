@@ -269,7 +269,7 @@ class PcChain:
         self._arrivals: dict[str, list[tuple[float, float]]] = {}       # by stage: the frame's stamp and its latency (s)
         self._kernels: list[tuple[float, torch.cuda.Event, torch.cuda.Event]] = []
         self._interval: int = poses.pose_crop.interval
-        self.detector = person.PersonDetector(setup.camera.person_detector)
+        self.detector = person.PersonDetector(setup.camera.person_detector, person.Resolution.R640X512)
         self.sort = SortTracker(0)
         self.tracker = PerCamTracker(setup.camera.tracker, 1, setup.max_players)
         self.uploader = SerialUploader(setup.camera.uploader)
