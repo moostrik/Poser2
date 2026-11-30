@@ -62,6 +62,23 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   Rules: "Inside a package, code that does the same is written once", "Remove obsolete pathways instead of leaving
   parallel legacy ones".
 
+- **D1b. The NaN is fixed where the model makes it.** Problem: built and run on 2026-11-30, RTMPose-l in FP16 on the
+  camera gives NaN scores on 16 of 16 compared players, and its finite points lie a median 58 % of the box's height
+  from the PC's, so `TWO_MODELS` poses are unusable **(seen)**. `NNData` hands FP16 back exactly **(seen)**, so the
+  NaN comes from the model on the device; that it is the head's norms overflowing FP16 is **(deduction)**. To do:
+  - Find the node: run the FP32 `rtmpose-l_384x288.onnx` on the PC on the 16 compared crops with every intermediate
+    output exposed, and list the nodes whose values pass FP16's limit of 65504; the first of them is where FP16 makes
+    the NaN **(deduction: the method)**.
+  - Fix it in the graph, in `scripts/oak4_compile.py` before the upload: a norm whose sum of squares overflows is
+    rewritten to divide its input by a constant before the square and multiply the result back, the same value in
+    exact arithmetic with every intermediate in FP16 range. Recompile, private on HubAI as in D1. If the first
+    overflowing node is not a norm, the step stops and reports the node and its values.
+  - The PC's model stays as it is.
+
+  Check: D1's check, unchanged: the fed run on `20261112-130105_show_v2`, no NaN, the points within about 2 % of the
+  box's height at the median on the 16 compared frames. D1 and D1b are committed together, as D1 alone gives unusable
+  points. Rules: "Fix a problem where it is made, not where it shows".
+
 - **D2. Both chains are timed per step, in one measure.** Problem: no run gives the two chains' steps side by side: the
   probe gives the camera's arrivals only, and LOW_FLOW.md's latencies are of whole chains, at 50 fps, with two pose
   models **(seen)**. The steps, each as its duration and as its arrival from the frame's send, median and p95:
