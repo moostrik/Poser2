@@ -77,6 +77,48 @@ and nothing was built into the chain. The points' arrival on the PC and the NPU'
   at start, and the crop Script sends each frame's crops to the network of its count; deep_flow keeps batch 1. Planned
   as its own topic then.
 
+## I. The camera picks its players
+
+The crop Script cuts a crop of every NEW or TRACKED tracklet (`pose_crop.py`), so each person in view costs a pose, a
+4th as much as the 3 players **(seen)**. On the PC `OnePerCamTracker` picks one player per camera: a newcomer only near
+the frame's center, tall enough and with its feet near the bottom, the oldest first; a player kept in a wider band
+until lost (`add_*` and `update_*` thresholds, all fractions of the frame) **(seen)**. low_flow runs it too, so it holds
+one player per camera whatever `max_players` says, and `CameraPoses` puts the camera's points on that one **(seen,
+`apps/low_flow/main.py`)**. With no round trip to the PC, the choice of whom to pose has to be made on the camera,
+before the crops (Matthias, 2026-11-30).
+
+- **I1. One picker, written once.** Problem: the choice is one player per camera, held in `OnePerCamTracker`'s methods,
+  and cannot run on the camera. To do: a plain function in `modules/tracker` that takes the held slots, a frame's
+  tracklets and the gates and returns the slots: up to `max_players` per camera, each held by one track; a newcomer
+  takes a free slot only inside the pick-up area (age, height, feet near the bottom, x range: today's `add_*`), the
+  oldest first, ties to the one nearest the area's center, then to the lowest device id; a held player keeps its slot
+  anywhere in the hold area (today's `update_*`) until lost. Plain arithmetic, as `crop_rectangle`, so its source runs
+  in a Script. `PerCamTracker` (`per_cam_tracker.py`, `PerCamTrackerSettings`) holds it and replaces
+  `OnePerCamTracker`, with `max_players` slots per camera (fixed structure, through its constructor); hd_trio and
+  deep_flow give it 1 and pick as today. Renamed with it in the same step: the three apps' wiring and settings classes,
+  its tests, and `TRACKER.md`'s table. Its tests: 1, 2 and 3 players and a 4th person, slots that follow their person
+  when two swap sides, and today's one-player cases unchanged. Rule: "Inside a package, code that does the same is
+  written once".
+- **I2. The camera crops only the picked players.** Problem: every person in view is cropped and posed. To do: the oak4
+  backend imports the picker from `modules/tracker` and puts its source into the crop Script, as it does
+  `crop_rectangle`; the Script keeps its own slots, crops only the slotted tracklets and names each crop's slot in the
+  crops' list. The gates are the tracker's settings: they reach the Script at start and on each change, as a message
+  on an input of its own (a `bind` that reacts to the panel, never runtime data). All tracklets still go to the PC
+  unfiltered: `PanoramicTracker` needs them. Not verified: that a Script takes a config message on a second,
+  non-blocking input without delaying its frames **(deduction from the inputs it has now)**.
+- **I3. One decision per chain.** Problem: two pickers, the camera's and the PC's, could pick differently from the same
+  tracklets (another start, a message dropped on one side), and a player picked on one side only gets no pose or a
+  pose nobody shows **(deduction)**. To do: `KeypointJoin` puts each crop's slot on its tracklet as its `track_id`, and
+  with the camera's poses the PC tracker takes those slots and does not pick itself; with the PC's poses it picks with
+  the same function. Rule: no redundant parallel systems.
+- **I4. The areas in the debug view.** Problem: the gates are numbers on the panel, and nobody can see where a newcomer
+  is picked up. To do: a layer in low_flow's debug panel (`low_flow_render.py`) draws the pick-up and hold areas over
+  the camera image.
+- **Checked:** fed, white_space 3_person_long (2 to 3 players) through low_flow's camera chain at `max_players` 3:
+  each player keeps one slot, the slots follow their person, and points arrive for the slotted players only; deep_flow
+  -sim 20261112-125832_measure_v2 picks its one player as today. A 4th person in view needs a recording that holds one
+  **(none known)**. No timing.
+
 ## Open
 
 - One measurement, after the remaining camera work (Matthias, 2026-11-30): the points finished on the camera
