@@ -13,35 +13,13 @@ the refactor's steps were checked in [TIMING.md](TIMING.md). **(deduction)** mar
   (`StagingRing.buffer`); a ring buffer is one block with a wrapping head **(seen)**. Check: the inference unit
   tests, an import of each app's main.
 
-## C. Alternate the models: person on one frame, pose on the next
-
-Goal: lower latency for the whole deep_flow app, camera image to fluid on screen. Today at 50 fps the person detector
-runs on every set and the pose on every other one (`pose_crop.interval` 2), so every second frame has both models on
-the GPU beside the GL fluid **(seen**: `Inference._run`, `inference.py:173-176`, submits the detector for every set;
-tonight's run: detector 8.4 ms, pose 10.1 ms, render interval p99 32.7 ms**)**. The pose waits behind the fluid, and
-CUDA stream priority can't reorder that (research thread). A pose crop uses the box of the frame before it, so a
-detector on odd frames and a pose on even ones keeps the pose's box as fresh as today **(seen**: `_run` copies the
-tracker's last boxes before it submits this set's detection**)**.
-
-C2. deep_flow alternates: detector interval 2 offset 1, the crop's interval 2, in its settings files. A track's `age`
-counts detector runs, so `age_filter` 3 now waits 3 runs of 40 ms, pick-up 60 → 120 ms **(deduction)**; `age_filter`
-stays 3 and its description says "runs", not "frames". Recordings made this way hold tracklets on every other frame;
-the recorder waits about one frame longer for them **(seen**, `recording_join.py:330-348`**)**. Check, once at the
-end: deep_flow -sim on 20261130-170746_DeepMeasurement with `pose_producer` PC (with RECORDED the recording picks the
-pose frames), baseline and change back to back, about 1 minute each, timings after 10 s: display latency (the
-Latency row's Render chip, mean and p99), render interval (mean and p99), pose latency, and no player lost or
-swapped; then play back a short recording made with the change and confirm its tracklets on every other frame are
-read without a fault.
-
-C3. Docs follow: INFERENCE.md 75-82 (the detector) and 155-166 (the schedule), TRACKER.md 84-85 (`age` counts runs);
-INFERENCE_PLAN's open point on the models' GPU order notes this schedule.
-
 ## Open points
 
 - The models' GPU order. Every model worker runs on a plain `torch.cuda.Stream()`, so the pose model, the segmenter
   and YOLO share the default CUDA stream priority **(seen: `ModelWorker._prepare`)**; ONNX Runtime and TensorRT run
   their kernels on that stream (`user_compute_stream`, `execute_async_v3`) **(seen)**. Today the order is the CPU's
-  submission order only: the crop models first, YOLO last. A per-worker `torch.cuda.Stream(priority=…)` would make
+  submission order only: the crop models first, YOLO last. deep_flow alternates the two, the pose on one frame and YOLO
+  on the next ([INFERENCE.md](INFERENCE.md#the-inference-stage)), so there they meet on the GPU only when one runs late. A per-worker `torch.cuda.Stream(priority=…)` would make
   the GPU order follow each app's model order **(deduction, untested)**. The priority follows the order the app
   already lists its models in, the first highest and YOLO last, with no new setting (Matthias, 2026-11-25). A GPU has
   only a few stream priority levels, often two, so two models may share one; check the card's range
@@ -53,8 +31,3 @@ INFERENCE_PLAN's open point on the models' GPU order notes this schedule.
 ## The rules it touches
 
 - `CLAUDE.md` Naming: name a concept after what it is in the domain, and use that one term everywhere it appears
-- `CLAUDE.md` Performance: prefer the design with the lower latency, measured in the context of the app
-- `CLAUDE.md` Composition and wiring: pass collaborators and fixed structure (counts known at startup) through
-  constructors; tunable values come from settings
-- `CLAUDE.md` Data pipeline: only the tracker ends a player
-- `CLAUDE.md` API evolution: keep settings files in sync with code changes

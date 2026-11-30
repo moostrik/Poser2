@@ -74,8 +74,13 @@ their results (NaN points, masks and crops None) in capture order.
   `zone_distance` when that is a reading.
 - With the PC detector (a `PersonDetector` given; white_space and hd_trio build it when its `enabled` is on, INIT, live
   and in playback, deep_flow always, low_flow unless the poses are the camera's, and no model is loaded without it), the detector is the last model: after the
-  crops, each image of the set goes to it (a None image of a dropped set to none), on the same upload and in submission order
-  behind the crop models. Its boxes serve the images after this one, through the OC-SORT tracker
+  crops, each image of a set that is due goes to it (a None image of a dropped set to none), on the same upload and in submission order
+  behind the crop models. A set is due every `interval`-th time, shifted by `offset`, by the stage's one count of its
+  sets, dropped ones included, which the crop step reads too. A set that is not due sends the detector and the tracker
+  nothing: no miss, and the track's `age` stands still, so `age_filter` counts detector runs. deep_flow alternates
+  (`interval` 2, `offset` 1, the pose crop's `interval` 2): the pose runs on one frame and the detector on the next,
+  and a pose's box is that of the frame before it, as when the detector runs on every frame. A recording made so holds
+  tracklets on every other frame and poses on the ones between. The detector's boxes serve the images after this one, through the OC-SORT tracker
   ([TRACKER.md](../tracker/TRACKER.md#the-oc-sort-tracker)) and the host tracker, so no image waits for detection; they
   come late as a camera's do. Its input size is the pipeline's, which the app passes it (`Resolution`). Whether ONNX
   Runtime and TensorRT honour a CUDA stream priority, which could put the crop models before it on the GPU as well,
@@ -154,7 +159,7 @@ in any order unless they are synchronized so
   output pixel and alias. All sizes share one `crops_ready` event; each size has its own callbacks, and its finished callbacks
   for readers outside the package, called after the crop stream has run. It cuts the inference stage's
   box, so it runs on that stage's thread, not in the upload. A size is cut
-  every `interval`-th set (the pose's every other frame, the segmentation's every frame), the first one, with a
+  every `interval`-th set, by the inference stage's count (the pose's every other frame, the segmentation's every frame), the first one, with a
   `CutChoice`, for the cameras that says in place of it (a replay's recorded poses,
   [RECORDING.md](../recording/RECORDING.md#the-recorded-poses)); after the crops it tells
   each size's asked callbacks per camera which poses were cut, none with nobody in the image and None for an image not
