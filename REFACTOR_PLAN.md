@@ -14,10 +14,7 @@ Nothing now; low_flow's G4 and the view's 2.9 ms wait in LOW_FLOW_PLAN.md for la
 
 ## Open questions
 
-- The panel's rates as frame-time analysis gives them (RTSS, CapFrameX), one pinned line per stream (Render,
-  Video, Inference frames, Motion): `<name>  <average> fps  low <1% low>`, from one record of each stream's frame
-  times. The 1% low replaces the minimums (`Video min`, `Inference frames min`, `Motion min`), in deep_flow and
-  white_space alike.
+None now.
 
 ## A. Each package held up to the rules
 
