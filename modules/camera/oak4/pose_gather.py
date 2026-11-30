@@ -35,9 +35,9 @@ try:
     while True:
         crops = node.inputs['{CROPS}'].get()
         packed = b''
-        for track_id, x, y, width, height in struct.iter_unpack('{CROP_FORMAT}', bytes(crops.getData())):
+        for _, device_id, x, y, width, height in struct.iter_unpack('{CROP_FORMAT}', bytes(crops.getData())):
             points = node.inputs['{POSES}'].get().getTensor('{KEYPOINTS_OUTPUT}', True).ravel().tolist()
-            packed += struct.pack('{POSE_FORMAT}', track_id, *keypoints_in_frame(points, x, y, width, height))
+            packed += struct.pack('{POSE_FORMAT}', device_id, *keypoints_in_frame(points, x, y, width, height))
         gathered = Buffer()
         gathered.setData(packed)
         gathered.setTimestamp(crops.getTimestamp())

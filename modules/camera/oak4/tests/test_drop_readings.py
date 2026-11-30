@@ -11,6 +11,7 @@ from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.depth_match import WAITING, DepthMatch
 from modules.camera.oak4.pipeline import DEPTH_STREAM, CONFIDENCE_STREAM
+from modules.tracker import PerCamTrackerSettings
 
 FRAME: float = 1.0 / 60.0
 
@@ -24,7 +25,7 @@ def depth_group() -> MagicMock:
 
 class DropReadingsTest(unittest.TestCase):
     def test_a_frame_the_join_drops_shows_in_the_readings(self) -> None:
-        camera = Camera(Oak4CameraSettings(model_chain=ModelChain.TWO_MODELS))
+        camera = Camera(Oak4CameraSettings(model_chain=ModelChain.TWO_MODELS), tracker=PerCamTrackerSettings())
         assert camera.keypoint_join is not None
         camera.keypoint_join.put_tracklets(1, 0.0, [])              # its keypoints never come
         camera.keypoint_join.put_keypoints(2, 1.0, {})

@@ -20,12 +20,13 @@ from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens
     imu_rotation_to_camera, log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
     system_readings, device_warp_orientation, calibrate, WarpSettings
 from modules.pose import PoseModel
+from modules.tracker import PerCamTrackerSettings
 from modules.utils import Broadcast, FPS, Waker
 
 from .calibration import read_frame_lens
 from .clip_input import ClipInput, SentClip
 from .color_warp import ColorWarpNodes, Warp, add_color_warp, warp_config
-from .control import DepthControl, Oak4SensorControl
+from .control import DepthControl, Oak4SensorControl, PickerControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
@@ -53,9 +54,17 @@ class Camera(Thread):
     sensor and IR controls."""
 
     def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth: DepthSettings | None = None,
-                 warp: WarpSettings | None = None, clips: ClipSource | None = None) -> None:
+                 warp: WarpSettings | None = None, clips: ClipSource | None = None,
+                 tracker: PerCamTrackerSettings | None = None, max_players: int = 1) -> None:
         """`depth`: the app's depth group, which the camera delivers depth for; None, no depth. `warp`: the app's
-        device warp calibration and Straighten, for a grey camera; None, the warp at 0 and 0 with no Straighten."""
+        device warp calibration and Straighten, for a grey camera; None, the warp at 0 and 0 with no Straighten.
+        `tracker`: the app's tracker's thresholds, by which the two-model chain picks the up to `max_players` players it
+        poses."""
+        if settings.model_chain == ModelChain.TWO_MODELS and tracker is None:
+            raise ValueError('the OAK4: model_chain TWO_MODELS picks its players by the thresholds of a per-camera '
+                             'tracker, which this app has not')
+        self.tracker: PerCamTrackerSettings | None = tracker
+        self.max_players: int = max_players
         self.warp: WarpSettings | None = warp
         super().__init__()
         self.stop_event = Event()
@@ -109,6 +118,7 @@ class Camera(Thread):
         self.control: Oak4SensorControl | None = None
         self.ir_lights: IrLightControl | None = None
         self.depth_control: DepthControl | None = None
+        self.picker_control: PickerControl | None = None
         self.clip_input: ClipInput | None = None    # the open device's clip queue, with clips
         self.depth: DepthFrames = DepthFrames(settings.readings, self.device_id, self._emit_depth)
         self._warp_queue: dai.InputQueue | None = None          # the open device's color warp, live
@@ -276,7 +286,8 @@ class Camera(Thread):
                 frames, clips = add_clips(self.pipeline)
             outputs: PipelineOutputs = build_pipeline(self.pipeline, frames, control, self.fps, self.model_chain,
                                                       Path(self.model_path), pose_model=self.pose_model,
-                                                      depth_model=self.depth_model)
+                                                      depth_model=self.depth_model, cam_id=self.cam_id,
+                                                      max_players=self.max_players)
             if self.keypoint_join is not None:
                 self.keypoint_join.clear()          # the new pipeline numbers its frames anew
             self._setup_queues(outputs, clips)
@@ -353,6 +364,9 @@ class Camera(Thread):
         if self.depth_control is not None:
             self.depth_control.close()
             self.depth_control = None
+        if self.picker_control is not None:
+            self.picker_control.close()
+            self.picker_control = None
         self.depth.close()
         if self.pipeline is not None:
             try:
@@ -392,6 +406,8 @@ class Camera(Thread):
             poses: dai.MessageQueue = outputs.poses.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             poses.addCallback(self._poses_callback)
             self.queues.append(poses)
+        if outputs.gates is not None and self.tracker is not None:
+            self.picker_control = PickerControl(self.tracker, outputs.gates.createInputQueue())
         if outputs.depth is not None:
             depth: dai.MessageQueue = outputs.depth.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             depth.addCallback(self.depth.depth)

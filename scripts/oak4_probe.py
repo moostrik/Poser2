@@ -65,7 +65,7 @@ from modules.pose import FrameDict, PoseModel, configure_features, decode_simcc,
 from modules.recording import read_metadata  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
 from modules.settings import SettingsStore  # noqa: E402
-from modules.tracker import PerCamTracker, SortTracker  # noqa: E402
+from modules.tracker import PerCamTracker, PerCamTrackerSettings, SortTracker  # noqa: E402
 from modules.utils import Broadcast, PerformanceTimer, Rect, Waker  # noqa: E402
 from modules.video import Hardware, StreamReader  # noqa: E402
 
@@ -238,6 +238,12 @@ def low_flow_settings(pose_model: PoseModel):
     settings.setup.pose.pose.pose_model = pose_model
     settings.initialize()
     return settings
+
+
+def picked_players(pose_model: PoseModel) -> tuple[PerCamTrackerSettings, int]:
+    """What the two-model chain picks its players by: low_flow's tracker settings and its `max_players`."""
+    setup = low_flow_settings(pose_model).setup
+    return setup.camera.tracker, setup.max_players
 
 
 class PcChain:
@@ -527,7 +533,8 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
     frames; `sensor`, the sensor running beside."""
     nodes: NodeTimes | None = NodeTimes() if node_times else None
     clips = RecordingClips(folder, settings.fps, WARM_UP + seconds, start, swing)
-    camera = Camera(settings, clips=clips)
+    tracker, max_players = picked_players(settings.pose_model)
+    camera = Camera(settings, clips=clips, tracker=tracker, max_players=max_players)
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed
     straight: list[tuple[CameraFrame, int]] = []        # the straightened ones to hold against the PC's, after the run
     messages: list[CameraTracklets] = []
@@ -720,7 +727,8 @@ def main(argv: list[str] | None = None) -> int:
     frames: list[CameraFrame] = []
     depths: list[CameraFrame] = []
     tracklets: list[list[CameraTracklet]] = []
-    camera = Camera(settings, depth=depth)
+    tracker, max_players = picked_players(settings.pose_model)
+    camera = Camera(settings, depth=depth, tracker=tracker, max_players=max_players)
     camera.add_frame_callback(lambda frame: (frames if frame.kind == FrameType.VIDEO else depths).append(frame))
     camera.add_tracklet_callback(lambda message: tracklets.append(message.tracklets))
     camera.start()

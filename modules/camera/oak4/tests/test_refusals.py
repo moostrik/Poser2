@@ -4,7 +4,7 @@ depthai 3 install."""
 import unittest
 from unittest.mock import MagicMock
 
-from modules.camera import CameraResolution, ReprojectionPlacement
+from modules.camera import CameraResolution, ModelChain, ReprojectionPlacement
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.settings import Oak4CameraSettings
 
@@ -17,6 +17,10 @@ class RefusalTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'OAK4 A: resolution P1080 is not built for a mono camera'):
                 Camera(settings)
 
+    def test_the_two_model_chain_refuses_an_app_without_a_per_camera_tracker(self) -> None:
+        with self.assertRaisesRegex(ValueError, 'TWO_MODELS picks its players'):
+            Camera(Oak4CameraSettings(device_id='A', model_chain=ModelChain.TWO_MODELS))
+
     def test_a_camera_without_ir_lights_has_no_ir_stage(self) -> None:
         for drivers, staged in (([], False), ([('LM3644', 2, 0x63)], True)):
             settings = Oak4CameraSettings(device_id='A')
@@ -25,7 +29,7 @@ class RefusalTest(unittest.TestCase):
             camera.device = MagicMock()
             camera.device.getIrDrivers.return_value = drivers
             outputs = MagicMock()
-            outputs.depth_config = None
+            outputs.depth_config = outputs.gates = None
             camera._setup_queues(outputs)
             self.assertEqual(camera.ir_lights is not None, staged)
             self.assertEqual(camera.device.setIrFloodLightIntensity.called, staged)

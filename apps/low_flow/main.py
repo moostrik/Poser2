@@ -82,7 +82,8 @@ class LowFlowMain:
                 self.cameras.append(replay.Camera(self.player, cam.readings, i, correction, cam.mount))
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings
-                self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player))
+                self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player,
+                                           tracker=self.settings.setup.camera.tracker, max_players=max_players))
         self.tracker = PerCamTracker(self.settings.setup.camera.tracker, num_cams, max_players)
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # INFERENCE — each uploaded image and the tracker's players, through the crop step (the pose model's crops at

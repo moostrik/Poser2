@@ -56,6 +56,7 @@ class PipelineOutputs:
     imu: dai.Node.Output | None = None
     tracklets: dai.Node.Output | None = None
     poses: dai.Node.Output | None = None
+    gates: dai.Node.Input | None = None
     depth: dai.Node.Output | None = None
     depth_config: dai.Node.Input | None = None
 
@@ -136,20 +137,23 @@ def build_pipeline(
     models: Path,
     pose_model: PoseModel = PoseModel.RTMPOSE_L,
     depth_model: DepthModel | None = None,
+    cam_id: int = 0,
+    max_players: int = 1,
 ) -> PipelineOutputs:
     """Build the camera's pipeline into `pipeline`, the one bound to its device, on the frames of its source
     (`add_camera`), whose sensor `control` sets, or of a recording (`add_clips`), `control` None: no sensor and so no
     IMU; the `model_chain` with its archives from `models` (`model_archives`), the two-model chain's pose model
-    `pose_model`, and the depth of `depth_model`, none for None."""
+    `pose_model` on up to `max_players` players, and the depth of `depth_model`, none for None."""
     pose, detector = model_archives(model_chain, pose_model)
     logger.info("OAK4 pipeline: %s%s%s", f'model chain {model_chain.name}', f', {pose}' if pose is not None else '',
                 f', depth {depth_model.name}' if depth_model is not None else '')
     imu: dai.Node.Output | None = add_imu(pipeline) if control is not None else None
     tracklets: dai.Node.Output | None = None
     poses: dai.Node.Output | None = None
+    gates: dai.Node.Input | None = None
     if model_chain == ModelChain.TWO_MODELS:
         assert pose is not None and detector is not None
-        tracklets, poses = add_pose_chain(pipeline, frames, models / detector, models / pose)
+        tracklets, poses, gates = add_pose_chain(pipeline, frames, models / detector, models / pose, cam_id, max_players)
     elif model_chain in (ModelChain.ONE_MODEL, ModelChain.DETECTOR):
         model: str | None = pose or detector
         assert model is not None
@@ -159,7 +163,7 @@ def build_pipeline(
     if depth_model is not None:
         depth, depth_config = add_depth(pipeline, fps, depth_model)
     return PipelineOutputs(video=frames, system=add_system_logger(pipeline), control=control, imu=imu,
-                           tracklets=tracklets, poses=poses, depth=depth, depth_config=depth_config)
+                           tracklets=tracklets, poses=poses, gates=gates, depth=depth, depth_config=depth_config)
 
 
 def add_warp(pipeline: dai.Pipeline, source: dai.Node.Output, src_size: tuple[int, int],
@@ -217,20 +221,20 @@ def add_tracker(pipeline: dai.Pipeline, frames: dai.Node.Output, detections: dai
 
 
 def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, detector_archive: Path,
-                   pose_archive: Path) -> tuple[dai.Node.Output, dai.Node.Output]:
-    """The two-model chain, all on the device: the detector and its tracker, and beside them a crop of each tracked player
+                   pose_archive: Path, cam_id: int, max_players: int) -> tuple[dai.Node.Output, dai.Node.Output, dai.Node.Input]:
+    """The two-model chain, all on the device: the detector and its tracker, and beside them a crop of each picked player
     as the PC's crop step cuts it, by the tracker's last box (`add_pose_crop`), and the top-down pose model on each;
-    returns the tracklets and each frame's gathered poses (`add_pose_gather`), whose keypoints `KeypointJoin` puts on
-    the tracklets."""
+    returns the tracklets, all of them, each frame's gathered poses (`add_pose_gather`), whose keypoints `KeypointJoin`
+    puts on the tracklets, and the input of the picker's gates."""
     detector = add_detector(pipeline, frames, dai.NNArchive(detector_archive))
     tracklets: dai.Node.Output = add_tracker(pipeline, detector.passthrough, detector.out)
-    crop: PoseCropNodes = add_pose_crop(pipeline, frames, tracklets, pose_archive)
+    crop: PoseCropNodes = add_pose_crop(pipeline, frames, tracklets, pose_archive, cam_id, max_players)
     archive = dai.NNArchive(pose_archive)
     check_keypoints(archive)
     network: dai.node.NeuralNetwork = pipeline.create(dai.node.NeuralNetwork).build(crop.pictures, archive)
     network.setBackendProperties({'performance_profile': NN_PROFILE})
     network.input.setBlocking(True)             # each crop has its pose
-    return tracklets, add_pose_gather(pipeline, crop.crops, network.out)
+    return tracklets, add_pose_gather(pipeline, crop.crops, network.out), crop.gates
 
 
 def add_depth(pipeline: dai.Pipeline, fps: float, model: DepthModel) -> tuple[dai.Node.Output, dai.Node.Input]:

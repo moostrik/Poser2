@@ -8,9 +8,8 @@ import time
 import unittest
 
 from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus
-from modules.tracker import PerCamTracker, PerCamTrackerSettings, Tracklet, TrackletDict
-from modules.tracker.per_cam_tracker import player_gates
-from modules.tracker.player_picker import expired_slots, pick_players, player_slots
+from modules.tracker import PerCamTracker, PerCamTrackerSettings, Tracklet, TrackletDict, expired_slots, pick_players, \
+    player_gates, player_slots
 from modules.utils import Rect
 
 
