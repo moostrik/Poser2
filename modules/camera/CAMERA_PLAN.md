@@ -35,14 +35,33 @@ D2's probe run; a step that is slower, or whose points leave D1's 2 % of the PC'
 Frames go to the camera once (fed, in -sim), and results come back once, each output as soon as it is ready: no step in
 between runs on the PC. A join on the PC of results that have arrived (`KeypointJoin`) is fine (Matthias, 2026-11-30).
 
+- **E9. The chip's sigmoid error fixed at its source.** Problem: the chip's FP16 `Sigmoid` is off by a little, and a
+  SiLU, x · sigmoid(x), multiplies that by its input, down to about -80 in m **(deduction)**: 62 of m's 1358 points on 82
+  crops score under 0.5 on the camera alone, 0 with the SiLUs' inputs bounded at -10, 10 of l's 1380 **(seen,
+  [OAK4.md](oak4/OAK4.md#l-and-m))**. The bound in E6's compile is no fix (Matthias, 2026-11-30), and with it l drops
+  frames with 3 players at 50 fps **(seen)**. To do, in the order agreed with Matthias:
+  - A. The high-precision sigmoid: from QNN/SNPE 2.40 `snpe-dlc-graph-prepare --htp_high_precision_sigmoid` gives an FP16
+    HVX kernel, "better accuracy with some performance degradation" **(research)**; our compiles run SNPE 2.41
+    **(seen: the archive's buildinfo)**. A recompile only. `--htp_advanced_activation_fusion` (default true) fuses a
+    convolution with its sigmoid or swish; whether the precise kernel reaches a fused one is undocumented **(research)**,
+    so if it does not, the same compile with the fusion off.
+  - B. w8a16 (`INT8_INT16_MIXED`), calibrated on real crops, if A costs too much or falls short. Qualcomm AI Hub's float
+    RTMPose-m loses about 4 mAP on their NPU too, its w8a16 keeps it **(research)**.
+
+  How A is compiled: locally, as HubAI refuses `CUSTOM` **(seen)** and modelconverter empties the caller's SNPE args in
+  every other mode (v0.6.3, exporter.py 135-141) **(seen)**. `CUSTOM` with FP16 given by hand: `snpe_onnx_to_dlc_args`
+  `--float_bitwidth 16`, `snpe_dlc_graph_prepare_args` `--use_float_io`, `--htp_high_precision_sigmoid=true` (and
+  `--htp_advanced_activation_fusion=false` as the fallback), `disable_calibration: true` (/mnt/project-files/oak4/local_compile.md).
+  The toolchain is Luxonis's public image `ghcr.io/luxonis/modelconverter-rvc4:2.41.0-latest`, SNPE 2.41.0, with modelconv
+  in `F:\_scratch\modelconv`, installed by the OAK4 research thread **(seen: both flags in its graph-prepare help)**.
+  Check: m's points against the PC's m on the 82 crops and in D2's run, l with 3 players at
+  50 fps without drops, the time of a crop beside today's (m 4.6 ms without and 5.1 with the bound, l 9.1 ms). The bound
+  (`with_bounded_silu`) leaves the compile once E9 holds.
 
 ## Open
 
 - The camera's pose chain live with players, sensor and IMU running (E8's fed runs had no player before the sensor): once
   one is there.
-- The fix of the chip's FP16 `Sigmoid` at its root, for l and m (Matthias, 2026-11-30: no clamping as a fix; the OAK4
-  research decides it). Until then m is compiled with its SiLUs' inputs bounded ([OAK4.md](oak4/OAK4.md#l-and-m)), which
-  leaves the compile when the root fix holds; then m's points and l with 3 players at 50 fps are checked again.
 - Parked (Matthias, 2026-11-30): straightening inside the detector's resize and each pose crop, one resample each,
   so the pose need not wait for the full-frame warp, which stays for the frame sent to the PC. Looked at again if
   the warp still holds up the pose after E1.
