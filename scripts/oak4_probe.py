@@ -389,9 +389,9 @@ class LiveSensor:
     controls and IR lights), at the feed's rate, with the IMU. The color frames are counted on the camera and go no
     further, as a live chain takes one source of frames; the IMU comes to the PC as live."""
 
-    def __init__(self, settings: Oak4CameraSettings) -> None:
+    def __init__(self, settings: Oak4CameraSettings, pose_model: PoseModel) -> None:
         self._settings: Oak4CameraSettings = settings
-        self._live = low_flow_settings(settings.pose_model).setup.camera.cam_0
+        self._live = low_flow_settings(pose_model).setup.camera.cam_0
         self._colors: list[float] = []                          # the color frames a second, one a second
         self._imus: list[tuple[float, int]] = []                # each IMU message's arrival and its samples
         self._queues: list[dai.MessageQueue] = []               # kept, as a queue ends with its object
@@ -528,15 +528,15 @@ def draw(frame: CameraFrame, message: CameraTracklets, path: str, beside: np.nda
     cv2.imwrite(path, image)
 
 
-def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, placement: ReprojectionPlacement, folder: Path,
-                    seconds: float, image: str, start: int | None, swing: float, with_pc: bool = False, node_times: bool = False, sensor: LiveSensor | None = None) -> int:
+def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_model: PoseModel,
+                    placement: ReprojectionPlacement, folder: Path, seconds: float, image: str, start: int | None, swing: float, with_pc: bool = False, node_times: bool = False, sensor: LiveSensor | None = None) -> int:
     """The camera fed `folder`: `WARM_UP` s, then `seconds` measured and reported; `with_pc`, the PC's stages on its
     frames; `sensor`, the sensor running beside."""
     nodes: NodeTimes | None = NodeTimes() if node_times else None
     clips = RecordingClips(folder, settings.fps, WARM_UP + seconds, start, swing)
-    tracker, max_players = picked_players(settings.pose_model)
+    tracker, max_players = picked_players(pose_model)
     camera = Camera(settings, clips=clips, tracker=tracker, max_players=max_players, model_chain=model_chain,
-                    reprojection_placement=placement)
+                    pose_model=pose_model, reprojection_placement=placement)
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed
     straight: list[tuple[CameraFrame, int]] = []        # the straightened ones to hold against the PC's, after the run
     messages: list[CameraTracklets] = []
@@ -708,8 +708,8 @@ def main(argv: list[str] | None = None) -> int:
     settings.rotation = Rotation(args.rotation)
     settings.tilt_correction = args.view_tilt is not None
     settings.view_tilt = args.view_tilt or 0.0
-    settings.pose_model = PoseModel[args.pose_model]
     settings.initialize()
+    pose_model = PoseModel[args.pose_model]
     placement: ReprojectionPlacement = (ReprojectionPlacement[args.placement] if args.placement
                                         else ReprojectionPlacement.CAMERA if args.grey else ReprojectionPlacement.PC)
     model_chain: ModelChain = (ModelChain.OFF if args.no_model else ModelChain.TWO_MODELS if args.two_models
@@ -717,8 +717,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.pc:
         placement, model_chain = ReprojectionPlacement.PC, ModelChain.OFF
     if args.recording:
-        sensor: LiveSensor | None = LiveSensor(settings) if args.live_sensor else None
-        return probe_recording(settings, model_chain, placement, Path(args.recording), args.seconds, args.image, args.start,
+        sensor: LiveSensor | None = LiveSensor(settings, pose_model) if args.live_sensor else None
+        return probe_recording(settings, model_chain, pose_model, placement, Path(args.recording), args.seconds, args.image, args.start,
                                args.swing, with_pc=args.pc, node_times=args.node_times, sensor=sensor)
     depth: DepthSettings | None = None
     if not args.no_depth:
@@ -728,9 +728,9 @@ def main(argv: list[str] | None = None) -> int:
     frames: list[CameraFrame] = []
     depths: list[CameraFrame] = []
     tracklets: list[list[CameraTracklet]] = []
-    tracker, max_players = picked_players(settings.pose_model)
+    tracker, max_players = picked_players(pose_model)
     camera = Camera(settings, depth=depth, tracker=tracker, max_players=max_players, model_chain=model_chain,
-                    reprojection_placement=placement)
+                    pose_model=pose_model, reprojection_placement=placement)
     camera.add_frame_callback(lambda frame: (frames if frame.kind == FrameType.VIDEO else depths).append(frame))
     camera.add_tracklet_callback(lambda message: tracklets.append(message.tracklets))
     camera.start()

@@ -9,7 +9,6 @@ from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.vimba import VimbaCameraSettings
 from modules.inference import SerialUploaderSettings
 from modules.inference.face import FaceDetectorSettings
-from modules.pose import PoseModel
 from modules.recording import ChunkTimerSettings, Container, PlayerSettings, RecorderSettings
 from modules.settings import Field, Group, Pinned, Widget
 
@@ -24,7 +23,6 @@ class _RecorderSettings(RecorderSettings):
 class _Oak4Settings(Oak4CameraSettings):
     """smile's OAK4: color frames only, no model and no depth on the camera (smile finds the faces), at the sensor's
     4K mode, since the portrait is cut from the full frame. Tilt correction stays off: smile needs none."""
-    pose_model:  Field[PoseModel] = Field(PoseModel.RTMPOSE_L, access=Field.INIT, visible=False, description="Pose model on the camera: not run")
     resolution:  Field[camera.CameraResolution] =Field(camera.CameraResolution.P2160, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")
 
 

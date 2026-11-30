@@ -4,7 +4,6 @@ sensor controls; the depth (`DepthSettings`), a group an app's camera class adds
 
 from .. import CameraResolution
 from ..oak_device import OakDeviceSettings, SensorSettings, ColorSensorSettings, IrLightSettings
-from modules.pose import PoseModel
 from modules.settings import BaseSettings, Field, Group, Widget
 
 from .device import CameraLink
@@ -39,7 +38,6 @@ class Oak4CameraSettings(OakDeviceSettings):
     color:          Field[bool]  = Field(True, access=Field.INIT, newline=True, description="Color frames (False = grey off the same sensor)")
     resolution:    Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")
     ethernet_resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on Ethernet, which has less room")
-    pose_model:    Field[PoseModel] = Field(PoseModel.RTMPOSE_L, access=Field.INIT, description="Pose model of the TWO_MODELS chain")
 
     sensor:       Group[Oak4SensorSettings]  = Group(Oak4SensorSettings)
     color_sensor: Group[ColorSensorSettings] = Group(ColorSensorSettings)

@@ -21,7 +21,6 @@
         "device_id": "",
         "link": "USB",
         "ethernet_resolution": "P800",
-        "pose_model": "RTMPOSE_L",
         "readings": {
           "roll_offset": 0.0
         },
