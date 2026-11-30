@@ -79,7 +79,7 @@ CHAIN: tuple[ChainLayer, ...] = (
     ChainLayer(ChainLayers.pose_monitor,            Size.PANEL, tick=True),
 )
 LAYERS: dict[ChainLayers, ChainLayer] = {chain_layer.layer: chain_layer for chain_layer in CHAIN}
-POSE_SHAPES: dict[PoseFrame, ChainLayers] = {PoseFrame.CROP: ChainLayers.cam_crop, PoseFrame.CAMERA: ChainLayers.cam_image, PoseFrame.VIEW: ChainLayers.view}
+POSE_SHAPES: dict[PoseFrame, ChainLayers] = {PoseFrame.CROP: ChainLayers.cam_crop, PoseFrame.VIEW: ChainLayers.view}
 MONITORS: tuple[ChainLayers, ...] = (ChainLayers.view_monitor, ChainLayers.color_monitor, ChainLayers.motion_monitor,
                                      ChainLayers.bridge_monitor, ChainLayers.fluid_monitor)   # the flow's
 TICK_LAYERS: list[ChainLayers] = [chain_layer.layer for chain_layer in CHAIN if chain_layer.tick]

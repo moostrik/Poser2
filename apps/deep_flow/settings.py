@@ -182,11 +182,6 @@ class PoseGroup(BaseSettings):
 class _DataLayerSettings(render.DataLayerSettings):
     stage: Field[Stage] = Field(Stage.SMOOTH)
 
-class _TrackerCompositorSettings(render.TrackerCompositorSettings):
-    stage: Field[Stage] = Field(Stage.LERP, description="Pipeline stage for pose data")
-    box_stage: Field[Stage] = Field(Stage.RAW, description="Pipeline stage of the bounding boxes")
-    image: Field[bool] = Field(False, description="The camera image under them; off, they lie over any layer of its frame")
-
 class _PoseCompositorSettings(render.PoseCompositorSettings):
     stage: Field[Stage] = Field(Stage.LERP, description="Pipeline stage for camera crop")
     back_stage: Field[Stage] = Field(Stage.CLEAN, description="Pipeline stage of the back line (black, 3x wide)")
@@ -231,17 +226,16 @@ class CameraMonitorView(IntEnum):
 
 class CameraMonitorSettings(BaseSettings):
     """The camera's monitor: the color, the depth or both, the depth in `colormap` from the view's near to its far, and
-    the tracker's areas over them."""
+    the tracker's areas and boxes and the raw pose over them."""
     show:     Field[CameraMonitorView] = Field(CameraMonitorView.BOTH, description="What is shown: the color, the depth or both")
     colormap: Field[Colormap]    = Field(Colormap.JET, description="The depth's colors, from the view's near to its far")
-    areas:    Field[bool]        = Field(True, description="The tracker's areas over it: the pick-up area white, the hold area green")
+    areas:    Field[bool]        = Field(True, description="The tracker's boxes and areas (pick-up white, hold green) and the raw pose over it")
 
 
 class PoseFrame(IntEnum):
     """Where the pose monitor draws the pose."""
     CROP = 0        # on the crop, with the crop's image: the pose model's input
-    CAMERA = 1      # on the camera's frame, with its boxes; no image
-    VIEW = 2        # on the view; no image
+    VIEW = 1        # on the view; no image
 
 
 class PoseFeatures(IntEnum):
@@ -255,11 +249,10 @@ class PoseMonitorSettings(BaseSettings):
     """The pose monitor: the pose stage it reads, where it draws the pose and the features over it; how each is
     drawn in its group."""
     stage:    Field[Stage]        = Field(Stage.LERP, description="The pose stage drawn")
-    frame:    Field[PoseFrame]    = Field(PoseFrame.CAMERA, description="Where the pose is drawn")
+    frame:    Field[PoseFrame]    = Field(PoseFrame.VIEW, description="Where the pose is drawn")
     features: Field[PoseFeatures] = Field(PoseFeatures.NONE, description="The features drawn over the pose")
 
     crop    : Group[_PoseCompositorSettings]    = Group(_PoseCompositorSettings, share=[stage])
-    camera  : Group[_TrackerCompositorSettings] = Group(_TrackerCompositorSettings, share=[stage])
     view    : Group[render.ViewPoseLayerSettings] = Group(render.ViewPoseLayerSettings)
     data    : Group[_DataLayerSettings]         = Group(_DataLayerSettings, share=[stage])
 

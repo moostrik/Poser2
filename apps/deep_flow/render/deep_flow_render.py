@@ -60,7 +60,7 @@ class DeepFlowRender(Render):
             self.L[ChainLayers.motion][i] =                      render.Motion3DLayer(       i, flow.motion)
             self.L[ChainLayers.bridge][i] =                      render.Bridge3DLayer(       flow.bridge)
             fluid =         self.L[ChainLayers.fluid][i] =       render.Fluid3DLayer(        flow.fluid)
-            self.L[ChainLayers.camera_monitor][i] = CameraMonitorLayer(cast(render.InferenceFrameImageLayer, self.L[ChainLayers.inference_frame_image][i]),
+            self.L[ChainLayers.camera_monitor][i] = CameraMonitorLayer(i, self.board, cast(render.InferenceFrameImageLayer,self.L[ChainLayers.inference_frame_image][i]),
                                                                        cast(render.InferenceFrameDepthLayer, self.L[ChainLayers.inference_frame_depth][i]),
                                                                        flow.camera, flow.view.crop, tracker)
             # each stage's main monitor in self.L, shown in the main panel; its debug monitor in self._debug_monitors,

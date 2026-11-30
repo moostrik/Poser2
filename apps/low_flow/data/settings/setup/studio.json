@@ -211,12 +211,6 @@
           "line_smooth": 0.0,
           "use_gpu_crop": true
         },
-        "camera": {
-          "box_stage": "RAW",
-          "pose_line_width": 2.0,
-          "bbox_line_width": 2,
-          "image": false
-        },
         "view": {
           "line_width": 3.0,
           "line_smooth": 0.0,
