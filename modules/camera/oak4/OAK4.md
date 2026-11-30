@@ -267,7 +267,7 @@ for l on show_v2. m's numbers are with that archive put in l's place. Median (p9
 Off the PC's is in % of the box's height, over the points that score 0.5 or more on both. The PC's l runs in FP16 as
 low_flow runs it, the PC's m in FP32 on the PC's CPU, so m's row holds FP16 too. Both hold the lag of the last box. m's
 mean score on the camera, with 1, 2, 3 players and on show_v2, is 0.74, 0.64, 0.73 and 0.75, on the PC 0.75, 0.67, 0.73 and
-0.80; why points fall under 0.5 on the camera alone is not traced. The points against the PC's are of 15 to 44 players in 16 frames. Faster than 50 fps is not
+0.80. The points against the PC's are of 15 to 44 players in 16 frames. Faster than 50 fps is not
 measured with 2 or 3 players.
 
 ### Both chains per step

@@ -38,7 +38,8 @@ between runs on the PC. A join on the PC of results that have arrived (`Keypoint
 
 - **E5. The smaller pose model for more players.** RTMPose-m Body7 256x192 is exported, compiled and measured with 1, 2
   and 3 players beside l ([OAK4.md](oak4/OAK4.md#2-and-3-players)) **(seen)**; no chain loads it. To do: what chooses
-  between l and m on the camera, which is Matthias's.
+  between l and m on the camera, which is Matthias's. Open: why 11 to 25 of m's points a run score under 0.5 on the
+  camera and not on the PC, where l loses 0 or 1, is not traced.
 
 ## Open
 
