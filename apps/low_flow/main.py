@@ -111,6 +111,7 @@ class LowFlowMain:
         self.segmenter = segmentation.Segmenter(p.segmentation)
         self.crops.add_image_callback(self.segmenter.submit, p.segmentation_crop)
         self.crops.add_set_callback(self.pose_producer.submit)
+        self.pose_producer.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
         self.inference = Inference(p.inference, max_players, self.crops, self.pose_producer, self.person_detector)
         # the image and the mask of one moment, for the render; the poses are not in it: the render takes the
         # interpolated poses at its tick

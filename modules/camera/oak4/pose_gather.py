@@ -11,11 +11,10 @@ import numpy as np
 from modules.pose import NUM_KEYPOINTS
 
 from .models import KEYPOINTS_OUTPUT
-from .pose_crop import CROP_FORMAT, CROPS, CROPS_FORMAT
+from .pose_crop import CROP_FORMAT, CROPS, CROPS_FORMAT, POSE_FORMAT
 
 POSES: str = 'poses'                    # the Script's other input
 GATHERED: str = 'gathered'              # and its output
-POSE_FORMAT: str = f'<ii?{NUM_KEYPOINTS * 3}f'  # a player's slot, its device id, whether its crop was cut, and its points
 
 
 class CropPose(NamedTuple):

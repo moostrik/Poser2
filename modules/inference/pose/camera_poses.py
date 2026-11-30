@@ -4,8 +4,8 @@ camera's own pose model makes (INFERENCE.md, *The camera's poses*).
 It takes the crop step's poses with their crops (`submit`, a `crop.SetCallback`), each pose's box the window cut at its
 image's capture; the uploader's straightened tracklets (`submit_cam_tracklets`), kept per camera by capture time; and the
 tracker's players (`set_tracklets`), which give each pose its device id, taken when the pose is submitted, as the device
-reuses its ids. A pose goes on with the keypoints of its device id's detected tracklet of its own capture, normalized to
-its box; with NaN points where there are none: no crop, no player, a lost or missing tracklet, one without keypoints.
+reuses its ids. A pose goes on with the keypoints of its device id's tracklet of its own capture, a lost one's too,
+normalized to its box; with NaN points where there are none: no crop, no player, no tracklet, one without keypoints.
 
 A set goes on whole, in the order it came, once each of its cameras has its message or a later one, which says it never
 comes. An empty set goes on in its place. Past `WAITING` sets the oldest goes on with the points that came, counted in
@@ -19,7 +19,7 @@ from threading import Lock
 
 import numpy as np
 
-from modules.camera import CameraTracklets, TrackingStatus
+from modules.camera import CameraTracklets
 from modules.pose import BBox, Frame, FrameDict, Points2D, replace
 from modules.settings import BaseSettings, Field
 from modules.tracker import TrackerAnnotation, Tracklet
@@ -31,8 +31,6 @@ from .pose_set import PoseSetCallbackMixin
 
 WAITING: int = 16       # sets waiting for their cameras' messages
 KEPT: int = 32          # messages kept per camera: they come around their image's crops, a few frames apart
-
-DETECTED: tuple[TrackingStatus, ...] = (TrackingStatus.NEW, TrackingStatus.TRACKED)     # a lost tracklet's keypoints may be an old detection's
 
 
 class CameraPosesSettings(BaseSettings):
@@ -124,8 +122,7 @@ class CameraPoses(PoseSetCallbackMixin):
         """The pose with the keypoints its camera found for its device id in its own capture; NaN points without."""
         message: CameraTracklets | None = self._messages[pose.cam_id].at(pose.timestamp)
         keypoints: np.ndarray | None = next(
-            (tracklet.keypoints for tracklet in message.tracklets if tracklet.id == device_id and tracklet.status in DETECTED),
-            None) if message is not None and device_id is not None else None
+            (tracklet.keypoints for tracklet in message.tracklets if tracklet.id == device_id), None) if message is not None and device_id is not None else None
         if keypoints is None:
             return without_points(pose)
         return replace(pose, {Points2D: points_in_box(keypoints, pose[BBox].to_rect())})

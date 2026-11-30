@@ -1,6 +1,6 @@
-"""The two-model chain's crop of each player, as the PC's crop step cuts it: the tracker's last box enlarged and filled
-out to the pose model's aspect with picture, made on the device by a `Script` and an `ImageManip`. The Script picks the
-players with the tracker's picker (OAK4.md, pose chains)."""
+"""The two-model chain's crop of each player, as the PC's crop step cuts it: the tracker's last box, or a lost player's
+pose box, enlarged and filled out to the pose model's aspect with picture, made on the device by a `Script` and an
+`ImageManip`. The Script picks the players with the tracker's picker (OAK4.md, pose chains)."""
 
 import inspect
 import struct
@@ -11,6 +11,7 @@ from typing import Any, Protocol
 
 import depthai as dai
 
+from modules.pose import NUM_KEYPOINTS, pose_box
 from modules.settings import Field
 from modules.tracker import PerCamTrackerSettings, expired_slots, pick_players, player_gates, player_slots
 
@@ -18,16 +19,19 @@ from .models import nn_frame_type
 
 CROPS_FORMAT: str = '<?'                # the head of a frame's list: whether its crops are cut
 CROP_FORMAT: str = '<ii4f'              # a player in the list: the slot, the device id, and the crop's center and size, normalized to the frame
-SETTINGS_FORMAT: str = '<8di'           # the picker's gates, the lost timeout (s), the crop's padding and the frames from one cut to the next
+POSE_FORMAT: str = f'<ii?{NUM_KEYPOINTS * 3}f'  # a player's gathered pose: the slot, the device id, whether the crop was cut, and the points
+SETTINGS_FORMAT: str = '<8di'          # the picker's gates, the lost timeout (s), the crop's padding and the frames from one cut to the next
 
 FRAMES: str = 'frame'                   # the Script's names
 TRACKLETS: str = 'tracklets'
 SETTINGS: str = 'settings'
+LAST_POSES: str = 'last_poses'
 CROPS: str = 'crops'
 CROP_FRAMES: str = 'crop_frames'
 CROP_CONFIGS: str = 'crop_configs'
 
 TRACKLETS_WAITING: int = 8              # tracklet messages kept for the next frame: the picker needs each, a frame takes the newest
+POSES_WAITING: int = 4                  # gathered messages kept for the next frame, which takes each player's newest
 
 
 class CropSettings(Protocol):
@@ -47,10 +51,11 @@ class CropSettings(Protocol):
 @dataclass
 class PoseCropNodes:
     """The crop's ends in the pipeline: the crops' pictures, one message a frame that lists its players and their crops,
-    and the input of the picker's and the crop's settings."""
+    the input of the picker's and the crop's settings, and that of the poses gathered, for a lost player's pose box."""
     pictures: dai.Node.Output
     crops: dai.Node.Output
     settings: dai.Node.Input
+    last_poses: dai.Node.Input
 
 
 def crop_rectangle(x0, y0, x1, y1, frame_width, frame_height, crop_width, crop_height, padding):
@@ -69,13 +74,16 @@ def pack_settings(tracker: PerCamTrackerSettings, crop: CropSettings) -> bytes:
 
 
 def crop_script(width: int, height: int, frame_type: dai.ImgFrame.Type, cam_id: int, max_players: int) -> str:
-    """The Script's source: for each frame a list of the players picked of the last tracklets, without a wait for that
+    """The Script's source: for each frame a list of the players held since the last tracklets, without a wait for that
     frame's own, stamped and numbered as the frame; on every `interval`-th frame their crops, and for each the frame and
-    the config that cuts it. It picks nobody before its first settings."""
+    the config that cuts it. A player found in the last tracklets is cut at the box found; a lost one at the box around
+    the last pose's points, or without a pose at the last box found. It picks nobody before its first settings."""
     return f"""
 import struct
 
 {inspect.getsource(crop_rectangle)}
+
+{inspect.getsource(pose_box)}
 
 {inspect.getsource(player_slots)}
 
@@ -88,7 +96,8 @@ try:
     gates = None
     interval = 1
     number = 0
-    players = []
+    boxes = {{}}        # each held player by its slot: its device id, the last box found, and whether it is found now
+    last_poses = {{}}   # each slot's last pose: its device id and its points
     while True:
         frame = node.inputs['{FRAMES}'].get()
         message = node.inputs['{SETTINGS}'].tryGet()
@@ -98,26 +107,41 @@ try:
         while message is not None:
             if gates is not None:
                 now = message.getTimestamp().total_seconds()
-                boxes = {{t.id: t.srcImgDetection for t in message.tracklets}}
+                detections = {{t.id: t.srcImgDetection for t in message.tracklets}}
                 tracks = [(t.id, t.age, t.status in (Tracklet.TrackingStatus.NEW, Tracklet.TrackingStatus.TRACKED),
                            t.status == Tracklet.TrackingStatus.REMOVED, t.roi.x, t.roi.y, t.roi.width, t.roi.height)
                           for t in message.tracklets]
                 slots, found = pick_players(slots, tracks, gates, now)
                 for slot in expired_slots(slots, now, lost_timeout):
                     slots[slot] = None
-                players = [(slot, track[0], boxes[track[0]]) for slot, track in found.items()]
+                for slot, held in slots.items():
+                    if held is None:
+                        boxes.pop(slot, None)
+                    elif slot in found:
+                        box = detections[held[0]]
+                        boxes[slot] = held[0], (box.xmin, box.ymin, box.xmax, box.ymax), True
+                    else:
+                        boxes[slot] = *boxes[slot][:2], False
             message = node.inputs['{TRACKLETS}'].tryGet()
+        message = node.inputs['{LAST_POSES}'].tryGet()
+        while message is not None:
+            for slot, device_id, posed, *points in struct.iter_unpack('{POSE_FORMAT}', bytes(message.getData())):
+                if posed:
+                    last_poses[slot] = device_id, list(zip(points[0::3], points[1::3], points[2::3]))
+            message = node.inputs['{LAST_POSES}'].tryGet()
         cut = number % interval == 0
         number += 1
         frame_width, frame_height = frame.getWidth(), frame.getHeight()
         packed = struct.pack('{CROPS_FORMAT}', cut)
         configs = []
-        for slot, device_id, box in players:
+        for slot, (device_id, box, found_now) in sorted(boxes.items()):
             if not cut:
                 packed += struct.pack('{CROP_FORMAT}', slot, device_id, 0.0, 0.0, 0.0, 0.0)
                 continue
-            x, y, w, h = crop_rectangle(box.xmin, box.ymin, box.xmax, box.ymax, frame_width, frame_height,
-                                        {width}, {height}, padding)
+            posed_id, points = last_poses.get(slot, (None, None))
+            if not found_now and posed_id == device_id:
+                box = pose_box(points) or box
+            x, y, w, h = crop_rectangle(*box, frame_width, frame_height, {width}, {height}, padding)
             config = ImageManipConfig()
             config.addCropRotatedRect(RotatedRect(Point2f(x, y, False), Size2f(w, h, False), 0.0), False)
             config.setOutputSize({width}, {height}, ImageManipConfig.ResizeMode.STRETCH)
@@ -149,7 +173,7 @@ def add_pose_crop(pipeline: dai.Pipeline, frames: dai.Node.Output, tracklets: da
         raise ValueError(f'{archive_path.name} names no input size')
     script: dai.node.Script = pipeline.create(dai.node.Script)
     script.setScript(crop_script(*size, nn_frame_type(archive), cam_id, max_players))
-    for name, waiting in ((FRAMES, 1), (SETTINGS, 1), (TRACKLETS, TRACKLETS_WAITING)):  # the newest, none waited for
+    for name, waiting in ((FRAMES, 1), (SETTINGS, 1), (TRACKLETS, TRACKLETS_WAITING), (LAST_POSES, POSES_WAITING)):     # the newest, none waited for
         script.inputs[name].setBlocking(False)
         script.inputs[name].setMaxSize(waiting)
     frames.link(script.inputs[FRAMES])
@@ -161,4 +185,4 @@ def add_pose_crop(pipeline: dai.Pipeline, frames: dai.Node.Output, tracklets: da
         each.setBlocking(True)
     script.outputs[CROP_CONFIGS].link(manip.inputConfig)
     script.outputs[CROP_FRAMES].link(manip.inputImage)
-    return PoseCropNodes(manip.out, script.outputs[CROPS], script.inputs[SETTINGS])
+    return PoseCropNodes(manip.out, script.outputs[CROPS], script.inputs[SETTINGS], script.inputs[LAST_POSES])

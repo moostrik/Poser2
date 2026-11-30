@@ -6,11 +6,14 @@ import math
 import threading
 import time
 import unittest
+from collections.abc import Mapping
+from dataclasses import replace
 
 import numpy as np
 
 from modules.pose import Azimuth, BBox, BBoxAzimuth, Distance, Frame, FrameDict, Points2D
-from modules.inference import Inference, InferenceSettings
+from modules.camera import TrackingStatus
+from modules.inference import BoxPredictionInferenceSettings, Inference, InferenceSettings
 from modules.inference.pose.pose_set import PoseSetCallbackMixin
 from modules.tracker import PanoramicAnnotation, Tracklet
 from modules.utils import Rect
@@ -38,10 +41,12 @@ class FakeCrops:
 
     def __init__(self) -> None:
         self.heard: list[tuple[str, float, str, FrameDict]] = []
+        self.lost: dict[int, float] = {}
         self.hold: threading.Event | None = None
         self.held: threading.Event = threading.Event()
 
-    def process(self, frames: FrameDict, snapshot: tuple) -> None:
+    def process(self, frames: FrameDict, snapshot: tuple, lost: Mapping[int, float]) -> None:
+        self.lost = dict(lost)
         if self.hold is not None and not self.held.is_set():
             self.held.set()
             self.hold.wait(2.0)
@@ -81,13 +86,14 @@ def dropped_upload(t: float) -> tuple:
 
 class InferenceCase(unittest.TestCase):
     def setUp(self) -> None:
-        self.settings = InferenceSettings()
+        self.settings = BoxPredictionInferenceSettings()
         self.settings.detection_timeout = 1.0
         self.crops = FakeCrops()
         self.inference = Inference(self.settings, 4, self.crops, FakePoses())
 
     def frames(self, timestamps: dict[int, float], inference: Inference | None = None) -> FrameDict:
-        return (inference or self.inference).frames(timestamps, SIZES)
+        inference = inference or self.inference
+        return inference.frames(timestamps, SIZES, inference._tracklets)
 
 
 def boxed(frames: FrameDict) -> set[int]:
@@ -195,6 +201,11 @@ class TestBoxPrediction(InferenceCase):
         box = self.frames({0: 2.1})[0][BBox].to_rect()
         self.assertAlmostEqual(box.x, 0.1 + 0.3 * 2.0, places=5)
 
+    def test_settings_without_a_prediction_leave_the_trackers_box(self) -> None:
+        self.inference = Inference(InferenceSettings(), 4, self.crops, FakePoses())
+        self.walk(2.0)
+        self.assertAlmostEqual(self.frames({0: 2.1})[0][BBox].to_rect().x, 0.1 + 0.3 * 2.0, places=5)
+
     def test_a_new_player_on_the_slot_starts_a_new_filter(self) -> None:
         self.settings.box_prediction = True
         self.walk(2.0)
@@ -225,6 +236,14 @@ class TestThread(InferenceCase):
         self.wait_for(1)
         kind, t, thread, frames = self.crops.heard[0]
         self.assertEqual((kind, t, thread, set(frames)), ('cut', 10.0, 'Inference', {0}))
+
+    def test_the_crop_step_hears_which_players_the_tracker_lost_and_their_birth(self) -> None:
+        lost = replace(tracklet(1, 10.0, created_at=7.0), status=TrackingStatus.LOST)
+        self.inference.set_tracklets({0: tracklet(0, 10.0), 1: lost})
+        self.inference.start()
+        self.inference.submit(image_set(10.0))
+        self.wait_for(1)
+        self.assertEqual((set(self.crops.heard[0][3]), self.crops.lost), ({0, 1}, {1: 7.0}))
 
     def test_beyond_two_waiting_the_oldest_goes_on_with_its_images_none_and_is_counted(self) -> None:
         self.crops.hold = threading.Event()

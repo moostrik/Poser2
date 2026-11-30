@@ -11,8 +11,9 @@ from unittest.mock import MagicMock
 import depthai as dai
 import numpy as np
 
-from modules.camera.oak4.pose_crop import CROP_FORMAT, CROP_FRAMES, CROPS, CROPS_FORMAT, FRAMES, SETTINGS, TRACKLETS, \
-    crop_rectangle, crop_script, pack_settings
+from modules.camera.oak4.pose_crop import CROP_FORMAT, CROP_FRAMES, CROPS, CROPS_FORMAT, FRAMES, LAST_POSES, POSE_FORMAT, \
+    SETTINGS, TRACKLETS, crop_rectangle, crop_script, pack_settings
+from modules.pose import NUM_KEYPOINTS
 from modules.settings import BaseSettings, Field
 from modules.tracker import PerCamTrackerSettings
 from modules.utils import Rect
@@ -91,7 +92,13 @@ class PoseCropSettings(BaseSettings):
 
 def gates(tracker: PerCamTrackerSettings, crop: PoseCropSettings = PoseCropSettings()):
     data: bytes = pack_settings(tracker, crop)
-    return SimpleNamespace(getData=lambda: data)
+    return SimpleNamespace(input=SETTINGS, getData=lambda: data)
+
+
+def gathered(slot: int, device_id: int, points: list[float] | None):
+    """The gather Script's message of one player, its points flat; None, in a frame not cut."""
+    data: bytes = struct.pack(POSE_FORMAT, slot, device_id, points is not None, *(points or [0.0] * NUM_KEYPOINTS * 3))
+    return SimpleNamespace(input=LAST_POSES, getData=lambda: data)
 
 
 class CropScriptTest(unittest.TestCase):
@@ -106,13 +113,13 @@ class CropScriptTest(unittest.TestCase):
     def lists(self, frames: list[list], max_players: int = 2) -> list[tuple[bool, list[tuple]]]:
         """Each frame's list, whether it is cut and its players, of the messages that wait before it: settings and
         tracklets."""
-        inputs = {name: FakeInput() for name in (FRAMES, SETTINGS, TRACKLETS)}
+        inputs = {name: FakeInput() for name in (FRAMES, SETTINGS, TRACKLETS, LAST_POSES)}
         ahead = iter(frames)
         frame = MagicMock(**{'getWidth.return_value': FRAME[0], 'getHeight.return_value': FRAME[1]})
 
         def next_frame():
             for message in next(ahead):
-                inputs[TRACKLETS if hasattr(message, 'tracklets') else SETTINGS].waiting.append(message)
+                inputs[TRACKLETS if hasattr(message, 'tracklets') else message.input].waiting.append(message)
             return frame
         inputs[FRAMES].get = next_frame
         sent: list[tuple[bool, list[tuple]]] = []
@@ -160,12 +167,29 @@ class CropScriptTest(unittest.TestCase):
         off_center = tracklets(0.0, tracklet(1, x=0.0))
         self.assertEqual(self.crops([[gates(PerCamTrackerSettings()), off_center], [gates(wide), off_center]]), [[], [(0, 1)]])
 
-    def test_a_lost_player_is_not_cropped_and_keeps_its_slot_until_the_timeout(self) -> None:
+    def test_a_lost_player_is_cropped_and_keeps_its_slot_until_the_timeout(self) -> None:
         start = [gates(PerCamTrackerSettings()), tracklets(0.0, tracklet(1))]
         lost = [tracklets(1.0, tracklet(1, LOST), tracklet(2))]
         late = [tracklets(2.5, tracklet(1, LOST), tracklet(2))]
         after = [tracklets(2.6, tracklet(1, LOST), tracklet(2))]
-        self.assertEqual(self.crops([start, lost, late, after], max_players=1), [[(0, 1)], [], [], [(0, 2)]])
+        self.assertEqual(self.crops([start, lost, late, after], max_players=1), [[(0, 1)], [(0, 1)], [], [(0, 2)]])
+
+    def test_a_lost_player_is_cut_around_its_last_pose_and_a_found_one_at_its_box(self) -> None:
+        points = [0.5, 0.4, 0.9, 0.6, 0.8, 0.5, -1.0, -1.0, 0.0] + [0.55, 0.5, 0.1] * (NUM_KEYPOINTS - 3)
+        found = [gates(PerCamTrackerSettings()), tracklets(0.0, tracklet(1)), gathered(0, 1, points)]
+        lost = [tracklets(0.1, tracklet(1, LOST, x=0.0))]
+        sent = self.lists([found, lost, [gathered(0, 1, None)], [tracklets(0.2, tracklet(1))]])
+        x, y, _, height = zip(*[players[0][2:] for _, players in sent])
+        np.testing.assert_allclose(x, (0.5, 0.55, 0.55, 0.5), atol=1e-6)        # a frame not cut changes nothing
+        np.testing.assert_allclose(y, (0.55, 0.6, 0.6, 0.55), atol=1e-6)
+        np.testing.assert_allclose(height, (0.7 * 1.25, 0.4 * 1.25, 0.4 * 1.25, 0.7 * 1.25), atol=1e-6)
+
+    def test_a_lost_player_without_a_pose_of_its_own_is_cut_at_its_last_box(self) -> None:
+        points = [0.1, 0.1, 0.9] * NUM_KEYPOINTS
+        for poses in ([], [gathered(0, 7, points)], [gathered(0, 1, [-1.0, -1.0, 0.0] * NUM_KEYPOINTS)]):
+            sent = self.lists([[gates(PerCamTrackerSettings()), tracklets(0.0, tracklet(1)), *poses],
+                               [tracklets(0.1, tracklet(1, LOST, x=0.0))]])
+            np.testing.assert_allclose(sent[1][1][0][2:4], (0.5, 0.55), atol=1e-6)
 
     def test_every_message_between_two_frames_is_seen(self) -> None:
         start = [gates(PerCamTrackerSettings()), tracklets(0.0, tracklet(1))]

@@ -286,6 +286,7 @@ class PcChain:
         self.uploader.add_tracklet_callback(lambda tracklets: self.tracker.update(tracklets.timestamp))
         self.tracker.add_tracklet_callback(self.inference.set_tracklets)
         self.crops.add_set_callback(self.poses.submit)
+        self.poses.add_pose_set_callback(self.crops.set_last_poses)
         self.uploader.add_finished_gpu_image_callback(self._on_image)
         self.uploader.add_snapshot_callback(self.inference.submit)
         self.poses.add_pose_set_callback(self._on_poses)
@@ -299,9 +300,9 @@ class PcChain:
             self._kernels.append((frames[0].timestamp, before, after))
             return images
 
-        def on_crops(frames: FrameDict, snapshot) -> None:
+        def on_crops(frames: FrameDict, snapshot, lost=None) -> None:
             start: float = time.perf_counter()
-            process(frames, snapshot)
+            process(frames, snapshot, lost)
             if frames:
                 self._on_sample('Crop', (time.perf_counter() - start) * 1000.0, time.perf_counter())
         self.uploader._image_upload._upload_kernel = on_upload

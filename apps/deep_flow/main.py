@@ -92,6 +92,7 @@ class DeepFlowMain:
         # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
         self.crops = CropExtractor((p.pose_crop, p.pose.width, p.pose.height), choice=self.recorded_poses)
         self.crops.add_set_callback(self.pose_producer.submit)
+        self.pose_producer.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
         self.inference = Inference(p.inference, max_players, self.crops, self.pose_producer, self.person_detector)
         self.inference_frame_join = InferenceFrameJoin(p.inference_frame_join, (Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
 

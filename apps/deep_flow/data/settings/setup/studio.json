@@ -120,10 +120,7 @@
         "pose_model": "RTMPOSE_L"
       },
       "inference": {
-        "detection_timeout": 2.0,
-        "box_prediction": true,
-        "jitter": 0.005,
-        "level": 2.0
+        "detection_timeout": 2.0
       },
       "pose_crop": {
         "padding": 0.25,

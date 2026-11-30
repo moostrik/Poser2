@@ -1,11 +1,13 @@
 import logging
 import time
+from collections.abc import Mapping
+from threading import Lock
 from typing import Protocol
 
 import torch
 import torch.nn.functional as F
 
-from modules.pose import BBox, FrameDict, replace
+from modules.pose import BBox, FrameDict, Points2D, pose_box, replace
 from modules.settings import BaseSettings, Field
 from .crop import AskedCallback, Image, CropImageDict, ImageCallback, SetCallback
 from .source import ImageSnapshot
@@ -50,6 +52,9 @@ class CropExtractor:
     set dropped before) is cut from nothing: its poses go on with their crops None, and the models hand them on
     without results.
 
+    The first crop of a player the tracker has lost is cut around all the points of the player's last pose
+    (`set_last_poses`), where its producer hands them back here.
+
     All tensors are float16 RGB CHW [0, 1].
     """
 
@@ -69,6 +74,8 @@ class CropExtractor:
             id(settings): Broadcast(name="crop asked") for settings, _, _ in crops}
         self._finished_callbacks: dict[int, Broadcast[[FrameDict, CropImageDict]]] = {
             id(settings): Broadcast(name="finished crop") for settings, _, _ in crops}
+        self._lock: Lock = Lock()
+        self._last_poses: dict[int, tuple[float, Rect]] = {}    # each player's last pose: its capture and its box, under the lock
         self._stream: torch.cuda.Stream = torch.cuda.Stream()
         self._finish_timer: PerformanceTimer = PerformanceTimer(name="Wait crops finished")
 
@@ -102,15 +109,28 @@ class CropExtractor:
             raise ValueError("CropExtractor: no crops by these settings; it cuts the ones it was made with")
         return key
 
-    def process(self, frames: FrameDict, snapshot: ImageSnapshot) -> None:
+    def set_last_poses(self, poses: FrameDict, _timestamps: dict[int, float]) -> None:
+        """The producer's poses (its pose set callback), kept for the players the tracker loses: the box around each
+        one's points; a pose without points changes nothing."""
+        boxes: dict[int, tuple[float, Rect]] = {}
+        for track_id, pose in poses.items():
+            points = pose[Points2D].to_image(pose[BBox].to_rect())
+            box = pose_box([(x, y, score) for (x, y), score in zip(points.values.tolist(), points.scores.tolist())])
+            if box is not None:
+                boxes[track_id] = pose.timestamp, Rect(box[0], box[1], box[2] - box[0], box[3] - box[1])
+        with self._lock:
+            self._last_poses.update(boxes)
+
+    def process(self, frames: FrameDict, snapshot: ImageSnapshot, lost: Mapping[int, float] | None = None) -> None:
         """Cut the poses' boxes from the snapshot's images, every crop whose turn it is, and hand each one's crops
         on, then tell each one's asked callbacks, on the caller's thread and without waiting for the GPU unless a
-        finished callback is due."""
+        finished callback is due. `lost`: the birth of each player the tracker has lost, by track_id."""
         current, timestamps, ready = snapshot
         cams: dict[int, set[int]] = self._due(timestamps)
         due: list[tuple[CropExtractorSettings, int, int]] = [c for c in self._crops if cams[id(c[0])]]
         crops_ready: torch.cuda.Event = torch.cuda.Event()      # recorded after the last crop, before anyone reads one
         cut: dict[int, tuple[FrameDict, CropImageDict]] = {}
+        pose_boxes: dict[int, Rect] = self._pose_boxes(lost or {})
         if due:
             with torch.cuda.stream(self._stream):
                 if ready is not None:
@@ -120,7 +140,8 @@ class CropExtractor:
                         image.record_stream(self._stream)       # read here: not reused before this stream has run
                 for settings, width, height in due:
                     chosen: FrameDict = {track_id: pose for track_id, pose in frames.items() if pose.cam_id in cams[id(settings)]}
-                    cut[id(settings)] = self._cut(settings, width, height, chosen, current, timestamps, crops_ready)
+                    boxes: dict[int, Rect] = pose_boxes if settings is self.settings else {}
+                    cut[id(settings)] = self._cut(settings, width, height, chosen, boxes, current, timestamps, crops_ready)
                 crops_ready.record(self._stream)
 
         for settings, _, _ in due:
@@ -138,6 +159,12 @@ class CropExtractor:
         for key in finished:
             cropped, crops = cut[key]
             self._finished_callbacks[key](cropped, crops)
+
+    def _pose_boxes(self, lost: Mapping[int, float]) -> dict[int, Rect]:
+        """The box of each lost player's last pose, where it is the player's own: not from before the player's birth."""
+        with self._lock:
+            kept: dict[int, tuple[float, Rect]] = {track_id: self._last_poses[track_id] for track_id in lost if track_id in self._last_poses}
+        return {track_id: box for track_id, (timestamp, box) in kept.items() if timestamp >= lost[track_id]}
 
     def _due(self, timestamps: dict[int, float]) -> dict[int, set[int]]:
         """The cameras each crop is cut for, by its settings' id: all when its turn comes by its `interval`, counting
@@ -160,10 +187,10 @@ class CropExtractor:
                     cam_asked = {track_id: pose for track_id, pose in cut[id(settings)][0].items() if pose.cam_id == cam_id}
                 self._asked_callbacks[id(settings)](timestamp, cam_id, cam_asked)
 
-    def _cut(self, settings: CropExtractorSettings, width: int, height: int, frames: FrameDict,
+    def _cut(self, settings: CropExtractorSettings, width: int, height: int, frames: FrameDict, boxes: dict[int, Rect],
              current: dict[int, torch.Tensor | None], timestamps: dict[int, float],
              crops_ready: torch.cuda.Event) -> tuple[FrameDict, CropImageDict]:
-        """One crop of every pose, `width` x `height`, queued on the crop stream; a pose whose image is None (dropped
+        """One crop of every pose, `width` x `height`, around its box in `boxes`, else its own, queued on the crop stream; a pose whose image is None (dropped
         before), whose box is NaN (its last detection past `detection_timeout`) or that comes past `max_players`
         (counted) goes on with its crop None, stamped with its image's capture time."""
         cropped: FrameDict = {}
@@ -184,7 +211,8 @@ class CropExtractor:
                     crops[track_id] = Image(crop=None)
                     continue
                 image_height, image_width = image.shape[1:3]
-                roi = self._roi(width, height, pose[BBox].to_rect().zoom(zoom), image_width, image_height)
+                around: Rect = boxes[track_id] if track_id in boxes else pose[BBox].to_rect()
+                roi = self._roi(width, height, around.zoom(zoom), image_width, image_height)
                 crop = self._crop(width, height, image, roi)
                 box = roi.scale(Point2f(1.0 / image_width, 1.0 / image_height))
                 cropped[track_id] = replace(pose, {BBox: BBox.from_rect(box)}, timestamps.get(cam_id, pose.timestamp))

@@ -13,7 +13,7 @@ from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics, PoseRecorderSettings
-from modules.inference import BatchUploaderSettings, CameraSyncSettings, CropExtractorSettings, InferenceFrameJoinSettings, InferenceSettings, ModelType, \
+from modules.inference import BatchUploaderSettings, CameraSyncSettings, CropExtractorSettings, InferenceFrameJoinSettings, BoxPredictionInferenceSettings, ModelType, \
     OptionalPersonDetectorSettings, PoseEstimatorSettings, SegmenterSettings
 from modules.gl import BlendState
 from modules.window import WindowManagerSettings, WindowSettings
@@ -264,7 +264,7 @@ class PoseGroup(BaseSettings):
 
     pose            : Group[PoseEstimatorSettings]            = Group(PoseEstimatorSettings, share=_batch_share)
     segmentation    : Group[SegmenterSettings]                = Group(SegmenterSettings, share=_batch_share)
-    inference       : Group[InferenceSettings]                = Group(InferenceSettings)
+    inference       : Group[BoxPredictionInferenceSettings]   = Group(BoxPredictionInferenceSettings)
     pose_crop       : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=_crop_share)
     segmentation_crop: Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=_crop_share)
     inference_frame_join: Group[InferenceFrameJoinSettings]   = Group(InferenceFrameJoinSettings, share=[frequency.as_('fps')], pinned=False)

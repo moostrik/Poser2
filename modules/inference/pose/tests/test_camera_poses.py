@@ -98,8 +98,13 @@ class CameraPosesTest(unittest.TestCase):
         self.join.submit_cam_tracklets(message(1.02, tracklet(7, keypoints())))
         self.assertEqual(self.points(), [False])
 
+    def test_a_lost_player_s_keypoints_go_on(self) -> None:
+        self.join.submit(*cut(1.0, 0))
+        self.join.submit_cam_tracklets(message(1.0, tracklet(7, keypoints(), TrackingStatus.LOST)))
+        self.assertEqual(self.points(), [True])
+
     def test_a_player_without_keypoints_goes_on_with_nan_points_in_order(self) -> None:
-        cases: list[CameraTracklets] = [message(1.0, tracklet(7, keypoints(), TrackingStatus.LOST)),
+        cases: list[CameraTracklets] = [message(1.0, tracklet(7, None, TrackingStatus.LOST)),
                                         message(2.0, tracklet(8, keypoints())),
                                         message(3.0, tracklet(7, None)),
                                         message(4.0)]
@@ -140,7 +145,7 @@ class CameraPosesTest(unittest.TestCase):
         for t in times:
             found = [CameraTracklet(0, 7, TRACKED, Rect(0.4, 0.2, 0.2, 0.8), 10, t, keypoints())]
             if t > 0.15:                                            # the device loses 7 and calls the player 8
-                found = [replace(found[0], status=TrackingStatus.LOST), replace(found[0], id=8)]
+                found = [replace(found[0], status=TrackingStatus.LOST, keypoints=None), replace(found[0], id=8)]
             tracker._add_tracklet([Tracklet.from_camera(tracklet) for tracklet in found])
             tracker._update_and_notify(t)
             self.join.submit(*cut(t, 0))

@@ -154,6 +154,31 @@ class CropStepTest(unittest.TestCase):
         frames, images = cut[0]
         self.assertEqual((set(frames), images[0].crop is None, images[1].crop), ({0, 1}, False, None))
 
+    def test_a_lost_player_s_pose_crop_is_cut_around_its_last_pose_and_the_others_at_the_box(self) -> None:
+        pose_crop, segmentation_crop = crop_of(100, 100), crop_of(100, 100)
+        pose_crop[0].padding = 0.5
+        crops = CropExtractor(pose_crop, segmentation_crop)
+        boxes: dict[str, Rect] = {}
+        crops.add_image_callback(lambda frames, _: boxes.update(pose=frames[0][BBox].to_rect()))
+        crops.add_image_callback(lambda frames, _: boxes.update(segmentation=frames[0][BBox].to_rect()), segmentation_crop[0])
+        n: int = len(PointLandmark)
+        x, y, scores = np.full(n, np.nan), np.full(n, np.nan), np.zeros(n, np.float32)
+        x[:2], y[:2], scores[:2] = (0.5, 1.0), (0.25, 0.75), (0.9, 0.01)        # 0.5 to 0.75 of the image, 0.375 to 0.625
+        with_points = Frame(0, 0, 1.0, {BBox: self.pose[BBox], Points2D: Points2D.from_xy_arrays(x, y, scores)})
+        snapshot: ImageSnapshot = self.upload_two()
+
+        def cut(lost: dict[int, float], crop: str = 'pose') -> tuple[float, float, float]:
+            crops.process({0: self.pose}, snapshot, lost)
+            return round(boxes[crop].center.x, 3), round(boxes[crop].center.y, 3), round(boxes[crop].width, 3)
+        at_the_box: tuple[float, float, float] = cut({0: 0.5})      # without a last pose
+        self.assertEqual(at_the_box[:2], (0.5, 0.5))
+        crops.set_last_poses({0: with_points}, {0: 1.0})
+        crops.set_last_poses({0: Frame(0, 0, 1.1, {BBox: self.pose[BBox]})}, {0: 1.1})     # one without points changes nothing
+        self.assertEqual(cut({0: 0.5}), (0.625, 0.5, 0.375))
+        self.assertEqual(cut({0: 0.5}, 'segmentation')[:2], (0.5, 0.5))
+        self.assertEqual(cut({}), at_the_box)                       # found
+        self.assertEqual(cut({0: 1.5}), at_the_box)                 # the last pose is the slot's player before
+
     def test_a_player_past_max_players_is_counted_and_goes_on_with_its_crop_none(self) -> None:
         settings = CropExtractorSettings(max_players=1)
         settings.initialize()

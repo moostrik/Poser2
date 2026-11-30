@@ -8,4 +8,4 @@ from .person import OptionalPersonDetectorSettings, PersonDetectorSettings
 from .segmentation import SegmenterSettings
 from .inference_frame import Crops, Depth, InferenceFrame, InferenceFrameCallback, InferenceResult, Masks, Poses
 from .inference_frame_join import InferenceFrameJoin, InferenceFrameJoinSettings
-from .inference import Inference, InferenceSettings, PoseProducer
+from .inference import BoxPredictionInferenceSettings, Inference, InferenceSettings, PoseProducer
