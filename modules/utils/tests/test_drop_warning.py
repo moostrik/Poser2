@@ -27,6 +27,19 @@ class DropWarningTest(unittest.TestCase):
             warning.add(0)
             warning.warn(102.0)
 
+    def test_the_tally_counts_every_warning_and_forgets_after_10_s(self) -> None:
+        now = 1e6                                           # after every other test's
+        DropWarning.recent(now)
+        one, other = DropWarning('one'), DropWarning('other')
+        one.add(3)
+        other.add(2)
+        with self.assertLogs('modules.utils.drop_warning', 'WARNING'):
+            one.warn(now)
+            other.warn(now + 5.0)
+        self.assertEqual(DropWarning.recent(now + 5.0), 5)
+        self.assertEqual(DropWarning.recent(now + 10.0), 2)
+        self.assertEqual(DropWarning.recent(now + 15.0), 0)
+
 
 if __name__ == '__main__':
     unittest.main()

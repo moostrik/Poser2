@@ -7,11 +7,10 @@ that every tick those happen exactly once, in exactly that order, on one thread 
 forwards the finished LightFrame to the board and the output callbacks (UDP sender, audio, render).
 """
 
-import time
 from threading import Event, Thread
 from typing import Any, Callable
 
-from modules.utils import FPS
+from modules.utils import FPS, on_target
 
 from .clock import Clock, Tick
 from .frame import LightFrame, LightFrameCallback
@@ -92,7 +91,7 @@ class Conductor(Thread):
             logger.warning("Starting with debug layer %s selected: the fixture spins up to PROJECTION at once",
                            DebugLayer(int(settings.debug)).name)
 
-        self.fps_counter = FPS()
+        self._frame_rate: FPS = FPS()      # the light frames made
         self._update_callbacks: list[Callable[[Tick], Any]] = []
         self._light_frame_callbacks: list[LightFrameCallback] = []
 
@@ -129,6 +128,7 @@ class Conductor(Thread):
                 tick = self._clock.next_tick()   # blocks until the next frame deadline, or a stop
                 if self._stop_event.is_set():
                     break
+                self._write_rate(tick.now)
                 self._update(tick)
             except Exception:
                 logger.exception("Error in light conductor update")
@@ -190,7 +190,7 @@ class Conductor(Thread):
 
         self._board.set_light_frame(frame)
         self._notify_light_frame(frame)
-        self.fps_counter.processed(time.perf_counter())
+        self._frame_rate.processed(tick.now)
 
     # ------------------------------------------------------------------
     # Callbacks
@@ -226,6 +226,9 @@ class Conductor(Thread):
     # Diagnostics
     # ------------------------------------------------------------------
 
-    @property
-    def fps(self) -> float:
-        return self.fps_counter.get_rate_average(time.perf_counter())
+    def _write_rate(self, now: float) -> None:
+        """The rate of the light frames, and whether it keeps `light_rate`; on every tick, a failed one's too."""
+        s = self._settings
+        average, low = self._frame_rate.get_rate_average(now), self._frame_rate.get_rate_low(now)
+        s.avg_fps, s.low_fps = round(average), round(low)
+        s.output = on_target(average, low, s.light_rate)

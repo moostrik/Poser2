@@ -171,7 +171,7 @@ class HDTrioMain:
         # frames go to the board, the pose recorders and the sound; the board also reads each stage's window; inference's
         # pose sets go to the video recorder with their frames.
         self.similarity_hold = nodes.SimilarityResultHold()              # the threaded analytics' way back into SMOOTH
-        self.pipeline = pipeline.PosePipeline(pipeline_spec(ps, self.inference, self.similarity_hold))
+        self.pipeline = pipeline.PosePipeline(ps.pose_pipeline, pipeline_spec(ps, self.inference, self.similarity_hold))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
             self.pipeline.add_frames_callback(stage, partial(self.pose_recorder.submit_frames, stage))
@@ -202,6 +202,7 @@ class HDTrioMain:
         self.render.add_update_callback(self.camera_health.update)
         self.render.add_update_callback(self._update_drops)
         self.render.add_update_callback(self.sequencer.update)
+        self.render.add_update_callback(self.inference_frame_join.update)
         self.render.add_update_callback(self._update_poses)
         self.render.add_exit_callback(self.stop)
 

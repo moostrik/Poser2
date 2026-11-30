@@ -11,7 +11,7 @@ import numpy as np
 from modules.pose.features import Age, BaseFeature, MotionTime, PointLandmark, Points2D
 from modules.pose.frame import Frame, FrameDict, GroupRecord, replace, replace_group
 from modules.pose.nodes import FilterNode, GroupNode, InterpolatorNode
-from modules.pose.pipeline import Domain, GroupStep, Merge, PipelineSpec, PosePipeline, PoseStep, StageSpec
+from modules.pose.pipeline import Domain, GroupStep, Merge, PipelineSpec, PosePipeline, PosePipelineSettings, PoseStep, StageSpec
 from modules.pose.window import WindowNodeSettings
 
 from ._builders import frame, points
@@ -153,7 +153,7 @@ class BuildTest(unittest.TestCase):
     def test_steps_run_in_order_per_pose_then_group_then_per_pose(self) -> None:
         log: list = []
         source = _Source([0, 1])
-        pipeline = PosePipeline(PipelineSpec([
+        pipeline = PosePipeline(PosePipelineSettings(), PipelineSpec([
             StageSpec(S.RAW, source, [PoseStep(_Tag, 'a', log), GroupStep(_Group(log)), PoseStep(_Tag, 'b', log)]),
         ]))
         started(self, pipeline, source)
@@ -166,7 +166,7 @@ class BuildTest(unittest.TestCase):
     def test_a_pose_step_is_one_instance_per_id(self) -> None:
         log: list = []
         source = _Source([0, 1, 2])
-        started(self, PosePipeline(PipelineSpec([StageSpec(S.RAW, source, [PoseStep(_Tag, 'a', log)])])), source)
+        started(self, PosePipeline(PosePipelineSettings(), PipelineSpec([StageSpec(S.RAW, source, [PoseStep(_Tag, 'a', log)])])), source)
         source.emit(_frames(0, 1, 2))
         source.emit(_frames(0, 1, 2))
         instances = {tid: {inst for _, t, inst in log if t == tid} for tid in (0, 1, 2)}
@@ -176,7 +176,7 @@ class BuildTest(unittest.TestCase):
     def test_a_stage_reads_the_one_before_it(self) -> None:
         log: list = []
         source = _Source([0])
-        pipeline = PosePipeline(PipelineSpec([
+        pipeline = PosePipeline(PosePipelineSettings(), PipelineSpec([
             StageSpec(S.RAW, source, [PoseStep(_Tag, 'raw', log)]),
             StageSpec(S.CLEAN, S.RAW, [PoseStep(_Tag, 'clean', log)]),
         ]))
@@ -193,7 +193,7 @@ class BuildTest(unittest.TestCase):
     def test_frames_leave_a_stage_to_the_app_then_the_window_then_the_readers(self) -> None:
         order: list[str] = []
         source = _Source([0])
-        pipeline = PosePipeline(PipelineSpec([
+        pipeline = PosePipeline(PosePipelineSettings(), PipelineSpec([
             StageSpec(S.RAW, source, [], window=WindowNodeSettings()),
             StageSpec(S.CLEAN, S.RAW, []),
         ]))
@@ -207,7 +207,7 @@ class BuildTest(unittest.TestCase):
     def test_the_tick_enters_at_the_crossing_and_polls_the_sources(self) -> None:
         source = _Source([0, 1])
         dummy = _TickSource([5])
-        pipeline = PosePipeline(PipelineSpec([
+        pipeline = PosePipeline(PosePipelineSettings(), PipelineSpec([
             StageSpec(S.RAW, source, []),
             StageSpec(S.LERP, Merge(S.RAW, dummy), [], domain=Domain.OUTPUT, interpolators=[PoseStep(_Hold)]),
             StageSpec(S.AFTER, S.LERP, [], domain=Domain.OUTPUT),
@@ -230,7 +230,7 @@ class BuildTest(unittest.TestCase):
     def test_a_solo_source_keeps_the_others_out(self) -> None:
         source = _Source([0])
         dummy = _TickSource([5])
-        pipeline = PosePipeline(PipelineSpec([
+        pipeline = PosePipeline(PosePipelineSettings(), PipelineSpec([
             StageSpec(S.RAW, source, []),
             StageSpec(S.LERP, Merge(S.RAW, dummy), [], domain=Domain.OUTPUT, interpolators=[PoseStep(_Hold)]),
         ]))
@@ -247,7 +247,7 @@ class BuildTest(unittest.TestCase):
         log: list = []
         source = _Source([0, 1])
         group = _Group(log)
-        pipeline = PosePipeline(PipelineSpec([
+        pipeline = PosePipeline(PosePipelineSettings(), PipelineSpec([
             StageSpec(S.RAW, source, [PoseStep(_Tag, 'a', log), GroupStep(group)]),
             StageSpec(S.LERP, S.RAW, [], domain=Domain.OUTPUT, interpolators=[PoseStep(_Hold)]),
         ]))
@@ -267,7 +267,7 @@ class GroupRecordTest(unittest.TestCase):
     def test_a_group_step_writes_the_record_from_the_stamped_poses(self) -> None:
         log: list = []
         source = _Source([0, 1])
-        pipeline = PosePipeline(PipelineSpec([
+        pipeline = PosePipeline(PosePipelineSettings(), PipelineSpec([
             StageSpec(S.RAW, source, [PoseStep(_Tag, 'a', log), GroupStep(_Count(log)), GroupStep(_Group(log))]),
         ]))
         started(self, pipeline, source)
@@ -285,7 +285,7 @@ class GroupRecordTest(unittest.TestCase):
     def test_the_record_leaves_after_the_frames_and_reaches_the_next_stage(self) -> None:
         order: list[str] = []
         source = _Source([0])
-        pipeline = PosePipeline(PipelineSpec([
+        pipeline = PosePipeline(PosePipelineSettings(), PipelineSpec([
             StageSpec(S.RAW, source, [GroupStep(_Count([]))]),
             StageSpec(S.CLEAN, S.RAW, []),
         ]))
@@ -300,7 +300,7 @@ class GroupRecordTest(unittest.TestCase):
 
     def test_a_source_stage_starts_a_fresh_record_on_every_push(self) -> None:
         source = _Source([0])
-        pipeline = started(self, PosePipeline(PipelineSpec([StageSpec(S.RAW, source, [])])), source)
+        pipeline = started(self, PosePipeline(PosePipelineSettings(), PipelineSpec([StageSpec(S.RAW, source, [])])), source)
         groups: list[GroupRecord] = []
         pipeline.add_group_callback(S.RAW, groups.append)
         source.emit(_frames(0))
@@ -309,7 +309,7 @@ class GroupRecordTest(unittest.TestCase):
 
     def test_the_record_crosses_the_domain_held_and_stamped_with_the_tick(self) -> None:
         source = _Source([0])
-        pipeline = PosePipeline(PipelineSpec([
+        pipeline = PosePipeline(PosePipelineSettings(), PipelineSpec([
             StageSpec(S.RAW, source, [GroupStep(_Count([]))]),
             StageSpec(S.LERP, S.RAW, [], domain=Domain.OUTPUT, interpolators=[PoseStep(_Hold)]),
         ]))
@@ -328,7 +328,7 @@ class GroupRecordTest(unittest.TestCase):
 
     def test_an_output_stage_writes_its_own_record_over_the_held_one(self) -> None:
         source = _Source([0])
-        pipeline = PosePipeline(PipelineSpec([
+        pipeline = PosePipeline(PosePipelineSettings(), PipelineSpec([
             StageSpec(S.RAW, source, [GroupStep(_Count([]))]),
             StageSpec(S.LERP, S.RAW, [GroupStep(_Count([]))], domain=Domain.OUTPUT, interpolators=[PoseStep(_Hold)]),
         ]))
@@ -343,7 +343,7 @@ class GroupRecordTest(unittest.TestCase):
     def test_reset_reaches_the_group_steps_and_forgets_the_held_record(self) -> None:
         source = _Source([0])
         count = _Count([])
-        pipeline = PosePipeline(PipelineSpec([
+        pipeline = PosePipeline(PosePipelineSettings(), PipelineSpec([
             StageSpec(S.RAW, source, [GroupStep(count)]),
             StageSpec(S.LERP, S.RAW, [], domain=Domain.OUTPUT, interpolators=[PoseStep(_Hold)]),
         ]))
@@ -366,7 +366,7 @@ class FrameDomainThreadTest(unittest.TestCase):
         self.source = _Source([0])
         self.gate = threading.Event()
         self.held = threading.Event()
-        self.pipeline = PosePipeline(PipelineSpec([
+        self.pipeline = PosePipeline(PosePipelineSettings(), PipelineSpec([
             StageSpec(S.RAW, self.source, [PoseStep(_Tag, 'raw', self.log)]),
             StageSpec(S.CLEAN, S.RAW, [PoseStep(_Tag, 'clean', self.log)]),
         ]))
@@ -401,7 +401,7 @@ class RefusalTest(unittest.TestCase):
 
     def _refuses(self, *stages: StageSpec) -> None:
         with self.assertRaises(ValueError):
-            PosePipeline(PipelineSpec(list(stages)))
+            PosePipeline(PosePipelineSettings(), PipelineSpec(list(stages)))
 
     def test_an_input_stage_must_be_declared_before(self) -> None:
         self._refuses(StageSpec(S.CLEAN, S.RAW, []))
@@ -431,7 +431,7 @@ class RefusalTest(unittest.TestCase):
                       StageSpec(S.AFTER, Merge(S.LERP, _TickSource([5])), [], domain=Domain.OUTPUT))
 
     def test_a_window_is_only_where_it_is_declared(self) -> None:
-        pipeline = PosePipeline(PipelineSpec([StageSpec(S.RAW, _Source([0]), [])]))
+        pipeline = PosePipeline(PosePipelineSettings(), PipelineSpec([StageSpec(S.RAW, _Source([0]), [])]))
         with self.assertRaises(ValueError):
             pipeline.window(S.RAW)
         with self.assertRaises(ValueError):

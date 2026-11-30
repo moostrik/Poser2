@@ -1,5 +1,5 @@
 from enum import IntEnum, auto
-from modules.settings import BaseSettings, Field, Group, Pinned
+from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 
 
 from .clock import ClockSettings
@@ -129,6 +129,11 @@ class LightSettings(BaseSettings):
     # motor spins the fixture up at power-on, and the Conductor warns about it in the log.
     debug: Field[DebugLayer] = Field(DebugLayer.OFF, description="Layer shown solo, the motor following its mode (OFF = show runs)", pinned=Pinned.MAIN)
     motor_simulate: Field[bool] = Field(False, description="Simulate the motor + fall sensor; while on, nothing is sent to the fixture", pinned=Pinned.MAIN)
+
+    avg_fps:     Field[int]   = Field(0, access=Field.READ, label="Light frames", newline=True, description="Light frame rate: average / 1% low (fps)")
+    low_fps:     Field[int]   = Field(0, access=Field.READ, joined=True, description="Light frame rate, 1% low (fps)")
+    output:      Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps, target=light_rate,
+                                      description="Light frame rate: average / 1% low (fps), against light_rate")
 
     clock:        Group[ClockSettings]        = Group(ClockSettings, share=[light_rate])
     motor:        Group[MotorSettings]        = Group(MotorSettings, share=[motor_simulate.as_('simulate'), light_rate])

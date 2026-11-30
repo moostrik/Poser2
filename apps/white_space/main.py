@@ -158,7 +158,7 @@ class WhiteSpaceMain:
         # the light tick drives the output domain (LERP, where the dummy joins).
         # Every stage's frames and group record go to the board, which also reads each stage's window; the sound
         # reads LERP, and so do the instrument and the state machine (the group sync on the LERP record).
-        self.pipeline = pipeline.PosePipeline(pipeline_spec(ps, self.settings.setup.light, self.inference, self.dummy, self._column_to_azimuth, self.board.get_playhead_phase,
+        self.pipeline = pipeline.PosePipeline(ps.pose_pipeline, pipeline_spec(ps, self.settings.setup.light, self.inference, self.dummy, self._column_to_azimuth, self.board.get_playhead_phase,
                                                    self.board.get_playhead_bars))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))

@@ -27,6 +27,7 @@ class Monitor:
     width: int
     height: int
     handle: glfw._GLFWmonitorPointerT
+    refresh_rate: int = 0       # Hz, of its video mode
 
     def contains(self, x: int, y: int) -> bool:
         """Whether the desktop point (x, y) lies on this monitor."""
@@ -54,7 +55,7 @@ class Monitor:
             if not mode:
                 continue
             monitor = Monitor(name.decode('utf-8', 'replace') if isinstance(name, bytes) else str(name or ''),
-                              x, y, mode.size.width, mode.size.height, handle)
+                              x, y, mode.size.width, mode.size.height, handle, mode.refresh_rate)
             is_primary: bool = bool(primary) and monitor.is_handle(primary)
             monitors.append((is_primary, monitor))
         monitors.sort(key=lambda item: (not item[0], item[1].x, item[1].y))

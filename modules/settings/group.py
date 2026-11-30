@@ -33,6 +33,9 @@ class Group(Generic[T]):
     after : str, optional
         For a root group: the card (its dotted path from the root) its children
         follow as cards, in that card's tab; empty for a tab per child. A GUI hint.
+    pinned : bool, optional
+        False keeps what the child and its children pin out of the pinned
+        bar. A GUI hint.
     defaults : mapping of field name to value, optional
         The child's own fields' starting values in this place, in place of
         their class defaults (a shared field takes the parent's value). The
@@ -48,6 +51,7 @@ class Group(Generic[T]):
         description: str = "",
         tint: str = "",
         after: str = "",
+        pinned: bool = True,
         defaults: Mapping[str, Any] | None = None,
     ):
         self.settings_type = settings_type
@@ -55,6 +59,7 @@ class Group(Generic[T]):
         self.description: str = description
         self.tint: str = tint
         self.after: str = after
+        self.pinned: bool = pinned
         self.defaults: dict[str, Any] = dict(defaults) if defaults else {}
         self._share_refs: list[Field | FieldAlias] = list(share) if share else []
         self.share_map: dict[str, str] = {}  # parent_name → child_name

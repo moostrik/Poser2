@@ -27,13 +27,14 @@ from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Callable
 
-from modules.utils import Broadcast, PerformanceTimer, Stage
+from modules.utils import FPS, Broadcast, PerformanceTimer, Stage, on_target
 
 from ..features import Points2D
-from ..frame import FrameDict, FrameDictCallback, GroupRecord, GroupCallback, replace, replace_group
+from ..frame import FrameDict, FrameDictCallback, GroupRecord, GroupCallback, has_points, replace, replace_group
 from ..nodes import GroupNode
 from ..trackers import FilterPipeline, FilterTracker, InterpolatorPipeline, InterpolatorTracker
 from ..window import WindowTracker
+from .settings import PosePipelineSettings
 from .spec import Domain, FrameSource, GroupStep, Merge, PipelineSpec, PoseStep, StageSpec, TickSource
 
 logger = logging.getLogger(__name__)
@@ -73,7 +74,10 @@ class _Stage:
 class PosePipeline:
     """The pipeline built from a ``PipelineSpec``; see the module docstring."""
 
-    def __init__(self, spec: PipelineSpec) -> None:
+    def __init__(self, settings: PosePipelineSettings, spec: PipelineSpec) -> None:
+        self.settings: PosePipelineSettings = settings
+        self._rate: FPS = FPS()             # the sets the frame stages have handed on
+        self._pose_rate: FPS = FPS()        # those with points
         self._stages: dict[int, _Stage] = {}
         self._ticked: dict[Domain, list[_Stage]] = {}
         self._trackers: dict[int, list[FilterTracker]] = {}      # the per-pose steps of each stage, for reset()
@@ -128,13 +132,30 @@ class PosePipeline:
         return window
 
     def update(self, domain: Domain, now: float) -> None:
-        """One tick of an output domain at ``now`` (perf_counter): the stages the tick enters, in order."""
+        """One tick of an output domain at ``now`` (perf_counter): the stages the tick enters, in order, and the
+        monitors."""
+        self._write_rates(now)
         for stage in self._ticked.get(domain, ()):
             frames: FrameDict = stage.interpolators.update(now) if stage.interpolators is not None else {}
             if stage.sources:
                 frames = self._merge(frames, stage.sources, now)
             assert stage.entry is not None
             stage.entry(frames, replace_group(stage.held_group, {}, timestamp=now))
+
+    def _write_rates(self, now: float) -> None:
+        s = self.settings
+        average, low = self._rate.get_rate_average(now), self._rate.get_rate_low(now)
+        s.avg_fps, s.low_fps, s.target_fps = round(average), round(low), s.fps / max(1, s.interval)
+        s.input = on_target(average, low, s.target_fps)
+        s.pose_fps = round(self._pose_rate.get_rate_average(now))
+        s.pose_low_fps = round(self._pose_rate.get_rate_low(now))
+
+    def _count(self, frames: FrameDict) -> None:
+        """A set has run through the frame stages."""
+        now: float = perf_counter()
+        self._rate.processed(now)
+        if any(has_points(frame) for frame in frames.values()):
+            self._pose_rate.processed(now)
 
     def reset(self) -> None:
         """Reset every stage's steps, crossing, held record and window."""
@@ -216,6 +237,7 @@ class PosePipeline:
             def run(frames: FrameDict, stage: _Stage = stage) -> None:
                 assert stage.entry is not None
                 stage.entry(frames, GroupRecord(timestamp=_stamp(frames, 0.0)))
+                self._count(frames)
 
             def dropped(frames: FrameDict) -> None:
                 run({track_id: replace(frame, {Points2D: Points2D.create_dummy()}) for track_id, frame in frames.items()})

@@ -297,20 +297,22 @@ def header(groups: list[str], link: SettingsLink, store: SettingsStore, *, title
 def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -> None:
     """The pinned fields of the whole tree above the tabs, scaled down: the main ones (`Pinned.MAIN`), a row of what
     can be changed and a row of what can only be read, status badges first, then the latencies (`Pinned.LATENCY`), a
-    row that folds. Nothing when nothing is pinned."""
+    row that folds. A pinned field that is not `visible` is in the bar alone. Nothing when nothing is pinned."""
     fields: list[tuple[BaseSettings, str, Field]] = []
     actions: list[tuple[BaseSettings, str, Field]] = []
 
     def collect(settings: BaseSettings) -> None:
         for name, field in settings.fields.items():
             # a button is in `fields` too; it goes to the actions only
-            if field.pinned is not None and field.visible and not field.joined and field.widget is not Widget.button:
+            if field.pinned is not None and not field.joined and field.widget is not Widget.button:
                 fields.append((settings, name, field))
         for name, field in settings.actions.items():
-            if field.pinned is not None and field.visible:
+            if field.pinned is not None:
                 actions.append((settings, name, field))
-        for child in settings.children.values():
-            collect(child)
+        for name, child in settings.children.items():
+            group = getattr(type(settings), name, None)
+            if not isinstance(group, Group) or group.pinned:
+                collect(child)
 
     collect(root)
     if not fields and not actions:

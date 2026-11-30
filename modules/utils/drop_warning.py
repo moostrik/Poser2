@@ -1,16 +1,23 @@
 """DropWarning: a drop count's warning. Drops are added on any thread; the owner's thread warns of them at most once in
-`WARN_INTERVAL`, with the count since the last warning, so a burst of drops is one line."""
+`WARN_INTERVAL`, with the count since the last warning, so a burst of drops is one line. What is warned of goes into
+one tally of the process, the drops of the last `TALLY_WINDOW` (`DropWarning.recent`)."""
 
 import logging
+from collections import deque
 from threading import Lock
+from typing import ClassVar
 
 logger = logging.getLogger(__name__)
 
 WARN_INTERVAL: float = 1.0      # s: the shortest time between two warnings of one count
+TALLY_WINDOW: float = 10.0      # s: how long a warning's drops stay in the tally
 
 
 class DropWarning:
     """See the module docstring. `name` begins the line: `<name>: <n> dropped`."""
+
+    _tally: ClassVar[deque[tuple[float, int]]] = deque()        # (warned at, count), every DropWarning's
+    _tally_lock: ClassVar[Lock] = Lock()
 
     def __init__(self, name: str) -> None:
         self.name: str = name
@@ -34,4 +41,14 @@ class DropWarning:
             unwarned: int = self._unwarned
             self._unwarned = 0
             self._warned_at = now
+        with DropWarning._tally_lock:
+            DropWarning._tally.append((now, unwarned))
         logger.warning("%s: %d dropped", self.name, unwarned)
+
+    @classmethod
+    def recent(cls, now: float) -> int:
+        """The drops every count of the process warned of in the last `TALLY_WINDOW` up to `now` (perf_counter)."""
+        with cls._tally_lock:
+            while cls._tally and cls._tally[0][0] <= now - TALLY_WINDOW:
+                cls._tally.popleft()
+            return sum(count for _, count in cls._tally)

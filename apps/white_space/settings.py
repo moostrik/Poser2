@@ -13,7 +13,7 @@ from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettin
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
-from modules.pose import nodes, trackers, window, analytics
+from modules.pose import nodes, pipeline, trackers, window, analytics
 from modules.inference import CameraSyncSettings, CropExtractorSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
     PoseEstimatorSettings
 from modules.window import WindowManagerSettings, WindowSettings
@@ -246,11 +246,14 @@ class PoseGroup(BaseSettings):
     frequency        : Field[float]     = Field(30.0, access=Field.INIT)
     output_frequency : Field[float]     = Field(32.0, min=1.0, max=120.0, description="LERP tick rate (fps, shared from the root light_rate)")
 
+    crop_interval    : Field[int]       = Field(1, min=1, max=8, visible=False, description="Frames from one pose crop to the next")
+
     _feature_share: list = [frequency, output_frequency]
 
     pose            : Group[PoseEstimatorSettings]           = Group(PoseEstimatorSettings, share=[max_players, model_type, onnx_path, engine_path, verbose])
     inference       : Group[InferenceSettings]               = Group(InferenceSettings)
-    pose_crop       : Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=[max_players])
+    pose_crop       : Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=[max_players, crop_interval.as_('interval')])
+    pose_pipeline   : Group[pipeline.PosePipelineSettings]   = Group(pipeline.PosePipelineSettings, share=[frequency.as_('fps'), crop_interval.as_('interval')])
     angle_extractor : Group[nodes.AngleExtractorSettings]    = Group(nodes.AngleExtractorSettings)
     angle_calibrator: Group[nodes.AngleCalibratorSettings]   = Group(nodes.AngleCalibratorSettings)
     leg_deviation_extractor: Group[nodes.LegDeviationExtractorSettings] = Group(nodes.LegDeviationExtractorSettings)
@@ -384,13 +387,13 @@ class RenderSettings(BaseSettings):
 
 class CadenceSettings(BaseSettings):
     """Pinned: the drops counted where they happen, on the way from the cameras to the poses."""
-    frame_sync_drops:    Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Frame sync drops",
+    frame_sync_drops:    Field[int] = Field(0, access=Field.READ, label="Frame sync drops",
                                             description="Camera frames the frames' sync dropped, its queue full")
-    tracklet_sync_drops: Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Tracklet sync drops",
+    tracklet_sync_drops: Field[int] = Field(0, access=Field.READ, label="Tracklet sync drops",
                                             description="Tracklet messages the tracklets' sync dropped, its queue full")
-    upload_drops:        Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Upload drops",
+    upload_drops:        Field[int] = Field(0, access=Field.READ, label="Upload drops",
                                             description="Camera sets the uploader dropped whole, its queue full")
-    pose_drops:          Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Pose drops",
+    pose_drops:          Field[int] = Field(0, access=Field.READ, label="Pose drops",
                                             description="Image sets, pose batches and pose pipeline pushes dropped, handed on as missing")
 
 
@@ -419,7 +422,7 @@ class SetupSettings(BaseSettings):
     # In panel order: what you look at, what you capture, the wires out, the sensors, what is made of
     # them, and what the show does with it.
     render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams, view_tilt])
-    windows: Group[WindowsSettings] = Group(WindowsSettings)
+    windows: Group[WindowsSettings] = Group(WindowsSettings, pinned=False)      # the output is the light's frames
     session: Group[SessionGroup]    = Group(SessionGroup, share=[num_cams, input_fps.as_('fps')])
     inout  : Group[InOutGroup]      = Group(InOutGroup, share=[max_players, light_resolution.as_('resolution')])
     camera : Group[OakGroup]        = Group(OakGroup, share=[num_cams, input_fps.as_('fps'), fov, view_tilt, frame_height, resolution])

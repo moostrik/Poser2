@@ -23,7 +23,7 @@ class TestMonitor(unittest.TestCase):
         self.positions: dict[int, tuple[int, int]] = {}
         self.glfw.get_monitor_pos.side_effect = lambda h: self.positions[ctypes.addressof(h.contents)]
         self.glfw.get_monitor_name.side_effect = lambda h: f'm{h.contents.value}'.encode()
-        self.glfw.get_video_mode.return_value = SimpleNamespace(size=SimpleNamespace(width=1920, height=1080))
+        self.glfw.get_video_mode.return_value = SimpleNamespace(size=SimpleNamespace(width=1920, height=1080), refresh_rate=60)
 
     def place(self, h, x: int, y: int) -> None:
         self.positions[ctypes.addressof(h.contents)] = (x, y)
@@ -52,7 +52,7 @@ class TestMonitor(unittest.TestCase):
                 raise ValueError('NULL pointer access')
             if h is empty:
                 return None
-            return SimpleNamespace(size=SimpleNamespace(width=2560, height=1440))
+            return SimpleNamespace(size=SimpleNamespace(width=2560, height=1440), refresh_rate=60)
 
         self.glfw.get_video_mode.side_effect = video_mode
         monitors = Monitor.connected()

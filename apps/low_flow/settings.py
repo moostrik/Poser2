@@ -6,7 +6,7 @@ Its root ``Settings`` holds ``setup`` and ``flow``; each root group's files are 
 
 from enum import IntEnum, auto
 
-from modules.settings import BaseSettings, Field, Group, Pinned, Widget
+from modules.settings import BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
 from modules.camera.oak4 import Oak4CameraSettings
@@ -14,7 +14,7 @@ from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettin
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
-from modules.pose import nodes, window
+from modules.pose import nodes, pipeline, window
 from modules.inference import CameraPosesSettings, CropExtractorSettings, InferenceFrameJoinSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
     PoseEstimatorSettings, SegmenterSettings, SerialUploaderSettings
 from modules.window import WindowManagerSettings, WindowSettings
@@ -147,6 +147,7 @@ class PoseGroup(BaseSettings):
     verbose:            Field[bool]                 = Field(False, access=Field.INIT)
     frequency:          Field[float]                = Field(30.0, access=Field.INIT)
     output_frequency:   Field[float]                = Field(60.0)
+    crop_interval:      Field[int]                  = Field(1, min=1, max=8, visible=False, description="Frames from one pose crop to the next")
 
     pose_producer:      Field[PoseProducerType]     = Field(PoseProducerType.PC, access=Field.INIT, description="Whose poses the app takes: the PC's pose model, the recording's in replay, or the camera's")
 
@@ -157,9 +158,10 @@ class PoseGroup(BaseSettings):
     camera_poses   : Group[CameraPosesSettings]              = Group(CameraPosesSettings)
     segmentation   : Group[SegmenterSettings]                = Group(SegmenterSettings, share=_batch_share)
     inference      : Group[InferenceSettings]                = Group(InferenceSettings)
-    pose_crop      : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=[max_players])
+    pose_crop      : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=[max_players, crop_interval.as_('interval')])
     segmentation_crop: Group[CropExtractorSettings]          = Group(CropExtractorSettings, share=[max_players])
-    inference_frame_join   : Group[InferenceFrameJoinSettings]    = Group(InferenceFrameJoinSettings)
+    inference_frame_join   : Group[InferenceFrameJoinSettings]    = Group(InferenceFrameJoinSettings, share=[frequency.as_('fps')])
+    pose_pipeline  : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings, share=[frequency.as_('fps'), crop_interval.as_('interval')], pinned=False)
     angle_extractor: Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     point          : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)
     velocity       : Group[VelocityFeature]                  = Group(VelocityFeature)
@@ -253,20 +255,20 @@ class RenderSettings(BaseSettings):
 class CadenceSettings(BaseSettings):
     """Pinned beside the camera's video rates: the frames that get past the camera, so a frame lost on its
     way to the flow shows where (the join's frames, then the motion's measures), with the drops counted where they happen."""
-    inference_frame_fps:     Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Inference frames",
+    inference_frame_fps:     Field[int] = Field(0, access=Field.READ, label="Inference frames",
                                           description="Inference frames the sync hands on: average / 1% low (fps)")
     inference_frame_low_fps: Field[int] = Field(0, access=Field.READ, joined=True, description="Inference frames the sync hands on, 1% low (fps)")
-    motion_fps:     Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Motion",
+    motion_fps:     Field[int] = Field(0, access=Field.READ, label="Motion",
                                           description="Frames the motion measures: average / 1% low (fps)")
     motion_low_fps: Field[int] = Field(0, access=Field.READ, joined=True, description="Frames the motion measures, 1% low (fps)")
-    pose_fps:     Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Poses",
+    pose_fps:     Field[int] = Field(0, access=Field.READ, label="Poses",
                                           description="Pose sets with points: average / 1% low (fps)")
     pose_low_fps: Field[int] = Field(0, access=Field.READ, joined=True, description="Pose sets with points, 1% low (fps)")
-    upload_drops:    Field[int]   = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Upload drops",
+    upload_drops:    Field[int]   = Field(0, access=Field.READ, label="Upload drops",
                                           description="Camera frames the uploader dropped, its queue full")
-    inference_frame_drops:   Field[int]   = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Inference frame drops",
+    inference_frame_drops:   Field[int]   = Field(0, access=Field.READ, label="Inference frame drops",
                                           description="Inference frames dropped before the render took them")
-    pose_drops:      Field[int]   = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Pose drops",
+    pose_drops:      Field[int]   = Field(0, access=Field.READ, label="Pose drops",
                                           description="Image sets, pose batches, the camera's pose sets and pose pipeline pushes handed on as missing")
 
 

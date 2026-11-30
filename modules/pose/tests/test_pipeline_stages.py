@@ -34,7 +34,7 @@ from modules.pose.nodes import (
     ShoulderDifferenceExtractor, SimilarityResultHold, SimilarityStickyFiller, SimilarityStickyFillerSettings,
     StickyFiller, StickyFillerSettings, TorsoTiltExtractor, TorsoTiltExtractorSettings,
 )
-from modules.pose.pipeline import Domain, GroupStep, PipelineSpec, PosePipeline, PoseStep, StageSpec
+from modules.pose.pipeline import Domain, GroupStep, PipelineSpec, PosePipeline, PosePipelineSettings, PoseStep, StageSpec
 from modules.pose.window import WindowNodeSettings
 from modules.utils import Rect
 
@@ -108,7 +108,7 @@ class _Stages:
         ps = self.settings = _Settings()
         self.source = _Source(list(range(NUM_POSES)))
         self.similarity_hold = SimilarityResultHold()
-        self.pipeline = PosePipeline(PipelineSpec([
+        self.pipeline = PosePipeline(PosePipelineSettings(), PipelineSpec([
             StageSpec(Stage.RAW, self.source, []),
 
             StageSpec(Stage.CLEAN, Stage.RAW, [

@@ -7,7 +7,7 @@ only served as the defaults here.
 
 from enum import Enum
 
-from modules.settings import BaseSettings, Field, Group, Pinned, Widget
+from modules.settings import BaseSettings, Field, Group, Widget
 
 from ..paths import DATA
 
@@ -18,7 +18,7 @@ class ConnectionSettings(BaseSettings):
     workflow:      Field[str]   = Field(f"{DATA}/comfy/smile_workflow.json", access=Field.INIT, description="Workflow in ComfyUI API format (structure only)")
     connected:     Field[bool]  = Field(False, access=Field.READ, description="Connected to ComfyUI")
     status:        Field[str]   = Field("", access=Field.READ, description="Generator status")
-    last_duration: Field[float] = Field(0.0, access=Field.READ, pinned=Pinned.MAIN, description="Duration of the last generation (s)")
+    last_duration: Field[float] = Field(0.0, access=Field.READ, description="Duration of the last generation (s)")
     job_timeout:   Field[float] = Field(45.0, min=10.0, max=300.0, step=5.0, description="Give up on a visitor (generation and grin) after this many seconds")
 
 

@@ -29,7 +29,8 @@ class Widget(Enum):
     switch = auto()
     toggle = auto()
     button = auto()
-    status = auto()         # read-only badge: "<label> OK" in green when True, "<label> WARNING" in red when False
+    status = auto()         # read-only badge: "<label> OK" in green when True, "<label> WARNING" in red when False;
+                            # with ``options`` naming the field of its value, "<label> <value>" in the same colors
     # numeric widgets
     slider = auto()
     log_slider = auto()     # logarithmic slider for values spanning decades; needs min > 0

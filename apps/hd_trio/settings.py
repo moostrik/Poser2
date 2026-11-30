@@ -12,7 +12,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
 from modules.tracker import PerCamTrackerSettings
-from modules.pose import nodes, trackers, window, analytics, PoseRecorderSettings
+from modules.pose import nodes, pipeline, trackers, window, analytics, PoseRecorderSettings
 from modules.inference import CameraSyncSettings, CropExtractorSettings, InferenceFrameJoinSettings, InferenceSettings, ModelType, \
     PersonDetectorSettings, PoseEstimatorSettings, SegmenterSettings
 from modules.gl import BlendState
@@ -266,7 +266,8 @@ class PoseGroup(BaseSettings):
     inference       : Group[InferenceSettings]                = Group(InferenceSettings)
     pose_crop       : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=_crop_share)
     segmentation_crop: Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=_crop_share)
-    inference_frame_join: Group[InferenceFrameJoinSettings]   = Group(InferenceFrameJoinSettings)
+    inference_frame_join: Group[InferenceFrameJoinSettings]   = Group(InferenceFrameJoinSettings, share=[frequency.as_('fps')], pinned=False)
+    pose_pipeline   : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings, share=[frequency.as_('fps'), crop_interval.as_('interval')])
     angle_extractor : Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     bbox            : Group[BboxFeature]                      = Group(BboxFeature, share=_feature_share)
     point           : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)
@@ -510,13 +511,13 @@ class RenderSettings(BaseSettings):
 
 class CadenceSettings(BaseSettings):
     """Pinned: the drops counted where they happen, on the way from the cameras to the poses."""
-    frame_sync_drops:    Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Frame sync drops",
+    frame_sync_drops:    Field[int] = Field(0, access=Field.READ, label="Frame sync drops",
                                             description="Camera frames the frames' sync dropped, its queue full")
-    tracklet_sync_drops: Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Tracklet sync drops",
+    tracklet_sync_drops: Field[int] = Field(0, access=Field.READ, label="Tracklet sync drops",
                                             description="Tracklet messages the tracklets' sync dropped, its queue full")
-    upload_drops:        Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Upload drops",
+    upload_drops:        Field[int] = Field(0, access=Field.READ, label="Upload drops",
                                             description="Camera sets the uploader dropped whole, its queue full")
-    pose_drops:          Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Pose drops",
+    pose_drops:          Field[int] = Field(0, access=Field.READ, label="Pose drops",
                                             description="Image sets, pose batches and pose pipeline pushes dropped, handed on as missing")
 
 

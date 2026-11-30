@@ -21,6 +21,7 @@ from modules.utils import Color, Point2f, Rect
 from .knob import Knob, CHANGE_THROTTLE
 
 SLIDER_WIDTH: int = 48      # Tailwind width step of a slider without a `width` hint
+VALUE_DIGITS: int = 3       # the room a status badge keeps for each value it shows
 
 # The background of a card by its depth, lighter the deeper it sits; a path select's levels take it too.
 DEPTH_BG = ["bg-grey-9", "bg-grey-8", "bg-grey-7", "bg-grey-6", "bg-grey-5"]
@@ -66,6 +67,21 @@ def format_readout(value: Any) -> str:
     if isinstance(value, float):
         return f"{value:.1f}"
     return str(value)
+
+
+def joined_fields(settings: BaseSettings, field: Field) -> list[Field]:
+    """The field and the `joined` ones right after it: one readout, their values with a '/' between."""
+    fields: list[Field] = list(settings.fields.values())
+    start: int = fields.index(field)
+    end: int = start + 1
+    while end < len(fields) and fields[end].joined:
+        end += 1
+    return fields[start:end]
+
+
+def joined_text(values: list[Any]) -> str:
+    """The values of `joined_fields` as a readout shows them."""
+    return "/".join(format_readout(value) for value in values)
 
 
 def _wiring_css_class(settings: BaseSettings, name: str) -> str:
@@ -272,14 +288,37 @@ class Switch(Control):
 
 class Status(Control):
     """Read-only good/bad indicator: one badge carrying the field's label, green with OK or red
-    with WARNING.
+    with WARNING; with ``options`` naming the field of its value, the label and that value, with the
+    fields joined to it, and no color while ``target`` names a field that is 0.
 
     Both texts sit in the same grid cell and only one is visible, so the badge is always as wide as
-    the longer one and does not jump in size when the value flips.
+    the longer one and does not jump in size when the value flips. A value's badge has room for the
+    widest value.
     """
     widget = Widget.status
 
+    def __init__(self, settings: BaseSettings, name: str, field: Field) -> None:
+        self._values: list[Field] = joined_fields(settings, field.options) if field.options is not None else []
+        super().__init__(settings, name, field)
+
+    def watched(self) -> list[Field]:
+        return [self.field, *self._values, *([self.field.target] if self.field.target is not None else [])]
+
+    def value(self) -> Any:
+        """The verdict, the values shown, and whether there is something to judge them against."""
+        target: Field | None = self.field.target
+        return (super().value(), [getattr(self.settings, field.name) for field in self._values],
+                target is None or bool(getattr(self.settings, target.name)))
+
     def build(self) -> None:
+        if self._values:
+            room: int = len(self.label) + 1 + VALUE_DIGITS * len(self._values) + len(self._values) - 1
+            with ui.badge().classes("text-weight-bold px-2 py-1 justify-center").style(
+                    f"min-width: calc({room}ch + 16px); font-variant-numeric: tabular-nums") as badge:
+                self.text = ui.label()
+            self.badge = self.tooltip(badge)
+            self.show(self.shown)
+            return
         with ui.badge().classes("text-weight-bold px-2 py-1").style("display: inline-grid") as badge:
             self.ok_text = ui.label(f"{self.label} OK").classes("text-center").style("grid-area: 1 / 1")
             self.warning_text = ui.label(f"{self.label} WARNING").classes("text-center").style("grid-area: 1 / 1")
@@ -287,10 +326,14 @@ class Status(Control):
         self.show(self.shown)
 
     def show(self, value: Any) -> None:
-        shown, hidden = (self.ok_text, self.warning_text) if value else (self.warning_text, self.ok_text)
-        shown.classes(remove="invisible")
-        hidden.classes(add="invisible")
-        self.badge.props("color=positive" if value else "color=negative")
+        ok, values, judged = value
+        if self._values:
+            self.text.set_text(f"{self.label} {joined_text(values)}")
+        else:
+            shown, hidden = (self.ok_text, self.warning_text) if ok else (self.warning_text, self.ok_text)
+            shown.classes(remove="invisible")
+            hidden.classes(add="invisible")
+        self.badge.props("color=grey-8" if not judged else "color=positive" if ok else "color=negative")
 
 
 class Toggle(Control):
@@ -1195,16 +1238,6 @@ class InitField(Control):
         return False
 
 
-def joined_fields(settings: BaseSettings, field: Field) -> list[Field]:
-    """The field and the `joined` ones right after it: one readout, their values with a '/' between."""
-    fields: list[Field] = list(settings.fields.values())
-    start: int = fields.index(field)
-    end: int = start + 1
-    while end < len(fields) and fields[end].joined:
-        end += 1
-    return fields[start:end]
-
-
 class PinnedReadout(Control):
     """A read-only pinned field as one compact chip, "<Label> <value> <unit>", always bound; with the fields joined to
     it, "<Label> <value>/<value>"."""
@@ -1224,7 +1257,7 @@ class PinnedReadout(Control):
         return [getattr(self.settings, field.name) for field in self._joined]
 
     def _text(self, values: list[Any]) -> str:
-        return f"{self.label} {'/'.join(format_readout(value) for value in values)}{self.unit}"
+        return f"{self.label} {joined_text(values)}{self.unit}"
 
     def show(self, value: Any) -> None:
         self.chip.set_text(self._text(value))

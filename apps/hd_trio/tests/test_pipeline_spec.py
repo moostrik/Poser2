@@ -3,7 +3,7 @@
 import unittest
 
 from modules.pose import nodes, BBox, Frame, FrameDict, configure_features
-from modules.pose.pipeline import PosePipeline
+from modules.pose.pipeline import PosePipeline, PosePipelineSettings
 from modules.utils import Rect
 
 from apps.hd_trio.pose.pipeline import pipeline_spec
@@ -32,7 +32,7 @@ class PipelineSpecTest(unittest.TestCase):
         self.players = self.settings.setup.max_players
         configure_features(self.players)                     # the track features' width, as main.py sets it
         self.source = _Source(list(range(self.players)))
-        self.pipeline = PosePipeline(pipeline_spec(self.settings.setup.pose, self.source, nodes.SimilarityResultHold()))
+        self.pipeline = PosePipeline(PosePipelineSettings(), pipeline_spec(self.settings.setup.pose, self.source, nodes.SimilarityResultHold()))
         self.pipeline.start()
         self.addCleanup(self.pipeline.stop)
 

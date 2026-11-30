@@ -6,30 +6,6 @@ utils'.
 
 ## A. Readouts: rates, pinned bar, drops
 
-A4. The main row: controls, status badges and three readouts, the same in every app. Today deep_flow alone pins about
-15 read-only chips **(seen)**.
-- Output: the rate of what the show puts out: Render in deep_flow, low_flow, hd_trio and smile; in white_space the
-  conductor's light frames (`conductor.py:192`), not the Clock, whose ticks count even when one fails to make a frame
-  **(seen)**.
-  Its target: the display's refresh rate under v-sync, which the window keeps from the video mode `monitor.py:48`
-  already fetches (today it drops it **(seen)**), else `fps_limit`; the light's `light_rate`. With no target (v-sync
-  off and `fps_limit` 0, debug only) the chip stays uncolored.
-- Input: the rate at which the data pipeline hands its result to the output: Inference frames in deep_flow and
-  low_flow; in white_space and hd_trio a new `FPS` on the pose pipeline's frames where `PosePipeline` hands them on;
-  none in smile.
-  Its target: `input_fps` (INIT), shared into the join's and the pose pipeline's settings as the pose group's
-  `frequency` already is; poses judge against `input_fps / interval` (the crop `interval`). Today neither is given a
-  rate **(seen)**.
-- Output and Input are status badges with their value: green while the average is within 5% of the target and the
-  1% low at least 90% of it, red otherwise; at 60 Hz with v-sync one missed frame is a 30 fps gap, so 90% means fewer
-  than 1 in 100 frames missed. The status badge (`controls.py:269`, bool only, redraws only on its own value
-  **(seen)**) keeps the bool as the verdict, names its value field(s) with the existing `options` hint, redraws when
-  they change and reserves its width.
-- Drops: the items all stages dropped over the last 10 s, as a status badge with the count: `Drops 0` green,
-  `Drops 12` red, the same status badge with a value.
-  `DropWarning` keeps one process-wide tally, filled when it logs its warning (up to 1 s late, no extra clock), like
-  `PerformanceTimer`'s registry; the log names the stage. Check: `test_drop_warning` for the tally.
-
 A5. One camera badge. Today CameraHealth pins three badges, `mount`, `camera_fps` and `video_rate`; deep_flow and
 low_flow hide `mount` with an override of their own **(seen)**. They become one status badge, `Camera`: OK when every
 camera's rate is within 5% of `fps`, its 1% low at least half of `fps`, and its measured tilt and roll within 0.25° of

@@ -12,7 +12,7 @@ import glfw
 if TYPE_CHECKING:
     from .render import Render
 from modules.gl import Shader, enable_debug_output
-from modules.utils import FPS, Broadcast, PerformanceTimer, Waker
+from modules.utils import FPS, Broadcast, PerformanceTimer, Waker, on_target
 from .monitor import Monitor
 from .window import Window
 from .window_input import WindowInput
@@ -235,8 +235,7 @@ class WindowManager:
         """The frame's update: the update callbacks with the frame's stamp, then the renderer's."""
         start = perf_counter()
         self._fps.processed(start)
-        self.settings.avg_fps = round(self._fps.get_rate_average(start))
-        self.settings.low_fps = round(self._fps.get_rate_low(start))
+        self._write_rate(start)
         self.frame_interval = start - self.frame_timestamp if self.frame_count else 0.0
         if self.frame_count:
             self._interval_timer.add_time(self.frame_interval * 1000.0, report=False)
@@ -248,6 +247,17 @@ class WindowManager:
         except Exception:
             logger.exception("Error in update")
         self._update_timer.add_time((perf_counter() - start) * 1000.0, report=False)
+
+    def _write_rate(self, now: float) -> None:
+        """The loop's rate and its target, and whether it keeps it."""
+        s = self.settings
+        average, low = self._fps.get_rate_average(now), self._fps.get_rate_low(now)
+        target: int = max(0, s.fps_limit)
+        if self._v_synced():
+            monitor: int = self.window_settings[self._v_sync_index()].monitor
+            target = self._monitors[monitor].refresh_rate if 0 <= monitor < len(self._monitors) else 0
+        s.avg_fps, s.low_fps, s.target_fps = round(average), round(low), target
+        s.output = on_target(average, low, target)
 
     def _draw(self) -> None:
         """Each shown window drawn, the others swapped, then the v-sync window last."""
@@ -291,12 +301,10 @@ class WindowManager:
         on perf_counter, a period on from the last; a frame that ends after its deadline goes on at once, and more than
         a period behind the deadline moves to now. Every window hidden and `fps_limit` 0: 60 fps."""
         s = self.settings
-        shown: list[Window] = [w for w in self._windows if w.shown]
-        v_sync_index: int = self._v_sync_index()
-        v_synced: bool = s.v_sync and any(w.index == v_sync_index for w in shown)
+        shown: bool = any(w.shown for w in self._windows)
         limit: float = s.fps_limit                          # a negative is off; a fraction of 1 fps is 1: a wait of 1 s at most
         rate: float = max(1.0, limit) if limit > 0.0 else (0.0 if shown else 60.0)
-        if v_synced or rate <= 0.0:
+        if self._v_synced() or rate <= 0.0:
             self._next_frame = 0.0
             return
         period: float = 1.0 / rate
@@ -319,6 +327,11 @@ class WindowManager:
             window.make_current()
             glfw.swap_interval(1 if wanted[0] and window.index == wanted[1] else 0)
         self._windows[0].make_current()
+
+    def _v_synced(self) -> bool:
+        """Whether v-sync paces the loop: it is on and its window shown."""
+        index: int = self._v_sync_index()
+        return self.settings.v_sync and any(w.shown and w.index == index for w in self._windows)
 
     def _v_sync_index(self) -> int:
         """The v-sync window's index; window 0 for a name that is not one of the windows."""

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from modules.pose import Age, Angles, FrameDict, GroupRecord, GroupSync, LegDeviation, MotionGate, TorsoTilt, \
                          configure_features
-from modules.pose.pipeline import Domain, PosePipeline
+from modules.pose.pipeline import Domain, PosePipeline, PosePipelineSettings
 
 from apps.white_space.pose import Dummy, Hit, HitStreak, PlayheadOffset, dummy_id
 from apps.white_space.pose.pipeline import pipeline_spec
@@ -33,7 +33,7 @@ class PipelineSpecTest(unittest.TestCase):
         configure_features(self.players)                     # the track features' width, as main.py sets it
         self.dummy = Dummy(self.settings.setup.pose_instrument.dummy, ps.angle_extractor, ps.angle_calibrator,
                            dummy_id(self.players), Path(self.tmp.name) / 'poses.json')
-        self.pipeline = PosePipeline(pipeline_spec(ps, self.settings.setup.light, _Source(list(range(self.players))), self.dummy, lambda _cam, x: x, lambda: 0.25, lambda: 0.0))
+        self.pipeline = PosePipeline(PosePipelineSettings(), pipeline_spec(ps, self.settings.setup.light, _Source(list(range(self.players))), self.dummy, lambda _cam, x: x, lambda: 0.25, lambda: 0.0))
 
     def tearDown(self) -> None:
         self.tmp.cleanup()

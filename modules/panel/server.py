@@ -21,8 +21,8 @@ import time
 from multiprocessing.connection import Client, Connection
 from typing import Any, Callable
 
-from modules.utils import get_log_buffer
-from modules.settings import BaseSettings, Field, SettingsStore, mirror
+from modules.utils import DropWarning, get_log_buffer
+from modules.settings import BaseSettings, Field, Pinned, SettingsStore, Widget, mirror
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +41,9 @@ class PanelSettings(BaseSettings):
     browser_y: Field[int] = Field(0, access=Field.INIT, visible=False)
     browser_width: Field[int] = Field(900, access=Field.INIT, visible=False)
     browser_height: Field[int] = Field(1100, access=Field.INIT, visible=False)
+    dropped: Field[int] = Field(0, access=Field.READ, visible=False, description="Items all stages dropped over the last 10 s")
+    drops: Field[bool] = Field(True, access=Field.READ, visible=False, pinned=Pinned.MAIN, widget=Widget.status, options=dropped,
+                               description="Items all stages dropped over the last 10 s; the log names the stage")
 
 
 class PanelServer:
@@ -163,6 +166,8 @@ class PanelServer:
             if now < due:
                 continue
             due = now + LINK_INTERVAL
+            s.dropped = DropWarning.recent(now)
+            s.drops = s.dropped == 0
             changes = diff.changes()
             if changes:
                 self._send(("values", changes))

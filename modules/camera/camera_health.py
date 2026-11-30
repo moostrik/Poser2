@@ -21,7 +21,7 @@ class CameraHealthSettings(BaseSettings):
                                           description=f"Camera frame rates within {FPS_TOLERANCE:.0%} of fps; each camera view shows its rate")
     video_rate:      Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, label="Video",
                                           description="Every camera's 1% low video rate at least half its fps")
-    video_fps_avg:   Field[int]   = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Video",
+    video_fps_avg:   Field[int]   = Field(0, access=Field.READ, label="Video",
                                           description="Slowest camera's video rate: average / 1% low (fps)")
     video_low_fps:   Field[int]   = Field(0, access=Field.READ, joined=True,
                                           description="Slowest camera's video rate, 1% low (fps)")
@@ -29,7 +29,7 @@ class CameraHealthSettings(BaseSettings):
                                           description="Slowest camera's frame capture to arrival on the PC")
     depth_latency:   Field[int]   = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Depth latency", unit="ms",
                                           description="Slowest camera's depth capture to arrival on the PC")
-    link:            Field[str]   = Field("", access=Field.READ, pinned=Pinned.MAIN, label="Link", description="How the cameras reach the PC")
+    link:            Field[str]   = Field("", access=Field.READ, label="Link", description="How the cameras reach the PC")
 
 # The fraction of its configured `fps` a camera's 1% low video rate may dip to before it warns
 # (delivery stutter, which the average hides).
