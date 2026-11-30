@@ -19,7 +19,7 @@ Every number assumes this configuration unless its table says otherwise:
 
 ### First setup
 
-1. Build the venv and the model archives with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)): it runs `scripts/oak4_models.py`, which fetches the pose models from the zoo; the person detector, compiled through HubAI ([models.py](models.py), `PERSON_DETECTOR_ARCHIVE`), comes with git LFS.
+1. Build the venv and the model archives with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)): it runs `scripts/oak4_models.py`, which fetches `ONE_MODEL`'s pose model from the zoo; the person detector and `TWO_MODELS`' pose model, compiled through HubAI ([models.py](models.py), `PERSON_DETECTOR_ARCHIVE` and `RTMPOSE_ARCHIVE`), come with git LFS.
 2. Update the camera to Luxonis OS 1.49.1 with `oakctl device update -d usb:<location> -y`, after `oakctl self-update --skip-usbd` in an Administrator terminal (the USB internet sharing service is not needed). depthai 3.12 fixes a new session taken before the old one has exited only from OS 1.47.0, and on 1.25.3 depthai could not start a session over USB. The `--info` form of the update command needs `-y`, or it waits on a prompt. From 1.47.0 a camera that used a fallback MAC gets a new one, so its Ethernet address can change.
 3. Connect USB. A camera on USB and Ethernet at once is listed twice under one id, so `link` picks the route; when that route is missing, the camera opens on the other with a warning.
 
@@ -180,6 +180,19 @@ pairs the frame with its detections, a `Script` makes a crop config of each, sta
 PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
 **(deduction)**.
 
+`TWO_MODELS` poses with RTMPose-l at 288x384, the PC's model, in FP16 ([oak4_compile.py](../../../scripts/oak4_compile.py)).
+Its graph holds the ImageNet normalization: HubAI's FP16 compile left out the mean and scale it was asked for, so the
+model took raw pixels and gave NaN on 16 of 16 crops. Its first norm is divided by 16 before the square, as its sum of
+squares, 64476, lies at FP16's limit; on the crops the compiled models with and without it come out alike.
+
+On 16 crops fed straight into it the camera's SimCC values lie 0.011 off the FP32 model's at the median and at most
+0.24, where the PC's FP16 is 0.0009 and 0.022 off; their maxima lie 0 bins apart at the median, 2 at p95. The FP16
+`Sigmoid` in this graph is off by up to 0.0018, 0.0002 being FP16's own. That it is the cause is **(deduction)**: with `tanh` in
+place of it, the values come within 0.0006, and a round trip takes 24.6 ms instead of 11.4. Fed at 50 fps
+(`20261112-130105_show_v2`, `DEVICE`, 2026-11-30), every frame came back with its keypoints, no NaN, and 256 points
+scored 0.5 or more on both lie 0.25 % of the box's height off the PC's at the median, 1.18 at p95, 3.32 at most, on 16
+players.
+
 Both pose chains hold 60 fps on one player, fed `20261112-125832_measure_v2` (992x800 NV12 sent at 60 fps over USB, no
 depth, no sensor running, straightened on the PC) by the probe, 10 s each after 3 s, 2026-11-29, `TWO_MODELS` after its
 detector and its crop became those above. Latency is send to arrival on the PC, median
@@ -187,6 +200,7 @@ detector and its crop became those above. Latency is send to arrival on the PC, 
 
 | Measure                                        | `ONE_MODEL`       | `TWO_MODELS`      |
 |------------------------------------------------|-------------------|-------------------|
+| Pose model                                     | YOLOv8n-pose      | Lite-HRNet        |
 | Frames sent / back                             | 780 / 780         | 780 / 780         |
 | `dropped_clips`                                | 0                 | 0                 |
 | Messages with boxes                            | 60.0 a second     | 60.0 a second     |
@@ -500,6 +514,7 @@ Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a pl
 
 | Measure                                | `DETECTOR`, `HOST` | `DETECTOR`, `DEVICE` | `ONE_MODEL`, `DEVICE` | `TWO_MODELS`, `DEVICE` |
 |----------------------------------------|--------------------|----------------------|-----------------------|------------------------|
+| Pose model                             | none               | none                 | YOLOv8n-pose          | Lite-HRNet             |
 | Frames sent / back                     | 780 / 780          | 780 / 780            | 780 / 780             | 780 / 780              |
 | `dropped_clips`                        | 0                  | 0                    | 0                     | 0                      |
 | Send to arrival, frames, median (p95)  | 10.0 (11.3) ms     | 25.0 (27.0) ms       | 25.4 (27.3) ms        | 25.0 (31.0) ms         |

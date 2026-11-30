@@ -28,7 +28,7 @@ from .control import DepthControl, Oak4SensorControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
-from .models import tracklet_keypoints, keypoints_in_frame
+from .models import tracklet_keypoints, keypoints_in_frame, simcc_keypoints
 from .sensor import SENSOR_SOCKET, DepthModel
 from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, delivered_size, PipelineOutputs
 from .keypoint_join import KeypointJoin, Box
@@ -550,8 +550,8 @@ class Camera(Thread):
 
     def _poses_callback(self, name: str, msg) -> None:
         """The two-model chain's poses: depthai-nodes' `GatheredData`, the players' detections of one
-        frame (`reference_data`) with one keypoint message per player (`items`, in the same order),
-        each remapped from its crop into the delivered frame through the detections' own transformation, as the color
+        frame (`reference_data`) with the pose model's outputs per player (`items`, in the same order),
+        each decoded and remapped from its crop into the delivered frame through the detections' own transformation, as the color
         warp changes with the tilt."""
         if self.keypoint_join is None:
             return
@@ -559,7 +559,7 @@ class Camera(Thread):
         detections = msg.reference_data
         boxes: list[Box] = [(d.xmin, d.ymin, d.xmax, d.ymax) for d in detections.detections]
         transformation: dai.ImgTransformation | None = detections.getTransformation()
-        keypoints = [keypoints_in_frame(item, transformation) for item in msg.items]
+        keypoints = [keypoints_in_frame(*simcc_keypoints(item), item.getTransformation(), transformation) for item in msg.items]
         if len(keypoints) != len(boxes):
             logger.debug(f'{self.device_id} frame {detections.getSequenceNum()}: {len(keypoints)} poses for {len(boxes)} players')
             keypoints = (keypoints + [None] * len(boxes))[:len(boxes)]

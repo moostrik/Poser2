@@ -3,14 +3,14 @@
 import unittest
 
 from modules.camera import ModelChain
-from modules.camera.oak4.models import model_archives, PERSON_DETECTOR_ARCHIVE, POSE_ARCHIVE, TOP_DOWN_ARCHIVE
+from modules.camera.oak4.models import model_archives, PERSON_DETECTOR_ARCHIVE, POSE_ARCHIVE, RTMPOSE_ARCHIVE
 
 
 class ModelArchivesTest(unittest.TestCase):
     def test_each_chain_names_its_archives(self) -> None:
         self.assertEqual(model_archives(ModelChain.OFF), (None, None))
         self.assertEqual(model_archives(ModelChain.ONE_MODEL), (POSE_ARCHIVE, None))
-        self.assertEqual(model_archives(ModelChain.TWO_MODELS), (TOP_DOWN_ARCHIVE, PERSON_DETECTOR_ARCHIVE))
+        self.assertEqual(model_archives(ModelChain.TWO_MODELS), (RTMPOSE_ARCHIVE, PERSON_DETECTOR_ARCHIVE))
         self.assertEqual(model_archives(ModelChain.DETECTOR), (None, PERSON_DETECTOR_ARCHIVE))
 
 

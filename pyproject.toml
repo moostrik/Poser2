@@ -36,7 +36,7 @@ dependencies = [
 # `scripts\install.bat oakd` installs `oakd` instead, in `.venv-oakd`.
 [dependency-groups]
 oakd = ["depthai==2.30.0"]
-oak4 = ["depthai>=3.12.2", "depthai-nodes>=0.7"]
+oak4 = ["depthai>=3.12.2", "depthai-nodes>=0.7", "hubai-sdk>=0.3.4"]   # hubai-sdk: scripts/oak4_compile.py
 
 [tool.uv]
 package = false

@@ -18,7 +18,7 @@ from ..geometry import CameraResolution, MountConfig, frame_size, mode_size, WAR
 
 from .clip_input import FRAME_STREAM, WARP_STREAM
 from .color_warp import ColorWarpNodes
-from .models import model_archives, nn_frame_type, TRACKER_TYPE
+from .models import model_archives, nn_frame_type, check_simcc, TRACKER_TYPE
 from .pose_crop import add_pose_crop
 from .sensor import SENSOR_SOCKET, STEREO_SOCKETS, STEREO_SIZE, DEPTH_MODELS, DepthModel, direct_size
 
@@ -213,12 +213,12 @@ def add_tracker(pipeline: dai.Pipeline, frames: dai.Node.Output, detections: dai
 def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, fps: float, detector_archive: Path,
                    pose_archive: Path) -> tuple[dai.Node.Output, dai.Node.Output]:
     """The two-model chain (depthai-nodes): the detector, a crop per player cut on the device as the PC's crop step cuts
-    it (`add_pose_crop`), the top-down pose model on each, and the crops' keypoints gathered per frame beside their detections; returns the tracklets and
-    the gathered keypoints, which `KeypointJoin` puts together. The parser's score threshold is off, as it would
-    drop keypoints and leave the rest unnumbered."""
+    it (`add_pose_crop`), the top-down pose model on each, and its outputs gathered per frame beside
+    their detections; returns the tracklets and the gathered outputs, whose keypoints `KeypointJoin` puts on the
+    tracklets."""
     level: str | None = os.environ.pop('DEPTHAI_LEVEL', None)   # depthai_nodes rejects depthai's `error` at import
     try:
-        from depthai_nodes.node import ImgDetectionsFilter, ParsingNeuralNetwork, GatherData
+        from depthai_nodes.node import ImgDetectionsFilter, GatherData
     finally:
         if level is not None:
             os.environ['DEPTHAI_LEVEL'] = level
@@ -228,8 +228,9 @@ def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, fps: float, 
     persons.keepLabels([TRACKER_PERSON_LABEL])
 
     crops: dai.Node.Output = add_pose_crop(pipeline, frames, persons.out, pose_archive)
-    network: ParsingNeuralNetwork = pipeline.create(ParsingNeuralNetwork).build(crops, dai.NNArchive(pose_archive))
-    network.getParser(0).setScoreThreshold(0.0)  # pyright: ignore[reportAttributeAccessIssue]
+    archive = dai.NNArchive(pose_archive)
+    check_simcc(archive)
+    network: dai.node.NeuralNetwork = pipeline.create(dai.node.NeuralNetwork).build(crops, archive)
     gather: GatherData = pipeline.create(GatherData).build(int(round(fps)), network.out, persons.out)
 
     tracklets: dai.Node.Output = add_tracker(pipeline, detector.passthrough, persons.out)

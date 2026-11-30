@@ -6,12 +6,11 @@ from typing import TypeAlias
 import numpy as np
 import torch
 
-from modules.pose import Frame, Points2D, replace, FrameDict
+from modules.pose import Frame, Points2D, replace, FrameDict, decode_simcc
 from modules.utils import DropWarning, PerformanceTimer
 
 from ..engine import Engine, ModelType, ModelWorker, make_engine
 from ..preprocessing import crop
-from .decode import decode_simcc
 from .missing_points import without_points
 from .pose_set import PoseSetCallbackMixin
 from .settings import PoseEstimatorSettings

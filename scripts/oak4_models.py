@@ -8,9 +8,9 @@ key. The archive is copied under the name the backend expects (`models.POSE_ARCH
 not in git (`data/models/*.tar.xz` is ignored until the models are settled), so every OAK4 PC fetches
 it once, with internet: `scripts\\install.bat deep_flow` (or `low_flow`) runs this, which keeps an archive that is there.
 
-`models.PERSON_DETECTOR_ARCHIVE` is not fetched here: the zoo has no 5:4 size for this chip,
-so it is compiled from `data/models/base/yolov8n.pt` through Luxonis's HubAI, at 640x512, with
-`hubai-sdk` and a Hub API key, and kept in git LFS.
+Two archives are not fetched here, as they are compiled through Luxonis's HubAI and kept in git LFS:
+`models.PERSON_DETECTOR_ARCHIVE`, at 640x512 from `data/models/base/yolov8n.pt`, as the zoo has no 5:4
+size for this chip, and `models.RTMPOSE_ARCHIVE` (`scripts/oak4_compile.py`).
 """
 
 import argparse
@@ -24,13 +24,12 @@ import depthai as dai
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from modules.camera.oak4 import POSE_MODEL, POSE_ARCHIVE, TOP_DOWN_MODEL, TOP_DOWN_ARCHIVE  # noqa: E402
+from modules.camera.oak4 import POSE_MODEL, POSE_ARCHIVE  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
 MODELS: dict[str, str] = {              # zoo slug -> file name in data/models
     POSE_MODEL: POSE_ARCHIVE,
-    TOP_DOWN_MODEL: TOP_DOWN_ARCHIVE,
 }
 
 

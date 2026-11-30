@@ -25,69 +25,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## D. The camera runs the PC's pose model, and both chains are timed per step
 
-- **D1. `TWO_MODELS` runs RTMPose-l at 288x384.** Problem: `TWO_MODELS` poses with Lite-HRNet 192x256, the PC with
-  RTMPose-l, so a timing of the two chains compares two pose models **(seen)**. The PC runs
-  `data/models/rtmpose-l_384x288_fp16.onnx`, its head's two norms in FP32, made from `rtmpose-l_384x288.onnx`
-  (`inference/pose/settings.py`) **(seen)**. To do:
-  - `hubai-sdk` in the `oak4` install group, if `uv lock` resolves it beside depthai 3.12.2 and the GPU stack **(not
-    known; it is not installed)**. A new `scripts/oak4_compile.py` compiles the FP32 original for RVC4 through HubAI:
-    `client.convert.RVC4` with `FP16_STANDARD`, which takes no calibration images (Luxonis's docs), private, batch 1,
-    the ImageNet mean and std over the BGR crop. The FP32 file and not the PC's, as the conversion makes FP16 itself;
-    the two graphs have the same nodes but for 11 `Cast`s **(seen)**. The key is read from
-    `HUBAI_API_KEY` by name and never printed or logged. The archive, `rtmpose_l_384x288_rvc4.tar.xz`, goes in LFS
-    as the person detector's does, so only a compile needs the key.
-  - `add_pose_chain`: a plain `dai.node.NeuralNetwork` on the archive in place of `ParsingNeuralNetwork`, as
-    depthai-nodes has no SimCC parser **(seen)**; its `NNData` goes to `GatherData`, with its stamp and its crop's
-    transformation, both of which `NNData` carries **(seen: the API; that the node fills the transformation is not
-    known)**.
-  - The decode: one function. `decode_simcc` moves from `modules/inference/pose/decode.py` to `modules/pose`, which
-    both packages may import: it loads only settings and utils, no camera and no torch **(seen)**, and the camera cannot
-    import inference, which imports it. Its tests, now in `test_pose_estimator.py`, move along. `keypoints_in_frame`
-    takes the decoded points, and the output names and layout are checked against the archive, as SNPE may reorder them **(not known)**.
-    `_poses_callback` decodes on the PC's CPU, as the PC does.
-  - Lite-HRNet goes: `TOP_DOWN_MODEL`, `TOP_DOWN_ARCHIVE`, their fetch in `oak4_models.py` and their test, its score
-    threshold, and the comments and docstrings that name it. The measured `TWO_MODELS` tables in OAK4.md and LOW_FLOW.md
-    stay, labeled Lite-HRNet, until a measurement replaces them.
-
-  RTMPose-l is the camera's baseline whatever its speed: its rate and latency are measured and reported, not a gate.
-  Not known: whether FP16 on this chip overflows in the head's norms, which the PC keeps in FP32; and the speed.
-
-  Check: unit tests (the moved decode, `keypoints_in_frame`, the model names), `tests/test_layering.py`, pyright. One
-  compile, reported with its size and time. The probe, fed `20261112-130105_show_v2` from frame 600 at its recorded rate over USB,
-  `DEVICE`, `--swing 5`, 3 s and then 10 s, reporting the frames back, `dropped_clips`, and the frames with
-  boxes that lack keypoints beyond `GatherData`'s losses (OAK4.md). The points
-  scored 0.5 or more on the same 16 compared frames, against the PC's RTMPose-l on the PC's own crop of the same box:
-  within about 2 % of the box's height at the median **(deduction, as a limit)**; a farther one or NaN is a norm
-  overflowing, and the step stops and says so.
-  Rules: "Inside a package, code that does the same is written once", "Remove obsolete pathways instead of leaving
-  parallel legacy ones".
-
-- **D1b. The NaN is fixed where it is made.** Problem: built and run on 2026-11-30, RTMPose-l in FP16 on the
-  camera gives NaN scores on 16 of 16 compared players, and its finite points lie a median 58 % of the box's height
-  from the PC's, so `TWO_MODELS` poses are unusable **(seen)**. `NNData` hands FP16 back exactly **(seen)**. The FP32
-  model on the PC passes FP16's limit of 65504 at no node on those 16 crops; its highest is the first norm's sum of
-  squares, `ReduceSum_273`, at up to 64476 **(seen)**, so an overflow in the graph's own values does not explain 16
-  of 16 **(deduction)**. Unnormalized or twice-normalized pixels give sums of 2e12 and more on every crop **(seen)**,
-  and the archive names no mean or scale while its DLC holds a `normalized_input` tensor **(seen)**; whether the
-  camera normalizes the crop none, once or twice is **(not known)**. To do:
-  - Split model from input: the probe feeds the 16 crops, cut and normalized on the PC as the PC's `PoseEstimator`
-    does, straight into the archive's `NeuralNetwork` on the camera, and compares its `simcc_x`/`simcc_y` with the
-    FP32 model's on the PC.
-  - If they match, the fault is in the camera's crop chain (`pose_crop.py` to the network): its pixels are dumped
-    for the same frames and compared with the PC's crop, and the normalization is done exactly once, where the
-    archive expects it. Fixed there.
-  - If they do not match, the fault is the compiled model: the compile states the mean and scale explicitly, and the
-    first norm, at 1.6 % under FP16's limit, is rewritten to divide its input by a constant before the square and
-    multiply the result back (same value in exact arithmetic), in `scripts/oak4_compile.py` before the upload.
-    Recompiled private on HubAI as in D1. If the outputs still differ, the step stops and reports the first output
-    that differs.
-  - The PC's model stays as it is.
-
-  Check: the 16 fed crops' outputs on the camera within FP16's rounding of the PC's FP32 outputs; then D1's check,
-  unchanged: the fed run on `20261112-130105_show_v2`, no NaN, the points within about 2 % of the box's height at the
-  median on the 16 compared frames. D1 and D1b are committed together, as D1 alone gives unusable points. Rules:
-  "Fix a problem where it is made, not where it shows".
-
 - **D2. Both chains are timed per step, in one measure.** Problem: no run gives the two chains' steps side by side: the
   probe gives the camera's arrivals only, and LOW_FLOW.md's latencies are of whole chains, at 50 fps, with two pose
   models **(seen)**. The steps, each as its duration and as its arrival from the frame's send, median and p95:
@@ -96,7 +33,7 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   |------|--------------------------------------------------|------------------------------------------------|
   | Warp | `ImageUpload`'s kernel (NV12 to RGB, the warp)   | `color_warp.py`'s `ImageManip`s                |
   | YOLO | `PersonDetector`, YOLOv8n 640x512, FP16 TensorRT | `DETECTOR`'s YOLOv8n 640x512, INT8             |
-  | Pose | `PoseEstimator`, RTMPose-l, FP16 TensorRT        | RTMPose-l, FP16 (D1)                           |
+  | Pose | `PoseEstimator`, RTMPose-l, FP16 TensorRT        | RTMPose-l, FP16                                |
 
   The two YOLOv8n differ in precision **(seen: the archive, the engine)**. The pose steps run on different boxes:
   the PC's crop is the tracker's predicted box and does not wait for YOLO, the camera's is YOLO's own and does

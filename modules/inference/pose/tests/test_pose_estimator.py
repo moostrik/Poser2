@@ -8,10 +8,8 @@ import numpy as np
 import torch
 
 from modules.inference import ModelType, crop, pose
-from modules.pose import BBox, Frame, Points2D
+from modules.pose import BBox, Frame, Points2D, NUM_KEYPOINTS
 from modules.utils import Rect
-
-from ..decode import NUM_KEYPOINTS, decode_simcc
 
 
 class FakeModel:
@@ -133,18 +131,6 @@ class PoseEstimatorTest(unittest.TestCase):
         self.assertEqual([sorted(frames) for frames in told], [[0, 1], []])
         self.assertEqual(timestamps, [{0: 1.0}, {0: 1.02}])     # the empty set names its image
         self.assertTrue(all(np.isnan(frame[Points2D].values).all() for frame in told[0].values()))
-
-
-class DecodeTest(unittest.TestCase):
-    def test_keypoints_at_the_maxima_scored_by_the_lower(self) -> None:
-        simcc_x = np.zeros((1, NUM_KEYPOINTS, 8), np.float32)
-        simcc_y = np.zeros((1, NUM_KEYPOINTS, 8), np.float32)
-        simcc_x[0, :, 6] = 0.9
-        simcc_y[0, :, 2] = 0.7
-        keypoints, scores = decode_simcc(simcc_x, simcc_y)
-        self.assertTrue(np.allclose(keypoints[0], [3.0, 1.0]))
-        self.assertTrue(np.allclose(scores[0], 0.7))
-
 
 
 class ModelFileTest(unittest.TestCase):
