@@ -23,21 +23,15 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
   also shows whether this lens is equidistant as the White Space ones are (measured on those four only). Rule:
   "Fix a problem where it is made, not where it shows".
 
-## F. Each player's points finished on the camera
-
-The camera sends each frame's finished points ([OAK4.md](oak4/OAK4.md#pose-chains)), as it is to run standalone as an OAK
-App, with no PC to finish them **(site fact)**.
-
-- **F3. Measured.** Today's runs again (2026-11-30, w8a16), fed at 50 fps: 1, 2 and 3 players and show_v2, with l and m. Checked: the
-  points equal to today's, 0 drops, the pose's arrival in ms against today's (l 24.8 / 26.6 / 29.4,
-  m 17.5 / 19.5 / 20.8), and the camera's CPU with the Scripts in it. And the crop's time split (Matthias, 2026-11-30):
-  for l and m, at the sustained profile and once at the default, the NPU's own execute time from the device's DEBUG log
-  ("Executing the model took: X ms") against the crop's, which also holds its ImageManip, its waits and the input's
-  conversion. Why: Qualcomm AI Hub lists RTMPose-m at 1.75 ms on this chip's NPU, ours takes 4.1 to 4.6 ms a crop
-  **(research)**; no rebuild follows from it. The numbers go in `OAK4.md`.
-
 ## Open
 
+- One measurement, after the remaining camera work (Matthias, 2026-11-30): the points finished on the camera
+  ([OAK4.md](oak4/OAK4.md#pose-chains)), fed at 50 fps with 3 players, l and m. Checked: the points against the PC's,
+  0 drops, the pose's arrival in ms against the w8a16 runs before (l 29.4, m 20.8) and the camera's CPU; and the crop's time
+  split, at the sustained and the default profile: the NPU's own time from the device's DEBUG log ("NeuralNetwork inference
+  took", **(seen)**) against the crop's, which also holds its ImageManip, its waits and the input's conversion. Qualcomm AI
+  Hub lists RTMPose-m at 1.75 ms on this chip's NPU, the round trip here is 4.1 to 4.6 ms a crop **(research)**; no rebuild
+  follows from it. The numbers go in `OAK4.md`.
 - The camera's pose chain live with players, sensor and IMU running (E8's fed runs had no player before the sensor): once
   one is there.
 - Parked (Matthias, 2026-11-30): straightening inside the detector's resize and each pose crop, one resample each,
