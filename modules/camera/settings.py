@@ -46,7 +46,8 @@ class CameraReadings(BaseSettings):
     """What every camera reports back: the rate its frames arrive at. Read-only; a backend fills it."""
     video_fps:        Field[float] = Field(0.0, access=Field.READ, description="Video FPS")
     video_low_fps:    Field[float] = Field(0.0, access=Field.READ, description="Video rate, 1% low (fps): at the 99th percentile gap between frames")
-    video_latency:    Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to arrival on the PC")
+    video_latency:    Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to arrival on the PC, average")
+    video_latency_p99: Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to arrival on the PC, 99th percentile")
 
 
 class RigCameraReadings(CameraReadings):
@@ -57,11 +58,12 @@ class RigCameraReadings(CameraReadings):
     temperature:      Field[float] = Field(0.0, access=Field.READ, unit="°C", description="Camera chip temperature, average")
     link:             Field[str]   = Field("", access=Field.READ, description="How the camera reaches the PC; empty while closed")
     tracker_fps:      Field[float] = Field(0.0, access=Field.READ, newline=True, description="Tracker updates/s")
-    tracker_latency:  Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the tracklets' arrival on the PC")
+    tracker_latency:  Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the tracklets' arrival on the PC, average")
     tracklets:      Field[int]   = Field(0, access=Field.READ, description="Active tracklets")
     dropped_tracklets: Field[int] = Field(0, access=Field.READ, description="Tracklet messages handed on without their keypoints, since the start")
     depth_fps:        Field[float] = Field(0.0, access=Field.READ, description="Depth FPS")
-    depth_latency:    Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the depth's arrival on the PC")
+    depth_latency:    Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the depth's arrival on the PC, average")
+    depth_latency_p99: Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the depth's arrival on the PC, 99th percentile")
     dropped_depth:  Field[int]   = Field(0, access=Field.READ, description="Video frames sent without their depth, and depth without its frame, since the start")
     dropped_clips:  Field[int]   = Field(0, access=Field.READ, description="Clip frames dropped before the device took them, since the start")
     # The mount as the board reports it: NaN until measured, and on a board without an IMU.

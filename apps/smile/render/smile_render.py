@@ -107,6 +107,8 @@ class SmileRender(Render):
         # are then uploaded before the stage uses them
         message = self.sequencer.update(now)
         self.inputs.update()
+        if self.inputs.camera.timestamp is not None:
+            self.set_drawn(self.inputs.camera.timestamp)
 
         BlendState.set_blend_mode(BlendState.BlendMode.DISABLED)
         for layer in self._all_layers:

@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Callable
 
-from modules.utils import FPS, Broadcast, PerformanceTimer, Stage, on_target
+from modules.utils import FPS, Broadcast, Latency, PerformanceTimer, Stage, on_target
 
 from ..features import Points2D
 from ..frame import FrameDict, FrameDictCallback, GroupRecord, GroupCallback, has_points, replace, replace_group
@@ -61,6 +61,8 @@ class _Stage:
     group_outputs: Broadcast[[GroupRecord]]                           # the app's group callbacks
     readers:       list[StageCallback] = field(default_factory=list)  # the stages that read this one
     window:        WindowTracker | None = None
+    latency:       Latency = field(default_factory=Latency)           # a frame stage's, from the poses' capture
+    latency_outputs: Broadcast[[float, float]] = field(default_factory=lambda: Broadcast(name='pose stage latency'))
     entry:         StageCallback | None = None                        # the stage's steps, then its emit
     interpolators: InterpolatorTracker | None = None                  # the crossing, when the tick enters here
     sources:       list[TickSource] = field(default_factory=list)     # polled on the tick
@@ -124,6 +126,11 @@ class PosePipeline:
         """Subscribe to a stage's group record; the callbacks run right after the frames callbacks."""
         self._stage(stage).group_outputs.add_callback(callback)
 
+    def add_latency_callback(self, stage: int, callback: Callable[[float, float], None]) -> None:
+        """Subscribe to a frame-domain stage's latency: each set's, from its newest pose's capture (ms), and when it
+        came out (perf_counter); a set without poses has none."""
+        self._stage(stage).latency_outputs.add_callback(callback)
+
     def window(self, stage: int) -> WindowTracker:
         """The stage's window tracker (a stage with window settings)."""
         window = self._stage(stage).window
@@ -149,6 +156,10 @@ class PosePipeline:
         s.input = on_target(average, low, s.target_fps)
         s.pose_fps = round(self._pose_rate.get_rate_average(now))
         s.pose_low_fps = round(self._pose_rate.get_rate_low(now))
+        last: _Stage | None = next((stage for stage in reversed(self._stages.values()) if stage.spec.domain == Domain.FRAME), None)
+        if last is not None:
+            s.latency = round(last.latency.get_average(now))
+            s.latency_p99 = round(last.latency.get_percentile_99(now))
 
     def _count(self, frames: FrameDict) -> None:
         """A set has run through the frame stages."""
@@ -317,6 +328,9 @@ class PosePipeline:
         close_run()
 
         def emit(frames: FrameDict, group: GroupRecord) -> None:
+            if stage.spec.domain == Domain.FRAME and frames:        # an output stage's frames carry the tick
+                now: float = perf_counter()
+                stage.latency_outputs(stage.latency.add(now, _stamp(frames, now)), now)
             stage.outputs(frames)
             stage.group_outputs(group)
             if stage.window is not None:

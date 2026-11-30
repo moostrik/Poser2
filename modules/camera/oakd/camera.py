@@ -14,7 +14,7 @@ from .. import CameraRates, CameraResolution, ReprojectionPlacement, Reprojectio
     CameraTrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
-from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, lens_report, \
+from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, SensorControl, ColorSensorControl, ColorSensorSettings, WarpSettings, IrLightControl, \
     has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
     calibrate
@@ -391,8 +391,7 @@ class Camera(Thread):
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
         readings: RigCameraReadings = self.settings.readings
-        self.rates.add_video(arrival)
-        readings.video_latency = smoothed_latency(readings.video_latency, msg)
+        self.rates.add_video(arrival, timestamp)
         clip_input: ClipInput | None = self.clip_input
         if clip_input is not None:
             readings.dropped_clips += clip_input.returned.count(msg.getSequenceNum())
@@ -407,8 +406,7 @@ class Camera(Thread):
         their capture (`capture_time`)."""
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
-        self.rates.add_tracklets(arrival)
-        self.settings.readings.tracker_latency = smoothed_latency(self.settings.readings.tracker_latency, msg)
+        self.rates.add_tracklets(arrival, timestamp)
         tracklets: list[CameraTracklet] = [camera_tracklet(t, self.cam_id, timestamp) for t in msg.tracklets]
         self.settings.readings.tracklets = len(tracklets)
         self._emit_tracklets(tracklets, timestamp, arrival)
@@ -454,7 +452,7 @@ class Camera(Thread):
     # ── CameraSource ───────────────────────────────────────────────────
 
     def update(self, now: float) -> None:
-        """The rates at `now` (perf_counter) into the readings, on the app's tick."""
+        """The rates and latencies at `now` (perf_counter) into the readings, on the app's tick."""
         self.rates.update(now)
 
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:

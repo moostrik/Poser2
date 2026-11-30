@@ -2,7 +2,7 @@ from .broadcast import Broadcast
 from .capture_stream import CaptureStream
 from .drop_warning import DropWarning
 from .stage import Stage
-from .time import FPS, RATE_TOLERANCE, PerformanceTimer, SampleRing, TimerSampleCallback, Waker, bin_samples, hold_gaps, on_target, timing
+from .time import FPS, RATE_TOLERANCE, Latency, PerformanceTimer, SampleRing, TimerSampleCallback, Waker, bin_samples, hold_gaps, on_target, timing
 from .smoothing import AngleFilter, BoxKalmanFilter, EmaFilter, OneEuroFilter, SpringFilter
 from .geometry import Point2f, Quad, Rect, fill, fit
 from .logging import LogEntry, LogRingBuffer, crash_summary, get_log_buffer, install_excepthooks, setup_logging

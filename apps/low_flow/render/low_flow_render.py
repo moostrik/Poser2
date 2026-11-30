@@ -1,6 +1,5 @@
 """Low Flow render — split-view layer graph with the 2D flow: view, color, motion, bridge and fluid."""
 
-import time
 from threading import Event
 from typing import Callable, cast
 
@@ -14,7 +13,7 @@ from modules.inference import InferenceFrame, Masks, segmentation
 from modules.pose import Frame, FrameDict
 from modules.tracker import PerCamTrackerSettings
 from modules import render
-from modules.utils import FPS, Color, Rect, Point2f, fit
+from modules.utils import Color, Rect, Point2f, fit
 
 from ..board import RenderBoard
 from ..settings import FlowSettings, PoseFrame, RenderSettings, WindowsSettings
@@ -87,8 +86,6 @@ class LowFlowRender(Render):
         self._view_timer: GpuTimer = GpuTimer("GPU view")
         self._view_size: tuple[int, int] = (0, 0)       # the view layers' size, set in allocate
 
-        # Each camera's frames the motion measures, for the panel's cadence (read on any thread)
-        self.motion_rates: dict[int, FPS] = {}
         self._inference_frame_timestamps: dict[int, float] = {}     # each camera's frame run last
         self._masks: dict[int, segmentation.Image | None] = {}       # each camera's last mask, kept over a missing one
 
@@ -206,6 +203,9 @@ class LowFlowRender(Render):
         self._update_layout()
         self._follow_view_size()
 
+        for motion in self.L[ChainLayers.motion].values():
+            cast(render.MotionLayer, motion).write_rate(self.frame_timestamp)
+
         if self.screen_recording.playing:
             self._hold_show()
             return
@@ -279,7 +279,7 @@ class LowFlowRender(Render):
         bridge = cast(render.Bridge2DLayer, self.L[ChainLayers.bridge][i])
         interval: float = render.camera_frame_interval(frame.timestamp, self._inference_frame_timestamps.get(i), self.flow.motion.fps, self._dt, self._dt)
         self._inference_frame_timestamps[i] = frame.timestamp
-        self.motion_rates.setdefault(i, FPS()).processed(time.perf_counter())
+        self.set_drawn(frame.timestamp)
         output: ViewOutput = view.output
         motion.set_input(render.MotionInput(output.image, frame.timestamp, interval, mask=output.mask))
         motion.update()

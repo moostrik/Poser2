@@ -48,7 +48,7 @@ class Camera(Thread):
         return self._capture is not None
 
     def update(self, now: float) -> None:
-        """The rates at `now` (perf_counter) into the readings, on the app's tick."""
+        """The rates and latencies at `now` (perf_counter) into the readings, on the app's tick."""
         self.rates.update(now)
 
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
@@ -103,7 +103,7 @@ class Camera(Thread):
         """The frame becomes the contract's: as delivered, its mount's turn and its mirror to do, with its host time on
         the one clock."""
         arrival: float = time.perf_counter()
-        self.rates.add_video(arrival)
+        self.rates.add_video(arrival, arrival)
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=FrameType.VIDEO, image=image,
                                          timestamp=arrival,
                                          reprojection=mount_reprojection((image.shape[1], image.shape[0]), self.mount),

@@ -11,7 +11,7 @@ import depthai as dai
 from numpy import ndarray
 
 from .. import CameraRates, DepthAlignment, RigCameraReadings
-from ..oak_device import capture_time, smoothed_latency
+from ..oak_device import capture_time
 
 from .depth_match import DepthMatch
 from .pipeline import DEPTH_STREAM, CONFIDENCE_STREAM
@@ -47,10 +47,9 @@ class DepthFrames:
         self.enabled = True
 
     def close(self) -> None:
-        """The camera closed: no frame waits for its depth any more, and the latency reads 0; the drop count stays."""
+        """The camera closed: no frame waits for its depth any more; the drop count stays."""
         self.enabled = False
         self.match.clear()
-        self.readings.depth_latency = 0.0
 
     def set_lens(self, transformation: dai.ImgTransformation, intrinsics: list[list[float]],
                  frame_size: tuple[int, int]) -> None:
@@ -78,12 +77,11 @@ class DepthFrames:
         arrival: float = time.perf_counter()
         msg: dai.ImgFrame = cast(dai.ImgFrame, group[DEPTH_STREAM])
         confidence: dai.ImgFrame = cast(dai.ImgFrame, group[CONFIDENCE_STREAM])
-        self.readings.depth_latency = smoothed_latency(self.readings.depth_latency, msg)
-        self.rates.add_depth(arrival)
+        own: float = capture_time(msg, self._clock_offset)
+        self.rates.add_depth(arrival, own)
         alignment: DepthAlignment | None = self._depth_alignment(msg)
         if alignment is None:
             return                  # its video frame counts as one without depth
-        own: float = capture_time(msg, self._clock_offset)
         paired: float | None = self.match.depth(own)
         self.readings.dropped_depth = self.match.dropped
         self._emit(msg.getFrame().copy(), own if paired is None else paired, arrival, alignment,

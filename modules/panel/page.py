@@ -297,11 +297,13 @@ def header(groups: list[str], link: SettingsLink, store: SettingsStore, *, title
 def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -> None:
     """The pinned fields of the whole tree above the tabs, scaled down: the main ones (`Pinned.MAIN`), a row of what
     can be changed and a row of what can only be read, status badges first, then the latencies (`Pinned.LATENCY`), a
-    row that folds. A pinned field that is not `visible` is in the bar alone. Nothing when nothing is pinned."""
+    row that folds; each in the order of the panel's cards. A pinned field that is not `visible` is in the bar alone. Nothing when nothing is pinned."""
     fields: list[tuple[BaseSettings, str, Field]] = []
     actions: list[tuple[BaseSettings, str, Field]] = []
 
-    def collect(settings: BaseSettings) -> None:
+    placed: Placements = placements(root)
+
+    def collect(settings: BaseSettings, path: str) -> None:
         for name, field in settings.fields.items():
             # a button is in `fields` too; it goes to the actions only
             if field.pinned is not None and not field.joined and field.widget is not Widget.button:
@@ -310,11 +312,14 @@ def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -
             if field.pinned is not None:
                 actions.append((settings, name, field))
         for name, child in settings.children.items():
+            card: str = state.card_key(path, name)
             group = getattr(type(settings), name, None)
-            if not isinstance(group, Group) or group.pinned:
-                collect(child)
+            if (not isinstance(group, Group) or group.pinned) and not _after(root, card):
+                collect(child, card)
+            for owner, placed_name in placed.get(card, []):
+                collect(owner.children[placed_name], card)
 
-    collect(root)
+    collect(root, "")
     if not fields and not actions:
         return
 

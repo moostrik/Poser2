@@ -6,21 +6,6 @@ utils'.
 
 ## A. Readouts: rates, pinned bar, drops
 
-A6. The latency row: each step's latency since capture, average/99th percentile in ms (`Poses 38/45`), in the order
-the chain runs; the last chip is the end-to-end latency, the gap between two chips that step's own time. Today
-latencies are measured in a few places, each its own way (smoothed, last frame only, or drawn series) **(seen)**. A
-`utils` latency record kept like `FPS` (10 s) takes `now - timestamp` at each hand-on:
-- Video (arrival on the PC) and Depth in deep_flow, the worst camera;
-- Poses on the pose pipeline's frame stages (their frames carry the capture; the output frames carry the tick), or
-  Inference frames in deep_flow and low_flow;
-- Motion in deep_flow and low_flow;
-- Render, recorded by the app's render after the swap, once per new image, from the newest inference frame it drew;
-  the window manager knows no capture time **(seen)**.
-Bridge and fluid get no chip: they run on the same image in the same tick, so they are inside Render's. In -sim the
-chips count from playback. deep_flow's and low_flow's drawn series take their samples from these records instead of
-measuring a second time. `Link`, `Clock overruns` and the old latency fields leave the bar. Check: a test of the
-record next to `test_fps`; low_flow `test_pose_rate`, `test_inference_frames` follow.
-
 A7. The cadence group goes; each rate lives with the component that counts it. Today four apps copy counters from
 other components into `setup.cadence` on the render tick (`_update_cadence`, `_update_drops`) **(seen)**. Inference
 frames move into `InferenceFrameJoin`'s monitors, Motion into the motion render stage's settings, Poses into

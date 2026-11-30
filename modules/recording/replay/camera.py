@@ -94,7 +94,7 @@ class Camera:
         self._waker.close()
 
     def update(self, now: float) -> None:
-        """The rates at `now` (perf_counter) into the readings, on the app's tick."""
+        """The rates and latencies at `now` (perf_counter) into the readings, on the app's tick."""
         self.rates.update(now)
 
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
@@ -125,12 +125,12 @@ class Camera:
         info: ChunkInfo | None = self.player.get_chunk_info(self.cam_id)
         if frame_type == FrameType.VIDEO:
             self._video_timestamp = captured if captured is not None else arrival
-            self.rates.add_video(arrival)
+            self.rates.add_video(arrival, self._video_timestamp)
             self._update_tilt(metadata.readings if metadata is not None else None, info)
-        else:
-            self.rates.add_depth(arrival)
         # The player hands a frame's tracks with one stamp; without metadata the depth takes its video's
         timestamp: float = captured if captured is not None else self._video_timestamp if self._video_timestamp is not None else arrival
+        if frame_type == FrameType.DEPTH:
+            self.rates.add_depth(arrival, timestamp)
         straight: bool = info is not None and info.straightened        # straightened when delivered
         reprojection: Reprojection | None = None
         if info is not None and not straight:
@@ -205,6 +205,6 @@ class Camera:
 
     def _emit_tracklets(self, message: CameraTracklets) -> None:
         if message.arrival is not None:
-            self.rates.add_tracklets(message.arrival)
+            self.rates.add_tracklets(message.arrival, message.timestamp)
         self.readings.tracklets = len(message.tracklets)
         self._tracklet_callbacks(message)

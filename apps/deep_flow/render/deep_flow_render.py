@@ -1,6 +1,5 @@
 """Deep Flow render — split-view layer graph with the 3D flow: view, color, motion, bridge and the volumetric fluid."""
 
-import time
 from threading import Event
 from typing import Callable, cast
 
@@ -14,7 +13,7 @@ from modules.inference import InferenceFrame
 from modules.pose import Frame, FrameDict
 from modules.tracker import PerCamTrackerSettings
 from modules import render
-from modules.utils import FPS, Color, Rect, Point2f, fit
+from modules.utils import Color, Rect, Point2f, fit
 
 from ..board import RenderBoard
 from ..settings import FlowSettings, PoseFrame, RenderSettings, Stage, WindowsSettings
@@ -98,8 +97,6 @@ class DeepFlowRender(Render):
             ChainLayers.view_monitor: self._wire_monitors,
         }
 
-        # Each camera's frames the motion measures, for the panel's cadence (read on any thread)
-        self.motion_rates: dict[int, FPS] = {}
         self._inference_frame_timestamps: dict[int, float] = {}     # each camera's frame run last
 
         # The border around each layer in the main window
@@ -253,6 +250,9 @@ class DeepFlowRender(Render):
         self._update_layout()
         self._follow_view_size()
 
+        for motion in self.L[ChainLayers.motion].values():
+            cast(render.MotionLayer, motion).write_rate(self.frame_timestamp)
+
         if self.screen_recording.playing:
             self._hold_show()
             return
@@ -325,7 +325,7 @@ class DeepFlowRender(Render):
 
         interval: float = render.camera_frame_interval(frame.timestamp, self._inference_frame_timestamps.get(i), self.flow.motion.fps, self._dt, self._dt)
         self._inference_frame_timestamps[i] = frame.timestamp
-        self.motion_rates.setdefault(i, FPS()).processed(time.perf_counter())
+        self.set_drawn(frame.timestamp)
         output: ViewOutput = view.output
         motion.set_input(render.MotionInput(output.image, frame.timestamp, interval, output.depth, output.mask))
         motion.update()

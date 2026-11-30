@@ -15,8 +15,8 @@ from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.tracker import PerCamTracker, SortTracker
 from modules.pose import pipeline, FrameDict, configure_features
-from modules.inference import pose, person, CropExtractor, GpuDepth, GpuImage, Inference, RecordedPoses, Depth, InferenceFrame, InferenceFrameJoin, SerialUploader
-from modules.utils import FPS, PerformanceTimer
+from modules.inference import pose, person, CropExtractor, GpuDepth, GpuImage, Inference, RecordedPoses, Depth, InferenceFrameJoin, SerialUploader
+from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
 from .series import Series, TIMER_SERIES
@@ -94,7 +94,6 @@ class DeepFlowMain:
         self.crops.add_set_callback(self.pose_producer.submit)
         self.inference = Inference(p.inference, max_players, self.crops, self.pose_producer, self.person_detector)
         self.inference_frame_join = InferenceFrameJoin(p.inference_frame_join, (Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
-        self.inference_frame_rate: FPS = FPS()                                # the frames it hands on, for the panel's cadence
 
         # The camera's thread only hands its frames and tracklets over: the frames to the uploader and to the recorder
         # as they came, the tracklets to the uploader, which straightens them with their frame and hands them to the
@@ -131,9 +130,9 @@ class DeepFlowMain:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
-        self.pipeline.add_frames_callback(Stage.RAW, partial(self._on_pose_frames, Series.POSE_LATENCY_RAW))
+        self.pipeline.add_latency_callback(Stage.RAW, partial(self.board.set_time_sample, Series.POSE_LATENCY_RAW))
         self.inference.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
-        self.pipeline.add_frames_callback(Stage.SMOOTH, partial(self._on_pose_frames, Series.POSE_LATENCY_SMOOTH))
+        self.pipeline.add_latency_callback(Stage.SMOOTH, partial(self.board.set_time_sample, Series.POSE_LATENCY_SMOOTH))
 
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the inference frame join, the board
         # and the camera's interval, then its snapshot to inference; each uploaded depth to the inference frame join
@@ -144,7 +143,8 @@ class DeepFlowMain:
         self.uploader.add_finished_gpu_depth_callback(self._on_depth)
 
         # INFERENCE FRAME JOIN — each uploaded image and its depth, as one frame on the board
-        self.inference_frame_join.add_frame_callback(self._on_inference_frame)
+        self.inference_frame_join.add_frame_callback(self.board.set_inference_frame)
+        self.inference_frame_join.add_latency_callback(partial(self.board.set_time_sample, Series.CAPTURE_LATENCY))
 
         # CAMERA HEALTH — the camera's IMU reading and frame rate against the settings file, as pinned indicators
         self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
@@ -235,33 +235,14 @@ class DeepFlowMain:
         """An uploaded depth, on the uploader's thread, to the inference frame join."""
         self.inference_frame_join.submit(Depth.of(depth))
 
-    def _on_inference_frame(self, frame: InferenceFrame) -> None:
-        self.board.set_inference_frame(frame)
-        now: float = time.perf_counter()        # when the frame reaches the board: the end of the latency
-        self.inference_frame_rate.processed(now)
-        self.board.set_time_sample(Series.CAPTURE_LATENCY, (now - frame.timestamp) * 1000.0, now)
-
-    def _on_pose_frames(self, series: Series, poses: FrameDict) -> None:
-        """A stage's poses as they come out: how long after their capture."""
-        if not poses:
-            return
-        now: float = time.perf_counter()        # when the poses come out of the stage: the end of the latency
-        newest: float = max(frame.timestamp for frame in poses.values())
-        self.board.set_time_sample(series, (now - newest) * 1000.0, now)
-
     def _on_timer_sample(self, name: str, time_ms: float, timestamp: float) -> None:
         series: Series | None = TIMER_SERIES.get(name)
         if series is not None:
             self.board.set_time_sample(series, time_ms, timestamp)
 
     def _update_cadence(self, now: float) -> None:
-        """The panel's cadence: the frames the sync hands on and the frames the motion measures, the slowest camera's, and the drops."""
+        """The panel's drops, counted where they happen."""
         cadence = self.settings.setup.cadence
-        cadence.inference_frame_fps = round(self.inference_frame_rate.get_rate_average(now))
-        cadence.inference_frame_low_fps = round(self.inference_frame_rate.get_rate_low(now))
-        rates = list(self.render.motion_rates.values())
-        cadence.motion_fps = round(min((rate.get_rate_average(now) for rate in rates), default=0.0))
-        cadence.motion_low_fps = round(min((rate.get_rate_low(now) for rate in rates), default=0.0))
         cadence.upload_drops = self.uploader.dropped
         cadence.inference_frame_drops = self.board.get_dropped_inference_frames()
         cadence.pose_drops = self.settings.setup.pose.inference.dropped + self.settings.setup.pose.pose.dropped + self.pipeline.dropped

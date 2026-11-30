@@ -31,10 +31,14 @@ class CameraHealthSettings(BaseSettings):
                                           description="Slowest camera's video rate: average / 1% low (fps)")
     video_low_fps:   Field[int]   = Field(0, access=Field.READ, joined=True,
                                           description="Slowest camera's video rate, 1% low (fps)")
-    video_latency:   Field[int]   = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Video latency", unit="ms",
-                                          description="Slowest camera's frame capture to arrival on the PC")
-    depth_latency:   Field[int]   = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Depth latency", unit="ms",
-                                          description="Slowest camera's depth capture to arrival on the PC")
+    video_latency:   Field[int]   = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Video",
+                                          description="Frame capture to arrival on the PC, the worst camera: average / 99th percentile (ms)")
+    video_latency_p99: Field[int] = Field(0, access=Field.READ, joined=True,
+                                          description="Frame capture to arrival on the PC, the worst camera's 99th percentile (ms)")
+    depth_latency:   Field[int]   = Field(0, access=Field.READ, label="Depth",
+                                          description="Frame capture to the depth's arrival on the PC, the worst camera: average / 99th percentile (ms)")
+    depth_latency_p99: Field[int] = Field(0, access=Field.READ, joined=True,
+                                          description="Frame capture to the depth's arrival on the PC, the worst camera's 99th percentile (ms)")
     link:            Field[str]   = Field("", access=Field.READ, label="Link", description="How the cameras reach the PC")
 
 # The fraction of its configured `fps` a camera's 1% low video rate may dip to before it warns
@@ -105,7 +109,9 @@ class CameraHealth:
         self.settings.video_low_fps = round(min(lows, default=0.0))
         self.settings.video_rate = all(low >= LOW_RATE_FACTOR * camera.fps for camera, low in zip(self._cameras, lows))
         self.settings.video_latency = round(max((camera.readings.video_latency for camera in self._cameras), default=0.0))
+        self.settings.video_latency_p99 = round(max((camera.readings.video_latency_p99 for camera in self._cameras), default=0.0))
         self.settings.depth_latency = round(max((camera.readings.depth_latency for camera in self._cameras), default=0.0))
+        self.settings.depth_latency_p99 = round(max((camera.readings.depth_latency_p99 for camera in self._cameras), default=0.0))
         self._judge()
         self.settings.link = ', '.join(sorted({camera.readings.link for camera in self._cameras if camera.readings.link}))
 

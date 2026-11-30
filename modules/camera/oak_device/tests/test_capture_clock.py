@@ -8,7 +8,7 @@ from datetime import timedelta
 import depthai as dai
 
 from modules.camera.oak_device import capture_clock
-from modules.camera.oak_device.capture_clock import capture_time, clock_offset, smoothed_latency
+from modules.camera.oak_device.capture_clock import capture_time, clock_offset
 
 
 class FakeMessage:
@@ -54,15 +54,9 @@ class CaptureTimeTest(unittest.TestCase):
         capture_clock._future_capture_warned = False
         message = FakeMessage(-0.040)       # 40 ms after now
         with self.assertLogs('modules.camera.oak_device.capture_clock', 'WARNING') as logs:
-            smoothed_latency(0.0, message)
-            smoothed_latency(0.0, message)
+            capture_time(message, clock_offset())
+            capture_time(message, clock_offset())
         self.assertEqual(len(logs.records), 1)
-
-    def test_the_first_latency_is_the_reading_and_later_ones_pull_it(self) -> None:
-        first: float = smoothed_latency(0.0, FakeMessage(0.020))
-        self.assertAlmostEqual(first, 20.0, delta=1.0)
-        later: float = smoothed_latency(first, FakeMessage(0.120))
-        self.assertAlmostEqual(later, first + capture_clock.LATENCY_SMOOTHING * (120.0 - first), delta=1.0)
 
     def test_depthai_s_clock_is_the_one_messages_are_stamped_on(self) -> None:
         self.assertIsInstance(dai.Clock.now(), timedelta)

@@ -25,10 +25,10 @@ import time
 from collections import defaultdict
 from dataclasses import dataclass
 from enum import IntEnum, auto
-from typing import Any
+from typing import Any, Callable
 
 from modules.settings import BaseSettings, Field, Pinned, Widget
-from modules.utils import FPS, Broadcast, CaptureStream, Stage, on_target
+from modules.utils import FPS, Broadcast, CaptureStream, Latency, Stage, on_target
 
 from .inference_frame import Crops, Depth, InferenceFrame, InferenceFrameCallback, InferenceResult, Masks, Poses
 from .preprocessing import GpuImage
@@ -45,6 +45,10 @@ class InferenceFrameJoinSettings(BaseSettings):
     low_fps:       Field[int]   = Field(0, access=Field.READ, joined=True, description="Inference frames, the slowest camera's 1% low (fps)")
     input:         Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps, target=fps,
                                         description="Inference frames: average / 1% low (fps), against the cameras' rate")
+    latency:       Field[int]   = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Inference frames",
+                                        description="Frame capture to the inference frame, the worst camera: average / 99th percentile (ms)")
+    latency_p99:   Field[int]   = Field(0, access=Field.READ, joined=True,
+                                        description="Frame capture to the inference frame, the worst camera's 99th percentile (ms)")
     depth_latency: Field[float] = Field(0.0, access=Field.READ, description="The last frame's depth, from its capture to the join (ms)")
     pose_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's poses, from its capture to the join (ms)")
     mask_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's masks, from its capture to the join (ms)")
@@ -91,13 +95,19 @@ class InferenceFrameJoin:
             kind: defaultdict(lambda: CaptureStream(KEPT)) for kind in results}
         self._asks: dict[int, CaptureStream[bool]] = defaultdict(lambda: CaptureStream(KEPT))
         self._last: dict[int, float] = {}               # the capture time of each camera's last frame
-        self._rates: dict[int, FPS] = {}                # each camera's frames handed on
+        self._rates: dict[int, FPS] = defaultdict(FPS)              # each camera's frames handed on
+        self._latencies: dict[int, Latency] = defaultdict(Latency)  # their time since the capture
+        self._latency_callbacks: Broadcast[[float, float]] = Broadcast(name="inference frame latency")
         self._callbacks: Broadcast[[InferenceFrame]] = Broadcast(name="inference frame")
         self._stage: Stage[_Item] = Stage('InferenceFrameJoin', job=self._take, drop=self._dropped,
                                           key=lambda item: item.stream, size=KEPT, on_dropped=self._count_dropped)
 
     def add_frame_callback(self, callback: InferenceFrameCallback) -> None:
         self._callbacks.add_callback(callback)
+
+    def add_latency_callback(self, callback: Callable[[float, float], None]) -> None:
+        """Each frame's latency (ms) and when it was handed on (perf_counter), after the frame callbacks."""
+        self._latency_callbacks.add_callback(callback)
 
     # ── Lifecycle ──────────────────────────────────────────────────────
 
@@ -112,12 +122,16 @@ class InferenceFrameJoin:
         self._stage.settle()
 
     def update(self, now: float) -> None:
-        """The rate of the frames at `now`, the slowest camera's, into the monitors, on the app's tick."""
+        """The rate of the frames at `now`, the slowest camera's, and their latency, the worst camera's, into the
+        monitors, on the app's tick."""
         rates: list[FPS] = list(self._rates.values())
         average: float = min((rate.get_rate_average(now) for rate in rates), default=0.0)
         low: float = min((rate.get_rate_low(now) for rate in rates), default=0.0)
         self.settings.avg_fps, self.settings.low_fps = round(average), round(low)
         self.settings.input = on_target(average, low, self.settings.fps)
+        latencies: list[Latency] = list(self._latencies.values())
+        self.settings.latency = round(max((latency.get_average(now) for latency in latencies), default=0.0))
+        self.settings.latency_p99 = round(max((latency.get_percentile_99(now) for latency in latencies), default=0.0))
 
     # ── Inputs: each queues and returns ────────────────────────────────
 
@@ -221,4 +235,6 @@ class InferenceFrameJoin:
         """Frames to the callbacks, in order."""
         for frame in frames:
             self._callbacks(frame)
-            self._rates.setdefault(frame.cam_id, FPS()).processed(time.perf_counter())
+            now: float = time.perf_counter()
+            self._rates[frame.cam_id].processed(now)
+            self._latency_callbacks(self._latencies[frame.cam_id].add(now, frame.timestamp), now)

@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Any, Callable
 
+from modules.utils import Latency
 from .window_input import WindowInput
 from .window_manager import WindowManager
 from .window_settings import WindowManagerSettings
@@ -12,6 +13,9 @@ class Render(ABC):
     def __init__(self, windows: WindowManagerSettings) -> None:
         """`windows` an app's `windows` group: the window loop's settings and its windows."""
         self.window_manager: WindowManager = WindowManager(self, windows)
+        self._drawn: float = float('-inf')          # the capture time of the newest image drawn
+        self._swapped: float = float('-inf')        # that of the newest one swapped
+        self._latency: Latency = Latency()          # from an image's capture to its swap
 
     @property
     def input(self) -> WindowInput:
@@ -41,6 +45,18 @@ class Render(ABC):
     def remove_update_callback(self, callback: Callable[[float], Any]) -> None:
         """Unregister a per-frame update callback."""
         self.window_manager.remove_update_callback(callback)
+
+    def set_drawn(self, timestamp: float) -> None:
+        """The frame being made draws the camera image captured at `timestamp`."""
+        self._drawn = max(self._drawn, timestamp)
+
+    def on_swap(self, now: float) -> None:
+        """The frame's windows are swapped, at `now`: a new image's latency, and the latency into the monitors."""
+        if self._drawn > self._swapped:
+            self._swapped = self._drawn
+            self._latency.add(now, self._drawn)
+        settings: WindowManagerSettings = self.window_manager.settings
+        settings.latency, settings.latency_p99 = round(self._latency.get_average(now)), round(self._latency.get_percentile_99(now))
 
     def run(self) -> None:
         """The window loop on the calling thread, the main thread, until the windows close."""

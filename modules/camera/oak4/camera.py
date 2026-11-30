@@ -16,7 +16,7 @@ from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, Frame
     CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ModelChain, ClipFrame, ClipInfo, ClipSource
 from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report, \
     straight_intrinsics
-from ..oak_device import clock_offset, capture_time, smoothed_latency, read_lens_calibration, lens_report, \
+from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
     system_readings, device_warp_orientation, calibrate, WarpSettings
 from modules.pose import PoseModel
@@ -384,7 +384,6 @@ class Camera(Thread):
 
         readings: RigCameraReadings = self.settings.readings        # they update on a frame, and none come now
         self.rates.reset()
-        readings.video_latency = readings.tracker_latency = 0.0
         readings.cpu = readings.memory = readings.temperature = 0.0
         readings.link = ''
         readings.tracklets = 0
@@ -510,8 +509,7 @@ class Camera(Thread):
         if clip_input is not None:
             readings.dropped_clips += clip_input.returned.count(msg.getSequenceNum())
             sent = clip_input.take(msg.getSequenceNum())
-        readings.video_latency = smoothed_latency(readings.video_latency, msg)
-        self.rates.add_video(arrival)
+        self.rates.add_video(arrival, timestamp)
         if self.control is not None:
             self.control.readback(msg)
         if self._transformation is None:
@@ -547,8 +545,7 @@ class Camera(Thread):
         the keypoints come with the poses (`_poses_callback`), and the tracklets wait in the join for them."""
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
-        self.settings.readings.tracker_latency = smoothed_latency(self.settings.readings.tracker_latency, msg)
-        self.rates.add_tracklets(arrival)
+        self.rates.add_tracklets(arrival, timestamp)
         one_model: bool = self.keypoint_join is None
         tracklets: list[CameraTracklet] = [
             camera_tracklet(t, self.cam_id, timestamp, tracklet_keypoints(t.srcImgDetection) if one_model else None)
@@ -613,7 +610,7 @@ class Camera(Thread):
     # ── CameraSource ───────────────────────────────────────────────────
 
     def update(self, now: float) -> None:
-        """The rates at `now` (perf_counter) into the readings, on the app's tick."""
+        """The rates and latencies at `now` (perf_counter) into the readings, on the app's tick."""
         self.rates.update(now)
 
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:

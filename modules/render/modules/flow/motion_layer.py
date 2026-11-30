@@ -13,11 +13,13 @@ frame a None starts it over. It draws nothing; the monitors draw its output's `t
 from abc import abstractmethod
 from dataclasses import dataclass
 import math
+import time
 from typing import Annotated
 
 from modules.gl import Texture, BlendState
 from modules.flow import DepthView, TextureKind
-from modules.settings import Field, Group
+from modules.settings import Field, Group, Pinned
+from modules.utils import FPS, Latency
 from .monitor_2d_layer import DEBUG_TINT, MAIN_TINT, Monitor2DLayerSettings
 from .stage_layer import StageLayer, StageLayerSettings, StageOutput
 
@@ -73,6 +75,10 @@ class MotionLayerSettings(StageLayerSettings):
     width: Field[int] =                     Field(512, min=32, max=4096, step=32, description="Optical flow processing width")
     height: Field[int] =                    Field(288, min=32, max=4096, step=32, description="Optical flow processing height")
     fps: Field[float] =                     Field(30.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate the capture gaps are held around")
+    avg_fps: Field[int] =                   Field(0, access=Field.READ, label="Motion", newline=True, description="Frames measured: average / 1% low (fps)")
+    low_fps: Field[int] =                   Field(0, access=Field.READ, joined=True, description="Frames measured, 1% low (fps)")
+    latency: Field[int] =                   Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Motion", description="Frame capture to its motion: average / 99th percentile (ms)")
+    latency_p99: Field[int] =               Field(0, access=Field.READ, joined=True, description="Frame capture to its motion, 99th percentile (ms)")
 
     monitor_main:  Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, tint=MAIN_TINT, description="The motion stage's monitor in the main panel")
     monitor_debug: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, tint=DEBUG_TINT, description="The motion stage's monitor in the debug panel")
@@ -89,6 +95,8 @@ class MotionLayer(StageLayer[MotionInput, MotionOutput]):
         self._timestamp: float | None = None        # the capture time of the frame measured last
         self._ticks: float = 0.0                    # time counted in ticks since the last measurement (s)
         self._flow_size: tuple[int, int] = (0, 0)   # the size the flow runs at; follows settings.width/height
+        self._rate: FPS = FPS()                     # the frames measured
+        self._latency: Latency = Latency()          # from their capture
 
     # ========== Lifecycle ==========
 
@@ -158,6 +166,15 @@ class MotionLayer(StageLayer[MotionInput, MotionOutput]):
             self._measure(input, interval)
             self._ticks = 0.0
             BlendState.pop()
+            now: float = time.perf_counter()
+            self._rate.processed(now)
+            self._latency.add(now, input.timestamp)
+
+    def write_rate(self, now: float) -> None:
+        """The rate and the latency at the tick `now`, into the monitors; on every tick, one without a frame too."""
+        s = self.settings
+        s.avg_fps, s.low_fps = round(self._rate.get_rate_average(now)), round(self._rate.get_rate_low(now))
+        s.latency, s.latency_p99 = round(self._latency.get_average(now)), round(self._latency.get_percentile_99(now))
 
     def draw(self) -> None:
         """A stage draws nothing; a monitor draws its textures."""

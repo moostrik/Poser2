@@ -6,7 +6,7 @@ Its root ``Settings`` holds ``setup`` and ``flow``; each root group's files are 
 
 from enum import IntEnum, auto
 
-from modules.settings import BaseSettings, Field, Group, Widget
+from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
 from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
@@ -59,6 +59,12 @@ class LayerSettings(BaseSettings):
 #  OAK4 camera group (1 camera)
 # ---------------------------------------------------------------------------
 
+class _CameraHealthSettings(CameraHealthSettings):
+    """The cameras' health, with the depth's latency in the latency row."""
+    depth_latency: Field[int] = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Depth",
+                                      description="Frame capture to the depth's arrival on the PC: average / 99th percentile (ms)")
+
+
 class DeepFlowCameraSettings(Oak4CameraSettings):
     """deep_flow's OAK4: an OAK4's settings and its Neural Depth."""
     depth: Group[DepthSettings] = Group(DepthSettings)
@@ -80,7 +86,7 @@ class Oak4Group(BaseSettings):
 
     _cam_share: list = [fps, color, resolution, model_path]
     cam_0          : Group[DeepFlowCameraSettings]         = Group(DeepFlowCameraSettings, share=_cam_share)
-    camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings)
+    camera_health  : Group[_CameraHealthSettings]          = Group(_CameraHealthSettings)
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[num_cams, fps], defaults={
         "expected_tracks": [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE, Track.TRACKLETS, Track.POSES]})
     uploader       : Group[SerialUploaderSettings] = Group(SerialUploaderSettings)
@@ -271,12 +277,6 @@ class RenderSettings(BaseSettings):
 class CadenceSettings(BaseSettings):
     """Pinned beside the camera's video rates: the frames that get past the camera, so a frame lost on its
     way to the flow shows where (the join's frames, then the motion's measures), with the drops counted where they happen."""
-    inference_frame_fps:     Field[int] = Field(0, access=Field.READ, label="Inference frames",
-                                          description="Inference frames the sync hands on: average / 1% low (fps)")
-    inference_frame_low_fps: Field[int] = Field(0, access=Field.READ, joined=True, description="Inference frames the sync hands on, 1% low (fps)")
-    motion_fps:     Field[int] = Field(0, access=Field.READ, label="Motion",
-                                          description="Frames the motion measures: average / 1% low (fps)")
-    motion_low_fps: Field[int] = Field(0, access=Field.READ, joined=True, description="Frames the motion measures, 1% low (fps)")
     upload_drops:    Field[int]   = Field(0, access=Field.READ, label="Upload drops",
                                           description="Camera frames the uploader dropped, its queue full")
     inference_frame_drops:   Field[int]   = Field(0, access=Field.READ, label="Inference frame drops",

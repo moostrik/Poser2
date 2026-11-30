@@ -53,7 +53,7 @@ class SensorControl:
         """A frame arrived from the camera at `arrival` (perf_counter, any thread): counted for the frame rate
         readout, or as dropped when it is incomplete (network packets lost) and skipped."""
         if complete:
-            self.rates.add_video(arrival)
+            self.rates.add_video(arrival, arrival)
             return
         with self._frames_lock:
             self._dropped += 1

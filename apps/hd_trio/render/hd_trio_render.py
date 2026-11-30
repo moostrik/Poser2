@@ -251,6 +251,10 @@ class HDTrioRender(Render):
                 self._intro_player.stop()
             self._intro_proxy.clear()
 
+        for layer in self.L[Layers.center_mask].values():
+            if isinstance(layer, render.HasCaptureTime) and layer.timestamp is not None:
+                self.set_drawn(layer.timestamp)
+
         # State composition — after layer updates so textures are fresh
         for s in self._active_states:
             s.update(progress)

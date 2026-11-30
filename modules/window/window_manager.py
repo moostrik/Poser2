@@ -285,6 +285,8 @@ class WindowManager:
                 glfw.swap_buffers(window.handle)
                 self._swap_fences.append(glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0))
                 glFlush()                   # the fence sent to the GPU from this context, where it was made
+        if shown:
+            self.renderer.on_swap(perf_counter())
 
     _FENCE_TIMEOUT_NS: int = 100_000_000    # a fence not passed in 100 ms is given up on
 
