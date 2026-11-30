@@ -12,8 +12,8 @@ from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 
 
-def on_device(**settings) -> Oak4CameraSettings:
-    return Oak4CameraSettings(reprojection_placement=ReprojectionPlacement.CAMERA, **settings)
+def on_device(depth: DepthSettings | None = None, **settings) -> Camera:
+    return Camera(Oak4CameraSettings(**settings), depth=depth, reprojection_placement=ReprojectionPlacement.CAMERA)
 
 
 def emitted(camera: Camera) -> CameraFrame:
@@ -52,7 +52,7 @@ class FrameFlagsTest(unittest.TestCase):
         self.assertEqual((camera.tilt_correction.view_tilt, camera.tilt_correction.enabled), (12.0, False))
 
     def test_the_color_placed_on_the_device_is_straight_and_mirrored_when_delivered(self) -> None:
-        camera = Camera(on_device(mirror=True, tilt_correction=True))
+        camera = on_device(mirror=True, tilt_correction=True)
         self.assertTrue(camera.warps)
         camera._intrinsics = [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]]
         camera.frame_size = (640, 480)
@@ -66,10 +66,10 @@ class FrameFlagsTest(unittest.TestCase):
 
     def test_the_color_at_pc_and_the_grey_say_whether_they_are_straight(self) -> None:
         self.assertFalse(emitted(Camera(Oak4CameraSettings())).straightened)
-        self.assertTrue(emitted(Camera(Oak4CameraSettings(color=False, reprojection_placement=ReprojectionPlacement.CAMERA))).straightened)
+        self.assertTrue(emitted(on_device(color=False)).straightened)
 
     def test_a_new_reprojection_goes_to_the_device_once(self) -> None:
-        camera = Camera(on_device())
+        camera = on_device()
         camera._intrinsics = [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]]
         camera.frame_size = (640, 480)
         queue = MagicMock()
@@ -80,10 +80,10 @@ class FrameFlagsTest(unittest.TestCase):
 
     def test_the_color_placed_on_the_device_refuses_a_panorama_and_depth(self) -> None:
         with self.assertRaisesRegex(ValueError, "color frame.*CAMERA with projection CYLINDRICAL"):
-            Camera(on_device(projection=Projection.CYLINDRICAL))
+            on_device(projection=Projection.CYLINDRICAL)
         depth = DepthSettings()
         with self.assertRaisesRegex(ValueError, "color frame.*CAMERA with depth"):
-            Camera(on_device(), depth=depth)
+            on_device(depth)
         Camera(Oak4CameraSettings(projection=Projection.CYLINDRICAL), depth=depth)      # at PC it runs both
 
     def test_the_grey_frame_placed_on_the_pc_refuses_at_open(self) -> None:

@@ -14,7 +14,7 @@ from modules.utils import Color
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics, PoseRecorderSettings
 from modules.inference import BatchUploaderSettings, CameraSyncSettings, CropExtractorSettings, InferenceFrameJoinSettings, InferenceSettings, ModelType, \
-    PersonDetectorSettings, PoseEstimatorSettings, SegmenterSettings
+    OptionalPersonDetectorSettings, PoseEstimatorSettings, SegmenterSettings
 from modules.gl import BlendState
 from modules.window import WindowManagerSettings, WindowSettings
 from .flow import GradientFlowSettings, Fluid2DSettings, bridge_2d
@@ -160,7 +160,7 @@ class OakGroup(BaseSettings):
     cam_2        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]      = Group(CameraHealthSettings)
     simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[num_cams, fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
-    person_detector     : Group[PersonDetectorSettings] = Group(PersonDetectorSettings)     # the PC detector, live and in playback
+    person_detector     : Group[OptionalPersonDetectorSettings] = Group(OptionalPersonDetectorSettings)     # the PC detector, live and in playback
     tracker      : Group[PerCamTrackerSettings]  = Group(PerCamTrackerSettings)
     frame_sync   : Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])

@@ -1,6 +1,6 @@
 """deep_flow's input cadence and latency in -sim, over one stretch of a recording.
 
-Runs deep_flow -sim headless on `--folder`, with the recorded tracklets and the pose model running in the app, and
+Runs deep_flow -sim headless on `--folder`, with the PC detector and the pose model running in the app, and
 measures while the playhead is between `--start` and `--end` (seconds of the recording, a stretch found first from the
 recording's metadata, `scripts/recording_motion.py`):
 - the camera's hand-over: the gaps between video frames, and the camera thread's time per frame (the frame's
@@ -15,9 +15,9 @@ Writes the report as JSON in `--out` and prints it. The app is stopped in a `fin
 twice the time it should take.
 
 With `--record` it records over the stretch, as `probe_<LABEL>` in the app's recordings, and reports what the
-recording went without. With `--detector` the PC detector finds the players in place of the recorded tracklets.
+recording went without.
 
-    python scripts/cadence_probe.py LABEL --folder FOLDER --start S --end S [--out DIR] [--record] [--detector]
+    python scripts/cadence_probe.py LABEL --folder FOLDER --start S --end S [--out DIR] [--record]
 """
 import json
 import os
@@ -79,21 +79,18 @@ def main() -> int:
     parser.add_argument('--end', type=float, required=True, help='its end in the recording (s)')
     parser.add_argument('--out', default='.', help='the folder the report goes in')
     parser.add_argument('--record', action='store_true', help='record over the stretch, as `probe_<label>` in the recordings')
-    parser.add_argument('--detector', action='store_true', help='the PC detector finds the players, in place of the recorded tracklets')
     args = parser.parse_args()
 
     setup_logging(verbose=False, name='deep_flow')
     install_excepthooks()
     load_startup = SettingsStore.load_startup
 
-    def load_with_detector(store: SettingsStore, root: BaseSettings) -> None:
-        """The settings files, then the PC detector or the recorded tracklets, and the PC's poses: they are INIT, so set
-        before the app builds."""
+    def load_with_pc_poses(store: SettingsStore, root: BaseSettings) -> None:
+        """The settings files, then the PC's poses: the producer is INIT, so set before the app builds."""
         load_startup(store, root)
-        cast(Settings, root).setup.camera.person_detector.enabled = args.detector
         cast(Settings, root).setup.pose.pose_producer = PoseProducerType.PC
 
-    with patch.object(SettingsStore, 'load_startup', load_with_detector):
+    with patch.object(SettingsStore, 'load_startup', load_with_pc_poses):
         app = DeepFlowMain(simulation=True, interface=False)
     settings = app.settings.setup
     settings.camera.simulator.folder = args.folder

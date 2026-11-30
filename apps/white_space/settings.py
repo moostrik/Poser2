@@ -14,7 +14,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics
-from modules.inference import BatchUploaderSettings, CameraSyncSettings, CropExtractorSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
+from modules.inference import BatchUploaderSettings, CameraSyncSettings, CropExtractorSettings, InferenceSettings, ModelType, OptionalPersonDetectorSettings, \
     PoseEstimatorSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from .light import LightSettings, PoseInstrumentSettings
@@ -118,7 +118,7 @@ class OakGroup(BaseSettings):
     cam_3     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]   = Group(CameraHealthSettings)
     simulator : Group[PlayerSettings]         = Group(PlayerSettings, share=[num_cams, fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
-    person_detector  : Group[PersonDetectorSettings] = Group(PersonDetectorSettings)     # the PC detector, live and in playback
+    person_detector  : Group[OptionalPersonDetectorSettings] = Group(OptionalPersonDetectorSettings)     # the PC detector, live and in playback
     frame_sync: Group[CameraSyncSettings]         = Group(CameraSyncSettings, share=[fps])
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
     uploader     : Group[BatchUploaderSettings]   = Group(BatchUploaderSettings)

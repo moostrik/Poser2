@@ -79,7 +79,7 @@ class Oak4Group(BaseSettings):
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[num_cams, fps], defaults={
         "expected_tracks": [Track.VIDEO, Track.TRACKLETS, Track.POSES]})
     uploader       : Group[SerialUploaderSettings] = Group(SerialUploaderSettings)
-    person_detector: Group[PersonDetectorSettings] = Group(PersonDetectorSettings)   # the PC detector, live and in playback
+    person_detector: Group[PersonDetectorSettings] = Group(PersonDetectorSettings)   # the detector, on the PC or on the camera
     control        : Group[ChunkTimerSettings]             = Group(ChunkTimerSettings, share=[start, stop, split, split_seconds])
     recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[num_cams, fps, keyframe_interval, start, stop, split])
     tracker        : Group[PerCamTrackerSettings]       = Group(PerCamTrackerSettings)
@@ -131,7 +131,7 @@ class PoseProducerType(IntEnum):
     """Whose poses the app takes."""
     PC =        0       # the PC's pose model
     RECORDED =  1       # the recording's, in replay; live it is the PC's
-    CAMERA =    2       # the camera's own pose chain's (`model_chain`), in replay the recording's of it
+    CAMERA =    2       # the camera's own pose chain's, in replay the recording's of it
 
 
 class PoseGroup(BaseSettings):
@@ -144,7 +144,7 @@ class PoseGroup(BaseSettings):
     output_frequency:   Field[float]                = Field(60.0)
     crop_interval:      Field[int]                  = Field(1, min=1, max=8, visible=False, description="Frames from one pose crop to the next")
 
-    pose_producer:      Field[PoseProducerType]     = Field(PoseProducerType.PC, access=Field.INIT, description="Whose poses the app takes: the PC's pose model, the recording's in replay, or the camera's")
+    pose_producer:      Field[PoseProducerType]     = Field(PoseProducerType.PC, access=Field.INIT, description="Where the pose pipeline runs: on the PC, on the camera, or the recording's poses in replay")
 
     _batch_share  : list = [max_players, model_type, onnx_path, engine_path, verbose]
     _feature_share: list = [frequency, output_frequency]

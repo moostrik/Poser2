@@ -528,14 +528,15 @@ def draw(frame: CameraFrame, message: CameraTracklets, path: str, beside: np.nda
     cv2.imwrite(path, image)
 
 
-def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, image: str, start: int | None, swing: float,
-                    with_pc: bool = False, node_times: bool = False, sensor: LiveSensor | None = None) -> int:
+def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, placement: ReprojectionPlacement, folder: Path,
+                    seconds: float, image: str, start: int | None, swing: float, with_pc: bool = False, node_times: bool = False, sensor: LiveSensor | None = None) -> int:
     """The camera fed `folder`: `WARM_UP` s, then `seconds` measured and reported; `with_pc`, the PC's stages on its
     frames; `sensor`, the sensor running beside."""
     nodes: NodeTimes | None = NodeTimes() if node_times else None
     clips = RecordingClips(folder, settings.fps, WARM_UP + seconds, start, swing)
     tracker, max_players = picked_players(settings.pose_model)
-    camera = Camera(settings, clips=clips, tracker=tracker, max_players=max_players)
+    camera = Camera(settings, clips=clips, tracker=tracker, max_players=max_players, model_chain=model_chain,
+                    reprojection_placement=placement)
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed
     straight: list[tuple[CameraFrame, int]] = []        # the straightened ones to hold against the PC's, after the run
     messages: list[CameraTracklets] = []
@@ -603,7 +604,7 @@ def probe_recording(settings: Oak4CameraSettings, folder: Path, seconds: float, 
     late = [message for message in messages if message.timestamp >= since]
     boxed = [message for message in late if message.tracklets]
     pointed = [message for message in boxed if any(t.keypoints is not None for t in message.tracklets)]
-    logger.info(f'RESULT {settings.model_chain.name} on {folder.name}, {settings.reprojection_placement.name}, link {link}, '
+    logger.info(f'RESULT {model_chain.name} on {folder.name}, {placement.name}, link {link}, '
                 f'{span:.1f} s measured after {WARM_UP:.0f} s, cpu {sum(load) / len(load):.0f} %')
     logger.info(f'RESULT sent {len(clips.sent)}, {(len(clips.sent) - warm) / span:.2f}/s; back {len(frames)}, '
                 f'{len(measured) / span:.2f}/s; dropped_clips {dropped}')
@@ -705,21 +706,20 @@ def main(argv: list[str] | None = None) -> int:
     settings.ir_lights.flood_light = args.flood_light
     settings.mirror = args.mirror
     settings.rotation = Rotation(args.rotation)
-    settings.reprojection_placement = (ReprojectionPlacement[args.placement] if args.placement
-                                       else ReprojectionPlacement.CAMERA if args.grey else ReprojectionPlacement.PC)
     settings.tilt_correction = args.view_tilt is not None
     settings.view_tilt = args.view_tilt or 0.0
-    settings.model_chain = (ModelChain.OFF if args.no_model else ModelChain.TWO_MODELS if args.two_models
-                            else ModelChain.DETECTOR)
     settings.pose_model = PoseModel[args.pose_model]
-    if args.pc:
-        settings.model_chain = ModelChain.OFF
-        settings.reprojection_placement = ReprojectionPlacement.PC
     settings.initialize()
+    placement: ReprojectionPlacement = (ReprojectionPlacement[args.placement] if args.placement
+                                        else ReprojectionPlacement.CAMERA if args.grey else ReprojectionPlacement.PC)
+    model_chain: ModelChain = (ModelChain.OFF if args.no_model else ModelChain.TWO_MODELS if args.two_models
+                               else ModelChain.DETECTOR)
+    if args.pc:
+        placement, model_chain = ReprojectionPlacement.PC, ModelChain.OFF
     if args.recording:
         sensor: LiveSensor | None = LiveSensor(settings) if args.live_sensor else None
-        return probe_recording(settings, Path(args.recording), args.seconds, args.image, args.start, args.swing,
-                               with_pc=args.pc, node_times=args.node_times, sensor=sensor)
+        return probe_recording(settings, model_chain, placement, Path(args.recording), args.seconds, args.image, args.start,
+                               args.swing, with_pc=args.pc, node_times=args.node_times, sensor=sensor)
     depth: DepthSettings | None = None
     if not args.no_depth:
         depth = DepthSettings(depth_model=DepthModel[args.depth])
@@ -729,7 +729,8 @@ def main(argv: list[str] | None = None) -> int:
     depths: list[CameraFrame] = []
     tracklets: list[list[CameraTracklet]] = []
     tracker, max_players = picked_players(settings.pose_model)
-    camera = Camera(settings, depth=depth, tracker=tracker, max_players=max_players)
+    camera = Camera(settings, depth=depth, tracker=tracker, max_players=max_players, model_chain=model_chain,
+                    reprojection_placement=placement)
     camera.add_frame_callback(lambda frame: (frames if frame.kind == FrameType.VIDEO else depths).append(frame))
     camera.add_tracklet_callback(lambda message: tracklets.append(message.tracklets))
     camera.start()

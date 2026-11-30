@@ -12,22 +12,25 @@ from modules.camera.oak4.settings import Oak4CameraSettings
 
 
 def grey() -> Oak4CameraSettings:
-    settings = Oak4CameraSettings(device_id='A', color=False, reprojection_placement=ReprojectionPlacement.CAMERA,
-                                  view_tilt=16.0)
+    settings = Oak4CameraSettings(device_id='A', color=False, view_tilt=16.0)
     settings.readings.roll_offset = 0.5
     return settings
 
 
+def grey_camera(settings: Oak4CameraSettings, warp: WarpSettings) -> Camera:
+    return Camera(settings, warp=warp, reprojection_placement=ReprojectionPlacement.CAMERA)
+
+
 class GreyWarpTest(unittest.TestCase):
     def test_a_first_open_is_at_0_and_0(self) -> None:
-        camera = Camera(grey(), warp=WarpSettings())
+        camera = grey_camera(grey(), WarpSettings())
         camera._set_orientation()
         self.assertEqual(camera.mount_config.tilt, 0.0)
         self.assertAlmostEqual(camera.mount_config.roll, -0.5)          # less roll_offset
         self.assertEqual(camera.readings.tilt_corrected, 0.0)
 
     def test_the_grey_mesh_is_built_from_the_calibration(self) -> None:
-        camera = Camera(grey(), warp=WarpSettings(tilt_calibrated=10.0, roll_calibrated=3.0))
+        camera = grey_camera(grey(), WarpSettings(tilt_calibrated=10.0, roll_calibrated=3.0))
         camera._set_orientation()
         self.assertEqual((camera.mount_config.tilt, camera.mount_config.roll), (10.0, 2.5))
         built: list[tuple] = []
@@ -44,7 +47,7 @@ class GreyWarpTest(unittest.TestCase):
     def test_tilt_correction_off_looks_at_the_view_tilt_level(self) -> None:
         settings = grey()
         settings.tilt_correction = False
-        camera = Camera(settings, warp=WarpSettings(tilt_calibrated=10.0, roll_calibrated=3.0))
+        camera = grey_camera(settings, WarpSettings(tilt_calibrated=10.0, roll_calibrated=3.0))
         camera._set_orientation()
         self.assertEqual((camera.mount_config.tilt, camera.mount_config.roll), (16.0, 0.0))
 
@@ -52,7 +55,7 @@ class GreyWarpTest(unittest.TestCase):
 class StraightenTest(unittest.TestCase):
     def test_the_reading_is_written_on_the_button_only(self) -> None:
         warp = WarpSettings()
-        camera = Camera(grey(), warp=warp)
+        camera = grey_camera(grey(), warp)
         camera.mount_readout.tilt, camera.mount_readout.roll = 12.0, 91.0
         warp.bind(WarpSettings.straighten, camera._on_straighten)          # as `start()` binds it
         self.addCleanup(warp.unbind, WarpSettings.straighten, camera._on_straighten)
@@ -64,7 +67,7 @@ class StraightenTest(unittest.TestCase):
 
     def test_without_an_imu_reading_nothing_is_written(self) -> None:
         warp = WarpSettings()
-        camera = Camera(grey(), warp=warp)
+        camera = grey_camera(grey(), warp)
         with self.assertLogs('modules.camera.oak_device.straighten', 'WARNING'):
             self.assertFalse(camera._calibrate())
         self.assertEqual(warp.tilt_calibrated, 0.0)

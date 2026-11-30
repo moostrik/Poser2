@@ -106,10 +106,10 @@ class ClipInputTest(unittest.TestCase):
 
 
 class ClipCameraTest(unittest.TestCase):
-    def camera(self, recording: ClipInfo, settings: Oak4CameraSettings | None = None) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
+    def camera(self, recording: ClipInfo, placement: ReprojectionPlacement = ReprojectionPlacement.PC) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
         """A camera fed `recording`, open as far as its clip input."""
-        settings = settings if settings is not None else Oak4CameraSettings()
-        camera = Camera(settings, clips=MagicMock())
+        settings = Oak4CameraSettings()
+        camera = Camera(settings, clips=MagicMock(), reprojection_placement=placement)
         camera._info_callback(recording)
         camera._set_resolution(settings.resolution)
         camera._read_frame_lens()
@@ -160,7 +160,7 @@ class ClipCameraTest(unittest.TestCase):
 
     def on_device(self, recording: ClipInfo) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
         """The same, the camera straightening its frames itself."""
-        return self.camera(recording, Oak4CameraSettings(reprojection_placement=ReprojectionPlacement.CAMERA))
+        return self.camera(recording, ReprojectionPlacement.CAMERA)
 
     def test_at_camera_each_frame_goes_in_with_the_warp_of_its_own_reading(self) -> None:
         camera, queue, frames = self.on_device(info(mirror=True))

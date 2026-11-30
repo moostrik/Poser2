@@ -1,9 +1,9 @@
-"""Whose poses the app runs with: the setting's, or the PC's where the setting's are not there; and what the camera's
-need of the other settings."""
+"""Whose poses the app runs with: the setting's, or the PC's where the setting's are not there; and what runs on the
+camera and on the PC for them."""
 
 import logging
 
-from modules.camera import ModelChain
+from modules.camera import ModelChain, ReprojectionPlacement
 
 from ..settings import PoseProducerType
 
@@ -19,21 +19,21 @@ def running_producer_type(saved: PoseProducerType, replaying: bool) -> PoseProdu
     return saved
 
 
-def camera_picks(producer: PoseProducerType, replaying: bool, chain: ModelChain) -> bool:
-    """Whether the camera picks the players: with its poses, where it crops them (`TWO_MODELS`). A recording played on
-    the PC names no slots."""
-    return producer == PoseProducerType.CAMERA and not replaying and chain == ModelChain.TWO_MODELS
+def model_chain(producer: PoseProducerType) -> ModelChain:
+    """The models on the camera, live and fed: the detector and the pose model where its poses are taken, else none."""
+    return ModelChain.TWO_MODELS if producer == PoseProducerType.CAMERA else ModelChain.OFF
 
 
-def require_camera_poses(producer: PoseProducerType, replaying: bool, chain: ModelChain, host_detecting: bool) -> None:
-    """Refuses, with an error that names both settings, the camera's poses where the camera makes none, and beside the
-    PC detector: its players' device ids are the SORT tracker's, so the keypoints would match nobody. A recording played
-    on the PC (`replaying`) brings its own keypoints, whatever the chain."""
-    if producer != PoseProducerType.CAMERA:
-        return
-    if not replaying and chain != ModelChain.TWO_MODELS:
-        raise ValueError(f'pose_producer CAMERA takes the poses of the camera, which makes none with model_chain {chain.name}: '
-                         f'set model_chain to {ModelChain.TWO_MODELS.name}')
-    if host_detecting:
-        raise ValueError("pose_producer CAMERA takes the camera's players, where person_detector.enabled finds its own: "
-                         "turn one of the two off")
+def reprojection_placement(producer: PoseProducerType) -> ReprojectionPlacement:
+    """Where the camera's frames are straightened: where the poses are made, so the models see them straight."""
+    return ReprojectionPlacement.CAMERA if producer == PoseProducerType.CAMERA else ReprojectionPlacement.PC
+
+
+def host_detects(producer: PoseProducerType) -> bool:
+    """Whether the PC detector finds the players; else the camera does, or the recording its poses are of."""
+    return producer != PoseProducerType.CAMERA
+
+
+def camera_picks(producer: PoseProducerType, replaying: bool) -> bool:
+    """Whether the camera picks the players: with its poses. A recording played on the PC names no slots."""
+    return producer == PoseProducerType.CAMERA and not replaying

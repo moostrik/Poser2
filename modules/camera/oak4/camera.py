@@ -54,12 +54,15 @@ class Camera(Thread):
 
     def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth: DepthSettings | None = None,
                  warp: WarpSettings | None = None, clips: ClipSource | None = None,
-                 tracker: PerCamTrackerSettings | None = None, max_players: int = 1) -> None:
+                 tracker: PerCamTrackerSettings | None = None, max_players: int = 1,
+                 model_chain: ModelChain = ModelChain.OFF,
+                 reprojection_placement: ReprojectionPlacement = ReprojectionPlacement.PC) -> None:
         """`depth`: the app's depth group, which the camera delivers depth for; None, no depth. `warp`: the app's
         device warp calibration and Straighten, for a grey camera; None, the warp at 0 and 0 with no Straighten.
-        `tracker`: the app's tracker's thresholds, by which the two-model chain picks the up to `max_players` players it
-        poses."""
-        if settings.model_chain == ModelChain.TWO_MODELS and tracker is None:
+        `model_chain`: the models that run on the camera. `tracker`: the app's tracker's thresholds, by which the
+        two-model chain picks the up to `max_players` players it poses. `reprojection_placement`: where the frames are
+        straightened."""
+        if model_chain == ModelChain.TWO_MODELS and tracker is None:
             raise ValueError('the OAK4: model_chain TWO_MODELS picks its players by the thresholds of a per-camera '
                              'tracker, which this app has not')
         self.tracker: PerCamTrackerSettings | None = tracker
@@ -88,8 +91,8 @@ class Camera(Thread):
         self.color: bool =              settings.color
         self.depth_settings: DepthSettings | None = depth
         self.depth_model: DepthModel | None = depth.depth_model if depth is not None and clips is None else None
-        check_placement(self.color, settings.reprojection_placement, settings.projection, self.depth_model is not None)
-        self.on_device: bool =          settings.reprojection_placement == ReprojectionPlacement.CAMERA
+        check_placement(self.color, reprojection_placement, settings.projection, self.depth_model is not None)
+        self.on_device: bool =          reprojection_placement == ReprojectionPlacement.CAMERA
         for resolution in (settings.resolution, settings.ethernet_resolution):
             require_resolution(self.color, resolution, f'OAK4 {self.device_id}')
 
@@ -105,7 +108,7 @@ class Camera(Thread):
         self.frame_height: int = 0
         self.frame_size: tuple[int, int] = (0, 0)
         self._set_resolution(settings.resolution)
-        self.model_chain: ModelChain = settings.model_chain
+        self.model_chain: ModelChain = model_chain
         self.pose_model: PoseModel = settings.pose_model
         self.keypoint_join: KeypointJoin | None = (KeypointJoin(on_dropped=self._set_dropped_tracklets)
                                                    if self.model_chain == ModelChain.TWO_MODELS else None)

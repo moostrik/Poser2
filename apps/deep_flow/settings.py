@@ -88,7 +88,7 @@ class Oak4Group(BaseSettings):
     cam_0          : Group[DeepFlowCameraSettings]         = Group(DeepFlowCameraSettings, share=_cam_share)
     camera_health  : Group[_CameraHealthSettings]          = Group(_CameraHealthSettings)
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[num_cams, fps], defaults={
-        "expected_tracks": [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE, Track.TRACKLETS, Track.POSES]})
+        "expected_tracks": [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE, Track.POSES]})
     uploader       : Group[SerialUploaderSettings] = Group(SerialUploaderSettings)
     person_detector: Group[PersonDetectorSettings] = Group(PersonDetectorSettings)   # the PC detector, live and in playback
     control        : Group[ChunkTimerSettings]             = Group(ChunkTimerSettings, share=[start, stop, split, split_seconds])

@@ -90,8 +90,6 @@ class CameraSettings(BaseSettings):
     mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
     projection:     Field[Projection] = Field(Projection.PERSPECTIVE, access=Field.INIT,
                                          description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
-    reprojection_placement: Field[ReprojectionPlacement] = Field(ReprojectionPlacement.PC, access=Field.INIT,
-                                         description="Where the frame is straightened: on the camera or on the PC")
 
     readings:     Group[CameraReadings]     = Group(CameraReadings)
 
@@ -109,7 +107,5 @@ class RigCameraSettings(CameraSettings):
                                          description="Rows of a warped frame (px); 0 = the sensor mode's rows")
     tilt_correction: Field[bool] = Field(True, access=Field.INIT,
                                          description="Straighten the frames for the IMU's tilt and roll; off: the view at view_tilt, roll 0")
-    model_chain:   Field[ModelChain] = Field(ModelChain.DETECTOR, access=Field.INIT,
-                                         description="Models on the camera: none, a detector alone, or a detector and a pose model on each crop")
 
     readings:     Group[RigCameraReadings]  = Group(RigCameraReadings)

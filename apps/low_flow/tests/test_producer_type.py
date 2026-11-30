@@ -1,10 +1,12 @@
-"""Whose poses the app runs with: the setting's, the PC's pose model where no recording is played."""
+"""Whose poses the app runs with: the setting's, the PC's pose model where no recording is played; and what runs where for
+each."""
 
 import unittest
 
-from apps.low_flow.pose.producer_type import camera_picks, require_camera_poses, running_producer_type
+from apps.low_flow.pose.producer_type import camera_picks, host_detects, model_chain, reprojection_placement, \
+    running_producer_type
 from apps.low_flow.settings import PoseProducerType, Settings
-from modules.camera import ModelChain
+from modules.camera import ModelChain, ReprojectionPlacement
 
 LOGGER: str = 'apps.low_flow.pose.producer_type'
 
@@ -29,33 +31,21 @@ class ProducerTypeTest(unittest.TestCase):
             self.assertEqual(running_producer_type(PoseProducerType.PC, replaying=False), PoseProducerType.PC)
 
 
-class CameraPicksTest(unittest.TestCase):
-    def test_only_with_the_poses_of_the_two_model_chain_live_and_fed(self) -> None:
-        picking = [(producer, replaying, chain) for producer in PoseProducerType for replaying in (False, True)
-                   for chain in ModelChain if camera_picks(producer, replaying, chain)]
-        self.assertEqual(picking, [(PoseProducerType.CAMERA, False, ModelChain.TWO_MODELS)])
+class PipelineTest(unittest.TestCase):
+    def test_the_camera_s_poses_run_the_pipeline_on_the_camera(self) -> None:
+        producer = PoseProducerType.CAMERA
+        self.assertEqual((model_chain(producer), reprojection_placement(producer), host_detects(producer)),
+                         (ModelChain.TWO_MODELS, ReprojectionPlacement.CAMERA, False))
 
-
-class RequireCameraPosesTest(unittest.TestCase):
-    def test_the_camera_s_poses_need_a_pose_chain_live_and_fed(self) -> None:
-        for chain in (ModelChain.OFF, ModelChain.DETECTOR):
-            with self.assertRaisesRegex(ValueError, f'pose_producer CAMERA.*model_chain {chain.name}.*TWO_MODELS'):
-                require_camera_poses(PoseProducerType.CAMERA, False, chain, False)
-        require_camera_poses(PoseProducerType.CAMERA, False, ModelChain.TWO_MODELS, False)
-
-    def test_a_replay_on_the_pc_asks_no_model_chain(self) -> None:
-        for chain in ModelChain:
-            require_camera_poses(PoseProducerType.CAMERA, True, chain, False)
-
-    def test_the_camera_s_poses_beside_the_pc_detector_are_refused(self) -> None:
-        for replaying in (False, True):
-            with self.assertRaisesRegex(ValueError, 'pose_producer CAMERA.*person_detector.enabled'):
-                require_camera_poses(PoseProducerType.CAMERA, replaying, ModelChain.TWO_MODELS, True)
-
-    def test_another_producer_takes_any_chain_and_the_pc_detector(self) -> None:
+    def test_the_pc_s_and_the_recording_s_run_it_on_the_pc(self) -> None:
         for producer in (PoseProducerType.PC, PoseProducerType.RECORDED):
-            for chain in ModelChain:
-                require_camera_poses(producer, False, chain, True)
+            self.assertEqual((model_chain(producer), reprojection_placement(producer), host_detects(producer)),
+                             (ModelChain.OFF, ReprojectionPlacement.PC, True))
+
+    def test_the_camera_picks_with_its_poses_live_and_fed(self) -> None:
+        picking = [(producer, replaying) for producer in PoseProducerType for replaying in (False, True)
+                   if camera_picks(producer, replaying)]
+        self.assertEqual(picking, [(PoseProducerType.CAMERA, False)])
 
 
 if __name__ == '__main__':

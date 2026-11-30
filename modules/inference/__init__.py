@@ -4,7 +4,7 @@ from .preprocessing import (crop, source, GpuDepth, GpuImage, ImageSnapshot, Ima
                             CropExtractorSettings, CutChoice, ImageUpload, SerialUploader, SerialUploaderSettings, BatchUploader, BatchUploaderSettings,
                             DepthAligner, depth_meters, CameraSync, CameraSyncSettings, SyncMessage, SyncSetCallback)
 from .pose import CameraPoses, CameraPosesSettings, PoseEstimatorSettings, PoseSetCallback, PoseTrackFeed, RecordedPoses
-from .person import PersonDetectorSettings
+from .person import OptionalPersonDetectorSettings, PersonDetectorSettings
 from .segmentation import SegmenterSettings
 from .inference_frame import Crops, Depth, InferenceFrame, InferenceFrameCallback, InferenceResult, Masks, Poses
 from .inference_frame_join import InferenceFrameJoin, InferenceFrameJoinSettings

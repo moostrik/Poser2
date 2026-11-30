@@ -7,9 +7,9 @@ recordings on the host with the replay backend, with no camera attached.
 import time
 from functools import partial
 
-from modules.camera import CameraSource, CameraHealth, CameraTracklets, ModelChain, TiltCorrection
+from modules.camera import CameraSource, CameraHealth, CameraTracklets, ModelChain, ReprojectionPlacement, TiltCorrection
 from modules.camera.oak4 import Camera
-from modules.recording import ChunkTimer, Player, Recorder, Track, replay
+from modules.recording import ChunkTimer, Player, Recorder, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
@@ -60,13 +60,11 @@ class DeepFlowMain:
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, data_path=DATA_PATH)
         self.chunk_timer = ChunkTimer(self.settings.setup.camera.control)       # splits the recording into chunks
-        self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of inference
-        self.sort_trackers: list[SortTracker] = []                     # its boxes into each camera's tracklets
-        if self.settings.setup.camera.person_detector.enabled:
-            self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector)
-            self.sort_trackers = [SortTracker(i) for i in range(num_cams)]
-            for sort_tracker in self.sort_trackers:
-                self.person_detector.add_detection_callback(sort_tracker.submit_detection)
+        # The PC detector, live and in playback, the last model of inference, and its boxes into each camera's tracklets
+        self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector)
+        self.sort_trackers: list[SortTracker] = [SortTracker(i) for i in range(num_cams)]
+        for sort_tracker in self.sort_trackers:
+            self.person_detector.add_detection_callback(sort_tracker.submit_detection)
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
             # the recordings on the host, without a device
@@ -77,7 +75,9 @@ class DeepFlowMain:
         else:
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(Camera(cam, cam_id=i, depth=cam.depth, tracker=self.settings.setup.camera.tracker))
+                # no model on it, and its frames straightened on the PC, where its depth is aligned
+                self.cameras.append(Camera(cam, cam_id=i, depth=cam.depth, model_chain=ModelChain.OFF,
+                                           reprojection_placement=ReprojectionPlacement.PC))
         self.tracker = PerCamTracker(self.settings.setup.camera.tracker, num_cams, max_players=1)
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # INFERENCE — each uploaded image and the tracker's players, through the crop step to the pose model
@@ -95,24 +95,16 @@ class DeepFlowMain:
         self.inference = Inference(p.inference, max_players, self.crops, self.pose_producer, self.person_detector)
         self.inference_frame_join = InferenceFrameJoin(p.inference_frame_join, (Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
 
-        # The camera's thread only hands its frames and tracklets over: the frames to the uploader and to the recorder
-        # as they came, the tracklets to the uploader, which straightens them with their frame and hands them to the
-        # tracker, the board and the recorder.
-        # The tracklets are the camera's, or with the PC detector on the SORT trackers': the tracker gets one source
+        # The camera's thread only hands its frames over, to the uploader and to the recorder as they came. The SORT
+        # trackers' tracklets go to the uploader, which hands them to the tracker, the board and the recorder.
         for camera in self.cameras:
             camera.add_frame_callback(self.uploader.submit_frame)           # the live path first, the recorder after it
             camera.add_frame_callback(self.recorder.submit_frame)
-            camera.add_tracklet_callback(self._on_camera_tracklets)
         for sort_tracker in self.sort_trackers:
-            sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
-        # What each camera's frames wait for from the first: tracklets with the PC detector on, or live with the
-        # camera's model on (a replay's where the recording holds them, `_expect_held_tracklets`), and the poses of each
-        # image set
-        camera_detecting: bool = not self.settings.setup.camera.sim_enabled and self.settings.setup.camera.cam_0.model_chain != ModelChain.OFF
+            sort_tracker.add_tracklet_callback(self.uploader.submit_tracklets)
+        # What each camera's frames wait for from the first: tracklets, and the poses of each image set
         for i in range(num_cams):
-            self.recorder.expect_tracks(i, tracklets=camera_detecting or self._host_detecting(), poses=True)
-        if self.player is not None and not self._host_detecting():
-            self.player.add_jump_callback(partial(self._expect_held_tracklets, self.player))
+            self.recorder.expect_tracks(i, tracklets=True, poses=True)
         # The tracklets in the straight image: to the tracker, the board, the tracker's update and the recorder
         self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
         self.uploader.add_tracklet_callback(self.board.set_camera_tracklets)
@@ -172,8 +164,7 @@ class DeepFlowMain:
         self.panel_server.start()
 
         # The models before inference, inference before the uploader: each stage's inputs come once it runs
-        if self.person_detector is not None:
-            self.person_detector.start()
+        self.person_detector.start()
         self.pose_producer.start()
         self.pipeline.start()
         self.inference.start()
@@ -203,31 +194,8 @@ class DeepFlowMain:
         hand-over, stamped here; the recorder packs them on its own thread."""
         self.recorder.submit_poses(poses, timestamps, time.perf_counter())
 
-    def _expect_held_tracklets(self, player: Player) -> None:
-        """A recording starts to play, on the player's thread: the recorder hears whether tracklets come, which they do
-        where the recording holds them."""
-        for camera in self.cameras:
-            self.recorder.expect_tracks(camera.cam_id, tracklets=Track.TRACKLETS in player.held, poses=True)
-
-    def _host_detecting(self) -> bool:
-        return self.person_detector is not None
-
-    def _on_camera_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The camera's tracklets (a replay's recorded ones in -sim), on its thread, unless the PC detector is on."""
-        if not self._host_detecting():
-            self._hand_over_tracklets(cam_tracklets)
-
-    def _on_detected_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The SORT trackers' tracklets, on the detector's thread, while the PC detector is on."""
-        if self._host_detecting():
-            self._hand_over_tracklets(cam_tracklets)
-
-    def _hand_over_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The tracklets to the uploader, which straightens them for the tracker, the board and the recorder."""
-        self.uploader.submit_tracklets(cam_tracklets)
-
     def _on_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The camera's tracklets have reached the tracker's queue: its update, at their capture time."""
+        """The tracklets have reached the tracker's queue: its update, at their capture time."""
         self.tracker.update(cam_tracklets.timestamp)
 
     def _on_depth(self, depth: GpuDepth) -> None:
@@ -268,8 +236,7 @@ class DeepFlowMain:
 
         self.pose_producer.stop()
         self.inference_frame_join.stop()
-        if self.person_detector is not None:
-            self.person_detector.stop()
+        self.person_detector.stop()
 
         for camera in self.cameras:
             camera.join(timeout=10)

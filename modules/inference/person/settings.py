@@ -25,10 +25,8 @@ RESOLUTION_DIMS: dict[Resolution, tuple[int, int]] = {  # (width, height)
 
 
 class PersonDetectorSettings(ModelWorkerSettings):
-    """The PC detector: a YOLO person detector on the host, live and in playback, beside or in place of the camera's
-    own; `confidence` and `overlap` default to the values the oak pipeline sets."""
+    """The PC detector: a YOLO person detector on the host, live and in playback, in place of the camera's own."""
 
-    enabled:     Field[bool]  = Field(False, access=Field.INIT, description="Find the players on the PC, live and in playback (restart to switch)")
     model_type:  Field[ModelType]  = Field(ModelType.ONNX, access=Field.INIT, description="Runtime the model runs on")
     resolution:  Field[Resolution] = Field(Resolution.R512X448, access=Field.INIT, description="Model input size, width x height")
     confidence:  Field[float] = Field(0.5, min=0.0, max=1.0, step=0.05, description="Minimum person score")
@@ -47,3 +45,9 @@ class PersonDetectorSettings(ModelWorkerSettings):
     def model(self) -> str:
         """The model's name at the resolution; its file is `model_file(model)`."""
         return f"yolov8n_coco_{self.width}x{self.height}"
+
+
+class OptionalPersonDetectorSettings(PersonDetectorSettings):
+    """The PC detector of an app whose cameras detect unless it is switched on."""
+
+    enabled:     Field[bool]  = Field(False, access=Field.INIT, description="Find the players on the PC, live and in playback (restart to switch)")

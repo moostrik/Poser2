@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from .. import CameraFrame, CameraRates, CameraReadings, CameraSettings, FrameType, CameraFrameCallback, CameraTrackletCallback, \
-    ReprojectionPlacement, rotation_reprojection, require_placement
+    rotation_reprojection
 from modules.utils import Broadcast, Waker
 
 logger = logging.getLogger(__name__)
@@ -30,7 +30,6 @@ class Camera(Thread):
         self.cam_id: int = cam_id
         self.rotation: int = int(settings.rotation)     # ° the camera is turned about its lens axis, fixed at start
         self.index: int = index                 # the device's index for OpenCV
-        require_placement(settings.reprojection_placement, {ReprojectionPlacement.PC}, 'the webcam')
 
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='webcam frame')
         self.rates: CameraRates = CameraRates(settings.readings)

@@ -12,14 +12,14 @@ from modules.camera.oak4.settings import Oak4CameraSettings
 class RefusalTest(unittest.TestCase):
     def test_a_grey_frame_refuses_a_color_only_mode(self) -> None:
         for field in ('resolution', 'ethernet_resolution'):
-            settings = Oak4CameraSettings(device_id='A', color=False, reprojection_placement=ReprojectionPlacement.CAMERA)
+            settings = Oak4CameraSettings(device_id='A', color=False)
             setattr(settings, field, CameraResolution.P1080)
             with self.assertRaisesRegex(ValueError, 'OAK4 A: resolution P1080 is not built for a mono camera'):
-                Camera(settings)
+                Camera(settings, reprojection_placement=ReprojectionPlacement.CAMERA)
 
     def test_the_two_model_chain_refuses_an_app_without_a_per_camera_tracker(self) -> None:
         with self.assertRaisesRegex(ValueError, 'TWO_MODELS picks its players'):
-            Camera(Oak4CameraSettings(device_id='A', model_chain=ModelChain.TWO_MODELS))
+            Camera(Oak4CameraSettings(device_id='A'), model_chain=ModelChain.TWO_MODELS)
 
     def test_a_camera_without_ir_lights_has_no_ir_stage(self) -> None:
         for drivers, staged in (([], False), ([('LM3644', 2, 0x63)], True)):
