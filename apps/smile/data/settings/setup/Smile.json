@@ -5,7 +5,7 @@
       "mount": 90,
       "mirror": true,
       "projection": "PERSPECTIVE",
-      "reprojection_placement": "HOST",
+      "reprojection_placement": "PC",
       "user_set": "UserSet2",
       "target_brightness": 33,
       "exposure": 33000.0,
@@ -30,7 +30,7 @@
         "mount": 0,
         "mirror": false,
         "projection": "PERSPECTIVE",
-        "reprojection_placement": "HOST",
+        "reprojection_placement": "PC",
         "fov": 127.0,
         "device_id": "",
         "link": "USB",
@@ -80,7 +80,7 @@
         "mount": 0,
         "mirror": false,
         "projection": "PERSPECTIVE",
-        "reprojection_placement": "HOST",
+        "reprojection_placement": "PC",
         "readings": {}
       },
       "uploader": {

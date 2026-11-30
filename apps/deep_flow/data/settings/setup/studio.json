@@ -14,7 +14,7 @@
         "mount": 0,
         "mirror": true,
         "projection": "PERSPECTIVE",
-        "reprojection_placement": "HOST",
+        "reprojection_placement": "PC",
         "device_id": "",
         "link": "USB",
         "model_chain": "DETECTOR",

@@ -22,7 +22,7 @@ player, with no drop in the 20 s of any run. They differ in latency and quality:
   joints' left and right are the models' own, as on the PC **(deduction)**.
 
 Measured 2026-11-29, `TWO_MODELS` with Lite-HRNet as its pose model: `-sim` with `replay` off, the OAK4 fed over USB at 50 fps, the settings file's values but
-`pose_crop.interval` 1, so `reprojection_placement` `DEVICE` and `pose_crop.padding` 0.25; `PC` with `DETECTOR`,
+`pose_crop.interval` 1, so `reprojection_placement` `CAMERA` and `pose_crop.padding` 0.25; `PC` with `DETECTOR`,
 `CAMERA` with `ONE_MODEL` and with `TWO_MODELS`, one run each of 20 s from the same source frame: 301 of measure
 (`20261112-125832_measure_v2`), 701 of show (`20261112-130105_show_v2`). The quality is of the source frames in all
 three recordings. Latencies are from the send, median (p95) in ms; a rate is the median (lowest) of the panel's readings.

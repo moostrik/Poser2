@@ -76,8 +76,8 @@ class CameraPipelineTest(unittest.TestCase):
         self.assertIsNone(camera.pipeline)
 
 
-class HostTest(unittest.TestCase):
-    """At HOST the device does not warp: the raw frames carry the reprojection and the mirror the PC straightens them
+class PcTest(unittest.TestCase):
+    """At PC the device does not warp: the raw frames carry the reprojection and the mirror the PC straightens them
     by, at `view_tilt` until the IMU reads, and anew when it moves `TILT_STEP`."""
 
     def setUp(self) -> None:
@@ -92,11 +92,11 @@ class HostTest(unittest.TestCase):
                         patch.object(oak_warp_mesh, 'find_warp', find_warp)):
             patcher.start()
             self.addCleanup(patcher.stop)
-        host = settings('A', True)
-        host.reprojection_placement = ReprojectionPlacement.HOST
-        host.view_tilt = 16.0
-        host.frame_height = 1152
-        self.camera = Camera(host)
+        at_pc = settings('A', True)
+        at_pc.reprojection_placement = ReprojectionPlacement.PC
+        at_pc.view_tilt = 16.0
+        at_pc.frame_height = 1152
+        self.camera = Camera(at_pc)
         self.assertTrue(self.camera._open())
         self.addCleanup(self.camera._close)
 
@@ -107,7 +107,7 @@ class HostTest(unittest.TestCase):
         self.assertEqual(reprojection.source_size, self.camera.src_size)
         self.assertEqual(reprojection.size, self.camera.out_size)
         self.assertNotEqual(reprojection.size, reprojection.source_size)
-        self.assertTrue(self.camera.mirror_on_host)
+        self.assertTrue(self.camera.mirror_on_pc)
         self.assertEqual(self.camera.mount_config.tilt, 16.0)
 
     def test_the_reprojection_follows_the_imu_by_the_step(self) -> None:

@@ -30,7 +30,7 @@ class Camera(Thread):
         self.cam_id: int = cam_id
         self.mount: int = settings.mount            # how the camera is mounted, fixed at start
         self.index: int = index                 # the device's index for OpenCV
-        require_placement(settings.reprojection_placement, {ReprojectionPlacement.HOST}, 'the webcam')
+        require_placement(settings.reprojection_placement, {ReprojectionPlacement.PC}, 'the webcam')
 
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='webcam frame')
         self.video_fps: FPS = FPS()

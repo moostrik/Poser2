@@ -116,15 +116,15 @@ def check_placement(color: bool, placement: ReprojectionPlacement, projection: P
     warps grey only (Luxonis's Warp node page); the color frame is straightened on either side, on the device by a
     homography, so no panorama, and not with depth, which is aligned to the frame as the sensor took it."""
     if not color:
-        require_placement(placement, {ReprojectionPlacement.DEVICE}, "the OAK4's grey frame")
+        require_placement(placement, {ReprojectionPlacement.CAMERA}, "the OAK4's grey frame")
         return
     require_placement(placement, set(ReprojectionPlacement), "the OAK4's color frame")
-    if placement == ReprojectionPlacement.DEVICE:
+    if placement == ReprojectionPlacement.CAMERA:
         if projection == Projection.CYLINDRICAL:
-            raise ValueError("the OAK4's color frame: reprojection_placement DEVICE with projection CYLINDRICAL is not "
+            raise ValueError("the OAK4's color frame: reprojection_placement CAMERA with projection CYLINDRICAL is not "
                              "built; its device warp is a homography, which a panorama is not")
         if depth:
-            raise ValueError("the OAK4's color frame: reprojection_placement DEVICE with depth is not built; the depth "
+            raise ValueError("the OAK4's color frame: reprojection_placement CAMERA with depth is not built; the depth "
                              "is aligned to the frame as the sensor took it")
 
 

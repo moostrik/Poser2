@@ -3,7 +3,7 @@
     .venv/Scripts/python scripts/oak4_probe.py [device_id] [-s SECONDS] [--fps FPS] [--resolution P720|P800|P1080|P2160]
         [--link USB|ETHERNET] [--grey] [--mirror] [--view-tilt T]
         [--no-model | --one-model | --two-models] [--depth NEURAL_288|NEURAL_384|NEURAL_480 | --no-depth]
-        [--projector I] [--flood-light I] [--placement HOST|DEVICE] [--mount M]
+        [--projector I] [--flood-light I] [--placement PC|CAMERA] [--mount M]
         [--pose-model RTMPOSE_L|RTMPOSE_M]
         [--recording FOLDER [--start FRAME] [--swing T] [--image PATH] [--live-sensor]
          [--pc | --node-times]]
@@ -19,7 +19,7 @@ With `--recording` the camera is fed the folder's first chunk from its in marker
 NV12 and handed on at `--fps` with its recorded readings, without depth: `WARM_UP` s, then `--seconds` measured. It
 reports the frames sent and back, the drops, the messages with boxes and with keypoints a second, the join's counts and
 the latencies, and checks that each frame back is the one sent, stamped with its send, and that the keypoints lie in
-their player's box; `--image` writes the last frame with its boxes and keypoints. With `--placement DEVICE` each frame
+their player's box; `--image` writes the last frame with its boxes and keypoints. With `--placement CAMERA` each frame
 back is held against the PC's, `straight_image` of the frame sent, which the image then shows beside it; `--swing` adds
 this tilt to every second frame, so a frame warped by another's reading shows. With `--two-models` the points of the
 compared frames are held against the same model (`--pose-model`) on the PC, with low_flow's settings, on the PC's own crop
@@ -706,7 +706,7 @@ def main(argv: list[str] | None = None) -> int:
     settings.mirror = args.mirror
     settings.mount = args.mount
     settings.reprojection_placement = (ReprojectionPlacement[args.placement] if args.placement
-                                       else ReprojectionPlacement.DEVICE if args.grey else ReprojectionPlacement.HOST)
+                                       else ReprojectionPlacement.CAMERA if args.grey else ReprojectionPlacement.PC)
     settings.tilt_correction = args.view_tilt is not None
     settings.view_tilt = args.view_tilt or 0.0
     settings.model_chain = (ModelChain.OFF if args.no_model else ModelChain.ONE_MODEL if args.one_model
@@ -714,7 +714,7 @@ def main(argv: list[str] | None = None) -> int:
     settings.pose_model = PoseModel[args.pose_model]
     if args.pc:
         settings.model_chain = ModelChain.OFF
-        settings.reprojection_placement = ReprojectionPlacement.HOST
+        settings.reprojection_placement = ReprojectionPlacement.PC
     settings.initialize()
     if args.recording:
         sensor: LiveSensor | None = LiveSensor(settings) if args.live_sensor else None

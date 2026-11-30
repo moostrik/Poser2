@@ -25,11 +25,11 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 ## G. Fewer color conversions on the OAK4
 
-At `DEVICE` a live color frame goes NV12 (sensor) → BGR (`to_bgr`) → straightened NV12 (the transform, in one pass), and
+At `CAMERA` a live color frame goes NV12 (sensor) → BGR (`to_bgr`) → straightened NV12 (the transform, in one pass), and
 that NV12 goes to the PC, the detector's resize and each pose crop. Those two write BGR888i, what both models' archives
 take, so each converts again, inside its own resize and not as a pass of its own **(seen)**. The warp stays on the
 camera (Matthias). The image to the PC comes first: for the flow apps its latency matters most, even over the pose's
-(Matthias). At `HOST`, on the grey frame, and for a recording sent straight, the pipeline stays as it is. The checks are
+(Matthias). At `PC`, on the grey frame, and for a recording sent straight, the pipeline stays as it is. The checks are
 for correctness only; nothing is timed here.
 
 - **G1. The warped BGR goes to two branches.** Problem: the warp hands out only NV12, so the models convert a frame back
@@ -47,7 +47,7 @@ for correctness only; nothing is timed here.
   **(deduction)**. Rules: "Prefer the design with the lower latency, measured in the context of the app", "Avoid
   unnecessary copies", "A stage hands on its items in capture order".
 - **G2. The sensor hands out BGR.** Problem: live, `to_bgr` converts each frame before the warp, as a perspective
-  transform misplaces an NV12 frame's chroma **(seen)**. To do: at `DEVICE` `add_camera` requests BGR888i, undistorted,
+  transform misplaces an NV12 frame's chroma **(seen)**. To do: at `CAMERA` `add_camera` requests BGR888i, undistorted,
   in place of NV12, and the warp is built without `to_bgr`; with clips it keeps it. The image then has the same two
   passes as today, the transform and one conversion, and the models none. Not verified: that the OAK4's Camera node
   gives BGR888i at 992x800, 50 and 60 fps, with undistortion; the Camera node's page names BGR as a type but no limits
@@ -80,7 +80,7 @@ and nothing was built into the chain. The points' arrival on the PC and the NPU'
 ## Open
 
 - One measurement, after the remaining camera work (Matthias, 2026-11-30): the points finished on the camera
-  ([OAK4.md](oak4/OAK4.md#pose-chains)) and topic G, fed at 50 fps with 3 players, l and m, and live at `DEVICE` for
+  ([OAK4.md](oak4/OAK4.md#pose-chains)) and topic G, fed at 50 fps with 3 players, l and m, and live at `CAMERA` for
   the sensor's BGR. Checked: the image's arrival on the PC in ms against the runs before (fed, l, 14.5 to 17.5
   **(seen)**; live 39.3 at 60 fps **(seen)**, but from before the warp went to the GPU **(deduction, from its date)**, so
   the live comparison also needs a run of the code before G), with and without the models beside it; the points against the PC's, 0 drops, the pose's arrival

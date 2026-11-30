@@ -37,7 +37,7 @@ class Camera(Thread):
         self.settings: VimbaCameraSettings = settings
         self.cam_id: int = cam_id
         self.mount: int = settings.mount            # how the camera is mounted, fixed at start
-        require_placement(settings.reprojection_placement, {ReprojectionPlacement.HOST}, 'the Vimba camera')
+        require_placement(settings.reprojection_placement, {ReprojectionPlacement.PC}, 'the Vimba camera')
         self.serial: str | None = None          # the camera's serial; None: the first camera found
 
         self._last_frame: float = 0.0           # the arrival of the newest complete frame (perf_counter)

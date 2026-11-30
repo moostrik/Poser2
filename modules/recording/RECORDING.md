@@ -22,8 +22,8 @@ next is in [RECORDING_PLAN.md](RECORDING_PLAN.md).
 ## What is recorded
 
 A recording holds the images as the camera delivered them, and only what its playback plays. The OAK4's color at
-`HOST` is straightened and mirrored by the uploader, live and in -sim alike, so its video's correction can still be
-tuned on a recording; at `DEVICE` the camera does both, and its recording is straight and has no mirror flag. The OAK-D straightens on the device
+`PC` is straightened and mirrored by the uploader, live and in -sim alike, so its video's correction can still be
+tuned on a recording; at `CAMERA` the camera does both, and its recording is straight and has no mirror flag. The OAK-D straightens on the device
 (`warp_mesh.py`) and bakes its mount and mirror into the warp, setting no mirror flag, so hd_trio's clips play
 mirrored in any player, as shown. `ChunkInfo.straightened` says which: true for a chunk whose video was straightened
 when delivered, by its camera or at an earlier recording, false for one still to be straightened. The recorder takes it

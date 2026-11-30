@@ -92,10 +92,10 @@ class DevicePipelineTest(unittest.TestCase):
         self.assertTrue(manips[0].initialConfig.getResizeConfig().keepAspectRatio)
 
 
-class HostPipelineTest(unittest.TestCase):
+class PcPipelineTest(unittest.TestCase):
 
-    def test_at_host_the_sensor_goes_out_without_the_warp(self) -> None:
-        # HOST: the PC straightens, so the sensor's frame goes to the video output and the detector as it comes.
+    def test_at_pc_the_sensor_goes_out_without_the_warp(self) -> None:
+        # PC: the PC straightens, so the sensor's frame goes to the video output and the detector as it comes.
         p = build(color=True, warp=False)
         self.assertNotIn('Warp', node_names(p))
         graph = links(p)

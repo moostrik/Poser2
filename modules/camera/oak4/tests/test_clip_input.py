@@ -160,9 +160,9 @@ class ClipCameraTest(unittest.TestCase):
 
     def on_device(self, recording: ClipInfo) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
         """The same, the camera straightening its frames itself."""
-        return self.camera(recording, Oak4CameraSettings(reprojection_placement=ReprojectionPlacement.DEVICE))
+        return self.camera(recording, Oak4CameraSettings(reprojection_placement=ReprojectionPlacement.CAMERA))
 
-    def test_at_device_each_frame_goes_in_with_the_warp_of_its_own_reading(self) -> None:
+    def test_at_camera_each_frame_goes_in_with_the_warp_of_its_own_reading(self) -> None:
         camera, queue, frames = self.on_device(info(mirror=True))
         expected: list[np.ndarray] = []
         for number, read in enumerate((readings(10.0, 2.0), readings(20.0, 3.0), None)):
@@ -182,7 +182,7 @@ class ClipCameraTest(unittest.TestCase):
         self.assertEqual(len(set(lenses)), 3)                       # each its own view's, the last the mount's alone
         self.assertEqual(lenses[2], LENS[0][0])
 
-    def test_at_device_a_straight_recording_gets_no_warp_and_keeps_its_own_mirror(self) -> None:
+    def test_at_camera_a_straight_recording_gets_no_warp_and_keeps_its_own_mirror(self) -> None:
         for mirror in (False, True):
             camera, queue, frames = self.on_device(info(True, mirror=mirror))
             self.assertFalse(camera.warps)
@@ -192,7 +192,7 @@ class ClipCameraTest(unittest.TestCase):
             self.assertEqual((frames[0].reprojection, frames[0].mirror, frames[0].straightened, frames[0].intrinsics),
                              (None, mirror, True, LENS))
 
-    def test_at_host_a_raw_recording_s_frames_are_not_straight(self) -> None:
+    def test_at_pc_a_raw_recording_s_frames_are_not_straight(self) -> None:
         camera, queue, frames = self.camera(info())
         camera._clip_callback(clip(read=readings(10.0)))
         camera._video_callback('video', queue.sent[0])

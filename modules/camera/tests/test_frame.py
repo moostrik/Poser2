@@ -117,7 +117,7 @@ class StraightCornersTest(unittest.TestCase):
 
 
 class SourceSizeTest(unittest.TestCase):
-    """A straight image of another size than its source through the mount, as the OAK-D's warp at HOST makes: the
+    """A straight image of another size than its source through the mount, as the OAK-D's warp at PC makes: the
     points move by the source's own size."""
 
     def test_a_source_half_the_straight_size_keeps_its_points(self) -> None:

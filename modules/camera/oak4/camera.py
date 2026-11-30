@@ -90,7 +90,7 @@ class Camera(Thread):
         self.depth_settings: DepthSettings | None = depth
         self.depth_model: DepthModel | None = depth.depth_model if depth is not None and clips is None else None
         check_placement(self.color, settings.reprojection_placement, settings.projection, self.depth_model is not None)
-        self.on_device: bool =          settings.reprojection_placement == ReprojectionPlacement.DEVICE
+        self.on_device: bool =          settings.reprojection_placement == ReprojectionPlacement.CAMERA
         for resolution in (settings.resolution, settings.ethernet_resolution):
             require_resolution(self.color, resolution, f'OAK4 {self.device_id}')
 
@@ -162,7 +162,7 @@ class Camera(Thread):
 
     @property
     def warps(self) -> bool:
-        """The camera straightens and mirrors the color frames itself: at DEVICE, the sensor's and a recording's that
+        """The camera straightens and mirrors the color frames itself: at CAMERA, the sensor's and a recording's that
         are not straight."""
         return self.color and self.on_device and (self.clips is None or self.raw_clips)
 

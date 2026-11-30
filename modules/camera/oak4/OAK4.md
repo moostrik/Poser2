@@ -181,7 +181,7 @@ one between two steps of the camera is a trip to it and back.
 per-camera tracker's picker ([TRACKER.md](../../tracker/TRACKER.md#the-per-camera-tracker)), whose source is in it, and its
 `max_players` slots, and picks from every tracklet message. The thresholds are the tracker's settings; `PickerControl` sends
 them at the open and on each change, to an input of the Script that it reads without waiting, and nobody is picked before
-they come. They judge the boxes in the frame as it is on the camera: straight at `DEVICE`, as the sensor took it at `HOST`.
+they come. They judge the boxes in the frame as it is on the camera: straight at `CAMERA`, as the sensor took it at `PC`.
 Every tracklet still goes to the PC. A chain without a per-camera tracker's settings is refused.
 
 `TWO_MODELS` detects with `DETECTOR`'s YOLOv8n and tracks on its boxes. Beside them it cuts each player's crop as the PC's
@@ -197,7 +197,7 @@ players are LOST for that frame. `crop_rectangle` and `keypoints_in_frame` are t
 Scripts, and their tests hold it against the PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
 **(deduction)**.
 
-The picks on the camera against the same picker run on the PC over the same tracklets. low_flow fed at 50 fps, `DEVICE`,
+The picks on the camera against the same picker run on the PC over the same tracklets. low_flow fed at 50 fps, `CAMERA`,
 RTMPose-l, `max_players` 3, the thresholds widened to the whole width and a tenth of the height, white_space's
 `20260924-161443_3_person_long`, camera 0, from chunk 032, scaled to 992x800, 1831 messages, 2026-11-30. The slots a frame
 names are the picks of the tracklets one message before it, as the crops are cut by the last boxes:
@@ -258,7 +258,7 @@ The second column has `tanh` in the sigmoid's place. The first activation of one
 | `Sigmoid` off, mean, at most over the unit steps | 0.0027 | not measured |
 | SiLU off, largest                                | 0.0071 | 0.0009       |
 
-Fed at 50 fps, `20261112-130105_show_v2` from frame 600, `DEVICE`, USB, 10 s after 3 s, 2026-11-30, against the PC's
+Fed at 50 fps, `20261112-130105_show_v2` from frame 600, `CAMERA`, USB, 10 s after 3 s, 2026-11-30, against the PC's
 RTMPose-l on its own crop of the same box:
 
 | Measure                                                | Value             |
@@ -370,7 +370,7 @@ arrival there moves by more than the model's time. With 2 players the crop of th
 ### 2 and 3 players
 
 The models of this section are FP16, l's and m's SiLUs not bounded. RTMPose-m Body7 at 192x256 comes from the ONNX that
-[export_rtmpose_to_onnx.py](../../../tools/models/export_rtmpose_to_onnx.py) makes of OpenMMLab's checkpoint. Fed at 50 fps over USB, `DEVICE`, 10 s after 3 s, 120 frames looped forth and back, 2026-11-30. The frames are of
+[export_rtmpose_to_onnx.py](../../../tools/models/export_rtmpose_to_onnx.py) makes of OpenMMLab's checkpoint. Fed at 50 fps over USB, `CAMERA`, 10 s after 3 s, 120 frames looped forth and back, 2026-11-30. The frames are of
 white_space's `20260924-161443_3_person_long`, camera 0, chunks 047, 056 and 035, scaled to 992x800, with no lens or
 readings; the last column is one player of `20261112-130105_show_v2` from frame 600, straightened. One run each, but two
 for l on show_v2. m's numbers are with that archive put in l's place. Median (p95), ms after the send:
@@ -420,7 +420,7 @@ and within a run each frame's points repeat to the bit when it comes round.
 
 ### Both chains per step
 
-The PC's chain straightened at `HOST`, the camera's at `DEVICE` (`TWO_MODELS`), both fed `20261112-130105_show_v2` from frame
+The PC's chain straightened at `PC`, the camera's at `CAMERA` (`TWO_MODELS`), both fed `20261112-130105_show_v2` from frame
 600 at 50 fps over USB, every second frame's tilt 5° further, 10 s after 3 s, one player in every frame, 2026-11-30,
 depthai 3.12.2 (`oak4_probe.py`, `--pc` and `--two-models`). Median (p95), ms:
 
@@ -430,7 +430,7 @@ depthai 3.12.2 (`oak4_probe.py`, `--pc` and `--two-models`). Median (p95), ms:
 | YOLO | 4.2 (7.3)        | 16.2 (19.4) | 4.3              | 30.7 (33.9)     |
 | Pose | 9.1 (10.9)       | 21.4 (23.1) | 8.1              | 48.5 (51.6)     |
 
-- An arrival is from the frame's send through the camera, so both hold the trip to the camera and back: at `HOST` the frame itself arrives at 9.8 (10.2) ms. Neither holds the sensor. The PC's warp arrives once written (`Wait upload finished`, 1.0 (1.7) ms), the upload's copy and launch being 1.3 (1.5) ms.
+- An arrival is from the frame's send through the camera, so both hold the trip to the camera and back: at `PC` the frame itself arrives at 9.8 (10.2) ms. Neither holds the sensor. The PC's warp arrives once written (`Wait upload finished`, 1.0 (1.7) ms), the upload's copy and launch being 1.3 (1.5) ms.
 - The PC's durations are the warp kernel's on the GPU, between two timed CUDA events, and `PersonDetector` and `PoseEstimator`'s timers. Its crop is queued in 0.1 (0.4) ms on the CPU; its GPU run is not timed apart, and what of it the pose model waits for is in the pose's duration. The PC was without the render and the segmentation, so its GPU was otherwise idle.
 - The camera's durations are depthai's pipeline debugging, a node's main loop less its waits and sends **(deduction)**, summed over the step's nodes: warp 0.7 + 12.1, YOLO 1.4 (scaling) + 2.6 (network) + 0.3 (parser), pose 0.7 (crop) + 7.4 (network). Each is the median of 21 recent medians. Their p95 is not measured, as depthai gives none. The debugging run's arrivals are those of the run without it within 2 ms (27.0, 30.3, 46.7).
 - The PC poses one frame in 2 (low_flow's `pose_crop.interval`), 250 frames; the rest are of 500. YOLO is of the frames with a box, 500 in both. The PC's crop is the tracker's predicted box and does not wait for YOLO; the camera's is YOLO's own and does, so its pose arrival holds its YOLO.
@@ -459,7 +459,7 @@ hold the lag of the box.
 
 The pose network runs at the `sustained_high_performance` profile, which the chip has for continuous load (`NN_PROFILE`
 in [pipeline.py](pipeline.py)); the detector runs at depthai's default. At the default the clocks settle differently per
-run **(deduction)** and the pose comes up to 6 ms later. `DEVICE`, `TWO_MODELS`, show_v2 from frame 600, 10 s after 3 s,
+run **(deduction)** and the pose comes up to 6 ms later. `CAMERA`, `TWO_MODELS`, show_v2 from frame 600, 10 s after 3 s,
 2026-11-30, the medians of the tracklet messages' arrival with their keypoints in ms, interleaved runs:
 
 | Setting of the pose network                                | 30 fps, runs                                            | 50 fps, runs | CPU at 30  | Warmest reading |
@@ -485,7 +485,7 @@ same, no core is busy. depthai's backend properties give the profile, the runtim
 be set apart from the clocks. The profile stays: at the default, `balanced`, `low_balanced`, `high_power_saver` and
 `system_settings` l does not keep up with 3 players, and m comes 1 to 2 ms later.
 
-Fed at 50 fps, `DEVICE`, 8 s after 3 s, the frames of [2 and 3 players](#2-and-3-players), m bounded, 2026-11-30. `cpu` is
+Fed at 50 fps, `CAMERA`, 8 s after 3 s, the frames of [2 and 3 players](#2-and-3-players), m bounded, 2026-11-30. `cpu` is
 over all 6 cores, busiest the mean of the busiest core of each reading (6 a run); both runs given where there are two, the
 drops of 550 frames joined. The rows without a busiest core are from an earlier round of the same day:
 
@@ -529,7 +529,7 @@ The models of this section are FP16, m's bounded. The color sensor and the IMU r
 flood light on, the IMU at 5 Hz) beside the fed chain in one pipeline (`--live-sensor`). The frames of the sensor are
 counted on the camera and go no further, as a live chain has one source, so its color warp, detector and upload to the PC
 run once, on the fed frames. Beside that the feed itself is sent to the camera, which a live chain is not. No player was in
-front of the sensor, and a live run with players is not measured. Fed at 50 fps, `DEVICE`, USB, the clips of
+front of the sensor, and a live run with players is not measured. Fed at 50 fps, `CAMERA`, USB, the clips of
 [2 and 3 players](#2-and-3-players) 8 s and show_v2 10 s after 3 s, one run each, 2026-11-30. Arrivals are the median (p95) in
 ms after the send; CPU is over all 6 cores; the sensor gave 50.0 frames a second and the IMU 4 to 5 messages in every run:
 
@@ -581,7 +581,7 @@ Capture to PC, mean ms (std), 720x720 at about 59 fps with detector and tracker,
 | BGR, then `ImageManip`           | 42.7 (1.0) | 33.9 (0.7) |
 | NV12, cropped by the Camera node | 28.8 (0.3) | 24.9 (0.5) |
 
-A color frame at `HOST` takes the NV12 path, with no `ImageManip`; at `DEVICE` it goes through [the color warp](#the-color-warp). Undistortion adds about 3 ms to it, and [the frame](#the-frame) says why it stays on.
+A color frame at `PC` takes the NV12 path, with no `ImageManip`; at `CAMERA` it goes through [the color warp](#the-color-warp). Undistortion adds about 3 ms to it, and [the frame](#the-frame) says why it stays on.
 
 Compare latencies only on one OS version. On OS 1.25.3 NV12 over Ethernet measured 21.9 ms, and the 7 ms difference is unexplained.
 
@@ -684,7 +684,7 @@ The node logs a warning on every frame, because the detector's stretched frame a
 
 Each camera opens its own device and builds its own pipeline on it, as a depthai 3 pipeline is bound to one device.
 The pipeline is built on one frames source, `add_camera`'s sensor output with its control input or `add_clips`'s, through
-the color warp at `DEVICE` ([The color warp](#the-color-warp)): the model chain and the video output all take that one output.
+the color warp at `CAMERA` ([The color warp](#the-color-warp)): the model chain and the video output all take that one output.
 It reads the frames, the tracklets and the IMU through queues on the node outputs, on depthai's callback thread,
 where they become the contract's and get their capture time. The device runs the chain `model_chain` names:
 `DETECTOR` gives boxes only; with a pose chain a tracklet carries its keypoints, from its own detection in the
@@ -721,7 +721,7 @@ IMU, no Neural Depth (depth is not fed) and no IR control. low_flow does so in -
 - A frame back goes on with its own recorded tilt and roll (into `TiltCorrection`), exposure, ISO and source frame
   (`SourceFrame`, its chunk and number), and the recording's lens and mirror; the sender keeps them by number, as an
   `ImgFrame` takes no exposure and no ISO. A frame without a reading gets the mount alone, a recording straightened
-  when delivered no reprojection. At `DEVICE` the correction follows the reading before the frame is sent, with its warp
+  when delivered no reprojection. At `CAMERA` the correction follows the reading before the frame is sent, with its warp
   beside it; a straight recording gets no warp, and its frames keep its mirror flag.
 - The first open waits for the recording's `ClipInfo`. A frame of another size than it names is warned of once and not
   sent. Only a sent frame that does not come back in 5 s opens the camera again, so a paused or stopped player leaves
@@ -755,7 +755,7 @@ That gives a view of about 79.6° by 67.6° **(deduction)**, and `readings.fov_f
 
 The color frame's lens is the unit's own, read off its calibration at the open, before the pipeline is built (`read_frame_lens` in [calibration.py](calibration.py)): the 3x3 of the part of the sensor the frame is cut from, the most of it at the frame's aspect, centered, scaled to the frame. At every resolution, at 30 and 60 fps, it is the lens the frames' transformation carries, to 0.0002 px (2026-11-29, OAK-4-PRO-W, depthai 3.12.2). Asked at the frame's size, `getCameraIntrinsics` leaves the width's crop out of cx: 37.3 px at 992x800. The grey frame's warp takes the unit's factory lens as one focal (`read_lens_calibration`), and `fov` for a CYLINDRICAL strip. The color sensor spans 95° and the stereo pair 127° (Luxonis docs), so the whole frame has depth. Depth has about 291 rows of real detail inside the 720 rows, since the frame spans about 775 of the 800 mono rows **(deduction)**.
 
-`HORIZONTAL_MIRROR` has no effect on this camera: the flipped frame matches the plain one. So a color frame at `HOST` leaves its mount and mirror to the PC: the mount goes into the frame's reprojection, with the tilt correction when it is on (`TiltCorrection`), the mirror on the frame as its flag, and the uploader straightens and mirrors the image, boxes and keypoints to match. The tilt holds on any mount: it is the optical axis's, whatever the turn about it. The grey frame's device warp takes the mount and the mirror itself.
+`HORIZONTAL_MIRROR` has no effect on this camera: the flipped frame matches the plain one. So a color frame at `PC` leaves its mount and mirror to the PC: the mount goes into the frame's reprojection, with the tilt correction when it is on (`TiltCorrection`), the mirror on the frame as its flag, and the uploader straightens and mirrors the image, boxes and keypoints to match. The tilt holds on any mount: it is the optical axis's, whatever the turn about it. The grey frame's device warp takes the mount and the mirror itself.
 
 ## Depth
 
@@ -825,11 +825,11 @@ Depth pixels move by the reprojection, and their values change too. Depth is mea
 | Depth | `DepthAligner`, two CUDA kernels          |
 | Boxes | `corrected_roi` and `corrected_keypoints` |
 
-`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. `reprojection_placement` says where the color frame is corrected: `HOST`, on the PC, as deep_flow, or `DEVICE`, on the camera, as low_flow, so the camera's models see the straight, mirrored frame the PC's do. The grey frame's is `DEVICE`, its Warp, which warps grey only (Luxonis docs); `HOST` refuses at open. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC for the color frame and in the device warp for the grey one. `DEVICE` refuses two things on the color frame at open (`check_placement`): `CYLINDRICAL`, which is no homography, and depth, which is aligned to the frame as the sensor took it.
+`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. `reprojection_placement` says where the color frame is corrected: `PC`, on the PC, as deep_flow, or `CAMERA`, on the camera, as low_flow, so the camera's models see the straight, mirrored frame the PC's do. The grey frame's is `CAMERA`, its Warp, which warps grey only (Luxonis docs); `PC` refuses at open. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC for the color frame and in the device warp for the grey one. `CAMERA` refuses two things on the color frame at open (`check_placement`): `CYLINDRICAL`, which is no homography, and depth, which is aligned to the frame as the sensor took it.
 
 ### The color warp
 
-At `DEVICE` the color frame goes through two `ImageManip` nodes before the video output and every model (`add_color_warp` in [color_warp.py](color_warp.py)), both on the GPU: to BGR, then the perspective transform and back to NV12, black outside. They see the frame the uploader would make, so it goes on with no `reprojection`, no mirror, `straightened` and the straight image's lens.
+At `CAMERA` the color frame goes through two `ImageManip` nodes before the video output and every model (`add_color_warp` in [color_warp.py](color_warp.py)), both on the GPU: to BGR, then the perspective transform and back to NV12, black outside. They see the frame the uploader would make, so it goes on with no `reprojection`, no mirror, `straightened` and the straight image's lens.
 
 - The transform is the PC's own map: `H = K R K'⁻¹` (`PerspectiveReprojection.homography`), the mirror after it, `H · M`. `addTransformPerspective` takes a source pixel to its straight one, its inverse, and counts pixels at their centers, where the map counts edges (`Warp.matrix`). It is cut at the straight image's size, with `setOutputCenter` off, which would otherwise move the picture to the frame's middle.
 - An NV12 frame transformed directly comes out with its chroma misplaced, on every backend and whatever type comes out, and its luma right, so the transform takes BGR.
@@ -839,7 +839,7 @@ At `DEVICE` the color frame goes through two `ImageManip` nodes before the video
 
 Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a player in view, 10 s after 3 s, every second frame's tilt 5° further, 2026-11-29, depthai 3.12.2:
 
-| Measure                                | `DETECTOR`, `HOST` | `DETECTOR`, `DEVICE` | `ONE_MODEL`, `DEVICE` | `TWO_MODELS`, `DEVICE` |
+| Measure                                | `DETECTOR`, `PC`   | `DETECTOR`, `CAMERA` | `ONE_MODEL`, `CAMERA` | `TWO_MODELS`, `CAMERA` |
 |----------------------------------------|--------------------|----------------------|-----------------------|------------------------|
 | Pose model                             | none               | none                 | YOLOv8n-pose          | Lite-HRNet             |
 | Frames sent / back                     | 780 / 780          | 780 / 780            | 780 / 780             | 780 / 780              |
@@ -849,7 +849,7 @@ Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a pl
 | Camera CPU                             | 10 %               | 36 %                 | 38 %                  | 46 %                   |
 | Off the PC's frame, BGR levels, median | none               | 1.44                 | 1.44                  | 1.44                   |
 
-A straightened frame is held against `straight_image` of the one sent, 16 of each run, at most 1.72 levels off; the frame as it is, through the same nodes, is 1.12 off. At mount 90, with the mirror alone, with neither and at a tilt of 27° it holds alike, 4 s each. Live at 60 fps (`P800`, `DETECTOR`, 600 frames) the capture-to-PC latency is 39.3 ms at `DEVICE`, 28.0 at `HOST`, and no frame is skipped after the first.
+A straightened frame is held against `straight_image` of the one sent, 16 of each run, at most 1.72 levels off; the frame as it is, through the same nodes, is 1.12 off. At mount 90, with the mirror alone, with neither and at a tilt of 27° it holds alike, 4 s each. Live at 60 fps (`P800`, `DETECTOR`, 600 frames) the capture-to-PC latency is 39.3 ms at `CAMERA`, 28.0 at `PC`, and no frame is skipped after the first.
 
 The picture's height fills the frame's, so every row has picture: the wide end is cropped at the sides and the narrow end leaves wedges without picture beside it. On the 992x800 frame at 30° the narrow end is 518 px wide, so the flow's centered 448x800 window has no black; from about 34° the wedges reach it, and past about 56° a frame corner passes the horizon (`MIN_CORNER_SCALE`) **(deduction, from the lens)**. The angle is not capped, so a mount that is too steep shows as wedges. The feet end is enlarged most and the far end squeezed most, so the far end loses the most detail **(deduction)**. The camera's height above the screen is not corrected in the image, since that would need reprojection and leave holes.
 

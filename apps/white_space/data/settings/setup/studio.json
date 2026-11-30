@@ -242,7 +242,7 @@
         "mount": 0,
         "mirror": true,
         "projection": "CYLINDRICAL",
-        "reprojection_placement": "DEVICE",
+        "reprojection_placement": "CAMERA",
         "readings": {
           "roll_offset": -1.0
         },
@@ -259,7 +259,7 @@
         "mount": 0,
         "mirror": true,
         "projection": "CYLINDRICAL",
-        "reprojection_placement": "DEVICE",
+        "reprojection_placement": "CAMERA",
         "readings": {
           "roll_offset": -0.9051853884475903
         },
@@ -276,7 +276,7 @@
         "mount": 0,
         "mirror": true,
         "projection": "CYLINDRICAL",
-        "reprojection_placement": "DEVICE",
+        "reprojection_placement": "CAMERA",
         "readings": {
           "roll_offset": -2.2458989103710865
         },
@@ -293,7 +293,7 @@
         "mount": 0,
         "mirror": true,
         "projection": "CYLINDRICAL",
-        "reprojection_placement": "DEVICE",
+        "reprojection_placement": "CAMERA",
         "readings": {
           "roll_offset": -0.6983032787353464
         },

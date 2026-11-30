@@ -26,8 +26,8 @@ class OakCameraSettings(OakDeviceSettings):
     # Its defaults: straightened on the device, as a panorama.
     projection:     Field[Projection] = Field(Projection.CYLINDRICAL, access=Field.INIT,
                                          description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
-    reprojection_placement: Field[ReprojectionPlacement] = Field(ReprojectionPlacement.DEVICE, access=Field.INIT,
-                                         description="Where the frame is straightened: DEVICE, its warp; HOST, on the PC")
+    reprojection_placement: Field[ReprojectionPlacement] = Field(ReprojectionPlacement.CAMERA, access=Field.INIT,
+                                         description="Where the frame is straightened: CAMERA, its warp; PC, the uploader")
 
     # Two values arrive shared from the camera group and are relayed one level further into their groups, so the
     # panel shows them with the rest of their controls. Invisible here: they are plumbing, not a second copy to set.

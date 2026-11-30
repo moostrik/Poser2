@@ -13,7 +13,7 @@ from modules.camera.oak4.camera import Camera
 
 
 def on_device(**settings) -> Oak4CameraSettings:
-    return Oak4CameraSettings(reprojection_placement=ReprojectionPlacement.DEVICE, **settings)
+    return Oak4CameraSettings(reprojection_placement=ReprojectionPlacement.CAMERA, **settings)
 
 
 def emitted(camera: Camera) -> CameraFrame:
@@ -64,9 +64,9 @@ class FrameFlagsTest(unittest.TestCase):
         self.assertAlmostEqual(frame.intrinsics[0][0], float(view.intrinsics[0, 0]))      # the straight frame's lens
         self.assertNotAlmostEqual(frame.intrinsics[0][0], 500.0)
 
-    def test_the_color_at_host_and_the_grey_say_whether_they_are_straight(self) -> None:
+    def test_the_color_at_pc_and_the_grey_say_whether_they_are_straight(self) -> None:
         self.assertFalse(emitted(Camera(Oak4CameraSettings())).straightened)
-        self.assertTrue(emitted(Camera(Oak4CameraSettings(color=False, reprojection_placement=ReprojectionPlacement.DEVICE))).straightened)
+        self.assertTrue(emitted(Camera(Oak4CameraSettings(color=False, reprojection_placement=ReprojectionPlacement.CAMERA))).straightened)
 
     def test_a_new_reprojection_goes_to_the_device_once(self) -> None:
         camera = Camera(on_device())
@@ -79,15 +79,15 @@ class FrameFlagsTest(unittest.TestCase):
         self.assertEqual(queue.send.call_count, 2)
 
     def test_the_color_placed_on_the_device_refuses_a_panorama_and_depth(self) -> None:
-        with self.assertRaisesRegex(ValueError, "color frame.*DEVICE with projection CYLINDRICAL"):
+        with self.assertRaisesRegex(ValueError, "color frame.*CAMERA with projection CYLINDRICAL"):
             Camera(on_device(projection=Projection.CYLINDRICAL))
         depth = DepthSettings()
-        with self.assertRaisesRegex(ValueError, "color frame.*DEVICE with depth"):
+        with self.assertRaisesRegex(ValueError, "color frame.*CAMERA with depth"):
             Camera(on_device(), depth=depth)
-        Camera(Oak4CameraSettings(projection=Projection.CYLINDRICAL), depth=depth)      # at HOST it runs both
+        Camera(Oak4CameraSettings(projection=Projection.CYLINDRICAL), depth=depth)      # at PC it runs both
 
     def test_the_grey_frame_placed_on_the_pc_refuses_at_open(self) -> None:
-        with self.assertRaisesRegex(ValueError, "grey frame.*reprojection_placement HOST"):
+        with self.assertRaisesRegex(ValueError, "grey frame.*reprojection_placement PC"):
             Camera(Oak4CameraSettings(color=False))
 
     def test_no_frame_after_stop(self) -> None:

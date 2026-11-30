@@ -35,14 +35,14 @@ RETRY_INTERVAL: float = 1.0     # s between two tries to find and open the camer
 
 
 class Camera(Thread):
-    """A `CameraSource` on an OAK-D: its frames, warped on the device (DEVICE) or raw with the reprojection and mirror
-    the PC straightens them by (HOST), the tracklets of its detector and tracker, and its readings; with `clips`, the
+    """A `CameraSource` on an OAK-D: its frames, warped on the device (CAMERA) or raw with the reprojection and mirror
+    the PC straightens them by (PC), the tracklets of its detector and tracker, and its readings; with `clips`, the
     recording's frames go through the device in place of the sensor's, without its IMU and sensor controls."""
 
     def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None,
                  color_sensor: ColorSensorSettings | None = None, warp: WarpSettings | None = None) -> None:
         """`color_sensor`: the app's color controls, for a color camera; None, the sensor's controls alone. `warp`:
-        the app's device warp calibration and Straighten, at DEVICE; None, the warp at 0 and 0 with no Straighten."""
+        the app's device warp calibration and Straighten, at CAMERA; None, the warp at 0 and 0 with no Straighten."""
         super().__init__()
         self.stop_event = Event()
         self.running: bool = False
@@ -69,7 +69,7 @@ class Camera(Thread):
         self._missing: bool = False                 # the device was not found at the last try
         self._clock_offset: float = clock_offset()  # perf_counter less depthai's clock, read anew at each open
 
-        self.on_device: bool =          settings.reprojection_placement == ReprojectionPlacement.DEVICE
+        self.on_device: bool =          settings.reprojection_placement == ReprojectionPlacement.CAMERA
         require_model_chain(self.model_chain, {ModelChain.OFF, ModelChain.DETECTOR}, f'OAK-D {self.device_id}')
         require_resolution(self.color, self.resolution, f'OAK-D {self.device_id}')
 
@@ -85,9 +85,9 @@ class Camera(Thread):
         self.frame_height: int = settings.frame_height
         self.src_size: tuple[int, int] = mode_size(self.resolution)
         self.out_size: tuple[int, int] = frame_size(self.resolution, self.square, self.frame_height)
-        # At HOST: the reprojection and mirror the PC straightens the frames by, made at each open and as the IMU moves
+        # At PC: the reprojection and mirror the PC straightens the frames by, made at each open and as the IMU moves
         self._reprojection: Reprojection | None = None
-        self.mirror_on_host: bool = False
+        self.mirror_on_pc: bool = False
 
         # DEVICE — its pipeline is built in `_open`, its queues in `_setup_queues`; all are closed with it.
         self.pipeline: dai.Pipeline | None = None
@@ -258,7 +258,7 @@ class Camera(Thread):
                         if self.color_sensor is not None else SensorControl(self.settings.sensor, control))
         src_w, src_h = self.src_size
         to_sensor = (frame_to_sensor(self.src_size, self.out_size, src_w, self.mount_config) if self.on_device
-                     else lambda x, y: (x * src_w, y * src_h))         # at HOST the frame is the sensor's
+                     else lambda x, y: (x * src_w, y * src_h))         # at PC the frame is the sensor's
         self.control.place_exposure_region(to_sensor, self.src_size)
         if has_ir_lights(self.device):                  # a device without them has no IR stage
             self.ir_lights = IrLightControl(self.settings.ir_lights, self.device)
@@ -298,16 +298,16 @@ class Camera(Thread):
 
     def _set_orientation(self) -> None:
         """The tilt and roll the warp undoes, for this open: on the device the calibration Straighten wrote, the roll
-        less `roll_offset` and the mount (`calibrated_orientation`); at HOST `view_tilt` and roll 0 until the IMU reads
+        less `roll_offset` and the mount (`calibrated_orientation`); at PC `view_tilt` and roll 0 until the IMU reads
         (`_follow_imu`); with raw clips (`raw_clips`), the reading of the recording's first frame. Into the readings as
         what the straight image is corrected for. With `tilt_correction` off, `view_tilt` and roll 0, nothing
-        corrected. At HOST the frames carry the reprojection and the mirror, where they are raw."""
+        corrected. At PC the frames carry the reprojection and the mirror, where they are raw."""
         self._set_tilt()
-        straightened_on_host: bool = not self.on_device and self.raw_frames
-        self._reprojection = self._host_reprojection() if straightened_on_host else None
-        self.mirror_on_host = straightened_on_host and self.mount_config.mirror
+        straightened_on_pc: bool = not self.on_device and self.raw_frames
+        self._reprojection = self._pc_reprojection() if straightened_on_pc else None
+        self.mirror_on_pc = straightened_on_pc and self.mount_config.mirror
 
-    def _host_reprojection(self) -> Reprojection:
+    def _pc_reprojection(self) -> Reprojection:
         return warp_reprojection_of(self.src_size, self.out_size, self.src_size[0], self.mount_config)
 
     def _set_tilt(self) -> None:
@@ -430,12 +430,12 @@ class Camera(Thread):
             self._follow_imu(tilt, correction_roll(self.settings.readings.roll_measured, self.mount_config.mount))
 
     def _follow_imu(self, tilt: float, roll: float) -> None:
-        """At HOST, a new reprojection when the IMU's tilt or roll moved `TILT_STEP`, the roll past the mount."""
+        """At PC, a new reprojection when the IMU's tilt or roll moved `TILT_STEP`, the roll past the mount."""
         readings: RigCameraReadings = self.settings.readings
         if not math.isnan(readings.tilt_corrected) and not moved_a_step(tilt, roll, self.mount_config.tilt, self.mount_config.roll):
             return
         self.mount_config = replace(self.mount_config, tilt=tilt, roll=roll)
-        self._reprojection = self._host_reprojection()
+        self._reprojection = self._pc_reprojection()
         readings.tilt_corrected = tilt
         readings.roll_corrected = roll
 
@@ -446,7 +446,7 @@ class Camera(Thread):
         if not self.running:
             return
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=kind, image=image, timestamp=timestamp,
-                                         reprojection=self._reprojection, mirror=self.mirror_on_host,
+                                         reprojection=self._reprojection, mirror=self.mirror_on_pc,
                                          readings=readings, arrival=arrival,
                                          straightened=self.on_device or not self.raw_frames))
 

@@ -26,7 +26,7 @@ class MountConfig:
 
 def warp_reprojection_of(src_size: tuple[int, int], out_size: tuple[int, int], mode_width: int,
                          mount: MountConfig) -> Reprojection:
-    """The warp's reprojection for this mount, on the device as its mesh or on the PC (HOST)."""
+    """The warp's reprojection for this mount, on the device as its mesh or on the PC."""
     return warp_reprojection(src_size, out_size, mode_width, mount.fov, mount.view_tilt, mount.lens, mount.mount,
                              mount.tilt, mount.roll, mount.projection)
 

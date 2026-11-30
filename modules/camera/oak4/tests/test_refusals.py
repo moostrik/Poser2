@@ -12,7 +12,7 @@ from modules.camera.oak4.settings import Oak4CameraSettings
 class RefusalTest(unittest.TestCase):
     def test_a_grey_frame_refuses_a_color_only_mode(self) -> None:
         for field in ('resolution', 'ethernet_resolution'):
-            settings = Oak4CameraSettings(device_id='A', color=False, reprojection_placement=ReprojectionPlacement.DEVICE)
+            settings = Oak4CameraSettings(device_id='A', color=False, reprojection_placement=ReprojectionPlacement.CAMERA)
             setattr(settings, field, CameraResolution.P1080)
             with self.assertRaisesRegex(ValueError, 'OAK4 A: resolution P1080 is not built for a mono camera'):
                 Camera(settings)

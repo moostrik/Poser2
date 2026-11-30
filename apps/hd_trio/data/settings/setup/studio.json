@@ -17,7 +17,7 @@
         "mount": 0,
         "mirror": true,
         "projection": "PERSPECTIVE",
-        "reprojection_placement": "DEVICE",
+        "reprojection_placement": "CAMERA",
         "readings": {
           "roll_offset": 0.0
         },
@@ -46,7 +46,7 @@
         "mount": 0,
         "mirror": true,
         "projection": "PERSPECTIVE",
-        "reprojection_placement": "DEVICE",
+        "reprojection_placement": "CAMERA",
         "readings": {
           "roll_offset": 0.0
         },
@@ -75,7 +75,7 @@
         "mount": 0,
         "mirror": true,
         "projection": "PERSPECTIVE",
-        "reprojection_placement": "DEVICE",
+        "reprojection_placement": "CAMERA",
         "readings": {
           "roll_offset": 0.0
         },

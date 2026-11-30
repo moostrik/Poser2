@@ -28,7 +28,7 @@ One job: hand an app a camera. That is three things.
 - A camera hands its frames and its model's boxes and keypoints as delivered: the uploader straightens them on the
   GPU by the frame's `reprojection`, its mount among it, then mirrors them by `mirror`, in that order, into the
   straight image the models see, where tracklets and poses live from then on and are recorded
-  ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's and an OAK4's frames and boxes at `DEVICE` are straight as
+  ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's and an OAK4's frames and boxes at `CAMERA` are straight as
   delivered (no `reprojection`, no mirror, `straightened`). Off the GPU `straight_image` applies the reprojection and the mirror in
   the frame's own layout (NV12's luma as a plain array, its chroma as one pixel a pair), a mount alone as an exact
   turn of the pixels, `bgr_frame` converts an NV12 frame (the OAK4's color) to BGR, and `straight_corners` gives a
@@ -51,17 +51,17 @@ One job: hand an app a camera. That is three things.
   (`PerspectiveReprojection.fitted`, by `TiltCorrection`), or, where the lens is not known, as pixels with no lens and
   so no field (`mount_reprojection`, `has_lens` False). Mount 180 with the mirror
   is a flip top to bottom, mount 90 with the mirror a transpose. The OAK-D bakes both into its warp; the OAK4's grey
-  frame into its device warp and its color at `DEVICE` into its color warp; the OAK4's color at `HOST`, the webcam and
+  frame into its device warp and its color at `CAMERA` into its color warp; the OAK4's color at `PC`, the webcam and
   the Vimba carry the mount in the frame's reprojection and the mirror as its flag.
 - `projection` picks the straight image by use, not by camera: `CYLINDRICAL`, a panorama whose column is a bearing
   (white_space), or `PERSPECTIVE`, one view with straight lines straight (hd_trio, deep_flow, low_flow).
-  `reprojection_placement` places the reprojection, a stage of the data pipeline: `DEVICE`, the camera's own mesh
+  `reprojection_placement` places the reprojection, a stage of the data pipeline: `CAMERA`, the camera's own mesh
   (the OAK-D's warp, the OAK4's grey frame) or homography (the OAK4's color, [OAK4.md](oak4/OAK4.md#the-color-warp)),
-  or `HOST`, the uploader's GPU grid (the OAK-D's and the OAK4's color
+  or `PC`, the uploader's GPU grid (the OAK-D's and the OAK4's color
   frames, the webcam, the Vimba). white_space and hd_trio place it on the device, as their detector runs on the
   OAK-D and hd_trio's recordings come from its warp; low_flow on the device, so the camera's models see what the PC's
   do; deep_flow on the PC, where its depth is aligned (Matthias, 2026-11-29).
-  white_space at HOST runs no camera YOLO on the unstraightened image and uses the PC detector on the straight one,
+  white_space at `PC` runs no camera YOLO on the unstraightened image and uses the PC detector on the straight one,
   its settings choice. A reprojection carries its source's size (`Reprojection.source_size`), as the OAK-D's raw
   frame is not its straight image's size through the mount; the boxes, the image and the depth are moved by it.
   Tracklets are straightened in the upload, by the reprojection and mirror of the frame they were found in
@@ -69,7 +69,7 @@ One job: hand an app a camera. That is three things.
   device hands them on straight already. Recording follows the
   placement ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)). A backend runs the placement its device can
   and refuses another at open with an error that names it
-  (`require_placement`): the OAK4's grey frame is straightened on the device only, its color at `DEVICE` not as a
+  (`require_placement`): the OAK4's grey frame is straightened on the device only, its color at `CAMERA` not as a
   panorama and not with depth (`check_placement`), and the PC builds no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its mount alone, whatever
   its projection.
 - Nothing in the show reads a rig camera's readings: they are for setting the rig up. A backend fills what its
@@ -381,21 +381,21 @@ sensor.
 **Straighten.** A device warp's mesh is fixed per open in both depthai versions **(seen in Luxonis's docs)**, and a
 tilt change on a cylinder is no homography, so ImageManip's live homography cannot follow it **(deduction)**. So the
 warp is calibrated explicitly, in the warp's own group (`WarpSettings`, `warp`), which an app's camera class adds
-when its warp runs on the device (white_space's and hd_trio's OAK-Ds at `DEVICE`; a grey OAK4) and passes to the
+when its warp runs on the device (white_space's and hd_trio's OAK-Ds at `CAMERA`; a grey OAK4) and passes to the
 camera: `straighten`, a button per camera, writes the IMU's raw reading, the roll before `roll_offset` and holding the
 mount, into `tilt_calibrated` and `roll_calibrated`, and reopens that camera only, the others running on; the
 settings file keeps them when saved. Every open builds its mesh from them, `roll_offset` and the mount applied
 (`calibrated_orientation`): the OAK-D's warp and the OAK4's grey one. A camera never straightened, or without the
 group, opens at 0 and 0. The callback only sets an event; the camera's thread writes the fields, closes and opens
 (about 8 s on the OAK-D). With no IMU reading, with clips or with `tilt_correction` off it logs and does nothing.
-A camera whose frame follows the IMU (at HOST, and the OAK4's color at either placement) has no warp group and no button. Each
+A camera whose frame follows the IMU (at `PC`, and the OAK4's color at either placement) has no warp group and no button. Each
 camera's button is its own, as a shared one
 fires every camera (`Field.fire`); white_space's and hd_trio's camera group has one that presses each camera's in
 turn. The IMU keeps being read while running, and the health's `mount` warns when the tripod moved since the
 calibration.
 
 **Raw clips.** A clip comes off the video output, after the warp, so it carries the mount, the mirror and the
-square crop it was shot with. A chunk says whether its frames are straight (`ChunkInfo.straightened`); at `DEVICE` the
+square crop it was shot with. A chunk says whether its frames are straight (`ChunkInfo.straightened`); at `CAMERA` the
 OAK-D warps one whose `straightened` is False and logs it, and takes None as straight, as it always straightened on the
 device. A raw clip (equidistant, before the warp reprojected) is the sensor through the mount and the mirror it was
 shot with, so its mesh is the live one read through those
@@ -408,7 +408,7 @@ which is not the frame's; where it falls short, the edge columns near the horizo
 A pixel or two is logged as information; more is a settings file to fix (a smaller `fov`), and
 warns.
 
-**At HOST.** The pipeline has no warp: the sensor's frame goes to the video output and the detector as it comes,
+**At `PC`.** The pipeline has no warp: the sensor's frame goes to the video output and the detector as it comes,
 and carries the warp's reprojection (`warp_reprojection_of`) and the mirror, for the uploader to straighten. It looks
 at `view_tilt`, roll 0, until the IMU reads, and is made anew when the IMU's tilt or roll moves `TILT_STEP`, as the
 OAK4's color frame; it has no Straighten. The exposure region is in the sensor's own frame.

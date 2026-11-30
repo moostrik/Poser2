@@ -15,8 +15,8 @@ class Projection(IntEnum):
 class ReprojectionPlacement(IntEnum):
     """Where a camera's frame is straightened: on the camera, as a device mesh or a homography, or on the PC, as a GPU
     grid in the uploader."""
-    DEVICE = 0
-    HOST = 1
+    CAMERA = 0
+    PC = 1
 
 
 class ModelChain(IntEnum):
@@ -37,7 +37,7 @@ def require_model_chain(chain: ModelChain, runs: set[ModelChain], camera: str) -
 def require_placement(placement: ReprojectionPlacement, runs: set[ReprojectionPlacement], camera: str) -> None:
     """Refuses, with an error that names it, a placement other than those `camera` runs."""
     if placement not in runs:
-        places: str = ' or '.join('device (DEVICE)' if place == ReprojectionPlacement.DEVICE else 'PC (HOST)' for place in sorted(runs))
+        places: str = ' or '.join('camera' if place == ReprojectionPlacement.CAMERA else 'PC' for place in sorted(runs))
         raise ValueError(f'{camera}: reprojection_placement {placement.name} is not built; it straightens its frames '
                          f'on the {places} only')
 
@@ -82,8 +82,8 @@ class CameraSettings(BaseSettings):
     mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
     projection:     Field[Projection] = Field(Projection.PERSPECTIVE, access=Field.INIT,
                                          description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
-    reprojection_placement: Field[ReprojectionPlacement] = Field(ReprojectionPlacement.HOST, access=Field.INIT,
-                                         description="Where the frame is straightened: DEVICE, on the camera; HOST, on the PC")
+    reprojection_placement: Field[ReprojectionPlacement] = Field(ReprojectionPlacement.PC, access=Field.INIT,
+                                         description="Where the frame is straightened: on the camera or on the PC")
 
     readings:     Group[CameraReadings]     = Group(CameraReadings)
 
