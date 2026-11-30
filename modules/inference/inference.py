@@ -38,21 +38,30 @@ WAITING: int = 2        # image sets waiting for the thread; a newer image makes
 NIS_PUBLISH: float = 1.0    # s between writes of the nis readout, and the time it is the mean over
 
 
-class InferenceSettings(BaseSettings):
+class FreshnessSettings(BaseSettings):
+    """How fresh a player's box must be."""
     # Why freshness is judged here: INFERENCE.md, *The inference stage*.
     detection_timeout: Field[float] = Field(2.0, min=0.1, max=5.0, step=0.05,
                                             description="Seconds after the last detection a player's box is still cropped")
-    dropped:           Field[int]   = Field(0, access=Field.READ, description="Image sets dropped while inference fell behind")
 
 
-class BoxPredictionInferenceSettings(InferenceSettings):
-    """The stage's, with the prediction of each player's box, for a camera whose boxes are older than its images."""
+class BoxPredictionSettings(FreshnessSettings):
+    """The prediction of each player's box, for a camera whose boxes are older than its images."""
     box_prediction:    Field[bool]  = Field(False, description="Predict each player's box to its image's capture time")
     jitter:            Field[float] = Field(0.005, min=0.0001, max=0.1, widget=Widget.log_slider,
                                             description="Jitter of a still player's box (fraction of the box)")
     level:             Field[float] = Field(2.0, min=0.01, max=100.0, widget=Widget.log_slider,
                                             description="Acceleration the box filter expects (box sizes per second squared)")
-    nis:               Field[float] = Field(0.0, access=Field.READ, description="Mean normalized innovation squared of the boxes over the last second; 1.0 on a still player when jitter is set right")
+
+
+class InferenceSettings(FreshnessSettings):
+    """The inference stage's."""
+    dropped:           Field[int]   = Field(0, access=Field.READ, description="Image sets dropped while inference fell behind")
+
+
+class BoxPredictionInferenceSettings(InferenceSettings, BoxPredictionSettings):
+    """The stage's, with box prediction; its fields in the order of the bases: freshness, prediction, monitors."""
+    nis:              Field[float] = Field(0.0, access=Field.READ, description="Mean normalized innovation squared of the boxes over the last second; 1.0 on a still player when jitter is set right")
 
 
 class PoseProducer(Protocol):
