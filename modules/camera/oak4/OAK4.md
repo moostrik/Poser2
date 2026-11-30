@@ -182,16 +182,35 @@ PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 le
 
 `TWO_MODELS` poses with RTMPose-l at 288x384, the PC's model, in FP16 ([oak4_compile.py](../../../scripts/oak4_compile.py)).
 Its graph holds the ImageNet normalization: HubAI's FP16 compile leaves out the mean and scale it is asked for, and raw
-pixels give NaN. Its first norm is divided by 16 before the square, as its sum of
-squares, 64476, lies at FP16's limit; on the crops the compiled models with and without it come out alike.
+pixels give NaN. Its first norm is divided by 16 before the square, as its sum of squares comes within 1.6 % of FP16's
+limit; on the crops the compiled models with and without it come out alike.
 
-On 16 crops fed straight into it the camera's SimCC values lie 0.011 off the FP32 model's at the median and at most
-0.24, where the PC's FP16 is 0.0009 and 0.022 off; their maxima lie 0 bins apart at the median, 2 at p95. The FP16
-`Sigmoid` in this graph is off by up to 0.0018, 0.0002 being FP16's own. That it is the cause is **(deduction)**: with `tanh` in
-place of it, the values come within 0.0006, and a round trip takes 24.6 ms instead of 11.4. Fed at 50 fps
-(`20261112-130105_show_v2`, `DEVICE`, 2026-11-30), every frame came back with its keypoints, no NaN, and 256 points
-scored 0.5 or more on both lie 0.25 % of the box's height off the PC's at the median, 1.18 at p95, 3.32 at most, on 16
-players.
+Sixteen crops fed straight into the model, against the FP32 original on the PC, 2026-11-30:
+
+| Measure                                | Camera, FP16 | Camera, FP16, `tanh` | PC, FP16       |
+|----------------------------------------|--------------|----------------------|----------------|
+| SimCC off FP32, x, median (max)        | 0.011 (0.24) | 0.0006 (0.015)       | 0.0009 (0.022) |
+| Maxima off FP32, x, bins, median (p95) | 0 (2)        | 0 (1)                | 0 (1)          |
+| Round trip, median                     | 11.4 ms      | 24.6 ms              | not measured   |
+
+The chip's FP16 `Sigmoid` is coarser in this graph than FP16 itself, which is the cause **(deduction)**; the second
+column has `tanh` in its place. The first activation of one crop, for inputs from -2 to 2:
+
+| Measure                                          | Chip   | FP16 itself  |
+|--------------------------------------------------|--------|--------------|
+| `Sigmoid` off, mean, at most over the unit steps | 0.0027 | not measured |
+| SiLU off, largest                                | 0.0071 | 0.0009       |
+
+Fed at 50 fps, `20261112-130105_show_v2` from frame 600, `DEVICE`, USB, 10 s after 3 s, 2026-11-30, against the PC's
+RTMPose-l on its own crop of the same box:
+
+| Measure                                                | Value             |
+|--------------------------------------------------------|-------------------|
+| Frames sent / back                                     | 650 / 650         |
+| Frames with a box, without keypoints                   | 0                 |
+| Players compared / with NaN                            | 16 / 0            |
+| Points scored 0.5 or more on both                      | 256               |
+| Off the PC's, % of the box's height, median (p95), max | 0.25 (1.18), 3.32 |
 
 Both pose chains hold 60 fps on one player, fed `20261112-125832_measure_v2` (992x800 NV12 sent at 60 fps over USB, no
 depth, no sensor running, straightened on the PC) by the probe, 10 s each after 3 s, 2026-11-29, `TWO_MODELS` after its
