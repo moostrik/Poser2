@@ -28,7 +28,7 @@ class CameraRates:
         """The rates at `now` (perf_counter), into the readings."""
         readings: CameraReadings = self.readings
         readings.video_fps = round(self._video.get_rate_average(now), 1)
-        readings.video_min_fps = round(self._video.get_rate_low(now), 1)
+        readings.video_low_fps = round(self._video.get_rate_low(now), 1)
         if isinstance(readings, RigCameraReadings):
             readings.tracker_fps = round(self._tracker.get_rate_average(now), 1)
             readings.depth_fps = round(self._depth.get_rate_average(now), 1)
@@ -38,6 +38,6 @@ class CameraRates:
         for rate in (self._video, self._tracker, self._depth):
             rate.reset()
         readings: CameraReadings = self.readings
-        readings.video_fps = readings.video_min_fps = 0.0
+        readings.video_fps = readings.video_low_fps = 0.0
         if isinstance(readings, RigCameraReadings):
             readings.tracker_fps = readings.depth_fps = 0.0

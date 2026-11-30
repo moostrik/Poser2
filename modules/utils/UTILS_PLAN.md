@@ -6,15 +6,6 @@ utils'.
 
 ## A. Readouts: rates, pinned bar, drops
 
-A2. Each stream's rate is one chip, `<Stream> <average>/<1% low>`, e.g. `Render 60/58`, no unit on the chip; its
-description gives the two numbers and the unit. Today every minimum is a chip of its own and all chips look alike, so a
-stream's two chips can't be told from the next stream's **(seen)**. Renamed to the low: window `min_fps` → `low_fps`,
-camera readings `video_min_fps` → `video_low_fps`, CameraHealth `video_min_fps` → `video_low_fps`, the light Clock's
-`min_fps` → `low_fps`. A panel hint on the low field joins it into its average's chip after a `/` (`PinnedReadout`,
-`controls.py:1194`; the hint goes into the mirror's `_HINTS`). Rates and latencies show as whole numbers.
-CameraHealth's `video_rate` badge judges the low (same factor, half of `fps`). The Clock drops its own 1 s buckets
-for `FPS`. Check: `test_camera_health`, `test_window_manager`, white_space `test_clock`.
-
 A3. Two pinned rows. Today `pinned` is one flag, so every readout anyone pinned lands in one long row **(seen)**.
 `pinned` becomes an IntEnum in `modules/settings`, `Pinned.MAIN` or `Pinned.LATENCY` (off by default). The panel draws
 MAIN in today's row and LATENCY in a second row under it, "Latency", folded by default (`ui.expansion`, as `card()`

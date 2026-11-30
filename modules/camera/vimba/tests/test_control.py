@@ -172,9 +172,9 @@ class TestSensorControl(unittest.TestCase):
         for arrival in (0.0, 0.02, 0.12, 0.14):
             self.control.count_frame(arrival)                # gaps of 20, 100 and 20 ms
         self.control.rates.update(0.14)
-        self.assertEqual(self.settings.readings.video_min_fps, 10.0)
+        self.assertEqual(self.settings.readings.video_low_fps, 10.0)
         self.control.rates.update(10.2)
-        self.assertEqual(self.settings.readings.video_min_fps, 0.0)    # no frames since
+        self.assertEqual(self.settings.readings.video_low_fps, 0.0)    # no frames since
 
     def test_clamps_to_the_range_of_the_feature(self):
         self.settings.gamma = 3.0

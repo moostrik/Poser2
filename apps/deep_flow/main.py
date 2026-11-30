@@ -256,11 +256,11 @@ class DeepFlowMain:
     def _update_cadence(self, now: float) -> None:
         """The panel's cadence: the frames the sync hands on and the frames the motion measures, the slowest camera's, and the drops."""
         cadence = self.settings.setup.cadence
-        cadence.inference_frame_fps = round(self.inference_frame_rate.get_rate_average(now), 1)
-        cadence.inference_frame_min_fps = round(self.inference_frame_rate.get_rate_low(now), 1)
+        cadence.inference_frame_fps = round(self.inference_frame_rate.get_rate_average(now))
+        cadence.inference_frame_low_fps = round(self.inference_frame_rate.get_rate_low(now))
         rates = list(self.render.motion_rates.values())
-        cadence.motion_fps = round(min((rate.get_rate_average(now) for rate in rates), default=0.0), 1)
-        cadence.motion_min_fps = round(min((rate.get_rate_low(now) for rate in rates), default=0.0), 1)
+        cadence.motion_fps = round(min((rate.get_rate_average(now) for rate in rates), default=0.0))
+        cadence.motion_low_fps = round(min((rate.get_rate_low(now) for rate in rates), default=0.0))
         cadence.upload_drops = self.uploader.dropped
         cadence.inference_frame_drops = self.board.get_dropped_inference_frames()
         cadence.pose_drops = self.settings.setup.pose.inference.dropped + self.settings.setup.pose.pose.dropped + self.pipeline.dropped

@@ -30,7 +30,7 @@ _ELEMENT_KINDS = ("bool", "int", "float", "str", "enum")
 
 # The Field parameters carried as they are, and the ones that name another field of the same instance.
 _HINTS = ("min", "max", "step", "description", "label", "unit", "row_label", "width", "visible", "pinned",
-          "newline", "color", "saved")
+          "joined", "newline", "color", "saved")
 _REFERENCES = ("options", "drag", "seek")
 
 _NO_WIRING: tuple[bool, bool, str | None] = (False, False, None)

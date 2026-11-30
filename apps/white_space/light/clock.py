@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from time import perf_counter
 
 from modules.settings import BaseSettings, Field
-from modules.utils import Waker
+from modules.utils import FPS, Waker
 
 # Seconds before each deadline the Waker's wait ends and the busy-spin takes over: a spin this long
 # per tick for sub-100 µs deadline accuracy.
@@ -32,8 +32,8 @@ _STATS_INTERVAL: float = 1.0
 class ClockSettings(BaseSettings):
     light_rate:  Field[float] = Field(32.0, min=1.0, max=120.0, description="Light tick rate (fps, shared from the light settings)")
     time:        Field[float] = Field(0.0, access=Field.READ, description="Elapsed wall-clock time (s)")
-    avg_fps:     Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Clock", unit="fps", description="Light tick rate over the last second — should read light_rate")
-    min_fps:     Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Clock min", unit="fps", description="Worst momentary tick rate over the last second (1 / longest interval)")
+    avg_fps:     Field[int]   = Field(0, access=Field.READ, pinned=True, label="Clock", description="Light tick rate: average / 1% low (fps)")
+    low_fps:     Field[int]   = Field(0, access=Field.READ, joined=True, description="Light tick rate, 1% low (fps)")
     late_max_ms: Field[float] = Field(0.0, access=Field.READ, label="Clock late", unit="ms", description="Worst tick lateness vs. its deadline over the last second (ms)")
     dt_max_ms:   Field[float] = Field(0.0, access=Field.READ, description="Longest tick interval over the last second (ms)")
     busy_max_ms: Field[float] = Field(0.0, access=Field.READ, label="Clock busy", unit="ms", description="Longest tick work (return → next call) over the last second (ms)")
@@ -79,12 +79,12 @@ class Clock:
         self._last:  float = 0.0
         self._next:  float = 0.0
         self._index: int   = -1            # the last tick's number
-        # Diagnostics: running maxima and tick count since the last publish, and the cumulative
-        # resync count.
+        # Diagnostics: the rate, the running maxima since the last publish, and the cumulative resync
+        # count.
+        self._fps: FPS = FPS()
         self._late_max: float = 0.0
         self._dt_max:   float = 0.0
         self._busy_max: float = 0.0
-        self._ticks:    int   = 0
         self._overruns: int   = 0
         self._stats_at: float = 0.0
 
@@ -127,7 +127,7 @@ class Clock:
             self._dt_max = dt
 
         self._index += 1
-        self._ticks += 1
+        self._fps.processed(now)
         t = Tick(time=now - self._start, dt=dt, interval=interval, index=self._index, now=now, deadline=self._next)
         self._settings.time = t.time
         if now - self._stats_at >= _STATS_INTERVAL:
@@ -136,9 +136,8 @@ class Clock:
 
     def _publish_stats(self, now: float) -> None:
         """Push the running maxima to the settings (once per _STATS_INTERVAL) and reset them."""
-        elapsed = max(1e-6, now - self._stats_at)
-        self._settings.avg_fps     = self._ticks / elapsed
-        self._settings.min_fps     = 1.0 / self._dt_max if self._dt_max > 0.0 else 0.0
+        self._settings.avg_fps     = round(self._fps.get_rate_average(now))
+        self._settings.low_fps     = round(self._fps.get_rate_low(now))
         self._settings.late_max_ms = self._late_max * 1000.0
         self._settings.dt_max_ms   = self._dt_max * 1000.0
         self._settings.busy_max_ms = self._busy_max * 1000.0
@@ -146,7 +145,6 @@ class Clock:
         self._late_max = 0.0
         self._dt_max   = 0.0
         self._busy_max = 0.0
-        self._ticks    = 0
         self._stats_at = now
 
     def _wait_until(self, deadline: float) -> None:

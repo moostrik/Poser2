@@ -20,20 +20,20 @@ class CameraHealthSettings(BaseSettings):
     camera_fps:      Field[bool]  = Field(False, access=Field.READ, pinned=True, widget=Widget.status,
                                           description=f"Camera frame rates within {FPS_TOLERANCE:.0%} of fps; each camera view shows its rate")
     video_rate:      Field[bool]  = Field(False, access=Field.READ, pinned=True, widget=Widget.status, label="Video",
-                                          description="Every camera's momentary video rate above half its fps")
-    video_fps_avg:   Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Video", unit="fps",
-                                          description="Slowest camera's average video rate")
-    video_min_fps:   Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Video min", unit="fps",
-                                          description="Worst momentary video rate across the cameras")
-    video_latency:   Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Video latency", unit="ms",
+                                          description="Every camera's 1% low video rate at least half its fps")
+    video_fps_avg:   Field[int]   = Field(0, access=Field.READ, pinned=True, label="Video",
+                                          description="Slowest camera's video rate: average / 1% low (fps)")
+    video_low_fps:   Field[int]   = Field(0, access=Field.READ, joined=True,
+                                          description="Slowest camera's video rate, 1% low (fps)")
+    video_latency:   Field[int]   = Field(0, access=Field.READ, pinned=True, label="Video latency", unit="ms",
                                           description="Slowest camera's frame capture to arrival on the PC")
-    depth_latency:   Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Depth latency", unit="ms",
+    depth_latency:   Field[int]   = Field(0, access=Field.READ, pinned=True, label="Depth latency", unit="ms",
                                           description="Slowest camera's depth capture to arrival on the PC")
     link:            Field[str]   = Field("", access=Field.READ, pinned=True, label="Link", description="How the cameras reach the PC")
 
-# The fraction of its configured `fps` a camera's momentary video rate may dip to before it warns
-# (delivery stutter: one late frame is a dip in the momentary rate the average hides).
-MIN_RATE_FACTOR: float = 0.5
+# The fraction of its configured `fps` a camera's 1% low video rate may dip to before it warns
+# (delivery stutter, which the average hides).
+LOW_RATE_FACTOR: float = 0.5
 
 # A rig camera's drop counts, each since the start
 DROP_READINGS: tuple[str, ...] = ('dropped_tracklets', 'dropped_depth', 'dropped_clips')
@@ -72,13 +72,12 @@ class CameraHealth:
                                          for value in mount_deviation(camera) if not math.isnan(value)]
         self.settings.mount = all(value <= TILT_STEP for value in mount_deviations)
         self.settings.camera_fps = all(abs(fps_deviation(camera)) <= FPS_TOLERANCE for camera in self._cameras)
-        minimums: list[float] = [camera.readings.video_min_fps for camera in self._cameras]
-        self.settings.video_fps_avg = min((camera.readings.video_fps for camera in self._cameras), default=0.0)
-        self.settings.video_min_fps = min(minimums, default=0.0)
-        self.settings.video_rate = all(minimum >= MIN_RATE_FACTOR * camera.fps
-                                        for camera, minimum in zip(self._cameras, minimums))
-        self.settings.video_latency = max((camera.readings.video_latency for camera in self._cameras), default=0.0)
-        self.settings.depth_latency = max((camera.readings.depth_latency for camera in self._cameras), default=0.0)
+        lows: list[float] = [camera.readings.video_low_fps for camera in self._cameras]
+        self.settings.video_fps_avg = round(min((camera.readings.video_fps for camera in self._cameras), default=0.0))
+        self.settings.video_low_fps = round(min(lows, default=0.0))
+        self.settings.video_rate = all(low >= LOW_RATE_FACTOR * camera.fps for camera, low in zip(self._cameras, lows))
+        self.settings.video_latency = round(max((camera.readings.video_latency for camera in self._cameras), default=0.0))
+        self.settings.depth_latency = round(max((camera.readings.depth_latency for camera in self._cameras), default=0.0))
         self.settings.link = ', '.join(sorted({camera.readings.link for camera in self._cameras if camera.readings.link}))
 
     def _warn_drops(self, now: float) -> None:

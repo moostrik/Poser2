@@ -236,7 +236,7 @@ class WindowManager:
         start = perf_counter()
         self._fps.processed(start)
         self.settings.avg_fps = round(self._fps.get_rate_average(start))
-        self.settings.min_fps = round(self._fps.get_rate_low(start))
+        self.settings.low_fps = round(self._fps.get_rate_low(start))
         self.frame_interval = start - self.frame_timestamp if self.frame_count else 0.0
         if self.frame_count:
             self._interval_timer.add_time(self.frame_interval * 1000.0, report=False)

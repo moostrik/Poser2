@@ -42,6 +42,7 @@ class Probe(BaseSettings):
     spot = Field(Point2f(0.1, 0.2))
     area = Field(Rect(0.0, 0.0, 1.0, 1.0))
     fps = Field(0.0, access=Field.READ, saved=False)
+    low_fps = Field(0.0, access=Field.READ, joined=True)
     reset = Field(False, widget=Widget.button)
     position = Field([0.0, 10.0], visible=False)
     drag = Field(-1.0, visible=False)
@@ -72,7 +73,7 @@ class TestDescribe(unittest.TestCase):
             for name, field in real.fields.items():
                 twin = other.fields[name]
                 for hint in ("min", "max", "step", "description", "label", "unit", "row_label", "width", "access",
-                             "visible", "pinned", "newline", "color", "saved"):
+                             "visible", "pinned", "joined", "newline", "color", "saved"):
                     self.assertEqual(getattr(field, hint), getattr(twin, hint), f"{name}.{hint}")
                 if name != "where":
                     self.assertIs(Widget.resolve(field), Widget.resolve(twin), name)

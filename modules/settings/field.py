@@ -76,6 +76,7 @@ class Field(Generic[T]):
         access: Access = Access.WRITE,
         visible: bool = True,
         pinned: bool = False,
+        joined: bool = False,            # UI hint only — in a chip, after a '/' in the one of the field before it
         newline: bool = False,
         widget: Widget = Widget.default,
         color: str = "primary",  # UI color hint (e.g. 'primary', 'red', '#00f')
@@ -113,6 +114,7 @@ class Field(Generic[T]):
         self.access = access
         self.visible = visible
         self.pinned = pinned
+        self.joined = joined
         self.newline = newline
         self.widget = widget
         self.color = color

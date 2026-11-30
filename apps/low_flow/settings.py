@@ -253,18 +253,15 @@ class RenderSettings(BaseSettings):
 class CadenceSettings(BaseSettings):
     """Pinned beside the camera's video rates: the frames that get past the camera, so a frame lost on its
     way to the flow shows where (the join's frames, then the motion's measures), with the drops counted where they happen."""
-    inference_frame_fps:     Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Inference frames", unit="fps",
-                                          description="Inference frames the sync hands on, average")
-    inference_frame_min_fps: Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Inference frames min", unit="fps",
-                                          description="Inference frames: 1 / the worst gap between two")
-    motion_fps:      Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Motion", unit="fps",
-                                          description="Frames the motion measures, average")
-    motion_min_fps:  Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Motion min", unit="fps",
-                                          description="Motion: 1 / the worst gap between two measures")
-    pose_fps:        Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Poses", unit="fps",
-                                          description="Pose sets with points, average")
-    pose_min_fps:    Field[float] = Field(0.0, access=Field.READ, pinned=True, label="Poses min", unit="fps",
-                                          description="Pose sets with points: 1 / the worst gap between two")
+    inference_frame_fps:     Field[int] = Field(0, access=Field.READ, pinned=True, label="Inference frames",
+                                          description="Inference frames the sync hands on: average / 1% low (fps)")
+    inference_frame_low_fps: Field[int] = Field(0, access=Field.READ, joined=True, description="Inference frames the sync hands on, 1% low (fps)")
+    motion_fps:     Field[int] = Field(0, access=Field.READ, pinned=True, label="Motion",
+                                          description="Frames the motion measures: average / 1% low (fps)")
+    motion_low_fps: Field[int] = Field(0, access=Field.READ, joined=True, description="Frames the motion measures, 1% low (fps)")
+    pose_fps:     Field[int] = Field(0, access=Field.READ, pinned=True, label="Poses",
+                                          description="Pose sets with points: average / 1% low (fps)")
+    pose_low_fps: Field[int] = Field(0, access=Field.READ, joined=True, description="Pose sets with points, 1% low (fps)")
     upload_drops:    Field[int]   = Field(0, access=Field.READ, pinned=True, label="Upload drops",
                                           description="Camera frames the uploader dropped, its queue full")
     inference_frame_drops:   Field[int]   = Field(0, access=Field.READ, pinned=True, label="Inference frame drops",

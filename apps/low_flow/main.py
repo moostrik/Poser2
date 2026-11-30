@@ -287,13 +287,13 @@ class LowFlowMain:
         """The panel's cadence: the frames the sync hands on, the frames the motion measures, the slowest camera's, the
         pose sets with points, and the drops."""
         cadence = self.settings.setup.cadence
-        cadence.inference_frame_fps = round(self.inference_frame_rate.get_rate_average(now), 1)
-        cadence.inference_frame_min_fps = round(self.inference_frame_rate.get_rate_low(now), 1)
+        cadence.inference_frame_fps = round(self.inference_frame_rate.get_rate_average(now))
+        cadence.inference_frame_low_fps = round(self.inference_frame_rate.get_rate_low(now))
         rates = list(self.render.motion_rates.values())
-        cadence.motion_fps = round(min((rate.get_rate_average(now) for rate in rates), default=0.0), 1)
-        cadence.motion_min_fps = round(min((rate.get_rate_low(now) for rate in rates), default=0.0), 1)
-        cadence.pose_fps = round(self.pose_rate.get_rate_average(now), 1)
-        cadence.pose_min_fps = round(self.pose_rate.get_rate_low(now), 1)
+        cadence.motion_fps = round(min((rate.get_rate_average(now) for rate in rates), default=0.0))
+        cadence.motion_low_fps = round(min((rate.get_rate_low(now) for rate in rates), default=0.0))
+        cadence.pose_fps = round(self.pose_rate.get_rate_average(now))
+        cadence.pose_low_fps = round(self.pose_rate.get_rate_low(now))
         cadence.upload_drops = self.uploader.dropped
         cadence.inference_frame_drops = self.board.get_dropped_inference_frames()
         p = self.settings.setup.pose

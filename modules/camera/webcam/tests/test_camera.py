@@ -80,7 +80,7 @@ class TestWebCamera(unittest.TestCase):
         self.assertGreaterEqual(frame.timestamp, before)
         self.camera.update(time.perf_counter())
         self.assertGreater(self.settings.readings.video_fps, 0.0)
-        self.assertGreater(self.settings.readings.video_min_fps, 0.0)
+        self.assertGreater(self.settings.readings.video_low_fps, 0.0)
 
     def test_the_frame_carries_its_mount_and_mirror(self):
         settings = CameraSettings(mount=270, mirror=True)

@@ -153,7 +153,7 @@ class Control:
         self.shown = self.value()
         self._writing = False
         self.build()
-        self._watched: list[Field] = [f for f in (field, field.options) if f is not None] if self.bound else []
+        self._watched: list[Field] = self.watched() if self.bound else []
         for watched in self._watched:
             settings.bind(watched, self._changed)
 
@@ -170,6 +170,10 @@ class Control:
     def binds(self) -> bool:
         """Whether the control binds its field: every field but an `INIT` one, which cannot change."""
         return self.field.access is not Access.INIT
+
+    def watched(self) -> list[Field]:
+        """The fields whose change the control shows: its own and the one its `options` name."""
+        return [f for f in (self.field, self.field.options) if f is not None]
 
     # -- what every control shares --------------------------------------------
 
@@ -1191,15 +1195,36 @@ class InitField(Control):
         return False
 
 
+def joined_fields(settings: BaseSettings, field: Field) -> list[Field]:
+    """The field and the `joined` ones right after it: one readout, their values with a '/' between."""
+    fields: list[Field] = list(settings.fields.values())
+    start: int = fields.index(field)
+    end: int = start + 1
+    while end < len(fields) and fields[end].joined:
+        end += 1
+    return fields[start:end]
+
+
 class PinnedReadout(Control):
-    """A read-only pinned field as one compact chip, "<Label> <value> <unit>", always bound."""
+    """A read-only pinned field as one compact chip, "<Label> <value> <unit>", always bound; with the fields joined to
+    it, "<Label> <value>/<value>"."""
+
+    def __init__(self, settings: BaseSettings, name: str, field: Field) -> None:
+        self._joined: list[Field] = joined_fields(settings, field)
+        super().__init__(settings, name, field)
 
     def build(self) -> None:
         self.unit = f" {self.field.unit}" if self.field.unit else ""
         self.chip = self.tooltip(ui.label(self._text(self.shown)).classes("bg-grey-8 rounded px-2 py-1"))
 
-    def _text(self, value: Any) -> str:
-        return f"{self.label} {format_readout(value)}{self.unit}"
+    def watched(self) -> list[Field]:
+        return self._joined
+
+    def value(self) -> Any:
+        return [getattr(self.settings, field.name) for field in self._joined]
+
+    def _text(self, values: list[Any]) -> str:
+        return f"{self.label} {'/'.join(format_readout(value) for value in values)}{self.unit}"
 
     def show(self, value: Any) -> None:
         self.chip.set_text(self._text(value))
