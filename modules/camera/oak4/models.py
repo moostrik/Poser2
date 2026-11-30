@@ -21,6 +21,7 @@ PERSON_DETECTOR_ARCHIVE: str = 'yolov8n_coco_640x512_rvc4.tar.xz'     # compiled
 POSE_MODEL: str = 'luxonis/yolov8-nano-pose-estimation:coco-512x288'
 POSE_ARCHIVE: str = 'yolov8n_pose_coco_512x288_rvc4.tar.xz'
 RTMPOSE_ARCHIVE: str = 'rtmpose_l_384x288_rvc4.tar.xz'      # compiled through HubAI (`scripts/oak4_compile.py`)
+RTMPOSE_M_ARCHIVE: str = 'rtmpose_m_256x192_rvc4.tar.xz'    # likewise, the smaller model
 SIMCC_OUTPUTS: tuple[str, str] = ('simcc_x', 'simcc_y')     # RTMPose's
 POSE_CROP_PADDING: float = 0.25         # the crop is the player's box times 1 + this, as the PC's (low_flow's `pose_crop.padding`)
 

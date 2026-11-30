@@ -8,9 +8,9 @@ key. The archive is copied under the name the backend expects (`models.POSE_ARCH
 not in git (`data/models/*.tar.xz` is ignored until the models are settled), so every OAK4 PC fetches
 it once, with internet: `scripts\\install.bat deep_flow` (or `low_flow`) runs this, which keeps an archive that is there.
 
-Two archives are not fetched here, as they are compiled through Luxonis's HubAI and kept in git LFS:
+Three archives are not fetched here, as they are compiled through Luxonis's HubAI and kept in git LFS:
 `models.PERSON_DETECTOR_ARCHIVE`, at 640x512 from `data/models/base/yolov8n.pt`, as the zoo has no 5:4
-size for this chip, and `models.RTMPOSE_ARCHIVE` (`scripts/oak4_compile.py`).
+size for this chip, and `models.RTMPOSE_ARCHIVE` and `models.RTMPOSE_M_ARCHIVE` (`scripts/oak4_compile.py`).
 """
 
 import argparse

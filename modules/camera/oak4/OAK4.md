@@ -242,6 +242,34 @@ In both runs every frame and every message came back with the stamp of its send 
 keypoints land in the delivered frame, on the player in the last frame looked at. With nobody in view (a stretch of 6 s)
 `TWO_MODELS` joins every frame too.
 
+### 2 and 3 players
+
+RTMPose-m Body7 at 192x256 (`RTMPOSE_M_ARCHIVE`) is compiled as l is, from the ONNX that
+[export_rtmpose_to_onnx.py](../../../tools/models/export_rtmpose_to_onnx.py) makes of OpenMMLab's checkpoint. No chain loads
+it. Fed at 50 fps over USB, `DEVICE`, 10 s after 3 s, 120 frames looped forth and back, 2026-11-30. The frames are of
+white_space's `20260924-161443_3_person_long`, camera 0, chunks 047, 056 and 035, scaled to 992x800, with no lens or
+readings; the last column is one player of `20261112-130105_show_v2` from frame 600, straightened. One run each, but two
+for l on show_v2. m's numbers are with that archive put in l's place. Median (p95), ms after the send:
+
+| Measure                         | 1 player    | 2 players   | 3 players   | show_v2, 1 player |
+|---------------------------------|-------------|-------------|-------------|-------------------|
+| l, pose points                  | 25.1 (26.0) | 28.1 (28.8) | 36.9 (37.7) | 20.5 to 25.6      |
+| m, pose points                  | 18.0 (20.4) | 19.6 (24.2) | 26.3 (27.2) | 18.4 (20.2)       |
+| m, warped frame                 | 13.7 (16.0) | 13.9 (14.7) | 14.6 (16.7) | 15.8 (16.8)       |
+| Frames back, l / m, of 650      | 650 / 650   | 650 / 650   | 650 / 650   | 650 / 650         |
+| Join dropped, l / m             | 0 / 0       | 0 / 0       | 0 / 0       | 0 / 0             |
+| Chip CPU, l / m                 | 24 / 24 %   | 30 / 29 %   | 40 / 25 %   | 25 / 19 %         |
+| l off the PC's l, % of the box  | 0.34 (0.84) | 0.46 (1.21) | 0.35 (1.16) | 0.30 (1.12)       |
+| m off the PC's m, % of the box  | 0.45 (1.78) | 0.87 (2.25) | 0.58 (1.56) | 0.45 (2.00)       |
+| m, largest off, % of the box    | 8.38        | 17.78       | 3.36        | 4.17              |
+| m, points 0.5 on the PC alone   | 17 of 255   | 18 of 470   | 11 of 743   | 25 of 239         |
+
+Off the PC's is in % of the box's height, over the points that score 0.5 or more on both. The PC's l runs in FP16 as
+low_flow runs it, the PC's m in FP32 on the PC's CPU, so m's row holds FP16 too. Both hold the lag of the last box. m's
+mean score on the camera, with 1, 2, 3 players and on show_v2, is 0.74, 0.64, 0.73 and 0.75, on the PC 0.75, 0.67, 0.73 and
+0.80; why points fall under 0.5 on the camera alone is not traced. The points against the PC's are of 15 to 44 players in 16 frames. Faster than 50 fps is not
+measured with 2 or 3 players.
+
 ### Both chains per step
 
 The PC's chain straightened at `HOST`, the camera's at `DEVICE` (`TWO_MODELS`), both fed `20261112-130105_show_v2` from frame

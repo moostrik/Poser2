@@ -1,11 +1,11 @@
-"""The OAK4's pose model, compiled from the FP32 original for its chip through Luxonis's HubAI.
+"""The OAK4's pose models, each compiled from its FP32 original for the chip through Luxonis's HubAI.
 
-    .venv/Scripts/python scripts/oak4_compile.py [--models data/models]
+    .venv/Scripts/python scripts/oak4_compile.py [--size l|m] [--models data/models]
 
-Uploads `data/models/rtmpose-l_384x288.onnx` as a private model, with the ImageNet normalization in its graph
-(`with_normalization`) and its head's first norm within FP16 (`with_scaled_norm`), compiles it in FP16 (no calibration
-images), at batch 1, for the BGR crop's bytes, and writes the archive as `models.RTMPOSE_ARCHIVE`, which git LFS keeps:
-only a compile needs `hubai-sdk` and a Hub API key, in `HUBAI_API_KEY`.
+Uploads the original, RTMPose-l 384x288 or RTMPose-m 256x192 (`PoseOriginal`), as a private model, with the ImageNet
+normalization in its graph (`with_normalization`) and its head's first norm within FP16 (`with_scaled_norm`), compiles it
+in FP16 (no calibration images), at batch 1, for the BGR crop's bytes, and writes its archive, which git LFS keeps: only a
+compile needs `hubai-sdk` and a Hub API key, in `HUBAI_API_KEY`.
 """
 
 import argparse
@@ -15,6 +15,7 @@ import shutil
 import sys
 import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -26,21 +27,35 @@ sys.path.insert(0, str(ROOT))
 
 os.environ['LUXONIS_TELEMETRY_ENABLED'] = 'false'
 
-from modules.camera.oak4 import RTMPOSE_ARCHIVE  # noqa: E402
+from modules.camera.oak4 import RTMPOSE_ARCHIVE, RTMPOSE_M_ARCHIVE  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
-ORIGINAL: str = 'rtmpose-l_384x288.onnx'
-NAME: str = 'rtmpose-l-384x288'
 KEY: str = 'HUBAI_API_KEY'
 MEAN: tuple[float, float, float] = (123.675, 116.28, 103.53)     # ImageNet's, RGB, 0 to 255
 STD: tuple[float, float, float] = (58.395, 57.12, 57.375)
 NORM_SCALE: float = 16.0        # the first norm's input divided by it: its sum of squares, 64476, lies at FP16's limit
-INPUT: dict[str, object] = {    # the model takes RGB, the camera gives BGR
-    'name': 'input',
-    'shape': [1, 3, 384, 288],
-    'layout': 'NCHW',
-    'encoding': {'from': 'RGB', 'to': 'BGR'},
+
+
+@dataclass(frozen=True)
+class PoseOriginal:
+    """A pose model's FP32 original, its name on HubAI, its input's height and width, and the archive compiled from it."""
+    file: str
+    name: str
+    height: int
+    width: int
+    archive: str
+
+    @property
+    def input(self) -> dict[str, object]:
+        """The input as the compile takes it: the model takes RGB, the camera gives BGR."""
+        return {'name': 'input', 'shape': [1, 3, self.height, self.width], 'layout': 'NCHW',
+                'encoding': {'from': 'RGB', 'to': 'BGR'}}
+
+
+ORIGINALS: dict[str, PoseOriginal] = {
+    'l': PoseOriginal('rtmpose-l_384x288.onnx', 'rtmpose-l-384x288', 384, 288, RTMPOSE_ARCHIVE),
+    'm': PoseOriginal('rtmpose-m_256x192.onnx', 'rtmpose-m-256x192', 256, 192, RTMPOSE_M_ARCHIVE),
 }
 
 
@@ -85,38 +100,39 @@ def prepared(original: Path) -> onnx.ModelProto:
     return model
 
 
-def compile_pose(models: Path) -> int:
+def compile_pose(models: Path, original: PoseOriginal) -> int:
     """Compiles the original in `models` and writes its archive beside it; 0 when done."""
     from hubai_sdk import HubAIClient
 
     client = HubAIClient()
-    model = next((m for m in client.models.list_models(is_public=False) if m.name == NAME), None)
+    model = next((m for m in client.models.list_models(is_public=False) if m.name == original.name), None)
     if model is None:
-        model = client.models.create_model(NAME, is_public=False)
+        model = client.models.create_model(original.name, is_public=False)
     if model.is_public is not False:
-        logger.error(f'the model {NAME} on HubAI is not private: nothing is uploaded')
+        logger.error(f'the model {original.name} on HubAI is not private: nothing is uploaded')
         return 1
-    target: Path = models / RTMPOSE_ARCHIVE
+    target: Path = models / original.archive
     start: float = time.perf_counter()
     with tempfile.TemporaryDirectory() as folder:
-        source: Path = Path(folder) / ORIGINAL
-        onnx.save(prepared(models / ORIGINAL), source)
-        result = client.convert.RVC4(path=str(source), name=NAME, model_id=model.id, is_public=False,
-                                     quantization_mode='FP16_STANDARD', opts={'inputs': [INPUT]}, output_dir=folder)
+        source: Path = Path(folder) / original.file
+        onnx.save(prepared(models / original.file), source)
+        result = client.convert.RVC4(path=str(source), name=original.name, model_id=model.id, is_public=False,
+                                     quantization_mode='FP16_STANDARD', opts={'inputs': [original.input]}, output_dir=folder)
         shutil.copyfile(result.downloaded_path, target)
     logger.info(f'{target} ({target.stat().st_size / 1e6:.1f} MB), compiled in {time.perf_counter() - start:.0f} s')
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="compile the OAK4's pose model through HubAI into data/models")
+    parser = argparse.ArgumentParser(description="compile an OAK4 pose model through HubAI into data/models")
     parser.add_argument('--models', default='data/models', help='the folder, the backend\'s model_path')
+    parser.add_argument('--size', choices=ORIGINALS, default='l', help='the model: RTMPose-l or RTMPose-m')
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(name)s: %(message)s')
     if KEY not in os.environ:
         logger.error(f'{KEY} is not set')
         return 1
-    return compile_pose(Path(args.models))
+    return compile_pose(Path(args.models), ORIGINALS[args.size])
 
 
 if __name__ == '__main__':

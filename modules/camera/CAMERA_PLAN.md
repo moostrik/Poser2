@@ -36,12 +36,9 @@ a measurement and the fix it finds. E4's runtime and power settings are an A/B, 
 Frames go to the camera once (fed, in -sim), and results come back once, each output as soon as it is ready: no step in
 between runs on the PC. A join on the PC of results that have arrived (`KeypointJoin`) is fine (Matthias, 2026-11-30).
 
-- **E5. 2 and 3 players.** Problem: three RTMPose-l crops at 8.1 ms are about 24 ms of NPU a frame, over a
-  60 fps frame's 16.7 ms **(deduction)**. To do: RTMPose-m Body7 256x192, exported from mmpose's checkpoint with
-  the mean and std inside the model, as the camera's model for more players; the PC app keeps l, and runs m only
-  to compare. Checked on a hd_trio or white_space recording with 2 and 3 players, fed with its own lens; whether
-  one exists is **(not known)**, the flow recordings hold one. Without one, m is checked on the 1-player recording
-  and the 2 and 3 player run waits for such a recording.
+- **E5. The smaller pose model for more players.** RTMPose-m Body7 256x192 is exported, compiled and measured with 1, 2
+  and 3 players beside l ([OAK4.md](oak4/OAK4.md#2-and-3-players)) **(seen)**; no chain loads it. To do: what chooses
+  between l and m on the camera, which is Matthias's.
 
 ## Open
 
