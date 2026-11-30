@@ -147,7 +147,7 @@ rig.
 9. **A new visitor's video on every third of the sphere** (open): after a visitor (flash, portrait, grin, bloom), its share clip is in `output\shares\` with the track and the watermark, and its clip plays within a few seconds on at least one screen of each third (ribs 0-3, 4-7, 8-11) and stays so while it is among the last `recent` recordings; `avg_fps` and `low_fps` of the main window hold with both walls playing and the generation does not time out
 10. **The online screen**, if SMILE Online is used (open): the screen chosen on site in the Online tab's `screen` and saved; with the relay up and `enabled` on, that screen shows the QR card; a phone scans it and joins; when the eye is free that screen shows the phone's judging, the flash, the diffusion, the grin and the result as the phone does, then the card again; `enabled` off makes it a clip cell
 11. **Startup after a reboot** (open): everything comes up by itself through the shortcut, SMILE waits for ComfyUI with its status line
-12. **An evening unattended** (open): afterwards no `WARNING`, `ERROR` or `CRITICAL` in the log that is not explained, a few dozen lines plus about one per visitor, `dropped_frames` low in the panel, `last_duration` well under `job_timeout` (45 s)
+12. **An evening unattended** (open): afterwards no `WARNING`, `ERROR` or `CRITICAL` in the log that is not explained, a few dozen lines plus about one per visitor, `Drops` green and `dropped_frames` low in the panel, `last_duration` well under `job_timeout` (45 s)
 
 ## KNOWN LIMITS
 * no automatic restart: an app that ends by itself stays down until `startSMILE.bat` is run; `crashes.log` says what happened (the walls are part of SMILE: they go down with it)

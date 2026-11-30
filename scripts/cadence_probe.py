@@ -188,10 +188,11 @@ def main() -> int:
                           handover=gaps(handover), frames=gaps(frames), motion=gaps(motion), ticks=gaps(ticks),
                           camera_thread_ms=spread(camera_thread), latency_ms={k: spread(v) for k, v in latency.items()},
                           waits_ms={k: spread(v) for k, v in sorted(waits.items())}, uploads_ms={k: spread(v) for k, v in uploads.items()},
-                          drops=dict(uploader=app.uploader.dropped, board=app.board.get_dropped_inference_frames(),
+                          drops=dict(uploader=app.uploader.settings.dropped, board=app.board.get_dropped_inference_frames(),
                                      inference_frame_join=app.inference_frame_join.settings.dropped,
                                      inference=app.settings.setup.pose.inference.dropped,
-                                     pose_model=app.settings.setup.pose.pose.dropped))
+                                     pose_model=app.settings.setup.pose.pose.dropped,
+                                     pose_pipeline=app.pipeline.settings.dropped))
             if args.record:
                 recorder = settings.camera.recorder
                 report['recorded'] = dict(dropped=recorder.dropped)

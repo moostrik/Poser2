@@ -22,6 +22,7 @@ import numpy as np
 import psutil
 
 from modules.settings import BaseSettings, Field, Group, Widget
+from modules.utils import DropWarning
 
 from ..clip_writer import ClipInput, ClipWriter, master_encode
 from .screen_format import BitDepth, Chroma, ScreenFormat
@@ -178,6 +179,7 @@ class ScreenRecorder:
         self._complete: bool = False        # the store grows no more
         self._reached: bool = False         # the duration or the memory ends the take
         self._dropped: int = 0              # frames of this take left out
+        self._drop_warning: DropWarning = DropWarning('Screen recorder frames')
         self._take: _Take | None = None     # handed to the thread to encode
         self._free: bool = False            # the thread is to free the store without an encode
         self._failed: bool = False          # the last take was not written
@@ -302,6 +304,7 @@ class ScreenRecorder:
                 while len(self._queue) > QUEUE_LIMIT:
                     oldest = self._queue.popleft()
                     self._dropped += 1 + oldest.dropped
+                    self._drop_warning.add(1 + oldest.dropped)
                     released.append(oldest)
                 self._wake.notify()
         for item in released:
@@ -641,6 +644,7 @@ class ScreenRecorder:
                     self._free = False
                 self._done.set()
             now = time.perf_counter()
+            self._drop_warning.warn(now)
             if now - estimated_at >= ESTIMATE_INTERVAL:
                 estimated_at = now
                 try:
@@ -664,9 +668,11 @@ class ScreenRecorder:
                 take_id, look_back = self._take_id, self._look_back
                 written, target = self._written, self._target
                 self._dropped += frame.dropped
+                self._drop_warning.add(frame.dropped)
             if frame.data.shape != self._store.shape:
                 with self._lock:
                     self._dropped += 1      # made at a size the take is not
+                    self._drop_warning.add()
                 return
             self._grow(written, target)
             slots = self._store.num_slots

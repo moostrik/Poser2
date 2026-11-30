@@ -35,7 +35,7 @@ from typing import Callable, TextIO
 from modules.camera import CameraFrame, CameraTracklets, FrameType
 from modules.pose import FrameDict
 from modules.settings import BaseSettings, Field, Widget
-from modules.utils import Broadcast, Waker
+from modules.utils import Broadcast, DropWarning, Waker
 from modules.video import ClipCodec, DEPTH_CODEC, DEPTH_HARDWARE, DEPTH_STEP_MM, Hardware, StreamWriter
 
 from .chunk import DEPTH_SUFFIX, IMAGE_TRACKS, ChunkInfo, Track, Container, FrameMetadata, finish_unmerged, frame_line, \
@@ -109,6 +109,7 @@ class Recorder(Thread):
         self._held_lock: Lock = Lock()
         self._queued_bytes: int = 0                     # what the queues here hold
         self._dropped: int = 0                          # captures dropped whole, this recording
+        self._drop_warning: DropWarning = DropWarning('Recorder captures')
         self._queue_warned: bool = False                # the join's inbox was warned of, this recording
         self._fault_logged: bool = False                # a depth without a confidence was logged, this recording
         self._unmerged: Thread | None = None            # what a crash left, merged beside the recording
@@ -362,6 +363,7 @@ class Recorder(Thread):
         holds more than a `KEPT` window of every camera's items."""
         with self._held_lock:
             dropped: int = self._dropped
+        self._drop_warning.warn(time.perf_counter())
         if self.settings.dropped != dropped:
             self.settings.dropped = dropped
         queued: int = self.recording_join.queued
@@ -506,6 +508,7 @@ class Recorder(Thread):
         if capture.depth is not None and capture.depth.confidence is None:
             with self._held_lock:
                 self._dropped += 1
+            self._drop_warning.add()
             if not self._fault_logged:
                 self._fault_logged = True
                 logger.error("Recorder: camera %d's depth came without a confidence; its captures are dropped", capture.video.cam_id)
@@ -514,6 +517,7 @@ class Recorder(Thread):
         with self._held_lock:
             if self._queued_bytes + writers + capture.nbytes > HELD:
                 self._dropped += 1
+                self._drop_warning.add()
                 return
             self._queued_bytes += capture.nbytes
         self.frames[capture.video.cam_id].put(capture)

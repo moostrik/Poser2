@@ -94,7 +94,7 @@ class WhiteSpaceMain:
                 cam = self.settings.setup.camera.cameras[i]
                 self.cameras.append(Camera(cam, i, warp=cam.warp))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
-        self.uploader = BatchUploader()          # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
+        self.uploader = BatchUploader(self.settings.setup.camera.uploader)    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
         self.tracker = PanoramicTracker(self.settings.setup.tracker, max_players, num_cams)
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # INFERENCE — each uploaded set and the tracker's players, through the crop step to the pose model
@@ -195,7 +195,7 @@ class WhiteSpaceMain:
         self.state_machine.add_state_callback(self.osc_sound_sender.set_sequencer_state)
 
         # CAMERA HEALTH — compares each camera's own IMU reading with its correction and its frame rate with the
-        # settings file, and summarises them as pinned indicators. A setup aid; nothing downstream reads it.
+        # settings file, and summarises them as one pinned badge. A setup aid; nothing downstream reads it.
         self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
 
         # RENDER
@@ -204,7 +204,6 @@ class WhiteSpaceMain:
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
-        self.render.add_update_callback(self._update_drops)
         # In order: LERP first, which stamps this tick's hit on the poses and writes the streak and the group
         # sync to the board; then the state machine reads them; then the layers draw on the same.
         self.conductor.add_update_callback(self._update_poses)
@@ -294,14 +293,6 @@ class WhiteSpaceMain:
         where the recording holds them."""
         for camera in self.cameras:
             self.video_recorder.expect_tracks(camera.cam_id, tracklets=Track.TRACKLETS in player.held, poses=True)
-
-    def _update_drops(self, _now: float) -> None:
-        """The panel's drops, counted where they happen."""
-        cadence = self.settings.setup.cadence
-        cadence.frame_sync_drops = self.frame_sync.dropped
-        cadence.tracklet_sync_drops = self.tracklet_sync.dropped
-        cadence.upload_drops = self.uploader.dropped
-        cadence.pose_drops = self.settings.setup.pose.inference.dropped + self.settings.setup.pose.pose.dropped + self.pipeline.dropped
 
     def _column_to_azimuth(self, cam_id: int, x: float) -> float:
         """A camera column's world azimuth in radians, through the tracker's own geometry."""

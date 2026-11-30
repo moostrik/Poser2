@@ -14,7 +14,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics
-from modules.inference import CameraSyncSettings, CropExtractorSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
+from modules.inference import BatchUploaderSettings, CameraSyncSettings, CropExtractorSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
     PoseEstimatorSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from .light import LightSettings, PoseInstrumentSettings
@@ -121,6 +121,7 @@ class OakGroup(BaseSettings):
     person_detector  : Group[PersonDetectorSettings] = Group(PersonDetectorSettings)     # the PC detector, live and in playback
     frame_sync: Group[CameraSyncSettings]         = Group(CameraSyncSettings, share=[fps])
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
+    uploader     : Group[BatchUploaderSettings]   = Group(BatchUploaderSettings)
 
     @property
     def cameras(self) -> list[WhiteSpaceCameraSettings]:
@@ -385,18 +386,6 @@ class RenderSettings(BaseSettings):
     colors:      Group[render.ColorSettings] = Group(render.ColorSettings)
 
 
-class CadenceSettings(BaseSettings):
-    """Pinned: the drops counted where they happen, on the way from the cameras to the poses."""
-    frame_sync_drops:    Field[int] = Field(0, access=Field.READ, label="Frame sync drops",
-                                            description="Camera frames the frames' sync dropped, its queue full")
-    tracklet_sync_drops: Field[int] = Field(0, access=Field.READ, label="Tracklet sync drops",
-                                            description="Tracklet messages the tracklets' sync dropped, its queue full")
-    upload_drops:        Field[int] = Field(0, access=Field.READ, label="Upload drops",
-                                            description="Camera sets the uploader dropped whole, its queue full")
-    pose_drops:          Field[int] = Field(0, access=Field.READ, label="Pose drops",
-                                            description="Image sets, pose batches and pose pipeline pushes dropped, handed on as missing")
-
-
 # ---------------------------------------------------------------------------
 #  Root settings
 # ---------------------------------------------------------------------------
@@ -435,7 +424,6 @@ class SetupSettings(BaseSettings):
     # The pose instrument's values: its own root group, not a layer group (POSE_INSTRUMENT.md, Settings).
     pose_instrument: Group[PoseInstrumentSettings] = Group(PoseInstrumentSettings)
     states : Group[StateMachineSettings] = Group(StateMachineSettings, share=[spin_down_seconds])
-    cadence: Group[CadenceSettings] = Group(CadenceSettings)
     panel : Group[PanelSettings]    = Group(PanelSettings)
 
 

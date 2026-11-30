@@ -41,7 +41,7 @@ if __name__ == '__main__':
     # overflowed ("Callback queue full") and pose recognition collapsed — but that predates the
     # vectorized filters, batched synth/text and lazy windows that shrank every burst. 2 ms is the
     # cautious middle: shorter waits for the render and reader threads at their deadlines.
-    # Watchdogs: the pinned dashboard chips, and "Callback queue full" floods in the log — on
+    # Watchdogs: the pinned bar's Input, Output and Drops, and "Callback queue full" floods in the log — on
     # either regression, delete this line (5 ms default).
     sys.setswitchinterval(0.002)
     try:

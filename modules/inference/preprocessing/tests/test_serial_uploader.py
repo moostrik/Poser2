@@ -109,7 +109,7 @@ class HandOffTest(unittest.TestCase):
         images = [t for kind, t, _ in self.handed if kind == 'image']
         self.assertEqual(images, [-1.0] + [float(t) for t in range(2, QUEUED + 2)])     # the newest QUEUED
         self.assertIn(('depth', 0.5), [(kind, t) for kind, t, _ in self.handed])
-        self.assertEqual(self.uploader.dropped, 2)
+        self.assertEqual(self.uploader.settings.dropped, 2)
         self.assertEqual([(timestamps[0], images[0] is None) for images, timestamps, _ in snapshots],      # in their place
                          [(-1.0, False), (0.0, True), (1.0, True)] + [(float(t), False) for t in range(2, QUEUED + 2)])
 
@@ -157,7 +157,7 @@ class HandOffTest(unittest.TestCase):
         for handed in (depths, finished):
             self.assertEqual([(d.timestamp, d.depth is None) for d in handed],
                              [(1.0, False), (2.0, True), (3.0, True), (4.0, False)])
-        self.assertEqual(self.uploader.dropped, 2)
+        self.assertEqual(self.uploader.settings.dropped, 2)
         self.assertEqual(len(logs.output), 1)
 
     def test_tracklets_are_straightened_with_their_own_frame(self) -> None:

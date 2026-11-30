@@ -96,7 +96,7 @@ so the keypoints are put in that box, where the PC's pose model would put its ow
 - low_flow takes them with `pose_producer` `CAMERA`, to compare with the PC's model, against "Prefer a PC stage for every
   stage a camera runs on its device" on purpose. The camera runs its model on every frame, whatever the pose crop's
   `interval`; its poses come at the interval, and the keypoints between are not used. `pose.enabled` does nothing
-  unless `PC`. `cadence.pose_drops` counts `dropped`.
+  unless `PC`.
 
 | `pose_producer` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)): `model_chain`, the producer | -sim on `replay.Camera`                 |
 |-----------------|----------------------------------------------------------------------------------------------|-----------------------------------------|

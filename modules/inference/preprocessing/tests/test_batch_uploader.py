@@ -11,7 +11,7 @@ from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameTy
 from modules.inference.tests.wait import wait_for
 from modules.utils import Rect
 
-from .. import BatchUploader, GpuImage, ImageSnapshot
+from .. import BatchUploader, BatchUploaderSettings, GpuImage, ImageSnapshot
 from ..batch_uploader import WAITING
 
 
@@ -24,7 +24,7 @@ def _set(timestamp: float, cams: int = 4) -> dict[int, CameraFrame]:
 @unittest.skipUnless(torch.cuda.is_available(), 'needs CUDA')
 class BatchUploaderTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.uploader = BatchUploader()
+        self.uploader = BatchUploader(BatchUploaderSettings())
         self.images: list[GpuImage] = []
         self.snapshots: list[tuple[ImageSnapshot, str]] = []
         self.uploader.add_gpu_image_callback(self.images.append)
@@ -70,7 +70,7 @@ class BatchUploaderTest(unittest.TestCase):
         self.assertEqual(times, [-1.0] + [float(t) for t in range(WAITING + 2)])                    # in their place
         self.assertEqual([all(image is None for image in snapshot[0].values()) for snapshot, _ in self.snapshots],
                          [False, True, True] + [False] * WAITING)                                    # the dropped two
-        self.assertEqual(self.uploader.dropped, 2)
+        self.assertEqual(self.uploader.settings.dropped, 2)
         self.assertTrue(all(len(snapshot[0]) == 4 for snapshot, _ in self.snapshots))      # never a set cut short
 
 

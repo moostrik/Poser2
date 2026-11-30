@@ -24,6 +24,7 @@ from dataclasses import replace
 import torch
 
 from modules.camera import CameraFrame, CameraTracklets, CameraTrackletCallback
+from modules.settings import BaseSettings, Field
 from modules.utils import Broadcast, PerformanceTimer, Stage
 
 from .image_upload import ImageUpload, straight_size
@@ -44,13 +45,20 @@ def _key(item: _Item) -> Hashable:
     return ('tracklets', value.cam_id) if isinstance(value, CameraTracklets) else 'sets'
 
 
+class BatchUploaderSettings(BaseSettings):
+    """The batch uploader's monitor."""
+    dropped: Field[int] = Field(0, access=Field.READ, description="Camera sets and tracklet messages dropped, the queue full")
+
+
 class BatchUploader:
     """See the module docstring."""
 
-    def __init__(self) -> None:
+    def __init__(self, settings: BatchUploaderSettings) -> None:
+        self.settings: BatchUploaderSettings = settings
         self._image_upload: ImageUpload = ImageUpload()
         self._stream: torch.cuda.Stream = torch.cuda.Stream()
-        self._stage: Stage[_Item] = Stage('BatchUploader', job=self._run, drop=self._dropped, key=_key, size=WAITING)
+        self._stage: Stage[_Item] = Stage('BatchUploader', job=self._run, drop=self._dropped, key=_key, size=WAITING,
+                                           on_dropped=self._count_dropped)
         self._set_wait: PerformanceTimer = PerformanceTimer(name="Wait upload set")
         self._tracklet_wait: PerformanceTimer = PerformanceTimer(name="Wait upload tracklets")
         self._straightening: TrackletStraightening = TrackletStraightening()
@@ -61,11 +69,6 @@ class BatchUploader:
         self._snapshot_callbacks: Broadcast[[ImageSnapshot]] = Broadcast(name="BatchUploader snapshot")
         self._finished_image_callbacks: Broadcast[[GpuImage]] = Broadcast(name="BatchUploader finished image")
         self._finish_timer: PerformanceTimer = PerformanceTimer(name="Wait upload finished")
-
-    @property
-    def dropped(self) -> int:
-        """Sets dropped whole because this thread had not taken the ones before them yet."""
-        return self._stage.dropped
 
     def add_gpu_image_callback(self, callback: GpuImageCallback) -> None:
         """Every uploaded image, with its capture time and the event that says it is written, on this thread."""
@@ -101,6 +104,9 @@ class BatchUploader:
             return
         self._set_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
         self._upload(value)
+
+    def _count_dropped(self, total: int) -> None:
+        self.settings.dropped = total
 
     def _dropped(self, item: _Item) -> None:
         """A dropped set: its snapshot with each image None, in its place; a dropped tracklet message: an empty one,

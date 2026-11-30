@@ -307,15 +307,16 @@ panel.
 
 ## The cameras' health
 
-`CameraHealth` turns the cameras' readings into verdicts pinned on the panel, because the readings themselves sit
-on each camera's settings, deep in the panel, where a readout goes to be ignored; which camera and value is off is
-drawn on that camera's own view (`CameraReadingsDraw`).
+`CameraHealth` turns the cameras' readings into one verdict pinned on the panel, `camera`, because the readings
+themselves sit on each camera's settings, deep in the panel, where a readout goes to be ignored. It holds when the
+three below do; as it turns red one line in the log names each camera off and the checks it fails. Which camera and
+value is off is drawn on that camera's own view too (`CameraReadingsDraw`).
 
 | Verdict      | Holds when                                                                      |
 |--------------|---------------------------------------------------------------------------------|
 | `mount`      | every tilt and roll deviation (`mount_deviation`) is within `TILT_STEP` (0.25°) |
 | `camera_fps` | every camera's frame rate is within `FPS_TOLERANCE` (5 %) of its `fps`          |
-| `video_rate` | every camera's momentary rate (1 / its worst frame gap) is above half its `fps` |
+| `video_rate` | every camera's 1% low video rate (`utils.FPS`) is at least half its `fps`       |
 
 - A camera without an IMU is left out of `mount`: that is the board, nothing to fix on site; its view says `no IMU`.
 - The deviation is the live reading less the one the straight image is corrected for (`tilt_corrected`,
@@ -323,8 +324,9 @@ drawn on that camera's own view (`CameraReadingsDraw`).
   follows its IMU stays within the step; a device warp, fixed at open, warns when its tripod moved, and Straighten
   fixes it ([The OAK-D](#the-oak-d)). A camera without a correction is left out.
 - A camera that delivers no frames reads 0 and fails `camera_fps`.
-- `video_rate` catches what the average hides: single late frames, which a viewer sees as stutter.
-- The slowest camera's latencies and each link are published without a verdict.
+- `video_rate` catches what the average hides: late frames, which a viewer sees as stutter.
+- A camera writes its rates and latencies into its readings on the app's tick (`CameraRates`), so a stream that
+  stopped falls to 0 there. The worst camera's, and each link, are published without a verdict.
 - Each camera's drop counts (`dropped_tracklets`, `dropped_depth`, `dropped_clips`) are warned of on the tick, as a
   stage's drops are: their rise, at most once a second with its sum (`utils.DropWarning`).
 - `fov_factory` is not judged: it describes the build, not how the tripod was set this
@@ -459,13 +461,14 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `TrackingStatus`                                        |
 | `settings.py`        | `CameraSettings`, `RigCameraSettings` and their readings, `Projection`,                      |
 |                      | `ReprojectionPlacement`, `require_placement`, `ModelChain`, `require_model_chain`            |
+| `camera_rates.py`    | `CameraRates`                                                                                |
 | `camera_health.py`   | `CameraHealth`, `CameraHealthSettings`                                                       |
 | `depthai_backend.py` | `oak_backend`, `require_backend`                                                             |
 | `geometry/`          | `sensor_modes`, `lens`, `frame_window`, `reprojection`, `warp`, `orientation`,               |
 |                      | `tilt_correction`, `flips`, `depth_projection`, `mount` (`MountConfig`, the open log's frame |
 |                      | and lens lines)                                                                              |
 | `oak_device/`        | the code both OAKs share that reads the same on depthai 2 and 3: `capture_clock` (a          |
-|                      | message's capture and latency), `calibration` (lens, IMU extrinsics), `sensors`,             |
+|                      | message's capture time), `calibration`        (lens, IMU extrinsics), `sensors`,             |
 |                      | `tracklets` (`TRACKING_STATUS`, `camera_tracklet`), `sequence_gaps` (the numbers a stream    |
 |                      | skipped), `system_logger` (the device's load), `mount_readout`, `straighten`, `detector`     |
 |                      | (its thresholds), `device_settings` (`OakDeviceSettings`, `WarpSettings`),                   |

@@ -41,7 +41,7 @@ an app's own shader sits in that app.
 ## The camera's readings
 
 `CameraReadingsDraw` draws each camera's frame rate, tilt and roll over that camera's own view. The pinned camera
-health says only OK or WARNING; the readings say which camera and which value, where the operator is already looking.
+badge says only OK or WARNING; the readings say which camera and which value, where the operator is already looking.
 
 ## The panorama
 

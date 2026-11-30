@@ -11,7 +11,7 @@ import torch
 from modules.camera import CameraFrame, CameraTracklets, DepthAlignment, FrameType, CameraTrackletCallback, \
     aligned_depth_size, depth_projection, straight_depth_size
 from modules.settings import BaseSettings, Field
-from modules.utils import Broadcast, PerformanceTimer, Stage
+from modules.utils import Broadcast, DropWarning, PerformanceTimer, Stage
 from .depth_align import DepthAligner
 from .image_upload import ImageUpload
 from .source import GpuDepth, GpuDepthCallback, GpuImage, GpuImageCallback, ImageSnapshot, ImageSnapshotCallback
@@ -30,8 +30,9 @@ def _key(item: _Item) -> tuple[int, FrameType] | str:
 
 
 class SerialUploaderSettings(BaseSettings):
-    """How the serial uploader does its GPU work."""
+    """How the serial uploader does its GPU work, and its monitor."""
     depth_kernels: Field[bool] = Field(True, description="Align the depth with CUDA kernels compiled at runtime; off, with torch ops as a CUDA graph")
+    dropped:       Field[int]  = Field(0, access=Field.READ, description="Frames dropped: the queue full, or a depth without a confidence")
 
 
 class SerialUploader:
@@ -83,12 +84,8 @@ class SerialUploader:
         self._straightening: TrackletStraightening = TrackletStraightening()
         # Frames by camera and kind, `QUEUED` each; tracklet messages never dropped: a tracker needs every one
         self._stage: Stage[_Item] = Stage('SerialUploader', job=self._run, drop=self._dropped, key=_key,
-                                          size=QUEUED)
-
-    @property
-    def dropped(self) -> int:
-        """Frames dropped: this thread had not taken the ones before them yet, or a depth came without a confidence."""
-        return self._stage.dropped + self._faulty
+                                          size=QUEUED, on_dropped=self._count_dropped)
+        self._fault_warning: DropWarning = DropWarning('SerialUploader depth without a confidence')
 
     def start(self) -> None:
         self._stage.start()
@@ -116,17 +113,24 @@ class SerialUploader:
             self._tracklet_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
             self._tracklet_callbacks(self._straightening.straightened(value))
             return
-        self._frame_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
+        now: float = time.perf_counter()
+        self._fault_warning.warn(now)
+        self._frame_wait.add_time((now - queued) * 1000.0, report=False)
         if value.kind == FrameType.VIDEO:
             self._upload(value)
         elif value.kind == FrameType.DEPTH:
             if value.confidence is None:
                 self._faulty += 1
+                self._count_dropped(self._stage.dropped)
+                self._fault_warning.add()
                 if self._faulty == 1:
                     logger.error("SerialUploader: camera %d's depth came without a confidence; such a depth is dropped", value.cam_id)
                 self._dropped(item)
             else:
                 self._upload_depth(value)
+
+    def _count_dropped(self, total: int) -> None:
+        self.settings.dropped = total + self._faulty
 
     def _dropped(self, item: _Item) -> None:
         """A dropped frame (tracklets are never dropped), in its place: a color one as a snapshot whose image is None, a

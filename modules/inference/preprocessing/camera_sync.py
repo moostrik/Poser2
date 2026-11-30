@@ -32,7 +32,8 @@ SyncSetCallback = Callable[[dict[int, M]], None]
 
 
 class CameraSyncSettings(BaseSettings):
-    fps: Field[float] = Field(30.0, access=Field.INIT, visible=False)
+    fps:     Field[float] = Field(30.0, access=Field.INIT, visible=False)
+    dropped: Field[int]   = Field(0, access=Field.READ, description="Messages dropped while the sync fell behind")
 
 
 class CameraSync(Generic[M]):
@@ -40,6 +41,7 @@ class CameraSync(Generic[M]):
     same rule (`frame_sync`, `tracklet_sync`)."""
 
     def __init__(self, settings: CameraSyncSettings, stream_name: str = '') -> None:
+        self.settings: CameraSyncSettings = settings
         self.name: str = f'CameraSync {stream_name}'.strip()
         self.stream_name: str = stream_name
         self._period: float = 1.0 / settings.fps
@@ -54,12 +56,8 @@ class CameraSync(Generic[M]):
         self._callbacks: Broadcast[[dict[int, M]]] = Broadcast(name=self.name)
         self._wait: PerformanceTimer = PerformanceTimer(name=f"Wait camera sync {stream_name}".strip())
         self._stage: Stage[tuple[M, float]] = Stage(self.name, job=self._run, drop=self._dropped,
-                                                    key=lambda item: item[0].cam_id, size=WAITING)
-
-    @property
-    def dropped(self) -> int:
-        """Messages dropped while the sync fell behind, their cameras left out of their sets."""
-        return self._stage.dropped
+                                                    key=lambda item: item[0].cam_id, size=WAITING,
+                                                    on_dropped=self._count_dropped)
 
     # ── Lifecycle ─────────────────────────────────────────────────────
 
@@ -74,6 +72,9 @@ class CameraSync(Generic[M]):
         message, queued = item
         self._wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
         self._decide(message)
+
+    def _count_dropped(self, total: int) -> None:
+        self.settings.dropped = total
 
     def _dropped(self, item: tuple[M, float]) -> None:
         self._decide(item[0], dropped=True)

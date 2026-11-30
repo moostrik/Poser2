@@ -51,6 +51,23 @@ at most that much, ten times a second **(deduction)**.
 |--------|---------|---------|---------|
 | 713    | 0.49 ms | 0.84 ms | 1.20 ms |
 
+## The pinned bar
+
+The bar above the tabs holds the pinned fields of the whole tree, in the order of the panel's cards; a pinned field
+that is not `visible` is in the bar alone. It has two rows:
+
+- The main row (`Pinned.MAIN`): the controls, then the read-only ones, the status badges first. Every app pins the
+  same ones beside its controls: `Camera`, `Input`, `Output` and `Drops`. `Input` is the rate at which the data
+  pipeline hands its result to the output, `Output` the rate of what the show puts out: each is the average and the
+  1% low over the last 10 s (`utils.FPS`), green while the average is within 5 % of its target and the 1% low at
+  least 90 % of it, and without a color when there is no target. `Drops` is what all stages dropped over the last 10 s.
+- The latency row (`Pinned.LATENCY`), "Latency", folded until it is opened: each step's latency since the capture,
+  average and 99th percentile in ms (`utils.Latency`), in the order the chain runs. The last is the end-to-end
+  latency; the gap between two is that step's own time. In -sim it counts from the playback.
+
+A status badge shows its label with OK or WARNING, or with `options` the value of the field it names, with the
+fields joined to that one.
+
 ## The controls
 
 `controls.py` holds one `Control` class per `Widget`. Their layout follows these principles:

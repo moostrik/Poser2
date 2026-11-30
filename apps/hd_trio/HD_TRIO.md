@@ -17,7 +17,7 @@ again, and `segmentation_crop` at RVM's (768 × 1024), for the segmentation and 
 cover one region, and the mask lines up with the pose's box (`SourceSpace.CROP`). Its motion is the 2D flow on the
 centered mask.
 
-The panel pins the drops where they happen (`cadence`): the two syncs', the uploader's, the pipeline's.
+The panel shows the drops where they happen, in each stage's `dropped`, and pins what all dropped over the last 10 s.
 
 ## Recordings
 

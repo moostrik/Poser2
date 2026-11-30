@@ -247,17 +247,6 @@ class RenderSettings(BaseSettings):
     colors : Group[render.ColorSettings]         = Group(render.ColorSettings)
 
 
-class CadenceSettings(BaseSettings):
-    """Pinned beside the camera's video rates: the frames that get past the camera, so a frame lost on its
-    way to the flow shows where (the join's frames, then the motion's measures), with the drops counted where they happen."""
-    upload_drops:    Field[int]   = Field(0, access=Field.READ, label="Upload drops",
-                                          description="Camera frames the uploader dropped, its queue full")
-    inference_frame_drops:   Field[int]   = Field(0, access=Field.READ, label="Inference frame drops",
-                                          description="Inference frames dropped before the render took them")
-    pose_drops:      Field[int]   = Field(0, access=Field.READ, label="Pose drops",
-                                          description="Image sets, pose batches, the camera's pose sets and pose pipeline pushes handed on as missing")
-
-
 class WindowsSettings(WindowManagerSettings):
     """The render's window"""
     window_0: Group[WindowSettings]        = Group(WindowSettings)
@@ -274,7 +263,6 @@ class SetupSettings(BaseSettings):
     input_fps:          Field[float] = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
 
     camera: Group[Oak4Group]      = Group(Oak4Group, share=[num_cams, input_fps.as_('fps')])
-    cadence: Group[CadenceSettings] = Group(CadenceSettings)
     pose  : Group[PoseGroup]      = Group(PoseGroup, share=[max_players, input_fps.as_('frequency')])
     render: Group[RenderSettings] = Group(RenderSettings)
     windows: Group[WindowsSettings] = Group(WindowsSettings)

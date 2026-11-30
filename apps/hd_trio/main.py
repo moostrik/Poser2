@@ -108,7 +108,7 @@ class HDTrioMain:
                 cam = self.settings.setup.camera.cameras[i]
                 self.cameras.append(Camera(cam, i, color_sensor=cam.color_sensor, warp=cam.warp))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
-        self.uploader = BatchUploader()          # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
+        self.uploader = BatchUploader(self.settings.setup.camera.uploader)    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
         self.tracker = PerCamTracker(self.settings.setup.camera.tracker, num_cams, max_players=1)
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # INFERENCE — each uploaded set and the tracker's players, through the crop step (the pose model's crops and the
@@ -190,7 +190,7 @@ class HDTrioMain:
         self.window_correlator.add_similarity_callback(self.similarity_hold.set)
 
         # CAMERA HEALTH — each camera's IMU reading against its correction and its frame rate against the settings file,
-        # as pinned indicators
+        # as one pinned badge
         self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
 
         # RENDER
@@ -200,7 +200,6 @@ class HDTrioMain:
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
-        self.render.add_update_callback(self._update_drops)
         self.render.add_update_callback(self.sequencer.update)
         self.render.add_update_callback(self.inference_frame_join.update)
         self.render.add_update_callback(self._update_poses)
@@ -296,14 +295,6 @@ class HDTrioMain:
         where the recording holds them."""
         for camera in self.cameras:
             self.video_recorder.expect_tracks(camera.cam_id, tracklets=Track.TRACKLETS in player.held, poses=True)
-
-    def _update_drops(self, _now: float) -> None:
-        """The panel's drops, counted where they happen."""
-        cadence = self.settings.setup.cadence
-        cadence.frame_sync_drops = self.frame_sync.dropped
-        cadence.tracklet_sync_drops = self.tracklet_sync.dropped
-        cadence.upload_drops = self.uploader.dropped
-        cadence.pose_drops = self.settings.setup.pose.inference.dropped + self.settings.setup.pose.pose.dropped + self.pipeline.dropped
 
     def _update_poses(self, now: float) -> None:
         """The render tick drives the pipeline's output domain (LERP) at the frame's time."""

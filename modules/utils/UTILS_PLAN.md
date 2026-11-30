@@ -6,24 +6,6 @@ utils'.
 
 ## A. Readouts: rates, pinned bar, drops
 
-A7. The cadence group goes; each rate lives with the component that counts it. Today four apps copy counters from
-other components into `setup.cadence` on the render tick (`_update_cadence`, `_update_drops`) **(seen)**. Inference
-frames move into `InferenceFrameJoin`'s monitors, Motion into the motion render stage's settings, Poses into
-`PosePipeline`'s monitors, each last in its group (panels.md). `CadenceSettings`, both update callbacks and the empty
-`"cadence": {}` in deep_flow's and low_flow's studio.json go; `scripts/cadence_probe.py` follows the new paths.
-
-A8. Each stage that drops has its own `dropped` monitor. Today the summed counts hide which stage dropped and miss
-some (segmentation is in no sum; smile's uploader count shows nowhere) **(seen)**. The sums go with A7;
-`SerialUploader`, `BatchUploader`, `CameraSync` (frames and tracklets) and `PosePipeline` get a `dropped` field.
-
-A9. The drops that are counted but never logged get a `DropWarning`, so the Drops badge sees them: the board's
-inference frames, the recorder's queue-full drops (`recorder.py:508, 516`), the screen recorder's drops and Vimba's
-`dropped_frames` **(seen)**.
-
-A10. Docs follow: UTILS.md (the tally), SETTINGS.md (`pinned`), PANEL.md (the bar's two rows), CAMERA.md (cameras'
-health), OAK4.md:30-34, INPUT_THREADS.md:109-112, HD_TRIO.md:20, INFERENCE.md:99, WINDOW.md:16, FLOW.md:299,
-RENDER.md:43, white_space CALIBRATION.md:36/690/697, smile README.md:150, the comment at launcher.py:44.
-
 Check for the topic: the tests named above and the full suite; each app runs once in -sim (deep_flow, low_flow,
 white_space, hd_trio, smile) and both rows are read by eye.
 

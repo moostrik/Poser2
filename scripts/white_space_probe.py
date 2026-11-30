@@ -196,8 +196,8 @@ def main() -> int:
                           poses_per_camera=dict(sorted(poses.items())), latency_ms={k: spread(v) for k, v in latency.items()},
                           tracker_updates=gaps(updates), light_ticks=gaps(ticks),
                           waits_ms={k: spread(v) for k, v in sorted(waits.items())},
-                          drops=dict(frame_sync=app.frame_sync.dropped, tracklet_sync=app.tracklet_sync.dropped,
-                                     uploader=app.uploader.dropped, inference=settings.pose.inference.dropped,
+                          drops=dict(frame_sync=app.frame_sync.settings.dropped, tracklet_sync=app.tracklet_sync.settings.dropped,
+                                     uploader=app.uploader.settings.dropped, inference=settings.pose.inference.dropped,
                                      pose_model=settings.pose.pose.dropped))
             if args.record:
                 report['recorded'] = dict(dropped=recorder.dropped)

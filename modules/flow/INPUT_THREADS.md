@@ -106,9 +106,9 @@ the uploader would move the wait to the uploader, not shrink it.
 
 ### Counted
 
-Every drop is counted where it happens and shown on the panel beside the cadence (`CadenceSettings`): the
-uploader's queue (`Upload drops`) and the board's inference frames (`Inference frame drops`), with the frames the sync hands on
-and the frames the motion measures, each as an average and a minimum (1 / the worst gap). At start the uploader
+Every drop is counted where it happens, in that stage's `dropped`, and the pinned bar's `Drops` counts them all
+(the board's inference frames only there, and in the log). The inference frame join and the motion show the rate of
+the frames they hand on, the average and the 1% low. At start the uploader
 drops about ten frames of each kind in the first 0.3 s, while the panel is built **(site fact)**; none after.
 
 ## The cadence

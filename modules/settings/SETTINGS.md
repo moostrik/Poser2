@@ -17,10 +17,13 @@ lock, a failing callback is logged and the others still run. A list is handed ou
 the whole list is written again.
 
 Every keyword but `default`, `access` and `saved` is a panel hint (`min`, `max`, `step`, `description`, `label`,
-`unit`, `row_label`, `width`, `visible`, `pinned`, `newline`, `widget`, `color`, `options`, `drag`, `seek`): the
+`unit`, `row_label`, `width`, `visible`, `pinned`, `joined`, `newline`, `widget`, `color`, `options`, `target`,
+`drag`, `seek`): the
 descriptor neither clamps nor checks against them. `widget` picks the control; `Widget.resolve` picks one from the
 type when it is `Widget.default`, and a widget that cannot show the type is refused at declaration.
-`saved=False` leaves the field out of the files.
+`saved=False` leaves the field out of the files. `pinned` names the row of the panel's pinned bar the field is in too
+(`Pinned.MAIN`, `Pinned.LATENCY`); `joined` puts its value after a `/` in the readout of the field before it
+([PANEL.md, The pinned bar](../panel/PANEL.md#the-pinned-bar)).
 
 A new widget is a member of `Widget` with the types it shows in `_TYPES` (`modules/settings/widget.py`), a control
 registered for it in the panel (`modules/panel/controls.py`), and, when it should be the pick for a type, a case in
@@ -49,7 +52,8 @@ write any field. `INIT` is enforced: after `initialize()` a write raises `Attrib
 
 A `Group(SettingsClass)` declared on a class makes a child instance of it, reached as an attribute, which cannot be
 replaced. Its keywords are panel hints but `defaults` and `share`: `last` puts it after the other children (a
-subclass's included), `description` is its panel text, `tint` its panel's color.
+subclass's included), `description` is its panel text, `tint` its panel's color, and `pinned=False` keeps what it pins
+out of the pinned bar.
 
 `defaults` gives the child's own fields their starting values in this place in place of the class defaults; the
 field's `default`, which the panel shows, stays the class's.

@@ -13,8 +13,9 @@ is Cinder's: one update and a draw per window each frame, a context per window, 
 
 There is one kind of window (`Window`, `window.py`), set by its own `WindowSettings`: `enabled`, its `monitor`,
 `fullscreen`, and its windowed place on that monitor (`x`, `y`, `width`, `height`). An app's root group `windows`
-subclasses `WindowManagerSettings`: the loop's fields at the top of its panel, the frame rates first, then the
-windows it declares, `window_0`, `window_1`, …, their number fixed at start. `v_sync_window` names one of the shown
+subclasses `WindowManagerSettings`: the loop's fields at the top of its panel, the frame
+rates first (the average, the 1% low and the target: the display's refresh rate with v-sync, else `fps_limit`), then
+the windows it declares, `window_0`, `window_1`, …, their number fixed at start. `v_sync_window` names one of the shown
 windows (`shown_windows`, kept by the loop); a name the app does not declare falls back to `window_0`, logged.
 Every window is made at start, window 0 first, the others sharing its objects. A window that is off is hidden, not
 destroyed, and is neither drawn nor swapped. Fullscreen is a borderless window the size of its monitor, so the other
@@ -34,7 +35,8 @@ The loop, each frame, in window 0's context:
 | update              | the update callbacks with the frame's stamp, then `renderer.update()` once            |
 | hold                | a wait on the fence of the paced swap before last: one frame in flight                 |
 | draw                | each shown window: its context current, `draw(window, width, height)`                 |
-| swap                | the shown windows, the `v_sync_window` last, with v-sync, and a fence after it         |
+| swap                | the shown windows, the `v_sync_window` last, with v-sync, and a fence after it;        |
+|                     | then `renderer.on_swap`, the latency of a new image drawn (`set_drawn`)                |
 | pace                | the wait for `fps_limit`, when v-sync does not pace the loop                          |
 | events              | `glfw.poll_events()`: the input callbacks                                              |
 

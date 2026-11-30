@@ -4,6 +4,8 @@ from collections import deque
 from threading import Lock
 from typing import Protocol, TYPE_CHECKING
 
+from modules.utils import DropWarning
+
 if TYPE_CHECKING:
     from modules.inference import InferenceFrame
 
@@ -25,6 +27,7 @@ class InferenceFrameStoreMixin:
         self._inference_frame_lock = Lock()
         self._inference_frames: dict[int, deque[InferenceFrame]] = {}
         self._inference_frames_dropped: int = 0
+        self._inference_frames_warning: DropWarning = DropWarning('Board inference frames')
 
     def take_inference_frames(self, cam_id: int) -> list[InferenceFrame]:
         """The camera's frames since the last take, oldest first."""
@@ -42,7 +45,9 @@ class InferenceFrameStoreMixin:
             if len(waiting) >= KEPT:
                 waiting.popleft()
                 self._inference_frames_dropped += 1
+                self._inference_frames_warning.add()
             waiting.append(frame)
+        self._inference_frames_warning.warn(frame.timestamp)        # paced by the frames' capture time
 
     def get_dropped_inference_frames(self) -> int:
         """Inference frames dropped before the render took them."""

@@ -158,7 +158,7 @@ class CameraSyncThreadTest(unittest.TestCase):
             self.sync.submit(frame(0, 1.0 + i * 0.1))     # eighteen frames, sixteen kept
         release.set()
         self.wait_for(17)
-        self.assertEqual(self.sync.dropped, 2)
+        self.assertEqual(self.sync.settings.dropped, 2)
         self.assertEqual(self.fired[1][0], 1.3)             # the frames at 1.1 and 1.2 were dropped
 
 

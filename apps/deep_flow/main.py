@@ -146,7 +146,7 @@ class DeepFlowMain:
         self.inference_frame_join.add_frame_callback(self.board.set_inference_frame)
         self.inference_frame_join.add_latency_callback(partial(self.board.set_time_sample, Series.CAPTURE_LATENCY))
 
-        # CAMERA HEALTH — the camera's IMU reading and frame rate against the settings file, as pinned indicators
+        # CAMERA HEALTH — the camera's IMU reading and frame rate against the settings file, as one pinned badge
         self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
 
         # RENDER
@@ -159,7 +159,6 @@ class DeepFlowMain:
 
         self.render.add_update_callback(self.inference_frame_join.update)
         self.render.add_update_callback(self._update_poses)
-        self.render.add_update_callback(self._update_cadence)
 
         # Every loop of a recording starts on clear water, so two runs of one clip compare
         if self.player:
@@ -239,13 +238,6 @@ class DeepFlowMain:
         series: Series | None = TIMER_SERIES.get(name)
         if series is not None:
             self.board.set_time_sample(series, time_ms, timestamp)
-
-    def _update_cadence(self, now: float) -> None:
-        """The panel's drops, counted where they happen."""
-        cadence = self.settings.setup.cadence
-        cadence.upload_drops = self.uploader.dropped
-        cadence.inference_frame_drops = self.board.get_dropped_inference_frames()
-        cadence.pose_drops = self.settings.setup.pose.inference.dropped + self.settings.setup.pose.pose.dropped + self.pipeline.dropped
 
     def _update_poses(self, now: float) -> None:
         """The render tick drives the pipeline's output domain (LERP) at the frame's time."""

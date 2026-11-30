@@ -322,7 +322,7 @@ class PcChain:
 
     def report(self, since: float) -> None:
         """Each stage's durations and arrivals of the frames sent from `since`."""
-        logger.info(f'RESULT PC: the pose model on one frame in {self._interval}; dropped: {self.uploader.dropped} uploads, '
+        logger.info(f'RESULT PC: the pose model on one frame in {self._interval}; dropped: {self.uploader.settings.dropped} uploads, '
                     f'{self.inference.settings.dropped} image sets, {self.poses.settings.dropped} pose sets, '
                     f'{self.detector.settings.dropped} detections; no render and no segmentation beside it')
         warps: list[float] = [before.elapsed_time(after) / 1000.0 for stamp, before, after in self._kernels if stamp >= since]

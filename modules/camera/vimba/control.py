@@ -6,6 +6,8 @@ from threading import Event, Lock
 from time import perf_counter
 from typing import Any, Callable
 
+from modules.utils import DropWarning
+
 from .. import CameraRates
 from .settings import VimbaCameraSettings
 
@@ -31,6 +33,7 @@ class SensorControl:
         self._read_next: float = 0.0            # time of the next read of the actual values
         self.rates: CameraRates = CameraRates(settings.readings)     # the complete frames'
         self._dropped: int = 0                  # incomplete frames skipped since the start
+        self._drop_warning: DropWarning = DropWarning('Vimba camera incomplete frames')
         self._frames_lock: Lock = Lock()
 
         self.settings.bind(VimbaCameraSettings.measure_balance, self._on_measure_balance)
@@ -57,6 +60,7 @@ class SensorControl:
             return
         with self._frames_lock:
             self._dropped += 1
+        self._drop_warning.add()
 
     def update(self, camera: Any) -> None:
         """Send what changed. Call on the camera thread, with the camera open."""
@@ -91,6 +95,7 @@ class SensorControl:
 
         with self._frames_lock:
             s.dropped_frames = self._dropped
+        self._drop_warning.warn(now)
 
         if s.auto_exposure:
             exposure: float | None = self._read(camera, 'ExposureTimeAbs')
