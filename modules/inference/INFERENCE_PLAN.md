@@ -15,14 +15,6 @@ the refactor's steps were checked in [TIMING.md](TIMING.md). **(deduction)** mar
 
 ## Open points
 
-- Device keypoints and the crop window. When the OAK4 runs the pose model on the device (ONE_MODEL or TWO_MODELS),
-  `TrackerFrameSource.keypoint_window` fits the frame-normalized keypoints to a window rebuilt from its own copies of
-  the crop's aspect and padding (`crop_aspect`, `crop_padding`) and a `frame_aspect` no app passes (always 1.0). With
-  5:4 OAK4 frames the window would be off **(deduction)**; unused now, deep_flow and low_flow run DETECTOR. Proposal
-  from the tracker scan: `CropExtractor` fits the frame-space keypoints to the window it already cuts (`_roi`), and
-  the three tracker values go away (CLAUDE.md: settings connect the user and a component, not two components; fix a
-  problem where it is made). Undecided: `Points2D` would then hold frame space before the crop and crop space after
-  it, one feature with two meanings; settle how the device keypoints travel to the crop step first.
 - The models' GPU order. Every model worker runs on a plain `torch.cuda.Stream()`, so the pose model, the segmenter
   and YOLO share the default CUDA stream priority **(seen: `ModelWorker._prepare`)**; ONNX Runtime and TensorRT run
   their kernels on that stream (`user_compute_stream`, `execute_async_v3`) **(seen)**. Today the order is the CPU's

@@ -15,34 +15,36 @@
         "mount": 0,
         "mirror": true,
         "projection": "PERSPECTIVE",
-        "reprojection_placement": "DEVICE",
+        "reprojection_placement": "PC",
+        "fov": 127.0,
+        "view_tilt": 0.0,
+        "frame_height": 0,
+        "tilt_correction": true,
+        "model_chain": "OFF",
         "device_id": "",
         "link": "USB",
-        "model_chain": "DETECTOR",
         "ethernet_resolution": "P800",
         "pose_model": "RTMPOSE_L",
         "readings": {
           "roll_offset": 0.0
         },
-        "tilt_correction": true,
-        "view_tilt": 0.0,
         "sensor": {
           "exposure": 19218,
-          "iso": 1701,
+          "iso": 1029,
           "auto_exposure": true,
           "auto_exposure_lock": false,
           "exposure_compensation": 0,
-          "auto_iso_limit": 16585,
           "anti_banding": "MAINS_50_HZ",
           "exposure_region": {
             "x": 0.0,
             "y": 0.0,
             "width": 1.0,
             "height": 1.0
-          }
+          },
+          "auto_iso_limit": 16585
         },
         "color_sensor": {
-          "balance": 3985,
+          "balance": 4017,
           "auto_balance": true,
           "auto_balance_lock": false,
           "brightness": 0,
@@ -67,14 +69,14 @@
         "depth_kernels": true
       },
       "person_detector": {
-        "enabled": false,
         "model_type": "TRT",
-        "resolution": "R640X512",
         "onnx_path": "data/models",
         "engine_path": "apps/low_flow/data/models",
+        "verbose": false,
+        "enabled": true,
+        "resolution": "R640X512",
         "confidence": 0.5,
-        "overlap": 0.5,
-        "verbose": false
+        "overlap": 0.5
       },
       "control": {},
       "recorder": {
@@ -103,6 +105,7 @@
     "cadence": {},
     "pose": {
       "model_type": "TRT",
+      "onnx_path": "data/models",
       "engine_path": "apps/low_flow/data/models",
       "verbose": false,
       "output_frequency": 60.0,
@@ -119,7 +122,9 @@
       },
       "inference": {
         "detection_timeout": 2.0,
-        "box_prediction": true
+        "box_prediction": true,
+        "jitter": 0.005,
+        "level": 2.0
       },
       "pose_crop": {
         "padding": 0.25,
@@ -195,7 +200,8 @@
       "freeze_frame": false,
       "layer": {
         "main": [
-          "show"
+          "show",
+          "pose"
         ],
         "debug": [
           "fluid"
@@ -322,7 +328,9 @@
       "title": "Poser",
       "v_sync": true,
       "v_sync_window": "window_0",
+      "fps_limit": 0,
       "fullscreen_mouse": false,
+      "gl_debug": false,
       "window_0": {
         "enabled": true,
         "monitor": "M1",
