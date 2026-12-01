@@ -20,7 +20,7 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 - Use Python 3.12 and follow PEP 8
 - `apps/` may import `modules/`; `modules/` must never import app code
 - `modules/settings/` is shared infrastructure; any module may depend on it
-- `modules/camera/` is the camera contract; the tracker, inference, board and render import it, never a backend package such as `modules/camera/oakd/`
+- `modules/camera/` is the camera contract; the tracker, perception, board and render import it, never a backend package such as `modules/camera/oakd/`
 
 ## Packages
 

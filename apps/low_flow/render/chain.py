@@ -7,9 +7,9 @@ from enum import IntEnum, auto
 
 class ChainLayers(IntEnum):
     """Every layer the renderer runs, in the chain's order, each stage with its monitors; the pose last."""
-    # the camera: the inference frame
-    inference_frame_image = 0
-    input_monitor = auto()
+    # the perception: its frame
+    perception_image = 0
+    perception_monitor = auto()
     # the view
     view =          auto()
     view_monitor =  auto()
@@ -47,24 +47,24 @@ class ChainLayer:
     size: Size = Size.OUTPUT
     shape: ChainLayers | None = None
     tick: bool = False
-    per_inference_frame: bool = False
+    per_perception_frame: bool = False
 
 
 # Each stage with its layers, the outputs it hands on and its display layers
 CHAIN: tuple[ChainLayer, ...] = (
-    # the input: the frame's image into GL
-    ChainLayer(ChainLayers.inference_frame_image,   shape=ChainLayers.inference_frame_image, tick=True, per_inference_frame=True),
-    ChainLayer(ChainLayers.input_monitor,           shape=ChainLayers.inference_frame_image),
+    # the perception: the frame's image into GL
+    ChainLayer(ChainLayers.perception_image,        shape=ChainLayers.perception_image, tick=True, per_perception_frame=True),
+    ChainLayer(ChainLayers.perception_monitor,      shape=ChainLayers.perception_image),
     # the view: the window cut, the mask; then the density's color from them
-    ChainLayer(ChainLayers.view,                    Size.VIEW, ChainLayers.view, tick=True, per_inference_frame=True),
+    ChainLayer(ChainLayers.view,                    Size.VIEW, ChainLayers.view, tick=True, per_perception_frame=True),
     ChainLayer(ChainLayers.view_monitor,            shape=ChainLayers.view),
-    ChainLayer(ChainLayers.color,                   Size.VIEW, ChainLayers.view, tick=True, per_inference_frame=True),
+    ChainLayer(ChainLayers.color,                   Size.VIEW, ChainLayers.view, tick=True, per_perception_frame=True),
     ChainLayer(ChainLayers.color_monitor,           shape=ChainLayers.view),
     # the motion
-    ChainLayer(ChainLayers.motion,                  Size.LARGE, tick=True, per_inference_frame=True),
+    ChainLayer(ChainLayers.motion,                  Size.LARGE, tick=True, per_perception_frame=True),
     ChainLayer(ChainLayers.motion_monitor,          Size.LARGE),
     # the bridge
-    ChainLayer(ChainLayers.bridge,                  Size.LARGE, tick=True, per_inference_frame=True),
+    ChainLayer(ChainLayers.bridge,                  Size.LARGE, tick=True, per_perception_frame=True),
     ChainLayer(ChainLayers.bridge_monitor,          Size.LARGE),
     # the fluid, once a tick
     ChainLayer(ChainLayers.fluid,                   Size.LARGE, tick=True),
@@ -76,7 +76,7 @@ LAYERS: dict[ChainLayers, ChainLayer] = {chain_layer.layer: chain_layer for chai
 MONITORS: tuple[ChainLayers, ...] = (ChainLayers.view_monitor, ChainLayers.color_monitor, ChainLayers.motion_monitor,
                                      ChainLayers.bridge_monitor, ChainLayers.fluid_monitor)   # the flow's
 TICK_LAYERS: list[ChainLayers] = [chain_layer.layer for chain_layer in CHAIN if chain_layer.tick]
-INFERENCE_FRAME_LAYERS: list[ChainLayers] = [chain_layer.layer for chain_layer in CHAIN if chain_layer.per_inference_frame]
+PERCEPTION_FRAME_LAYERS: list[ChainLayers] = [chain_layer.layer for chain_layer in CHAIN if chain_layer.per_perception_frame]
 
 def size_of(layer: ChainLayers) -> Size:
     """The size `layer` is allocated at; a layer the chain does not name is output-sized."""

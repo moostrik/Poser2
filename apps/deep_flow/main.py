@@ -16,7 +16,7 @@ from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.tracker import PerCamTracker, OcSortTracker
 from modules.pose import pipeline, FrameDict, configure_features
-from modules.inference import pose, person, CameraCropJoin, CameraPoseJoin, CropExtractor, CropExtractorSettings, GpuDepth, GpuImage, Inference, RecordedPoses, Depth, InferenceFrameJoin, SerialUploader
+from modules.perception import pose, person, CameraCropJoin, CameraPoseJoin, CropExtractor, CropExtractorSettings, GpuDepth, GpuImage, Perception, RecordedPoses, Depth, PerceptionFrameJoin, SerialUploader
 from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
@@ -46,8 +46,8 @@ class DeepFlowMain:
         self.settings.initialize()
         camera = self.settings.setup.camera
         replaying: bool = camera.sim_enabled and camera.replay      # a recording played on the PC, not fed to the OAK4
-        inference = self.settings.setup.inference
-        producer_type = running_producer_type(inference.pose_producer, replaying)
+        perception = self.settings.setup.perception
+        producer_type = running_producer_type(perception.pose_producer, replaying)
         self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop, stages=STAGES)
 
         max_players: int = self.settings.setup.max_players
@@ -66,10 +66,10 @@ class DeepFlowMain:
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, data_path=DATA_PATH)
         self.chunk_timer = ChunkTimer(self.settings.setup.camera.control)       # splits the recording into chunks
-        self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of inference
+        self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of perception
         self.oc_sort_trackers: list[OcSortTracker] = []                     # its boxes into each camera's tracklets
         if host_detects(producer_type):
-            self.person_detector = person.PersonDetector(inference.person_detector,person.Resolution.R640X512)     # the OAK4's
+            self.person_detector = person.PersonDetector(perception.person_detector,person.Resolution.R640X512)     # the OAK4's
             self.oc_sort_trackers = [OcSortTracker(i) for i in range(num_cams)]
             for oc_sort_tracker in self.oc_sort_trackers:
                 self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
@@ -85,13 +85,13 @@ class DeepFlowMain:
             for i in range(num_cams):           # live, or in -sim fed the recordings, their depth beside
                 cam = self.settings.setup.camera.cameras[i]
                 self.cameras.append(Camera(cam, cam_id=i, depth=cam.depth, clips=self.player,
-                                           model_chain=model_chain(producer_type), pose_model=inference.pose.pose_model,
-                                           detector=inference.person_detector, tracker=inference.tracker, crop=inference.pose_crop, max_players=max_players,
+                                           model_chain=model_chain(producer_type), pose_model=perception.pose.pose_model,
+                                           detector=perception.person_detector, tracker=perception.tracker, crop=perception.pose_crop, max_players=max_players,
                                            reprojection_placement=reprojection_placement(producer_type)))
-        self.tracker = PerCamTracker(inference.tracker, num_cams, max_players,
+        self.tracker = PerCamTracker(perception.tracker, num_cams, max_players,
                                      camera_picks=camera_picks(producer_type, replaying))
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
-        # INFERENCE — each uploaded image and the tracker's players, through the crop step to the pose model
+        # PERCEPTION — each uploaded image and the tracker's players, through the crop step to the pose model
         # The producer of the poses (`pose_producer`): the pose model, the recording's poses, which say what is cut (a
         # replay's camera's too), or the camera's, of its points and the crops it cut
         self.recorded_poses: RecordedPoses | None = None
@@ -103,14 +103,14 @@ class DeepFlowMain:
         elif producer_type == PoseProducerType.CAMERA:
             self.camera_pose_join = CameraPoseJoin()
         self.pose_producer: pose.PoseEstimator | RecordedPoses | CameraPoseJoin = (
-            self.recorded_poses or self.camera_pose_join or pose.PoseEstimator(inference.pose))
+            self.recorded_poses or self.camera_pose_join or pose.PoseEstimator(perception.pose))
         # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
         self.camera_crop_join: CameraCropJoin | None = None
         if self.camera_pose_join is not None:
             # The camera cuts the pose crops: the PC's are at its boxes as they are, each frame it posed
             as_cut = CropExtractorSettings(padding=0.0, max_players=max_players, interval=1)
             as_cut.initialize()
-            pose_crops = CropExtractor((as_cut, inference.pose.width, inference.pose.height))
+            pose_crops = CropExtractor((as_cut, perception.pose.width, perception.pose.height))
             pose_crops.add_set_callback(self.camera_pose_join.submit)
             self.camera_crop_join = CameraCropJoin(pose_crops)
             for source in self.cameras:
@@ -119,13 +119,13 @@ class DeepFlowMain:
                 source.add_frame_callback(self.camera_crop_join.note_frame)
                 source.add_poses_callback(self.camera_pose_join.submit_cam_poses)
                 source.add_frame_callback(self.camera_pose_join.note_frame)
-            self.crops = CropExtractor()                            # inference cuts none
+            self.crops = CropExtractor()                            # perception cuts none
         else:
-            self.crops = CropExtractor((inference.pose_crop, inference.pose.width, inference.pose.height),choice=self.recorded_poses)
+            self.crops = CropExtractor((perception.pose_crop, perception.pose.width, perception.pose.height),choice=self.recorded_poses)
             self.crops.add_set_callback(self.pose_producer.submit)
             self.pose_producer.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
-        self.inference = Inference(max_players, self.crops, self.pose_producer, self.person_detector)
-        self.inference_frame_join = InferenceFrameJoin(inference.inference_frame_join,(Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
+        self.perception = Perception(max_players, self.crops, self.pose_producer, self.person_detector)
+        self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join,(Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
 
         # The camera's thread only hands its frames and tracklets over: the frames to the uploader and to the recorder
         # as they came, the tracklets to the uploader, which straightens them with their frame and hands them to the
@@ -151,47 +151,47 @@ class DeepFlowMain:
         self.uploader.add_tracklet_callback(self._on_tracklets)
         self.uploader.add_tracklet_callback(self.recorder.submit_tracklets)
 
-        # The tracker's players to inference, and to the board for the input's monitor
-        self.tracker.add_tracklet_callback(self.inference.set_tracklets)
+        # The tracker's players to perception, and to the board for the perception monitor
+        self.tracker.add_tracklet_callback(self.perception.set_tracklets)
         self.tracker.add_tracklet_callback(self.board.set_tracklets)
 
-        # POSE PIPELINE — the stages are declared in pose/pipeline.py. Inference's poses drive the frame domain;
+        # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames
         # go to the board and the sound; the board also reads each stage's window.
-        self.pipeline = pipeline.PosePipeline(p.pose_pipeline, pipeline_spec(p, self.inference))
+        self.pipeline = pipeline.PosePipeline(p.pose_pipeline, pipeline_spec(p, self.perception))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_latency_callback(Stage.RAW, partial(self.board.set_time_sample, Series.POSE_LATENCY_RAW))
-        self.inference.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
+        self.perception.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
         self.pipeline.add_latency_callback(Stage.SMOOTH, partial(self.board.set_time_sample, Series.POSE_LATENCY_SMOOTH))
 
-        # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the inference frame join and
-        # the camera's interval, then its snapshot to inference; each uploaded depth to the inference frame join
-        self.uploader.add_finished_gpu_image_callback(self.inference_frame_join.submit_image)
+        # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the perception frame join and
+        # the camera's interval, then its snapshot to perception; each uploaded depth to the perception frame join
+        self.uploader.add_finished_gpu_image_callback(self.perception_frame_join.submit_image)
         self.uploader.add_finished_gpu_image_callback(self._on_image)
         if self.camera_crop_join is not None:
             self.uploader.add_snapshot_callback(self.camera_crop_join.submit_snapshot)
-        self.uploader.add_snapshot_callback(self.inference.submit)
+        self.uploader.add_snapshot_callback(self.perception.submit)
         self.uploader.add_finished_gpu_depth_callback(self._on_depth)
 
-        # INFERENCE FRAME JOIN — each uploaded image and its depth, as one frame on the board
-        self.inference_frame_join.add_frame_callback(self.board.set_inference_frame)
-        self.inference_frame_join.add_latency_callback(partial(self.board.set_time_sample, Series.CAPTURE_LATENCY))
+        # PERCEPTION FRAME JOIN — each uploaded image and its depth, as one frame on the board
+        self.perception_frame_join.add_frame_callback(self.board.set_perception_frame)
+        self.perception_frame_join.add_latency_callback(partial(self.board.set_time_sample, Series.CAPTURE_LATENCY))
 
         # CAMERA HEALTH — the camera's IMU reading and frame rate against the settings file, as one pinned badge
         self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
 
         # RENDER
         self.render = DeepFlowRender(self.board, self.settings.setup.render, self.settings.flow, self.settings.setup.windows, self.settings.setup.screen_recorder, f'{DATA_PATH}/screen_recordings',
-                                     inference.tracker, num_cams=len(self.cameras), max_players=max_players)
+                                     perception.tracker, num_cams=len(self.cameras), max_players=max_players)
         self.render.add_exit_callback(self.stop)
         for source in self.cameras:
             self.render.add_update_callback(source.update)
         self.render.add_update_callback(self.camera_health.update)
 
-        self.render.add_update_callback(self.inference_frame_join.update)
+        self.render.add_update_callback(self.perception_frame_join.update)
         self.render.add_update_callback(self._update_poses)
 
         # Every loop of a recording starts on clear water, so two runs of one clip compare
@@ -205,15 +205,15 @@ class DeepFlowMain:
     def start(self) -> None:
         self.panel_server.start()
 
-        # The models before inference, inference before the uploader: each stage's inputs come once it runs
+        # The models before perception, perception before the uploader: each stage's inputs come once it runs
         if self.person_detector is not None:
             self.person_detector.start()
         self.pose_producer.start()
         self.pipeline.start()
         if self.camera_crop_join is not None:
             self.camera_crop_join.start()
-        self.inference.start()
-        self.inference_frame_join.start()
+        self.perception.start()
+        self.perception_frame_join.start()
         self.tracker.start()
         self.uploader.start()
         for camera in self.cameras:
@@ -250,8 +250,8 @@ class DeepFlowMain:
         self.tracker.update(cam_tracklets.timestamp)
 
     def _on_depth(self, depth: GpuDepth) -> None:
-        """An uploaded depth, on the uploader's thread, to the inference frame join."""
-        self.inference_frame_join.submit(Depth.of(depth))
+        """An uploaded depth, on the uploader's thread, to the perception frame join."""
+        self.perception_frame_join.submit(Depth.of(depth))
 
     def _on_timer_sample(self, name: str, time_ms: float, timestamp: float) -> None:
         series: Series | None = TIMER_SERIES.get(name)
@@ -277,7 +277,7 @@ class DeepFlowMain:
         for camera in self.cameras:
             camera.stop()
         self.uploader.stop()
-        self.inference.stop()
+        self.perception.stop()
         if self.camera_crop_join is not None:
             self.camera_crop_join.stop()
         self.pipeline.stop()
@@ -288,7 +288,7 @@ class DeepFlowMain:
         self.osc_sound.stop()
 
         self.pose_producer.stop()
-        self.inference_frame_join.stop()
+        self.perception_frame_join.stop()
         if self.person_detector is not None:
             self.person_detector.stop()
 

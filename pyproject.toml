@@ -53,7 +53,7 @@ explicit = true
 
 [tool.pyright]
 typeCheckingMode = "basic"      # this block overrides the VS Code setting
-stubPath = "modules/inference/engine"  # holds tensorrt.pyi
+stubPath = "modules/perception/engine"  # holds tensorrt.pyi
 venvPath = "."
 venv = ".venv"                 # the venv of deep_flow, low_flow, smile and oak4; pyright.oakd.json checks the oakd backend in .venv-oakd
 exclude = ["**/__pycache__", "**/.*", "**/tests", "temp", "apps/smile/ComfyUI", "apps/smile/data/comfy", "data/models", "modules/camera/oakd", "vendor", "scripts/test/multicam_barrier.py", "tools/models"]

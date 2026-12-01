@@ -687,7 +687,7 @@ same GPU; one run, mean / p95 ms:
 | fluid, the step           | `GPU fluid`                 | 1.09 / 2.01           |
 | the frame                 | `Render interval`           | 5.14 / 9.09, 195 fps  |
 
-The inference keeps up with the camera: 2995 captures in 60 s, 49.9 a second, the segmentation's p99 15.73 under
+The perception keeps up with the camera: 2995 captures in 60 s, 49.9 a second, the segmentation's p99 15.73 under
 the 20 ms a frame; the pose 25 a second, at its interval. The render runs over three times the 60 fps it aims at.
 `GPU fluid` holds the whole step, its passes without timers of their own.
 

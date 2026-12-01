@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from modules.inference.face import Face, HeadPose, head_pose
+from modules.perception.face import Face, HeadPose, head_pose
 
 from .. import crop_edge, portrait_box, portrait_crop, FaceObservation, Rejection, distance, gate, readout, rejection_label
 from ..quality import REJECTED_FLOOR

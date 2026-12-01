@@ -15,7 +15,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
-from modules.inference import CropExtractorSettings, InferenceFrameJoinSettings, \
+from modules.perception import CropExtractorSettings, PerceptionFrameJoinSettings, \
     ModelType, PersonDetectorSettings, PoseEstimatorSettings, SerialUploaderSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
@@ -121,8 +121,8 @@ class PoseProducerType(IntEnum):
     CAMERA =    2       # the camera's own pose chain's, in replay the recording's on its tracklets
 
 
-class InferenceGroup(BaseSettings):
-    """The inference pipeline, from the image to the raw pose, in its order."""
+class PerceptionGroup(BaseSettings):
+    """The perception pipeline, from the image to the raw pose, in its order."""
     max_players:        Field[int]                  = Field(1, min=1, max=16, access=Field.INIT)
     model_type:         Field[ModelType]            = Field(ModelType.TRT, access=Field.INIT)
     onnx_path:          Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
@@ -139,7 +139,7 @@ class InferenceGroup(BaseSettings):
     tracker             : Group[PerCamTrackerSettings]      = Group(PerCamTrackerSettings)
     pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings, share=[max_players, crop_interval.as_('interval')])
     pose                : Group[PoseEstimatorSettings]      = Group(PoseEstimatorSettings, share=_batch_share)
-    inference_frame_join: Group[InferenceFrameJoinSettings] = Group(InferenceFrameJoinSettings, share=[frequency.as_('fps')])
+    perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings, share=[frequency.as_('fps')])
 
 
 class PoseGroup(BaseSettings):
@@ -199,8 +199,8 @@ class ViewLayerSettings(render.StageLayerSettings):
     monitor_1:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, last=True, description="The view stage's second monitor")
 
 
-class InputMonitorPose(IntEnum):
-    """The pose stage the input's monitor draws, or off."""
+class PerceptionMonitorPose(IntEnum):
+    """The pose stage the perception monitor draws, or off."""
     OFF =       render.POSE_OFF
     RAW =       Stage.RAW
     CLEAN =     Stage.CLEAN
@@ -208,14 +208,14 @@ class InputMonitorPose(IntEnum):
     LERP =      Stage.LERP
 
 
-class _InputMonitorSettings(render.InputMonitorSettings):
-    pose: Field[InputMonitorPose] = Field(InputMonitorPose.RAW, description="The pose stage drawn, or off")
+class _PerceptionMonitorSettings(render.PerceptionMonitorSettings):
+    pose: Field[PerceptionMonitorPose] = Field(PerceptionMonitorPose.RAW, description="The pose stage drawn, or off")
 
 
-class InputMonitorGroup(BaseSettings):
-    """The inference frame's two monitors, what the camera delivered."""
-    monitor_0: Group[_InputMonitorSettings] = Group(_InputMonitorSettings, description="The input's first monitor")
-    monitor_1: Group[_InputMonitorSettings] = Group(_InputMonitorSettings, description="The input's second monitor")
+class PerceptionMonitorGroup(BaseSettings):
+    """The perception frame's two monitors, what the camera delivered."""
+    monitor_0: Group[_PerceptionMonitorSettings] = Group(_PerceptionMonitorSettings, description="The perception's first monitor")
+    monitor_1: Group[_PerceptionMonitorSettings] = Group(_PerceptionMonitorSettings, description="The perception's second monitor")
 
 
 class _PoseMonitorSettings(render.PoseMonitorSettings):
@@ -230,9 +230,10 @@ class PoseMonitorGroup(BaseSettings):
 
 
 class RenderSettings(BaseSettings):
-    """The render's viewers and its monitors beside the flow: the pose and the timings."""
+    """The render's viewers and its monitors beside the flow: the perception, the pose and the timings."""
     freeze_frame: Field[bool]                    = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
     viewers: Group[render.ViewersSettings]       = Group(render.ViewersSettings)
+    perception: Group[PerceptionMonitorGroup]    = Group(PerceptionMonitorGroup)
     pose   : Group[PoseMonitorGroup]             = Group(PoseMonitorGroup)
     # the display
     time_series: Group[render.TimeSeriesLayerSettings] = Group(render.TimeSeriesLayerSettings)
@@ -250,14 +251,14 @@ class WindowsSettings(WindowManagerSettings):
 # ---------------------------------------------------------------------------
 
 class SetupSettings(BaseSettings):
-    """The machine and the site: the camera, the inference, the pose, the render, the windows and the links."""
+    """The machine and the site: the camera, the perception, the pose, the render, the windows and the links."""
     max_players:        Field[int]   = Field(1, access=Field.INIT, visible=False)
     num_cams:           Field[int]   = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     input_fps:          Field[float] = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
     crop_interval:      Field[int]   = Field(1, min=1, max=8, visible=False, description="Frames from one pose crop to the next")
 
     camera   : Group[Oak4Group]      = Group(Oak4Group, share=[num_cams, input_fps.as_('fps')])
-    inference: Group[InferenceGroup] = Group(InferenceGroup, share=[max_players, input_fps.as_('frequency'), crop_interval])
+    perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players, input_fps.as_('frequency'), crop_interval])
     pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('frequency'), crop_interval])
     render: Group[RenderSettings] = Group(RenderSettings)
     windows: Group[WindowsSettings] = Group(WindowsSettings)
@@ -267,10 +268,8 @@ class SetupSettings(BaseSettings):
 
 
 class FlowSettings(BaseSettings):
-    """The flow chain, in its order: the inference frame it takes in, the view, the color, the motion, the bridge and
-    the fluid."""
+    """The flow chain, in its order: the view, the color, the motion, the bridge and the fluid."""
     input_fps: Field[float]                      = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
-    input  : Group[InputMonitorGroup]            = Group(InputMonitorGroup)
     view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
     color  : Group[render.ColorLayerSettings]    = Group(render.ColorLayerSettings)
     motion : Group[render.Motion3DLayerSettings] = Group(render.Motion3DLayerSettings, share=[input_fps.as_('fps')])
@@ -286,4 +285,4 @@ class Settings(BaseSettings):
     input_fps: Field[float] = Field(60.0, min=1.0, max=120.0, access=Field.INIT)
 
     setup: Group[SetupSettings] = Group(SetupSettings, share=[input_fps])
-    flow : Group[FlowSettings]  = Group(FlowSettings, share=[input_fps], after="setup.render.viewers")     # the chain, in the render panel
+    flow : Group[FlowSettings]  = Group(FlowSettings, share=[input_fps], after="setup.render.perception")     # the chain, in the render panel

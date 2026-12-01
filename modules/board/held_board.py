@@ -8,7 +8,7 @@ from typing import Protocol, TYPE_CHECKING
 
 from .camera_tracklets import HasCameraTracklets
 from .frames import HasFrames
-from .inference_frames import HasInferenceFrames
+from .perception_frames import HasPerceptionFrames
 from .time_series import HasTimeSeries
 from .tracklets import HasTracklets
 from .windows import HasWindows, WindowSource
@@ -16,12 +16,12 @@ from .windows import HasWindows, WindowSource
 if TYPE_CHECKING:
     import numpy as np
     from modules.camera import CameraTracklet, CameraTracklets
-    from modules.inference import InferenceFrame
+    from modules.perception import PerceptionFrame
     from modules.pose import BaseFeature, FeatureWindow, Frame
     from modules.tracker import Tracklet
 
 
-class HoldableBoard(HasFrames, HasWindows, HasCameraTracklets, HasTracklets[None], HasTimeSeries, HasInferenceFrames, Protocol):
+class HoldableBoard(HasFrames, HasWindows, HasCameraTracklets, HasTracklets[None], HasTimeSeries, HasPerceptionFrames, Protocol):
     """The slices of a board that `HeldBoard` holds."""
 
 
@@ -38,7 +38,7 @@ class _Reads:
 
 class HeldBoard:
     """A board as the render reads it: `board`'s own values, or, while held, all the values there were when the hold
-    began, whichever the reader asks for. Writes go to `board`, held or not; inference frames that come in during a
+    began, whichever the reader asks for. Writes go to `board`, held or not; perception frames that come in during a
     hold are dropped. Read and held on the render's thread."""
 
     def __init__(self, board: HoldableBoard, stages: Iterable[int], features: Iterable[type[BaseFeature]], num_cams: int) -> None:
@@ -101,9 +101,9 @@ class HeldBoard:
         return reads.time_end, {series: (timestamps[timestamps >= start], values[timestamps >= start])
                                 for series, (timestamps, values) in reads.time_series.items()}
 
-    def take_inference_frames(self, cam_id: int) -> list[InferenceFrame]:
+    def take_perception_frames(self, cam_id: int) -> list[PerceptionFrame]:
         """The camera's frames since the last take; none while held, and those waiting are dropped."""
-        frames: list[InferenceFrame] = self._board.take_inference_frames(cam_id)
+        frames: list[PerceptionFrame] = self._board.take_perception_frames(cam_id)
         return [] if self._reads is not None else frames
 
     # ========== Writes ==========
@@ -123,5 +123,5 @@ class HeldBoard:
     def set_time_sample(self, series: IntEnum, value: float, timestamp: float) -> None:
         self._board.set_time_sample(series, value, timestamp)
 
-    def set_inference_frame(self, frame: InferenceFrame) -> None:
-        self._board.set_inference_frame(frame)
+    def set_perception_frame(self, frame: PerceptionFrame) -> None:
+        self._board.set_perception_frame(frame)

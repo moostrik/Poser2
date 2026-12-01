@@ -14,7 +14,7 @@ from apps.white_space.settings import Settings, Stage
 
 
 class _Source:
-    """Inference, as the pipeline sees it."""
+    """Perception, as the pipeline sees it."""
 
     def __init__(self, track_ids: list[int]) -> None:
         self.track_ids = track_ids

@@ -8,7 +8,7 @@ STAGES: tuple[str, ...] = (
     'PanoramicTracker',
     'TrackerJournal',
     'CameraSync tracklet_sync',
-    'Inference',
+    'Perception',
     'CropExtractor',
     'PoseEstimator',
     'PersonDetector',

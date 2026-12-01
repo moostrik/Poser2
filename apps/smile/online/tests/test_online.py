@@ -8,7 +8,7 @@ from unittest import mock
 
 import numpy as np
 
-from modules.inference.face import HeadPose
+from modules.perception.face import HeadPose
 
 from ...face import FaceObservation, FaceObservations, Rejection
 from apps.smile.online.online import ASK_TIMEOUT, INSIDE, LOOKING, SAVE_TIMEOUT, Online, Phase, face_message

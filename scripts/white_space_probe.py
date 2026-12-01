@@ -9,7 +9,7 @@ Runs white_space -sim headless on `--folder`, replayed on the host with the PC d
 - the poses per camera out of RAW, and the latencies from a frame's capture to the poses out of RAW and of SMOOTH;
 - the tracker's update rate and the light's tick;
 - every hand-over's wait (the timers named `Wait …`);
-- the drops: the two syncs', the uploader's, inference's, the pose model's.
+- the drops: the two syncs', the uploader's, perception's, the pose model's.
 Writes the report as JSON in `--out` and prints it. The app is stopped in a `finally`, and the run is given up at
 twice the time it should take.
 

@@ -1,6 +1,6 @@
 {
     "typeCheckingMode": "basic",
-    "stubPath": "modules/inference/engine",
+    "stubPath": "modules/perception/engine",
     "venvPath": ".",
     "venv": ".venv-oakd",
     "include": ["modules/camera/oakd"],

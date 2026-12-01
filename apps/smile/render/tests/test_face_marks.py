@@ -2,7 +2,7 @@
 
 import unittest
 
-from modules.inference.face import HeadPose
+from modules.perception.face import HeadPose
 
 from ...face import FaceObservation, FaceObservations, Rejection
 from apps.smile.render.layers.face_marks import ACCEPTED_COLOR, FACES_STALE, REJECTED_COLOR, SUBJECT_COLOR, SUBJECT_LINE_PX, LINE_PX, SubjectMark, build_marks, face_fields, fit_box, mix

@@ -4,7 +4,7 @@ from threading import Lock
 from typing import Protocol, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from modules.inference import crop
+    from modules.perception import crop
 
 
 class HasCropImages(Protocol):

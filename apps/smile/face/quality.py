@@ -1,12 +1,12 @@
 """Does a detected face qualify for a portrait? Its score, size, the portrait crop's place, its head pose and its eyes
-(measured by `modules.inference.face`) against the gates' limits; the first failing check is the face's rejection.
+(measured by `modules.perception.face`) against the gates' limits; the first failing check is the face's rejection.
 Pure arithmetic: no model, no thread, no settings object, so it is testable with synthetic values."""
 
 from dataclasses import dataclass
 from enum import IntEnum, auto
 from typing import Callable
 
-from modules.inference.face import HeadPose
+from modules.perception.face import HeadPose
 
 
 class Rejection(IntEnum):

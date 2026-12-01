@@ -19,8 +19,8 @@ import cv2  # noqa: E402
 import torch  # noqa: E402
 
 from modules.camera import CameraFrame, FrameType  # noqa: E402
-from modules.inference import GpuImage, ImageUpload  # noqa: E402
-from modules.inference.face import FaceDetector, FaceDetectorSettings  # noqa: E402
+from modules.perception import GpuImage, ImageUpload  # noqa: E402
+from modules.perception.face import FaceDetector, FaceDetectorSettings  # noqa: E402
 from apps.smile.face import FaceFinderSettings, portrait_crop  # noqa: E402
 
 

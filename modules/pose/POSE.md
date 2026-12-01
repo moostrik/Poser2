@@ -1,6 +1,6 @@
 # Pose
 
-The pose package takes the poses the inference stage hands on and makes them fit for use: cleaned, estimated
+The pose package takes the poses the perception stage hands on and makes them fit for use: cleaned, estimated
 once, read on the frames for the analysis and carried to the tick for the display. This document says what is
 built and why; what is not built is in [POSE_PLAN.md](POSE_PLAN.md). The reasons behind the estimator and the
 crossing come from [POSE_ESTIMATOR_RESEARCH.md](POSE_ESTIMATOR_RESEARCH.md), which links every paper.
@@ -50,7 +50,7 @@ The points exist in two coordinate frames:
 
 | Feature                | Counted in                  | Made by                            |
 |------------------------|-----------------------------|------------------------------------|
-| `Points2D`             | the pose's box, 0 to 1      | inference; the estimator; the tick |
+| `Points2D`             | the pose's box, 0 to 1      | perception; the estimator; a tick  |
 | `ImagePoints2D`        | the image, 0 to 1 across it | the estimator; the crossing        |
 | `ImagePointVelocity2D` | image sizes per second      | the estimator                      |
 
@@ -62,7 +62,7 @@ An app declares its stages in `apps/<app>/pose/pipeline.py` as a `PipelineSpec`;
 A step names its node and, where the node works on any feature, the feature:
 `PoseStep(nodes.EuroSmoother, settings, Points2D)`. A stage belongs to a clock domain:
 
-- The frame domain runs on the poses inference pushes, on the pose pipeline's thread: RAW, CLEAN, SMOOTH.
+- The frame domain runs on the poses perception pushes, on the pose pipeline's thread: RAW, CLEAN, SMOOTH.
 - An output domain runs on the consumer's tick: LERP.
 
 The interpolators of a stage are the one crossing from the frame domain to an output domain. A feature
@@ -72,7 +72,7 @@ deep_flow and low_flow run this pipeline:
 
 | Stage  | Domain | Steps                                                                                      |
 |--------|--------|--------------------------------------------------------------------------------------------|
-| RAW    | frame  | none: the poses as inference hands them on                                                 |
+| RAW    | frame  | none: the poses as perception hands them on                                                |
 | CLEAN  | frame  | confidence hysteresis on the points; angles; angle velocity by the frames' difference      |
 | SMOOTH | frame  | the point estimator; angles and angle velocity read from its state; motion, symmetry, age  |
 | LERP   | output | the points set in the tick's box; angles and angle velocity read from them; motion, eased  |
@@ -195,7 +195,7 @@ That is why `jitter` is set first, with the `nis` readout.
 `DeadReckoningInterpolator` (`nodes/interpolators/dead_reckoning_interpolator.py`) carries the points to the
 tick from the estimator's state: the position at the pose, moved on at the state's velocity, constant speed.
 A new frame's correction is eased in, so a frame never jumps. The box crosses as the newest pose has it: it is
-estimated once, in inference ([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage)), and on the tick it
+estimated once, in perception ([PERCEPTION.md](../perception/PERCEPTION.md#the-perception-stage)), and on the tick it
 is only the frame the points are counted in, so it is not carried to the tick's time.
 
 - `max_horizon` is a limit for outliers, 0.1 s: a point is carried at most that far past its pose and held

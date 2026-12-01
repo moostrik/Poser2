@@ -34,7 +34,7 @@ class FakeSmile:
         self.link: Link = Link(link_url, token, self.on_message, self.on_frame, name='fake-smile')
         self.detector = None
         try:
-            from modules.inference.face import FaceDetector, FaceDetectorSettings
+            from modules.perception.face import FaceDetector, FaceDetectorSettings
             self.detector = FaceDetector(FaceDetectorSettings())       # on ONNX Runtime, the models in data/models
         except Exception as e:
             logger.warning('no face detector (%s): the middle of every frame counts as a face', e)
@@ -72,7 +72,7 @@ class FakeSmile:
         """The phone's frame on the GPU, as the face detector takes it."""
         import torch
         from modules.camera import CameraFrame, FrameType
-        from modules.inference import GpuImage, ImageUpload
+        from modules.perception import GpuImage, ImageUpload
         if not hasattr(self, '_upload'):
             self._upload, self._stream = ImageUpload(), torch.cuda.Stream()
         frame = CameraFrame(0, FrameType.VIDEO, image, time.perf_counter(), straightened=True)

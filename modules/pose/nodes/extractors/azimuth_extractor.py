@@ -22,7 +22,7 @@ class AzimuthExtractor(FilterNode):
     or both eyes, ``Azimuth`` is ``BBoxAzimuth`` unshifted; without a ``BBoxAzimuth`` the frame is
     left unchanged. Score is ``BBoxAzimuth``'s.
 
-    Run it where ``Points2D`` and ``BBox`` are still the pair inference produced: keypoints smoothed
+    Run it where ``Points2D`` and ``BBox`` are still the pair perception produced: keypoints smoothed
     across frames no longer follow the crop they are normalised in, and the box's jitter returns.
     """
 

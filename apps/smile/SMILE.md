@@ -74,7 +74,7 @@ drop more easily, and the log warns at open. The size is only negotiated at open
 
 ## Face
 
-The faces come from `modules/inference/face`: each camera frame is uploaded by a `SerialUploader`, and the
+The faces come from `modules/perception/face`: each camera frame is uploaded by a `SerialUploader`, and the
 `FaceDetector` (own thread) finds every face of the uploaded image on the GPU (SCRFD, `scrfd_10g_bnkps`, and the
 106 landmarks, `2d106det`, on TensorRT with the engines in `data/models/` built by `scripts/makemodels.bat smile`,
 or ONNX Runtime), and hands on a `FaceFrame`: the faces with their head pose and eye openness, and the uploaded image

@@ -34,7 +34,7 @@ from modules.flow.visualization.shaders import ColormapKey  # noqa: E402
 from modules.gl import Colormap, Context, Fbo, BlendState, Text, Texture, shaders  # noqa: E402
 from modules.gl.shaders.filter import KERNEL_SIGMA  # noqa: E402
 from modules.pose import PointLandmark, Points2D  # noqa: E402
-from modules.inference.preprocessing.shaders import DepthAlign  # noqa: E402
+from modules.perception.preprocessing.shaders import DepthAlign  # noqa: E402
 from modules.render import PosePointLines  # noqa: E402
 from modules.render.modules.board.shaders import TimeSeries  # noqa: E402
 from modules.render.modules.pose.shaders import AddMix, Feature, LayerComposite, Window  # noqa: E402

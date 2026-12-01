@@ -2,7 +2,7 @@
 
 The flow's view of a capture, the stage before the color and the motion: a box cropped in 3D from the camera image and the
 aligned depth at the motion's size, the player's outline, and the player's depth wherever that outline is. What
-comes before it, the uploader's corrected camera frame, is in [INFERENCE.md](../inference/INFERENCE.md#the-upload);
+comes before it, the uploader's corrected camera frame, is in [PERCEPTION.md](../perception/PERCEPTION.md#the-upload);
 the sizes it works at and why are in [RESOLUTION.md](RESOLUTION.md). **(deduction)** marks what is inferred.
 
 The stage is `ViewLayer` (settings `view`, deep_flow's own, `apps/deep_flow/render/layers/view/view_layer.py`); its geometry and the
@@ -73,7 +73,7 @@ the density's color from the image and the mask ([COLOR.md](COLOR.md)); the moti
 The aligned depth is coarser than the view (`NEURAL_480`, 480 × 300 on the whole camera image), and its edge is
 coarser than the mask's: between them lies a band about `guided_radius` wide (2 depth pixels, about 5 view
 pixels) where the mask is and the player's depth is not. The depth comes with the camera's confidence in green, 0
-to 1, 1 where the recording has none ([INFERENCE.md](../inference/INFERENCE.md)), and the view's textures carry it
+to 1, 1 where the recording has none ([PERCEPTION.md](../perception/PERCEPTION.md)), and the view's textures carry it
 the same way, RG32F: green is the camera's confidence where the view kept a depth and 0 where the fill made it, so
 the motion can weigh a filled pixel apart. The crop's depth feeds only the mask and keeps red alone. The depth is
 made in two passes, once, after the mask exists:

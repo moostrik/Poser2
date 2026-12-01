@@ -1,4 +1,4 @@
-"""smile's face finder: it judges the faces the detector found (`modules.inference.face.FaceDetector`) for a portrait
+"""smile's face finder: it judges the faces the detector found (`modules.perception.face.FaceDetector`) for a portrait
 and keeps the frame to cut it from.
 
 Each `FaceFrame` the detector hands over is judged on this one's own thread, in the view (the part of the frame the
@@ -15,7 +15,7 @@ from threading import Event, Lock, Thread
 import numpy as np
 
 from modules.camera import bgr_frame, straight_image
-from modules.inference.face import Face, FaceDetectorSettings, FaceFrame
+from modules.perception.face import Face, FaceDetectorSettings, FaceFrame
 from modules.utils import Broadcast, Rect
 
 from ..view import view_rect

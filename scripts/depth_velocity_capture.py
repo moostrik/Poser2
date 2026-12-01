@@ -132,7 +132,7 @@ def main() -> int:
     def load_with_producer(store: SettingsStore, root: BaseSettings) -> None:
         """The settings files, then the PC's poses: whose poses the app takes is INIT, so set before the app builds."""
         load_startup(store, root)
-        cast(Settings, root).setup.inference.pose_producer = PoseProducerType.PC
+        cast(Settings, root).setup.perception.pose_producer = PoseProducerType.PC
 
     with patch.object(SettingsStore, 'load_startup', load_with_producer):
         app = DeepFlowMain(simulation=True, interface=False)

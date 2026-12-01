@@ -5,7 +5,7 @@ are level (as ComfyUI's face crop did)."""
 import cv2
 import numpy as np
 
-from modules.inference.face import Face
+from modules.perception.face import Face
 
 
 def crop_geometry(face: Face, portrait_zoom: float, portrait_offset: float, portrait_width: int, portrait_height: int) -> tuple[np.ndarray, float, float, float]:

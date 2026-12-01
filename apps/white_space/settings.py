@@ -14,7 +14,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics
-from modules.inference import CameraSyncSettings, CropExtractorSettings, BoxPredictionInferenceSettings, ModelType, OptionalPersonDetectorSettings, \
+from modules.perception import CameraSyncSettings, CropExtractorSettings, BoxPredictionPerceptionSettings, ModelType, OptionalPersonDetectorSettings, \
     PoseEstimatorSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from .light import LightSettings, PoseInstrumentSettings
@@ -251,7 +251,7 @@ class PoseGroup(BaseSettings):
     _feature_share: list = [frequency, output_frequency]
 
     pose            : Group[PoseEstimatorSettings]           = Group(PoseEstimatorSettings, share=[max_players, model_type, onnx_path, engine_path, verbose])
-    inference       : Group[BoxPredictionInferenceSettings]  = Group(BoxPredictionInferenceSettings)
+    perception      : Group[BoxPredictionPerceptionSettings] = Group(BoxPredictionPerceptionSettings)
     pose_crop       : Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=[max_players, crop_interval.as_('interval')])
     pose_pipeline   : Group[pipeline.PosePipelineSettings]   = Group(pipeline.PosePipelineSettings, share=[frequency.as_('fps'), crop_interval.as_('interval')])
     angle_extractor : Group[nodes.AngleExtractorSettings]    = Group(nodes.AngleExtractorSettings)

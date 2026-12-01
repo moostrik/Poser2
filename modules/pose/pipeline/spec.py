@@ -2,7 +2,7 @@
 
 A ``PipelineSpec`` is plain data: node classes with their settings objects, built node instances for the
 steps that are made once, and the sources the app owns. ``PosePipeline`` turns it into callback chains at
-startup. Every stage belongs to a clock domain: the frame domain runs on the poses the source pushes (the inference
+startup. Every stage belongs to a clock domain: the frame domain runs on the poses the source pushes (the perception
 stage's, one push per image set), an output domain runs on the consumer's tick
 (``PosePipeline.update``). The interpolators of a stage are the one crossing from the frame domain to an
 output domain; a tick source joins at a stage the tick drives. A stage emits its poses and a group record
@@ -28,7 +28,7 @@ class Domain(IntEnum):
 
 @runtime_checkable
 class FrameSource(Protocol):
-    """A source that pushes poses in the frame domain (``modules.inference.Inference``), a moment dropped before it as
+    """A source that pushes poses in the frame domain (``modules.perception.Perception``), a moment dropped before it as
     its poses with NaN points."""
 
     @property

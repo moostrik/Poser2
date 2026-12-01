@@ -4,7 +4,7 @@ from threading import Lock
 from typing import Protocol, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from modules.inference import segmentation
+    from modules.perception import segmentation
 
 
 class HasSegmentationImages(Protocol):

@@ -65,9 +65,9 @@ from modules.camera.oak4.control import DepthControl, Oak4SensorControl  # noqa:
 from modules.camera.oak4.pipeline import CONFIDENCE_STREAM, DEPTH_STREAM, add_camera, add_depth, add_imu  # noqa: E402
 from modules.camera.oak_device import IrLightControl, capture_time, clock_offset, has_ir_lights  # noqa: E402
 from modules.camera.oak4.slot_join import Joined, SlotJoin  # noqa: E402
-from modules.inference import CropExtractor, CropExtractorSettings, GpuImage, Inference, PersonDetectorSettings, SerialUploader, \
+from modules.perception import CropExtractor, CropExtractorSettings, GpuImage, Perception, PersonDetectorSettings, SerialUploader, \
     person, pose  # noqa: E402
-from modules.inference.preprocessing.image_upload import nv12_to_rgb  # noqa: E402
+from modules.perception.preprocessing.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import FrameDict, PoseModel, configure_features, decode_simcc, has_points  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
@@ -260,10 +260,10 @@ def app_setup(app: str, pose_model: PoseModel, interval: int | None):
     of its pose crop."""
     settings = import_module(f'apps.{app}.settings').Settings()
     SettingsStore(ROOT / f'apps/{app}/data/settings').load_startup(settings)
-    settings.setup.inference.pose.pose_model = pose_model
+    settings.setup.perception.pose.pose_model = pose_model
     settings.initialize()
     if interval is not None:
-        settings.setup.inference.pose_crop.interval = interval
+        settings.setup.perception.pose_crop.interval = interval
     return settings.setup
 
 
@@ -277,8 +277,8 @@ class ChainSettings(TypedDict):
 
 
 def chain_settings(setup) -> ChainSettings:
-    inference = setup.inference
-    return ChainSettings(detector=inference.person_detector, tracker=inference.tracker, crop=inference.pose_crop,
+    perception = setup.perception
+    return ChainSettings(detector=perception.person_detector, tracker=perception.tracker, crop=perception.pose_crop,
                          max_players=setup.max_players)
 
 
@@ -287,7 +287,7 @@ class PcChain:
     tracker, the crop and the pose model, without its other stages and its render. Each stage's samples and arrivals."""
 
     def __init__(self, camera: Camera, setup) -> None:
-        poses = setup.inference
+        poses = setup.perception
         configure_features(setup.max_players)
         self._samples: dict[str, list[tuple[float, float]]] = {}        # by timer: when it was added and its time (s)
         self._arrivals: dict[str, list[tuple[float, float]]] = {}       # by stage: the frame's stamp and its latency (s)
@@ -299,8 +299,8 @@ class PcChain:
         self.uploader = SerialUploader(setup.camera.uploader)
         self.poses = pose.PoseEstimator(poses.pose)
         self.crops = CropExtractor((poses.pose_crop, poses.pose.width, poses.pose.height))
-        self.inference = Inference(setup.max_players, self.crops, self.poses, self.detector)
-        self._stages = (self.detector, self.poses, self.inference, self.tracker, self.uploader)
+        self.perception = Perception(setup.max_players, self.crops, self.poses, self.detector)
+        self._stages = (self.detector, self.poses, self.perception, self.tracker, self.uploader)
 
         camera.add_frame_callback(self.uploader.submit_frame)
         self.detector.add_detection_callback(lambda found: self._arrived('YOLO', found.timestamp) if found.boxes else None)
@@ -308,11 +308,11 @@ class PcChain:
         self.oc_sort.add_tracklet_callback(self.uploader.submit_tracklets)
         self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
         self.uploader.add_tracklet_callback(lambda tracklets: self.tracker.update(tracklets.timestamp))
-        self.tracker.add_tracklet_callback(self.inference.set_tracklets)
+        self.tracker.add_tracklet_callback(self.perception.set_tracklets)
         self.crops.add_set_callback(self.poses.submit)
         self.poses.add_pose_set_callback(self.crops.set_last_poses)
         self.uploader.add_finished_gpu_image_callback(self._on_image)
-        self.uploader.add_snapshot_callback(self.inference.submit)
+        self.uploader.add_snapshot_callback(self.perception.submit)
         self.poses.add_pose_set_callback(self._on_poses)
         upload, process = self.uploader._image_upload._upload_kernel, self.crops.process
 
@@ -534,7 +534,7 @@ class PointsOnPc:
 
 def report_points(frames: list[tuple[CameraFrame, int]], outputs: ChainOutputs, setup) -> None:
     """The camera's points of `frames` against those of the same model on the PC, in % of the box's height."""
-    on_pc = PointsOnPc(setup.inference)
+    on_pc = PointsOnPc(setup.perception)
     off: list[float] = []
     compared: int = 0
     invalid: int = 0

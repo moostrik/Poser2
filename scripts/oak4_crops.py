@@ -19,7 +19,7 @@ import torch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from modules.inference import crop, CropExtractor, CropExtractorSettings  # noqa: E402
+from modules.perception import crop, CropExtractor, CropExtractorSettings  # noqa: E402
 from modules.pose import BBox, Frame, FrameDict  # noqa: E402
 from modules.utils import Rect  # noqa: E402
 from scripts.oak4_compile import ORIGINALS  # noqa: E402

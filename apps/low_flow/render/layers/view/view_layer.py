@@ -15,7 +15,7 @@ from typing import Annotated
 # Local application imports
 from modules.flow import HasPorts, Port, TextureKind, fixed_window
 from modules.gl import BlendState, Texture
-from modules.inference import segmentation
+from modules.perception import segmentation
 from modules.render import StageLayer, StageOutput
 from modules.utils import Rect
 from ....settings import ViewLayerSettings

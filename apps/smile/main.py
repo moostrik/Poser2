@@ -6,8 +6,8 @@ from .view import cover
 from modules import recording
 from modules.recording import replay
 from modules.camera import CameraFrame, CameraSource, bgr_frame, straight_image, oak4, vimba, webcam
-from modules.inference import GpuImage, SerialUploader
-from modules.inference.face import FaceDetector
+from modules.perception import GpuImage, SerialUploader
+from modules.perception.face import FaceDetector
 from .board import OnlineCell, RenderBoard
 from .face import FaceFinder, FaceObservations
 from .render import SmileRender

@@ -38,7 +38,7 @@ FRAME: tuple[int, int] = (640, 512)     # px, the frame the OAK4's tracker sees,
 
 
 class Detection(Protocol):
-    """What a person detector reports for one image (`modules.inference.person.Detection`)."""
+    """What a person detector reports for one image (`modules.perception.person.Detection`)."""
     @property
     def cam_id(self) -> int: ...
     @property

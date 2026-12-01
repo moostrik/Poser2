@@ -5,12 +5,12 @@ measures while the playhead is between `--start` and `--end` (seconds of the rec
 recording's metadata, `scripts/recording_motion.py`):
 - the camera's hand-over: the gaps between video frames, and the camera thread's time per frame (the frame's
   callbacks, which only queue);
-- the inference frames the sync hands on, and the frames the motion measures, as counts and gaps;
+- the perception frames the sync hands on, and the frames the motion measures, as counts and gaps;
 - the render's tick (rate, p95, max);
 - the latencies: from a frame's stamp to the frame on the board, and to the poses out of RAW and of SMOOTH;
 - every hand-over's wait: how long an item waits in a queue for its receiver (the timers named `Wait …`);
 - the uploader's time per color and per depth frame;
-- the drops: the uploader's queue, the board's inference frames, the join's inbox.
+- the drops: the uploader's queue, the board's perception frames, the join's inbox.
 Writes the report as JSON in `--out` and prints it. The app is stopped in a `finally`, and the run is given up at
 twice the time it should take.
 
@@ -88,13 +88,13 @@ def main() -> int:
     def load_with_pc_poses(store: SettingsStore, root: BaseSettings) -> None:
         """The settings files, then the PC's poses: the producer is INIT, so set before the app builds."""
         load_startup(store, root)
-        cast(Settings, root).setup.inference.pose_producer = PoseProducerType.PC
+        cast(Settings, root).setup.perception.pose_producer = PoseProducerType.PC
 
     with patch.object(SettingsStore, 'load_startup', load_with_pc_poses):
         app = DeepFlowMain(simulation=True, interface=False)
     settings = app.settings.setup
     settings.camera.simulator.folder = args.folder
-    settings.inference.pose.enabled = True                      # the pose model in the app
+    settings.perception.pose.enabled = True                      # the pose model in the app
 
     on = threading.Event()
     handover: list[float] = []
@@ -132,7 +132,7 @@ def main() -> int:
             now = time.perf_counter()
             frames.append(now)
             latency['capture'].append((now - frame.timestamp) * 1000.0)
-    app.inference_frame_join.add_frame_callback(on_frame)
+    app.perception_frame_join.add_frame_callback(on_frame)
 
     def on_poses(name: str, poses: FrameDict) -> None:
         if on.is_set() and poses:

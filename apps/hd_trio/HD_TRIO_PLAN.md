@@ -16,7 +16,7 @@ works is in [RECORDING.md](../../modules/recording/RECORDING.md):
 For hd_trio's rebuild. Why: the camera's plan, topic D ([CAMERA_PLAN.md](../../modules/camera/CAMERA_PLAN.md)),
 takes box smoothing out of the data pipeline (D8) and joins hd_trio's crop, mask and pose of one capture time (D6):
 
-- B1. The render reads the inference join, a crop with its mask and its pose of one capture time (topic D, D6), in
+- B1. The render reads the perception join, a crop with its mask and its pose of one capture time (topic D, D6), in
   place of today's separate board slots (`set_crop_images`, `set_segmentation_images`) **(seen)**.
 - B2. The render cuts its own steady view window from the camera image at the LERP box (the `ChaseInterpolator` on `BBox`)
   and draws the pose and the mask in it, the mask mapped from the model's crop space by a GPU resample. The cost: a

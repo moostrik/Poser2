@@ -12,7 +12,7 @@ the design and its reasons; how each part works is in its module's docstring:
 | the chunks' length           | `chunk_timer.py`                                                     |
 | playing                      | `player/player.py` and [its parts](#the-players-parts)               |
 | the camera of a recording    | `replay/camera.py`                                                   |
-| the poses of a recording     | `modules/inference/pose/recorded_poses.py`                           |
+| the poses of a recording     | `modules/perception/pose/recorded_poses.py`                          |
 
 The threads a frame goes through after it are deep_flow's ([INPUT_THREADS.md](../flow/INPUT_THREADS.md)). What is
 next is in [RECORDING_PLAN.md](RECORDING_PLAN.md).
@@ -111,7 +111,7 @@ The metadata, attached or beside, is the same lines:
    "poses": {"0": {"box": [0.1, 0.2, 0.3, 0.4], "points": [[null, null, 0.0], ...]}}, "pose_latency": 0.05}
   ```
 - A recording made before keeps its `NaN`, which is read.
-- The poses are the producer's, as `Inference` hands them on: each pose's crop as its box and the pose model's points in it. The box goes with
+- The poses are the producer's, as `Perception` hands them on: each pose's crop as its box and the pose model's points in it. The box goes with
   the points, so a replay does not depend on the box smoother and predictor reproducing live's box: the predictor
   reads time, and a replay's stamps are not live's arrivals.
 - The source frame matches the frames of two recordings made of one, each fed to the camera.
@@ -152,7 +152,7 @@ The rules the recorder keeps, each with its reason:
 
 | Rule                                                                 | Why                                                                                   |
 |----------------------------------------------------------------------|---------------------------------------------------------------------------------------|
-| Completeness first: a capture waits for its items                    | a recording is played many times; the live `InferenceFrameJoin` puts latency first    |
+| Completeness first: a capture waits for its items                    | a recording is played many times; the live `PerceptionFrameJoin` puts latency first   |
 | No wait is timed: an item of a later frame says this one's never comes | every track comes in the order of capture, so the order settles it without a clock  |
 | At most `KEPT` captures wait per camera                              | the one case order cannot settle: a track that stopped                                |
 | An item a camera never sent is not waited for                        | a camera without depth, tracklets or poses records beside one with them               |
@@ -254,18 +254,18 @@ from the IMU's newest tilt and roll, the recording keeps those read with the fra
 Its tracklets are the recorded ones, at their frame's stamp plus their `tracklet_latency`: the same messages at the
 same timing as live, marked `straightened` ([What is recorded](#what-is-recorded)). They go out from the camera's own thread, so nothing but the hand-over runs on the player's. It
 makes no data of its own and does not know what is used: an app with the PC detector
-hands its tracker the OC-SORT trackers' tracklets in their place ([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage),
+hands its tracker the OC-SORT trackers' tracklets in their place ([PERCEPTION.md](../perception/PERCEPTION.md#the-perception-stage),
 [TRACKER.md](../tracker/TRACKER.md#the-oc-sort-tracker)), another model, timing and GPU load than live.
 
 ## The recorded poses
 
-`RecordedPoses` (`modules/inference`) is the producer of poses an app makes in -sim with its `pose_producer` at
+`RecordedPoses` (`modules/perception`) is the producer of poses an app makes in -sim with its `pose_producer` at
 `RECORDED`, in place of the pose model, which is then not made and not loaded. One rule for every track: the app's
 settings say whose data is used, and the recording's never mixes with a model's; the PC detector's boxes over the
 camera's or the recorded tracklets (white_space's and hd_trio's `person_detector.enabled`; deep_flow's and low_flow's
 unless `pose_producer` is `CAMERA`), the PC's poses or the recorded ones (`pose_producer`, deep_flow's and low_flow's). Live, or fed to the camera, `RECORDED` runs the PC's pose model and logs one warning.
 Their `pose_producer` `CAMERA` plays the recorded poses too, on the recorded tracklets
-([INFERENCE.md](../inference/INFERENCE.md#the-cameras-poses)); a recording without the poses track has none, so its players
+([PERCEPTION.md](../perception/PERCEPTION.md#the-cameras-poses)); a recording without the poses track has none, so its players
 go on without points. A camera's points are recorded in the poses track only, as the PC's are.
 
 A replay cuts exactly the frames the recording has a poses entry of: the crop step asks `RecordedPoses` per camera and

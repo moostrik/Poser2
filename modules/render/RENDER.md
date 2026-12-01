@@ -8,9 +8,9 @@ Three categories, each a folder. A layer is found by what it draws, not by its t
 
 | Category   | Holds                                                               | Contents                                                               |
 |------------|---------------------------------------------------------------------|------------------------------------------------------------------------|
-| `modules/` | the layers that draw a module's data                                | `pose/`, `camera/`, `tracker/`, `inference/`, `flow/`, `board/`        |
+| `modules/` | the layers that draw a module's data                                | `pose/`, `camera/`, `tracker/`, `perception/`, `flow/`, `board/`       |
 | `general/` | the layers that draw no module's data and are useful to any app     | `layer_compositor.py`, `lut_grade.py`, `screen_recording/`             |
-| `shared/`  | the layers that are not general and that more than one app uses     | `input_monitor_layer.py`, `pose_monitor_compositor.py`                 |
+| `shared/`  | the layers that are not general and that more than one app uses     | `perception_monitor_layer.py`, `pose_monitor_compositor.py`            |
 
 `general/screen_recording/` is described in [SCREEN_RECORDING.md](general/screen_recording/SCREEN_RECORDING.md).
 
@@ -29,9 +29,9 @@ layers, so a shader sits with the layer that uses it.
 
 ```
 modules/render/
-  modules/   pose/  camera/  tracker/ (with panoramic/)  inference/  flow/  board/
+  modules/   pose/  camera/  tracker/ (with panoramic/)  perception/  flow/  board/
   general/   layer_compositor.py  lut_grade.py  screen_recording/
-  shared/    input_monitor_layer.py  pose_monitor_compositor.py
+  shared/    perception_monitor_layer.py  pose_monitor_compositor.py
 ```
 
 A shader useful to any app (a mask operation, a blend, a tint) sits in `modules/gl/shaders/` ([GL.md](../gl/GL.md));
@@ -73,7 +73,7 @@ Every monitor's settings start with its place: `viewers`, a switch per viewer, a
   it fills the window as the show does, without borders and at the show's blend.
 - A monitor in no viewer that is on, the output apart, is neither updated nor drawn, so the names of its textures are
   not filled in before it is shown.
-- The monitors are the stages' `monitor_0` and `monitor_1`, the pose's, the fluid's picture (`fluid.show`) and the time
+- The monitors are the stages' `monitor_0` and `monitor_1`, the perception's, the pose's, the fluid's picture (`fluid.show`) and the time
   series.
 
 ## The pose monitor

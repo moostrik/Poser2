@@ -2,7 +2,7 @@
 
 This document holds the comparison of low_flow's producers of poses (`pose_producer`). What each runs on the camera and
 on the PC, and how the camera's poses are made, is in
-[INFERENCE.md](../../modules/inference/INFERENCE.md#the-cameras-poses), its chains alone in
+[PERCEPTION.md](../../modules/perception/PERCEPTION.md#the-cameras-poses), its chains alone in
 [OAK4.md](../../modules/camera/oak4/OAK4.md#pose-chains). What is next is in [LOW_FLOW_PLAN.md](LOW_FLOW_PLAN.md).
 
 **(deduction)** marks what is inferred; the rest is measured or in the code.

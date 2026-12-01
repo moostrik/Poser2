@@ -1,6 +1,6 @@
 """Low Flow's pose pipeline: the stages, their steps and their clock domains.
 
-The frame domain (the inference stage's poses, one push per image) runs the RAW, CLEAN and SMOOTH stages on the
+The frame domain (the perception stage's poses, one push per image) runs the RAW, CLEAN and SMOOTH stages on the
 pose pipeline's thread; the render tick drives LERP, where the points are shown where their estimated state puts
 them at the tick's time.
 """
@@ -12,10 +12,10 @@ from modules.pose import nodes, pipeline, AngleMotion, Points2D
 from ..settings import PoseGroup, Stage
 
 
-def pipeline_spec(ps: PoseGroup, inference: pipeline.FrameSource) -> pipeline.PipelineSpec:
-    """The pipeline on the app's pose settings ``ps``; ``inference`` is the inference stage its poses come from."""
+def pipeline_spec(ps: PoseGroup, perception: pipeline.FrameSource) -> pipeline.PipelineSpec:
+    """The pipeline on the app's pose settings ``ps``; ``perception`` is the perception stage its poses come from."""
     return pipeline.PipelineSpec([
-        pipeline.StageSpec(Stage.RAW, inference, [], window=ps.window_raw),
+        pipeline.StageSpec(Stage.RAW, perception, [], window=ps.window_raw),
 
         pipeline.StageSpec(Stage.CLEAN, Stage.RAW, [
             pipeline.PoseStep(nodes.DualConfidenceFilter, ps.point.confidence_filter, Points2D),

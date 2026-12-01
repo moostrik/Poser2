@@ -349,7 +349,7 @@
         "enabled": true,
         "pose_model": "RTMPOSE_L"
       },
-      "inference": {
+      "perception": {
         "detection_timeout": 1.0
       },
       "pose_crop": {

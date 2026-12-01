@@ -317,7 +317,7 @@ keypoints land in the delivered frame, on the player in the last frame looked at
 ### l and m
 
 `pose.pose_model` picks the pose model on the camera and on the PC, which has the same two models in FP16
-([INFERENCE.md](../../inference/INFERENCE.md#the-models-and-their-files)). Both fed `20261112-130105_show_v2` as in
+([PERCEPTION.md](../../perception/PERCEPTION.md#the-models-and-their-files)). Both fed `20261112-130105_show_v2` as in
 [Both chains per step](#both-chains-per-step), one run each, 2026-11-30. Median (p95), ms after the send:
 
 | Measure                                     | l, camera   | l, PC       | m, camera   | m, PC       |
@@ -847,7 +847,7 @@ Neural Depth runs on the camera off 640x400 mono frames and arrives as 480x300 u
 |------------------|----------|---------------------|---------|---------|-----------|
 | With confidence  | 50.0 fps | 43.5 ms             | 49.3 ms | 51.0 ms | 20.0 ms   |
 
-which matches the depth alone in [Link](#link) and [Depth filters](#depth-filters). Each depth frame carries its `DepthAlignment`: both lenses and the move from the left camera to the color camera, 3.76 cm sideways, read once from the calibration the frames carry. The uploader puts depth on the color view on the GPU (`DepthAligner` in `modules/inference/preprocessing/depth_align.py`), together with the reprojection and the mirror: each depth pixel goes to its point in space and into the color frame, the nearest point wins where two land on one pixel, and a pixel nothing lands on stays 0. The output is 374x300, the depth's rows at the color frame's aspect (`aligned_depth_size`).
+which matches the depth alone in [Link](#link) and [Depth filters](#depth-filters). Each depth frame carries its `DepthAlignment`: both lenses and the move from the left camera to the color camera, 3.76 cm sideways, read once from the calibration the frames carry. The uploader puts depth on the color view on the GPU (`DepthAligner` in `modules/perception/preprocessing/depth_align.py`), together with the reprojection and the mirror: each depth pixel goes to its point in space and into the color frame, the nearest point wins where two land on one pixel, and a pixel nothing lands on stays 0. The output is 374x300, the depth's rows at the color frame's aspect (`aligned_depth_size`).
 
 Next to a near object the color camera sees background the left camera could not, so that band has no depth. It is about `538 px × 3.76 cm × (1/Z_near − 1/Z_far)` wide, 12 px for a player at 1 m before a wall at 2.5 m. The black shadow bands beside near objects are this band and the stereo occlusion.
 
@@ -860,7 +860,7 @@ Next to a near object the color camera sees background the left camera could not
 
 The alignment takes 0.07 ms of GPU a frame with its copy, as two CUDA kernels compiled at runtime; it matches the GL `DepthAlign` shader (0.13 ms), which matches a float64 reference on captured frames (the same empty pixels, values within 6 mm), but for about one border pixel a frame (`scripts/depth_align_check.py`). Recordings store the depth on its own view with its alignment in the chunk info; recordings made before hold depth already on the color view and no alignment, and play through the same pass.
 
-The uploader hands it on as float32 meters with the confidence on the color view (`GpuDepth`, [INFERENCE.md](../../inference/INFERENCE.md)); deep_flow's view stage reads it into the flow's view ([INPUT_THREADS.md](../../flow/INPUT_THREADS.md)), and `ViewDepth` draws it. The colormap matches depthai's `colorizeDepthFrame` defaults: JET on a log scale from 0.3 to 12 m, which puts the detail close to the camera.
+The uploader hands it on as float32 meters with the confidence on the color view (`GpuDepth`, [PERCEPTION.md](../../perception/PERCEPTION.md)); deep_flow's view stage reads it into the flow's view ([INPUT_THREADS.md](../../flow/INPUT_THREADS.md)), and `ViewDepth` draws it. The colormap matches depthai's `colorizeDepthFrame` defaults: JET on a log scale from 0.3 to 12 m, which puts the detail close to the camera.
 
 ### IR light
 
@@ -1005,7 +1005,7 @@ The iGPU decodes both `P720` streams together at more than 670 fps color and 170
 
 ### Detector in replay
 
-Replay finds players on the PC with [`PersonDetector`](../../inference/person/person_detector.py). Its resolution, which the app passes it, is that of `PERSON_DETECTOR_ARCHIVE` on the camera, and its `model_type` picks ONNX Runtime or TensorRT. It takes the uploaded images (`GpuImage`), so a frame goes to the GPU once: both runtimes stretch it into the model on the GPU and hand back only the box and person rows. The uploaded image is straightened, so the boxes are found in the straightened frame and need no `corrected_roi`, where the camera's detector looks at the frame before the correction.
+Replay finds players on the PC with [`PersonDetector`](../../perception/person/person_detector.py). Its resolution, which the app passes it, is that of `PERSON_DETECTOR_ARCHIVE` on the camera, and its `model_type` picks ONNX Runtime or TensorRT. It takes the uploaded images (`GpuImage`), so a frame goes to the GPU once: both runtimes stretch it into the model on the GPU and hand back only the box and person rows. The uploaded image is straightened, so the boxes are found in the straightened frame and need no `corrected_roi`, where the camera's detector looks at the frame before the correction.
 
 Time per frame on an empty `P1080` frame, 500 runs each, batch 1, FP32, GPU otherwise idle, with the frame resized and converted on the CPU:
 

@@ -31,9 +31,9 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import modules.inference as inference  # noqa: E402
+import modules.perception as perception  # noqa: E402
 from modules.camera import CameraFrame, FrameType  # noqa: E402
-from modules.inference import GpuImage, ImageUpload, ModelType, crop, pose, segmentation  # noqa: E402
+from modules.perception import GpuImage, ImageUpload, ModelType, crop, pose, segmentation  # noqa: E402
 from modules.pose import BBox, Frame, FrameDict, Points2D  # noqa: E402
 from modules.settings import BaseSettings, SettingsStore  # noqa: E402
 from modules.utils import PerformanceTimer, Rect, timing  # noqa: E402
@@ -85,10 +85,10 @@ MODELS: list[tuple[str, type, Callable[[Any, Callable[[Any], None]], None], Call
 ]
 # name (the camera's settings group), the worker class, how its results are registered and read; on a whole image
 DETECTORS: list[tuple[str, str, type, Callable[[Any, Callable[[Any], None]], None], Callable[[Any], dict[str, np.ndarray]]]] = [
-    ('person', 'person_detector', inference.person.PersonDetector, lambda p, cb: p.add_detection_callback(cb), _person_output),
-    ('face', 'face_detector', inference.face.FaceDetector, lambda p, cb: p.add_face_callback(cb), _face_output),
+    ('person', 'person_detector', perception.person.PersonDetector, lambda p, cb: p.add_detection_callback(cb), _person_output),
+    ('face', 'face_detector', perception.face.FaceDetector, lambda p, cb: p.add_face_callback(cb), _face_output),
 ]
-DETECTOR_IMAGE: Path = Path('modules/inference/face/tests/data/face.jpg')
+DETECTOR_IMAGE: Path = Path('modules/perception/face/tests/data/face.jpg')
 
 
 def load_app_settings(app: str) -> BaseSettings:
@@ -278,7 +278,7 @@ def main() -> None:
     parser.add_argument('--image', type=Path, default=None, help='a photo to crop from instead of seeded noise')
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--models', nargs='*', default=None, help='the models to run, enabled or not (pose, segmentation, person, face); default the enabled crop models')
-    parser.add_argument('--person-resolution', default='R640X512', choices=[r.name for r in inference.person.Resolution],
+    parser.add_argument('--person-resolution', default='R640X512', choices=[r.name for r in perception.person.Resolution],
                         help="the person detector's input size")
     parser.add_argument('--detector-image', type=Path, default=DETECTOR_IMAGE, help='the photo the detectors run on')
     parser.add_argument('--reference', type=Path, default=None, help='an earlier .npz to compare the outputs with')
@@ -309,7 +309,7 @@ def main() -> None:
         if group is None or args.models is None or name not in args.models:
             continue
         settings = detector_settings(group, model_type)
-        worker: Callable[..., Any] = partial(worker_class, resolution=inference.person.Resolution[args.person_resolution]) \
+        worker: Callable[..., Any] = partial(worker_class, resolution=perception.person.Resolution[args.person_resolution]) \
             if name == 'person' else worker_class
         logger.info("%s: %s, image %s", name, type(settings).__name__, args.detector_image)
         model_outputs, memory_mb, model_stats = run_detector(name, worker, add_callback, read_output, settings,

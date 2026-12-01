@@ -200,7 +200,7 @@
         "enabled": true,
         "reset_interval": 240
       },
-      "inference": {
+      "perception": {
         "detection_timeout": 2.0,
         "box_prediction": true
       },

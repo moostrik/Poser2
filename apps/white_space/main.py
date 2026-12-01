@@ -15,7 +15,7 @@ from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
 from modules.tracker import PanoramicTracker, OcSortTracker
 from modules.pose import FrameDict, features, pipeline
-from modules.inference import pose, person, crop, BatchUploader, CameraSync, CropExtractor, Inference
+from modules.perception import pose, person, crop, BatchUploader, CameraSync, CropExtractor, Perception
 
 from .board import RenderBoard
 from .pose import Dummy, dummy_id
@@ -71,7 +71,7 @@ class WhiteSpaceMain:
         # CAMERA
         self.cameras: list[CameraSource] = []
         self.player: Player | None = None
-        self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of inference
+        self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of perception
         self.oc_sort_trackers: list[OcSortTracker] = []                     # its boxes into each camera's tracklets
         if self.settings.setup.camera.person_detector.enabled:
             self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector, person.Resolution.R512X448)     # the OAK-D's
@@ -98,12 +98,12 @@ class WhiteSpaceMain:
         self.uploader = BatchUploader()    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
         self.tracker = PanoramicTracker(self.settings.setup.tracker, max_players, num_cams)
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
-        # INFERENCE — each uploaded set and the tracker's players, through the crop step to the pose model
+        # PERCEPTION — each uploaded set and the tracker's players, through the crop step to the pose model
         # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
         self.crops = CropExtractor((ps.pose_crop, ps.pose.width, ps.pose.height))
         self.pose_estimator = pose.PoseEstimator(ps.pose)
         self.crops.add_set_callback(self.pose_estimator.submit)
-        self.inference = Inference(max_players, self.crops, self.pose_estimator, self.person_detector, ps.inference)
+        self.perception = Perception(max_players, self.crops, self.pose_estimator, self.person_detector, ps.perception)
 
         # The camera's thread only hands its frames and tracklets over: the frames to the recorder and the frames'
         # sync, the tracklets to the uploader, which straightens them and hands them to the tracker, the board, the tracklets' sync, the recorder and the
@@ -128,7 +128,7 @@ class WhiteSpaceMain:
         # DETECTION
         features.configure_features(max_players)
 
-        self.tracker.add_tracklet_callback(self.inference.set_tracklets)
+        self.tracker.add_tracklet_callback(self.perception.set_tracklets)
         self.tracker.add_tracklet_callback(self.board.set_tracklets)
         # The unfused view, for the calibration display only — two observations of one person on
         # a seam, which the line above reduces to one.
@@ -140,9 +140,9 @@ class WhiteSpaceMain:
         self.tracklet_sync.add_set_callback(self._on_tracklet_set)
 
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the board, then the set's snapshot
-        # to inference
+        # to perception
         self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
-        self.uploader.add_snapshot_callback(self.inference.submit)
+        self.uploader.add_snapshot_callback(self.perception.submit)
         # DIAGNOSIS — a subscribe-only journal of the tracker's inputs, observations and emitted
         # primaries (JSONL under data/diagnosis), for dissecting identity incidents offline.
         # Always wired; `session.journal.enabled` (panel, settings file or `launcher.py -journal`) toggles
@@ -155,18 +155,18 @@ class WhiteSpaceMain:
 
         self.crops.add_finished_image_callback(self._on_crops)
 
-        # POSE PIPELINE — the stages are declared in pose/pipeline.py. Inference's poses drive the frame domain;
+        # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
         # the light tick drives the output domain (LERP, where the dummy joins).
         # Every stage's frames and group record go to the board, which also reads each stage's window; the sound
         # reads LERP, and so do the instrument and the state machine (the group sync on the LERP record).
-        self.pipeline = pipeline.PosePipeline(ps.pose_pipeline, pipeline_spec(ps, self.settings.setup.light, self.inference, self.dummy, self._column_to_azimuth, self.board.get_playhead_phase,
+        self.pipeline = pipeline.PosePipeline(ps.pose_pipeline, pipeline_spec(ps, self.settings.setup.light, self.perception, self.dummy, self._column_to_azimuth, self.board.get_playhead_phase,
                                                    self.board.get_playhead_bars))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
             self.pipeline.add_group_callback(stage, partial(self.board.set_group, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_frames_callback(Stage.LERP, partial(self.osc_sound_sender.submit_frames, int(Stage.LERP)))
-        self.inference.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
+        self.perception.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
         # WS PIPELINE — light output
         # The show reads LERP poses: the stable eye azimuth, and the only stage with PlayheadOffset.
         self.conductor = Conductor(self.settings.setup.light, self.settings.setup.pose_instrument, board=self.board, pose_stage=int(Stage.LERP))
@@ -215,12 +215,12 @@ class WhiteSpaceMain:
     def start(self) -> None:
         self.panel_server.start()
 
-        # The models before inference, inference before the uploader: each stage's inputs come once it runs
+        # The models before perception, perception before the uploader: each stage's inputs come once it runs
         if self.person_detector is not None:
             self.person_detector.start()
         self.pose_estimator.start()
         self.pipeline.start()
-        self.inference.start()
+        self.perception.start()
         self.tracker.start()
         self.uploader.start()
         self.frame_sync.start()
@@ -278,7 +278,7 @@ class WhiteSpaceMain:
         self.tracker.update(max(message.timestamp for message in items.values()))
 
     def _on_crops(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
-        """The pose crops, written, on inference's thread, to the board, which keeps the latest: a player whose crop is
+        """The pose crops, written, on perception's thread, to the board, which keeps the latest: a player whose crop is
         None (its image dropped) keeps its last one."""
         last = self.board.get_crop_image
         self.board.set_crop_images({track_id: image if image.crop is not None else last(track_id) or image
@@ -344,7 +344,7 @@ class WhiteSpaceMain:
         self.frame_sync.stop()
         self.tracklet_sync.stop()
         self.uploader.stop()
-        self.inference.stop()
+        self.perception.stop()
         self.pipeline.stop()
         self.chunk_timer.stop()
         self.video_recorder.stop()

@@ -8,7 +8,7 @@ from modules.gl import Fbo, Texture
 from ...layer_base import LayerBase
 
 from ..board import BoardImageLayer
-from ..inference import CropLayer
+from ..perception import CropLayer
 from .lines import PoseLineLayer, PoseLineLayerSettings
 from ...color_settings import ColorSettings
 from modules.utils import Color

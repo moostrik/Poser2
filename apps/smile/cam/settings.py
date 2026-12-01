@@ -7,8 +7,8 @@ pair of buttons), and, read only in -sim, the player of a recording and the read
 from modules import camera
 from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.vimba import VimbaCameraSettings
-from modules.inference import SerialUploaderSettings
-from modules.inference.face import FaceDetectorSettings
+from modules.perception import SerialUploaderSettings
+from modules.perception.face import FaceDetectorSettings
 from modules.recording import ChunkTimerSettings, Container, PlayerSettings, RecorderSettings
 from modules.settings import Field, Group, Pinned, Widget
 

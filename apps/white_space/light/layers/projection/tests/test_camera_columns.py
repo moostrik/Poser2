@@ -8,7 +8,7 @@ import numpy as np
 import torch
 
 from modules.camera import CameraFrame, FrameType
-from modules.inference import GpuImage, ImageUpload
+from modules.perception import GpuImage, ImageUpload
 
 from ..camera_columns import CameraColumns, SampleMethod
 

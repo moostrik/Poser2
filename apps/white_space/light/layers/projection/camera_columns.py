@@ -10,7 +10,7 @@ from enum import IntEnum, auto
 import numpy as np
 import torch
 
-from modules.inference import GpuImage
+from modules.perception import GpuImage
 
 PENDING: int = 3        # rows in flight per camera; beyond that an image is skipped (pinned memory from torch's host cache)
 

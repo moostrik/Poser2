@@ -1,4 +1,4 @@
-"""Low Flow's pipeline declaration builds: the stages, their ids, and RAW takes inference's poses as they come."""
+"""Low Flow's pipeline declaration builds: the stages, their ids, and RAW takes perception's poses as they come."""
 
 import unittest
 
@@ -13,7 +13,7 @@ from apps.low_flow.settings import Settings, Stage
 
 
 class _Source:
-    """Inference, as the pipeline sees it: it pushes poses."""
+    """Perception, as the pipeline sees it: it pushes poses."""
 
     def __init__(self, track_ids: list[int]) -> None:
         self.track_ids = track_ids
@@ -44,7 +44,7 @@ class PipelineSpecTest(unittest.TestCase):
             self.pipeline.window(stage)
             self.assertEqual(self.pipeline.track_ids(stage), list(range(self.players)))
 
-    def test_raw_takes_the_poses_as_inference_hands_them_on(self) -> None:
+    def test_raw_takes_the_poses_as_perception_hands_them_on(self) -> None:
         raw: list[FrameDict] = []
         self.pipeline.add_frames_callback(Stage.RAW, raw.append)
         box = Rect(0.1, 0.1, 0.3, 0.8)

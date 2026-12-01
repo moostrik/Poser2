@@ -17,8 +17,8 @@ from .modules.tracker import    TrackerCompositor, TrackerCompositorSettings, Tr
                                 PanoramaCompositor, PanoramaCompositorSettings, PanoramaBlend, Part, \
                                 GridDraw, LabelDraw, MarkDraw, SeamDraw, \
                                 StitchDraw, Mark, MarkContext, build_marks, strip_spans
-from .modules.inference import  CropLayer, crop_image_layer, segmentation_mask_layer, segmentation_foreground_layer, \
-                                InferenceFrameImageLayer, InferenceFrameDepthLayer
+from .modules.perception import CropLayer, crop_image_layer, segmentation_mask_layer, segmentation_foreground_layer, \
+                                PerceptionImageLayer, PerceptionDepthLayer
 from .modules.flow import       StageLayer, StageLayerSettings, StageOutput, \
                                 ColorInput, ColorOutput, ColorLayer, ColorLayerSettings, \
                                 MotionInput, MotionOutput, MotionLayer, MotionLayerSettings, camera_frame_interval, \
@@ -32,7 +32,7 @@ from .modules.flow import       StageLayer, StageLayerSettings, StageOutput, \
 from .modules.board import      BoardImageLayer, BoardImageRead, TimeSeriesLayer, TimeSeriesLayerSettings
 
 # shared: the layers that are not general and that more than one app uses
-from .shared import         InputMonitorLayer, InputMonitorSettings, InputMonitorView, DepthRange, POSE_OFF, \
+from .shared import         PerceptionMonitorLayer, PerceptionMonitorSettings, PerceptionMonitorView, DepthRange, POSE_OFF, \
                                 PoseFeatures, PoseMonitorCompositor, PoseMonitorLineSettings, PoseMonitorSettings
 
 # general: the layers that draw no module's data

@@ -9,5 +9,5 @@ from .camera_tracklets import       HasCameraTracklets, CameraTrackletStoreMixin
 from .tracklets import              HasTracklets, TrackletStoreMixin
 from .observations import           HasObservations, ObservationStoreMixin
 from .time_series import            HasTimeSeries, TimeSeriesStoreMixin
-from .inference_frames import       HasInferenceFrames, InferenceFrameStoreMixin
+from .perception_frames import      HasPerceptionFrames, PerceptionFrameStoreMixin
 from .held_board import             HeldBoard, HoldableBoard

@@ -91,7 +91,7 @@
         "name": "DeepMeasurement"
       }
     },
-    "inference": {
+    "perception": {
       "model_type": "TRT",
       "onnx_path": "data/models",
       "engine_path": "apps/deep_flow/data/models",
@@ -127,7 +127,7 @@
         "enabled": true,
         "pose_model": "RTMPOSE_L"
       },
-      "inference_frame_join": {}
+      "perception_frame_join": {}
     },
     "pose": {
       "output_frequency": 60.0,
@@ -199,6 +199,32 @@
           true,
           false
         ]
+      },
+      "perception": {
+        "monitor_0": {
+          "viewers": [
+            true,
+            false
+          ],
+          "z": 1,
+          "show": "BOTH",
+          "colormap": "JET",
+          "tracklets": true,
+          "areas": true,
+          "pose": "RAW"
+        },
+        "monitor_1": {
+          "viewers": [
+            false,
+            false
+          ],
+          "z": 0,
+          "show": "BOTH",
+          "colormap": "JET",
+          "tracklets": true,
+          "areas": true,
+          "pose": "RAW"
+        }
       },
       "pose": {
         "monitor_0": {

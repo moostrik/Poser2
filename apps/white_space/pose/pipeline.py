@@ -1,6 +1,6 @@
 """White Space's pose pipeline: the stages, their steps and their clock domains.
 
-The frame domain (the inference stage's poses, one push per image set) runs the RAW, CLEAN, SMOOTH and PREDICT
+The frame domain (the perception stage's poses, one push per image set) runs the RAW, CLEAN, SMOOTH and PREDICT
 stages on the pose pipeline's thread. The light tick drives LERP: the interpolated
 players and the dummy meet there, and everything a person has is stamped on both, the hit included; the hit
 streak and the group sync, the gate on the group's similarity, go to the LERP group record. ``docs/POSE_INSTRUMENT.md``
@@ -22,15 +22,15 @@ from .neutral_weight import NeutralWeight
 from .playhead_offset import PlayheadOffset, PlayheadOffsetExtractor
 
 
-def pipeline_spec(ps: PoseGroup, light: LightSettings, inference: pipeline.FrameSource, dummy: Dummy,
+def pipeline_spec(ps: PoseGroup, light: LightSettings, perception: pipeline.FrameSource, dummy: Dummy,
                   column_to_azimuth: Callable[[int, float], float], playhead_phase: Callable[[], float],
                   playhead_bars: Callable[[], float]) -> pipeline.PipelineSpec:
     """The pipeline on the app's pose settings ``ps`` and the light settings (the playhead's rate, for the hit);
-    ``inference`` is the inference stage its poses come from, ``column_to_azimuth`` the
+    ``perception`` is the perception stage its poses come from, ``column_to_azimuth`` the
     tracker's geometry for the eye azimuth, ``playhead_phase`` and ``playhead_bars`` the board's playhead for the
     LERP stage's playhead offset and the hit sync's round."""
     return pipeline.PipelineSpec([
-        pipeline.StageSpec(Stage.RAW, inference, [], window=ps.window_raw),
+        pipeline.StageSpec(Stage.RAW, perception, [], window=ps.window_raw),
 
         pipeline.StageSpec(Stage.CLEAN, Stage.RAW, [
             pipeline.PoseStep(nodes.DualConfidenceFilter, ps.point.confidence, Points2D),

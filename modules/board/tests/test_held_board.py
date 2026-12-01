@@ -6,10 +6,10 @@ from typing import cast
 
 import numpy as np
 
-from modules.inference import InferenceFrame
+from modules.perception import PerceptionFrame
 from modules.pose import AngleMotion, Angles, BaseFeature, FeatureWindow, Frame
 
-from .. import CameraTrackletStoreMixin, FrameStoreMixin, HeldBoard, InferenceFrameStoreMixin, TimeSeriesStoreMixin, \
+from .. import CameraTrackletStoreMixin, FrameStoreMixin, HeldBoard, PerceptionFrameStoreMixin, TimeSeriesStoreMixin, \
     TrackletStoreMixin, WindowStoreMixin
 
 
@@ -22,7 +22,7 @@ class Series(IntEnum):
     A = 0
 
 
-class _Board(FrameStoreMixin, WindowStoreMixin, InferenceFrameStoreMixin, CameraTrackletStoreMixin,
+class _Board(FrameStoreMixin, WindowStoreMixin, PerceptionFrameStoreMixin, CameraTrackletStoreMixin,
              TrackletStoreMixin[None], TimeSeriesStoreMixin):
     def __init__(self) -> None:
         for mixin in _Board.__bases__:
@@ -35,7 +35,7 @@ class _Source:
         return cast(FeatureWindow, object())
 
 
-class _InferenceFrame:
+class _PerceptionFrame:
     cam_id = 0
     timestamp = 1.0
 
@@ -99,14 +99,14 @@ class HeldBoardTest(unittest.TestCase):
             np.testing.assert_array_equal(series[Series.A][1], expected)
 
     def test_frames_that_come_in_during_a_hold_are_dropped(self) -> None:
-        frame = cast(InferenceFrame, _InferenceFrame())
+        frame = cast(PerceptionFrame, _PerceptionFrame())
         self.held.set_held(True)
-        self.board.set_inference_frame(frame)
-        self.assertEqual(self.held.take_inference_frames(0), [])
+        self.board.set_perception_frame(frame)
+        self.assertEqual(self.held.take_perception_frames(0), [])
         self.held.set_held(False)
-        self.assertEqual(self.held.take_inference_frames(0), [])
-        self.board.set_inference_frame(frame)
-        self.assertEqual(self.held.take_inference_frames(0), [frame])
+        self.assertEqual(self.held.take_perception_frames(0), [])
+        self.board.set_perception_frame(frame)
+        self.assertEqual(self.held.take_perception_frames(0), [frame])
 
 
 if __name__ == '__main__':

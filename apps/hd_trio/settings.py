@@ -13,7 +13,7 @@ from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics, PoseRecorderSettings
-from modules.inference import CameraSyncSettings, CropExtractorSettings, InferenceFrameJoinSettings, BoxPredictionInferenceSettings, ModelType, \
+from modules.perception import CameraSyncSettings, CropExtractorSettings, PerceptionFrameJoinSettings, BoxPredictionPerceptionSettings, ModelType, \
     OptionalPersonDetectorSettings, PoseEstimatorSettings, SegmenterSettings
 from modules.gl import BlendState
 from modules.window import WindowManagerSettings, WindowSettings
@@ -263,10 +263,10 @@ class PoseGroup(BaseSettings):
 
     pose            : Group[PoseEstimatorSettings]            = Group(PoseEstimatorSettings, share=_batch_share)
     segmentation    : Group[SegmenterSettings]                = Group(SegmenterSettings, share=_batch_share)
-    inference       : Group[BoxPredictionInferenceSettings]   = Group(BoxPredictionInferenceSettings)
+    perception      : Group[BoxPredictionPerceptionSettings]  = Group(BoxPredictionPerceptionSettings)
     pose_crop       : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=_crop_share)
     segmentation_crop: Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=_crop_share)
-    inference_frame_join: Group[InferenceFrameJoinSettings]   = Group(InferenceFrameJoinSettings, share=[frequency.as_('fps')], pinned=False)
+    perception_frame_join: Group[PerceptionFrameJoinSettings]   = Group(PerceptionFrameJoinSettings, share=[frequency.as_('fps')], pinned=False)
     pose_pipeline   : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings, share=[frequency.as_('fps'), crop_interval.as_('interval')])
     angle_extractor : Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     bbox            : Group[BboxFeature]                      = Group(BboxFeature, share=_feature_share)

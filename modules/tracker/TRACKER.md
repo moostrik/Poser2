@@ -1,7 +1,7 @@
 # Tracker
 
 How the cameras' detections become players: the two tiers, the per-camera tracker and the panoramic tracker,
-which inference turns into the pose pipeline's frames ([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage)). The code-side rules
+which perception turns into the pose pipeline's frames ([PERCEPTION.md](../perception/PERCEPTION.md#the-perception-stage)). The code-side rules
 are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
 
 - Everything here is code-verified unless marked **(site fact)** or **(deduction)**.
@@ -29,7 +29,7 @@ are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
    know, and the same-camera identity the device fails to settle.
 
 With the PC detector (live and in playback; white_space's and hd_trio's by `person_detector.enabled`, the flow apps'
-by where their poses are made), the first tier runs on the host instead: inference's person detector and the
+by where their poses are made), the first tier runs on the host instead: perception's person detector and the
 OC-SORT tracker ([below](#the-oc-sort-tracker)) stand in for the camera's YOLO and `ObjectTracker`, and their tracklets
 take the camera's place. One rule holds live and in playback: the camera's tracklets are the source's boxes, the
 device's YOLO live and the recorded tracklets in playback, and the PC detector on wins over them. With both on, the
@@ -42,7 +42,7 @@ Both host trackers run one thread. A camera's message is queued (`submit_cam_tra
 it. A tick takes the queued messages through the intake, expires, and emits a `TrackletDict` keyed by player slot.
 `Tracklet.track_id` is that slot. A `Tracklet` is generic over its annotation: `Tracklet[None]` as the camera
 reports it and in the per-camera tracker, `Tracklet[PanoramicAnnotation]` in the panoramic store and on its
-channels; inference takes either, reading only the `TrackerAnnotation` protocol.
+channels; perception takes either, reading only the `TrackerAnnotation` protocol.
 
 ## The per-camera tracker
 
@@ -62,7 +62,7 @@ The enter area is `enter.center`, `enter.height` and `enter.bottom`, with `enter
 that long after the frame it first appeared in (`first_stamps`, gone once a message says it REMOVED or holds it no more), so a skipped detector run
 does not shift it. The stay area is the looser `stay.center` and `stay.height`, so a player moving off center or
 crouching stays. Of two tracks equally old the one nearest the area's center is first, then the lowest device id. A
-player not detected for `stay.timeout` is removed, which in deep_flow and low_flow also ends their pose, as inference
+player not detected for `stay.timeout` is removed, which in deep_flow and low_flow also ends their pose, as perception
 has no timeout of its own there. Its range ends at `LOST_TIME`, as the device's or the OC-SORT tracker's REMOVED ends a
 player whatever it says. A person past `max_players` is ignored until a slot is free.
 
@@ -74,8 +74,8 @@ removed, its slot taken with the next message. low_flow's does so with `pose_pro
 ## The OC-SORT tracker
 
 `OcSortTracker` (`oc_sort_tracker.py`) stands in for the camera's `ObjectTracker` where the detector runs on the host:
-one per camera, fed the person detector's detections, the last model of inference
-([INFERENCE.md](../inference/INFERENCE.md#the-inference-stage)). It is the OAK4's algorithm: OC-SORT, by its authors'
+one per camera, fed the person detector's detections, the last model of perception
+([PERCEPTION.md](../perception/PERCEPTION.md#the-perception-stage)). It is the OAK4's algorithm: OC-SORT, by its authors'
 Python (noahcao/OC_SORT), with the parameters and the track's life of depthai-core 3.12.2 (`OCSTracker`,
 `src/utility/ObjectTrackerImpl.cpp`); the notices are in `LICENSE_OC_SORT`. It is checked run by run against depthai's
 own tracker on the host (`test_oc_sort_reference.py`). Whether the firmware runs the same source is not measured
@@ -249,8 +249,8 @@ A freed slot is reused last, and a merge keeps a slot if either world held one: 
 takes the dropped world's slot even past an older waiter, so a player already on the channel stays on it through a
 split repair.
 
-The tracker filters nothing on freshness; how stale is too stale is each consumer's call (inference's
-`detection_timeout`, with `BoxPredictionInferenceSettings`).
+The tracker filters nothing on freshness; how stale is too stale is each consumer's call (perception's
+`detection_timeout`, with `BoxPredictionPerceptionSettings`).
 
 ---
 
@@ -390,7 +390,7 @@ past the edge.
 
 The same radius reaches the pose as the `Distance` feature: the radius within the zone, 0 at
 `rig.zone_min_radius` and 1 at `rig.zone_max_radius`, clamped (`Rig.zone_distance`, carried as
-`PanoramicAnnotation.zone_distance` and stamped by inference). It is a read-out, never a gate. Without a
+`PanoramicAnnotation.zone_distance` and stamped by perception). It is a read-out, never a gate. Without a
 reading or without a zone it is absent. It inherits the distance's limits, and at a seam it is the primary view's,
 so it can step when the primary changes camera.
 

@@ -47,7 +47,7 @@ def percentiles(values: list[float]) -> str:
 
 
 def record(app: DeepFlowMain, seconds: float) -> None:
-    app.settings.setup.inference.pose.enabled = True
+    app.settings.setup.perception.pose.enabled = True
     app.settings.setup.camera.recorder.name = NAME
     time.sleep(3.0)                                         # the player loads and the model warms up
     before: set[str] = {p.name for p in RECORDINGS.iterdir()}
@@ -120,7 +120,7 @@ def main() -> int:
     def load_with_producer(store: SettingsStore, root: BaseSettings) -> None:
         """The settings files, then whose poses the app takes: it is INIT, so set before the app builds."""
         load_startup(store, root)
-        cast(Settings, root).setup.inference.pose_producer = PoseProducerType.PC if args.phase == 'record' else PoseProducerType.RECORDED
+        cast(Settings, root).setup.perception.pose_producer = PoseProducerType.PC if args.phase == 'record' else PoseProducerType.RECORDED
 
     with patch.object(SettingsStore, 'load_startup', load_with_producer):
         app = DeepFlowMain(simulation=True, interface=False)

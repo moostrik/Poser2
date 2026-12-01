@@ -44,8 +44,8 @@ class Panelled(BaseSettings):
 
 class TestStagePlace(unittest.TestCase):
     def test_a_stage_is_found_by_its_start_the_longest_first(self):
-        stages = ("Camera", "CameraSync", "Inference")
-        self.assertEqual([stage_place(stages, name) for name in ("Camera 3", "CameraSync frame_sync", "Inference", "ClipSaver")],
+        stages = ("Camera", "CameraSync", "Perception")
+        self.assertEqual([stage_place(stages, name) for name in ("Camera 3", "CameraSync frame_sync", "Perception", "ClipSaver")],
                          [0, 1, 2, 3])
 
 
@@ -59,7 +59,7 @@ class TestDrops(unittest.TestCase):
         self.tree.initialize()
         app_end, panel_end = Pipe()
         self.server = PanelServer(self.tree, self.tree.panel, SettingsStore(self.enterContext(tempfile.TemporaryDirectory())),
-                                  stages=("Camera", "Inference"))
+                                  stages=("Camera", "Perception"))
         self.server._conn = app_end
         self.thread = threading.Thread(target=self.server._link, args=(app_end,), daemon=True)
         self.thread.start()
@@ -83,7 +83,7 @@ class TestDrops(unittest.TestCase):
 
     def test_the_stages_that_dropped_come_in_chain_order(self):
         DropWarning("Own").add(1)
-        DropWarning("Inference").add(2)
+        DropWarning("Perception").add(2)
         DropWarning("Camera 1").add(3)
         DropWarning("Camera 0").add(4)
         end = time.perf_counter() + 2.0
@@ -92,7 +92,7 @@ class TestDrops(unittest.TestCase):
                 message = self.end.recv()
                 if message[0] == "values":
                     mirror.apply(self.copy, message[1])
-        self.assertEqual(self.lists(), (["Camera 0", "Camera 1", "Inference", "Own"], [4, 3, 2, 1], [4, 3, 2, 1]))
+        self.assertEqual(self.lists(), (["Camera 0", "Camera 1", "Perception", "Own"], [4, 3, 2, 1], [4, 3, 2, 1]))
         self.assertEqual((self.panel.dropped, self.panel.drops), (10, False))
 
 

@@ -7,7 +7,7 @@ from OpenGL.GL import GL_R16F
 # Local application imports
 from modules.flow import Port, TextureKind
 from modules.gl import Fbo, BlendState, Tensor, Texture
-from modules.inference import segmentation
+from modules.perception import segmentation
 from modules.utils import Rect
 
 

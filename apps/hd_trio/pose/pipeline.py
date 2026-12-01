@@ -1,6 +1,6 @@
 """HD Trio's pose pipeline: the stages, their steps and their clock domains.
 
-The frame domain (the inference stage's poses, one push per image set) runs the RAW, CLEAN, SMOOTH and PREDICT
+The frame domain (the perception stage's poses, one push per image set) runs the RAW, CLEAN, SMOOTH and PREDICT
 stages on the pose pipeline's thread; the render tick drives LERP. The threaded analytics (window similarity and
 correlation) read the SMOOTH window and return through the similarity hold, a group step of SMOOTH.
 """
@@ -12,12 +12,12 @@ from modules.pose import nodes, pipeline, AngleMotion, AngleVelocity, Angles, BB
 from ..settings import PoseGroup, Stage
 
 
-def pipeline_spec(ps: PoseGroup, inference: pipeline.FrameSource,
+def pipeline_spec(ps: PoseGroup, perception: pipeline.FrameSource,
                   similarity_hold: nodes.SimilarityResultHold) -> pipeline.PipelineSpec:
-    """The pipeline on the app's pose settings ``ps``; ``inference`` is the inference stage its poses come from and
+    """The pipeline on the app's pose settings ``ps``; ``perception`` is the perception stage its poses come from and
     ``similarity_hold`` the step the threaded analytics write their result to."""
     return pipeline.PipelineSpec([
-        pipeline.StageSpec(Stage.RAW, inference, [], window=ps.window_raw),
+        pipeline.StageSpec(Stage.RAW, perception, [], window=ps.window_raw),
 
         pipeline.StageSpec(Stage.CLEAN, Stage.RAW, [
             pipeline.PoseStep(nodes.DualConfidenceFilter, ps.point.confidence_filter, Points2D),

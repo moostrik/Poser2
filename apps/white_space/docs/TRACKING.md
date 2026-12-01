@@ -18,7 +18,7 @@ the panorama), `STATES.md` and `LAYERS.md`.
 
 | consumer                   | what it takes                                                   |
 |----------------------------|-----------------------------------------------------------------|
-| `Inference`                | per player: `BBox` from the primary, `BBoxAzimuth` of the world |
+| `Perception`               | per player: `BBox` from the primary, `BBoxAzimuth` of the world |
 | `AzimuthExtractor`         | `Azimuth` at the eyes from `BBoxAzimuth`, in the primary camera |
 | show layers, state machine | pose frames only (`LAYERS.md`, *Inputs*)                        |
 | panorama                   | every observation and rejected detection; primaries by `obs_id` |
@@ -27,7 +27,7 @@ Two clocks follow a player the cameras lose:
 
 | after                                 | studio | what ends                                          |
 |---------------------------------------|--------|----------------------------------------------------|
-| `pose.inference.detection_timeout`    | 1.0 s  | the pose's points: it goes on without them         |
+| `pose.perception.detection_timeout`   | 1.0 s  | the pose's points: it goes on without them         |
 | `lost_timeout`                        | 2.0 s  | the identity and its pose, so the player leaves the show; no more seam links or re-acquisition |
 
 ## Seam settings

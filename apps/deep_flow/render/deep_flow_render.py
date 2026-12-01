@@ -10,16 +10,16 @@ from modules.window import MouseButton, Render
 from modules.video import ScreenRecorderSettings
 from modules.board import HeldBoard
 from modules.flow import Port, hold_tick
-from modules.inference import InferenceFrame
+from modules.perception import PerceptionFrame
 from modules.pose import SCALAR_FEATURES
 from modules.tracker import PerCamTrackerSettings
 from modules import render
 from modules.utils import Color, Rect, Point2f, fit
 
 from ..board import RenderBoard
-from ..settings import FlowSettings, InputMonitorGroup, RenderSettings, Stage, WindowsSettings
+from ..settings import FlowSettings, PerceptionMonitorGroup, RenderSettings, Stage, WindowsSettings
 from .layers import ViewInput, ViewOutput, ViewLayer
-from .chain import ChainLayers, Size, TICK_LAYERS, INFERENCE_FRAME_LAYERS, MONITORS, size_of, layers_of, shape_of
+from .chain import ChainLayers, Size, TICK_LAYERS, PERCEPTION_FRAME_LAYERS, MONITORS, size_of, layers_of, shape_of
 
 
 OUTPUT_WIDTH: int = 1080
@@ -33,7 +33,7 @@ class DeepFlowRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, windows: WindowsSettings, recorder_settings: ScreenRecorderSettings, screen_recordings: str,
                  tracker: PerCamTrackerSettings, num_cams: int = 1, max_players: int = 1) -> None:
         """`flow` is the flow chain's settings; `recorder_settings` the screen recorder's, `screen_recordings` the folder its recordings go to;
-        `tracker` the tracker's, whose areas the input's monitor shows."""
+        `tracker` the tracker's, whose areas the perception monitor shows."""
         super().__init__(windows)
         self.max_players: int = max_players
         self.num_cams: int = num_cams
@@ -45,8 +45,8 @@ class DeepFlowRender(Render):
         self.L: dict[ChainLayers, dict[int, render.LayerBase]] = {layer: {} for layer in ChainLayers}
 
         for i in range(self.num_cams):
-            self.L[ChainLayers.inference_frame_image][i] =               render.InferenceFrameImageLayer()
-            self.L[ChainLayers.inference_frame_depth][i] =               render.InferenceFrameDepthLayer()
+            self.L[ChainLayers.perception_image][i] =               render.PerceptionImageLayer()
+            self.L[ChainLayers.perception_depth][i] =               render.PerceptionDepthLayer()
 
             # The stages
             self.L[ChainLayers.view][i] =                        ViewLayer(           flow.view)
@@ -78,7 +78,7 @@ class DeepFlowRender(Render):
             ChainLayers.fluid: self._wire_fluid,
         }
 
-        self._inference_frame_timestamps: dict[int, float] = {}     # each camera's frame run last
+        self._perception_frame_timestamps: dict[int, float] = {}     # each camera's frame run last
 
         # The border around each layer in the main window
         self._border: shaders.StrokeRect = shaders.StrokeRect()
@@ -97,19 +97,19 @@ class DeepFlowRender(Render):
     def _make_monitors(self, tracker: PerCamTrackerSettings) -> list[render.Monitor]:
         """What the viewers can show, in the chain's order: each stage's two monitors, the fluid's picture, the timings."""
         flow: FlowSettings = self.flow
-        input: InputMonitorGroup = flow.input
+        perception: PerceptionMonitorGroup = self.settings.perception
         cams: range = range(self.num_cams)
 
-        def image(i: int) -> render.InferenceFrameImageLayer:
-            return cast(render.InferenceFrameImageLayer, self.L[ChainLayers.inference_frame_image][i])
+        def image(i: int) -> render.PerceptionImageLayer:
+            return cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i])
 
-        def depth(i: int) -> render.InferenceFrameDepthLayer:
-            return cast(render.InferenceFrameDepthLayer, self.L[ChainLayers.inference_frame_depth][i])
+        def depth(i: int) -> render.PerceptionDepthLayer:
+            return cast(render.PerceptionDepthLayer, self.L[ChainLayers.perception_depth][i])
 
         monitors: list[render.Monitor] = []
-        for number, look in enumerate((input.monitor_0, input.monitor_1)):
-            monitors.append(render.Monitor(ChainLayers.input_monitor, number, look, {
-                i: render.InputMonitorLayer(i, self.board, image(i), look, tracker, depth=depth(i), depth_range=flow.view.crop) for i in cams}))
+        for number, look in enumerate((perception.monitor_0, perception.monitor_1)):
+            monitors.append(render.Monitor(ChainLayers.perception_monitor, number, look, {
+                i: render.PerceptionMonitorLayer(i, self.board, image(i), look, tracker, depth=depth(i), depth_range=flow.view.crop) for i in cams}))
         for place, stage, group in ((ChainLayers.view_monitor, render.FlowStage.VIEW, flow.view),
                                     (ChainLayers.color_monitor, render.FlowStage.COLOR, flow.color),
                                     (ChainLayers.motion_monitor, render.FlowStage.MOTION, flow.motion),
@@ -279,9 +279,9 @@ class DeepFlowRender(Render):
         for layer_type in TICK_LAYERS:
             if layer_type in seen:
                 continue
-            if layer_type in INFERENCE_FRAME_LAYERS:
-                seen.update(INFERENCE_FRAME_LAYERS)
-                self._run_inference_frames()
+            if layer_type in PERCEPTION_FRAME_LAYERS:
+                seen.update(PERCEPTION_FRAME_LAYERS)
+                self._run_perception_frames()
                 continue
             seen.add(layer_type)
             wiring: Callable[[], None] | None = self._wirings.get(layer_type)
@@ -300,39 +300,39 @@ class DeepFlowRender(Render):
         """While the held take plays, the show waits: the camera frames are taken and dropped, and no layer works,
         so the fluid goes on where it stopped and the other windows keep its last picture."""
         for i in self.L[ChainLayers.view]:
-            self.board.take_inference_frames(i)
+            self.board.take_perception_frames(i)
 
     # ========== The flow's wiring ==========
 
 
-    def _run_inference_frames(self) -> None:
-        """Every frame since the last tick, each camera's in order, through the frame layers (`_run_inference_frame`).
+    def _run_perception_frames(self) -> None:
+        """Every frame since the last tick, each camera's in order, through the frame layers (`_run_perception_frame`).
         A tick without a frame runs none of them, so no stage works on a frame twice. With `freeze_frame` the
         held board gives none and only the view and the color run, on the last frame, made again when one of their
         settings changes."""
         for i in self.L[ChainLayers.view]:
-            frames: list[InferenceFrame] = self.board.take_inference_frames(i)
+            frames: list[PerceptionFrame] = self.board.take_perception_frames(i)
             if self.settings.freeze_frame:
                 view = cast(ViewLayer, self.L[ChainLayers.view][i])
                 view.update()
                 self._run_color(i, view)
                 continue
             for index, frame in enumerate(frames):
-                self._run_inference_frame(i, frame, same_tick=index > 0)
+                self._run_perception_frame(i, frame, same_tick=index > 0)
 
-    def _run_inference_frame(self, i: int, frame: InferenceFrame, same_tick: bool) -> None:
+    def _run_perception_frame(self, i: int, frame: PerceptionFrame, same_tick: bool) -> None:
         """One frame: its image and depth into GL, the view of it, the density's color from the view, the motion on
         the view's image, and the bridge stepping over the time since the frame before, the density's color the color
         stage's. `same_tick`: another frame in this tick, whose bridge outputs the fluid takes with the last's."""
-        image = cast(render.InferenceFrameImageLayer, self.L[ChainLayers.inference_frame_image][i])
-        depth = cast(render.InferenceFrameDepthLayer, self.L[ChainLayers.inference_frame_depth][i])
+        image = cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i])
+        depth = cast(render.PerceptionDepthLayer, self.L[ChainLayers.perception_depth][i])
         view = cast(ViewLayer, self.L[ChainLayers.view][i])
         motion = cast(render.Motion3DLayer, self.L[ChainLayers.motion][i])
         bridge = cast(render.Bridge3DLayer, self.L[ChainLayers.bridge][i])
 
-        image.set_inference_frame(frame)
+        image.set_perception_frame(frame)
         image.update()
-        depth.set_inference_frame(frame)
+        depth.set_perception_frame(frame)
         depth.update()
         view.set_input(ViewInput(image.texture, depth.texture, frame.timestamp, frame.image.frame))
         self._view_timer.begin()
@@ -340,8 +340,8 @@ class DeepFlowRender(Render):
         self._view_timer.end()
         color: render.ColorLayer = self._run_color(i, view)
 
-        interval: float = render.camera_frame_interval(frame.timestamp, self._inference_frame_timestamps.get(i), self.flow.motion.fps, self._dt, self._dt)
-        self._inference_frame_timestamps[i] = frame.timestamp
+        interval: float = render.camera_frame_interval(frame.timestamp, self._perception_frame_timestamps.get(i), self.flow.motion.fps, self._dt, self._dt)
+        self._perception_frame_timestamps[i] = frame.timestamp
         self.set_drawn(frame.timestamp)
         output: ViewOutput = view.output
         motion.set_input(render.MotionInput(output.image, frame.timestamp, interval, output.depth, output.mask))

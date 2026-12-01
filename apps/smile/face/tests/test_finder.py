@@ -8,8 +8,8 @@ import numpy as np
 import torch
 
 from modules.camera import CameraFrame, FrameType
-from modules.inference import GpuImage
-from modules.inference.face import Face, FaceDetectorSettings, FaceFrame, head_pose
+from modules.perception import GpuImage
+from modules.perception.face import Face, FaceDetectorSettings, FaceFrame, head_pose
 
 from .. import FaceFinder, FaceFinderSettings, FaceObservations
 from .test_quality import keypoints

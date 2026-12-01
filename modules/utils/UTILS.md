@@ -42,10 +42,10 @@ class that does a stage's job holds one and hands it the job (composition), as a
 
 ## Capture stream
 
-A `CaptureStream` is one item of one camera kept by capture time, for a join (the inference frame join, the
+A `CaptureStream` is one item of one camera kept by capture time, for a join (the perception frame join, the
 recording join, the recorded poses). The parts of one capture carry one stamp ([CAMERA.md](../camera/CAMERA.md#the-contract)), so a
-value is found by its stamp alone, with no tolerance. It is in utils, not in inference, as recording's join uses it
-and inference imports recording.
+value is found by its stamp alone, with no tolerance. It is in utils, not in perception, as recording's join uses it
+and perception imports recording.
 
 ## Box prediction
 
