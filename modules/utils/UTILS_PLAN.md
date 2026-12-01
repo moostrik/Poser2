@@ -21,7 +21,7 @@ The survey's counts, 113 fields and 12 groups with nothing else, are not counted
 ## D. Segmentation and Poses chips
 
 Written 2026-12-01. Decided with Matthias: in the latency row, a `Segmentation` chip and a `Poses` chip beside each other,
-each the time from the capture to its result's hand-on, whoever makes it; the display waits for neither.
+each the time from the capture to its result's hand-on, whoever makes it; the display does not wait for the poses.
 
 - **D2. The runs, on his go.** `-sim`, about 1 minute each: low_flow on `20261201-210819_LowMeasure`, `CAMERA` and `PC`;
   deep_flow on its saved recording. Check: `Poses` about the recorded latency where the poses are recorded, `Segmentation`
