@@ -13,7 +13,9 @@ import numpy as np
 
 from modules import video
 from modules.camera import ClipFrame, FrameType
-from modules.recording import Track, Player, PlayerSettings, Recorder, RecorderSettings
+from modules.recording import Track, Player, PlayerSettings, Recorder, RecorderSettings, read_metadata
+from modules.recording.chunk import ChunkMetadata
+from modules.recording.player.play_clock import PlayClock
 from modules.recording.player.recording_folder import FolderProbe, RecordingFolder, Timeline
 from modules.recording.player.tests.test_frame_hand_over import FakeReaders
 from modules.recording.tests.recordings import FPS, cam_frame, depth_frame, player, record
@@ -228,6 +230,40 @@ class TwoChunksTest(unittest.TestCase):
         patcher = patch('modules.video.stream.stream_reader.probe', probe)
         patcher.start()
         self.addCleanup(patcher.stop)
+
+    def test_what_runs_before_a_play_starts_does_not_make_its_first_frame_late(self) -> None:
+        self.make_player()
+        self.player.add_jump_callback(lambda: time.sleep(0.06))
+        catches: list[int] = []
+        catch_up = PlayClock.catch_up
+
+        def counted(clock: PlayClock, cam_id: int, frame_id: int, now: float) -> float:
+            catches.append(frame_id)
+            return catch_up(clock, cam_id, frame_id, now)
+
+        with patch.object(PlayClock, 'catch_up', counted):
+            self.play(lambda: self.assertTrue(wait_for(lambda: len(self.out) >= 20, 10.0)))
+        self.assertNotIn(0, catches)
+
+    def test_a_chunk_change_and_a_loop_start_no_process_for_metadata(self) -> None:
+        self.make_player()
+        with patch('modules.recording.chunk.popen') as started:
+            self.play(lambda: self.assertTrue(wait_for(lambda: len(self.out) >= len(self.whole()) + 100, 15.0)))
+        self.assertEqual(self.out[:len(self.whole()) + 100], (self.whole() * 2)[:len(self.whole()) + 100])
+        started.assert_not_called()
+
+    def test_a_chunk_whose_metadata_cannot_be_read_is_refused_and_skipped(self) -> None:
+        self.make_player()
+
+        def read(path: Path, cam_id: int = 0) -> ChunkMetadata:
+            if path.name == '0_000.mkv':
+                raise OSError('no access')
+            return read_metadata(path, cam_id)
+
+        with patch('modules.recording.player.chunk_readers.read_metadata', read), self.assertLogs('modules.recording.player', 'ERROR') as logs:
+            self.play(lambda: self.assertTrue(wait_for(lambda: len(self.out) >= 10, 10.0)))
+        self.assertEqual({chunk for chunk, _ in self.out}, {1})
+        self.assertTrue([line for line in logs.output if 'plays nothing of chunk 0' in line and 'no access' in line])
 
     def test_a_chunk_that_fails_is_skipped(self) -> None:
         self.make_player()

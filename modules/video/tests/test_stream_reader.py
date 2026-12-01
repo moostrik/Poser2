@@ -90,6 +90,22 @@ class StreamReaderTest(unittest.TestCase):
         self.assertIsNotNone(process.poll())
         self.assertFalse(reader.is_loaded())
 
+    def test_a_stop_does_not_wait_for_the_decoder_of_a_reader_that_never_played(self) -> None:
+        reader = self.reader()
+        reader.load(self.path, 0)
+        self.assertTrue(wait_for(reader.is_loaded))
+        process = reader.ffmpeg_process
+        assert process is not None
+        wait = process.wait
+        process.wait = lambda timeout=None: (time.sleep(0.5), wait(timeout))[1]     # it is slow to end
+        started: float = time.perf_counter()
+        reader.stop()
+        self.assertLess(time.perf_counter() - started, 0.1)
+        self.assertFalse(reader.is_stopped())
+        reader.join()
+        self.assertTrue(reader.is_stopped())
+        self.assertIsNotNone(process.poll())
+
     def test_a_reader_stopped_during_its_load_ends_its_decoder(self) -> None:
         reader = self.reader()
         reader.load(self.path, 0)

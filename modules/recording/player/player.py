@@ -317,12 +317,6 @@ class Player(Thread):
         self._skipped.clear()
         runs_on: bool = follows and before is not None and readers is not None and readers.chunk == before.chunk + 1
         self._set_play_chunk(readers.chunk if readers is not None else -1)
-        if readers is not None:
-            if runs_on:
-                assert before is not None
-                readers.clock.carry_on(before.clock, perf_counter())
-            else:
-                readers.clock.start(perf_counter())
         self.hand_over.start(readers)
 
         if not runs_on:
@@ -330,6 +324,11 @@ class Player(Thread):
 
         if readers is not None:
             self._hand_info(readers)
+            if runs_on:
+                assert before is not None
+                readers.clock.carry_on(before.clock, perf_counter())
+            else:
+                readers.clock.start(perf_counter())     # last: a frame is due at its capture, the first one now
             readers.play()
 
         if readers is not None and readers.chunk == self._timeline().start_chunk and loop:

@@ -7,7 +7,8 @@ camera plays its frames captured from half a frame period before camera 0's firs
 its last; a range from a chunk's start or to its end takes every camera's from its start or to its end, where the
 recorder cut them all at one time. A camera plays the tracks it
 has (`Track`): color, depth where its chunk holds depth, and its confidence, decoded gray, where the chunk holds
-that too (`ChunkInfo.confidence`). A camera whose chunk is refused (`RefusedError`) plays nothing of it."""
+that too (`ChunkInfo.confidence`). A camera whose chunk is refused (`RefusedError`), or whose file cannot be
+read, plays nothing of it."""
 
 import logging
 from collections.abc import Sequence
@@ -74,7 +75,7 @@ class ChunkReaders:
             for c in range(num_cams):
                 try:
                     self._read_metadata(c, decoding.suffix)
-                except RefusedError as e:
+                except (RefusedError, OSError) as e:
                     logger.error('Camera %d plays nothing of chunk %d of %s: %s', c, chunk, folder.name, e)
                     self._refused.add(c)
         ranges: dict[int, tuple[int, int | None]] = {c: self._range(c, lo, hi) for c in range(num_cams)}

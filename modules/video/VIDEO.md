@@ -2,7 +2,7 @@
 
 The video package writes and reads clips through ffmpeg. Its root holds ffmpeg itself, a file per subject: the
 process and its pipes (`process.py`), the chips (`hardware.py`), the encoders (`encoder.py`), what ffprobe says
-(`probe.py`), the clip writer (`clip_writer.py`), the clip decode (`clip_decode.py`) and audio (`audio.py`).
+(`probe.py`), an `.mkv`'s attachment, read without it (`matroska.py`), the clip writer (`clip_writer.py`), the clip decode (`clip_decode.py`) and audio (`audio.py`).
 `stream/` holds the camera recordings' streams (`stream_writer.py`, `stream_reader.py`, `depth_frame.py`); `screen/`
 the screen recorder (`screen_recorder.py`, `screen_format.py`, `screen_frame.py`, `screen_frame_store.py`,
 `screen_size.py`). This document holds the streams' and the screen recorder's design; the screen capture, which

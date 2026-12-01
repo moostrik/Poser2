@@ -21,7 +21,6 @@ import logging
 import math
 import shutil
 import subprocess
-import tempfile
 import time
 from dataclasses import MISSING, asdict, dataclass, fields
 from enum import Enum, IntEnum
@@ -33,7 +32,7 @@ import numpy as np
 
 from modules.camera import CameraTracklet, DepthAlignment, FrameReadings, SourceFrame, TrackingStatus
 from modules.utils import Rect
-from modules.video import popen
+from modules.video import popen, read_attachment
 
 logger = logging.getLogger(__name__)
 
@@ -456,18 +455,18 @@ def metadata_beside(clip: Path) -> Path:
 
 
 def metadata_text(path: Path) -> str | None:
-    """A chunk's metadata as its lines: attached to its `.mkv`, or beside its `.mp4` clip; None when it has none."""
+    """A chunk's metadata as its lines: attached to its `.mkv`, or beside its `.mp4` clip; None when it has none. Raises
+    OSError for a file that cannot be read."""
     if path.suffix != Container.MKV.value:
         beside: Path = metadata_beside(path)
         return beside.read_text(encoding='utf-8') if beside.is_file() else None
-    with tempfile.TemporaryDirectory() as folder:
-        dump: Path = Path(folder) / 'metadata.jsonl'
-        _run(['-y', '-dump_attachment:t:0', str(dump), '-i', str(path), '-t', '0', '-f', 'null', '-'])
-        return dump.read_text(encoding='utf-8') if dump.is_file() else None
+    data: bytes | None = read_attachment(path)
+    return data.decode('utf-8').replace('\r\n', '\n') if data is not None else None
 
 
 def read_metadata(path: Path, cam_id: int = 0) -> ChunkMetadata:
-    """The metadata of a chunk; empty when it has none. Raises a `RefusedError`."""
+    """The metadata of a chunk; empty when it has none. Raises a `RefusedError`, and OSError for a file that cannot be
+    read."""
     text: str | None = metadata_text(path)
     return parse_metadata(text, cam_id) if text is not None else ChunkMetadata(None, [])
 

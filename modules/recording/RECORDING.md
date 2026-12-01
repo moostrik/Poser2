@@ -232,8 +232,9 @@ into the camera's clip frames (`ClipFrame`): the color a VIDEO frame, the depth 
 which the replay camera puts on the DEPTH `CameraFrame`.
 
 deep_flow's player decodes color to NV12 (`Player(nv12=True)`), as the camera hands it: half the bytes of BGR
-through the pipe, and live's upload path. A chunk's metadata is read once and kept for the chunk playing, the one
-loaded and the last played, and its lines are parsed as the frames are read, so no load holds the interpreter: a
+through the pipe, and live's upload path. A chunk's metadata is read from the file itself, no process started (`read_attachment`: ffmpeg
+writes the attachment before the frames); a chunk whose file cannot be read is refused, logged. It is read once and kept
+for the chunk playing, the one loaded and the last played, and its lines are parsed as the frames are read, so no load holds the interpreter: a
 chunk of a minute is 3000 lines, some 40 ms of parsing at once **(deduction, from the Measured 8.3 ms)**.
 
 ### The player's parts

@@ -79,6 +79,7 @@ class StreamReader:
         self._first: np.ndarray | None = None           # the first frame, read by the load; none of an empty range
 
         self._play_thread: Thread | None = None
+        self._close_thread: Thread | None = None        # closes one loaded and not played, at `stop`
         self.stop_event = Event()
         self._waker: Waker = Waker()      # wakes the play thread's wait for a frame's moment on stop
         self._ending: Event = Event()     # the reader ends its decoder: the decoder's error lines after it are of that end
@@ -110,7 +111,7 @@ class StreamReader:
         return self._play_thread is not None and self._play_thread.is_alive()
 
     def is_stopped(self) -> bool:
-        return not self.is_loading() and not self.is_playing()
+        return not self.is_loading() and not self.is_playing() and (self._close_thread is None or not self._close_thread.is_alive())
 
     def load(self, video_file: str, chunk_id: int, start_frame: int = 0, end_frame: int | None = None) -> None:
         self.video_file, self.chunk_id, self.start_frame, self.end_frame = video_file, chunk_id, start_frame, end_frame
@@ -133,16 +134,19 @@ class StreamReader:
 
     def stop(self) -> None:
         """End the reader for good. One that loads or plays has its decoder ended here, so a read waiting on a
-        decoder that stalled returns; its thread closes the pipe. One loaded and not played is closed here: nothing
-        else would."""
+        decoder that stalled returns; its thread closes the pipe. One loaded and not played is closed on a thread
+        of its own, as nothing else would and the caller must not wait for its decoder's end."""
         self.stop_event.set()
         self._waker.set()
         with self._load_lock:
             reading: bool = self._loading or self._play_thread is not None
             process = self.ffmpeg_process
+            if not reading and self._close_thread is None:
+                self._close_thread = Thread(target=self._close, name='StreamReader close')
+                self._close_thread.start()
         if not reading:
-            self._close()
-        elif process is not None:
+            return
+        if process is not None:
             self._ending.set()
             process.terminate()
 
@@ -153,6 +157,8 @@ class StreamReader:
         if self._play_thread is not None:
             self._play_thread.join()
             self._play_thread = None
+        if self._close_thread is not None:
+            self._close_thread.join()
         if self._watch_thread is not None:
             self._watch_thread.join()
             self._watch_thread = None
