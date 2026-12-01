@@ -1143,6 +1143,39 @@ class NumberList(Control):
             num.set_value(v)
 
 
+class SwitchList(Control):
+    """A switch per item of a list of bools, labeled with the item's index, in a row after the title."""
+    widget = Widget.switch_list
+
+    def build(self) -> None:
+        with ui.row().classes("items-center gap-2"):
+            self.title()
+            self.container = ui.row().classes("items-center gap-2")
+        self._rebuild(self.shown)
+
+    def _rebuild(self, value: list[bool]) -> None:
+        self.container.clear()
+        with self.container:
+            self.switches = [ui.switch(str(index), value=on).props("dense" + self.lock(readonly=False))
+                             for index, on in enumerate(value)]
+            if not self.locked:
+                for index, switch in enumerate(self.switches):
+                    switch.on_value_change(lambda e, index=index: self._commit_item(index, bool(e.value)))
+
+    def _commit_item(self, index: int, on: bool) -> None:
+        values = self.value()
+        if index < len(values):
+            values[index] = on
+            self.commit(values)
+
+    def show(self, value: Any) -> None:
+        if len(value) != len(self.switches):
+            self._rebuild(value)
+            return
+        for switch, on in zip(self.switches, value):
+            switch.set_value(on)
+
+
 class Point2fControl(Control):
     """Two number inputs, X and Y, behind one value."""
     widget = Widget.point2f

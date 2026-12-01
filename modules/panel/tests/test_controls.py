@@ -7,7 +7,7 @@ from typing import Any
 from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Color, Point2f, Rect
 
-from ..controls import (CONTROLS, Checklist, Control, Fallback, Order, Playlist, SortableList, access_css_class,
+from ..controls import (CONTROLS, Checklist, Control, Fallback, Order, Playlist, SortableList, SwitchList, access_css_class,
                         control_class, format_readout, format_time, generate_label)
 
 
@@ -129,6 +129,47 @@ class TestSortableList(unittest.TestCase):
         self.assertEqual((parts.order, parts.active), ([Part.B, Part.C, Part.A], set(Part)))
         parts._move(2, -1)
         self.assertEqual(self.lists.all_parts, [Part.B, Part.A, Part.C])
+
+
+class Switches(BaseSettings):
+    viewers = Field([True, False])
+
+
+class FakeSwitch:
+    def __init__(self, on: bool) -> None:
+        self.on: bool = on
+
+    def set_value(self, on: bool) -> None:
+        self.on = on
+
+
+class TestSwitchList(unittest.TestCase):
+    """A switch's write and the switches a value shows; no element is drawn."""
+
+    def setUp(self) -> None:
+        def rebuild(control: Any, value: list[bool]) -> None:
+            control.switches = [FakeSwitch(on) for on in value]
+
+        def build(control: Any) -> None:
+            rebuild(control, control.shown)
+
+        self.settings = Switches()
+        self.settings.initialize()
+        cls: Any = type("Bare", (SwitchList,), {"widget": None, "_rebuild": rebuild, "build": build})
+        self.control = cls(self.settings, "viewers", self.settings.fields["viewers"])
+
+    def shown(self) -> list[bool]:
+        return [switch.on for switch in self.control.switches]
+
+    def test_a_switch_writes_its_item(self) -> None:
+        self.control._commit_item(1, True)
+        self.assertEqual(self.settings.viewers, [True, True])
+
+    def test_a_value_of_another_length_rebuilds_the_switches(self) -> None:
+        self.settings.viewers = [False, True]
+        self.assertEqual(self.shown(), [False, True])
+        self.settings.viewers = [True, False, True]
+        self.assertEqual(self.shown(), [True, False, True])
 
 
 class TestRegistry(unittest.TestCase):

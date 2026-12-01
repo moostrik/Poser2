@@ -25,6 +25,7 @@ class Probe(BaseSettings):
     box = Field(Rect(0.0, 0.0, 1.0, 1.0))
     modes = Field([Mode.A])
     weights = Field([1.0, 2.0])
+    switches = Field([True, False])
     knob = Field(0.5, widget=Widget.knob)
 
 
@@ -68,7 +69,7 @@ class TestAccepts(unittest.TestCase):
             self.assertFalse(w.accepts(object))
 
     def test_list_widgets_accept_a_typed_list(self):
-        for w in (Widget.checklist, Widget.playlist, Widget.order, Widget.number_list):
+        for w in (Widget.checklist, Widget.playlist, Widget.order, Widget.number_list, Widget.switch_list):
             self.assertTrue(w.accepts(list[Mode]))
             self.assertTrue(w.accepts(list))
             self.assertFalse(w.accepts(Mode))
@@ -90,6 +91,7 @@ class TestResolve(unittest.TestCase):
             "box": Widget.rect,
             "modes": Widget.checklist,
             "weights": Widget.number_list,
+            "switches": Widget.switch_list,
         }
         for name, widget in expected.items():
             with self.subTest(name=name):

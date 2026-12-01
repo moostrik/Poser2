@@ -57,6 +57,7 @@ class Widget(Enum):
     playlist = auto()
     order = auto()
     number_list = auto()
+    switch_list = auto()    # a switch per item of a list[bool], labeled with the item's index
 
     @property
     def types(self) -> tuple[type, ...] | None:
@@ -100,11 +101,13 @@ class Widget(Enum):
 
         ft = field.type_
 
-        # Generic list → checklist (enum elements) or number_list (numeric elements)
+        # Generic list → checklist (enum elements), number_list (numeric elements) or switch_list (bool elements)
         if get_origin(ft) is list:
             args = get_args(ft)
             if args and args[0] in (int, float):
                 return cls.number_list
+            if args and args[0] is bool:
+                return cls.switch_list
             return cls.checklist
 
         # bool → toggle
@@ -172,6 +175,7 @@ _TYPES: dict[Widget, tuple[type, ...] | None] = {
     Widget.playlist: (list,),
     Widget.order: (list,),
     Widget.number_list: (list,),
+    Widget.switch_list: (list,),
 }
 
 # The widgets that take exactly one value-object type.
