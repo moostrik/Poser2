@@ -252,9 +252,10 @@ class SeekTest(unittest.TestCase):
                               color, decoder, 1000.0, stream, depth)
         reader.load(path, 0, self.FIRST)
         self.assertTrue(wait_for(reader.is_loaded))
-        reader.play()
-        self.assertTrue(wait_for(lambda: not reader.is_playing(), 20.0))
-        reader.join()
+        with self.assertNoLogs('modules.video.stream.stream_reader', 'ERROR'):
+            reader.play()
+            self.assertTrue(wait_for(lambda: not reader.is_playing(), 20.0))
+            reader.join()
         self.assertEqual(read, [(number, number) for number in range(self.FIRST, self.COUNT)])
 
     @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
@@ -268,7 +269,7 @@ class SeekTest(unittest.TestCase):
         for s, (picture, codec) in enumerate(zip(pictures, codecs)):
             parts.append(os.path.join(self.folder.name, f'{s}.mkv'))
             writer = video.StreamWriter(codec, video.Hardware.iGPU, keyframe_interval=30, b_frames=s == 0)
-            writer.start(parts[-1], 50.0)
+            writer.start(parts[-1], 60.0)           # its frames' stamps, in ms, are rounded
             for i in range(self.COUNT):
                 writer.submit_frame(picture(i))
             writer.stop()
