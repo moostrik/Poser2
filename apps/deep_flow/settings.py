@@ -169,11 +169,6 @@ class PoseGroup(BaseSettings):
 class _DataLayerSettings(render.DataLayerSettings):
     stage: Field[Stage] = Field(Stage.SMOOTH)
 
-class _PoseCompositorSettings(render.PoseCompositorSettings):
-    stage: Field[Stage] = Field(Stage.LERP, description="Pipeline stage for camera crop")
-    back_stage: Field[Stage] = Field(Stage.CLEAN, description="Pipeline stage of the back line (black, 3x wide)")
-    middle_stage: Field[Stage] = Field(Stage.SMOOTH, description="Pipeline stage of the middle line (white, 2x wide)")
-    front_stage: Field[Stage] = Field(Stage.LERP, description="Pipeline stage of the front line (track color)")
 
 # The view's layer's settings (render/layers/view)
 class ViewCropSettings(BaseSettings):
@@ -223,40 +218,20 @@ class InputMonitorGroup(BaseSettings):
     monitor_1: Group[_InputMonitorSettings] = Group(_InputMonitorSettings, description="The input's second monitor")
 
 
-class PoseFrame(IntEnum):
-    """Where the pose monitor draws the pose."""
-    CROP = 0        # on the crop, with the crop's image: the pose model's input
-    VIEW = 1        # on the view; no image
-
-
-class PoseFeatures(IntEnum):
-    """The features the pose monitor draws over the pose."""
-    NONE = 0
-    FRAME = 1       # the current frame's
-    WINDOW = 2      # the window's, over time
-
-
-class PoseMonitorSettings(render.MonitorSettings):
-    """The pose monitor: the viewers it is in, the pose stage it reads, where it draws the pose and the features over it; how each is
-    drawn in its group."""
-    stage:    Field[Stage]        = Field(Stage.LERP, description="The pose stage drawn")
-    frame:    Field[PoseFrame]    = Field(PoseFrame.VIEW, description="Where the pose is drawn")
-    features: Field[PoseFeatures] = Field(PoseFeatures.NONE, description="The features drawn over the pose")
-
-    crop    : Group[_PoseCompositorSettings]    = Group(_PoseCompositorSettings, share=[stage])
-    view    : Group[render.ViewPoseLayerSettings] = Group(render.ViewPoseLayerSettings)
-    data    : Group[_DataLayerSettings]         = Group(_DataLayerSettings, share=[stage])
+class _PoseMonitorSettings(render.PoseMonitorSettings):
+    stage: Field[Stage] = Field(Stage.LERP, description="The pose stage drawn")
+    data:  Group[_DataLayerSettings] = Group(_DataLayerSettings, share=[stage], description="The features over the pose")
 
 
 class PoseMonitorGroup(BaseSettings):
     """The pose's two monitors, the pose after the pipeline."""
-    monitor_0: Group[PoseMonitorSettings] = Group(PoseMonitorSettings, description="The pose's first monitor")
-    monitor_1: Group[PoseMonitorSettings] = Group(PoseMonitorSettings, defaults={'viewers': [False, True]}, description="The pose's second monitor")
+    monitor_0: Group[_PoseMonitorSettings] = Group(_PoseMonitorSettings, description="The pose's first monitor")
+    monitor_1: Group[_PoseMonitorSettings] = Group(_PoseMonitorSettings, defaults={'viewers': [False, True]}, description="The pose's second monitor")
 
 
 class RenderSettings(BaseSettings):
     """The render's viewers and its monitors beside the flow: the pose and the timings."""
-    freeze_frame: Field[bool]                    = Field(False, description="Hold the last frame; the view and the color are made again on it when a setting changes")
+    freeze_frame: Field[bool]                    = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
     viewers: Group[render.ViewersSettings]       = Group(render.ViewersSettings)
     pose   : Group[PoseMonitorGroup]             = Group(PoseMonitorGroup)
     # the display

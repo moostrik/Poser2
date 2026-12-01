@@ -209,21 +209,11 @@
           ],
           "z": 0,
           "stage": "LERP",
-          "frame": "VIEW",
           "features": "NONE",
-          "crop": {
-            "back_stage": "CLEAN",
-            "middle_stage": "SMOOTH",
-            "front_stage": "LERP",
-            "line_width": 2.0,
-            "line_smooth": 0.0,
-            "use_gpu_crop": true
-          },
-          "view": {
-            "line_width": 3.0,
-            "line_smooth": 0.0,
+          "lines": {
             "use_scores": false,
-            "draw_anchors": false
+            "line_width": 3.0,
+            "line_smooth": 0.0
           },
           "data": {
             "mode": "WINDOW",
@@ -243,21 +233,11 @@
           ],
           "z": 0,
           "stage": "LERP",
-          "frame": "VIEW",
           "features": "NONE",
-          "crop": {
-            "back_stage": "CLEAN",
-            "middle_stage": "SMOOTH",
-            "front_stage": "LERP",
-            "line_width": 2.0,
-            "line_smooth": 0.0,
-            "use_gpu_crop": true
-          },
-          "view": {
-            "line_width": 3.0,
-            "line_smooth": 0.0,
+          "lines": {
             "use_scores": false,
-            "draw_anchors": false
+            "line_width": 3.0,
+            "line_smooth": 0.0
           },
           "data": {
             "mode": "WINDOW",

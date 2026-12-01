@@ -10,3 +10,4 @@ from .tracklets import              HasTracklets, TrackletStoreMixin
 from .observations import           HasObservations, ObservationStoreMixin
 from .time_series import            HasTimeSeries, TimeSeriesStoreMixin
 from .inference_frames import       HasInferenceFrames, InferenceFrameStoreMixin
+from .held_board import             HeldBoard, HoldableBoard

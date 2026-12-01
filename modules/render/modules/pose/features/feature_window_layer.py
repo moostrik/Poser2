@@ -23,12 +23,12 @@ class FeatureWindowLayer(LayerBase):
 
     Displays feature values as horizontal lines (one per feature element),
     with time flowing left-to-right. Sources data from various window trackers
-    via the board's per-track windows.
+    via the board's per-track windows. `track_id` is an input its owner may set.
     """
 
     def __init__(self, track_id: int, board: HasWindows, settings: BaseSettings, color_settings: ColorSettings,
                  feature_map: dict[IntEnum, type[BaseScalarFeature]] = FEATURE_MAP) -> None:
-        self._track_id: int = track_id
+        self.track_id: int = track_id
         self._board: HasWindows = board
         self.settings: DataLayerSettingsProtocol = cast(DataLayerSettingsProtocol, settings)
         self._plot: FeaturePlot[FeatureWindow] = FeaturePlot(LayerMode.WINDOW, self.settings, color_settings, feature_map,
@@ -77,12 +77,12 @@ class FeatureWindowLayer(LayerBase):
         # feature_field maps to feature type for the board's lookup
         feature_type = self._plot.feature_map[self.settings.feature_field]
         window: FeatureWindow | None = self._board.get_window(
-            self.settings.stage, self._track_id, feature_type
+            self.settings.stage, self.track_id, feature_type
         )
         cache = self._plot.data_cache
         cache.set(window)
 
-        if cache.idle or window is None:
+        if not self._plot.changed() or window is None:
             return
 
         # Convert numpy arrays to image format: (feature_len, time, 2)

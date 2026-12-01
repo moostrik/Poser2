@@ -261,7 +261,7 @@ it. Only a held take plays: the switch goes off without one and when a save star
 ENCODING. While it plays the show waits: each app reads `ScreenRecordingCompositor.playing` (the recorder's state,
 not the switch, so a refused play holds nothing), takes and drops its camera frames, and runs and draws no layer.
 The fluid goes on where it stopped, and the other windows keep the show's last picture. This is not
-`freeze_frame`, the apps' switch that holds the camera frame while the fluid runs on with it. In deep_flow (`-sim`,
+`freeze_frame`, the apps' switch that holds the camera frame and what the monitors show while the fluid runs on with it. In deep_flow (`-sim`,
 UHD portrait 4:4:4, 60 Hz with v_sync) **(measured 2026-11-20)**: playing the middle half of a held 3.85 s take for
 6 s, the ticks were 16.66 ms on average (p95 19.3 ms, none over 25 ms; idle 16.89 ms, 8 % over 25 ms), the motion and
 the fluid did no work, and the preview drew 118 different frames; after play the fluid ran on.

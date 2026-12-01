@@ -13,7 +13,7 @@ from .flow_base import FlowBase
 from .flow_util import FlowUtil
 
 # View: the flow's view of the frame, before the motion
-from .view import fixed_window, view_span, depth_step, view_per_depth_pixel, place_points, pyramid_sizes, DepthFill, DepthCrop, DepthUpscale
+from .view import fixed_window, view_span, depth_step, view_per_depth_pixel, pyramid_sizes, DepthFill, DepthCrop, DepthUpscale
 
 # Motion: the optical flow
 from .motion import DepthView, DepthVelocity, DepthVelocitySettings, Patch, \

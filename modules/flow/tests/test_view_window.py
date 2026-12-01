@@ -2,9 +2,7 @@
 
 import unittest
 
-import numpy as np
-
-from modules.flow import depth_step, fixed_window, place_points, pyramid_sizes, view_per_depth_pixel, view_span
+from modules.flow import depth_step, fixed_window, pyramid_sizes, view_per_depth_pixel, view_span
 from modules.utils import Rect
 
 
@@ -27,11 +25,6 @@ class ViewWindowTest(unittest.TestCase):
         self.assertEqual(depth_step(window, (100, 50)), (1.0 / 100 / 0.5, 1.0 / 50))
         self.assertEqual(depth_step(window, (0, 0)), (0.0, 0.0))
         self.assertAlmostEqual(view_per_depth_pixel(window, 300, 800), 800 / 300)
-
-    def test_points_are_placed_in_the_window(self) -> None:
-        x, y = place_points(np.array([0.0, 1.0]), np.array([0.0, 1.0]), Rect(0.25, 0.0, 0.5, 1.0), Rect(0.25, 0.0, 0.5, 1.0))
-        np.testing.assert_allclose(x, [0.0, 1.0])
-        np.testing.assert_allclose(y, [0.0, 1.0])
 
 
 if __name__ == '__main__':

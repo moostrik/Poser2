@@ -32,6 +32,7 @@ class FeaturePlot(Generic[T]):
         self._label_fbo: Fbo = Fbo()
         self.data_cache: DataCache[T] = DataCache[T]()
         self._labels: list[str] = []
+        self._look: tuple | None = None         # the settings it was last drawn with
         self.draw_labels: bool = draw_labels
         self._text: Text = Text()
 
@@ -44,6 +45,8 @@ class FeaturePlot(Generic[T]):
         self.fbo.allocate(width, height, internal_format)
         self._label_fbo.allocate(width, height, internal_format)
         self._text.allocate(font_size=self._font_size)
+        self._labels = []
+        self._look = None
 
     def deallocate(self) -> None:
         self.fbo.deallocate()
@@ -54,6 +57,17 @@ class FeaturePlot(Generic[T]):
         """Forget the data it last drew and its labels."""
         self.data_cache = DataCache[T]()
         self._labels = []
+
+    def changed(self) -> bool:
+        """Whether the plot is to be drawn again: the data, or a setting it is drawn with, is another than at the last
+        call."""
+        s: DataLayerSettingsProtocol = self.settings
+        look: tuple = (s.feature_field, s.angle_offset, s.line_width, s.line_smooth, s.use_scores, s.render_labels, self.colors())
+        restyled: bool = look != self._look
+        if restyled:
+            self._look = look
+            self._labels = []
+        return restyled or self.data_cache.changed
 
     def update_active(self) -> bool:
         """Whether it is active this tick; it clears when it stops being active."""

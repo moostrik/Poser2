@@ -271,8 +271,8 @@ near to its far. Which viewers show a monitor, and in what order, is in
 [RENDER.md](../render/RENDER.md#viewers).
 The input's monitors (`input.monitor_0`, `monitor_1`) are simple ones, what the camera delivered: the inference
 frame's color, its depth or both, and over them, each with its switch, the tracker's boxes (a player green, a lost player
-red, no player grey), its enter (white) and stay (dashed white) areas with their smallest boxes, and a stage's pose. The pose's monitors (`render.pose.monitor_0`, `monitor_1`) show
-the pose after the pipeline, on the crop or on the view.
+red, no player grey), its enter (white) and stay (dashed white) areas with their smallest boxes, and a stage's pose. The pose's monitors (`render.pose.monitor_0`, `monitor_1`)
+draw a stage's pose in the view's window ([RENDER.md](../render/RENDER.md#the-pose-monitor)).
 
 ## Packages
 

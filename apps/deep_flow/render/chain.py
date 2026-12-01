@@ -4,8 +4,6 @@ when it runs."""
 from dataclasses import dataclass
 from enum import IntEnum, auto
 
-from ..settings import PoseFrame
-
 
 class ChainLayers(IntEnum):
     """Every layer the renderer runs, in the chain's order, each stage with its monitors; the pose last."""
@@ -30,9 +28,7 @@ class ChainLayers(IntEnum):
     fluid_monitor = auto()
     # the app's timings
     time_series =   auto()
-    # the pose: the camera's image and its crop, and the pose's monitors
-    cam_image =     auto()
-    cam_crop =      auto()
+    # the pose's monitors
     pose_monitor =  auto()
 
 
@@ -57,9 +53,7 @@ class ChainLayer:
 
 # Each stage with its layers, the outputs it hands on and its display layers
 CHAIN: tuple[ChainLayer, ...] = (
-    # the frame: the camera's image and its crop, the frame's image and depth into GL
-    ChainLayer(ChainLayers.cam_image,               shape=ChainLayers.cam_image, tick=True),
-    ChainLayer(ChainLayers.cam_crop,                shape=ChainLayers.cam_crop, tick=True),
+    # the input: the frame's image and depth into GL
     ChainLayer(ChainLayers.inference_frame_image,   shape=ChainLayers.inference_frame_image, tick=True, per_inference_frame=True),
     ChainLayer(ChainLayers.inference_frame_depth,   shape=ChainLayers.inference_frame_image, tick=True, per_inference_frame=True),   # on the image's view, at the depth's own grid
     ChainLayer(ChainLayers.input_monitor,           shape=ChainLayers.inference_frame_image),
@@ -75,11 +69,10 @@ CHAIN: tuple[ChainLayer, ...] = (
     ChainLayer(ChainLayers.bridge_monitor,          Size.LARGE),
     ChainLayer(ChainLayers.fluid,                   Size.LARGE, tick=True),
     ChainLayer(ChainLayers.fluid_monitor,           Size.LARGE),
-    # the pose, beside the chain: its shape its frame's (`DeepFlowRender._monitor_size`)
-    ChainLayer(ChainLayers.pose_monitor,            Size.PANEL),
+    # the pose, beside the chain, in the view's window
+    ChainLayer(ChainLayers.pose_monitor,            Size.PANEL, ChainLayers.view),
 )
 LAYERS: dict[ChainLayers, ChainLayer] = {chain_layer.layer: chain_layer for chain_layer in CHAIN}
-POSE_SHAPES: dict[PoseFrame, ChainLayers] = {PoseFrame.CROP: ChainLayers.cam_crop, PoseFrame.VIEW: ChainLayers.view}
 MONITORS: tuple[ChainLayers, ...] = (ChainLayers.view_monitor, ChainLayers.color_monitor, ChainLayers.motion_monitor, ChainLayers.bridge_monitor, ChainLayers.fluid_monitor)   # the flow's
 TICK_LAYERS: list[ChainLayers] = [chain_layer.layer for chain_layer in CHAIN if chain_layer.tick]
 INFERENCE_FRAME_LAYERS: list[ChainLayers] = [chain_layer.layer for chain_layer in CHAIN if chain_layer.per_inference_frame]

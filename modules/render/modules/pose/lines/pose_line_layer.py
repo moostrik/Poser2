@@ -7,8 +7,9 @@ from modules.gl import Fbo, Texture, clear_color
 from modules.pose import Frame, Points2D, BBox
 from ....layer_base import LayerBase
 from ....data_cache import DataCache
+from ....color_settings import ColorSettings
 from ..shaders import PosePointLines as shader
-from modules.utils import Color
+from modules.utils import Color, Rect
 
 
 class PoseLineLayerSettings(BaseSettings):
@@ -18,18 +19,25 @@ class PoseLineLayerSettings(BaseSettings):
 
 
 class PoseLineLayer(LayerBase):
-    """A track's pose lines. `stage`, `line_width` and `line_smooth` (pixels) are inputs its owner sets."""
+    """A track's pose lines, drawn again when the pose, the window or the look changes. `track_id`, `stage`, `window`,
+    `line_width` and `line_smooth` (pixels) are inputs its owner sets: in a `window` of the camera image (a rect in 0 to
+    1 of it, rows down) the points lie where the image has them; without one their box fills the layer. Colored with the
+    track's color of `color_settings`, without them with the settings' color."""
 
-    def __init__(self, track_id: int, board: HasFrames, settings: PoseLineLayerSettings, *, stage: int = 0,
-                 line_width: float = 4.0, line_smooth: float = 2.0) -> None:
+    def __init__(self, track_id: int, board: HasFrames, settings: PoseLineLayerSettings, color_settings: ColorSettings | None = None, *,
+                 stage: int = 0, window: Rect | None = None, line_width: float = 4.0, line_smooth: float = 2.0) -> None:
         self.settings: PoseLineLayerSettings = settings
         self.stage: int = stage
         self.line_width: float = line_width
         self.line_smooth: float = line_smooth
-        self._track_id: int = track_id
+        self.track_id: int = track_id
+        self.window: Rect | None = window
+        self._color_settings: ColorSettings | None = color_settings
         self._board: HasFrames = board
         self._fbo: Fbo = Fbo()
         self._data_cache: DataCache[Frame]= DataCache[Frame]()
+        self._drawn: tuple | None = None        # the window and the look it drew with
+        self._version: int = 0
 
         self._shader: shader = shader()
 
@@ -37,9 +45,16 @@ class PoseLineLayer(LayerBase):
     def texture(self) -> Texture:
         return self._fbo
 
+    @property
+    def version(self) -> int:
+        """How often it was allocated, drawn or cleared, so a layer that draws it draws again when it changed."""
+        return self._version
+
     def allocate(self, width: int, height: int, internal_format: int) -> None:
         self._fbo.allocate(width, height, internal_format)
         self._shader.allocate()
+        self._drawn = None
+        self._version += 1
 
     def deallocate(self) -> None:
         self._fbo.deallocate()
@@ -50,18 +65,30 @@ class PoseLineLayer(LayerBase):
             self._fbo.draw()
 
     def update(self) -> None:
-        pose: Frame | None = self._board.get_frame(self.stage, self._track_id)
+        pose: Frame | None = self._board.get_frame(self.stage, self.track_id)
         self._data_cache.set(pose)
 
         if self._data_cache.lost:
             self._fbo.clear()
+            self._version += 1
 
-        if self._data_cache.idle or pose is None:
+        s: PoseLineLayerSettings = self.settings
+        color: tuple[float, float, float, float] = s.color.to_tuple()
+        if self._color_settings is not None:
+            colors = self._color_settings.track_color_tuples
+            color = colors[self.track_id % len(colors)]
+        window: tuple[float, ...] | None = tuple(self.window) if self.window is not None else None
+        drawn: tuple = (window, self.line_width, self.line_smooth, color, s.use_scores, s.use_bbox)
+        if pose is None or (self._data_cache.idle and drawn == self._drawn):
             return
+        self._drawn = drawn
+        self._version += 1
 
-        # Transform points to image space if use_bbox is enabled
+        # The points in the window, or on the image with use_bbox, or in their own box
         points = pose[Points2D]
-        if self.settings.use_bbox:
+        if self.window is not None:
+            points = points.to_image(pose[BBox].to_rect()).to_window(self.window)
+        elif s.use_bbox:
             points = points.to_image(pose[BBox].to_rect())
 
         line_width: float = 1.0 / self._fbo.height * self.line_width
@@ -69,5 +96,5 @@ class PoseLineLayer(LayerBase):
 
         self._fbo.begin()
         clear_color()
-        self._shader.use(points, line_width=line_width, line_smooth=line_smooth, color=self.settings.color.to_tuple(), use_scores=self.settings.use_scores)
+        self._shader.use(points, line_width=line_width, line_smooth=line_smooth, color=color, use_scores=s.use_scores)
         self._fbo.end()

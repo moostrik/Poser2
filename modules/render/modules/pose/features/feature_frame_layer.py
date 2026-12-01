@@ -25,12 +25,12 @@ class FeatureFrameLayer(LayerBase):
     """Visualizes a single pose feature as horizontal lines per joint.
 
     Displays feature values as horizontal lines with color cycling through
-    a configurable color list. Transparent background.
+    a configurable color list. Transparent background. `track_id` is an input its owner may set.
     """
 
     def __init__(self, track_id: int, board: HasFrames, settings: BaseSettings, color_settings: ColorSettings,
                  feature_map: dict[IntEnum, type[BaseScalarFeature]] = FEATURE_MAP) -> None:
-        self._track_id: int = track_id
+        self.track_id: int = track_id
         self._board: HasFrames = board
         self.settings: DataLayerSettingsProtocol = cast(DataLayerSettingsProtocol, settings)
         self._plot: FeaturePlot[Frame] = FeaturePlot(LayerMode.FRAME, self.settings, color_settings, feature_map,
@@ -60,7 +60,7 @@ class FeatureFrameLayer(LayerBase):
         """Update visualization from the board's Frame."""
         if not self._plot.update_active():
             return
-        pose: Frame | None = self._board.get_frame(self.settings.stage, self._track_id)
+        pose: Frame | None = self._board.get_frame(self.settings.stage, self.track_id)
         cache = self._plot.data_cache
         cache.set(pose)
 
@@ -68,7 +68,7 @@ class FeatureFrameLayer(LayerBase):
         if cache.lost:
             fbo.clear()
 
-        if cache.idle or pose is None:
+        if not self._plot.changed() or pose is None:
             return
 
         # Extract feature from frame

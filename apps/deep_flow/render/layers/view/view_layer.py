@@ -1,7 +1,7 @@
 """The view stage: the flow's view of a frame, the stage before the motion.
 
 `ViewInput` is the frame as the app hands it each tick: its color image and its depth on the camera image's view
-(the uploader's, taken into GL by the capture's source layers), its capture time, the pose of its player and the
+(the uploader's, taken into GL by the capture's source layers), its capture time and the
 camera frame it came from.
 `ViewOutput` is what the color stage and the motion read. The view runs its steps in order, each once, each a part
 with its own textures: `ViewCrop`, the box in 3D and who (the image inside its sides, and the camera's depth inside
@@ -18,14 +18,10 @@ import math
 from dataclasses import dataclass
 from typing import Annotated
 
-# Third-party imports
-import numpy as np
-
 # Local application imports
 from modules.camera import CameraFrame, straight_field
-from modules.flow import DepthView, HasPorts, Port, TextureKind, depth_step, fixed_window, place_points, view_span
+from modules.flow import DepthView, HasPorts, Port, TextureKind, depth_step, fixed_window, view_span
 from modules.gl import BlendState, Texture
-from modules.pose import BBox, Frame, Points2D
 from modules.render import StageLayer, StageOutput
 from modules.utils import Rect
 from ....settings import ViewCropSettings, ViewLayerSettings
@@ -42,12 +38,11 @@ FIELD_LOG_STEP: float = 0.1     # ° the field moves before the view logs it aga
 class ViewInput:
     """One camera's frame for the view stage: `image` its color, `depth` its metres (0 for none, None without a
     depth camera), both on the camera image's view; `timestamp` its capture time, the capture's identity (None: no
-    frame yet); `pose` its player's, whose points the view places in its crop, or None; `camera_frame` the camera
-    frame the image was uploaded from, whose lens and reprojection give the image's field, or None."""
+    frame yet); `camera_frame` the camera frame the image was uploaded from, whose lens and reprojection give the
+    image's field, or None."""
     image: Annotated[Texture, TextureKind.IMAGE]
     depth: Annotated[Texture | None, TextureKind.DEPTH]
     timestamp: float | None
-    pose: Frame | None = None
     camera_frame: CameraFrame | None = None
 
 
@@ -63,9 +58,8 @@ class ViewOutput(StageOutput):
 
 class ViewLayer(StageLayer[ViewInput, ViewOutput]):
     """The view stage's layer. The metres a view width spans come from the field of the image it shows
-    (`straight_field`), taken from its camera frame at each capture. Places the pose's points in the crop
-    (`crop_pose_points`, `lost`) for the pose drawn over the view. Its ports are its parts' textures under their names, the input's, and the outputs no part holds. Draws
-    nothing."""
+    (`straight_field`), taken from its camera frame at each capture. Its ports are its parts' textures
+    under their names, the input's, and the outputs no part holds. Draws nothing."""
 
     def __init__(self, settings: ViewLayerSettings) -> None:
         super().__init__(settings)
@@ -81,7 +75,6 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         self._grid_size: tuple[int, int] = (0, 0)       # the depth's grid, its samples on the camera image
         self._made: tuple | None = None                 # the frame and the settings the view was made from
         self._timestamp: float | None = None
-        self._pose_points: Points2D | None = None
 
     # ========== What it hands out ==========
 
@@ -121,14 +114,9 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         return self._made or ()
 
     @property
-    def lost(self) -> bool:
-        """Whether the view holds no pose: the pose drawn over it is cleared."""
-        return self._pose_points is None
-
-    @property
-    def crop_pose_points(self) -> Points2D | None:
-        """The frame's pose's points in the view, uv with rows down; None without a pose."""
-        return self._pose_points
+    def window(self) -> Rect:
+        """The part of the camera image the view shows, uv with rows down."""
+        return self._window
 
     # ========== Lifecycle ==========
 
@@ -150,7 +138,6 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         self._depth.clear()
         self._made = None
         self._timestamp = None
-        self._pose_points = None
 
     def draw(self) -> None:
         """A stage draws nothing; a monitor draws its textures."""
@@ -195,8 +182,6 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
 
         BlendState.pop()
 
-        self._pose_points = self._place_pose(input.pose)
-
     def _take_field(self, frame: CameraFrame | None, width: int) -> None:
         """The field of the image the view shows, from its camera frame's lens and reprojection; logged when it
         moves `FIELD_LOG_STEP`, and as an error when the frame brings no lens, which leaves the view without metres."""
@@ -210,12 +195,3 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         elif logged is None or math.isnan(logged) or abs(field - logged) >= FIELD_LOG_STEP:
             logger.info(f'view field {field:.2f} deg across {width} px')
             self._logged_field = field
-
-    def _place_pose(self, pose: Frame | None) -> Points2D | None:
-        if pose is None:
-            return None
-        bbox: Rect = pose[BBox].to_rect()
-        points: Points2D = pose[Points2D]
-        x, y = points.get_xy_arrays()
-        view_x, view_y = place_points(np.asarray(x), np.asarray(y), bbox, self._window)
-        return Points2D.from_xy_arrays(view_x, view_y, points.scores)

@@ -332,6 +332,14 @@ class Points2D(BaseVectorFeature[PointLandmark]):
         x, y = self.get_xy_arrays()
         return type(self).from_xy_arrays(x * box.width + box.x, y * box.height + box.y, self.scores)
 
+    def to_window(self, window: Rect) -> Self:
+        """The points, given on the image, in the coordinates of a `window` of it (0 to 1 across the window); scores
+        kept. A window without a size holds no points: all missing."""
+        if window.width <= 0.0 or window.height <= 0.0:
+            return type(self).create_dummy()
+        x, y = self.get_xy_arrays()
+        return type(self).from_xy_arrays((x - window.x) / window.width, (y - window.y) / window.height, self.scores)
+
     def distance_to(self, other: 'Points2D', element: PointLandmark | int) -> float:
         """Calculate Euclidean distance between element positions in two features.
 

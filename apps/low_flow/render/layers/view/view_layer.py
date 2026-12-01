@@ -1,7 +1,7 @@
 """The view stage: the flow's view of a frame, the stage before the motion.
 
 `ViewInput` is the frame as the app hands it each tick: its color image on the camera image's view (taken into GL by
-the capture's source layer), its capture time, its player's mask from the segmentation and its player's pose.
+the capture's source layer), its capture time and its player's mask from the segmentation.
 `ViewOutput` is what the color stage and the motion read. The view cuts a fixed window from the camera image
 (`ViewCrop`), so the motion measures the player, not a moving window; `ViewMask` places the mask at the box its crop
 was cut at, in the same window, so the image and the mask of one capture lie on each other. The view is made again
@@ -12,14 +12,10 @@ when a new capture comes in, told by its capture time, or when a setting it is m
 from dataclasses import dataclass
 from typing import Annotated
 
-# Third-party imports
-import numpy as np
-
 # Local application imports
-from modules.flow import HasPorts, Port, TextureKind, fixed_window, place_points
+from modules.flow import HasPorts, Port, TextureKind, fixed_window
 from modules.gl import BlendState, Texture
 from modules.inference import segmentation
-from modules.pose import BBox, Frame, Points2D
 from modules.render import StageLayer, StageOutput
 from modules.utils import Rect
 from ....settings import ViewLayerSettings
@@ -30,12 +26,10 @@ from .view_mask import ViewMask
 @dataclass
 class ViewInput:
     """One camera's frame for the view stage: `image` its color on the camera image's view; `timestamp` its capture
-    time, the capture's identity (None: no frame yet); `mask` its player's segmentation, or None without a player;
-    `pose` its player's, whose points the view places in its crop, or None."""
+    time, the capture's identity (None: no frame yet); `mask` its player's segmentation, or None without a player."""
     image: Annotated[Texture, TextureKind.IMAGE]
     timestamp: float | None
     mask: segmentation.Image | None = None
-    pose: Frame | None = None
 
 
 @dataclass
@@ -46,8 +40,7 @@ class ViewOutput(StageOutput):
 
 
 class ViewLayer(StageLayer[ViewInput, ViewOutput]):
-    """The view stage's layer. Places the pose's points in the crop (`crop_pose_points`, `lost`) for the pose drawn
-    over the view. Its ports are its parts' textures under their names, the input's and the outputs. Draws
+    """The view stage's layer. Its ports are its parts' textures under their names, the input's and the outputs. Draws
     nothing."""
 
     def __init__(self, settings: ViewLayerSettings) -> None:
@@ -60,7 +53,6 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         self._window: Rect = Rect(0.0, 0.0, 1.0, 1.0)  # the window, uv on the camera image, rows down
         self._made: tuple | None = None                 # the frame and the settings the view was made from
         self._timestamp: float | None = None
-        self._pose_points: Points2D | None = None
 
     # ========== What it hands out ==========
 
@@ -88,14 +80,9 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         return self._made or ()
 
     @property
-    def lost(self) -> bool:
-        """Whether the view holds no pose: the pose drawn over it is cleared."""
-        return self._pose_points is None
-
-    @property
-    def crop_pose_points(self) -> Points2D | None:
-        """The frame's pose's points in the view, uv with rows down; None without a pose."""
-        return self._pose_points
+    def window(self) -> Rect:
+        """The part of the camera image the view shows, uv with rows down."""
+        return self._window
 
     # ========== Lifecycle ==========
 
@@ -115,7 +102,6 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         self._mask.clear()
         self._made = None
         self._timestamp = None
-        self._pose_points = None
 
     def draw(self) -> None:
         """A stage draws nothing; a monitor draws its textures."""
@@ -148,14 +134,3 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         self._crop.crop(image, self._window)
         BlendState.pop()
         self._mask.place(input.mask, self._window)
-
-        self._pose_points = self._place_pose(input.pose)
-
-    def _place_pose(self, pose: Frame | None) -> Points2D | None:
-        if pose is None:
-            return None
-        bbox: Rect = pose[BBox].to_rect()
-        points: Points2D = pose[Points2D]
-        x, y = points.get_xy_arrays()
-        view_x, view_y = place_points(np.asarray(x), np.asarray(y), bbox, self._window)
-        return Points2D.from_xy_arrays(view_x, view_y, points.scores)

@@ -8,17 +8,18 @@ from OpenGL.GL import GL_RGBA16F, GL_RGBA, glViewport
 from modules.gl import GpuTimer, Shader, BlendState, clear_color, Texture, shaders
 from modules.window import Render
 from modules.video import ScreenRecorderSettings
+from modules.board import HeldBoard
 from modules.flow import Port, hold_tick
 from modules.inference import InferenceFrame, Masks, segmentation
-from modules.pose import Frame, FrameDict
+from modules.pose import SCALAR_FEATURES
 from modules.tracker import PerCamTrackerSettings
 from modules import render
 from modules.utils import Color, Rect, Point2f, fit
 
 from ..board import RenderBoard
-from ..settings import FlowSettings, InputMonitorGroup, PoseFrame, PoseMonitorSettings, RenderSettings, WindowsSettings
-from .layers import ViewInput, ViewOutput, ViewLayer, PoseMonitorCompositor
-from .chain import ChainLayers, Size, TICK_LAYERS, INFERENCE_FRAME_LAYERS, MONITORS, POSE_SHAPES, size_of, layers_of, shape_of
+from ..settings import FlowSettings, InputMonitorGroup, RenderSettings, Stage, WindowsSettings
+from .layers import ViewInput, ViewOutput, ViewLayer
+from .chain import ChainLayers, Size, TICK_LAYERS, INFERENCE_FRAME_LAYERS, MONITORS, size_of, layers_of, shape_of
 
 
 OUTPUT_WIDTH: int = 1080
@@ -39,13 +40,11 @@ class LowFlowRender(Render):
         self.settings: RenderSettings = settings
         self.flow: FlowSettings = flow
 
-        self.board: RenderBoard = board
+        self.board: HeldBoard = HeldBoard(board, Stage, SCALAR_FEATURES, num_cams)      # held while the frame is frozen
 
         self.L: dict[ChainLayers, dict[int, render.LayerBase]] = {layer: {} for layer in ChainLayers}
 
         for i in range(self.num_cams):
-            self.L[ChainLayers.cam_image][i] =                   render.camera_image_layer(i, self.board)
-            self.L[ChainLayers.cam_crop][i] =                    render.crop_image_layer(i, self.board)
             self.L[ChainLayers.inference_frame_image][i] = render.InferenceFrameImageLayer()
 
             # The stages
@@ -114,8 +113,7 @@ class LowFlowRender(Render):
         monitors.append(render.Monitor(ChainLayers.time_series, 0, time_series, {0: render.TimeSeriesLayer(self.board, time_series)}))     # the board's series, one for all cameras
         for number, pose in enumerate((self.settings.pose.monitor_0, self.settings.pose.monitor_1)):
             monitors.append(render.Monitor(ChainLayers.pose_monitor, number, pose, {
-                i: PoseMonitorCompositor(i, self.board, self.L[ChainLayers.cam_image][i], cast(render.BoardImageLayer, self.L[ChainLayers.cam_crop][i]),
-                                         cast(ViewLayer, self.L[ChainLayers.view][i]), pose, self.settings.colors) for i in cams}))
+                i: render.PoseMonitorCompositor(i, self.board, pose, self.settings.colors) for i in cams}))
         return monitors
 
     def _monitor_layers(self) -> list[tuple[ChainLayers, render.LayerBase]]:
@@ -218,6 +216,7 @@ class LowFlowRender(Render):
                 for layer in self.L[layer_type].values():
                     cast(render.StageLayer, layer).reset()
 
+        self.board.set_held(self.settings.freeze_frame)
         self.viewers.update()
         self._update_layout()
         self._follow_view_size()
@@ -245,6 +244,7 @@ class LowFlowRender(Render):
             for layer in self.L[layer_type].values():
                 layer.update()
         self._wire_monitors()
+        self._wire_pose_monitors()
         for monitor in self.viewers.shown:
             if monitor.place not in TICK_LAYERS:
                 for layer in monitor.layers.values():
@@ -260,8 +260,8 @@ class LowFlowRender(Render):
 
     def _run_inference_frames(self) -> None:
         """Every frame since the last tick, each camera's in order, through the frame layers (`_run_inference_frame`).
-        A tick without a frame runs none of them, so no stage works on a frame twice. With `freeze_frame` the frames
-        are taken and dropped and only the view and the color run, on the last frame, made again when one of their
+        A tick without a frame runs none of them, so no stage works on a frame twice. With `freeze_frame` the
+        held board gives none and only the view and the color run, on the last frame, made again when one of their
         settings changes."""
         for i in self.L[ChainLayers.view]:
             frames: list[InferenceFrame] = self.board.take_inference_frames(i)
@@ -274,10 +274,10 @@ class LowFlowRender(Render):
                 self._run_inference_frame(i, frame, same_tick=index > 0)
 
     def _run_inference_frame(self, i: int, frame: InferenceFrame, same_tick: bool) -> None:
-        """One frame: its image into GL, the view of it with its player's mask and, at this tick, the player's pose of
-        the first pose monitor's stage; the density's color from the view, the motion on the view's image, and the bridge
-        stepping over the time since the frame before, the density's color the color stage's. `same_tick`: another
-        frame in this tick, whose bridge outputs the fluid takes with the last's."""
+        """One frame: its image into GL, the view of it with its player's mask, the density's color from the view, the
+        motion on the view's image, and the bridge stepping over the time since the frame before, the density's color
+        the color stage's. `same_tick`: another frame in this tick, whose bridge outputs the fluid takes with the
+        last's."""
         image = cast(render.InferenceFrameImageLayer, self.L[ChainLayers.inference_frame_image][i])
         view = cast(ViewLayer, self.L[ChainLayers.view][i])
 
@@ -288,10 +288,7 @@ class LowFlowRender(Render):
         if found is None or found.mask is not None:     # a mask None (a batch the segmenter dropped) keeps the last one
             self._masks[i] = found
         mask: segmentation.Image | None = self._masks.get(i)
-        poses: FrameDict = {track_id: pose for track_id, pose in self.board.get_frames(self.settings.pose.monitor_0.stage).items()
-                            if pose.cam_id == i}
-        pose: Frame | None = poses[min(poses)] if poses else None
-        view.set_input(ViewInput(image.texture, frame.timestamp, mask, pose))
+        view.set_input(ViewInput(image.texture, frame.timestamp, mask))
         self._view_timer.begin()
         view.update()
         self._view_timer.end()
@@ -345,6 +342,14 @@ class LowFlowRender(Render):
             }
             for monitor in monitors:
                 monitor.set_input(render.MonitorInput(ports))
+
+    def _wire_pose_monitors(self) -> None:
+        """The shown pose monitors' window, the view's."""
+        for monitor in self.viewers.shown:
+            if monitor.place != ChainLayers.pose_monitor:
+                continue
+            for i, layer in monitor.layers.items():
+                cast(render.PoseMonitorCompositor, layer).set_window(cast(ViewLayer, self.L[ChainLayers.view][i]).window)
 
     # ========== Drawing ==========
 
@@ -411,8 +416,6 @@ class LowFlowRender(Render):
     def _monitor_size(self, monitor: render.Monitor) -> tuple[int, int]:
         """The shape `monitor` is drawn at: its shape layer's texture, the output's without one."""
         shape: ChainLayers | None = shape_of(ChainLayers(monitor.place))
-        if monitor.place == ChainLayers.pose_monitor:
-            shape = POSE_SHAPES[PoseFrame(cast(PoseMonitorSettings, monitor.settings).frame)]
         if shape is not None and 0 in self.L[shape]:
             texture: Texture = self.L[shape][0].texture
             if texture.allocated:

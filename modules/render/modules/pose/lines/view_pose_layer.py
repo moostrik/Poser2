@@ -1,4 +1,4 @@
-"""Renders pose lines using the points a view placed the pose at (hd_trio's `CenterGeometry`, the flow's `ViewLayer`)."""
+"""Renders pose lines using the points a view placed the pose at (hd_trio's `CenterGeometry`)."""
 
 # Standard library imports
 from typing import Protocol

@@ -10,7 +10,7 @@ Three categories, each a folder. A layer is found by what it draws, not by its t
 |------------|---------------------------------------------------------------------|------------------------------------------------------------------------|
 | `modules/` | the layers that draw a module's data                                | `pose/`, `camera/`, `tracker/`, `inference/`, `flow/`, `board/`        |
 | `general/` | the layers that draw no module's data and are useful to any app     | `layer_compositor.py`, `lut_grade.py`, `screen_recording/`             |
-| `shared/`  | the layers that are not general and that more than one app uses     | `input_monitor_layer.py`                                               |
+| `shared/`  | the layers that are not general and that more than one app uses     | `input_monitor_layer.py`, `pose_monitor_compositor.py`                 |
 
 `general/screen_recording/` is described in [SCREEN_RECORDING.md](general/screen_recording/SCREEN_RECORDING.md).
 
@@ -31,7 +31,7 @@ layers, so a shader sits with the layer that uses it.
 modules/render/
   modules/   pose/  camera/  tracker/ (with panoramic/)  inference/  flow/  board/
   general/   layer_compositor.py  lut_grade.py  screen_recording/
-  shared/    input_monitor_layer.py
+  shared/    input_monitor_layer.py  pose_monitor_compositor.py
 ```
 
 A shader useful to any app (a mask operation, a blend, a tint) sits in `modules/gl/shaders/` ([GL.md](../gl/GL.md));
@@ -75,6 +75,20 @@ Every monitor's settings start with its place: `viewers`, a switch per viewer, a
   not filled in before it is shown.
 - The monitors are the stages' `monitor_0` and `monitor_1`, the pose's, the fluid's picture (`fluid.show`) and the time
   series.
+
+## The pose monitor
+
+`PoseMonitorCompositor` is given a window, a rect on the camera image (`set_window`), and draws in it the pose of its
+stage: one player, the lowest track id, in its track color. The pose's features go over it. It knows nothing of what
+the window comes from, a crop, the input or a view, so it lies over any layer that shows the same window. The flow apps
+give it their view's. The lines are drawn again only when the pose, the window or their look changes.
+
+## Freeze frame
+
+deep_flow and low_flow read the board through a `HeldBoard` (`modules/board`). While `render.freeze_frame` is on, it
+gives what the board held when it was switched on: every stage's poses and windows, the tracklets, the players and the
+time series, and no new frame. So all the monitors show one moment, and a changed setting, another stage included,
+shows on it. The fluid runs on.
 
 ## Kinds of layer
 

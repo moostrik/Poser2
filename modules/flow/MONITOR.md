@@ -7,7 +7,8 @@ the one its ports need: the view, the color, the motion and the bridge the flat 
 the flow's stages has its own (`FlowStage`:
 `VIEW`, `COLOR`, `MOTION`, `BRIDGE`, `FLUID`), two in deep_flow and low_flow, their
 settings last in the stage's panel (`<stage>.monitor_0`, `monitor_1`), the viewers each is in first ([RENDER.md](../render/RENDER.md#viewers)); the input has a simple
-one of its own (`render.InputMonitorLayer`, in deep_flow and low_flow), two of it as well. The stages and their ports are in
+one of its own (`render.InputMonitorLayer`, in deep_flow and low_flow), two of it as well, and so has the pose
+([RENDER.md](../render/RENDER.md#the-pose-monitor)). The stages and their ports are in
 [FLOW.md](FLOW.md#the-stages-and-their-layers). "Code" is what the files show; **(deduction)**
 marks what is inferred from them.
 

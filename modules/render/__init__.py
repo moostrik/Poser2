@@ -32,7 +32,8 @@ from .modules.flow import       StageLayer, StageLayerSettings, StageOutput, \
 from .modules.board import      BoardImageLayer, BoardImageRead, TimeSeriesLayer, TimeSeriesLayerSettings
 
 # shared: the layers that are not general and that more than one app uses
-from .shared import         InputMonitorLayer, InputMonitorSettings, InputMonitorView, DepthRange, POSE_OFF
+from .shared import         InputMonitorLayer, InputMonitorSettings, InputMonitorView, DepthRange, POSE_OFF, \
+                                PoseFeatures, PoseMonitorCompositor, PoseMonitorLineSettings, PoseMonitorSettings
 
 # general: the layers that draw no module's data
 from .general.layer_compositor import LayerCompositor, LayerCompositorSettings

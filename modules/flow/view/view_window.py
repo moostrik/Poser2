@@ -6,8 +6,6 @@ aligned depth are both on the image's view, and as a texture's `draw(src=…)` a
 
 import math
 
-import numpy as np
-
 from modules.utils import Rect
 
 
@@ -37,12 +35,3 @@ def view_per_depth_pixel(window: Rect, grid_height: int, view_height: int) -> fl
     """The view's rows one row of the depth's grid spans; 1 while the window or the grid has no size."""
     depth_rows: float = window.height * grid_height
     return view_height / depth_rows if depth_rows > 0.0 else 1.0
-
-
-def place_points(x: np.ndarray, y: np.ndarray, bbox: Rect, window: Rect) -> tuple[np.ndarray, np.ndarray]:
-    """Points relative to `bbox` (0 to 1 across it, rows down) as uv in the window, rows down."""
-    if window.width <= 0.0 or window.height <= 0.0:
-        return np.full_like(x, np.nan), np.full_like(y, np.nan)
-    image_x: np.ndarray = x * bbox.width + bbox.x
-    image_y: np.ndarray = y * bbox.height + bbox.y
-    return (image_x - window.x) / window.width, (image_y - window.y) / window.height

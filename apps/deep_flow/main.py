@@ -167,10 +167,9 @@ class DeepFlowMain:
         self.inference.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
         self.pipeline.add_latency_callback(Stage.SMOOTH, partial(self.board.set_time_sample, Series.POSE_LATENCY_SMOOTH))
 
-        # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the inference frame join, the board
-        # and the camera's interval, then its snapshot to inference; each uploaded depth to the inference frame join
+        # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the inference frame join and
+        # the camera's interval, then its snapshot to inference; each uploaded depth to the inference frame join
         self.uploader.add_finished_gpu_image_callback(self.inference_frame_join.submit_image)
-        self.uploader.add_finished_gpu_image_callback(self.board.set_camera_image)
         self.uploader.add_finished_gpu_image_callback(self._on_image)
         if self.camera_crop_join is not None:
             self.uploader.add_snapshot_callback(self.camera_crop_join.submit_snapshot)
