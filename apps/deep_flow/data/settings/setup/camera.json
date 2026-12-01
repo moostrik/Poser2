@@ -70,7 +70,7 @@
       "simulator": {
         "video_path": "recordings",
         "video_decoder": "iGPU",
-        "folder": "20261121-010616_measure_confidence_v2"
+        "folder": "20261201-160724_DeepMeasurement"
       },
       "uploader": {
         "depth_kernels": true

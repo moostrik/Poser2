@@ -4,25 +4,10 @@ What is not built in `apps/deep_flow`. **(seen)** is read in the code or a file,
 
 ## A. Only the camera's poses
 
-Written 2026-12-01 at 01bc1072; waits for Matthias' go. Decided with Matthias: the PC's way to the poses leaves
+Written 2026-12-01 at 01bc1072; go of 2026-12-01. Decided with Matthias: the PC's way to the poses leaves
 deep_flow; the old recordings are not kept working, one without the camera's poses shows none. `modules/perception`
 and the PC route of low_flow, hd_trio and white_space stay.
 
-- **A1. One recording with the camera's poses.** Problem **(seen)**: `20261130-170746_DeepMeasurement`, the only one in
-  `data/recordings` today, has poses on every other frame (the PC's, **deduction**); both setup files point at
-  `20261121-010616_measure_confidence_v2`, which is not there. To do, on his go: feed DeepMeasurement through the OAK4,
-  `-sim` on `camera.json` (`crop_interval` 1) with DeepMeasurement as its `simulator.folder` and `replay` off for the
-  pass, the recorder on, the OAK4 connected, low_flow closed. A scratchpad script starts the recording at a loop and
-  stops it at the player's next jump callback, which comes before the first looped frame **(seen)**, so it holds one
-  pass; a few frames at its start and end are lost **(deduction: the recorder opens, frames are still in the OAK4)**.
-  After it `replay` is on again, and the new recording is the saved `simulator.folder`. It is recorded first, while the
-  old path is there to compare with. Others can be made the same way. Last, after the check passes and with the app
-  closed, the old DeepMeasurement moves to `data/recordings/archive/`, which the player does not list **(seen)**.
-
-  Check: the new recording's frames, read from the MKV with the reader of `modules/recording`
-  (`pose_recording_probe.py` prints them, and goes in A2): a `pose_latency`, a pose on every frame of a player the
-  camera picked, its tracklets; no `source_frame` twice, and no gap between the first and the last; the run logs no
-  drops from the recording's start.
 - **A2. The PC route goes.** Problem **(seen)**: `main.py` builds up to three ways to the poses and their PC detector and
   OC-SORT trackers by `pose_producer` and `producer_type.py`; the setup in use (`camera.json`, `.startup.json`) takes
   one. The PC's settings are on the panel and do nothing there. To do:
@@ -77,7 +62,7 @@ and the PC route of low_flow, hd_trio and white_space stay.
   (`test_stages.py` reads `stages.py`); pyright; `deep_flow` imports no `PoseEstimator`, `PersonDetector` or
   `OcSortTracker`; the settings files load with no unknown key.
 - **A3. The runs.** Problem: a replay on recorded poses and A2's live wiring are only seen in the app. To do, on his go,
-  with the setup file of A2: deep_flow `-sim` on the recording of A1, about 1 minute; then the same recording fed to the
+  with the setup file of A2: deep_flow `-sim` on `20261201-160724_DeepMeasurement`, about 1 minute; then the same recording fed to the
   OAK4, `replay` off for the run, about 30 s. Not run by this plan: live on the OAK4 with a player, it stays owed until
   Matthias is at the studio.
 
@@ -99,8 +84,8 @@ its poses.
 - CLAUDE.md Project shape: "`apps/` may import `modules/`; `modules/` must never import app code" (A2)
 - CLAUDE.md Types: "A commit leaves no pyright errors" (A2)
 - CLAUDE.md Plans and commits: "A document describes what is built; what is not built is in the plan" (A2)
-- CLAUDE.md Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (A1, A3)
-- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (A1, A2, A3)
+- CLAUDE.md Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (A3)
+- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (A2, A3)
 - camera.md: "Prefer a PC stage for every stage a camera runs on its device, depth aside" (A2)
 - camera.md: "A camera's pipeline holds only the stages its settings ask for" (A2)
 - panels.md: "A settings class mirrors the code it configures: a group for each step, in the order the code runs them" (A2)
