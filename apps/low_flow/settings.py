@@ -129,6 +129,12 @@ class PcGroup(BaseSettings):
     segmentation        : Group[SegmenterSettings]          = Group(SegmenterSettings, share=_batch_share, description="The mask")
 
 
+class _PerceptionFrameJoinSettings(PerceptionFrameJoinSettings):
+    """The join, its own latency not in the latency row, where the mask's and the poses' stand."""
+    latency: Field[int] = Field(0, access=Field.READ, label="Perception frames",
+                                description="Frame capture to the perception frame, the worst camera: average / 99th percentile (ms)")
+
+
 class PerceptionGroup(BaseSettings):
     """The perception pipeline, from the image to the raw pose and the mask, in its order: what it runs by, on the camera
     and on the PC, and what only the PC runs by."""
@@ -142,7 +148,7 @@ class PerceptionGroup(BaseSettings):
     pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings, share=[max_players])
     pose                : Group[PoseModelSettings]          = Group(PoseModelSettings, description="The pose model")
     pc                  : Group[PcGroup]                    = Group(PcGroup, share=[max_players], description="What only the PC runs by")
-    perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings, share=[frequency.as_('fps')])
+    perception_frame_join: Group[_PerceptionFrameJoinSettings] = Group(_PerceptionFrameJoinSettings, share=[frequency.as_('fps')])
 
 
 class PoseGroup(BaseSettings):

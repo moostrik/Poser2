@@ -18,15 +18,6 @@ camera's readings group; pinned values stay in their groups too; one name, `drop
 
 The survey's counts, 113 fields and 12 groups with nothing else, are not counted again here.
 
-## D. Segmentation and Poses chips
-
-Written 2026-12-01. Decided with Matthias: in the latency row, a `Segmentation` chip and a `Poses` chip beside each other,
-each the time from the capture to its result's hand-on, whoever makes it; the display does not wait for the poses.
-
-- **D2. The runs, on his go.** `-sim`, about 1 minute each: low_flow on `20261201-210819_LowMeasure`, `CAMERA` and `PC`;
-  deep_flow on its saved recording. Check: `Poses` about the recorded latency where the poses are recorded, `Segmentation`
-  beside it in low_flow, no stage drops more.
-
 ## Open
 
 - The Drops row's chain order: each app's `stages.py` list and `tests/test_stages.py` exist only to sort the chips in pipeline order; sorting by name or first drop would remove both. Parked (Matthias, 2026-12-01).
@@ -48,10 +39,6 @@ each the time from the capture to its result's hand-on, whoever makes it; the di
 - camera.md: "`oak_device/` holds only code that reads the same on depthai 2 and depthai 3" (C6)
 - panels.md: "A component's monitors come last in its settings" (C6)
 - docs.md: "State each fact in one place; elsewhere, link to that section instead of restating it" (C1 to C6)
-
-## Rules topic D touches
-
-- CLAUDE.md Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (D2)
 
 ## Rules it touches
 
