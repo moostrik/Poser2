@@ -18,27 +18,6 @@ camera's readings group; pinned values stay in their groups too; one name, `drop
 
 The survey's counts, 113 fields and 12 groups with nothing else, are not counted again here.
 
-CAMERA_PLAN topic A is built (da7e2a03..6a3fde14): the tracker's settings are `enter` and `stay`, the flow apps'
-inference settings sit at `setup.inference`, the render's `camera` stage is `input`. C4 empties groups in that layout; no step
-here names a tracker setting.
-
-- **C7. The whole.** Problem: the rows and the runs are only seen in an app. To do:
-  - Each app `-sim` once, at the end, both new rows read by eye: deep_flow, low_flow, hd_trio, white_space, smile,
-    about 1 minute each.
-  - deep_flow live on the OAK4, about 1 minute: the camera's own drops reach the row as `Camera 0`.
-  - deep_flow `-sim` about 1 minute, made to fall behind for 10 s by an uncommitted sleep in one stage's job: its chip
-    is seen red, and no longer red 10 s after, its total kept.
-  - The full suite in both venvs, and pyright.
-
-  Check: each app's rows as C3 and C5 say; no test fails.
-
-Documents, with the step that changes what they state: UTILS.md (the tally, the Stage's count; a stopped stage gets a
-chip but no log line), PANEL.md (the third row, `Drops`; the chips' camera id), SETTINGS.md (`Pinned`), CAMERA.md
-(health, readings, `roll_offset`), OAK4.md, INFERENCE.md, INPUT_THREADS.md, RECORDING.md, VIDEO.md, POSE.md and
-SCREEN_RECORDING.md where they name a count; HD_TRIO.md, LOW_FLOW.md's and OAK4.md's measured tables keep their rows;
-smile's SMILE.md and its README.md lines for `dropped_frames`; white_space's CALIBRATION.md (the `roll_offset` path,
-`camera_health`).
-
 ## Rules topic C touches
 
 - CLAUDE.md Concurrency: "A stage that drops an item shows the count to the user" (C1, C2, C3, C4)

@@ -587,7 +587,7 @@ def draw(frame: CameraFrame, message: CameraTracklets, poses: dict[int, np.ndarr
     cv2.imwrite(path, image)
 
 
-class ProbeReadings(OakReadings, DepthReadings):
+class ProbeReadings(DepthReadings, OakReadings):
     """An OAK4's readings and its depth's."""
 
 

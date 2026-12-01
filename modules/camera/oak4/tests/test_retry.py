@@ -146,7 +146,7 @@ class RetryTest(unittest.TestCase):
         self.assertEqual(opens, 1)
 
 
-class DepthCameraReadings(OakReadings, DepthReadings):
+class DepthCameraReadings(DepthReadings, OakReadings):
     """An OAK4's readings and its depth's."""
 
 

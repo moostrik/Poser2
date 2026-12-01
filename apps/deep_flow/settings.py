@@ -36,7 +36,7 @@ class Stage(IntEnum):
 #  OAK4 camera group (1 camera)
 # ---------------------------------------------------------------------------
 
-class _DepthCameraReadings(OakReadings, DepthReadings):
+class _DepthCameraReadings(DepthReadings, OakReadings):
     """An OAK's readings and its depth's."""
 
 

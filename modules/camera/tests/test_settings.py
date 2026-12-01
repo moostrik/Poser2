@@ -26,9 +26,9 @@ class TestReadings(unittest.TestCase):
             self.assertIs(type(settings().readings), readings)
 
     def test_a_camera_with_depth_has_both(self) -> None:
-        class Readings(OakReadings, DepthReadings):
+        class Readings(DepthReadings, OakReadings):
             pass
-        self.assertEqual(set(Readings().fields), set(RATES + RIG + OAK + DEPTH))
+        self.assertEqual(list(Readings().fields), RATES + RIG + OAK + DEPTH)    # the depth after the video, as the chain runs
 
 
 class TestRollOffsetIsABox(unittest.TestCase):
