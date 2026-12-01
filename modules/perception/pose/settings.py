@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from ..engine import ModelWorkerSettings
 from modules.pose import PoseModel
-from modules.settings import Field
+from modules.settings import BaseSettings, Field
 
 
 @dataclass(frozen=True)
@@ -20,12 +20,10 @@ _MODELS: dict[PoseModel, _ModelInfo] = {
 }
 
 
-class PoseEstimatorSettings(ModelWorkerSettings):
-    """The pose model's settings (RTMPose)."""
+class PoseModelSettings(BaseSettings):
+    """The choice of the pose model, the PC's or the camera's, and its input's size."""
 
-    enabled:   Field[bool]       = Field(True)
     pose_model: Field[PoseModel] = Field(PoseModel.RTMPOSE_L, access=Field.INIT, description="Pose model")
-    max_players:  Field[int]        = Field(1, min=1, max=16, access=Field.INIT)
 
     @property
     def width(self) -> int:
@@ -34,6 +32,13 @@ class PoseEstimatorSettings(ModelWorkerSettings):
     @property
     def height(self) -> int:
         return _MODELS[self.pose_model].height
+
+
+class PoseEstimatorSettings(PoseModelSettings, ModelWorkerSettings):
+    """The settings of the pose model on the PC (RTMPose)."""
+
+    enabled:   Field[bool]       = Field(True)
+    max_players:  Field[int]        = Field(1, min=1, max=16, access=Field.INIT)
 
     @property
     def model(self) -> str:

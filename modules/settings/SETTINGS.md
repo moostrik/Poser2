@@ -91,7 +91,7 @@ what the operator screen shows), and in the flow apps `flow`, the flow chain. A 
 
 ```
 apps/<app>/data/settings/
-    .startup.json          the startup file of each root group, {"setup": "studio", "flow": "mattijs"}
+    .startup.json          the startup file of each root group, {"setup": "settings", "flow": "mattijs"}
     setup/<name>.json      the root's own fields beside "setup"
     flow/<name>.json       the flow group itself
 ```
@@ -99,7 +99,7 @@ apps/<app>/data/settings/
 `save(root, group, name)` writes a group from `root.to_dict()`, atomically (a temporary file, then a replace); the
 setup's file is the root's dict without the other root groups, so a root field keeps its key beside `setup`.
 `load(root, group, name)` loads a file through `update_from_dict`, so loading one root group leaves every other field
-as it was. A root group not named in `.startup.json` starts on the store's default name (`studio`; smile's `Smile`).
+as it was. A root group not named in `.startup.json` starts on the store's default name (`studio`; deep_flow's `settings`, smile's `Smile`).
 `load_startup(root)` loads the setup first, then the other root groups; a root group without its file is logged and
 starts on its defaults, and the panel's Save then writes the file. A name is refused when it is
 empty, holds a path separator or starts with a dot.

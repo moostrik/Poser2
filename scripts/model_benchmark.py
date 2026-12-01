@@ -2,7 +2,7 @@
 
     python scripts/model_benchmark.py --app white_space
     python scripts/model_benchmark.py --app hd_trio --model-type onnx --reference logs/<earlier>.npz
-    python scripts/model_benchmark.py --app deep_flow --models person face
+    python scripts/model_benchmark.py --app hd_trio --models person
 
 Loads the app's startup settings file for the models it enables, their resolutions and its batch size
 (the players), feeds the same seeded crops (or `--image`) at the model's size one batch at a time,
@@ -271,7 +271,7 @@ def compare_outputs(outputs: dict[str, np.ndarray], reference: dict[str, np.ndar
 def main() -> None:
     assert __doc__ is not None
     parser = ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--app', required=True, choices=['white_space', 'hd_trio', 'deep_flow', 'low_flow', 'smile'])
+    parser.add_argument('--app', required=True, choices=['white_space', 'hd_trio', 'low_flow', 'smile'])
     parser.add_argument('--model-type', default='trt', choices=['trt', 'onnx'])
     parser.add_argument('--iterations', type=int, default=1000, help='timed batches per model')
     parser.add_argument('--warmup', type=int, default=100, help='untimed batches per model first')

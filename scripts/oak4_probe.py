@@ -25,8 +25,8 @@ their player's box; `--image` writes the last frame with its boxes and keypoints
 back, straightened by what it carries (`straight_image`), is held against the frame sent, straightened by its own
 reading, which the image then shows beside it; `--swing` adds
 this tilt to every second frame, so a frame warped by another's reading shows. With `--two-models` the points of the
-compared frames are held against the same model (`--pose-model`) on the PC, with the settings of `--app`, on the PC's own
-crop of that frame's box.
+compared frames are held against the same model (`--pose-model`) on the PC, with low_flow's settings, on the PC's own
+crop of that frame's box with the padding of `--app`.
 With `--live-sensor` the color sensor and the IMU run beside the fed chain in one pipeline, with `--live-depth` Neural
 Depth at `--depth` (`LiveSensors`). The depth is timed from its own capture, and the gaps in its captures are counted.
 With `--pc` the frames the camera hands back, without a model on the camera, go through the PC's stages (`PcChain`),
@@ -65,8 +65,8 @@ from modules.camera.oak4.control import DepthControl, Oak4SensorControl  # noqa:
 from modules.camera.oak4.pipeline import CONFIDENCE_STREAM, DEPTH_STREAM, add_camera, add_depth, add_imu  # noqa: E402
 from modules.camera.oak_device import IrLightControl, capture_time, clock_offset, has_ir_lights  # noqa: E402
 from modules.camera.oak4.slot_join import Joined, SlotJoin  # noqa: E402
-from modules.perception import CropExtractor, CropExtractorSettings, GpuImage, Perception, PersonDetectorSettings, SerialUploader, \
-    person, pose  # noqa: E402
+from modules.perception import CropExtractor, CropExtractorSettings, GpuImage, Perception, PersonDetectorSettings, \
+    PersonDetectorThresholdSettings, PoseEstimatorSettings, SerialUploader, person, pose  # noqa: E402
 from modules.perception.preprocessing.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import FrameDict, PoseModel, configure_features, decode_simcc, has_points  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
@@ -259,7 +259,8 @@ def app_setup(app: str, pose_model: PoseModel, interval: int | None):
     """The setup settings of `app`, from its startup settings file, with this pose model and, where given, this interval
     of its pose crop."""
     settings = import_module(f'apps.{app}.settings').Settings()
-    SettingsStore(ROOT / f'apps/{app}/data/settings').load_startup(settings)
+    default_startup: str = 'settings' if app == 'deep_flow' else 'studio'
+    SettingsStore(ROOT / f'apps/{app}/data/settings', default_startup).load_startup(settings)
     settings.setup.perception.pose.pose_model = pose_model
     settings.initialize()
     if interval is not None:
@@ -267,10 +268,23 @@ def app_setup(app: str, pose_model: PoseModel, interval: int | None):
     return settings.setup
 
 
+class PcModelSettings(TypedDict):
+    """The PC's two models' settings."""
+    detector: PersonDetectorSettings
+    pose: PoseEstimatorSettings
+
+
+def pc_model_settings(app: str, setup, pose_model: PoseModel) -> PcModelSettings:
+    """The PC's models of `app`, of its `setup`; low_flow's for deep_flow, which has none."""
+    if app == 'deep_flow':
+        setup = app_setup('low_flow', pose_model, None)
+    return PcModelSettings(detector=setup.perception.person_detector, pose=setup.perception.pose)
+
+
 class ChainSettings(TypedDict):
     """What a model chain runs by, as the camera takes it: the app's detector, tracker and pose crop settings and its
     `max_players`."""
-    detector: PersonDetectorSettings
+    detector: PersonDetectorThresholdSettings
     tracker: PerCamTrackerSettings
     crop: CropExtractorSettings
     max_players: int
@@ -286,19 +300,19 @@ class PcChain:
     """The PC's stages on the camera's frames, as the app's `main.py` wires them: the uploader, the person detector, the
     tracker, the crop and the pose model, without its other stages and its render. Each stage's samples and arrivals."""
 
-    def __init__(self, camera: Camera, setup) -> None:
+    def __init__(self, camera: Camera, setup, models: PcModelSettings) -> None:
         poses = setup.perception
         configure_features(setup.max_players)
         self._samples: dict[str, list[tuple[float, float]]] = {}        # by timer: when it was added and its time (s)
         self._arrivals: dict[str, list[tuple[float, float]]] = {}       # by stage: the frame's stamp and its latency (s)
         self._kernels: list[tuple[float, torch.cuda.Event, torch.cuda.Event]] = []
         self._interval: int = poses.pose_crop.interval
-        self.detector = person.PersonDetector(poses.person_detector,person.Resolution.R640X512)
+        self.detector = person.PersonDetector(models['detector'], person.Resolution.R640X512)
         self.oc_sort = OcSortTracker(0)
         self.tracker = PerCamTracker(poses.tracker,1, setup.max_players)
         self.uploader = SerialUploader(setup.camera.uploader)
-        self.poses = pose.PoseEstimator(poses.pose)
-        self.crops = CropExtractor((poses.pose_crop, poses.pose.width, poses.pose.height))
+        self.poses = pose.PoseEstimator(models['pose'])
+        self.crops = CropExtractor((poses.pose_crop, models['pose'].width, models['pose'].height))
         self.perception = Perception(setup.max_players, self.crops, self.poses, self.detector)
         self._stages = (self.detector, self.poses, self.perception, self.tracker, self.uploader)
 
@@ -508,11 +522,11 @@ class LiveSensors:
 
 
 class PointsOnPc:
-    """The PC's pose model, as the app's settings file runs it, on the PC's own crop of a box."""
+    """The PC's pose model, with the crop's padding of the app's settings file, on the PC's own crop of a box."""
 
-    def __init__(self, poses) -> None:
-        self._padding: float = poses.pose_crop.padding
-        self._model = pose.PoseEstimator(poses.pose)
+    def __init__(self, crop_settings: CropExtractorSettings, model: PoseEstimatorSettings) -> None:
+        self._padding: float = crop_settings.padding
+        self._model = pose.PoseEstimator(model)
         self._model._prepare()
 
     def points(self, image: np.ndarray, box: Rect) -> np.ndarray:
@@ -532,9 +546,9 @@ class PointsOnPc:
         return np.stack([x, y, scores[0]], axis=1)
 
 
-def report_points(frames: list[tuple[CameraFrame, int]], outputs: ChainOutputs, setup) -> None:
+def report_points(frames: list[tuple[CameraFrame, int]], outputs: ChainOutputs, setup, models: PcModelSettings) -> None:
     """The camera's points of `frames` against those of the same model on the PC, in % of the box's height."""
-    on_pc = PointsOnPc(setup.perception)
+    on_pc = PointsOnPc(setup.perception.pose_crop, models['pose'])
     off: list[float] = []
     compared: int = 0
     invalid: int = 0
@@ -597,7 +611,7 @@ class ProbeCameraSettings(Oak4CameraSettings):
 
 
 def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_model: PoseModel,
-                    placement: ReprojectionPlacement, setup, folder: Path, warm_up: float, seconds: float, image: str, start: int | None,
+                    placement: ReprojectionPlacement, setup, models: PcModelSettings, folder: Path, warm_up: float, seconds: float, image: str, start: int | None,
                     swing: float, with_pc: bool = False, node_times: bool = False, sensors: LiveSensors | None = None) -> int:
     """The camera fed `folder`, its chain by the app's `setup`: `warm_up` s, then `seconds` measured and reported;
     `with_pc`, the PC's stages on its frames; `sensors`, the sensors running beside."""
@@ -624,7 +638,7 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_
         recent.append(frame)
     camera.add_frame_callback(on_frame)
     camera.add_tracklet_callback(messages.append)
-    chain: PcChain | None = PcChain(camera, setup) if with_pc else None
+    chain: PcChain | None = PcChain(camera, setup, models) if with_pc else None
     link: str = ''
     dropped: int = 0
     dropped_crops: int = 0
@@ -722,7 +736,7 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_
         logger.info(f'RESULT tracklets without keypoints: {lost} whose frame\'s never came, {uncropped} without a crop')
         found, unposed = outputs.unposed(since)
         logger.info(f'RESULT frames with a player found {found}, of those {unposed} without a pose')
-        report_points(straight, outputs, setup)
+        report_points(straight, outputs, setup, models)
     by_stamp: dict[float, CameraFrame] = {frame.timestamp: frame for frame in recent}
     shown = [message for message in pointed or boxed if message.timestamp in by_stamp]
     if image and shown:
@@ -757,7 +771,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--live-sensor', action='store_true',
                         help="with --recording, the color sensor and the IMU run beside the fed chain")
     parser.add_argument('--live-depth', action='store_true', help='with --recording, Neural Depth at --depth runs beside the fed chain')
-    parser.add_argument('--app', choices=['low_flow', 'deep_flow'], default='low_flow', help="whose settings the chain, the PC's stages and the sensors beside a feed run by")
+    parser.add_argument('--app', choices=['low_flow', 'deep_flow'], default='low_flow', help="whose settings the chain, the PC's stages and the sensors beside a feed run by; the PC's models are low_flow's either way")
     parser.add_argument('--interval', type=int, default=None, help="frames from one pose crop to the next; left out, the app's")
     parser.add_argument('--image', default='', help='with --recording, write the last frame with its boxes and keypoints here')
     times = parser.add_mutually_exclusive_group()
@@ -804,8 +818,8 @@ def main(argv: list[str] | None = None) -> int:
                 logger.error(f'{args.app} has no depth: --live-depth takes --app deep_flow')
                 return 1
             sensors = LiveSensors(settings, setup.camera.cam_0, args.live_sensor, DepthModel[args.depth] if args.live_depth else None)
-        return probe_recording(settings, model_chain, pose_model, placement, setup, Path(args.recording), args.warm_up, args.seconds,
-                               args.image, args.start, args.swing, with_pc=args.pc, node_times=args.node_times, sensors=sensors)
+        return probe_recording(settings, model_chain, pose_model, placement, setup, pc_model_settings(args.app, setup, pose_model),
+                               Path(args.recording), args.warm_up, args.seconds, args.image, args.start, args.swing, with_pc=args.pc, node_times=args.node_times, sensors=sensors)
     depth: DepthSettings | None = None
     if not args.no_depth:
         depth = DepthSettings(depth_model=DepthModel[args.depth])

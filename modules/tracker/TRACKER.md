@@ -28,8 +28,8 @@ are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
 2. On the host, a tracker (`modules/tracker/`) works on those device tracks. It adds what one camera cannot
    know, and the same-camera identity the device fails to settle.
 
-With the PC detector (live and in playback; white_space's and hd_trio's by `person_detector.enabled`, the flow apps'
-by where their poses are made), the first tier runs on the host instead: perception's person detector and the
+With the PC detector (live and in playback; white_space's and hd_trio's by `person_detector.enabled`, low_flow's
+by where its poses are made), the first tier runs on the host instead: perception's person detector and the
 OC-SORT tracker ([below](#the-oc-sort-tracker)) stand in for the camera's YOLO and `ObjectTracker`, and their tracklets
 take the camera's place. One rule holds live and in playback: the camera's tracklets are the source's boxes, the
 device's YOLO live and the recorded tracklets in playback, and the PC detector on wins over them. With both on, the
@@ -69,7 +69,7 @@ player whatever it says. A person past `max_players` is ignored until a slot is 
 Each chain has one decision. With `camera_picks` the OAK4 picks, before its crops, with the same function on the same
 thresholds ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)): its tracklets name their slots (`CameraTracklet.track_id`), of its
 crop list, with or without a pose of the frame, and the tracker takes those. A player whose tracklet names none is LOST, and one whose slot names another track is
-removed, its slot taken with the next message. low_flow's does so with `pose_producer` `CAMERA`; a recording played on the PC names no slots, so there the tracker picks.
+removed, its slot taken with the next message. deep_flow's does so, low_flow's with `pose_producer` `CAMERA`; a recording played on the PC names no slots, so there the tracker picks.
 
 ## The OC-SORT tracker
 

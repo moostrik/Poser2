@@ -92,20 +92,9 @@
       }
     },
     "perception": {
-      "model_type": "TRT",
-      "onnx_path": "data/models",
-      "engine_path": "apps/deep_flow/data/models",
-      "verbose": false,
-      "pose_producer": "CAMERA",
       "person_detector": {
-        "model_type": "TRT",
-        "onnx_path": "data/models",
-        "engine_path": "apps/deep_flow/data/models",
-        "verbose": false,
         "confidence": 0.5,
-        "overlap": 0.5,
-        "interval": 2,
-        "offset": 1
+        "overlap": 0.5
       },
       "tracker": {
         "enter": {
@@ -124,7 +113,6 @@
         "padding": 0.25
       },
       "pose": {
-        "enabled": true,
         "pose_model": "RTMPOSE_L"
       },
       "perception_frame_join": {}

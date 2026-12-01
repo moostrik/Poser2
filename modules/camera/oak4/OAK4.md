@@ -621,7 +621,7 @@ model on the frame straightened on the PC, 2026-12-01, one run as above with the
 
 ### Frame size
 
-`resolution` sets the delivered frame on USB and `ethernet_resolution` the one on Ethernet. The backend reads the link the camera actually opened on, so a fallback to the other link gets that link's frame. Deep Flow runs `P800` on both (`setup/studio.json`).
+`resolution` sets the delivered frame on USB and `ethernet_resolution` the one on Ethernet. The backend reads the link the camera actually opened on, so a fallback to the other link gets that link's frame. Deep Flow runs `P800` on both (`setup/settings.json`).
 
 With the 640x512 detector and depth, on the probe, about 3 s each on USB and 10 s on Ethernet:
 
@@ -758,8 +758,8 @@ The pipeline is built on one frames source, `add_camera`'s sensor output with it
 video output takes it, and the model chain too, at `CAMERA` through the color warp ([The color warp](#the-color-warp)).
 It reads the frames, the tracklets and the IMU through queues on the node outputs, on depthai's callback thread,
 where they become the contract's and get their capture time. The device runs the model chain its app passes to the
-constructor, which follows from where the poses are made: in deep_flow and low_flow `OFF` at `pose_producer` `PC`,
-`TWO_MODELS` at `CAMERA`; no setting of the camera says so beside it, so the two cannot disagree. `DETECTOR` gives boxes only; in the two-model chain a tracklet carries its player's slot, of the frame's crop list, put on it
+constructor, which follows from where the poses are made: in deep_flow `TWO_MODELS`, in low_flow `OFF` at
+`pose_producer` `PC` and `TWO_MODELS` at `CAMERA`; no setting of the camera says so beside it, so the two cannot disagree. `DETECTOR` gives boxes only; in the two-model chain a tracklet carries its player's slot, of the frame's crop list, put on it
 per frame by `SlotJoin`, by device id.
 The join hands the frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. A frame
 whose crop list has not come while a newer frame's has, or within `keep` newer frames, goes out with its tracklets
@@ -907,7 +907,7 @@ Depth pixels move by the reprojection, and their values change too. Depth is mea
 | Depth | `DepthAligner`, two CUDA kernels          |
 | Boxes | `corrected_roi` and `corrected_keypoints` |
 
-`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. The color frame that goes to the PC is corrected there. The constructor's `reprojection_placement` says what the camera's models see: at `PC` that frame, as deep_flow and low_flow with the PC's poses, or at `CAMERA` a copy corrected on the camera, as both with the camera's, so they see the straight, mirrored frame the PC's do. Both sides correct by one `TiltCorrection`. The grey frame's is `CAMERA`, its Warp, which warps grey only (Luxonis docs); `PC` refuses at open. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC for the color frame and in the device warp for the grey one. `CAMERA` refuses `CYLINDRICAL` on the color frame at open (`check_placement`), which is no homography. It takes depth: the depth is aligned to the frame as the sensor took it, which goes out at either placement.
+`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. The color frame that goes to the PC is corrected there. The constructor's `reprojection_placement` says what the camera's models see: at `PC` that frame, as low_flow with the PC's poses, or at `CAMERA` a copy corrected on the camera, as deep_flow and low_flow with the camera's, so they see the straight, mirrored frame the PC's do. Both sides correct by one `TiltCorrection`. The grey frame's is `CAMERA`, its Warp, which warps grey only (Luxonis docs); `PC` refuses at open. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC for the color frame and in the device warp for the grey one. `CAMERA` refuses `CYLINDRICAL` on the color frame at open (`check_placement`), which is no homography. It takes depth: the depth is aligned to the frame as the sensor took it, which goes out at either placement.
 
 After a tilt step of 0.25° one depth **(seen; live only)** and a few frames' camera points can use another reprojection than their image; accepted, not worth the code. A possible fix: a short history of reprojections per camera, looked up by each output's stamp, or frames tagged with a warp id.
 

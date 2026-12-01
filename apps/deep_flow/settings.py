@@ -16,7 +16,7 @@ from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
 from modules.perception import CropExtractorSettings, PerceptionFrameJoinSettings, \
-    ModelType, PersonDetectorSettings, PoseEstimatorSettings, SerialUploaderSettings
+    PersonDetectorThresholdSettings, PoseModelSettings, SerialUploaderSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
 
@@ -114,31 +114,16 @@ class MotionFeature(BaseSettings):
 #  Pose pipeline group (no similarity — single player)
 # ---------------------------------------------------------------------------
 
-class PoseProducerType(IntEnum):
-    """Whose poses the app takes."""
-    PC =        0       # the PC's pose model
-    RECORDED =  1       # the recording's, in replay; live it is the PC's
-    CAMERA =    2       # the camera's own pose chain's, in replay the recording's on its tracklets
-
-
 class PerceptionGroup(BaseSettings):
     """The perception pipeline, from the image to the raw pose, in its order."""
     max_players:        Field[int]                  = Field(1, min=1, max=16, access=Field.INIT)
-    model_type:         Field[ModelType]            = Field(ModelType.TRT, access=Field.INIT)
-    onnx_path:          Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
-    engine_path:        Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
-    verbose:            Field[bool]                 = Field(False, access=Field.INIT)
     frequency:          Field[float]                = Field(30.0, access=Field.INIT)
     crop_interval:      Field[int]                  = Field(1, min=1, max=8, visible=False, description="Frames from one pose crop to the next")
 
-    pose_producer:      Field[PoseProducerType]     = Field(PoseProducerType.PC, access=Field.INIT, description="Where the pose pipeline runs: on the PC, on the camera, or the recording's poses in replay")
-
-    _batch_share: list = [max_players, model_type, onnx_path, engine_path, verbose]
-
-    person_detector     : Group[PersonDetectorSettings]     = Group(PersonDetectorSettings)   # the detector, on the PC or on the camera
+    person_detector     : Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The thresholds of the camera's person detector")
     tracker             : Group[PerCamTrackerSettings]      = Group(PerCamTrackerSettings)
     pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings, share=[max_players, crop_interval.as_('interval')])
-    pose                : Group[PoseEstimatorSettings]      = Group(PoseEstimatorSettings, share=_batch_share)
+    pose                : Group[PoseModelSettings]          = Group(PoseModelSettings, description="The camera's pose model")
     perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings, share=[frequency.as_('fps')])
 
 

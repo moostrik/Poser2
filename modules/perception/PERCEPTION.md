@@ -40,7 +40,7 @@ models share; each model has its package; the perception frame and its join, whi
 `Perception` (`perception.py`) is the data pipeline's perception stage, and the pose pipeline's frame source: the poses
 come out of it, whoever makes them, and with their set's capture times by camera (`add_pose_set_callback`), so
 an empty set names its images too. What makes the crop step's poses into poses with points is a producer
-(`PoseProducer`): the pose model, the recorded poses, the camera's. The app makes the one its `pose_producer` names, and
+(`PoseProducer`): the pose model, the recorded poses, the camera's. The app makes the one it runs with ([the camera's poses](#the-cameras-poses)), and
 adds its `submit` to the crop step's set callbacks; white_space and hd_trio have the pose model only. The tracker's callback latches each slot's newest tracklet (`set_tracklets`); an
 uploaded image set (`submit`, the uploader's snapshot callback) is queued for its own thread (`utils.Stage`), which
 makes a `Frame` per slot whose camera is in the set, and hands the frames and the set to the crop step. At most `WAITING` sets wait; beyond that
@@ -75,11 +75,11 @@ their results (NaN points, masks and crops None) in capture order.
 - A tracker annotation (`TrackerAnnotation`) adds `BBoxAzimuth` from its `world_angle`, and `Distance` from its
   `zone_distance` when that is a reading.
 - With the PC detector (a `PersonDetector` given; white_space and hd_trio build it when its `enabled` is on, INIT, live
-  and in playback, deep_flow and low_flow unless the poses are the camera's, and no model is loaded without it), the detector is the last model: after the
+  and in playback, low_flow unless the poses are the camera's, and no model is loaded without it), the detector is the last model: after the
   crops, each image of a set that is due goes to it (a None image of a dropped set to none), on the same upload and in submission order
   behind the crop models. A set is due every `interval`-th time, shifted by `offset`, by the stage's one count of its
   sets, dropped ones included, which the crop step reads too. A set that is not due sends the detector and the tracker
-  nothing: no miss, and the track's `age`, which counts its matches, stands still. deep_flow alternates
+  nothing: no miss, and the track's `age`, which counts its matches, stands still. The two can alternate
   (`interval` 2, `offset` 1, the pose crop's `interval` 2): the pose runs on one frame and the detector on the next,
   and a pose's box is that of the frame before it, as when the detector runs on every frame. A recording made so holds
   tracklets on every other frame and poses on the ones between. The detector's boxes serve the images after this one, through the OC-SORT tracker
@@ -123,12 +123,12 @@ in the crop, so they are put in that box, where the PC's pose model would put it
 - The submits queue for its own thread. Past 16 waiting sets the oldest goes on with the points that came, counted.
 - A replay plays them from the recording's poses track, as at `RECORDED`, on its recorded tracklets; a recording without
   that track gives NaN points.
-- low_flow and deep_flow take them with `pose_producer` `CAMERA`, low_flow to compare with the PC's model, deep_flow in
-  `setup/camera.json`, against "Prefer a PC stage for every stage a camera runs on its device" on purpose.
-  `pose.enabled` does nothing unless `PC`.
+- deep_flow takes its poses no other way, against "Prefer a PC stage for every stage a camera runs on its device" on
+  purpose; it has no model on the PC, and one boolean, replaying or not, gives its row `CAMERA` below. low_flow takes
+  them with `pose_producer` `CAMERA`, to compare with the PC's model. Its `pose.enabled` does nothing unless `PC`.
 
-`pose_producer` is the one choice of where the poses are made; all that goes with it follows
-(`pose/producer_type.py` of each app): the camera's model chain, the PC detector, where the models' frames are
+low_flow's `pose_producer` is the one choice of where its poses are made; all that goes with it follows
+(its `pose/producer_type.py`): the camera's model chain, the PC detector, where the models' frames are
 straightened, and who picks the players.
 
 | `pose_producer` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                       |

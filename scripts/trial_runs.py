@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = ROOT / 'apps' / 'deep_flow' / 'data' / 'settings'
 POINTER = SETTINGS / '.startup.json'
 GROUPS = ('setup', 'flow')
-DEFAULT_STARTUP = 'studio'
+DEFAULT_STARTUP = 'settings'
 TRIAL = 'trial'
 PYTHON = ROOT / '.venv' / 'Scripts' / 'python.exe'
 

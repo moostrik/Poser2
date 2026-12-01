@@ -20,10 +20,10 @@ Per thread, the callbacks in the order they are registered (`apps/deep_flow/main
 | the recording join's (`RecordingJoin`)            | matches a capture's items, hands the capture to the recorder   | nothing                                    |
 | the tracklets' (depthai)                          | queues them for the tracker, the board; `tracker.update`       | nothing                                    |
 | the tracker's                                     | associates the tracklets, to perception and the board          | nothing                                    |
-| perception's (`Perception`)                       | a pose per player, its predicted box, the crops                | nothing                                    |
-| the pose model's (`pose.PoseEstimator`)           | RTMPose on the crops, queues the poses for the pipeline        | its own model                              |
+| perception's (`Perception`)                       | a pose per player, its box; a replay's crops                   | nothing                                    |
+| the crops' join's (`CameraCropJoin`)              | the PC's crops at the camera's crop boxes                      | nothing                                    |
+| the poses' (`CameraPoseJoin`, `RecordedPoses`)    | the camera's points, or the recording's poses, to the pipeline | nothing                                    |
 | the pipeline's (`PosePipeline raw`)               | RAW, CLEAN, SMOOTH and their users, one capture time waiting   | nothing                                    |
-| the detector's (-sim, host detection)             | YOLOv8n on perception's image after its crops, then OC-SORT    | its own model                              |
 | the frame join's (`PerceptionFrameJoin`)          | joins the image and its depth, hands the frame on              | the next item                              |
 | the render                                        | every capture since the last tick, then the fluid              | the GPU, in a copy while its queue is full |
 
@@ -45,14 +45,14 @@ When an image is on the GPU, the uploader hands it to three others, each of whic
 - the camera-interval time sample;
 - through the snapshot callback, perception, which queues exactly that image, two waiting at most (the oldest
   dropped and handed on with its image None). On its own thread `Perception` makes a pose per player
-  from the tracker's newest boxes, each box predicted to the image's capture time, and hands them with the image to
-  the crop step, `CropExtractor.process(frames, snapshot)`, which cuts the crops from exactly this image and not a
-  newer one, at the pose model's input size, queued on the GPU and not waited for; it records a "crops ready" event and hands crops, poses and event to
-  the pose model, whose thread has RTMPose wait for that event on its own stream; with the pose model off
-  (`pose.enabled`), the poses go on without points. With `pose_producer` at `RECORDED` the recording's poses take the
-  pose model's place ([RECORDING.md](../recording/RECORDING.md#the-recorded-poses)). The producer
-  hands its poses on with the image's capture time, to the pipeline and the recorder. With host detection on (-sim) the
-  detector gets the image after its crops.
+  from the tracker's newest boxes. Live or fed, the camera's crops decide the poses and its own pose model finds their
+  points: the same snapshot goes to `CameraCropJoin`, whose crop step cuts the PC's crops at the camera's boxes, and
+  `CameraPoseJoin` puts the points in them ([PERCEPTION.md](../perception/PERCEPTION.md#the-cameras-poses)). In a replay
+  perception hands its poses with the image to the crop step, `CropExtractor.process(frames, snapshot)`, which cuts the
+  crops from exactly this image and not a newer one, and `RecordedPoses` gives them the recording's points
+  ([RECORDING.md](../recording/RECORDING.md#the-recorded-poses)). Either way a crop is at the pose model's input size,
+  queued on the GPU and not waited for, and the producer hands its poses on with the image's capture time, to the
+  pipeline and the recorder.
   The uploader knows nothing of poses.
 
 
@@ -74,7 +74,7 @@ of one moment; the render reads the newest poses from the board at its tick.
 ### The hand-overs' waits
 
 How long an item waits in a queue for its receiver, the `Wait …` timers in the time series (`measure` 9–19 s,
--sim, the recorded tracklets, the pose model in the app, `scripts/cadence_probe.py`):
+-sim, the recorded tracklets, the pose model in the app, on the PC, `scripts/cadence_probe.py` (gone)):
 
 | Queue                            | Mean     | p95      | Max      |
 |----------------------------------|----------|----------|----------|
@@ -114,7 +114,7 @@ drops about ten frames of each kind in the first 0.3 s, while the panel is built
 ## The cadence
 
 Measured in -sim on the P800 recording (20261111-123241 ([gone](FLOW.md#recordings-gone)), 992 × 800 at 50 fps, the player in view), per loop of the
-recording, by `scripts/cadence_probe.py`; two loops each, the two runs back to back:
+recording, by `scripts/cadence_probe.py` (gone), the PC detector and the pose model running; two loops each, the two runs back to back:
 
 | Depth alignment            | Motion measures | Ticks   | Tick p95 | Worst tick | Capture latency p95 | Camera thread p95 |
 |----------------------------|-----------------|---------|----------|------------|---------------------|-------------------|

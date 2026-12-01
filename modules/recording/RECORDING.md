@@ -141,9 +141,9 @@ The format is locked: every later version keeps reading these, and a recording m
 
 ## Recording
 
-deep_flow records live and in -sim alike: a recording played is recorded again as the replay camera hands it on,
-with the poses the app finds in it, so a recording without poses gets them by being played once with
-`pose_producer` `PC`. The recorder sits behind the live path: the app hands a camera's frames to the uploader first, and the
+deep_flow records live and in -sim alike. A replay is recorded again as the replay camera hands it on, with the
+recording's poses. Fed to the OAK4 (`replay` off) it is recorded with the camera's tracklets and poses of it, so a
+recording without poses gets them by being fed once. The recorder sits behind the live path: the app hands a camera's frames to the uploader first, and the
 recorder takes the tracklets from the uploader, straightened, the camera's or the PC detector's, whichever the app
 uses. A camera's frames wait for tracklets when the camera's detector or the PC detector is on, and a replay's when the
 recording it plays holds them.
@@ -259,12 +259,12 @@ hands its tracker the OC-SORT trackers' tracklets in their place ([PERCEPTION.md
 
 ## The recorded poses
 
-`RecordedPoses` (`modules/perception`) is the producer of poses an app makes in -sim with its `pose_producer` at
-`RECORDED`, in place of the pose model, which is then not made and not loaded. One rule for every track: the app's
+`RecordedPoses` (`modules/perception`) is the producer of poses deep_flow makes in a replay, and low_flow in -sim with its
+`pose_producer` at `RECORDED`, in place of the pose model, which is then not made and not loaded. One rule for every track: the app's
 settings say whose data is used, and the recording's never mixes with a model's; the PC detector's boxes over the
-camera's or the recorded tracklets (white_space's and hd_trio's `person_detector.enabled`; deep_flow's and low_flow's
-unless `pose_producer` is `CAMERA`), the PC's poses or the recorded ones (`pose_producer`, deep_flow's and low_flow's). Live, or fed to the camera, `RECORDED` runs the PC's pose model and logs one warning.
-Their `pose_producer` `CAMERA` plays the recorded poses too, on the recorded tracklets
+camera's or the recorded tracklets (white_space's and hd_trio's `person_detector.enabled`; low_flow's
+unless `pose_producer` is `CAMERA`), the PC's poses or the recorded ones (low_flow's `pose_producer`). Live, or fed to the camera, `RECORDED` runs the PC's pose model and logs one warning.
+deep_flow, and low_flow's `pose_producer` `CAMERA`, play the recorded poses on the recorded tracklets
 ([PERCEPTION.md](../perception/PERCEPTION.md#the-cameras-poses)); a recording without the poses track has none, so its players
 go on without points. A camera's points are recorded in the poses track only, as the PC's are.
 
@@ -312,7 +312,7 @@ recording tests share (`recordings.py`).
 | a player's poses in the metadata                        | about 400 bytes a frame      | five decimals **(deduction)**                   |
 | the detector in -sim                                    | 1 ms a frame on the GPU      | YOLOv8n                                         |
 
-By `scripts/pose_recording_probe.py`, on `20261112-124918_hands_v2` (P800, one player throughout), 12 s each:
+By `scripts/pose_recording_probe.py` (gone), deep_flow with the PC's pose model, on `20261112-124918_hands_v2` (P800, one player throughout), 12 s each:
 
 | Run                                            | Frames | With poses           | Pose latency median / p95 / max (ms) |
 |------------------------------------------------|--------|----------------------|--------------------------------------|

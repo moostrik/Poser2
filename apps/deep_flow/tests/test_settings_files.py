@@ -1,5 +1,5 @@
-"""deep_flow's settings files load into its settings: no unknown key, no value refused; the viewer panel lists every
-monitor."""
+"""deep_flow's settings files load into its settings: no unknown key, no value refused; its groups are in the pipeline's
+order, the crop's interval reaches the pose pipeline, and the viewer panel lists every monitor."""
 
 import unittest
 from pathlib import Path
@@ -20,6 +20,15 @@ class SettingsFilesTest(unittest.TestCase):
                 with self.subTest(group=group, name=name), self.assertNoLogs('modules.settings', level='WARNING'):
                     settings = Settings()
                     self.assertTrue(STORE.load(settings, group, name))
+
+    def test_the_perception_s_groups_are_in_the_pipeline_s_order(self) -> None:
+        self.assertEqual(list(Settings().setup.perception.children),
+                         ['person_detector', 'tracker', 'pose_crop', 'pose', 'perception_frame_join'])
+
+    def test_the_crop_s_interval_reaches_the_pose_pipeline(self) -> None:
+        setup = Settings().setup
+        setup.perception.pose_crop.interval = 2
+        self.assertEqual((setup.crop_interval, setup.pose.pose_pipeline.interval), (2, 2))
 
     def test_every_stage_has_two_monitors(self) -> None:
         settings = Settings()
