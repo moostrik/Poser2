@@ -59,7 +59,7 @@ slots of a camera follow those of the camera before, so with one player a slot i
 | the slot was free, a track is in the enter area    | the oldest such track (`device_age`) takes the slot  |
 
 The enter area is `enter.center`, `enter.height` and `enter.bottom`, with `enter.delay`, timed by stamps: a track enters
-that long after the frame it first appeared in (`first_stamps`, forgotten when it is REMOVED), so a skipped detector run
+that long after the frame it first appeared in (`first_stamps`, gone once a message says it REMOVED or holds it no more), so a skipped detector run
 does not shift it. The stay area is the looser `stay.center` and `stay.height`, so a player moving off center or
 crouching stays. Of two tracks equally old the one nearest the area's center is first, then the lowest device id. A
 player not detected for `stay.timeout` is removed, which in deep_flow and low_flow also ends their pose, as inference

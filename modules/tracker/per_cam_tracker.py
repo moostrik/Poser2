@@ -90,6 +90,8 @@ class PerCamTracker:
         tick: float | None = None
         for item in items:
             if isinstance(item, CameraTracklets):
+                if not item.tracklets:      # a frame without tracks
+                    self._first_stamps.pop(item.cam_id, None)
                 self._add_tracklet([Tracklet.from_camera(t) for t in item.tracklets])
             else:
                 tick = item

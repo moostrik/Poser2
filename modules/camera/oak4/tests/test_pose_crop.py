@@ -217,6 +217,12 @@ class CropScriptTest(unittest.TestCase):
                                      [tracklets(0.1, tracklet(1), tracklet(2))]]),
                          [[], [], [(0, 1)], [(0, 1), (1, 2)]])
 
+    def test_a_track_gone_without_removed_waits_again_under_the_same_id(self) -> None:
+        start = [gates(tracker_settings(0.05)), tracklets(0.0, tracklet(1))]
+        for gone in (tracklets(0.04), tracklets(0.04, tracklet(2, x=0.0))):
+            self.assertEqual(self.crops([start, [gone], [tracklets(0.08, tracklet(1))], [tracklets(0.14, tracklet(1))]]),
+                             [[], [], [], [(0, 1)]])
+
     def test_every_message_between_two_frames_is_seen(self) -> None:
         start = [gates(tracker_settings(0.05)), tracklets(0.0, tracklet(1)), tracklets(0.06, tracklet(1))]
         both = [tracklets(0.1, tracklet(1, REMOVED)), tracklets(0.2, tracklet(1, NEW, age=0))]    # its id has a new holder

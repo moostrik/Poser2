@@ -24,14 +24,9 @@ def player_slots(cam_id, max_players):
 
 
 def first_stamps(stamps, tracks, now):
-    """Each track's first stamp by its device id, after a frame's tracks, taken at `now`; a removed track's goes."""
-    stamps = dict(stamps)
-    for device_id, _, _, removed, *_ in tracks:
-        if removed:
-            stamps.pop(device_id, None)
-        else:
-            stamps.setdefault(device_id, now)
-    return stamps
+    """The first stamps of a frame's tracks, taken at `now`, by their device ids: a track that is removed, or not in the
+    frame, has none."""
+    return {device_id: stamps.get(device_id, now) for device_id, _, _, removed, *_ in tracks if not removed}
 
 
 def pick_players(slots, tracks, stamps, gates, now):
