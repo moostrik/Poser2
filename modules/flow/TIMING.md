@@ -692,14 +692,50 @@ the 20 ms a frame; the pose 25 a second, at its interval. The render runs over t
 `GPU fluid` holds the whole step, its passes without timers of their own.
 
 `GPU view` brackets `ViewLayer.update`: the crop and `ViewMask.place`, which hands the mask from CUDA to GL
-(`gl.Tensor`: map, copy into a pixel buffer, unmap). Nearly all of its time is OpenGL waiting after that hand-over, not
-the view's work and not the segmentation: measured 2026-12-01 (-sim, `20261201-210819_LowMeasure`, v_sync off, 30 s
-after 10 s), the view 1.41 to 1.47 ms median, its crop 0.008 and the mask drawn 0.006; with the mask's upload left
-out the view takes 0.023 and the wait moves to the camera image's hand-over before it (0.4 to 1.6 ms); with the
-segmentation off and a made-up mask uploaded each frame it stays 1.45. An Nsight Systems capture shows the CUDA copy
-done on the GPU 0.22 ms after it is called, with nothing of ours queued before it, and OpenGL drawing 1.66 ms
-(median) after that, in steps near 1.6 and 3.2 ms; why it waits that long is open in the
-[GL plan](../gl/GL_PLAN.md#findings-to-look-into). deep_flow hands over its image and depth the same way, before its view's timer (image 0.23, depth
-0.29 median), and its GPU is busy then, so the wait is mostly hidden **(deduction)**. Counted alike, low_flow's
-image and view take 1.9 ms against deep_flow's 0.72. The wait holds the GL queue, so the motion, the bridge and the
-fluid queued after it start later; it does not limit the frame rate.
+([`gl.Tensor`](../gl/texture/tensor.py)). The table holds the parts of it and of the image before it, a time, 1 December
+22:57 to 23:03, commit adf486574 **(deduction, from the start time)**, low_flow `-sim`, the recording
+`20261201-210819_LowMeasure`, the settings files `setup/settings.json` and `flow/settings.json` **(deduction)**,
+`v_sync` off, 30 s after 10 s of warm-up, median / p99 ms, the runs of a cell in run order. The hand-over is the map,
+the copy and the unmap; image + view is one timer over both:
+
+| Part                    | As it is                                       | No mask upload                                 | No segmentation | Made-up mask   |
+|-------------------------|------------------------------------------------|------------------------------------------------|-----------------|----------------|
+| `GPU view`              | 1.414 / 5.308, 1.465 / 6.109, 1.424 / 7.035    | 0.023 / 0.024, 0.024 / 0.025, 0.023 / 0.025    | 0.015 / 0.029   | 1.453 / 10.205 |
+| crop                    | 0.008 / 0.009, 0.008 / 0.008, 0.008 / 0.009    | 0.008 / 0.008, 0.008 / 0.009, 0.008 / 0.009    | 0.008 / 0.019   | 0.008 / 0.018  |
+| mask, hand-over         | 1.417 / 6.129, 1.466 / 6.170, 1.430 / 7.081    | none                                           | none            | 1.422 / 10.170 |
+| mask, buffer to texture | 0.006 / 0.007, 0.006 / 0.007, 0.006 / 0.007    | none                                           | none            | 0.006 / 0.007  |
+| image into GL           | 0.395 / 2.593, 0.444 / 4.230, 0.421 / 4.019    | 1.577 / 6.289, 1.544 / 5.859, 1.609 / 7.057    | 1.529 / 8.237   | 0.409 / 3.261  |
+| image + view            | not timed, 1.918 / 7.513, 1.851 / 8.216        | not timed, 1.568 / 5.883, 1.631 / 7.081        | not timed       | not timed      |
+| `Segmentation`          | 8.697 / 17.531, 5.286 / 15.718, 5.781 / 17.594 | 6.654 / 16.311, 6.732 / 14.287, 6.677 / 18.443 | off             | off            |
+
+No mask upload leaves the upload out; no segmentation turns the model off; made-up mask, with the model off, uploads a
+mask of 1024 × 576 each frame, where the segmentation's is 1024 × 768.
+
+deep_flow's parts, a time, one run, the same method, the commit not noted, the recording
+`20261130-170746_DeepMeasurement`, the settings files `setup/settings.json` and `flow/mattijs.json` **(deduction)**,
+median / p99 ms. `DeepFlowRender` updates the image, the depth and the view in that order, so one timer over the three
+holds the depth's hand-over:
+
+| Part                 | deep_flow     |
+|----------------------|---------------|
+| image into GL        | 0.227 / 0.365 |
+| depth into GL        | 0.286 / 1.893 |
+| `GPU view`           | 0.200 / 0.208 |
+| image + depth + view | 0.718 / 2.703 |
+
+The hand-over to the next GL draw, a time, an Nsight Systems capture of low_flow, commit adf486574, the same recording,
+30 s after 10 s of warm-up, one run, ms. The draws cluster near 1.6 and 3.2 ms after the call:
+
+| From, to                                          | Median | p90  |
+|---------------------------------------------------|--------|------|
+| the mask's copy called, its end (1281 hand-overs) | 0.22   |      |
+| the mask's copy's end, the next GL draw           | 1.66   | 3.12 |
+| the image's copy's end, the next GL draw          | 0.33   | 1.50 |
+
+- The view's time is the mask's hand-over; its drawing, crop and mask, is 0.014 ms
+- It is not the segmentation's work: with the model off and a made-up mask uploaded it is the same
+- Without the mask's upload the image's hand-over takes the time; a frame pays one wait, at the first hand-over GL
+  needs **(deduction)**
+- The hand-over's time is GL's wait after the copy is done, not the copy **(deduction)**
+- deep_flow's wait is mostly hidden in its GPU's other work **(deduction)**
+- The wait holds the GL queue, so the motion, the bridge and the fluid queued after it start later **(deduction)**
