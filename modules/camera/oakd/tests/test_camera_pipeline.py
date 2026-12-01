@@ -185,7 +185,7 @@ class OrientationAtOpenTest(unittest.TestCase):
         camera_settings = settings('A', False)
         camera_settings.rotation = rotation
         camera_settings.view_tilt = 16.0
-        camera_settings.readings.roll_offset = 0.5
+        camera_settings.roll_offset = 0.5
         camera = Camera(camera_settings, clips=clips, warp=WarpSettings(tilt_calibrated=tilt, roll_calibrated=roll))
         self.assertTrue(camera._open())
         self.addCleanup(camera._close)

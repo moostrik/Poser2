@@ -54,10 +54,10 @@ import torch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from modules.camera import CameraFrame, CameraPoses, CameraResolution, CameraTracklet, CameraTracklets, ClipFrame, \
+from modules.camera import CameraFrame, CameraPoses, CameraResolution, DepthReadings, CameraTracklet, CameraTracklets, ClipFrame, \
     ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameReadings, FrameType, ModelChain, ReprojectionPlacement, \
     Rotation, SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
-from modules.camera.oak4 import Camera, CameraLink, DepthModel, DepthSettings, Oak4CameraSettings, \
+from modules.camera.oak4 import Camera, CameraLink, DepthModel, DepthSettings, Oak4CameraSettings, OakReadings, \
     get_device_list  # noqa: E402
 from modules.camera.geometry import MountConfig  # noqa: E402
 from modules.camera.oak4 import camera as oak4_camera  # noqa: E402
@@ -71,9 +71,9 @@ from modules.inference.preprocessing.image_upload import nv12_to_rgb  # noqa: E4
 from modules.pose import FrameDict, PoseModel, configure_features, decode_simcc, has_points  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
-from modules.settings import SettingsStore  # noqa: E402
+from modules.settings import Group, SettingsStore  # noqa: E402
 from modules.tracker import PerCamTracker, PerCamTrackerSettings, OcSortTracker  # noqa: E402
-from modules.utils import DropWarning, Broadcast, PerformanceTimer, Rect, Waker  # noqa: E402
+from modules.utils import Broadcast, DropWarning, PerformanceTimer, Rect, Waker  # noqa: E402
 from modules.video import Hardware, StreamReader  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -587,6 +587,15 @@ def draw(frame: CameraFrame, message: CameraTracklets, poses: dict[int, np.ndarr
     cv2.imwrite(path, image)
 
 
+class ProbeReadings(OakReadings, DepthReadings):
+    """An OAK4's readings and its depth's."""
+
+
+class ProbeCameraSettings(Oak4CameraSettings):
+    """The camera under test, with a depth to read."""
+    readings: Group[ProbeReadings] = Group(ProbeReadings)
+
+
 def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_model: PoseModel,
                     placement: ReprojectionPlacement, setup, folder: Path, warm_up: float, seconds: float, image: str, start: int | None,
                     swing: float, with_pc: bool = False, node_times: bool = False, sensors: LiveSensors | None = None) -> int:
@@ -766,7 +775,7 @@ def main(argv: list[str] | None = None) -> int:
     if not devices:
         logger.error('no device found: is the camera on USB, or on the switch with PoE+?')
         return 1
-    settings = Oak4CameraSettings()
+    settings = ProbeCameraSettings()
     settings.device_id = args.device_id or devices[0]
     settings.fps = args.fps
     settings.resolution = CameraResolution[args.resolution]

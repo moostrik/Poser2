@@ -36,9 +36,8 @@
         "resolution": "P2160",
         "ethernet_resolution": "P800",
         "model_path": "data/models",
-        "readings": {
-          "roll_offset": 0.0
-        },
+        "roll_offset": 0.0,
+        "readings": {},
         "tilt_correction": false,
         "view_tilt": 0.0,
         "sensor": {
@@ -125,9 +124,7 @@
         "video_decoder": "iGPU",
         "folder": "20261121-194424_Oak Test_v2"
       },
-      "replay": {
-        "roll_offset": 0.0
-      }
+      "replay": {}
     },
     "generator": {
       "style_mode": "BOTH",

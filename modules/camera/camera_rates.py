@@ -2,12 +2,12 @@
 
 from modules.utils import FPS, Latency
 
-from .settings import CameraReadings, RigCameraReadings
+from .settings import CameraReadings, DepthReadings, RigCameraReadings
 
 
 class CameraRates:
     """The rate and the latency records of one camera's streams. A backend adds each item as it arrives, with its
-    capture time, on the thread it comes on; `update`, on the app's tick, writes them into the readings, so a stream
+    capture time, on the thread it comes on; `update`, on the app's tick, writes them into the readings that have them, so a stream
     that stopped falls to 0 there."""
 
     def __init__(self, readings: CameraReadings) -> None:
@@ -36,11 +36,12 @@ class CameraRates:
         readings: CameraReadings = self.readings
         readings.video_fps = round(self._video.get_rate_average(now), 1)
         readings.video_low_fps = round(self._video.get_rate_low(now), 1)
-        readings.video_latency = round(self._video_latency.get_average(now), 1)
-        readings.video_latency_p99 = round(self._video_latency.get_percentile_99(now), 1)
         if isinstance(readings, RigCameraReadings):
+            readings.video_latency = round(self._video_latency.get_average(now), 1)
+            readings.video_latency_p99 = round(self._video_latency.get_percentile_99(now), 1)
             readings.tracker_fps = round(self._tracker.get_rate_average(now), 1)
             readings.tracker_latency = round(self._tracker_latency.get_average(now), 1)
+        if isinstance(readings, DepthReadings):
             readings.depth_fps = round(self._depth.get_rate_average(now), 1)
             readings.depth_latency = round(self._depth_latency.get_average(now), 1)
             readings.depth_latency_p99 = round(self._depth_latency.get_percentile_99(now), 1)

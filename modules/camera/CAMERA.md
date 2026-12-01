@@ -57,7 +57,7 @@ One job: hand an app a camera. That is three things.
 - `connected` says whether the device is open now: a backend that keeps looking for its device (Vimba, both OAKs) is started
   without one and connects when it is there.
 - A backend's settings extend `CameraSettings` or `RigCameraSettings` with its device's fields, so the settings file keys
-  stay flat: `cam_0.fov` and `cam_0.readings.roll_offset` are the same keys for every rig backend. A backend whose
+  stay flat: `cam_0.fov` and `cam_0.roll_offset` are the same keys for every rig backend. A backend whose
   device takes a field live redeclares it without `Field.INIT`; the panel shows the backend's fields first.
 - `CameraSettings` holds what every camera has: `rotation`, the camera's turn about its lens axis (0, 90, 180 or 270°,
   in the roll's direction), and `mirror`, the straight image mirrored left to right, last; a view choice. The rotation
@@ -88,9 +88,13 @@ One job: hand an app a camera. That is three things.
   (`require_placement`): the OAK4's grey frame is straightened on the device only, its color at `CAMERA` not as a
   panorama (`check_placement`), and the PC builds no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its rotation alone, whatever
   its projection.
-- Nothing in the show reads a rig camera's readings: they are for setting the rig up. A backend fills what its
-  device measures and leaves the rest at its default, NaN for the angles. `roll_offset` sits with the readings,
-  beside the roll it corrects. Both OAKs report their `cpu`, `memory` and `temperature` from depthai's
+- Nothing in the show reads a rig camera's readings: they are for setting the rig up. A readings class
+  holds what its backend writes: `CameraReadings` the rates, every camera's; `RigCameraReadings` the video's latency,
+  the tracklets and the mount too, an OAK's and the replay's; `DepthReadings` the depth's, beside them in a camera class that has
+  depth (deep_flow's), for the OAK4 and the replay alike; `oak_device.OakReadings` an OAK's load, link and
+  `fov_factory`. Vimba and the webcam stamp a frame with its arrival, so they have no latency. Playback fills the
+  readings of the app's camera; an OAK's own stay unwritten there. An angle is NaN until it is measured.
+  `roll_offset`, which is set by hand, is the camera's (`RigCameraSettings`). Both OAKs report their `cpu`, `memory` and `temperature` from depthai's
   `SystemLogger` node, once a second (`oak_device.add_system_logger`): the OAK-D its two Leon CPUs' average and its
   DDR memory, the OAK4 its CPU and DDR memory. `link` is the OAK4's USB or Ethernet, the OAK-D's USB speed
   (`getUsbSpeed`). All four go back to 0 and empty when the camera closes.

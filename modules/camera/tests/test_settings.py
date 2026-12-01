@@ -1,8 +1,34 @@
-"""A rig camera's settings: its readings' one value that is set and saved, `roll_offset`."""
+"""A camera's settings: the fields each class of readings has, and a rig camera's `roll_offset`, which is set and saved."""
 
 import unittest
 
-from modules.camera import RigCameraReadings, RigCameraSettings
+from modules.camera import CameraReadings, CameraSettings, DepthReadings, RigCameraReadings, RigCameraSettings
+from modules.camera.oak_device.device_settings import OakDeviceSettings, OakReadings
+from modules.settings import Widget
+
+RATES: list[str] = ['video_fps', 'video_low_fps']
+RIG: list[str] = ['video_latency', 'video_latency_p99', 'tracker_fps', 'tracker_latency', 'tracklets',
+                  'tilt_measured', 'roll_measured', 'tilt_corrected', 'roll_corrected']
+DEPTH: list[str] = ['depth_fps', 'depth_latency', 'depth_latency_p99']
+OAK: list[str] = ['cpu', 'memory', 'temperature', 'link', 'fov_factory']
+
+
+class TestReadings(unittest.TestCase):
+    def test_each_class_has_what_its_backend_writes(self) -> None:
+        for readings, names in ((CameraReadings, RATES), (RigCameraReadings, RATES + RIG), (DepthReadings, DEPTH),
+                                (OakReadings, RATES + RIG + OAK)):
+            with self.subTest(readings=readings.__name__):
+                self.assertEqual(list(readings().fields), names)
+
+    def test_each_camera_has_its_readings(self) -> None:
+        for settings, readings in ((CameraSettings, CameraReadings), (RigCameraSettings, RigCameraReadings),
+                                   (OakDeviceSettings, OakReadings)):
+            self.assertIs(type(settings().readings), readings)
+
+    def test_a_camera_with_depth_has_both(self) -> None:
+        class Readings(OakReadings, DepthReadings):
+            pass
+        self.assertEqual(set(Readings().fields), set(RATES + RIG + OAK + DEPTH))
 
 
 class TestRollOffsetIsABox(unittest.TestCase):
@@ -10,23 +36,19 @@ class TestRollOffsetIsABox(unittest.TestCase):
     stray `min=` away from silently becoming one — worth a test rather than a comment."""
 
     def test_it_resolves_to_a_number_box(self) -> None:
-        from modules.settings import Widget
-        field = RigCameraReadings.roll_offset
+        field = RigCameraSettings.roll_offset
         self.assertEqual(Widget.resolve(field), Widget.number)
         self.assertIsNone(field.min)
         self.assertIsNone(field.max)
 
     def test_it_is_recorded_in_the_settings_file(self) -> None:
-        """It is a measurement, so unlike the rest of `readings` it has to survive a save."""
+        """It is a measurement, and it has to survive a save."""
         camera = RigCameraSettings()
-        camera.readings.roll_offset = -2.2458989103710865
-        self.assertIn('roll_offset', camera.to_dict()['readings'])
-        self.assertEqual(camera.to_dict()['readings']['roll_offset'], -2.2458989103710865)
+        camera.roll_offset = -2.2458989103710865
+        self.assertEqual(camera.to_dict()['roll_offset'], -2.2458989103710865)
 
-    def test_the_rest_of_readings_stays_out_of_the_settings_file(self) -> None:
-        stored = RigCameraSettings().to_dict()['readings']
-        for read_only in ('video_fps', 'tilt_measured', 'roll_measured', 'fov_factory'):
-            self.assertNotIn(read_only, stored)
+    def test_the_readings_stay_out_of_the_settings_file(self) -> None:
+        self.assertEqual(OakDeviceSettings().to_dict()['readings'], {})
 
 
 if __name__ == '__main__':

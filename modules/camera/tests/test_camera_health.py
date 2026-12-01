@@ -5,11 +5,21 @@ one camera out of four off) need no hardware."""
 import math
 import unittest
 
-from modules.camera import CameraHealth, CameraHealthSettings, RigCameraSettings, mount_deviation, fps_deviation
+from modules.camera import CameraHealth, CameraHealthSettings, DepthReadings, RigCameraSettings, mount_deviation, fps_deviation
+from modules.camera.oak_device.device_settings import OakDeviceSettings, OakReadings
+from modules.settings import Group
+
+
+class DepthCameraReadings(OakReadings, DepthReadings):
+    """An OAK's readings and its depth's."""
+
+
+class DepthCameraSettings(OakDeviceSettings):
+    readings: Group[DepthCameraReadings] = Group(DepthCameraReadings)
 
 
 def published_link(*links: str) -> str:
-    cameras: list[RigCameraSettings] = [RigCameraSettings() for _ in links]
+    cameras: list[OakDeviceSettings] = [OakDeviceSettings() for _ in links]
     for camera, link in zip(cameras, links):
         camera.readings.link = link
     settings = CameraHealthSettings()
@@ -125,7 +135,7 @@ class TestPinnedLatency(unittest.TestCase):
     def test_the_slowest_camera_is_published(self) -> None:
         cameras: list[RigCameraSettings] = []
         for video, depth in [(26.0, 47.0), (28.0, 44.0)]:
-            camera = RigCameraSettings()
+            camera = DepthCameraSettings()
             camera.readings.video_latency = video
             camera.readings.depth_latency = depth
             cameras.append(camera)

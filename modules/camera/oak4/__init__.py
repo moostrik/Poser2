@@ -11,4 +11,4 @@ from .device import     CameraLink, get_device_list
 from .models import KEYPOINTS_OUTPUT, RTMPOSE_ARCHIVES
 from .sensor import     DepthModel
 from .settings import   DepthSettings, Oak4CameraSettings
-from ..oak_device import WarpSettings
+from ..oak_device import OakReadings, WarpSettings

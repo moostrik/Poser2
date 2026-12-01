@@ -243,9 +243,8 @@
         "mirror": true,
         "projection": "CYLINDRICAL",
         "reprojection_placement": "CAMERA",
-        "readings": {
-          "roll_offset": -1.0
-        },
+        "roll_offset": -1.0,
+        "readings": {},
         "sensor": {
           "exposure": 20000,
           "iso": 1549
@@ -260,9 +259,8 @@
         "mirror": true,
         "projection": "CYLINDRICAL",
         "reprojection_placement": "CAMERA",
-        "readings": {
-          "roll_offset": -0.9051853884475903
-        },
+        "roll_offset": -0.9051853884475903,
+        "readings": {},
         "sensor": {
           "exposure": 20000,
           "iso": 1149
@@ -277,9 +275,8 @@
         "mirror": true,
         "projection": "CYLINDRICAL",
         "reprojection_placement": "CAMERA",
-        "readings": {
-          "roll_offset": -2.2458989103710865
-        },
+        "roll_offset": -2.2458989103710865,
+        "readings": {},
         "sensor": {
           "exposure": 20000,
           "iso": 1549
@@ -294,9 +291,8 @@
         "mirror": true,
         "projection": "CYLINDRICAL",
         "reprojection_placement": "CAMERA",
-        "readings": {
-          "roll_offset": -0.6983032787353464
-        },
+        "roll_offset": -0.6983032787353464,
+        "readings": {},
         "sensor": {
           "exposure": 20000,
           "iso": 1549

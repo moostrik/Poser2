@@ -10,11 +10,11 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraRates, CameraResolution, ReprojectionPlacement, Reprojection, ModelChain, require_model_chain, CameraFrame, RigCameraReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
+from .. import CameraRates, CameraResolution, ReprojectionPlacement, Reprojection, ModelChain, require_model_chain, CameraFrame, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
-from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens_report, \
+from ..oak_device import OakReadings, clock_offset, capture_time, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, SensorControl, ColorSensorControl, ColorSensorSettings, WarpSettings, IrLightControl, \
     has_ir_lights, DetectorSettings, MountReadout, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
     calibrate
@@ -109,10 +109,10 @@ class Camera(Thread):
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK-D frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='OAK-D tracklets')
 
-        self.mount_readout: MountReadout = MountReadout(self.settings.readings, IMU_BOARD_ROLL)
+        self.mount_readout: MountReadout = MountReadout(self.settings, IMU_BOARD_ROLL)
 
     @property
-    def readings(self) -> RigCameraReadings:
+    def readings(self) -> OakReadings:
         return self.settings.readings
 
     @property
@@ -217,7 +217,7 @@ class Camera(Thread):
     def _close(self) -> None:
         self.running = False
         self.pipeline = None
-        readings: RigCameraReadings = self.settings.readings       # they update on a message, and none come now
+        readings: OakReadings = self.settings.readings       # they update on a message, and none come now
         readings.cpu = readings.memory = readings.temperature = 0.0
         readings.link = ''
         if self.device is None:
@@ -401,7 +401,7 @@ class Camera(Thread):
     def _video_callback(self, msg: dai.ImgFrame) -> None:
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
-        readings: RigCameraReadings = self.settings.readings
+        readings: OakReadings = self.settings.readings
         self.rates.add_video(arrival, timestamp)
         clip_input: ClipInput | None = self.clip_input
         if clip_input is not None:
@@ -425,7 +425,7 @@ class Camera(Thread):
 
     def _system_callback(self, msg: dai.SystemInformation) -> None:
         """The device's report of its load: the two Leon CPUs' average, the DDR memory in use, the chip's temperature."""
-        readings: RigCameraReadings = self.settings.readings
+        readings: OakReadings = self.settings.readings
         readings.cpu = (msg.leonCssCpuUsage.average + msg.leonMssCpuUsage.average) / 2.0 * 100.0
         system_readings(readings, msg)
 
@@ -436,7 +436,7 @@ class Camera(Thread):
 
     def _follow_imu(self, tilt: float, roll: float) -> None:
         """At PC, a new reprojection when the IMU's tilt or roll moved `TILT_STEP`, the roll past the rotation."""
-        readings: RigCameraReadings = self.settings.readings
+        readings: OakReadings = self.settings.readings
         if not math.isnan(readings.tilt_corrected) and not moved_a_step(tilt, roll, self.mount_config.tilt, self.mount_config.roll):
             return
         self.mount_config = replace(self.mount_config, tilt=tilt, roll=roll)

@@ -23,9 +23,8 @@
         "device_id": "",
         "link": "USB",
         "ethernet_resolution": "P800",
-        "readings": {
-          "roll_offset": 0.0
-        },
+        "roll_offset": 0.0,
+        "readings": {},
         "sensor": {
           "exposure": 19218,
           "iso": 1029,

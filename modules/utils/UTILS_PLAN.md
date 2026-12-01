@@ -37,35 +37,6 @@ here names a tracker setting.
 
   Check: `test_camera_health`: badge, verdicts and log line as today; `test_controls`: the id with several cameras and
   without with one, whole ms.
-- **C6. The readings are what the backend writes.** Problem **(seen)**: `RigCameraReadings` has fields some backends
-  never write, shown as 0, NaN or empty, and `roll_offset`, which is set by hand; Vimba and the webcam stamp a frame
-  with its arrival, so their latency is always 0. To do:
-  - The classes follow what is written:
-
-    | Fields                                          | OAK4       | OAK-D | Replay                   | Vimba | Webcam |
-    |-------------------------------------------------|------------|-------|--------------------------|-------|--------|
-    | `video_fps`, `video_low_fps`                    | yes        | yes   | yes                      | yes   | yes    |
-    | `video_latency`, `video_latency_p99`            | yes        | yes   | yes                      |       |        |
-    | `tracker_fps`, `tracker_latency`, `tracklets`   | yes        | yes   | yes                      |       |        |
-    | `tilt_`, `roll_measured`                        | yes        | yes   | yes                      |       |        |
-    | `tilt_`, `roll_corrected`                       | yes        | yes   | given a `TiltCorrection` |       |        |
-    | `depth_fps`, `_latency`, `_latency_p99`         | with depth |       | with depth               |       |        |
-    | `cpu`, `memory`, `temperature`, `link`          | yes        | yes   |                          |       |        |
-    | `fov_factory`                                   | yes        | yes   |                          |       |        |
-
-    `CameraReadings` is the first row: rates only. `RigCameraReadings` adds the next four. `DepthReadings`, beside them
-    in `modules/camera/settings.py`, is the depth's row, shared by the OAK4 and the replay and written once; a camera
-    class that has `DepthSettings` (deep_flow's) has it in its readings. The OAKs' own class in `oak_device` adds the
-    last two. smile's `replay` group is a `RigCameraReadings`, without depth, which it does not record.
-  - Playback fills the readings group of the app's camera, in no group of its own: `cpu`, `memory`, `temperature`,
-    `link` and `fov_factory` stay unwritten there in `-sim`.
-  - `CameraRates` writes the latency, the tracker's and the depth's values into a readings class that has them.
-  - `roll_offset` goes into `RigCameraSettings`, agreed with the camera thread; `MountReadout` and `straighten` take it
-    from there. The settings files of every app move it one level up, values unchanged (white_space's are not 0);
-    smile's `replay` one goes. The move is made in what each file holds when C6 is built.
-
-  Check: unit tests of which class has which fields and of `roll_offset` in `to_dict`; each settings file loads with no
-  unknown key and the same `roll_offset` per camera.
 - **C7. The whole.** Problem: the rows and the runs are only seen in an app. To do:
   - Each app `-sim` once, at the end, both new rows read by eye: deep_flow, low_flow, hd_trio, white_space, smile,
     about 1 minute each.

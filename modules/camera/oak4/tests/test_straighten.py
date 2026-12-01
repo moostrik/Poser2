@@ -13,7 +13,7 @@ from modules.camera.oak4.settings import Oak4CameraSettings
 
 def grey() -> Oak4CameraSettings:
     settings = Oak4CameraSettings(device_id='A', color=False, view_tilt=16.0)
-    settings.readings.roll_offset = 0.5
+    settings.roll_offset = 0.5
     return settings
 
 

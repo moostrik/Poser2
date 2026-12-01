@@ -25,7 +25,7 @@ def device_warp_orientation(settings: RigCameraSettings, warp: WarpSettings | No
         readings.tilt_corrected = readings.roll_corrected = math.nan
         return replace(mount, tilt=mount.view_tilt, roll=0.0)
     calibrated: tuple[float, float] = (warp.tilt_calibrated, warp.roll_calibrated) if warp is not None else (0.0, 0.0)
-    tilt, roll = calibrated_orientation(*calibrated, readings.roll_offset, mount.rotation)
+    tilt, roll = calibrated_orientation(*calibrated, settings.roll_offset, mount.rotation)
     logger.info(f'{device_id} warp from its calibration: tilt {tilt:+.2f}, roll {roll:+.2f}')
     readings.tilt_corrected = tilt
     readings.roll_corrected = roll

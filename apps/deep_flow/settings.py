@@ -8,8 +8,8 @@ from enum import IntEnum, auto
 
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
-from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
+from modules.camera import CameraHealthSettings, CameraResolution, DepthReadings
+from modules.camera.oak4 import DepthSettings, Oak4CameraSettings, OakReadings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -42,9 +42,15 @@ class _CameraHealthSettings(CameraHealthSettings):
                                       description="Frame capture to the depth's arrival on the PC: average / 99th percentile (ms)")
 
 
+class _DepthCameraReadings(OakReadings, DepthReadings):
+    """An OAK's readings and its depth's."""
+
+
 class DeepFlowCameraSettings(Oak4CameraSettings):
     """deep_flow's OAK4: an OAK4's settings and its Neural Depth."""
     depth: Group[DepthSettings] = Group(DepthSettings)
+
+    readings: Group[_DepthCameraReadings] = Group(_DepthCameraReadings)
 
 
 class Oak4Group(BaseSettings):

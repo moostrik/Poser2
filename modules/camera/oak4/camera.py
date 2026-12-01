@@ -12,10 +12,10 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraCrops, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraCropsCallback, CameraFrameCallback, CameraPosesCallback, \
+from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrops, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraCropsCallback, CameraFrameCallback, CameraPosesCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ModelChain, ClipFrame, ClipInfo, ClipSource
 from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report
-from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens_report, \
+from ..oak_device import OakReadings, clock_offset, capture_time, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
     system_readings, device_warp_orientation, calibrate, DetectorSettings, SequenceGaps, WarpSettings
 from modules.pose import PoseModel
@@ -159,7 +159,7 @@ class Camera(Thread):
         self._pose_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} poses')
         self._tracklet_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} tracklets')
 
-        self.mount_readout: MountReadout = MountReadout(self.settings.readings, IMU_BOARD_ROLL)
+        self.mount_readout: MountReadout = MountReadout(self.settings, IMU_BOARD_ROLL)
         self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
 
         # TILT CORRECTION — the color frame's lens, the camera's own or the recording's, read at the open.
@@ -172,7 +172,7 @@ class Camera(Thread):
         self._transformation: dai.ImgTransformation | None = None
 
     @property
-    def readings(self) -> RigCameraReadings:
+    def readings(self) -> OakReadings:
         return self.settings.readings
 
     @property
@@ -419,7 +419,7 @@ class Camera(Thread):
                 logger.debug(f'{self.device_id} device close: {exc}')
             self.device = None
 
-        readings: RigCameraReadings = self.settings.readings        # they update on a frame, and none come now
+        readings: OakReadings = self.settings.readings        # they update on a frame, and none come now
         self.rates.reset()
         readings.cpu = readings.memory = readings.temperature = 0.0
         readings.link = ''
@@ -565,7 +565,7 @@ class Camera(Thread):
         if self._problem:
             logger.info(f'{self.device_id} delivers frames again')
             self._problem = ''
-        readings: RigCameraReadings = self.settings.readings
+        readings: OakReadings = self.settings.readings
         clip_input: ClipInput | None = self.clip_input
         sent: SentClip | None = None
         if clip_input is not None:
@@ -599,7 +599,7 @@ class Camera(Thread):
 
     def _frame_readings(self, msg: dai.ImgFrame) -> FrameReadings:
         """The IMU's latest tilt and roll, and the exposure (µs) and ISO this frame was taken with."""
-        readings: RigCameraReadings = self.settings.readings
+        readings: OakReadings = self.settings.readings
         return FrameReadings(readings.tilt_measured, readings.roll_measured,
                              int(msg.getExposureTime().total_seconds() * 1000000), msg.getSensitivity())
 
@@ -651,7 +651,7 @@ class Camera(Thread):
                                               straightened=self.models_straight))
 
     def _system_callback(self, name: str, msg: dai.SystemInformationRVC4) -> None:
-        readings: RigCameraReadings = self.settings.readings
+        readings: OakReadings = self.settings.readings
         readings.cpu = msg.cpuAvgUsage.average * 100.0
         system_readings(readings, msg)
 

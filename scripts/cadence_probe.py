@@ -41,7 +41,7 @@ from modules.camera import CameraFrame, FrameType  # noqa: E402
 from modules.pose import FrameDict  # noqa: E402
 from modules.settings import BaseSettings, SettingsStore  # noqa: E402
 from modules.render import Motion3DLayer, MotionInput  # noqa: E402
-from modules.utils import DropWarning, Broadcast, PerformanceTimer, install_excepthooks, setup_logging  # noqa: E402
+from modules.utils import Broadcast, DropWarning, PerformanceTimer, install_excepthooks, setup_logging  # noqa: E402
 from apps.deep_flow.main import DeepFlowMain  # noqa: E402
 from apps.deep_flow.settings import PoseProducerType, Settings, Stage  # noqa: E402
 

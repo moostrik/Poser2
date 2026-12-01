@@ -37,7 +37,7 @@ Calibrate in this order. Cameras first: everything else is tuned against the fra
      `Camera WARNING` the log names the camera and the failed check, and for the mount the camera row the axis: each view shows how far its tilt
      and roll moved since the open, red past 0.25°; press Straighten and save.
    - Level each camera against a spirit level, read its roll, type it into
-     `camera.cam_N.readings.roll_offset`.
+     `camera.cam_N.roll_offset`.
    - Look at the panorama row (always on; `render.panorama.parts` says which pieces draw). With
      someone standing near the middle of the room, the overlaps must coincide at head and knee
      height. If not, see *Reading the panorama*.
@@ -695,7 +695,7 @@ camera never straightened warps at tilt 0 and roll 0. Straighten does nothing in
   the open (live − corrected, signed), each red past 0.25°, with `no IMU` in place of tilt and roll for a
   board without one. It is what names the camera and the axis on a `WARNING`. The frame rate has its own
   verdict in the badge, `camera.camera_health.camera_fps`, off when any camera is more than 5 % off `fps`.
-- **`camera.cam_N.readings.roll_offset`** — what that camera reads when level. Subtracted from the raw
+- **`camera.cam_N.roll_offset`** — what that camera reads when level. Subtracted from the raw
   reading, so the roll the warp undoes is the camera's true roll. Per camera and never shared: it
   absorbs each unit's own sensor error, and those differ (cam_2 reads −2.25° sitting level; see *Site
   facts*). A wrong offset slants that camera's picture. Tilt has no offset — there is no reference to

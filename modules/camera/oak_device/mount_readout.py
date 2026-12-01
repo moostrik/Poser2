@@ -4,7 +4,7 @@ its tilt and roll into the readings."""
 import math
 from typing import Any, cast
 
-from .. import RigCameraReadings
+from .. import RigCameraSettings
 from ..geometry import orientation_from_gravity, imu_to_camera, unroll_imu_frame
 
 IMU_RATE_HZ: int = 5
@@ -21,8 +21,8 @@ class MountReadout:
     its tilt and its roll less `roll_offset` into the readings. `board_roll` is the IMU's turn on the board (°);
     `imu_rotation` the board's IMU-to-camera extrinsics, None where it has none."""
 
-    def __init__(self, readings: RigCameraReadings, board_roll: float) -> None:
-        self.readings: RigCameraReadings = readings
+    def __init__(self, settings: RigCameraSettings, board_roll: float) -> None:
+        self.settings: RigCameraSettings = settings
         self.board_roll: float = board_roll
         self.imu_rotation: list[list[float]] | None = None
         self.gravity: tuple[float, float, float] | None = None
@@ -45,6 +45,6 @@ class MountReadout:
             return None
         tilt, roll = orientation_from_gravity(*self.gravity)
         self.tilt, self.roll = tilt, roll
-        self.readings.tilt_measured = tilt      # no offset: nothing on site measures the true tilt to set one against
-        self.readings.roll_measured = roll - self.readings.roll_offset
+        self.settings.readings.tilt_measured = tilt      # no offset: nothing on site measures the true tilt to set one against
+        self.settings.readings.roll_measured = roll - self.settings.roll_offset
         return tilt

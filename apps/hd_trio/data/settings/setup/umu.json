@@ -18,9 +18,8 @@
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
-        "readings": {
-          "roll_offset": 0.0
-        },
+        "roll_offset": 0.0,
+        "readings": {},
         "auto_exposure": true,
         "sensor": {
           "exposure": 30001,
@@ -47,9 +46,8 @@
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
-        "readings": {
-          "roll_offset": 0.0
-        },
+        "roll_offset": 0.0,
+        "readings": {},
         "auto_exposure": true,
         "sensor": {
           "exposure": 30001,
@@ -76,9 +74,8 @@
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
-        "readings": {
-          "roll_offset": 0.0
-        },
+        "roll_offset": 0.0,
+        "readings": {},
         "auto_exposure": true,
         "sensor": {
           "exposure": 29994,

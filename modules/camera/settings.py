@@ -53,32 +53,29 @@ class CameraReadings(BaseSettings):
     """What every camera reports back: the rate its frames arrive at. Read-only; a backend fills it."""
     video_fps:        Field[float] = Field(0.0, access=Field.READ, description="Video FPS")
     video_low_fps:    Field[float] = Field(0.0, access=Field.READ, description="Video rate, 1% low (fps): at the 99th percentile gap between frames")
-    video_latency:    Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to arrival on the PC, average")
-    video_latency_p99: Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to arrival on the PC, 99th percentile")
 
 
 class RigCameraReadings(CameraReadings):
-    """What a rig camera reports back about itself, for setting the rig up, and `roll_offset`, which corrects
-    its roll reading."""
-    cpu:              Field[float] = Field(0.0, access=Field.READ, newline=True, unit="%", description="Camera CPU use, all cores")
-    memory:           Field[float] = Field(0.0, access=Field.READ, unit="%", description="Camera memory in use")
-    temperature:      Field[float] = Field(0.0, access=Field.READ, unit="°C", description="Camera chip temperature, average")
-    link:             Field[str]   = Field("", access=Field.READ, description="How the camera reaches the PC; empty while closed")
+    """What a rig camera reports back about itself, for setting the rig up, a recording's playback included: its frames'
+    latency, its tracklets and its mount."""
+    video_latency:    Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to arrival on the PC, average")
+    video_latency_p99: Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to arrival on the PC, 99th percentile")
     tracker_fps:      Field[float] = Field(0.0, access=Field.READ, newline=True, description="Tracker updates/s")
     tracker_latency:  Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the tracklets' arrival on the PC, average")
-    tracklets:      Field[int]   = Field(0, access=Field.READ, description="Active tracklets")
-    depth_fps:        Field[float] =Field(0.0, access=Field.READ, description="Depth FPS")
+    tracklets:        Field[int]   = Field(0, access=Field.READ, description="Active tracklets")
+    # The mount as the board reports it: NaN until measured, and on a board without an IMU.
+    tilt_measured:    Field[float] = Field(float('nan'), access=Field.READ, newline=True, description="Up-tilt (°) from the camera's own IMU")
+    roll_measured:    Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, `roll_offset` subtracted; holds the rotation")
+    # The reading the straight image is corrected for: NaN while nothing corrects it.
+    tilt_corrected:   Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) the straight image is corrected for")
+    roll_corrected:   Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) past the rotation the straight image is corrected for")
+
+
+class DepthReadings(BaseSettings):
+    """What a camera that delivers depth reports back about it, beside its other readings."""
+    depth_fps:        Field[float] = Field(0.0, access=Field.READ, newline=True, description="Depth FPS")
     depth_latency:    Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the depth's arrival on the PC, average")
     depth_latency_p99: Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the depth's arrival on the PC, 99th percentile")
-    # The mount as the board reports it: NaN until measured, and on a board without an IMU.
-    tilt_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) from the camera's own IMU")
-    roll_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, `roll_offset` subtracted; holds the rotation")
-    # The reading the straight image is corrected for: NaN while nothing corrects it.
-    tilt_corrected: Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) the straight image is corrected for")
-    roll_corrected: Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) past the rotation the straight image is corrected for")
-    # No min/max, so the panel shows a number box: it is typed in or zeroed, never dragged.
-    roll_offset:    Field[float] = Field(0.0, description="What this camera reads when level (°); the straight image follows, on the device at the next open")
-    fov_factory:    Field[float] = Field(float('nan'), access=Field.READ, description="Horizontal field (°) this unit's own calibration spans across the frame")
 
 
 class CameraSettings(BaseSettings):
@@ -92,8 +89,8 @@ class CameraSettings(BaseSettings):
 
 
 class RigCameraSettings(CameraSettings):
-    """A camera of a tracking rig, as the tracker and the render know it: its rate, its rotation, its field and its
-    readings."""
+    """A camera of a tracking rig, as the tracker and the render know it: its rate, its rotation, its field, its
+    roll offset and its readings."""
     fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera FPS")
     # Relayed down from the camera group so the warp can turn a tilt into pixels.
     fov:          Field[float] = Field(127.0, access=Field.INIT,
@@ -104,5 +101,8 @@ class RigCameraSettings(CameraSettings):
                                          description="Rows of a warped frame (px); 0 = the sensor mode's rows")
     tilt_correction: Field[bool] = Field(True, access=Field.INIT,
                                          description="Straighten the frames for the IMU's tilt and roll; off: the view at view_tilt, roll 0")
+
+    # No min/max, so the panel shows a number box: it is typed in or zeroed, never dragged.
+    roll_offset:   Field[float] = Field(0.0, description="What this camera reads when level (°); the straight image follows, on the device at the next open")
 
     readings:     Group[RigCameraReadings]  = Group(RigCameraReadings)

@@ -4,8 +4,9 @@ import logging
 
 import depthai as dai
 
-from .. import RigCameraReadings
 from ..geometry import lens_field
+
+from .device_settings import OakReadings
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ def read_lens_calibration(device: dai.Device, socket: dai.CameraBoardSocket, siz
         return None
 
 
-def lens_report(readings: RigCameraReadings, lens: tuple[float, float, float], src_size: tuple[int, int]) -> str:
+def lens_report(readings: OakReadings, lens: tuple[float, float, float], src_size: tuple[int, int]) -> str:
     """A unit's own lens, (focal px/rad, cx, cy) at `src_size`: its field into the readings (`fov_factory`), and one
     line for the open log."""
     focal, cx, cy = lens

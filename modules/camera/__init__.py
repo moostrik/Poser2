@@ -3,7 +3,7 @@ from .source import         CameraSource, CameraFrameCallback, CameraTrackletCal
 from .frame import          FrameType, FrameReadings, SourceFrame, DepthAlignment, CameraFrame, \
                             bgr_frame, straight_image, straight_corners
 from .tracklet import       TrackingStatus, CameraTracklet, CameraTracklets, CameraCrop, CameraCrops, CameraPose, CameraPoses
-from .settings import       CameraSettings, CameraReadings, RigCameraSettings, RigCameraReadings, Rotation, Projection, \
+from .settings import       CameraSettings, CameraReadings, RigCameraSettings, RigCameraReadings, DepthReadings, Rotation, Projection, \
                             ReprojectionPlacement, require_placement, ModelChain, require_model_chain
 from .camera_rates import   CameraRates
 from .camera_health import  CameraHealth, CameraHealthSettings, FPS_TOLERANCE, mount_deviation, fps_deviation

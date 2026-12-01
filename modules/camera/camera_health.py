@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from modules.settings import BaseSettings, Field, Pinned, Widget
 
 from .geometry import TILT_STEP, correction_roll, wrapped_angle
-from .settings import RigCameraSettings
+from .settings import DepthReadings, RigCameraSettings
 
 logger = logging.getLogger(__name__)
 
@@ -101,7 +101,8 @@ class CameraHealth:
         self.settings.video_rate = all(low >= LOW_RATE_FACTOR * camera.fps for camera, low in zip(self._cameras, lows))
         self.settings.video_latency = round(max((camera.readings.video_latency for camera in self._cameras), default=0.0))
         self.settings.video_latency_p99 = round(max((camera.readings.video_latency_p99 for camera in self._cameras), default=0.0))
-        self.settings.depth_latency = round(max((camera.readings.depth_latency for camera in self._cameras), default=0.0))
-        self.settings.depth_latency_p99 = round(max((camera.readings.depth_latency_p99 for camera in self._cameras), default=0.0))
+        depths: list[DepthReadings] = [camera.readings for camera in self._cameras if isinstance(camera.readings, DepthReadings)]
+        self.settings.depth_latency = round(max((readings.depth_latency for readings in depths), default=0.0))
+        self.settings.depth_latency_p99 = round(max((readings.depth_latency_p99 for readings in depths), default=0.0))
         self._judge()
-        self.settings.link = ', '.join(sorted({camera.readings.link for camera in self._cameras if camera.readings.link}))
+        self.settings.link = ', '.join(sorted({getattr(camera.readings, 'link', '') for camera in self._cameras} - {''}))
