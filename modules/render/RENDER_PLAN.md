@@ -12,7 +12,7 @@ The pixel buffer and fence code of `general/screen_recording` is not in this pla
 
 ## A. Monitoring: viewers, and each stage's monitors
 
-The flow apps (deep_flow, low_flow) pick what a panel shows in two places: the playlists `layer.main` and `layer.debug` at the top of the render panel, and each stage's `monitor_main` and `monitor_debug`. There are two panels only, a stage shows one texture per panel, and the order is the playlist's. The textbook split (compositors: Nuke's viewers, TouchDesigner's display flag): a **viewer** is where you look; a stage's **monitor** says how it is drawn and which viewers it is in. What a stage computes stays in its settings; how a monitor draws is the monitor's.
+The viewers and each stage's two monitors are built in deep_flow and low_flow ([RENDER.md](RENDER.md#viewers)); the check is left. What a stage computes stays in its settings; how a monitor draws is the monitor's.
 
 1. **A5 Check.** In both apps, by his eye: three viewers, two textures of one stage over each other, a former stage over a latter by `z`, viewer 0 alone as the show; the render's GPU time with monitors off the same as before.
 
