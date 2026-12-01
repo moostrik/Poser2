@@ -517,8 +517,7 @@ class Fluid2D:
             expansion=self._expansion_fbo if rate != 0.0 else None,
             rate=rate,
             mean=mean,
-            closed=closed,
-            wall_keep=self._wall_keep
+            closed=closed
         )
         self._divergence_fbo.end()
 
