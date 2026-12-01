@@ -262,9 +262,9 @@ hands its tracker the OC-SORT trackers' tracklets in their place ([INFERENCE.md]
 `RecordedPoses` (`modules/inference`) is the producer of poses an app makes in -sim with its `pose_producer` at
 `RECORDED`, in place of the pose model, which is then not made and not loaded. One rule for every track: the app's
 settings say whose data is used, and the recording's never mixes with a model's; the PC detector's boxes over the
-camera's or the recorded tracklets (white_space's and hd_trio's `person_detector.enabled`; deep_flow's always, low_flow's
+camera's or the recorded tracklets (white_space's and hd_trio's `person_detector.enabled`; deep_flow's and low_flow's
 unless `pose_producer` is `CAMERA`), the PC's poses or the recorded ones (`pose_producer`, deep_flow's and low_flow's). Live, or fed to the camera, `RECORDED` runs the PC's pose model and logs one warning.
-low_flow's `pose_producer` `CAMERA` plays the recorded poses too, on the recorded tracklets
+Their `pose_producer` `CAMERA` plays the recorded poses too, on the recorded tracklets
 ([INFERENCE.md](../inference/INFERENCE.md#the-cameras-poses)); a recording without the poses track has none, so its players
 go on without points. A camera's points are recorded in the poses track only, as the PC's are.
 

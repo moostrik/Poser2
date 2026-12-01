@@ -59,8 +59,8 @@ class CropExtractor:
     """
 
     def __init__(self, *crops: tuple[CropExtractorSettings, int, int], choice: CutChoice | None = None) -> None:
-        """`crops`: each crop's settings, width and height, the pose model's first."""
-        self.settings: CropExtractorSettings = crops[0][0]
+        """`crops`: each crop's settings, width and height, the pose model's first; with none it cuts nothing."""
+        self.settings: CropExtractorSettings | None = crops[0][0] if crops else None
         self._choice: CutChoice | None = choice
         self._crops: tuple[tuple[CropExtractorSettings, int, int], ...] = crops
         self._cut_warning: DropWarning = DropWarning("Crop: players past max_players")
@@ -181,7 +181,7 @@ class CropExtractor:
         `interval`, or the ones the choice says."""
         due: dict[int, set[int]] = {id(settings): set(timestamps) if index % settings.interval == 0 else set()
                                     for settings, _, _ in self._crops}
-        if self._choice is not None:
+        if self._choice is not None and self.settings is not None:
             due[id(self.settings)] = {cam_id for cam_id, timestamp in timestamps.items()
                                       if self._choice.cuts(cam_id, timestamp)}
         return due

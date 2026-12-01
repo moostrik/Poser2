@@ -1,9 +1,12 @@
-"""Whose poses the app runs with: the setting's, the PC's pose model where no recording is played."""
+"""Whose poses the app runs with: the setting's, the PC's pose model where no recording is played; and what runs where for
+each."""
 
 import unittest
 
-from apps.deep_flow.pose.producer_type import running_producer_type
+from apps.deep_flow.pose.producer_type import camera_picks, host_detects, model_chain, plays_poses, \
+    reprojection_placement, running_producer_type
 from apps.deep_flow.settings import PoseProducerType, Settings
+from modules.camera import ModelChain, ReprojectionPlacement
 
 LOGGER: str = 'apps.deep_flow.pose.producer_type'
 
@@ -25,7 +28,29 @@ class ProducerTypeTest(unittest.TestCase):
             self.assertEqual(running_producer_type(PoseProducerType.RECORDED, replaying=False), PoseProducerType.PC)
         self.assertEqual(len(logs.records), 1)
         with self.assertNoLogs(LOGGER):
-            self.assertEqual(running_producer_type(PoseProducerType.PC, replaying=False), PoseProducerType.PC)
+            for producer in (PoseProducerType.PC, PoseProducerType.CAMERA):
+                self.assertEqual(running_producer_type(producer, replaying=False), producer)
+
+
+class PipelineTest(unittest.TestCase):
+    def test_the_camera_s_poses_run_the_pipeline_on_the_camera(self) -> None:
+        producer = PoseProducerType.CAMERA
+        self.assertEqual((model_chain(producer), reprojection_placement(producer), host_detects(producer)),
+                         (ModelChain.TWO_MODELS, ReprojectionPlacement.CAMERA, False))
+
+    def test_the_pc_s_and_the_recording_s_run_it_on_the_pc(self) -> None:
+        for producer in (PoseProducerType.PC, PoseProducerType.RECORDED):
+            self.assertEqual((model_chain(producer), reprojection_placement(producer), host_detects(producer)),
+                             (ModelChain.OFF, ReprojectionPlacement.PC, True))
+
+    def test_the_camera_picks_with_its_poses_and_not_in_a_replay(self) -> None:
+        picking = [(producer, replaying) for producer in PoseProducerType for replaying in (False, True)
+                   if camera_picks(producer, replaying)]
+        self.assertEqual(picking, [(PoseProducerType.CAMERA, False)])
+
+    def test_a_replay_of_the_camera_s_poses_plays_the_recording_s_on_its_tracklets(self) -> None:
+        self.assertEqual([plays_poses(producer, True) for producer in PoseProducerType], [False, True, True])
+        self.assertFalse(plays_poses(PoseProducerType.CAMERA, False))
 
 
 if __name__ == '__main__':

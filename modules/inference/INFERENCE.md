@@ -75,7 +75,7 @@ their results (NaN points, masks and crops None) in capture order.
 - A tracker annotation (`TrackerAnnotation`) adds `BBoxAzimuth` from its `world_angle`, and `Distance` from its
   `zone_distance` when that is a reading.
 - With the PC detector (a `PersonDetector` given; white_space and hd_trio build it when its `enabled` is on, INIT, live
-  and in playback, deep_flow always, low_flow unless the poses are the camera's, and no model is loaded without it), the detector is the last model: after the
+  and in playback, deep_flow and low_flow unless the poses are the camera's, and no model is loaded without it), the detector is the last model: after the
   crops, each image of a set that is due goes to it (a None image of a dropped set to none), on the same upload and in submission order
   behind the crop models. A set is due every `interval`-th time, shifted by `offset`, by the stage's one count of its
   sets, dropped ones included, which the crop step reads too. A set that is not due sends the detector and the tracker
@@ -118,17 +118,19 @@ in the crop, so they are put in that box, where the PC's pose model would put it
   a message, a pose of its slot in it or a box.
 - After a lost id the player keeps the points of the crop around their last pose, up to the per-camera tracker's
   `lost_timeout`, as it holds the player on the lost id and takes no new one until then.
-- The tracklet's box stays the tracker's, and the segmentation's crops are the inference stage's, at the tracker's box.
+- The tracklet's box stays the tracker's, and the segmentation's crops are the inference stage's, at the tracker's box;
+  in deep_flow, without a segmentation, its crop step has no crops and cuts nothing.
 - The submits queue for its own thread. Past 16 waiting sets the oldest goes on with the points that came, counted in
   `dropped` (`CameraPoseJoinSettings`).
 - A replay plays them from the recording's poses track, as at `RECORDED`, on its recorded tracklets; a recording without
   that track gives NaN points.
-- low_flow takes them with `pose_producer` `CAMERA`, to compare with the PC's model, against "Prefer a PC stage for every
-  stage a camera runs on its device" on purpose. `pose.enabled` does nothing unless `PC`.
+- low_flow and deep_flow take them with `pose_producer` `CAMERA`, low_flow to compare with the PC's model, deep_flow in
+  `setup/camera.json`, against "Prefer a PC stage for every stage a camera runs on its device" on purpose.
+  `pose.enabled` does nothing unless `PC`.
 
 `pose_producer` is the one choice of where the poses are made; all that goes with it follows
-(`apps/low_flow/pose/producer_type.py`): the camera's model chain, the PC detector, where the frames are straightened,
-and who picks the players.
+(`pose/producer_type.py` of each app): the camera's model chain, the PC detector, where the models' frames are
+straightened, and who picks the players.
 
 | `pose_producer` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                       |
 |-----------------|-----------------------------------------------------------------|-----------------------------------------------|

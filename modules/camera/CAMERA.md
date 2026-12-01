@@ -75,8 +75,8 @@ One job: hand an app a camera. That is three things.
   or `PC`, the uploader's GPU grid (the OAK-D's and the OAK4's color
   frames, the webcam, the Vimba). It is a setting of the OAK-D (`reprojection_placement`); on the OAK4 the app passes it
   to the constructor. white_space and hd_trio place it on the device, as their detector runs on the
-  OAK-D and hd_trio's recordings come from its warp; low_flow where its poses are made (`pose_producer`), so the
-  models see the straight image on either side; deep_flow on the PC, where its depth is aligned (Matthias, 2026-11-29).
+  OAK-D and hd_trio's recordings come from its warp; low_flow and deep_flow where their poses are made
+  (`pose_producer`), so the models see the straight image on either side. deep_flow's depth is aligned on the PC.
   white_space at `PC` runs no camera YOLO on the unstraightened image and uses the PC detector on the straight one,
   its settings choice. A reprojection carries its source's size (`Reprojection.source_size`), as the OAK-D's raw
   frame is not its straight image's size through the rotation; the boxes, the image and the depth are moved by it.

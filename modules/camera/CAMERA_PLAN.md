@@ -19,25 +19,6 @@ it runs already: `ImageUpload`'s kernel converts NV12 and straightens, and `Dept
 straight onto the straightened view, nearest wins, gaps stay empty; both take the frame's `reprojection` and mirror, so
 neither needs a change **(seen)**.
 
-- **B5. deep_flow gets the `CAMERA` pose producer.** Problem: its camera is built with `ModelChain.OFF` and placement `PC`,
-  and it has no choice of pose model on the camera **(seen)**. To do, as low_flow has it:
-  - `PoseProducerType.CAMERA`; `model_chain` and placement from the producer; `pose_model`, `CameraPoseJoin` and
-    `CameraCropJoin` with their settings; the camera's picks in the tracker; no PC detector with it. The tracker takes
-    `max_players` from the settings, as the camera does; today it has a literal 1 **(seen)**.
-  - The crop step accepts no crops: the pose crops are `CameraCropJoin`'s and deep_flow has no segmentation, so inference's
-    crop step has none, and `CropExtractor` takes its first crop's settings today **(seen)**. With a test: it hands on
-    nothing and raises nothing.
-  - `expected_tracks` gets `TRACKLETS`, and the recorder hears of them through `_expect_held_tracklets`, as low_flow's.
-  - A new settings file `setup/camera.json`, from Matthias's latest save of `studio.json`, has `pose_producer` `CAMERA` and
-    `pose_crop.interval` 1, as measured 2026-11-30 (RTMPose-l beside Neural Depth, B7's table);
-    `studio.json` keeps `PC` and 2. It is made after C2 of [INFERENCE_PLAN.md](../inference/INFERENCE_PLAN.md), which
-    changes deep_flow's settings files.
-  - The documents: [INFERENCE.md](../inference/INFERENCE.md#the-cameras-poses) (which apps, the PC detector),
-    [OAK4.md](oak4/OAK4.md#the-backend), [CAMERA.md](CAMERA.md), [RECORDING.md](../recording/RECORDING.md).
-
-  Check: tests of `producer_type` and of the crop step; in -sim on DeepMeasurement the app starts with each producer, and
-  `CAMERA` shows its POSES track; live with `CAMERA`, no player, a recording: its
-  `straightened` is False, it holds the alignment, and no tracklet holds points.
 - **B6. deep_flow feeds a recording through the OAK4, with the recording's depth beside it** (Matthias, 2026-11-30).
   Problem: deep_flow's -sim plays on the PC only, so its camera's poses can't be seen on a recording; and a fed camera
   computes no depth (`depth_model` is None with clips), so a feed alone leaves the view without depth **(seen)**. To do:

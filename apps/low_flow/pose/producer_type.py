@@ -25,7 +25,7 @@ def model_chain(producer: PoseProducerType) -> ModelChain:
 
 
 def reprojection_placement(producer: PoseProducerType) -> ReprojectionPlacement:
-    """Where the camera's frames are straightened: where the poses are made, so the models see them straight."""
+    """Where the models' frames are straightened: where the poses are made."""
     return ReprojectionPlacement.CAMERA if producer == PoseProducerType.CAMERA else ReprojectionPlacement.PC
 
 
