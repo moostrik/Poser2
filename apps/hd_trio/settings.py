@@ -263,7 +263,7 @@ class PcGroup(BaseSettings):
     person_detector  : Group[OptionalPersonDetectorSettings]  = Group(OptionalPersonDetectorSettings, share=_model_share, description="The PC's person detector, live and in playback")
     pose             : Group[PoseEstimatorSettings]           = Group(PoseEstimatorSettings, share=_batch_share, description="The PC's pose model")
     segmentation_crop: Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=[max_players], description="The mask's crop")
-    segmentation     : Group[SegmenterSettings]               = Group(SegmenterSettings, share=_batch_share, description="The mask")
+    segmentation     : Group[SegmenterSettings]               = Group(SegmenterSettings, share=_batch_share, pinned=False, description="The mask")
 
 
 class PoseGroup(BaseSettings):

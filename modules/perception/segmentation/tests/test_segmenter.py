@@ -4,6 +4,7 @@ cleared each `reset_interval` batches."""
 
 import threading
 import unittest
+from unittest.mock import patch
 
 import torch
 
@@ -109,6 +110,33 @@ class SegmenterTest(unittest.TestCase):
         finally:
             segmenter.stop()
         self.assertEqual((len(told), told[0][0].mask, segmenter._stage.dropped), (1, None, 1))
+
+
+class LatencyTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.settings = segmentation.SegmenterSettings(model_type=ModelType.ONNX)
+        self.settings.initialize()
+        self.segmenter = segmentation.Segmenter(self.settings)
+
+    def hand_on(self, now: float, *cameras: tuple[int, float], masked: bool = True) -> None:
+        """A batch with a player of each camera, captured at its time, handed on at `now`."""
+        poses = {i: Frame(i, cam_id, timestamp) for i, (cam_id, timestamp) in enumerate(cameras)}
+        mask = torch.zeros(1) if masked else None
+        with patch('modules.perception.segmentation.segmenter.time.perf_counter', return_value=now):
+            self.segmenter._notify_callbacks(poses, {i: segmentation.Image(mask=mask, foreground=mask) for i in poses})
+
+    def test_it_is_the_average_and_the_99th_percentile_of_the_worst_camera(self) -> None:
+        for n in range(100):
+            self.hand_on(10.0 + n * 0.01, (0, 9.98 + n * 0.01), (1, 9.96 + n * 0.01 - (0.06 if n == 50 else 0.0)))
+        self.segmenter.update(11.0)
+        self.assertEqual(self.settings.latency, 41)             # camera 1: 40 ms, once 100
+        self.assertGreaterEqual(self.settings.latency_p99, 40)
+
+    def test_a_batch_without_players_or_masks_adds_none(self) -> None:
+        self.hand_on(10.0)
+        self.hand_on(10.0, (0, 9.0), masked=False)
+        self.segmenter.update(10.0)
+        self.assertEqual((self.settings.latency, self.settings.latency_p99), (0, 0))
 
 
 class ModelFileTest(unittest.TestCase):

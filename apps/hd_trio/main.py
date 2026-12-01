@@ -202,6 +202,7 @@ class HDTrioMain:
             self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
         self.render.add_update_callback(self.sequencer.update)
+        self.render.add_update_callback(self.segmenter.update)
         self.render.add_update_callback(self.perception_frame_join.update)
         self.render.add_update_callback(self._update_poses)
         self.render.add_exit_callback(self.stop)

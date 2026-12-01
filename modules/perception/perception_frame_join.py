@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from enum import IntEnum, auto
 from typing import Any, Callable
 
+from modules.pose import FrameDict, has_points
 from modules.settings import BaseSettings, Field, Pinned, Widget
 from modules.utils import FPS, Broadcast, CaptureStream, Latency, Stage, on_target
 
@@ -45,6 +46,10 @@ class PerceptionFrameJoinSettings(BaseSettings):
     low_fps:       Field[int]   = Field(0, access=Field.READ, joined=True, description="Perception frames, the slowest camera's 1% low (fps)")
     perception:    Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps, target=fps,
                                         description="Perception frames: average / 1% low (fps), against the cameras' rate")
+    pose_set_latency: Field[int] = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Poses",
+                                         description="Frame capture to its poses, the worst camera: average / 99th percentile (ms)")
+    pose_set_latency_p99: Field[int] = Field(0, access=Field.READ, joined=True,
+                                             description="Frame capture to its poses, the worst camera's 99th percentile (ms)")
     latency:       Field[int]   = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Perception frames",
                                         description="Frame capture to the perception frame, the worst camera: average / 99th percentile (ms)")
     latency_p99:   Field[int]   = Field(0, access=Field.READ, joined=True,
@@ -96,6 +101,7 @@ class PerceptionFrameJoin:
         self._last: dict[int, float] = {}               # the capture time of each camera's last frame
         self._rates: dict[int, FPS] = defaultdict(FPS)              # each camera's frames handed on
         self._latencies: dict[int, Latency] = defaultdict(Latency)  # their time since the capture
+        self._pose_set_latencies: dict[int, Latency] = defaultdict(Latency)     # each camera's, of its pose sets with points
         self._latency_callbacks: Broadcast[[float, float]] = Broadcast(name="perception frame latency")
         self._callbacks: Broadcast[[PerceptionFrame]] = Broadcast(name="perception frame")
         self._stage: Stage[_Item] = Stage('PerceptionFrameJoin', job=self._take, drop=self._dropped,
@@ -128,9 +134,19 @@ class PerceptionFrameJoin:
         low: float = min((rate.get_rate_low(now) for rate in rates), default=0.0)
         self.settings.avg_fps, self.settings.low_fps = round(average), round(low)
         self.settings.perception = on_target(average, low, self.settings.fps)
+        pose_sets: list[Latency] = list(self._pose_set_latencies.values())
+        self.settings.pose_set_latency = round(max((latency.get_average(now) for latency in pose_sets), default=0.0))
+        self.settings.pose_set_latency_p99 = round(max((latency.get_percentile_99(now) for latency in pose_sets), default=0.0))
         latencies: list[Latency] = list(self._latencies.values())
         self.settings.latency = round(max((latency.get_average(now) for latency in latencies), default=0.0))
         self.settings.latency_p99 = round(max((latency.get_percentile_99(now) for latency in latencies), default=0.0))
+
+    def submit_pose_set(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
+        """A producer's pose set, handed on now (a `PoseSetCallback`), for the poses' latency alone: no frame waits for it.
+        A camera without points in it adds none."""
+        now: float = time.perf_counter()
+        for cam_id in {pose.cam_id for pose in poses.values() if has_points(pose)} & timestamps.keys():
+            self._pose_set_latencies[cam_id].add(now, timestamps[cam_id])
 
     # ── Inputs: each queues and returns ────────────────────────────────
 

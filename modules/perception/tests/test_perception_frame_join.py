@@ -3,6 +3,7 @@ each moment out once every item it needs is in, whatever it holds, with no timer
 
 import threading
 import unittest
+from unittest.mock import patch
 from typing import cast
 
 import numpy as np
@@ -221,6 +222,44 @@ class PerceptionFrameTypesTest(unittest.TestCase):
         join = self.make(Depth)
         with self.assertRaises(ValueError):
             join.submit(poses(1.0))
+
+
+class PoseSetLatencyTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.settings = PerceptionFrameJoinSettings()
+        self.settings.initialize()
+        self.join = PerceptionFrameJoin(self.settings, (Masks,))
+
+    def submit(self, now: float, *cameras: tuple[int, float], points: bool = True) -> None:
+        """A pose set handed on at `now`: a player of each camera, captured at its time."""
+        features = {Points2D: Points2D.from_xy_arrays(np.full(17, 0.5), np.full(17, 0.5), np.full(17, 0.9, np.float32))} if points else {}
+        with patch('modules.perception.perception_frame_join.time.perf_counter', return_value=now):
+            self.join.submit_pose_set({i: Frame(i, cam_id, t, features) for i, (cam_id, t) in enumerate(cameras)}, dict(cameras))
+
+    def test_it_is_the_average_and_the_99th_percentile_of_the_worst_camera(self) -> None:
+        for n in range(100):
+            self.submit(10.0 + n * 0.01, (0, 9.98 + n * 0.01), (1, 9.96 + n * 0.01 - (0.06 if n == 50 else 0.0)))
+        self.join.update(11.0)
+        self.assertEqual(self.settings.pose_set_latency, 41)
+        self.assertGreaterEqual(self.settings.pose_set_latency_p99, 40)
+
+    def test_nobody_or_no_points_adds_none(self) -> None:
+        self.join.submit_pose_set({}, {0: 9.0})
+        self.submit(10.0, (0, 9.0), points=False)
+        self.join.update(10.0)
+        self.assertEqual((self.settings.pose_set_latency, self.settings.pose_set_latency_p99), (0, 0))
+
+    def test_no_frame_waits_for_a_pose_set(self) -> None:
+        frames: list = []
+        self.join.add_frame_callback(frames.append)
+        self.join.start()
+        try:
+            self.join.submit_image(image(1.0))
+            self.join.expect(0, 1.0, False)
+            self.join.settle()
+        finally:
+            self.join.stop()
+        self.assertEqual(len(frames), 1)
 
 
 if __name__ == '__main__':

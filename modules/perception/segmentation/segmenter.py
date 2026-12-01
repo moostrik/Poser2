@@ -1,12 +1,13 @@
 import logging
 import os
 import time
+from collections import defaultdict
 from typing import TypeAlias
 
 import torch
 
 from modules.pose import FrameDict
-from modules.utils import Broadcast, PerformanceTimer, Rect
+from modules.utils import Broadcast, Latency, PerformanceTimer, Rect
 
 from ..engine import Engine, ModelType, ScheduledWorker, make_engine
 from ..preprocessing import crop
@@ -50,6 +51,8 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
 
         self._callbacks: Broadcast[[FrameDict, ImageDict]] = Broadcast(name="Segmentation mask")
 
+        self._latencies: dict[int, Latency] = defaultdict(Latency)      # each camera's, of the masks handed on
+
         self._process_timer = PerformanceTimer(name="Segmentation", sample_count=1000, report_interval=100, color='cyan', omit_init=25)
 
     def submit(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
@@ -81,7 +84,18 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
     def remove_segmentation_callback(self, callback: ImageCallback) -> None:
         self._callbacks.remove_callback(callback)
 
+    def update(self, now: float) -> None:
+        """The masks' latency at `now`, the worst camera's, into the monitors, on the app's tick."""
+        latencies: list[Latency] = list(self._latencies.values())
+        self.settings.latency = round(max((latency.get_average(now) for latency in latencies), default=0.0))
+        self.settings.latency_p99 = round(max((latency.get_percentile_99(now) for latency in latencies), default=0.0))
+
     def _notify_callbacks(self, poses: FrameDict, images: ImageDict) -> None:
+        captured: dict[int, float] = {poses[track_id].cam_id: poses[track_id].timestamp
+                                      for track_id, image in images.items() if image.mask is not None}
+        now: float = time.perf_counter()
+        for cam_id, timestamp in captured.items():
+            self._latencies[cam_id].add(now, timestamp)
         self._callbacks(poses, images)
 
     def _process(self, items: dict[int, Batch]) -> None:
