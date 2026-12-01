@@ -4,6 +4,26 @@ What is not built in `modules/perception`, apart from the threads the app refact
 ([REFACTOR_PLAN.md](../../REFACTOR_PLAN.md)). What is built is in [PERCEPTION.md](PERCEPTION.md), its times and how
 the refactor's steps were checked in [TIMING.md](TIMING.md). **(deduction)** marks what is inferred.
 
+## A. low_flow's 1% low
+
+low_flow's perception frames (the picture with its mask) average a full 50 fps, but their 1% low is about 30: one gap
+in a hundred is 27 to 31 ms instead of 20. The poses alone, which never wait for a mask, already sit at 37 to 38; the
+mask takes off another 2 to 8. The old code gives the same **(seen, seven replays, 2026-12-01)**. Where the late gaps
+come from is not known. Each step runs low_flow `-sim` on `20261201-210819_LowMeasure`, 40 s after 15 s of play, at
+least two runs of each setup, as drops come in bursts in some runs and not in others of the same code **(seen)**.
+
+1. **Where the late gaps enter.** Today only the chain's end is measured, so a late gap can't be put on a stage. A probe
+   (not committed) stamps each frame on `perf_counter` at every hand-on: the replay camera's frame, the upload
+   finished, the crops cut, the mask's start and end, the join's frame, and the render's tick. For each point it gives
+   the average, the 1% low, and for each late gap at the end the stage where the time was added. The same with the
+   fluid off, to see whether the render's GPU work is what delays the chain. The replay's own 1% low says whether the
+   replay adds gaps that a live camera would not.
+2. **What the mask model adds.** Alone it takes 2.75 / 4.38 ms (mean / p99) at `EXTREME` (768x1024), in the app 7.96 / 12.73
+   **(seen, TIMING.md)**: the rest is waiting for the GPU **(deduction)**. Its `Segmentation` timer's spread in the
+   step 1 runs, then the same runs at `ULTRA` (384x512, 1.64 / 2.79 ms alone), show what a smaller input does to the 1% low.
+
+The numbers go into TIMING.md. The fix follows from what steps 1 and 2 show and is planned then.
+
 ## Owed
 
 - low_flow's camera route live on the OAK4, with a player.
