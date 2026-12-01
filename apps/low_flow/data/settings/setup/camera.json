@@ -20,14 +20,14 @@
         "view_tilt": 0.0,
         "frame_height": 0,
         "tilt_correction": true,
+        "roll_offset": 0.0,
         "device_id": "",
         "link": "USB",
         "ethernet_resolution": "P800",
-        "roll_offset": 0.0,
         "readings": {},
         "sensor": {
           "exposure": 19218,
-          "iso": 1944,
+          "iso": 2033,
           "auto_exposure": true,
           "auto_exposure_lock": false,
           "exposure_compensation": 0,
@@ -41,7 +41,7 @@
           "auto_iso_limit": 16585
         },
         "color_sensor": {
-          "balance": 4365,
+          "balance": 4394,
           "auto_balance": true,
           "auto_balance_lock": false,
           "brightness": 0,
@@ -60,7 +60,7 @@
       "simulator": {
         "video_path": "recordings",
         "video_decoder": "iGPU",
-        "folder": "20261112-125832_measure_v2"
+        "folder": "20261130-170446_LowMeasure"
       },
       "uploader": {
         "depth_kernels": true
@@ -80,7 +80,7 @@
         "name": ""
       }
     },
-    "inference": {
+    "perception": {
       "model_type": "TRT",
       "onnx_path": "data/models",
       "engine_path": "apps/low_flow/data/models",
@@ -101,7 +101,7 @@
           "delay": 0.06,
           "center": 0.25,
           "height": 0.25,
-          "bottom": 0.15
+          "bottom": 0.35
         },
         "stay": {
           "center": 0.35,
@@ -125,7 +125,7 @@
         "enabled": true,
         "reset_interval": 60
       },
-      "inference_frame_join": {}
+      "perception_frame_join": {}
     },
     "pose": {
       "output_frequency": 60.0,
@@ -199,19 +199,41 @@
           false
         ]
       },
-      "pose": {
+      "perception": {
         "monitor_0": {
           "viewers": [
             true,
             false
           ],
           "z": 0,
+          "tracklets": true,
+          "areas": true,
+          "pose": "RAW"
+        },
+        "monitor_1": {
+          "viewers": [
+            false,
+            false
+          ],
+          "z": 0,
+          "tracklets": true,
+          "areas": true,
+          "pose": "RAW"
+        }
+      },
+      "pose": {
+        "monitor_0": {
+          "viewers": [
+            true,
+            false
+          ],
+          "z": 1,
           "stage": "LERP",
-          "features": "NONE",
+          "features": "FRAME",
           "lines": {
-            "use_scores": false,
-            "line_width": 3.0,
-            "line_smooth": 0.0
+            "use_scores": true,
+            "line_width": 10.0,
+            "line_smooth": 5.0
           },
           "data": {
             "mode": "WINDOW",
@@ -226,15 +248,15 @@
         },
         "monitor_1": {
           "viewers": [
-            false,
+            true,
             false
           ],
           "z": 0,
-          "stage": "LERP",
-          "features": "NONE",
+          "stage": "RAW",
+          "features": "FRAME",
           "lines": {
             "use_scores": false,
-            "line_width": 3.0,
+            "line_width": 2.94,
             "line_smooth": 0.0
           },
           "data": {
