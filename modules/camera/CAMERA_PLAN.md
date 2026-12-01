@@ -19,27 +19,6 @@ it runs already: `ImageUpload`'s kernel converts NV12 and straightens, and `Dept
 straight onto the straightened view, nearest wins, gaps stay empty; both take the frame's `reprojection` and mirror, so
 neither needs a change **(seen)**.
 
-- **B0. The probe runs Neural Depth beside a feed.** Problem: a fed camera builds no depth, and `oak4_probe.py`'s
-  `--live-sensor` runs the color sensor and the IMU only **(seen)**. The runs of 2026-11-30 came from a script outside the
-  repo (`F:\_scratch\depth_beside_chain\run.py`):
-
-  | Fed DeepMeasurement, 75 s after 10 s       | Measured             |
-  |--------------------------------------------|----------------------|
-  | Depth's arrival, median (p95), longest     | 28.1 (42.2), 50.1 ms |
-  | Depth's frames missing by stamp            | 0 of 3750            |
-  | Pose points, median (p95)                  | 17.5 (24.2) ms       |
-  | Frames with a player found, without a pose | 62 of 3245           |
-  | Clips, crops and joined frames dropped     | 0                    |
-  | Camera CPU, mean (highest)                 | 47 (51) %            |
-
-  deep_flow's settings, 50 fps, `P800`, `NEURAL_480`, RTMPose-l, interval 1 set in memory, flood light 1.0, USB, played
-  there and back, straightened at `PC`, the color sensor and the IMU not running **(seen)**.
-  To do: `run.py`'s stereo goes into `oak4_probe.py`, with its depth control and IR lights, the depth timed from its own
-  capture. It has no live color to pair with, so the gaps in its own captures count, not `dropped_depth` **(deduction)**.
-  Then, before B3, the baseline: fed DeepMeasurement at `PC` and at `CAMERA`, with and without the pose, two runs each, the
-  color sensor and the IMU running and not. The numbers go in [OAK4.md](oak4/OAK4.md), and the table above leaves.
-  Check: the run as `run.py`'s lies by the table, or the difference is explained; the spread of two runs is named.
-
 - **B1. The camera's poses are their own message** (Matthias, 2026-11-30). Problem **(all seen)**:
   - The points travel on the tracklets (`CameraTracklet.keypoints`), from when one model gave box and points together;
     that chain is gone.
@@ -206,7 +185,7 @@ neither needs a change **(seen)**.
     nothing and raises nothing.
   - `expected_tracks` gets `TRACKLETS`, and the recorder hears of them through `_expect_held_tracklets`, as low_flow's.
   - A new settings file `setup/camera.json`, from Matthias's latest save of `studio.json`, has `pose_producer` `CAMERA` and
-    `pose_crop.interval` 1, as measured 2026-11-30 (RTMPose-l beside Neural Depth, B0's table);
+    `pose_crop.interval` 1, as measured 2026-11-30 (RTMPose-l beside Neural Depth, B7's table);
     `studio.json` keeps `PC` and 2. It is made after C2 of [INFERENCE_PLAN.md](../inference/INFERENCE_PLAN.md), which
     changes deep_flow's settings files.
   - The documents: [INFERENCE.md](../inference/INFERENCE.md#the-cameras-poses) (which apps, the PC detector),
@@ -242,10 +221,23 @@ neither needs a change **(seen)**.
   `dropped_clips` and `dropped_depth` are 0.
 
 - **B7. The whole, measured.** Problem: B3 to B5 change what the camera's GPU and CPU do beside Neural Depth, and no step
-  shows what that costs the depth. To do: B0's runs at `CAMERA` with the pose again, fed DeepMeasurement (no player needed);
-  the numbers go beside B0's in [OAK4.md](oak4/OAK4.md). Check: no depth frame missing, the depth's arrival within the spread
-  of B0's two runs at `CAMERA` with the pose, the points' drops 0, the points on the straightened image. The camera's CPU is
-  noted. What the chain itself costs the depth is B0's pair with and without the pose.
+  shows what that costs the depth. To do: the end result measured (Matthias, 2026-12-01: no baseline first), the probe fed
+  DeepMeasurement at `CAMERA` with the pose, the color sensor and the IMU on, 20 s after 10 s, two runs (no player
+  needed), against the runs of 2026-11-30; the numbers go in [OAK4.md](oak4/OAK4.md). Comparison runs follow only where the
+  end result is worse than the table, and only as many as needed to find why. Check: no depth frame missing, the depth's
+  arrival not worse than the table's, the points' drops 0, the points on the straightened image. The camera's CPU is noted.
+
+  | Fed DeepMeasurement, 75 s after 10 s       | Measured             |
+  |--------------------------------------------|----------------------|
+  | Depth's arrival, median (p95), longest     | 28.1 (42.2), 50.1 ms |
+  | Depth's frames missing by stamp            | 0 of 3750            |
+  | Pose points, median (p95)                  | 17.5 (24.2) ms       |
+  | Frames with a player found, without a pose | 62 of 3245           |
+  | Clips, crops and joined frames dropped     | 0                    |
+  | Camera CPU, mean (highest)                 | 47 (51) %            |
+
+  deep_flow's settings, 50 fps, `P800`, `NEURAL_480`, RTMPose-l, interval 1 set in memory, flood light 1.0, USB, played
+  there and back, straightened at `PC`, the color sensor and the IMU not running **(seen)**.
 
 ## Open
 

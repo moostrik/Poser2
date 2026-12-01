@@ -568,6 +568,28 @@ The points against the PC's are the fed runs' in every pair. The sensor costs ab
 -3 on show_v2); the arrivals stay within the spread between runs, about 6 ms, as a frame's points between 20 and 26 ms
 wait for the next upload **(deduction)**.
 
+### Beside Neural Depth
+
+Neural Depth at `NEURAL_480` runs off the stereo pair beside the fed chain in one pipeline (`--live-depth`), timed from its
+own capture, as it has no live color to pair with. Fed `20261130-170746_DeepMeasurement` at 50 fps by deep_flow's settings,
+`P800`, RTMPose-l on every frame, flood light 1.0, USB, 20 s after 10 s, one run each, 2026-12-01, the frame
+straightened on the camera before it goes out (`CAMERA`) or on the PC. Every run has all 1000 depth frames by their stamps,
+all 1500 frames back and no drop, and where the pose runs a pose for each of 1000 frames with a player. Median (p95), ms:
+
+| Placement, models, color sensor and IMU | Depth       | Frame       | Pose points | CPU, mean (highest) |
+|-----------------------------------------|-------------|-------------|-------------|---------------------|
+| `PC`, none, off                         | 29.6 (36.3) | 9.1 (10.2)  |             | 19 (24) %           |
+| `PC`, none, on                          | 38.6 (44.9) | 9.1 (10.8)  |             | 32 (34) %           |
+| `PC`, `TWO_MODELS`, off                 | 28.4 (43.7) | 10.3 (12.2) | 16.2 (19.3) | 46 (48) %           |
+| `PC`, `TWO_MODELS`, on                  | 32.2 (44.8) | 10.4 (13.5) | 17.2 (24.0) | 52 (60) %           |
+| `CAMERA`, none, off                     | 31.7 (33.3) | 16.4 (18.2) |             | 32 (34) %           |
+| `CAMERA`, none, on                      | 29.3 (35.6) | 17.3 (19.3) |             | 36 (38) %           |
+| `CAMERA`, `TWO_MODELS`, off             | 30.6 (33.1) | 15.5 (18.2) | 19.7 (23.9) | 42 (47) %           |
+| `CAMERA`, `TWO_MODELS`, on              | 32.7 (41.3) | 17.8 (27.6) | 24.6 (29.0) | 53 (56) %           |
+
+The depth free-runs beside the feed, so its phase to the uploads differs from open to open: two 75 s runs at `PC` with
+the chain, the sensor off, have 33.3 (36.8) and 29.1 (31.9) ms **(the cause a deduction)**.
+
 ### Frame size
 
 `resolution` sets the delivered frame on USB and `ethernet_resolution` the one on Ethernet. The backend reads the link the camera actually opened on, so a fallback to the other link gets that link's frame. Deep Flow runs `P800` on both (`setup/studio.json`).
