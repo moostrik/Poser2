@@ -8,10 +8,8 @@
       "height": 1.0
     },
     "monitor_0": {
-      "viewers": [
-        false,
-        false
-      ],
+      "enabled": false,
+      "viewer": "VIEWER_0",
       "z": 0,
       "texture": "depth.filled",
       "view": "COLORMAP",
@@ -25,10 +23,8 @@
       }
     },
     "monitor_1": {
-      "viewers": [
-        false,
-        false
-      ],
+      "enabled": false,
+      "viewer": "VIEWER_0",
       "z": 0,
       "texture": "depth.filled",
       "view": "IMAGE",
@@ -56,10 +52,8 @@
     "erode": 0,
     "feather": 4.0,
     "monitor_0": {
-      "viewers": [
-        false,
-        false
-      ],
+      "enabled": false,
+      "viewer": "VIEWER_0",
       "z": 0,
       "texture": "output.velocity",
       "view": "COLORMAP",
@@ -73,10 +67,8 @@
       }
     },
     "monitor_1": {
-      "viewers": [
-        false,
-        false
-      ],
+      "enabled": false,
+      "viewer": "VIEWER_0",
       "z": 0,
       "texture": "output.velocity",
       "view": "COLORMAP",
@@ -104,10 +96,8 @@
       "threshold": 0.5
     },
     "monitor_0": {
-      "viewers": [
-        false,
-        false
-      ],
+      "enabled": false,
+      "viewer": "VIEWER_0",
       "z": 0,
       "texture": "output.velocity",
       "view": "IMAGE",
@@ -121,10 +111,8 @@
       }
     },
     "monitor_1": {
-      "viewers": [
-        false,
-        false
-      ],
+      "enabled": false,
+      "viewer": "VIEWER_0",
       "z": 0,
       "texture": "output.velocity",
       "view": "IMAGE",
@@ -204,10 +192,8 @@
       "mask": 0.05
     },
     "monitor_0": {
-      "viewers": [
-        false,
-        false
-      ],
+      "enabled": false,
+      "viewer": "VIEWER_0",
       "z": 0,
       "texture": "output.density",
       "view": "COLORMAP",
@@ -221,10 +207,8 @@
       }
     },
     "monitor_1": {
-      "viewers": [
-        false,
-        false
-      ],
+      "enabled": false,
+      "viewer": "VIEWER_0",
       "z": 0,
       "texture": "density.amount",
       "view": "IMAGE",
@@ -331,10 +315,8 @@
       "strength": 1.0
     },
     "monitor_0": {
-      "viewers": [
-        false,
-        false
-      ],
+      "enabled": false,
+      "viewer": "VIEWER_0",
       "z": 0,
       "texture": "output.velocity",
       "view": "COLORMAP",
@@ -348,10 +330,8 @@
       }
     },
     "monitor_1": {
-      "viewers": [
-        false,
-        true
-      ],
+      "enabled": true,
+      "viewer": "VIEWER_1",
       "z": 0,
       "texture": "output.velocity",
       "view": "COLORMAP",

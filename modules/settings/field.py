@@ -81,10 +81,11 @@ class Field(Generic[T]):
         newline: bool = False,
         widget: Widget = Widget.default,
         color: str = "primary",  # UI color hint (e.g. 'primary', 'red', '#00f')
-        options: Field | None = None,  # the Field a control reads beside its own (text_select, path_select, timeline, status)
+        options: Field | None = None,  # the Field a control reads beside its own (text_select, path_select, timeline, status, viewer_stacks)
         target: Field | None = None,   # the Field a status's value is judged against; 0 = not judged, no color (status)
         drag: Field | None = None,     # the Field a control writes while dragged (timeline)
         seek: Field | None = None,     # the Field a control writes when pressed beside a handle (timeline)
+        count: Field | None = None,    # the Field with how many of the list's items are shown (viewer_stacks)
         saved: bool = True,            # False: left out of to_dict, so a settings file does not hold it
     ) -> None:
         # Infer type from default value
@@ -124,6 +125,7 @@ class Field(Generic[T]):
         self.target: Field | None = target
         self.drag: Field | None = drag
         self.seek: Field | None = seek
+        self.count: Field | None = count
         self.saved: bool = saved
         # Validate widget ↔ type compatibility
         if widget is not Widget.default and not widget.accepts(type_):

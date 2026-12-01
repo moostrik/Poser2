@@ -16,14 +16,6 @@ The viewers and each stage's two monitors are built in deep_flow and low_flow ([
 
 1. **A5 Check.** In both apps, by his eye: three viewers, two textures of one stage over each other, a former stage over a latter by `z`, viewer 0 alone as the output; the render's GPU time with monitors off the same as before.
 
-2. **A9 Viewers set from one place.** Today `num_viewers` is fixed at start (1 to 8), a monitor has a switch per viewer, its `z` is typed by hand so a monitor switched on can land under others, and the switches are spread over every stage's panel with no place that shows what a viewer holds. Fix:
-   - The render root's `num_viewers` is a dropdown of 1 to 4 and changes live.
-   - A monitor has `enabled`, a `viewer` dropdown of all four viewers and `z`, in place of its viewer switches: a monitor is in one viewer. A viewer above `num_viewers` is not drawn, so its monitors are neither updated nor drawn and keep their setting.
-   - Switching a monitor on, or moving it to another viewer, puts it on top of that viewer's stack (one above its highest `z`), seen by the viewers comparing with the last tick (no bind); `z` can be changed from there and is saved.
-   - The render root gets a viewer panel: per viewer its switch (the viewers' `enabled`, its panel in the main window) and its monitors, top to bottom, each with its `enabled` and `z`. These are the monitors' own fields shown in a second place, through a new panel control, not copies.
-   - Viewer 0 keeps the `show` switch (A7) under everything.
-   The perception monitor (`setup.render.perception`) moves with it. Both apps, their settings files, the panel control's test, RENDER.md and PANEL.md move with it.
-
 A viewer in a window of its own (after the GL window probe of what an extra window costs) comes after A, on the same `viewers`. 
 
 Rules it touches:
@@ -31,7 +23,6 @@ Rules it touches:
 - panels.md: settings mirror the code; a monitor shows the structure.
 - Keep presets and settings schemas in sync with code changes.
 - Name a concept after what it is in the domain: viewer, monitor.
-- Settings connect the user and a component, not two components: the viewer panel shows the monitors' own fields.
 - Remove obsolete pathways instead of leaving parallel legacy ones: the playlists and main/debug pairs go, CROP mode and the view's pose too.
 - Pose pipeline owns pose-derived values: the monitor draws, the view does not place the pose.
 - A layer more than one app uses sits in `shared/`: the one `PoseMonitorCompositor`.

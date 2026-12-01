@@ -31,7 +31,7 @@ class PoseMonitorLineSettings(PoseLineLayerSettings):
 
 
 class PoseMonitorSettings(MonitorSettings):
-    """The pose monitor: the viewers it is in, the pose stage it draws and the features over it, how each is drawn in
+    """The pose monitor: the viewer it is in, the pose stage it draws and the features over it, how each is drawn in
     its group. An app names its stages in `stage`."""
     stage:    Field[int]          = Field(0, description="The pose stage drawn")
     features: Field[PoseFeatures] = Field(PoseFeatures.NONE, description="The features drawn over the pose")

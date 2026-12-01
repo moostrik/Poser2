@@ -74,7 +74,7 @@ class Monitor2DAdvancedSettings(BaseSettings):
 
 
 class Monitor2DLayerSettings(MonitorSettings):
-    """Configuration for Monitor2DLayer: the viewers it is in, what it shows of its stage, and in `advanced` how."""
+    """Configuration for Monitor2DLayer: the viewer it is in, what it shows of its stage, and in `advanced` how."""
     names: Field[list[str]] =       Field([""], access=Field.READ, visible=False, description="The stage's textures, in the order the data runs")
     texture: Field[str] =           Field("output.velocity", widget=Widget.path_select, options=names, description="The texture shown, picked a step at a time")
     view: Field[MonitorView] =      Field(MonitorView.COLORMAP, description="How the port is drawn: by its kind, glyphs, raw, histogram or strip")

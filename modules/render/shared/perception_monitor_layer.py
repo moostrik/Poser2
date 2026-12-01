@@ -39,7 +39,7 @@ DRAW_MODES: dict[PerceptionMonitorView, DepthDrawMode] = {PerceptionMonitorView.
 
 
 class PerceptionMonitorSettings(MonitorSettings):
-    """The perception monitor: the viewers it is in, the color, the depth or both, the depth in `colormap` from the view's near to its far, and
+    """The perception monitor: the viewer it is in, the color, the depth or both, the depth in `colormap` from the view's near to its far, and
     the tracker's boxes, its areas and a stage's pose over them. An app names its stages in `pose`."""
     show:      Field[PerceptionMonitorView] = Field(PerceptionMonitorView.BOTH, description="What is shown: the color, the depth or both")
     colormap:  Field[Colormap] = Field(Colormap.JET, description="The depth's colors, from the view's near to its far")

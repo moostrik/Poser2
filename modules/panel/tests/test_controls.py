@@ -4,10 +4,10 @@ import unittest
 from enum import Enum
 from typing import Any
 
-from modules.settings import BaseSettings, Field, Group, Widget
+from modules.settings import BaseSettings, Field, Group, Widget, mirror
 from modules.utils import Color, Point2f, Rect
 
-from ..controls import (CONTROLS, Checklist, Control, DropsReadout, Fallback, PinnedReadout, Order, Playlist, SortableList, SwitchList, access_css_class,
+from ..controls import (CONTROLS, Checklist, Control, DropsReadout, Fallback, PinnedReadout, Order, Playlist, SortableList, SwitchList, ViewerStacks, access_css_class,
                         control_class, format_readout, format_time, generate_label)
 from ..page import cam_ids
 
@@ -171,6 +171,103 @@ class TestSwitchList(unittest.TestCase):
         self.assertEqual(self.shown(), [False, True])
         self.settings.viewers = [True, False, True]
         self.assertEqual(self.shown(), [True, False, True])
+
+
+class Place(Enum):
+    LEFT = 0
+    RIGHT = 1
+
+
+class Count(Enum):
+    ONE = 1
+    TWO = 2
+
+
+class StackMonitor(BaseSettings):
+    enabled = Field(False)
+    viewer = Field(Place.LEFT)
+    z = Field(0, min=0)
+
+
+class Stage(BaseSettings):
+    show = Field(True)
+    monitor_0 = Group(StackMonitor)
+    monitor_1 = Group(StackMonitor)
+
+
+class Stacks(BaseSettings):
+    num_viewers = Field(Count.TWO)
+    monitors = Field(["stage.monitor_0", "stage.show", "stage.monitor_1", "other.monitor_0"], access=Field.READ)
+    enabled = Field([True, True], widget=Widget.viewer_stacks, options=monitors, count=num_viewers)
+
+
+class Root(BaseSettings):
+    viewers = Group(Stacks)
+    stage = Group(Stage)
+    other = Group(Stage)
+
+
+class TestViewerStacks(unittest.TestCase):
+    """The monitors each viewer lists and the fields a row writes; no element is drawn."""
+
+    def setUp(self) -> None:
+        def build(control: Any) -> None:
+            control.layouts = [control.stacks(control.shown)]
+
+        def show(control: Any, value: Any) -> None:
+            control.layouts.append(control.stacks(value))
+
+        self.root = Root()
+        self.root.initialize()
+        cls: Any = type("Bare", (ViewerStacks,), {"widget": None, "build": build, "show": show})
+        viewers = self.root.viewers
+        self.control = cls(viewers, "enabled", viewers.fields["enabled"], self.root)
+
+    def names(self) -> list[list[str]]:
+        return [[self.control.rows[index].label for index in stack] for stack in self.control.layouts[-1]]
+
+    def test_the_show_is_the_lowest_of_viewer_0(self) -> None:
+        self.assertEqual(self.names(), [["Other Monitor 0", "Monitor 1", "Stage Monitor 0", "Show"], []])
+
+    def test_the_monitors_that_are_on_come_first_by_their_z(self) -> None:
+        for monitor, z in ((self.root.stage.monitor_0, 2), (self.root.stage.monitor_1, 1)):
+            monitor.enabled = True
+            monitor.z = z
+        self.assertEqual(self.names()[0], ["Stage Monitor 0", "Monitor 1", "Other Monitor 0", "Show"])
+
+    def test_a_monitor_moves_with_its_own_field(self) -> None:
+        self.root.other.monitor_0.viewer = Place.RIGHT
+        self.assertEqual(self.names()[1], ["Other Monitor 0"])
+
+    def test_only_the_counted_viewers_are_listed(self) -> None:
+        self.root.viewers.num_viewers = Count.ONE
+        self.assertEqual(len(self.names()), 1)
+
+    def test_a_row_writes_the_monitor_s_own_fields(self) -> None:
+        self.control._commit_row(0, "enabled", True)
+        self.assertTrue(self.root.stage.monitor_0.enabled)
+        self.control._commit_z(0, 3.0)
+        self.assertEqual(self.root.stage.monitor_0.z, 3)
+        self.control._commit_z(0, -2.0)
+        self.assertEqual(self.root.stage.monitor_0.z, 0)
+        self.control._commit_row(1, "show", False)
+        self.assertFalse(self.root.stage.show)
+        self.control._commit_viewer(1, False)
+        self.assertEqual(self.root.viewers.enabled, [True, False])
+
+    def test_it_works_on_the_mirror(self) -> None:
+        copy = mirror.build_mirror(mirror.describe(self.root))
+        viewers = copy.children["viewers"]
+        viewers.monitors = self.root.viewers.monitors
+        control = type(self.control)(viewers, "enabled", viewers.fields["enabled"], copy)
+        self.assertEqual([row.label for row in control.rows], ["Stage Monitor 0", "Show", "Monitor 1", "Other Monitor 0"])
+
+    def test_unbind_ends_it(self) -> None:
+        layouts = len(self.control.layouts)
+        self.control.unbind()
+        self.root.other.monitor_0.z = 4
+        self.root.viewers.enabled = [False, False]
+        self.assertEqual(len(self.control.layouts), layouts)
 
 
 class Drops(BaseSettings):

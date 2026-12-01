@@ -26,7 +26,7 @@ LABEL_BOX: Color = Color(0.0, 0.0, 0.0, 0.66)
 
 
 class TimeSeriesLayerSettings(MonitorSettings):
-    """Configuration for TimeSeriesLayer: the viewers it is in and how it draws."""
+    """Configuration for TimeSeriesLayer: the viewer it is in and how it draws."""
     window: Field[float] =          Field(10.0, min=1.0, max=120.0, description="Time shown across the layer (s)")
     max_values: Field[list[float]] = Field([0.0], description="Top of each lane in series order; 0 or a missing entry scales to the data")
     line_width: Field[float] =      Field(2.0, min=1.0, max=10.0, description="Line thickness (pixels)")

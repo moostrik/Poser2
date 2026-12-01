@@ -18,7 +18,7 @@ the whole list is written again.
 
 Every keyword but `default`, `access` and `saved` is a panel hint (`min`, `max`, `step`, `description`, `label`,
 `unit`, `row_label`, `width`, `visible`, `pinned`, `joined`, `newline`, `widget`, `color`, `options`, `target`,
-`drag`, `seek`): the
+`drag`, `seek`, `count`): the
 descriptor neither clamps nor checks against them. `widget` picks the control; `Widget.resolve` picks one from the
 type when it is `Widget.default`, and a widget that cannot show the type is refused at declaration.
 `saved=False` leaves the field out of the files. `pinned` names the row of the panel's pinned bar the field is in too
@@ -106,7 +106,7 @@ empty, holds a path separator or starts with a dot.
 
 The panel shows a row for each root group (`modules/panel/file_controls.py`) and a tab for each child of a root
 group; a root group declared with `Group(..., after="<card path>")` has no tabs: its children follow that card as
-cards in its tab (the flow apps' `flow`, the chain, after `setup.render.viewers` in the render panel).
+cards in its tab (the flow apps' `flow`, the chain, after `setup.render.perception` in the render panel).
 
 ## The mirror
 

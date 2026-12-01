@@ -69,7 +69,7 @@ class TestAccepts(unittest.TestCase):
             self.assertFalse(w.accepts(object))
 
     def test_list_widgets_accept_a_typed_list(self):
-        for w in (Widget.checklist, Widget.playlist, Widget.order, Widget.number_list, Widget.switch_list):
+        for w in (Widget.checklist, Widget.playlist, Widget.order, Widget.number_list, Widget.switch_list, Widget.viewer_stacks):
             self.assertTrue(w.accepts(list[Mode]))
             self.assertTrue(w.accepts(list))
             self.assertFalse(w.accepts(Mode))

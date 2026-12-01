@@ -96,6 +96,14 @@ fields joined to that one.
 - Prefer CSS (parent-class toggling, cascading selectors) over client-side JavaScript for show/hide and styling;
   `ui.run_javascript` only when no CSS or NiceGUI API does it.
 
+### The viewers' stacks
+
+`ViewerStacks` (`Widget.viewer_stacks`) is the one control that shows the fields of other settings: the monitors',
+wherever they sit in the tree. Its field is the viewers' switches, `options` names the list of the monitors' paths from
+the root, and `count` the number of viewers shown. It binds the monitors' own fields and writes to them, so a monitor's
+card and the stacks always show the same value. A path to a switch instead of a monitor's settings (the show's) is a
+monitor without a place of its own, the lowest of viewer 0.
+
 ## The window
 
 `app_window.py` opens the panel in an Edge app-mode window on a profile of its own, under `LOCALAPPDATA`, not

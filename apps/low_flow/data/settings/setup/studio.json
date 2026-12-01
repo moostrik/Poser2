@@ -190,28 +190,26 @@
     "render": {
       "freeze_frame": false,
       "viewers": {
-        "num_viewers": 2,
+        "num_viewers": "VIEWERS_2",
         "enabled": [
           true,
-          false
+          false,
+          true,
+          true
         ]
       },
       "perception": {
         "monitor_0": {
-          "viewers": [
-            true,
-            false
-          ],
+          "enabled": true,
+          "viewer": "VIEWER_0",
           "z": 0,
           "tracklets": true,
           "areas": true,
           "pose": "RAW"
         },
         "monitor_1": {
-          "viewers": [
-            false,
-            false
-          ],
+          "enabled": false,
+          "viewer": "VIEWER_0",
           "z": 0,
           "tracklets": true,
           "areas": true,
@@ -220,10 +218,8 @@
       },
       "pose": {
         "monitor_0": {
-          "viewers": [
-            true,
-            false
-          ],
+          "enabled": true,
+          "viewer": "VIEWER_0",
           "z": 0,
           "stage": "LERP",
           "features": "NONE",
@@ -244,10 +240,8 @@
           }
         },
         "monitor_1": {
-          "viewers": [
-            false,
-            false
-          ],
+          "enabled": false,
+          "viewer": "VIEWER_0",
           "z": 0,
           "stage": "LERP",
           "features": "NONE",
@@ -269,10 +263,8 @@
         }
       },
       "time_series": {
-        "viewers": [
-          false,
-          false
-        ],
+        "enabled": false,
+        "viewer": "VIEWER_0",
         "z": 0,
         "window": 10.0,
         "max_values": [

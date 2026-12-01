@@ -58,6 +58,8 @@ class Widget(Enum):
     order = auto()
     number_list = auto()
     switch_list = auto()    # a switch per item of a list[bool], labeled with the item's index
+    viewer_stacks = auto()  # a switch per viewer of a list[bool] and under it its monitors, from top to bottom, with
+                            # ``options`` naming the field of their paths and ``count`` the one of how many viewers
 
     @property
     def types(self) -> tuple[type, ...] | None:
@@ -176,6 +178,7 @@ _TYPES: dict[Widget, tuple[type, ...] | None] = {
     Widget.order: (list,),
     Widget.number_list: (list,),
     Widget.switch_list: (list,),
+    Widget.viewer_stacks: (list,),
 }
 
 # The widgets that take exactly one value-object type.

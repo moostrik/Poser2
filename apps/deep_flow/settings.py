@@ -226,13 +226,23 @@ class _PoseMonitorSettings(render.PoseMonitorSettings):
 class PoseMonitorGroup(BaseSettings):
     """The pose's two monitors, the pose after the pipeline."""
     monitor_0: Group[_PoseMonitorSettings] = Group(_PoseMonitorSettings, description="The pose's first monitor")
-    monitor_1: Group[_PoseMonitorSettings] = Group(_PoseMonitorSettings, defaults={'viewers': [False, True]}, description="The pose's second monitor")
+    monitor_1: Group[_PoseMonitorSettings] = Group(_PoseMonitorSettings, defaults={'enabled': True, 'viewer': render.Viewer.VIEWER_1}, description="The pose's second monitor")
+
+
+# Every monitor's settings by their path and the show's switch, in the chain's order, for the viewer panel
+MONITORS: list[str] = [
+    *(f"{stage}.monitor_{number}" for stage in ("setup.render.perception", "flow.view", "flow.color", "flow.motion", "flow.bridge")
+      for number in range(2)),
+    "flow.fluid.show", "flow.fluid.monitor_0", "flow.fluid.monitor_1",
+    "setup.render.time_series",
+    "setup.render.pose.monitor_0", "setup.render.pose.monitor_1",
+]
 
 
 class RenderSettings(BaseSettings):
     """The render's viewers and its monitors beside the flow: the perception, the pose and the timings."""
     freeze_frame: Field[bool]                    = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
-    viewers: Group[render.ViewersSettings]       = Group(render.ViewersSettings)
+    viewers: Group[render.ViewersSettings]       = Group(render.ViewersSettings, defaults={'monitors': MONITORS}, description="The viewers in the main window and their monitors, from top to bottom")
     perception: Group[PerceptionMonitorGroup]    = Group(PerceptionMonitorGroup)
     pose   : Group[PoseMonitorGroup]             = Group(PoseMonitorGroup)
     # the display
