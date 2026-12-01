@@ -73,7 +73,7 @@ def crop_step(output: Path) -> CropExtractor:
     """The crop step at each model's size, whose crops are written to the size's folder under their player's id."""
     settings: dict[str, CropExtractorSettings] = {
         size: CropExtractorSettings(padding=PADDING, max_players=MAX_PLAYERS) for size in ORIGINALS}
-    extractor = CropExtractor(*((settings[size], original.width, original.height) for size, original in ORIGINALS.items()))
+    extractor = CropExtractor(*((settings[size], original.width, original.height, None) for size, original in ORIGINALS.items()))
 
     def writer(folder: Path) -> crop.ImageCallback:
         def write(_: FrameDict, images: crop.CropImageDict) -> None:

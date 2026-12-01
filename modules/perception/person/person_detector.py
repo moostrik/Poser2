@@ -17,19 +17,20 @@ import torch.nn.functional as F
 
 from modules.utils import Broadcast, PerformanceTimer, Rect
 
-from ..engine import Engine, ModelWorker, make_engine
+from ..engine import Engine, ScheduledWorker, make_engine
 from ..preprocessing import GpuImage
 from .decode import PERSON_ROWS, normalize, person_boxes
 from .detection import Detection, DetectionCallback
 from .resolution import Resolution
-from .settings import PersonDetectorSettings
+from .settings import PersonDetectorSettings, PersonDetectorThresholdSettings
 
 logger = logging.getLogger(__name__)
 
 
-class PersonDetector(ModelWorker[GpuImage, PersonDetectorSettings]):
-    def __init__(self, settings: PersonDetectorSettings, resolution: Resolution) -> None:
+class PersonDetector(ScheduledWorker[GpuImage, PersonDetectorSettings]):
+    def __init__(self, thresholds: PersonDetectorThresholdSettings, settings: PersonDetectorSettings, resolution: Resolution) -> None:
         super().__init__(settings, "PersonDetector")
+        self.thresholds: PersonDetectorThresholdSettings = thresholds
         self.resolution: Resolution = resolution
         self.width: int = resolution.width
         self.height: int = resolution.height
@@ -41,10 +42,6 @@ class PersonDetector(ModelWorker[GpuImage, PersonDetectorSettings]):
 
     def add_detection_callback(self, callback: DetectionCallback) -> None:
         self._callbacks.add_callback(callback)
-
-    def is_due(self, index: int) -> bool:
-        """Whether set `index`, by the perception stage's count, is one to look at."""
-        return (index + self.settings.offset) % self.settings.interval == 0
 
     def submit(self, image: GpuImage) -> None:
         """An uploaded image to look at (from the perception stage, after its crops); the newest per camera is kept."""
@@ -69,8 +66,8 @@ class PersonDetector(ModelWorker[GpuImage, PersonDetectorSettings]):
         cam_ids: list[int] = list(items.keys())
         batch: torch.Tensor = self._batch([items[cam_id] for cam_id in cam_ids])
         output: np.ndarray = self._infer(batch)
-        confidence: float = self.settings.confidence
-        overlap: float = self.settings.overlap
+        confidence: float = self.thresholds.confidence
+        overlap: float = self.thresholds.overlap
         detections: list[Detection] = []
         for i, cam_id in enumerate(cam_ids):
             boxes, scores = person_boxes(output[i], confidence, overlap)

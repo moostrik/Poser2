@@ -3,7 +3,6 @@
   "setup": {
     "max_players": 1,
     "num_cams": 1,
-    "crop_interval": 1,
     "camera": {
       "keyframe_interval": 50,
       "color": true,

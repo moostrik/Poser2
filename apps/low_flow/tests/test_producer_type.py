@@ -20,13 +20,15 @@ class ProducerTypeTest(unittest.TestCase):
 
     def test_the_perception_s_groups_are_in_the_pipeline_s_order(self) -> None:
         self.assertEqual(list(Settings().setup.perception.children),
-                         ['person_detector', 'tracker', 'pose_crop', 'pose',
-                          'segmentation_crop', 'segmentation', 'perception_frame_join'])
+                         ['person_detector', 'tracker', 'pose_crop', 'pose', 'pc', 'perception_frame_join'])
+        self.assertEqual(list(Settings().setup.perception.pc.children),
+                         ['person_detector', 'pose', 'segmentation_crop', 'segmentation'])
 
-    def test_the_crop_s_interval_reaches_the_pose_pipeline(self) -> None:
-        setup = Settings().setup
-        setup.perception.pose_crop.interval = 2
-        self.assertEqual((setup.crop_interval, setup.pose.pose_pipeline.interval), (2, 2))
+    def test_the_camera_s_arguments_hold_no_field_of_the_pc_s(self) -> None:
+        perception = Settings().setup.perception
+        given = (perception.person_detector, perception.tracker, perception.pose_crop, perception.pose)
+        fields = {name for group in given for settings in (group, *group.children.values()) for name in settings.fields}
+        self.assertFalse(fields & {'model_type', 'onnx_path', 'engine_path', 'verbose', 'interval', 'offset', 'enabled', 'resolution'})
 
     def test_in_a_replay_the_setting_s_runs(self) -> None:
         with self.assertNoLogs(LOGGER):

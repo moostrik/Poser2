@@ -13,7 +13,7 @@ from modules.render import Motion2DLayerSettings, Bridge2DLayerSettings, Fluid2D
 
 ROOT: Path = Path(__file__).resolve().parents[5]
 SETTINGS_FILES_3D: list[Path] = [ROOT / 'apps' / 'deep_flow' / 'data' / 'settings' / 'flow' / 'settings.json']
-SETTINGS_FILES_2D: list[Path] = [ROOT / 'apps' / 'low_flow' / 'data' / 'settings' / 'flow' / 'studio.json']
+SETTINGS_FILES_2D: list[Path] = [ROOT / 'apps' / 'low_flow' / 'data' / 'settings' / 'flow' / 'settings.json']
 SOURCES: list[Path] = [ROOT / 'modules' / 'flow', ROOT / 'modules' / 'render' / 'modules' / 'flow',
                        ROOT / 'modules' / 'render' / 'general' / 'lut_grade.py']     # the fluid's LUT
 STAGES: tuple[str, ...] = ('motion', 'bridge', 'fluid')

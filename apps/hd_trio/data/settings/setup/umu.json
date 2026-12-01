@@ -103,11 +103,13 @@
         "folder": "20260607-152033_3_square_color_UMU260607-1500"
       },
       "person_detector": {
+        "confidence": 0.5,
+        "overlap": 0.5
+      },
+      "pc_person_detector": {
         "model_type": "TRT",
         "engine_path": "apps/hd_trio/data/models",
         "onnx_path": "data/models",
-        "confidence": 0.5,
-        "overlap": 0.5,
         "verbose": false,
         "enabled": false
       },
@@ -192,9 +194,9 @@
       "engine_path": "apps/hd_trio/data/models",
       "verbose": false,
       "pose": {
-        "enabled": true,
         "pose_model": "RTMPOSE_L"
       },
+      "pc_pose": {},
       "segmentation": {
         "resolution": "EXTREME",
         "enabled": true,

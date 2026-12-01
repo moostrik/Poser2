@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..engine import ModelWorkerSettings
+from ..engine import ScheduledWorkerSettings
 from modules.pose import PoseModel
 from modules.settings import BaseSettings, Field
 
@@ -33,14 +33,13 @@ class PoseModelSettings(BaseSettings):
     def height(self) -> int:
         return _MODELS[self.pose_model].height
 
-
-class PoseEstimatorSettings(PoseModelSettings, ModelWorkerSettings):
-    """The settings of the pose model on the PC (RTMPose)."""
-
-    enabled:   Field[bool]       = Field(True)
-    max_players:  Field[int]        = Field(1, min=1, max=16, access=Field.INIT)
-
     @property
     def model(self) -> str:
-        """The model's name; its file is `model_file(model)`."""
+        """The model's name; its file on the PC is `ModelWorkerSettings.model_file(model)`."""
         return _MODELS[self.pose_model].name
+
+
+class PoseEstimatorSettings(ScheduledWorkerSettings):
+    """The settings of the pose model on the PC (RTMPose)."""
+
+    max_players:  Field[int]        = Field(1, min=1, max=16, access=Field.INIT)

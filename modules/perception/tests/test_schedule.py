@@ -1,5 +1,5 @@
 """The schedule of the perception stage's models: the sets the crop step cuts and the sets the person detector runs, by
-their intervals and the detector's offset, and the OC-SORT tracker behind the detector, which hears nothing of a set the
+their intervals and their offsets, and the OC-SORT tracker behind the detector, which hears nothing of a set the
 detector skips. The stage's job is called on the test's thread, with the detector's stub model (ONNX Runtime's CUDA
 provider)."""
 
@@ -10,7 +10,9 @@ import unittest
 import torch
 
 from modules.perception import CropExtractor, CropExtractorSettings, Perception
-from modules.perception.person import PersonDetector, PersonDetectorSettings, Resolution
+from modules.perception.person import PersonDetector, PersonDetectorSettings, PersonDetectorThresholdSettings, Resolution
+from modules.perception.pose import PoseEstimator, PoseEstimatorSettings, PoseModelSettings
+from modules.perception.segmentation import Segmenter, SegmenterSettings
 from modules.perception.person.tests.test_person_detector import MODEL_FILE, uploaded, write_stub_model
 from modules.perception.pose.pose_set import PoseSetCallbackMixin
 from modules.tracker import OcSortTracker
@@ -31,7 +33,7 @@ class ScheduleTest(unittest.TestCase):
         write_stub_model(os.path.join(folder, MODEL_FILE))
         self.settings = PersonDetectorSettings(onnx_path=folder)
         self.settings.initialize()
-        self.detector = PersonDetector(self.settings, Resolution.R512X448)
+        self.detector = PersonDetector(PersonDetectorThresholdSettings(), self.settings, Resolution.R512X448)
         tracker = OcSortTracker(0)
         self.heard: list[tuple[float, int]] = []                # each message's capture time and its track's age
         tracker.add_tracklet_callback(lambda message: self.heard.append((message.timestamp, message.tracklets[0].age)))
@@ -41,7 +43,10 @@ class ScheduleTest(unittest.TestCase):
 
         self.crop_settings = CropExtractorSettings()
         self.crop_settings.initialize()
-        crops = CropExtractor((self.crop_settings, 192, 256))
+        self.pose_settings = PoseEstimatorSettings()
+        self.pose_settings.initialize()
+        pose_model = PoseEstimator(PoseModelSettings(), self.pose_settings)     # built, not loaded: it only says its turns
+        crops = CropExtractor((self.crop_settings, 192, 256, pose_model))
         self.cut: list[float] = []
         crops.add_set_callback(lambda frames, images, timestamps: self.cut.append(timestamps[0]))
         self.perception = Perception(1, crops, FakePoses(), self.detector)
@@ -64,18 +69,18 @@ class ScheduleTest(unittest.TestCase):
                 self.assertTrue(wait_for(lambda: len(self.heard) > heard))      # run before the next one comes
 
     def test_the_intervals_and_the_offset_say_which_sets_each_model_runs(self) -> None:
-        for interval, offset, crop_interval, detected, cut in (
+        for interval, offset, pose_interval, detected, cut in (
                 (1, 0, 1, [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5]),
                 (1, 1, 1, [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5]),
                 (1, 0, 2, [0, 1, 2, 3, 4, 5], [0, 2, 4]),
                 (2, 0, 2, [0, 2, 4], [0, 2, 4]),
                 (2, 1, 2, [1, 3, 5], [0, 2, 4]),
                 (2, 1, 1, [1, 3, 5], [0, 1, 2, 3, 4, 5])):
-            with self.subTest(interval=interval, offset=offset, crop_interval=crop_interval):
+            with self.subTest(interval=interval, offset=offset, pose_interval=pose_interval):
                 self.tearDown()
                 self.setUp()
                 self.settings.interval, self.settings.offset = interval, offset
-                self.crop_settings.interval = crop_interval
+                self.pose_settings.interval = pose_interval
                 self.run_sets()
                 self.detector.stop()                        # what is still on its way has arrived
                 # a message a run and no other: a skipped set is no miss, and does not age the track
@@ -83,11 +88,17 @@ class ScheduleTest(unittest.TestCase):
                 self.assertEqual(self.cut, [float(index) for index in cut])
 
     def test_a_dropped_set_counts_so_the_turns_stay_apart(self) -> None:
-        self.settings.interval, self.settings.offset, self.crop_settings.interval = 2, 1, 2
+        self.settings.interval, self.settings.offset, self.pose_settings.interval = 2, 1, 2
         self.run_sets(dropped=1)
         self.detector.stop()
         self.assertEqual([timestamp for timestamp, _ in self.heard], [3.0, 5.0])
         self.assertEqual(self.cut, [0.0, 2.0, 4.0])
+
+    def test_each_model_takes_its_turns_by_its_own_interval_and_offset(self) -> None:
+        for worker in (PoseEstimator(PoseModelSettings(), PoseEstimatorSettings(interval=3, offset=1)),
+                       Segmenter(SegmenterSettings(interval=3, offset=1)),
+                       PersonDetector(PersonDetectorThresholdSettings(), PersonDetectorSettings(interval=3, offset=1), Resolution.R512X448)):
+            self.assertEqual([index for index in range(7) if worker.is_due(index)], [2, 5])
 
 
 if __name__ == '__main__':

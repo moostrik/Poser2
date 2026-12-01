@@ -78,23 +78,50 @@ def _worker(package: Any, *names: str) -> type:
     raise AttributeError(names)
 
 
-# name (the settings group), the worker class, how its results are registered and read
+# name, the worker class, how its results are registered and read
 MODELS: list[tuple[str, type, Callable[[Any, Callable[[Any], None]], None], Callable[[Any], dict[str, np.ndarray]]]] = [
     ('pose', _worker(pose, 'PoseEstimator', 'Predictor'), lambda p, cb: p.add_pose_set_callback(lambda poses, _timestamps: cb(poses)), _pose_output),
     ('segmentation', _worker(segmentation, 'Segmenter', 'Predictor'), lambda p, cb: p.add_segmentation_callback(lambda _poses, images: cb(images)), _segmentation_output),
 ]
-# name (the camera's settings group), the worker class, how its results are registered and read; on a whole image
-DETECTORS: list[tuple[str, str, type, Callable[[Any, Callable[[Any], None]], None], Callable[[Any], dict[str, np.ndarray]]]] = [
-    ('person', 'person_detector', perception.person.PersonDetector, lambda p, cb: p.add_detection_callback(cb), _person_output),
-    ('face', 'face_detector', perception.face.FaceDetector, lambda p, cb: p.add_face_callback(cb), _face_output),
+# name, the worker class, how its results are registered and read; on a whole image
+DETECTORS: list[tuple[str, type, Callable[[Any, Callable[[Any], None]], None], Callable[[Any], dict[str, np.ndarray]]]] = [
+    ('person', perception.person.PersonDetector, lambda p, cb: p.add_detection_callback(cb), _person_output),
+    ('face', perception.face.FaceDetector, lambda p, cb: p.add_face_callback(cb), _face_output),
 ]
 DETECTOR_IMAGE: Path = Path('modules/perception/face/tests/data/face.jpg')
+
+
+# An app's default startup file, where it is not studio
+DEFAULT_STARTUP: dict[str, str] = {'smile': 'Smile', 'low_flow': 'settings'}
+
+# The settings groups of a model, by its path in the app's setup: the one its model or its thresholds sit in, where it has
+# one, and the PC's
+GROUPS: dict[str, dict[str, tuple[str, ...]]] = {
+    'pose':         {'low_flow': ('perception.pose', 'perception.pc.pose'), '': ('pose.pose', 'pose.pc_pose')},
+    'segmentation': {'low_flow': ('perception.pc.segmentation',), '': ('pose.segmentation',)},
+    'person':       {'low_flow': ('perception.person_detector', 'perception.pc.person_detector'),
+                     '': ('camera.person_detector', 'camera.pc_person_detector')},
+    'face':         {'': ('camera.face_detector',)},
+}
+
+
+def model_groups(app: str, name: str, app_settings: BaseSettings) -> list[BaseSettings] | None:
+    """The settings groups of the model `name` in the app's setup, the PC's last; None when the app has not the model."""
+    groups: list[BaseSettings] = []
+    for path in GROUPS[name].get(app, GROUPS[name]['']):
+        group: Any = app_settings
+        for part in path.split('.'):
+            group = getattr(group, part, None)
+        if group is None:
+            return None
+        groups.append(group)
+    return groups
 
 
 def load_app_settings(app: str) -> BaseSettings:
     """The app's setup with its startup files loaded, as the app's main builds it."""
     settings = importlib.import_module(f"apps.{app}.settings").Settings()
-    SettingsStore(f"apps/{app}/data/settings", 'Smile' if app == 'smile' else 'studio').load_startup(settings)
+    SettingsStore(f"apps/{app}/data/settings", DEFAULT_STARTUP.get(app, 'studio')).load_startup(settings)
     settings.initialize()
     return settings.setup
 
@@ -138,15 +165,15 @@ def gpu_used_mb() -> float:
     return (total - free) / 1024 / 1024
 
 
-def run_model(name: str, worker_class: type, add_callback: Callable, read_output: Callable, settings: BaseSettings,
-              crop_w: int, crop_h: int, warmup: int, iterations: int, image: Path | None,
+def run_model(name: str, worker_class: Callable[..., Any], add_callback: Callable, read_output: Callable, settings: BaseSettings,
+              model: BaseSettings, crop_w: int, crop_h: int, warmup: int, iterations: int, image: Path | None,
               seed: int) -> tuple[dict[str, np.ndarray], float, dict[str, dict[str, float]]]:
     """Time one model; returns the last batch's outputs, the GPU memory its worker took (MB) and the timers' stats
     (the worker's own and the latency).
 
     The stats are read here, while the timers live: the session holds them weakly.
     """
-    label = f"{name} {settings.model_type.name} {settings.model} b{settings.max_players}"
+    label = f"{name} {settings.model_type.name} {model.model} b{settings.max_players}"
     latency_timer = PerformanceTimer(name=f"{label} latency")
 
     memory_before = gpu_used_mb()
@@ -165,7 +192,7 @@ def run_model(name: str, worker_class: type, add_callback: Callable, read_output
         deadline = time.perf_counter() + READY_TIMEOUT
         while not worker.is_ready:
             if time.perf_counter() > deadline:
-                raise RuntimeError(f"{label}: model not ready ({settings.model_file(settings.model)})")
+                raise RuntimeError(f"{label}: model not ready ({settings.model_file(model.model)})")
             time.sleep(0.05)
         memory_mb = gpu_used_mb() - memory_before
 
@@ -291,25 +318,27 @@ def main() -> None:
     memory: dict[str, float] = {}
     outputs: dict[str, np.ndarray] = {}
     for name, worker_class, add_callback, read_output in MODELS:
-        group = getattr(getattr(app_settings, 'pose', None), name, None)
-        if group is None or (args.models is None and not group.enabled) or (args.models is not None and name not in args.models):
+        groups = model_groups(args.app, name, app_settings)
+        if groups is None or (args.models is None and not getattr(groups[-1], 'enabled', True)) \
+                or (args.models is not None and name not in args.models):
             continue
-        settings = model_settings(group, model_type)
-        logger.info("%s: %s, batch %d, crop %dx%d", name, settings.model, settings.max_players,
-                    settings.width, settings.height)
-        model_outputs, memory_mb, model_stats = run_model(name, worker_class, add_callback, read_output, settings,
-                                                          settings.width, settings.height,
+        settings = model_settings(groups[-1], model_type)
+        model: Any = groups[0] if len(groups) > 1 else settings             # the model's choice, with its size
+        logger.info("%s: %s, batch %d, crop %dx%d", name, model.model, settings.max_players, model.width, model.height)
+        crop_worker: Callable[..., Any] = partial(worker_class, model) if len(groups) > 1 else worker_class
+        model_outputs, memory_mb, model_stats = run_model(name, crop_worker, add_callback, read_output, settings, model,
+                                                          model.width, model.height,
                                                           args.warmup, args.iterations, args.image, args.seed)
         stats.update(model_stats)
         memory[name] = memory_mb
         outputs.update(model_outputs)
 
-    for name, group_name, worker_class, add_callback, read_output in DETECTORS:
-        group = getattr(getattr(app_settings, 'camera', None), group_name, None)
-        if group is None or args.models is None or name not in args.models:
+    for name, worker_class, add_callback, read_output in DETECTORS:
+        groups = model_groups(args.app, name, app_settings)
+        if groups is None or args.models is None or name not in args.models:
             continue
-        settings = detector_settings(group, model_type)
-        worker: Callable[..., Any] = partial(worker_class, resolution=perception.person.Resolution[args.person_resolution]) \
+        settings = detector_settings(groups[-1], model_type)
+        worker: Callable[..., Any] = partial(worker_class, groups[0], resolution=perception.person.Resolution[args.person_resolution]) \
             if name == 'person' else worker_class
         logger.info("%s: %s, image %s", name, type(settings).__name__, args.detector_image)
         model_outputs, memory_mb, model_stats = run_detector(name, worker, add_callback, read_output, settings,

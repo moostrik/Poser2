@@ -75,10 +75,10 @@ their results (NaN points, masks and crops None) in capture order.
 - With the PC detector (a `PersonDetector` given; white_space and hd_trio build it when its `enabled` is on, INIT, live
   and in playback, low_flow unless the poses are the camera's, and no model is loaded without it), the detector is the last model: after the
   crops, each image of a set that is due goes to it (a None image of a dropped set to none), on the same upload and in submission order
-  behind the crop models. A set is due every `interval`-th time, shifted by `offset`, by the stage's one count of its
+  behind the crop models. A set is due every `interval`-th time, shifted by `offset` (`ScheduledWorker.is_due`), by the stage's one count of its
   sets, dropped ones included, which the crop step reads too. A set that is not due sends the detector and the tracker
   nothing: no miss, and the track's `age`, which counts its matches, stands still. The two can alternate
-  (`interval` 2, `offset` 1, the pose crop's `interval` 2): the pose runs on one frame and the detector on the next,
+  (the detector's `interval` 2 and `offset` 1, the pose's `interval` 2): the pose runs on one frame and the detector on the next,
   and a pose's box is that of the frame before it, as when the detector runs on every frame. A recording made so holds
   tracklets on every other frame and poses on the ones between. The detector's boxes serve the images after this one, through the OC-SORT tracker
   ([TRACKER.md](../tracker/TRACKER.md#the-oc-sort-tracker)) and the host tracker, so no image waits for detection; they
@@ -108,7 +108,9 @@ matches nothing. A box is at the pose model's aspect, as the camera cuts it; the
 - When the poses stop while the frames go on, nothing is handed on, and the last pose stays.
 - deep_flow takes its poses no other way, against "Prefer a PC stage for every stage a camera runs on its device" on
   purpose; it has no model on the PC. low_flow takes them with `pose_producer` `CAMERA`, to compare with the PC's model.
-  Its `pose.enabled` does nothing unless `PC`.
+
+low_flow's `perception` holds what both ways run by, and its `pc` what only the PC does: the models' runtime and files,
+their turns, the mask. The camera is given nothing of `pc`.
 
 low_flow's `pose_producer` is the one choice of where its poses are made; all that goes with it follows
 (its `pose/producer_type.py`): the camera's model chain, the PC detector, where the models' frames are
@@ -147,7 +149,7 @@ in any order unless they are synchronized so
   output pixel and alias. All sizes share one `crops_ready` event; each size has its own callbacks, and its finished callbacks
   for readers outside the package, called after the crop stream has run. It cuts the perception stage's
   box, so it runs on that stage's thread, not in the upload. A size is cut
-  every `interval`-th set, by the perception stage's count (the pose's every other frame, the segmentation's every frame); after the crops it tells
+  for the sets of its model's turn, by the perception stage's count; after the crops it tells
   each size's asked callbacks per camera which poses were cut, none with nobody in the image and None for an image not
   cut, so the perception frame join does not wait for results that do not come. A producer of poses takes its crops from the
   set callbacks (`add_set_callback`), which also give the capture time of each camera cut. An image that is None (its set dropped before) is cut
@@ -163,6 +165,11 @@ in any order unless they are synchronized so
 
 ### The model workers
 
+The models of the perception stage take turns: each has its `interval`, the frames from one run to the next, and its
+`offset` (`ScheduledWorkerSettings`), on the PC only, for a model that cannot keep up with the cameras; the camera poses every
+frame. The stage counts its sets, and asks the detector, as the crop step asks each crop's model, whether a set is its turn
+(`ScheduledWorker.is_due`).
+
 `ModelWorker` is a model on its own thread and stream, a stage of the data pipeline (`utils.Stage`). A worker queues
 an item under a key and returns: the newest item per key waits, and one it replaces is counted
 and handed to its `_drop` in its place, as is each item of a run that fails, so what it hands on
@@ -174,7 +181,7 @@ own steps (the pose's ImageNet normalization and SimCC decode, the segmentation'
 
 A player past a size's `max_players` in the crop step or past the pose model's largest batch
 is counted, warned of at most once a second, and goes on without its crop or
-points. With the pose model off (`enabled`) every pose goes on without points. A batch dropped or without crops goes on through the usual callbacks: the pose estimator's poses without points
+points. A batch dropped or without crops goes on through the usual callbacks: the pose estimator's poses without points
 (NaN, score 0), the segmenter's players with their masks None, the person detector's image as an empty detection, the
 face detector's as a frame without faces. A
 reader that keeps the latest masks or crops keeps a player's last one over a None, and clears them only when there are

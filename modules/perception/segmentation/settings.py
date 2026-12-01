@@ -2,7 +2,7 @@ from enum import IntEnum, auto
 
 from modules.settings import Field
 
-from ..engine import ModelWorkerSettings
+from ..engine import ScheduledWorkerSettings
 
 
 class Resolution(IntEnum):
@@ -29,7 +29,7 @@ _MODELS: dict[Resolution, str] = {
 }
 
 
-class SegmenterSettings(ModelWorkerSettings):
+class SegmenterSettings(ScheduledWorkerSettings):
     """The person segmentation's settings (RVM)."""
 
     max_players:      Field[int]        = Field(1, min=1, max=16, access=Field.INIT)

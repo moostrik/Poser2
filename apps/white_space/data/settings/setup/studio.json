@@ -308,11 +308,13 @@
         "folder": "20260924-200758_2_person"
       },
       "person_detector": {
+        "confidence": 0.5,
+        "overlap": 0.5
+      },
+      "pc_person_detector": {
         "model_type": "TRT",
         "engine_path": "apps/white_space/data/models",
         "onnx_path": "data/models",
-        "confidence": 0.5,
-        "overlap": 0.5,
         "verbose": false,
         "enabled": false
       },
@@ -346,9 +348,9 @@
       "engine_path": "apps/white_space/data/models",
       "verbose": false,
       "pose": {
-        "enabled": true,
         "pose_model": "RTMPOSE_L"
       },
+      "pc_pose": {},
       "perception": {
         "detection_timeout": 1.0
       },

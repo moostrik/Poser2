@@ -9,7 +9,7 @@ on the PC, and how the camera's poses are made, is in
 
 ## The producers of poses compared
 
-Both ways run on one set of settings (the detector's thresholds, the tracker's, the crop's padding and interval), so
+Both ways run on one set of settings (the detector's thresholds, the tracker's, the crop's padding, the pose model), so
 they compare. The measurements below are of a pipeline since changed: the frame straightened on the camera in both ways
 and sent so to the PC, the camera's detector in both, the box predicted on the PC, a lost player posed only on the PC, the camera's points in
 the PC's crops, and Lite-HRNet on the camera.
@@ -26,7 +26,7 @@ player, with no drop in the 20 s of any run. They differ in latency and quality:
   joints' left and right are the models' own, as on the PC **(deduction)**.
 
 Measured 2026-11-29, `TWO_MODELS` with Lite-HRNet as its pose model: `-sim` with `replay` off, the OAK4 fed over USB at 50 fps, the settings file's values but
-`pose_crop.interval` 1, so `reprojection_placement` `CAMERA` and `pose_crop.padding` 0.25; `PC` with `DETECTOR`,
+the PC's pose on every frame, so `reprojection_placement` `CAMERA` and `pose_crop.padding` 0.25; `PC` with `DETECTOR`,
 `CAMERA` with `TWO_MODELS`, one run each of 20 s from the same source frame: 301 of measure
 (`20261112-125832_measure_v2`), 701 of show (`20261112-130105_show_v2`). The quality is of the source frames in both
 recordings. Latencies are from the send, median (p95) in ms; a rate is the median (lowest) of the panel's readings.
@@ -111,8 +111,8 @@ What limits these numbers:
   compare among the fed ways only. All hold the color warp's 15 ms ([OAK4.md](../../modules/camera/oak4/OAK4.md#the-color-warp)).
 - `TWO_MODELS` and the PC crop the box times 1.25, the camera at the detection, the PC at its tracker's predicted box;
   `DETECTOR` and `TWO_MODELS`' detector see 640x512.
-- The PC's rate includes the segmentation's load on the same GPU. In `CAMERA` the pose crop was cut on the GPU too in these runs, with nobody
-  reading it; it no longer is.
+- The PC's rate includes the segmentation's load on the same GPU. In `CAMERA` these runs hold a pose crop cut on the GPU as well, with
+  nobody reading it.
 - `TWO_MODELS` held a frame's boxes until its keypoints came, up to 8 frames, 160 ms at 50 fps **(deduction)**, and a
   frame whose keypoints came after a later frame's lost them; the poses are a message of their own since
   ([OAK4.md](../../modules/camera/oak4/OAK4.md#pose-chains)).

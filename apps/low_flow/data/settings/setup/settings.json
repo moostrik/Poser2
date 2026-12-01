@@ -3,7 +3,6 @@
   "setup": {
     "max_players": 1,
     "num_cams": 1,
-    "crop_interval": 1,
     "camera": {
       "keyframe_interval": 50,
       "color": true,
@@ -81,20 +80,10 @@
       }
     },
     "perception": {
-      "model_type": "TRT",
-      "onnx_path": "data/models",
-      "engine_path": "apps/low_flow/data/models",
-      "verbose": false,
       "pose_producer": "CAMERA",
       "person_detector": {
-        "model_type": "TRT",
-        "onnx_path": "data/models",
-        "engine_path": "apps/low_flow/data/models",
-        "verbose": false,
         "confidence": 0.5,
-        "overlap": 0.5,
-        "interval": 1,
-        "offset": 0
+        "overlap": 0.5
       },
       "tracker": {
         "enter": {
@@ -113,17 +102,31 @@
         "padding": 0.25
       },
       "pose": {
-        "enabled": true,
         "pose_model": "RTMPOSE_L"
       },
-      "segmentation_crop": {
-        "padding": 0.1,
-        "interval": 1
-      },
-      "segmentation": {
-        "resolution": "EXTREME",
-        "enabled": true,
-        "reset_interval": 60
+      "pc": {
+        "model_type": "TRT",
+        "onnx_path": "data/models",
+        "engine_path": "apps/low_flow/data/models",
+        "verbose": false,
+        "person_detector": {
+          "interval": 1,
+          "offset": 0
+        },
+        "pose": {
+          "interval": 2,
+          "offset": 0
+        },
+        "segmentation_crop": {
+          "padding": 0.1
+        },
+        "segmentation": {
+          "interval": 1,
+          "offset": 0,
+          "resolution": "EXTREME",
+          "enabled": true,
+          "reset_interval": 60
+        }
       },
       "perception_frame_join": {}
     },

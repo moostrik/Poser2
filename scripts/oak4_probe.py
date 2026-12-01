@@ -66,7 +66,7 @@ from modules.camera.oak4.pipeline import CONFIDENCE_STREAM, DEPTH_STREAM, add_ca
 from modules.camera.oak_device import IrLightControl, capture_time, clock_offset, has_ir_lights  # noqa: E402
 from modules.camera.oak4.slot_join import Joined, SlotJoin  # noqa: E402
 from modules.perception import CropExtractor, CropExtractorSettings, GpuImage, Perception, PersonDetectorSettings, \
-    PersonDetectorThresholdSettings, PoseEstimatorSettings, SerialUploader, person, pose  # noqa: E402
+    PersonDetectorThresholdSettings, PoseEstimatorSettings, PoseModelSettings, SerialUploader, person, pose  # noqa: E402
 from modules.perception.preprocessing.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import FrameDict, PoseModel, configure_features, decode_simcc, has_points  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
@@ -257,20 +257,21 @@ class ChainOutputs:
 
 def app_setup(app: str, pose_model: PoseModel, interval: int | None):
     """The setup settings of `app`, from its startup settings file, with this pose model and, where given, this interval
-    of its pose crop."""
+    of the PC's pose model."""
     settings = import_module(f'apps.{app}.settings').Settings()
-    default_startup: str = 'settings' if app == 'deep_flow' else 'studio'
-    SettingsStore(ROOT / f'apps/{app}/data/settings', default_startup).load_startup(settings)
+    SettingsStore(ROOT / f'apps/{app}/data/settings', 'settings').load_startup(settings)
     settings.setup.perception.pose.pose_model = pose_model
     settings.initialize()
     if interval is not None:
-        settings.setup.perception.pose_crop.interval = interval
+        settings.setup.perception.pc.pose.interval = interval
     return settings.setup
 
 
 class PcModelSettings(TypedDict):
-    """The PC's two models' settings."""
+    """The PC's two models' settings, those the camera reads too and the PC's own."""
+    thresholds: PersonDetectorThresholdSettings
     detector: PersonDetectorSettings
+    model: PoseModelSettings
     pose: PoseEstimatorSettings
 
 
@@ -278,7 +279,9 @@ def pc_model_settings(app: str, setup, pose_model: PoseModel) -> PcModelSettings
     """The PC's models of `app`, of its `setup`; low_flow's for deep_flow, which has none."""
     if app == 'deep_flow':
         setup = app_setup('low_flow', pose_model, None)
-    return PcModelSettings(detector=setup.perception.person_detector, pose=setup.perception.pose)
+    perception = setup.perception
+    return PcModelSettings(thresholds=perception.person_detector, detector=perception.pc.person_detector,
+                           model=perception.pose, pose=perception.pc.pose)
 
 
 class ChainSettings(TypedDict):
@@ -306,13 +309,13 @@ class PcChain:
         self._samples: dict[str, list[tuple[float, float]]] = {}        # by timer: when it was added and its time (s)
         self._arrivals: dict[str, list[tuple[float, float]]] = {}       # by stage: the frame's stamp and its latency (s)
         self._kernels: list[tuple[float, torch.cuda.Event, torch.cuda.Event]] = []
-        self._interval: int = poses.pose_crop.interval
-        self.detector = person.PersonDetector(models['detector'], person.Resolution.R640X512)
+        self._interval: int = models['pose'].interval
+        self.detector = person.PersonDetector(models['thresholds'], models['detector'], person.Resolution.R640X512)
         self.oc_sort = OcSortTracker(0)
         self.tracker = PerCamTracker(poses.tracker,1, setup.max_players)
         self.uploader = SerialUploader(setup.camera.uploader)
-        self.poses = pose.PoseEstimator(models['pose'])
-        self.crops = CropExtractor((poses.pose_crop, models['pose'].width, models['pose'].height))
+        self.poses = pose.PoseEstimator(models['model'], models['pose'])
+        self.crops = CropExtractor((poses.pose_crop, models['model'].width, models['model'].height, self.poses))
         self.perception = Perception(setup.max_players, self.crops, self.poses, self.detector)
         self._stages = (self.detector, self.poses, self.perception, self.tracker, self.uploader)
 
@@ -524,9 +527,10 @@ class LiveSensors:
 class PointsOnPc:
     """The PC's pose model, with the crop's padding of the app's settings file, on the PC's own crop of a box."""
 
-    def __init__(self, crop_settings: CropExtractorSettings, model: PoseEstimatorSettings) -> None:
+    def __init__(self, crop_settings: CropExtractorSettings, models: PcModelSettings) -> None:
         self._padding: float = crop_settings.padding
-        self._model = pose.PoseEstimator(model)
+        self._size: tuple[int, int] = models['model'].width, models['model'].height
+        self._model = pose.PoseEstimator(models['model'], models['pose'])
         self._model._prepare()
 
     def points(self, image: np.ndarray, box: Rect) -> np.ndarray:
@@ -535,7 +539,7 @@ class PointsOnPc:
         gpu: torch.Tensor = torch.from_numpy(image).cuda()
         rgb: torch.Tensor = nv12_to_rgb(gpu[:rows], gpu[rows:]).to(dtype=torch.float16)
         rect: Rect = box.zoom(1.0 + self._padding)
-        model_width, model_height = self._model.settings.width, self._model.settings.height
+        model_width, model_height = self._size
         roi: Rect = CropExtractor._roi(model_width, model_height, rect, width, rows)
         crop: torch.Tensor = CropExtractor._crop(model_width, model_height, rgb, roi)
         torch.cuda.current_stream().synchronize()
@@ -548,7 +552,7 @@ class PointsOnPc:
 
 def report_points(frames: list[tuple[CameraFrame, int]], outputs: ChainOutputs, setup, models: PcModelSettings) -> None:
     """The camera's points of `frames` against those of the same model on the PC, in % of the box's height."""
-    on_pc = PointsOnPc(setup.perception.pose_crop, models['pose'])
+    on_pc = PointsOnPc(setup.perception.pose_crop, models)
     off: list[float] = []
     compared: int = 0
     invalid: int = 0
@@ -772,7 +776,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="with --recording, the color sensor and the IMU run beside the fed chain")
     parser.add_argument('--live-depth', action='store_true', help='with --recording, Neural Depth at --depth runs beside the fed chain')
     parser.add_argument('--app', choices=['low_flow', 'deep_flow'], default='low_flow', help="whose settings the chain, the PC's stages and the sensors beside a feed run by; the PC's models are low_flow's either way")
-    parser.add_argument('--interval', type=int, default=None, help="frames from one pose crop to the next; left out, the app's")
+    parser.add_argument('--interval', type=int, default=None, help="frames from one run of the PC's pose model to the next; left out, the app's")
     parser.add_argument('--image', default='', help='with --recording, write the last frame with its boxes and keypoints here')
     times = parser.add_mutually_exclusive_group()
     times.add_argument('--pc', action='store_true', help="with --recording, time the PC's stages on the frames, no model on the camera")

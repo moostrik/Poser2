@@ -15,7 +15,7 @@ from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics
 from modules.perception import CameraSyncSettings, CropExtractorSettings, BoxPredictionPerceptionSettings, ModelType, OptionalPersonDetectorSettings, \
-    PoseEstimatorSettings
+    PersonDetectorThresholdSettings, PoseEstimatorSettings, PoseModelSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from .light import LightSettings, PoseInstrumentSettings
 from .inout import OscLightSenderSettings, UdpLightReceiverSettings
@@ -118,7 +118,8 @@ class OakGroup(BaseSettings):
     cam_3     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]   = Group(CameraHealthSettings)
     simulator : Group[PlayerSettings]         = Group(PlayerSettings, share=[num_cams, fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
-    person_detector  : Group[OptionalPersonDetectorSettings] = Group(OptionalPersonDetectorSettings)     # the PC detector, live and in playback
+    person_detector  : Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The person detector's thresholds, the camera's and the PC's")
+    pc_person_detector: Group[OptionalPersonDetectorSettings] = Group(OptionalPersonDetectorSettings, description="The PC's person detector, live and in playback")
     frame_sync: Group[CameraSyncSettings]         = Group(CameraSyncSettings, share=[fps])
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
 
@@ -246,14 +247,13 @@ class PoseGroup(BaseSettings):
     frequency        : Field[float]     = Field(30.0, access=Field.INIT)
     output_frequency : Field[float]     = Field(32.0, min=1.0, max=120.0, description="LERP tick rate (fps, shared from the root light_rate)")
 
-    crop_interval    : Field[int]       = Field(1, min=1, max=8, visible=False, description="Frames from one pose crop to the next")
-
     _feature_share: list = [frequency, output_frequency]
 
-    pose            : Group[PoseEstimatorSettings]           = Group(PoseEstimatorSettings, share=[max_players, model_type, onnx_path, engine_path, verbose])
+    pose            : Group[PoseModelSettings]               = Group(PoseModelSettings, description="The pose model")
+    pc_pose         : Group[PoseEstimatorSettings]           = Group(PoseEstimatorSettings, share=[max_players, model_type, onnx_path, engine_path, verbose], description="The pose model's run on the PC")
     perception      : Group[BoxPredictionPerceptionSettings] = Group(BoxPredictionPerceptionSettings)
-    pose_crop       : Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=[max_players, crop_interval.as_('interval')])
-    pose_pipeline   : Group[pipeline.PosePipelineSettings]   = Group(pipeline.PosePipelineSettings, share=[frequency.as_('fps'), crop_interval.as_('interval')])
+    pose_crop       : Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=[max_players])
+    pose_pipeline   : Group[pipeline.PosePipelineSettings]   = Group(pipeline.PosePipelineSettings, share=[frequency.as_('fps')])
     angle_extractor : Group[nodes.AngleExtractorSettings]    = Group(nodes.AngleExtractorSettings)
     angle_calibrator: Group[nodes.AngleCalibratorSettings]   = Group(nodes.AngleCalibratorSettings)
     leg_deviation_extractor: Group[nodes.LegDeviationExtractorSettings] = Group(nodes.LegDeviationExtractorSettings)

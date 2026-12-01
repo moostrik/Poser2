@@ -40,7 +40,7 @@ class PoseEstimatorTest(unittest.TestCase):
     def test_a_batch_replaced_while_the_model_runs_is_counted_and_goes_on_with_nan_points(self) -> None:
         settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX)
         settings.initialize()
-        estimator = pose.PoseEstimator(settings)
+        estimator = pose.PoseEstimator(pose.PoseModelSettings(), settings)
         runner = FakeModel()
         estimator._setup = lambda: None
         estimator._infer = runner.infer
@@ -84,7 +84,7 @@ class PoseEstimatorTest(unittest.TestCase):
     def test_a_failed_run_is_counted_and_goes_on_once_with_nan_points(self) -> None:
         settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX)
         settings.initialize()
-        estimator = pose.PoseEstimator(settings)
+        estimator = pose.PoseEstimator(pose.PoseModelSettings(), settings)
 
         def fail(images, ready) -> tuple[np.ndarray, np.ndarray]:
             raise ValueError("fails")
@@ -106,7 +106,7 @@ class PoseEstimatorTest(unittest.TestCase):
     def test_a_player_past_the_largest_batch_is_counted_and_goes_on_without_points(self) -> None:
         settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX, max_players=2)
         settings.initialize()
-        estimator = pose.PoseEstimator(settings)
+        estimator = pose.PoseEstimator(pose.PoseModelSettings(), settings)
         runner = FakeModel()
         runner.release.set()
         estimator._setup = lambda: None
@@ -138,35 +138,18 @@ class PoseEstimatorTest(unittest.TestCase):
         self.assertEqual([bool(np.all(np.isnan(told[0][i][Points2D].values))) for i in range(3)], [False, False, True])
 
 
-    def test_with_the_model_off_every_player_goes_on_without_points(self) -> None:
-        settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX)
-        settings.initialize()
-        settings.enabled = False
-        estimator = pose.PoseEstimator(settings)
-        told: list = []
-        timestamps: list[dict[int, float]] = []
-        estimator.add_pose_set_callback(lambda frames, captured: (told.append(frames), timestamps.append(captured)))
-        points = Points2D.from_xy_arrays(np.full(17, 0.5), np.full(17, 0.5), np.full(17, 0.9, np.float32))
-        players = {0: Frame(0, 0, 1.0, {Points2D: points}), 1: Frame(1, 0, 1.0)}
-        estimator.submit(players, {}, {0: 1.0})
-        estimator.submit({}, {}, {0: 1.02})
-        self.assertEqual([sorted(frames) for frames in told], [[0, 1], []])
-        self.assertEqual(timestamps, [{0: 1.0}, {0: 1.02}])     # the empty set names its image
-        self.assertTrue(all(np.isnan(frame[Points2D].values).all() for frame in told[0].values()))
-
-
 class ModelFileTest(unittest.TestCase):
     def test_each_model_its_size_and_its_name(self) -> None:
         for model, size, name in ((PoseModel.RTMPOSE_L, (288, 384), 'rtmpose-l_384x288_fp16'),
                                   (PoseModel.RTMPOSE_M, (192, 256), 'rtmpose-m_256x192_fp16')):
-            settings = pose.PoseEstimatorSettings(pose_model=model)
+            settings = pose.PoseModelSettings(pose_model=model)
             self.assertEqual((settings.width, settings.height, settings.model), (*size, name))
 
     def test_its_file_in_each_folder(self) -> None:
-        settings = pose.PoseEstimatorSettings(onnx_path='onnx_folder', engine_path='engine_folder')
-        self.assertEqual(settings.model_file(settings.model), 'engine_folder/rtmpose-l_384x288_fp16.trt')
+        settings, model = pose.PoseEstimatorSettings(onnx_path='onnx_folder', engine_path='engine_folder'), pose.PoseModelSettings()
+        self.assertEqual(settings.model_file(model.model), 'engine_folder/rtmpose-l_384x288_fp16.trt')
         settings.model_type = ModelType.ONNX
-        self.assertEqual(settings.model_file(settings.model), 'onnx_folder/rtmpose-l_384x288_fp16.onnx')
+        self.assertEqual(settings.model_file(model.model), 'onnx_folder/rtmpose-l_384x288_fp16.onnx')
 
 if __name__ == '__main__':
     unittest.main()

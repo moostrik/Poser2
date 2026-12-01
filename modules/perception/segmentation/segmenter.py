@@ -8,7 +8,7 @@ import torch
 from modules.pose import FrameDict
 from modules.utils import Broadcast, PerformanceTimer, Rect
 
-from ..engine import Engine, ModelType, ModelWorker, make_engine
+from ..engine import Engine, ModelType, ScheduledWorker, make_engine
 from ..preprocessing import crop
 from .image import Image, ImageDict, ImageCallback
 from .recurrent_state import RecurrentState
@@ -28,7 +28,7 @@ def _without_masks(poses: FrameDict) -> ImageDict:
     return {track_id: Image(mask=None, foreground=None, timestamp=pose.timestamp) for track_id, pose in poses.items()}
 
 
-class Segmenter(ModelWorker[Batch, SegmenterSettings]):
+class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
     """Person masks (Robust Video Matting) for the crops of a batch of poses, on its own thread, kept on the GPU.
 
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted.

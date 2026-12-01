@@ -184,7 +184,7 @@ one between two steps of the camera is a trip to it and back.
 per-camera tracker's picker ([TRACKER.md](../../tracker/TRACKER.md#the-per-camera-tracker)), whose source is in it, and its
 `max_players` slots, and picks from every tracklet message. Every tracklet still goes to the PC.
 
-Both chains run on the settings the PC's stages run on, the app's one set, passed to the camera's constructor: the person
+Both chains run on the settings the PC's stages run on too, passed to the camera's constructor: the person
 detector's `confidence` and `overlap`, the tracker's `enter` and `stay`, and the pose crop's `padding`.
 A chain without the settings it needs is refused. `DetectorControl` and `PoseCropControl` send them at the open
 and on each change, to inputs the nodes read without waiting; nobody is picked before they come. The thresholds judge the

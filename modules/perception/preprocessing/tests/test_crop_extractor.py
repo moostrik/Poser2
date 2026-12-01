@@ -19,7 +19,7 @@ class CropStampTest(unittest.TestCase):
         self.uploader.add_snapshot_callback(self.snapshots.append)
         self.settings = CropExtractorSettings()
         self.settings.initialize()
-        self.extractor = CropExtractor((self.settings, 384, 512))
+        self.extractor = CropExtractor((self.settings, 384, 512, None))
         self.results: list[FrameDict] = []
         self.extractor.add_image_callback(lambda poses, crops: self.results.append(poses))
 

@@ -1,8 +1,6 @@
 """The crop step with the pose model behind it: the crops cut from exactly the images it is handed, never a newer
 upload, at every size from the same images and boxes, each size at its interval, the poses asked told per camera, an
-image that is None or a box that is NaN cut from nothing, the finished crops written; with the host model off every
-player comes out without points.
-Runs on a CUDA install; the pose model is built, not loaded."""
+image that is None or a box that is NaN cut from nothing, the finished crops written. Runs on a CUDA install."""
 
 import unittest
 
@@ -10,17 +8,24 @@ import numpy as np
 import torch
 
 from modules.camera import CameraFrame, FrameType
-from modules.perception import CropExtractor, CropExtractorSettings, ImageSnapshot, SerialUploader, SerialUploaderSettings, crop, pose
+from modules.perception import CropExtractor, CropExtractorSettings, ImageSnapshot, SerialUploader, SerialUploaderSettings, crop
 from modules.perception.tests.wait import FailingStream
 from modules.pose import BBox, Frame, PointLandmark, Points2D
 from modules.utils import Rect
 
 
-def crop_of(width: int = 192, height: int = 256) -> tuple[CropExtractorSettings, int, int]:
-    """One crop: its settings and its size."""
+class EveryOther:
+    """A model whose turn is every other set."""
+
+    def is_due(self, index: int) -> bool:
+        return index % 2 == 0
+
+
+def crop_of(width: int = 192, height: int = 256, model: EveryOther | None = None) -> tuple[CropExtractorSettings, int, int, EveryOther | None]:
+    """One crop: its settings, its size and its model."""
     settings = CropExtractorSettings()
     settings.initialize()
-    return settings, width, height
+    return settings, width, height, model
 
 
 @unittest.skipUnless(torch.cuda.is_available(), 'needs CUDA')
@@ -70,9 +75,8 @@ class CropStepTest(unittest.TestCase):
         crops.process({0: self.pose}, self.upload_two())
         self.assertEqual(asked, [(0, 1.0, {0})])
 
-    def test_with_interval_two_every_other_submit_is_cut_and_the_others_told_not_asked(self) -> None:
-        pose_crop, segmentation_crop = crop_of(192, 256), crop_of(768, 1024)
-        pose_crop[0].interval = 2
+    def test_a_set_not_the_model_s_turn_is_not_cut_and_told_not_asked(self) -> None:
+        pose_crop, segmentation_crop = crop_of(192, 256, EveryOther()), crop_of(768, 1024)
         crops = CropExtractor(pose_crop, segmentation_crop)
         cut: dict[str, int] = {'pose': 0, 'segmentation': 0}
         def count(size: str):
@@ -90,8 +94,7 @@ class CropStepTest(unittest.TestCase):
         self.assertEqual(asked, [{0}, None, {0}, None])
 
     def test_a_cut_with_nobody_is_told_apart_from_an_image_not_cut(self) -> None:
-        pose_crop = crop_of()
-        pose_crop[0].interval = 2
+        pose_crop = crop_of(model=EveryOther())
         crops = CropExtractor(pose_crop)
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append(frames))
@@ -158,7 +161,7 @@ class CropStepTest(unittest.TestCase):
     def test_a_player_past_max_players_is_counted_and_goes_on_with_its_crop_none(self) -> None:
         settings = CropExtractorSettings(max_players=1)
         settings.initialize()
-        crops = CropExtractor((settings, 192, 256))
+        crops = CropExtractor((settings, 192, 256, None))
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append((frames, images)))
         other = Frame(track_id=1, cam_id=0, timestamp=1.0, features={BBox: BBox.from_rect(Rect(0.1, 0.1, 0.2, 0.2))})
@@ -189,27 +192,6 @@ class CropStepTest(unittest.TestCase):
         with self.assertLogs('modules.perception.preprocessing.crop_extractor', 'ERROR'):
             crops.process({0: self.pose}, self.upload_two())
         self.assertEqual((len(cut), cut[0][0].crop is None, finished), (1, False, [({0}, None)]))
-
-    def test_with_the_host_model_off_every_player_goes_on_without_points(self) -> None:
-        pose_settings = pose.PoseEstimatorSettings()
-        pose_settings.initialize()
-        pose_settings.enabled = False
-        estimator = pose.PoseEstimator(pose_settings)
-        crops = CropExtractor(crop_of())
-        crops.add_set_callback(estimator.submit)
-        out: list = []
-        estimator.add_pose_set_callback(lambda frames, _timestamps: out.append(frames))
-        self.uploader._upload(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, straightened=True))
-        n: int = len(PointLandmark)
-        keypoints = Points2D.from_xy_arrays(np.full(n, 0.5), np.full(n, 0.5), np.full(n, 0.9, np.float32))
-        with_points = Frame(track_id=0, cam_id=0, timestamp=1.0,
-                            features={BBox: BBox.from_rect(Rect(0.25, 0.25, 0.5, 0.5)), Points2D: keypoints})
-        without = Frame(track_id=1, cam_id=0, timestamp=1.0, features={BBox: BBox.from_rect(Rect(0.1, 0.1, 0.2, 0.2))})
-        crops.process({0: with_points, 1: without}, self.snapshots[-1])
-        self.assertEqual(len(out), 1)
-        self.assertEqual(set(out[0]), {0, 1})                   # every player goes on
-        for track_id in (0, 1):                                 # whatever it carries
-            self.assertTrue(np.all(np.isnan(out[0][track_id][Points2D].values)))
 
 
 if __name__ == '__main__':

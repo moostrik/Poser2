@@ -8,7 +8,7 @@ from pathlib import Path
 from modules.flow import Fluid2DSettings
 
 ROOT: Path = Path(__file__).resolve().parents[3]
-LOW_FLOW: Path = ROOT / 'apps' / 'low_flow' / 'data' / 'settings' / 'flow' / 'studio.json'
+LOW_FLOW: Path = ROOT / 'apps' / 'low_flow' / 'data' / 'settings' / 'flow' / 'settings.json'
 
 
 def leaves(node: dict, at: tuple[str, ...] = ()) -> set[tuple[str, ...]]:

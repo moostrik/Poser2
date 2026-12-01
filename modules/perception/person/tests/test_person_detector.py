@@ -12,7 +12,7 @@ import torch
 from onnx import TensorProto, helper, numpy_helper
 
 from modules.perception import GpuImage, ModelType
-from modules.perception.person import PersonDetector, Resolution, PersonDetectorSettings
+from modules.perception.person import PersonDetector, PersonDetectorSettings, PersonDetectorThresholdSettings, Resolution
 from modules.perception.tests.wait import wait_for
 from modules.tracker import OcSortTracker
 from modules.utils import Rect
@@ -62,9 +62,10 @@ class PersonDetectorTest(unittest.TestCase):
     def setUp(self) -> None:
         self.folder = tempfile.mkdtemp()
         write_stub_model(os.path.join(self.folder, MODEL_FILE), self.symbolic)
+        self.thresholds = PersonDetectorThresholdSettings()
         self.settings = PersonDetectorSettings(onnx_path=self.folder)
         self.settings.initialize()
-        self.detector = PersonDetector(self.settings, Resolution.R512X448)
+        self.detector = PersonDetector(self.thresholds, self.settings, Resolution.R512X448)
         self.detections = []
         self.detector.add_detection_callback(self.detections.append)
         self.detector.start()
@@ -123,7 +124,7 @@ class PersonDetectorTest(unittest.TestCase):
         self.assertEqual((heard, len(self.detections), self.detector._stage.dropped), ([(1.0, 0)], 1, 1))
 
     def test_the_threshold_is_read_at_use(self) -> None:
-        self.settings.confidence = 0.1
+        self.thresholds.confidence = 0.1
         self.detector.submit(uploaded(0, 448, 512, 0.0))
         self.assertTrue(wait_for(lambda: len(self.detections) == 1))
         self.assertEqual(len(self.detections[0].boxes), 2)
@@ -148,7 +149,7 @@ class MissingModelTest(unittest.TestCase):
     def test_a_missing_file_fails_to_load_with_its_name(self) -> None:
         settings = PersonDetectorSettings(onnx_path=tempfile.mkdtemp())
         settings.initialize()
-        detector = PersonDetector(settings, Resolution.R512X448)
+        detector = PersonDetector(PersonDetectorThresholdSettings(), settings, Resolution.R512X448)
         with self.assertLogs('modules.utils.stage', level='ERROR') as logs:
             detector.start()
             thread = detector._stage._thread

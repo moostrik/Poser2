@@ -38,7 +38,7 @@ class LowFlowMain:
 
         # SETTINGS
         self.settings = Settings()
-        self.store = SettingsStore(f'{DATA_PATH}/settings')
+        self.store = SettingsStore(f'{DATA_PATH}/settings', default_startup='settings')
         self.store.load_startup(self.settings)
         self.settings.setup.camera.sim_enabled = simulation
         if not interface:
@@ -69,7 +69,7 @@ class LowFlowMain:
         self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of perception
         self.oc_sort_trackers: list[OcSortTracker] = []                     # its boxes into each camera's tracklets
         if host_detects(producer_type):
-            self.person_detector = person.PersonDetector(perception.person_detector,person.Resolution.R640X512)     # the OAK4's
+            self.person_detector = person.PersonDetector(perception.person_detector, perception.pc.person_detector, person.Resolution.R640X512)     # the OAK4's
             self.oc_sort_trackers = [OcSortTracker(i) for i in range(num_cams)]
             for oc_sort_tracker in self.oc_sort_trackers:
                 self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
@@ -90,14 +90,16 @@ class LowFlowMain:
         self.tracker = PerCamTracker(perception.tracker, num_cams, max_players,
                                      camera_picks=camera_picks(producer_type, replaying))
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
-        # PERCEPTION — each uploaded image and the tracker's players, through the crop step (the pose model's crops at
-        # their interval and the segmentation's every frame, in one pass, from the same images and boxes) to the models
+        # PERCEPTION — each uploaded image and the tracker's players, through the crop step (the pose model's crops and
+        # the segmentation's, each at its model's turn, in one pass, from the same images and boxes) to the models
         # The producer of the poses (`pose_producer`): the pose model, or the camera's, in a replay the recording's as the camera's
         self.camera_pose_producer: CameraPoseProducer | None = None
         if producer_type == PoseProducerType.CAMERA or plays_poses(producer_type, replaying):
             self.camera_pose_producer = CameraPoseProducer(max_players)
         # Each crop is cut at its model's input size: one antialiased resample from the camera frame
-        segmentation_crop = (perception.segmentation_crop, perception.segmentation.width, perception.segmentation.height)
+        # The segmentation, on its own crops
+        self.segmenter = segmentation.Segmenter(perception.pc.segmentation)
+        segmentation_crop = (perception.pc.segmentation_crop, perception.pc.segmentation.width, perception.pc.segmentation.height, self.segmenter)
         self.pose_producer: pose.PoseEstimator | CameraPoseProducer
         if self.camera_pose_producer is not None:
             for camera in self.cameras:
@@ -106,14 +108,12 @@ class LowFlowMain:
             self.pose_producer = self.camera_pose_producer
             self.crops = CropExtractor(segmentation_crop)
         else:
-            pose_estimator = pose.PoseEstimator(perception.pose)
-            self.crops = CropExtractor((perception.pose_crop, perception.pose.width, perception.pose.height), segmentation_crop)
+            pose_estimator = pose.PoseEstimator(perception.pose, perception.pc.pose)
+            self.crops = CropExtractor((perception.pose_crop, perception.pose.width, perception.pose.height, pose_estimator), segmentation_crop)
             self.crops.add_set_callback(pose_estimator.submit)
             pose_estimator.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
             self.pose_producer = pose_estimator
-        # The segmentation, every frame, on its own crops
-        self.segmenter = segmentation.Segmenter(perception.segmentation)
-        self.crops.add_image_callback(self.segmenter.submit, perception.segmentation_crop)
+        self.crops.add_image_callback(self.segmenter.submit, perception.pc.segmentation_crop)
         self.perception = Perception(max_players, self.crops, self.pose_producer, self.person_detector)
         # the image and the mask of one moment, for the render; the poses are not in it: the render takes the
         # interpolated poses at its tick
@@ -148,7 +148,7 @@ class LowFlowMain:
         # thread, tells the masks asked to the perception frame join
         self.tracker.add_tracklet_callback(self.perception.set_tracklets)
         self.tracker.add_tracklet_callback(self.board.set_tracklets)
-        self.crops.add_asked_callback(self._on_masks_asked, perception.segmentation_crop)
+        self.crops.add_asked_callback(self._on_masks_asked, perception.pc.segmentation_crop)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames
@@ -228,7 +228,7 @@ class LowFlowMain:
     def _on_masks_asked(self, timestamp: float, cam_id: int, asked: FrameDict | None) -> None:
         """An image's segmentation crops, on perception's thread: the perception frame join hears whether masks
         come for the image, so a frame without a player does not wait."""
-        self.perception_frame_join.expect(cam_id, timestamp, bool(asked) and self.settings.setup.perception.segmentation.enabled)
+        self.perception_frame_join.expect(cam_id, timestamp, bool(asked) and self.settings.setup.perception.pc.segmentation.enabled)
 
     def _on_masks(self, poses: FrameDict, masks: segmentation.ImageDict) -> None:
         """The segmentation's masks, on its thread, to the perception frame join, one result a camera."""

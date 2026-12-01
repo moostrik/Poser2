@@ -9,11 +9,11 @@ import torch
 from modules.pose import Frame, Points2D, replace, FrameDict, decode_simcc
 from modules.utils import DropWarning, PerformanceTimer
 
-from ..engine import Engine, ModelType, ModelWorker, make_engine
+from ..engine import Engine, ModelType, ScheduledWorker, make_engine
 from ..preprocessing import crop
 from .missing_points import without_points
 from .pose_set import PoseSetCallbackMixin
-from .settings import PoseEstimatorSettings
+from .settings import PoseEstimatorSettings, PoseModelSettings
 
 logger = logging.getLogger(__name__)
 
@@ -28,24 +28,23 @@ def _all_without_points(poses: FrameDict) -> FrameDict:
     return {track_id: without_points(frame) for track_id, frame in poses.items()}
 
 
-class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], PoseSetCallbackMixin):
+class PoseEstimator(ScheduledWorker[Batch, PoseEstimatorSettings], PoseSetCallbackMixin):
     """2D pose points (RTMPose) for the crops of a batch of poses, on its own thread.
 
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted,
     and its poses go to the callbacks without points (NaN, score 0.0), from this thread in their place, as do the poses
     of a batch without crops (a set dropped before the model). A batch runs at most `max_batch` players; those past
-    it go on without points too, counted. With the model off (`enabled`), every pose
-    goes on without points, whatever it carries, from the submitting thread.
+    it go on without points too, counted.
     """
 
-    def __init__(self, settings: PoseEstimatorSettings) -> None:
-        ModelWorker.__init__(self, settings, "PoseEstimator")
+    def __init__(self, model: PoseModelSettings, settings: PoseEstimatorSettings) -> None:
+        ScheduledWorker.__init__(self, settings, "PoseEstimator")
         PoseSetCallbackMixin.__init__(self)
 
         self.max_batch: int = min(settings.max_players, 8)
         self._cut_warning: DropWarning = DropWarning('PoseEstimator', f'players past the largest batch ({self.max_batch})')
-        self._model_size: tuple[int, int] = (settings.width, settings.height)
-        self._engine: Engine = make_engine(settings.model_type, settings.model_file(settings.model),
+        self._model_size: tuple[int, int] = (model.width, model.height)
+        self._engine: Engine = make_engine(settings.model_type, settings.model_file(model.model),
                                            self.max_batch if settings.model_type is ModelType.ONNX else None)
         self._mean: torch.Tensor
         self._std: torch.Tensor
@@ -55,10 +54,6 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], PoseSetCallbackMi
     def submit(self, poses: FrameDict, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
         """The poses and their crops on the GPU, keyed by track id, with their set's capture times by camera, to run;
         the results go to the callbacks (a `crop.SetCallback`)."""
-        if not self.settings.enabled:
-            self._notify_pose_set_callbacks(_all_without_points(poses), timestamps)
-            return
-
         track_ids: list[int] = []
         images: list[torch.Tensor] = []
         ready: torch.cuda.Event | None = None      # the crops' event, one for the batch

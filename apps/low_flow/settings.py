@@ -16,7 +16,7 @@ from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
 from modules.perception import CropExtractorSettings, PerceptionFrameJoinSettings, ModelType, PersonDetectorSettings, \
-    PoseEstimatorSettings, SegmenterSettings, SerialUploaderSettings
+    PersonDetectorThresholdSettings, PoseEstimatorSettings, PoseModelSettings, SegmenterSettings, SerialUploaderSettings
 from modules.gl import Colormap
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
@@ -111,26 +111,37 @@ class PoseProducerType(IntEnum):
     CAMERA =    2       # the camera's own pose chain's, in replay the recording's on its tracklets
 
 
-class PerceptionGroup(BaseSettings):
-    """The perception pipeline, from the image to the raw pose and the mask, in its order."""
-    max_players:        Field[int]                  = Field(1, min=1, max=16, access=Field.INIT)
-    model_type:         Field[ModelType]            = Field(ModelType.TRT, access=Field.INIT)
+class PcGroup(BaseSettings):
+    """The perception's stages on the PC, in the order they run: their models, their turns and the mask. The camera is
+    given none of it."""
+    max_players:        Field[int]                  = Field(1, min=1, max=16, access=Field.INIT, visible=False)
+    model_type:         Field[ModelType]            = Field(ModelType.TRT, access=Field.INIT, description="Runtime the models run on")
     onnx_path:          Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
     engine_path:        Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
-    verbose:            Field[bool]                 = Field(False, access=Field.INIT)
+    verbose:            Field[bool]                 = Field(False, access=Field.INIT, description="Report each model's times")
+
+    _model_share: list = [model_type, onnx_path, engine_path, verbose]
+    _batch_share: list = [max_players, *_model_share]
+
+    person_detector     : Group[PersonDetectorSettings]     = Group(PersonDetectorSettings, share=_model_share, description="The PC's person detector")
+    pose                : Group[PoseEstimatorSettings]      = Group(PoseEstimatorSettings, share=_batch_share, description="The PC's pose model")
+    segmentation_crop   : Group[CropExtractorSettings]      = Group(CropExtractorSettings, share=[max_players], description="The mask's crop")
+    segmentation        : Group[SegmenterSettings]          = Group(SegmenterSettings, share=_batch_share, description="The mask")
+
+
+class PerceptionGroup(BaseSettings):
+    """The perception pipeline, from the image to the raw pose and the mask, in its order: what it runs by, on the camera
+    and on the PC, and what only the PC runs by."""
+    max_players:        Field[int]                  = Field(1, min=1, max=16, access=Field.INIT)
     frequency:          Field[float]                = Field(30.0, access=Field.INIT)
-    crop_interval:      Field[int]                  = Field(1, min=1, max=8, visible=False, description="Frames from one pose crop to the next")
 
     pose_producer:      Field[PoseProducerType]     = Field(PoseProducerType.PC, access=Field.INIT, description="Where the pose pipeline runs: on the PC, on the camera, or the recording's poses in replay")
 
-    _batch_share: list = [max_players, model_type, onnx_path, engine_path, verbose]
-
-    person_detector     : Group[PersonDetectorSettings]     = Group(PersonDetectorSettings)   # the detector, on the PC or on the camera
+    person_detector     : Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The person detector's thresholds")
     tracker             : Group[PerCamTrackerSettings]      = Group(PerCamTrackerSettings)
-    pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings, share=[max_players, crop_interval.as_('interval')])
-    pose                : Group[PoseEstimatorSettings]      = Group(PoseEstimatorSettings, share=_batch_share)
-    segmentation_crop   : Group[CropExtractorSettings]      = Group(CropExtractorSettings, share=[max_players])
-    segmentation        : Group[SegmenterSettings]          = Group(SegmenterSettings, share=_batch_share)
+    pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings, share=[max_players])
+    pose                : Group[PoseModelSettings]          = Group(PoseModelSettings, description="The pose model")
+    pc                  : Group[PcGroup]                    = Group(PcGroup, share=[max_players], description="What only the PC runs by")
     perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings, share=[frequency.as_('fps')])
 
 
@@ -138,11 +149,10 @@ class PoseGroup(BaseSettings):
     """The processing after the raw pose."""
     frequency:          Field[float]                = Field(30.0, access=Field.INIT)
     output_frequency:   Field[float]                = Field(60.0)
-    crop_interval:      Field[int]                  = Field(1, min=1, max=8, visible=False, description="Frames from one pose crop to the next")
 
     _feature_share: list = [frequency, output_frequency]
 
-    pose_pipeline  : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings, share=[frequency.as_('fps'), crop_interval.as_('interval')], pinned=False)
+    pose_pipeline  : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings, share=[frequency.as_('fps')], pinned=False)
     angle_extractor: Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     point          : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)
     velocity       : Group[VelocityFeature]                  = Group(VelocityFeature)
@@ -248,11 +258,10 @@ class SetupSettings(BaseSettings):
     max_players:        Field[int]   = Field(1, access=Field.INIT, visible=False)
     num_cams:           Field[int]   = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     input_fps:          Field[float] = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
-    crop_interval:      Field[int]   = Field(1, min=1, max=8, visible=False, description="Frames from one pose crop to the next")
 
     camera   : Group[Oak4Group]      = Group(Oak4Group, share=[num_cams, input_fps.as_('fps')])
-    perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players, input_fps.as_('frequency'), crop_interval])
-    pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('frequency'), crop_interval])
+    perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players, input_fps.as_('frequency')])
+    pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('frequency')])
     render: Group[RenderSettings] = Group(RenderSettings)
     windows: Group[WindowsSettings] = Group(WindowsSettings)
     screen_recorder: Group[ScreenRecorderSettings] = Group(ScreenRecorderSettings)

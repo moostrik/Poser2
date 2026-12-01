@@ -25,11 +25,6 @@ class SettingsFilesTest(unittest.TestCase):
         self.assertEqual(list(Settings().setup.perception.children),
                          ['person_detector', 'tracker', 'pose_crop', 'pose', 'perception_frame_join'])
 
-    def test_the_crop_s_interval_reaches_the_pose_pipeline(self) -> None:
-        setup = Settings().setup
-        setup.perception.pose_crop.interval = 2
-        self.assertEqual((setup.crop_interval, setup.pose.pose_pipeline.interval), (2, 2))
-
     def test_every_stage_has_two_monitors(self) -> None:
         settings = Settings()
         for stage in (*settings.flow.children.values(), settings.setup.render.pose):

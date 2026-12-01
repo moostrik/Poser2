@@ -6,64 +6,10 @@ the refactor's steps were checked in [TIMING.md](TIMING.md). **(deduction)** mar
 
 ## C. The interval is the PC model's
 
-Written 2026-12-01; waits for Matthias' go. Built in the order C2 with C3 as one step, C4. Decided with Matthias: an interval is only for a model on the PC,
+Written 2026-12-01; waits for Matthias' go. Decided with Matthias: an interval is only for a model on the PC,
 where the camera's rate is above what it can do; the camera poses every frame. Its default is 1; of the settings files,
 only low_flow's sets the pose's to 2, for the PC's poses.
 
-- **C2. Each model on the PC has its own `interval` and `offset`.** Problem **(seen)**: a model runs every n frames, and
-  the value sits on the crop where the model crops (`pose_crop.interval`, `segmentation_crop.interval`, with
-  `crop_interval` above it in four apps) and on the model where it does not (`person_detector.interval`, the only one with
-  an `offset`). The crop step counts the crops' turns, perception the detector's. The pose pipeline has a copy of the
-  interval for its `target_fps` alone. To do:
-  - The pose's, the segmentation's and the detector's settings have `interval` and `offset` alike, the offset 0 by
-    default. The two fields are written once, and `is_due(index)`, `(index + offset) % interval == 0`, once on the worker.
-    `CropExtractor` is given each crop's model and asks it `is_due`, as perception asks the detector; perception stays
-    the one count. `CropExtractorSettings` keeps the padding and `max_players`. A frame that is not due is an
-    ask of None, as now.
-  - `PosePipelineSettings` loses `interval` and `target_fps`: the target of `input` is `fps`, the cameras' rate. low_flow
-    on the PC at half speed reads below it, in a badge it does not pin.
-  - Recorded poses follow the recording; the setting does not apply.
-  - hd_trio: one `interval` and one `offset` above the pose and the segmentation, shared into both, as every mask has its
-    pose **(seen)**. low_flow and white_space share nothing: `crop_interval` goes from their groups, and from deep_flow's.
-  - Settings files: low_flow's and white_space's `crop_interval` moves to the pose's `interval`, low_flow's
-    `segmentation_crop.interval` to `segmentation.interval`, the values each file holds then (seen today: low_flow
-    `camera.json` 1, `studio.json` 2; white_space's and hd_trio's hold none); deep_flow's loses `crop_interval`. Apps
-    closed first: a running one writes its file over at Save.
-  - `test_the_crop_s_interval_reaches_the_pose_pipeline` goes; `test_schedule.py`, `test_crop_step.py` and the pose
-    pipeline's tests follow. `oak4_probe.py` follows: its `--interval` is the PC chain's alone, and it wraps
-    `crops.process` and reads `pose_crop.interval`.
-  - Documents: PERCEPTION.md (the schedule, the crop step), LOW_FLOW.md, SETTINGS.md where it names the value.
-
-  Check: the tests of those; each app's settings files load with no unknown key and the same interval per model as
-  before; pyright.
-- **C3. The PC's settings in a group of their own, `pc`.** One step and commit with C2, whose settings-file moves go
-  straight there. Decided with Matthias, 2026-12-01. Problem **(seen)**: in low_flow what both routes read and what only the PC
-  reads sit in one group per model, so on the camera's route half of each does nothing, and nothing says which.
-  `pose.enabled` does nothing on the camera, and every file has it on. To do:
-  - `perception` keeps, once, what both routes read: `pose_producer`, `person_detector` (the two thresholds), `tracker`,
-    `pose_crop` (the padding), `pose` (`pose_model`), and the perception frame join. The camera is given these alone.
-  - `perception.pc` holds what only the PC reads, in the order it runs: the models' `model_type`, paths and `verbose`;
-    `person_detector` and `pose` (`interval`, `offset`); `segmentation_crop` and `segmentation`, the mask, which the PC runs
-    on either route, with theirs.
-  - A worker takes two settings objects: the shared one and its PC one (`PersonDetector(thresholds, settings)`,
-    `PoseEstimator(pose, settings)`). The shared classes are the ones deep_flow's plan split off,
-    `PersonDetectorThresholdSettings` and `PoseModelSettings`. Nothing is shared between groups for it (`share` lists a
-    parent's own fields only **(seen)**), so no value is held twice.
-  - `enabled` goes from the pose's settings, with its branch in `PoseEstimator.submit`, hd_trio's read of it and the
-    scripts' and tests' lines that set it. The mask's `enabled` stays.
-  - white_space and hd_trio run every pose on the PC and get no `pc` group (Matthias, 2026-12-01): their two settings
-    objects are two groups beside each other, where the one is now.
-  - low_flow gets one setup file, as deep_flow has: `setup/settings.json` takes `camera.json`'s values and the pose's
-    `interval` 2 of `studio.json`, which only the PC reads; `pose_producer` is the one switch. `camera.json` and
-    `studio.json` go. Its `flow/studio.json` becomes `flow/settings.json` (`SettingsStore(default_startup='settings')` in
-    `main.py`), with the tests that name it (`test_fluid_settings_file.py`, `modules/render`'s `test_flow_systems.py`) and
-    low_flow's default in `model_benchmark.py` and `oak4_probe.py`. `.startup.json` is put on `settings` on this PC.
-  - Settings files: low_flow's one, white_space's and hd_trio's move, the values unchanged; `pose.enabled` goes from all.
-  - Documents: PERCEPTION.md (*The camera's poses*: "`pose.enabled` does nothing unless `PC`" goes), LOW_FLOW.md,
-    OAK4.md (the app's one set of settings). `test_producer_type.py`'s test of the groups' order follows.
-
-  Check: each app's settings files load with no unknown key and the same values in the new places; a test that the
-  camera's arguments hold no field of `pc`; the perception tests, `model_benchmark` and `oak4_probe` import; pyright.
 - **C4. The runs, on his go.** `-sim`, about 1 minute each: low_flow's one setup file with `pose_producer` `PC` (poses
   every other frame) on `20261130-170446_LowMeasure`, and `CAMERA` (recorded) on a LowMeasure recorded again through the
   OAK4 first, as that one has no poses on every other frame **(seen: 867 of its frames)**; white_space and hd_trio once. Check: the
@@ -87,12 +33,5 @@ only low_flow's sets the pose's to 2, for the PC's poses.
 
 ## The rules it touches
 
-- `CLAUDE.md` Naming: name a concept after what it is in the domain, and use that one term everywhere it appears (C2)
-- `CLAUDE.md` Composition and wiring: "Fix a problem where it is made, not where it shows" (C2)
-- `CLAUDE.md` Settings: "`BaseSettings` subclasses are pure data containers with no runtime side effects" (C2)
-- `CLAUDE.md` API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (C2)
-- `CLAUDE.md` API evolution: "Update all affected call sites in the same change" (C2)
-- `CLAUDE.md` API evolution: "Keep settings files in sync with code changes" (C2, C3)
 - `CLAUDE.md` Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (C4)
-- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (C2 with C3, C4)
-- panels.md: "A settings class mirrors the code it configures: a group for each step, in the order the code runs them" (C3)
+- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (C4)

@@ -38,7 +38,7 @@ buttons; a video recorder that fails to start records no poses.
 A recording holds the poses, and the tracklets with the device's detector or the PC detector on
 (`Recorder.expect_tracks`); a replay plays the tracklets. The recordings of [version
 1](../../modules/recording/RECORDING.md#the-versions) hold neither, so with them `-sim` finds the players with the PC
-detector (`camera.replay` and `person_detector.enabled` on, the detector on TensorRT; the settings files leave it off,
+detector (`camera.replay` and `pc_person_detector.enabled` on, the detector on TensorRT; the settings files leave it off,
 so such a replay plays no players until it is switched on). The replay hands the frames on as stored.
 
 ## The show

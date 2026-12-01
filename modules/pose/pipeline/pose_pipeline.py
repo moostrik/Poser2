@@ -147,8 +147,8 @@ class PosePipeline:
     def _write_rates(self, now: float) -> None:
         s = self.settings
         average, low = self._rate.get_rate_average(now), self._rate.get_rate_low(now)
-        s.avg_fps, s.low_fps, s.target_fps = round(average), round(low), s.fps / max(1, s.interval)
-        s.input = on_target(average, low, s.target_fps)
+        s.avg_fps, s.low_fps = round(average), round(low)
+        s.input = on_target(average, low, s.fps)
         s.pose_fps = round(self._pose_rate.get_rate_average(now))
         s.pose_low_fps = round(self._pose_rate.get_rate_low(now))
         last: _Stage | None = next((stage for stage in reversed(self._stages.values()) if stage.spec.domain == Domain.FRAME), None)

@@ -3,7 +3,7 @@ them, and nothing else is.
 
 Reads the source with `ast`, from the app's `main.py` along its imports, a name imported from a package followed to the
 file that defines it, so it runs in either venv; a class counts once a file of the app calls it or inherits it. A stage's name is the first argument of a `DropWarning` or a `Stage`,
-or the second of a `ModelWorker`'s `__init__`; of an f-string, its start."""
+or the second of a model worker's `__init__`; of an f-string, its start."""
 
 import ast
 import unittest
@@ -11,6 +11,7 @@ from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+WORKERS: tuple[str, ...] = ('ModelWorker', 'ScheduledWorker')     # the base classes of a model on a worker thread
 APPS: tuple[str, ...] = ('deep_flow', 'low_flow', 'hd_trio', 'white_space', 'smile')
 
 
@@ -106,7 +107,7 @@ def stage_names(file: Path, name: str) -> set[tuple[str, bool]]:
     tree: ast.Module = parse(file)
     owner: ast.ClassDef = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == name)
     names: set[tuple[str, bool]] = set()
-    workers: bool = any(ast.unparse(base).startswith('ModelWorker') for base in owner.bases)
+    workers: bool = any(ast.unparse(base).startswith(WORKERS) for base in owner.bases)
     for node in ast.walk(owner):
         if not isinstance(node, ast.Call):
             continue
@@ -116,7 +117,7 @@ def stage_names(file: Path, name: str) -> set[tuple[str, bool]]:
             argument = node.args[0]
         elif workers and called == 'super().__init__' and len(node.args) == 2:
             argument = node.args[1]
-        elif called == 'ModelWorker.__init__':
+        elif called in tuple(f'{worker}.__init__' for worker in WORKERS):
             argument = node.args[2]
         found: tuple[str, bool] | None = text_of(argument, tree) if argument is not None else None
         if found is not None:
