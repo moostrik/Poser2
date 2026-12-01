@@ -5,7 +5,7 @@ import math
 from collections.abc import Sequence
 
 from modules.settings import BaseSettings, Field, Pinned, Widget
-from modules.utils import Verdict
+from modules.utils import START_TIME, Verdict
 
 from .geometry import TILT_STEP, correction_roll, wrapped_angle
 from .settings import RigCameraSettings
@@ -14,9 +14,8 @@ logger = logging.getLogger(__name__)
 
 # The fraction a camera's measured frame rate may drift from its configured `fps` before it warns.
 FPS_TOLERANCE: float = 0.05
-# How long (s) a camera may give no frame, and how long after the first update it is not judged yet.
+# How long (s) a camera may give no frame.
 MAX_AGE: float = 1.0
-START_TIME: float = 10.0
 
 
 class CameraHealthSettings(BaseSettings):

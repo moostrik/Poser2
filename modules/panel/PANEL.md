@@ -57,9 +57,10 @@ The bar above the tabs holds the pinned fields of the whole tree, in the order o
 that is not `visible` is in the bar alone. It has two rows:
 
 - The main row (`Pinned.MAIN`): the controls, then the read-only ones, the status badges first. Beside its controls
-  and its show's own readouts every app pins the same ones: `Camera` (but smile), `Output` and `Drops`. `Output` is the rate of what the show puts out. Each
-  rate is the average and the 1% low over the last 10 s (`utils.FPS`), green while the average is within 5 % of its
-  target and the 1% low at least 90 % of it, and without a color when there is no target. `Drops` is what all stages
+  and its show's own readouts every app pins the same ones: `Camera` (but smile), `Output` and `Drops`. `Output` is the rate of what the show puts out. It
+  shows the average over the last 10 s (`utils.FPS`) and is judged by its lows, as the average hides a missed refresh
+  (`output_verdict`): amber when the 1% low is under three quarters of the target, red when the 5% low is, grey for 10 s from its
+  first swap or light frame, and without a target. `Drops` is what all stages
   dropped over the last 10 s: green without any, amber with one, red with one in each of those seconds, grey until 10 s after
   the first picture (white_space: the first light frame); the log names the stage ([UTILS.md](../utils/UTILS.md#stage)).
 - The latency row (`Pinned.LATENCY`), "Latency", folded until it is opened: each step's latency since the capture,

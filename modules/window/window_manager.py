@@ -12,7 +12,7 @@ import glfw
 if TYPE_CHECKING:
     from .render import Render
 from modules.gl import Shader, enable_debug_output
-from modules.utils import FPS, Broadcast, PerformanceTimer, Verdict, Waker, on_target
+from modules.utils import FPS, Broadcast, PerformanceTimer, Waker, output_verdict
 from .monitor import Monitor
 from .window import Window
 from .window_input import WindowInput
@@ -36,6 +36,7 @@ class WindowManager:
         self.input.add_key_callback(self._on_key)
 
         self._fps = FPS()
+        self._first_swap: float | None = None    # when the first frame was swapped (perf_counter)
         # CPU time of the renderer's calls; the GPU work they queue is not waited for
         self._update_timer = PerformanceTimer(name="Render update", sample_count=200)
         self._draw_timer = PerformanceTimer(name="Render draw", sample_count=200)
@@ -249,17 +250,16 @@ class WindowManager:
         self._update_timer.add_time((perf_counter() - start) * 1000.0, report=False)
 
     def _write_rate(self, now: float) -> None:
-        """The loop's rate and its target, and whether it keeps it."""
+        """The loop's rate and its target, and how smooth it is at it."""
         s = self.settings
-        average, low = self._fps.get_rate_average(now), self._fps.get_rate_low(now)
         target: int = max(0, s.fps_limit)
         if self._v_synced():
             monitor: int = self.window_settings[self._v_sync_index()].monitor
             if not 0 <= monitor < len(self._monitors):
                 monitor = 0                 # its monitor missing, the window waits on the primary (`Window.placement`)
             target = self._monitors[monitor].refresh_rate if self._monitors else 0
-        s.avg_fps, s.low_fps, s.target_fps = round(average), round(low), target
-        s.output = Verdict.GREY if not target else Verdict.GREEN if on_target(average, low, target) else Verdict.RED
+        s.avg_fps, s.target_fps = round(self._fps.get_rate_average(now)), target
+        s.output = output_verdict(self._fps, now, self._first_swap, target)
 
     def _draw(self) -> None:
         """Each shown window drawn, the others swapped, then the v-sync window last."""
@@ -288,7 +288,10 @@ class WindowManager:
                 self._swap_fences.append(glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0))
                 glFlush()                   # the fence sent to the GPU from this context, where it was made
         if shown:
-            self.renderer.on_swap(perf_counter())
+            now: float = perf_counter()
+            if self._first_swap is None:
+                self._first_swap = now
+            self.renderer.on_swap(now)
 
     _FENCE_TIMEOUT_NS: int = 100_000_000    # a fence not passed in 100 ms is given up on
 

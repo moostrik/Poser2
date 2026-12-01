@@ -13,6 +13,7 @@ from apps.white_space.board import RenderBoard
 from apps.white_space.light import Conductor, LightFrame, LayerId, MotorMode, FIXTURE_PROJECTION_RPM
 from apps.white_space.light.clock import Tick
 from apps.white_space.settings import Settings, Stage
+from modules.utils import DropWarning, Verdict
 
 DT = 1.0 / 30.0
 
@@ -66,6 +67,35 @@ class RegimeSwitchTest(unittest.TestCase):
             frame = self._tick()
             self.assertEqual(frame.motor_command.mode, MotorMode.BEAM)
             self.assertGreater(float(frame.beam_lights.sum()), 0.0)
+
+
+class OutputTest(unittest.TestCase):
+    """The light's verdict and the drops': both wait for the first light frame."""
+
+    def setUp(self) -> None:
+        DropWarning.clear()
+        self.addCleanup(DropWarning.clear)
+        self.settings = Settings().setup
+        self.conductor = Conductor(self.settings.light, self.settings.pose_instrument, board=RenderBoard(), pose_stage=int(Stage.LERP))
+
+    def run_from(self, start: float, seconds: float, rate: float) -> float:
+        for index in range(round(seconds * rate)):
+            now = start + index / rate
+            self.conductor._update(Tick(now, 1.0 / rate, now=now))
+        self.conductor._write_rate(now)
+        return now
+
+    def test_it_is_grey_for_10_s_and_green_at_its_rate(self) -> None:
+        self.conductor._write_rate(100.0)
+        self.assertEqual(self.settings.light.output, Verdict.GREY)
+        now = self.run_from(100.0, 9.0, self.settings.light.light_rate)
+        self.assertEqual((self.settings.light.output, DropWarning.verdict(now)), (Verdict.GREY, Verdict.GREY))
+        now = self.run_from(now, 3.0, self.settings.light.light_rate)
+        self.assertEqual((self.settings.light.output, DropWarning.verdict(now)), (Verdict.GREEN, Verdict.GREEN))
+
+    def test_a_light_at_half_its_rate_is_red(self) -> None:
+        self.run_from(100.0, 12.0, self.settings.light.light_rate / 2.0)
+        self.assertEqual(self.settings.light.output, Verdict.RED)
 
 
 if __name__ == '__main__':

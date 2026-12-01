@@ -49,7 +49,7 @@ class RecentValues:
         self._start, self._end = 0, count
 
 
-def percentile_99(values: np.ndarray) -> float:
-    """The 99th percentile of values that are there: the smallest one at or above 99% of them (the nearest rank)."""
-    rank: int = int(np.ceil(0.99 * len(values))) - 1
+def percentile(values: np.ndarray, share: float) -> float:
+    """The smallest of the values that are there at or above `share` of them (the nearest rank)."""
+    rank: int = int(np.ceil(share * len(values))) - 1
     return float(np.partition(values, rank)[rank])

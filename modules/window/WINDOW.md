@@ -14,7 +14,7 @@ is Cinder's: one update and a draw per window each frame, a context per window, 
 There is one kind of window (`Window`, `window.py`), set by its own `WindowSettings`: `enabled`, its `monitor`,
 `fullscreen`, and its windowed place on that monitor (`x`, `y`, `width`, `height`). An app's root group `windows`
 subclasses `WindowManagerSettings`: the loop's fields at the top of its panel, the frame
-rates first (the average, the 1% low and the target: the display's refresh rate with v-sync, else `fps_limit`), then
+rates first (the average and the target: the display's refresh rate with v-sync, else `fps_limit`), then
 the windows it declares, `window_0`, `window_1`, …, their number fixed at start. `v_sync_window` names one of the shown
 windows (`shown_windows`, kept by the loop); a name the app does not declare falls back to `window_0`, logged.
 Every window is made at start, window 0 first, the others sharing its objects. A window that is off is hidden, not

@@ -12,6 +12,7 @@ from modules.window import WindowManagerSettings, WindowSettings
 from modules.window.monitor import Monitor, MonitorId
 from modules.window.window_manager import WindowManager
 from modules.settings import Group
+from modules.utils import Verdict
 
 MODULE = sys.modules['modules.window.window_manager']
 LOGGER: str = 'modules.window.window_manager'
@@ -208,6 +209,25 @@ class TestWindowManager(unittest.TestCase):
             self.manager.window_settings[0].monitor = monitor
             self.manager._write_rate(0.0)
             self.assertEqual(self.manager.settings.target_fps, target)
+
+    def test_the_output_is_judged_from_10_s_after_the_first_swap(self):
+        self.with_windows()
+        self.manager._monitors = [Monitor('primary', 0, 0, 1920, 1080, mock.Mock(), 60)]
+        verdicts: list[Verdict] = []
+        with mock.patch.object(MODULE, 'glBindFramebuffer'), mock.patch.object(MODULE, 'glViewport'), \
+                mock.patch.object(MODULE, 'glFenceSync'), mock.patch.object(MODULE, 'glFlush'), \
+                mock.patch.object(MODULE, 'perf_counter', return_value=100.0):
+            self.manager._draw()
+        for frame in range(1, 701):
+            now: float = 100.0 + frame / 60.0
+            self.manager._fps.processed(now)
+            self.manager._write_rate(now)
+            verdicts.append(self.manager.settings.output)
+        self.assertEqual(set(verdicts[:599]), {Verdict.GREY})
+        self.assertEqual(set(verdicts[601:]), {Verdict.GREEN})
+        self.manager.settings.v_sync = False                                 # nothing paces it: no target
+        self.manager._write_rate(112.0)
+        self.assertEqual(self.manager.settings.output, Verdict.GREY)
 
     def test_f_toggles_the_fullscreen_of_the_window_with_focus_and_esc_closes(self):
         F, ESCAPE, PRESS = 70, 256, 1

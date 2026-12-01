@@ -2,7 +2,7 @@
 
 import threading
 
-from .recent_values import RecentValues, percentile_99
+from .recent_values import RecentValues, percentile
 
 
 class Latency:
@@ -28,7 +28,7 @@ class Latency:
     def get_percentile_99(self, now: float) -> float:
         with self._lock:
             _, latencies = self._latencies.recent(now)
-            return percentile_99(latencies) if len(latencies) else 0.0
+            return percentile(latencies, 0.99) if len(latencies) else 0.0
 
     def reset(self) -> None:
         with self._lock:

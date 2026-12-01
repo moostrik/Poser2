@@ -10,13 +10,12 @@ from collections.abc import Callable
 from threading import Lock
 from typing import ClassVar, NamedTuple
 
-from .verdict import Verdict
+from .verdict import START_TIME, Verdict
 
 logger = logging.getLogger(__name__)
 
 WARN_INTERVAL: float = 1.0      # s: the shortest time between two warnings of one count
 TALLY_WINDOW: float = 10.0      # s: how long a drop counts as recent in the tally
-START_TIME: float = 10.0        # s: from the first picture, the drops are not judged yet
 
 
 class DropCount(NamedTuple):

@@ -2,6 +2,8 @@
 
 from enum import IntEnum, auto
 
+START_TIME: float = 10.0        # s: how long a light is grey from the start of what it judges
+
 
 class Verdict(IntEnum):
     """Grey, it cannot judge yet; green; amber, something is off and the show goes on; red, it does not."""

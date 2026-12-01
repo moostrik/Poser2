@@ -5,15 +5,15 @@ import threading
 
 import numpy as np
 
-from .recent_values import RecentValues, percentile_99
+from ..verdict import START_TIME, Verdict
+from .recent_values import RecentValues, percentile
 
-RATE_TOLERANCE: float = 0.05    # the share of its target an average rate may differ from it
-LOW_SHARE: float = 0.9          # the share of its target a 1% low is at least
+SMOOTH_SHARE: float = 0.75      # the share of its target a low is at least, between one refresh and two
 
 
 class FPS:
     """A rate of events (frames, captures), in events per second, over the last `WINDOW` seconds: its average, and its
-    1% low, the rate at the 99th percentile of the gaps, as RTSS and CapFrameX give it. Both are read at a given moment
+    lows, the 1% low the rate at the 99th percentile of the gaps, as RTSS and CapFrameX give it. They are read at a given moment
     (`now`, perf_counter) and count the gap still open then, so a stream that stopped falls to 0."""
 
     def __init__(self) -> None:
@@ -39,13 +39,13 @@ class FPS:
             first: float = float((times[0] - start) / gaps[0]) if gaps[0] > 0.0 else 1.0
             return (len(gaps) - 1 + first) / span if span > 0.0 else 0.0
 
-    def get_rate_low(self, now: float) -> float:
-        """The rate at the 99th percentile of the gaps."""
+    def get_rate_low(self, now: float, share: float = 0.01) -> float:
+        """The rate the longest `share` of the gaps is at or under: the 1% low, or another."""
         with self._lock:
             _, gaps = self._gaps.recent(now)
             if self._last is None or not len(gaps):
                 return 0.0
-            longest: float = percentile_99(np.append(gaps, max(0.0, now - self._last)))
+            longest: float = percentile(np.append(gaps, max(0.0, now - self._last)), 1.0 - share)
             return 1.0 / longest if longest > 0.0 else 0.0
 
     def get_age(self, now: float) -> float:
@@ -59,7 +59,11 @@ class FPS:
             self._last = None
 
 
-def on_target(average: float, low: float, target: float) -> bool:
-    """Whether a rate keeps its target: its average within `RATE_TOLERANCE` of it, its 1% low at least `LOW_SHARE`
-    of it."""
-    return abs(average - target) <= RATE_TOLERANCE * target and low >= LOW_SHARE * target
+def output_verdict(rate: FPS, now: float, started: float | None, target: float) -> Verdict:
+    """How smooth an output that started at `started` is at its target: grey for `START_TIME` and without a target, amber
+    when the 1% low is under `SMOOTH_SHARE` of it, red when the 5% low is."""
+    if started is None or now - started < START_TIME or target <= 0.0:
+        return Verdict.GREY
+    if rate.get_rate_low(now, 0.05) < SMOOTH_SHARE * target:
+        return Verdict.RED
+    return Verdict.AMBER if rate.get_rate_low(now) < SMOOTH_SHARE * target else Verdict.GREEN

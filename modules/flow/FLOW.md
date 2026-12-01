@@ -302,7 +302,7 @@ The shader loader finds a shader's source by its `.py` module name beside it
 ## The input's cadence
 
 Every camera frame is to reach the motion at the camera's cadence, the motion measuring one capture per
-frame; the motion's `avg_fps` and `low_fps` show it. How a frame gets there, thread by thread, and what costs frames are in
+frame; the motion's `avg_fps` shows it. How a frame gets there, thread by thread, and what costs frames are in
 [INPUT_THREADS.md](INPUT_THREADS.md).
 
 ## Constraints

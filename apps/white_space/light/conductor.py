@@ -10,7 +10,7 @@ forwards the finished LightFrame to the board and the output callbacks (UDP send
 from threading import Event, Thread
 from typing import Any, Callable
 
-from modules.utils import FPS, DropWarning, Verdict, on_target
+from modules.utils import FPS, DropWarning, output_verdict
 
 from .clock import Clock, Tick
 from .frame import LightFrame, LightFrameCallback
@@ -92,6 +92,7 @@ class Conductor(Thread):
                            DebugLayer(int(settings.debug)).name)
 
         self._frame_rate: FPS = FPS()      # the light frames made
+        self._first_frame: float | None = None      # when the first was made (perf_counter)
         self._update_callbacks: list[Callable[[Tick], Any]] = []
         self._light_frame_callbacks: list[LightFrameCallback] = []
 
@@ -191,7 +192,9 @@ class Conductor(Thread):
         self._board.set_light_frame(frame)
         self._notify_light_frame(frame)
         self._frame_rate.processed(tick.now)
-        DropWarning.set_first_picture(tick.now)
+        if self._first_frame is None:
+            self._first_frame = tick.now
+            DropWarning.set_first_picture(tick.now)
 
     # ------------------------------------------------------------------
     # Callbacks
@@ -228,8 +231,7 @@ class Conductor(Thread):
     # ------------------------------------------------------------------
 
     def _write_rate(self, now: float) -> None:
-        """The rate of the light frames, and whether it keeps `light_rate`; on every tick, a failed one's too."""
+        """The rate of the light frames, and how smooth it is at `light_rate`; on every tick, a failed one's too."""
         s = self._settings
-        average, low = self._frame_rate.get_rate_average(now), self._frame_rate.get_rate_low(now)
-        s.avg_fps, s.low_fps = round(average), round(low)
-        s.output = Verdict.GREEN if on_target(average, low, s.light_rate) else Verdict.RED
+        s.avg_fps = round(self._frame_rate.get_rate_average(now))
+        s.output = output_verdict(self._frame_rate, now, self._first_frame, s.light_rate)

@@ -57,10 +57,6 @@ checked: white_space's shares of 32, as no log holds its light's rate.
 
 One commit a step, with its documents and tests. No app is run; Matthias looks at the bar himself.
 
-- **E4. Output: smooth at its target.** Problem **(seen)**: the average hides a missed refresh. To do: `FPS.get_rate_low(now, share)` for the 5%; `output_verdict` in `utils/time/fps.py`; the loop's target
-  stays; grey for 10 s from its first swap and without a target, the conductor from its first light frame;
-  `on_target`, `LOW_SHARE` and every `low_fps` field go. Check: `test_fps`, `test_window_manager`, the conductor's tests. WINDOW.md,
-  FLOW.md, SETTINGS.md.
 - **E5. The latencies: the numbers in the bar, one average a step in the groups.** Problem **(seen)**: 20 fields, a 99th percentile beside
   six, four of the last frame alone, and a folded row. To do: `Render`'s latency and the pose pipeline's, pinned `MAIN`, named as in the
   table in each app's settings; the flow apps' pose pipeline group is pinned again. Gone: `Pinned.LATENCY`, the row and its fold, every
@@ -70,11 +66,10 @@ One commit a step, with its documents and tests. No app is run; Matthias looks a
 
 ## Rules topic E touches
 
-- CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (E4: each light waits for its own first item)
 - CLAUDE.md Settings: "Prefer a description for every field and panel shown to the user" (E5)
-- CLAUDE.md API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (E4 to E5)
-- CLAUDE.md API evolution: "Keep settings files in sync with code changes" (E4 to E5)
-- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (E4 to E5)
+- CLAUDE.md API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (E5)
+- CLAUDE.md API evolution: "Keep settings files in sync with code changes" (E5)
+- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (E5)
 
 ## Rules topic C touches
 

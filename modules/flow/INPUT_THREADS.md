@@ -95,9 +95,9 @@ the uploader would move the wait to the uploader, not shrink it.
 
 ### Counted
 
-Every drop is counted where it happens, under its stage, and the pinned bar's `Drops` row shows each stage's
+Every drop is counted where it happens, under its stage: the pinned bar's `Drops` shows all stages', and the log names each
 ([PANEL.md](../panel/PANEL.md#the-pinned-bar)). The perception frame join and the motion show the rate of
-the frames they hand on, the average and the 1% low. At start the uploader
+the frames they hand on, the average. At start the uploader
 drops about ten frames of each kind in the first 0.3 s, while the panel is built **(site fact)**; none after.
 
 ## The cadence

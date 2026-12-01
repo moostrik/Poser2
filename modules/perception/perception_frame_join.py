@@ -41,8 +41,7 @@ KEPT: int = 8       # moments of each stream kept and queued per camera: depth t
 
 class PerceptionFrameJoinSettings(BaseSettings):
     """Configuration for PerceptionFrameJoin: its monitors."""
-    avg_fps:       Field[int]   = Field(0, access=Field.READ, label="Perception frames", description="Perception frames, the slowest camera: average / 1% low (fps)")
-    low_fps:       Field[int]   = Field(0, access=Field.READ, joined=True, description="Perception frames, the slowest camera's 1% low (fps)")
+    avg_fps:       Field[int]   = Field(0, access=Field.READ, label="Perception frames", description="Perception frames, the slowest camera's average (fps)")
     pose_set_latency: Field[int] = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Poses",
                                          description="Frame capture to its poses, the worst camera: average / 99th percentile (ms)")
     pose_set_latency_p99: Field[int] = Field(0, access=Field.READ, joined=True,
@@ -127,9 +126,7 @@ class PerceptionFrameJoin:
         """The rate of the frames at `now`, the slowest camera's, and their latency, the worst camera's, into the
         monitors, on the app's tick."""
         rates: list[FPS] = list(self._rates.values())
-        average: float = min((rate.get_rate_average(now) for rate in rates), default=0.0)
-        low: float = min((rate.get_rate_low(now) for rate in rates), default=0.0)
-        self.settings.avg_fps, self.settings.low_fps = round(average), round(low)
+        self.settings.avg_fps = round(min((rate.get_rate_average(now) for rate in rates), default=0.0))
         pose_sets: list[Latency] = list(self._pose_set_latencies.values())
         self.settings.pose_set_latency = round(max((latency.get_average(now) for latency in pose_sets), default=0.0))
         self.settings.pose_set_latency_p99 = round(max((latency.get_percentile_99(now) for latency in pose_sets), default=0.0))

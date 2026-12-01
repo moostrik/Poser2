@@ -132,7 +132,7 @@ class PcGroup(BaseSettings):
 class _PerceptionFrameJoinSettings(PerceptionFrameJoinSettings):
     """The join, whose frames are the pictures with their mask: named after the mask in the panel."""
     avg_fps: Field[int] = Field(0, access=Field.READ, label="Segmentations",
-                                description="Frames with or without their mask, the slowest camera: average / 1% low (fps)")
+                                description="Frames with or without their mask, the slowest camera's average (fps)")
     latency: Field[int] = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Segmentations",
                                 description="Frame capture to the frame with its mask or without, the worst camera: average / 99th percentile (ms)")
 
