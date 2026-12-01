@@ -149,6 +149,45 @@ class StreamReaderTest(unittest.TestCase):
         self.assertEqual(handed, [])                        # woken by the stop, not by the moment
         self.assertLess(ended, 0.005)
 
+    def test_a_frame_goes_out_at_the_moment_the_schedule_moved_to_while_it_waited(self) -> None:
+        schedule = FixedSchedule(0.0, [0.0, 0.0])
+        came: list[float] = []
+        reader = StreamReader(0, 'video', lambda *_: came.append(time.perf_counter()), True, fps=30.0, schedule=schedule)
+        reader.load(self.path, 0, 0, 2)
+        self.assertTrue(wait_for(reader.is_loaded))
+        due: float = time.perf_counter() + 0.6
+        schedule.origin = due
+        reader.play()
+        time.sleep(0.3)
+        schedule.origin = due + 0.045
+        self.assertTrue(wait_for(lambda: not reader.is_playing()))
+        reader.join()
+        self.assertEqual(len(came), 2)
+        self.assertGreaterEqual(came[0], due + 0.045)
+        self.assertLess(came[0], due + 0.06)
+        self.assertEqual(schedule.delayed, 0.0)
+
+    def test_a_stop_ends_the_wait_for_a_moved_moment(self) -> None:
+        schedule = FixedSchedule(0.0, [0.0] * 30)
+        came: list[int] = []
+        reader = StreamReader(0, 'video', lambda _c, _t, _f, _chunk, frame_id: came.append(frame_id), True, fps=30.0, schedule=schedule)
+        reader.load(self.path, 0)
+        self.assertTrue(wait_for(reader.is_loaded))
+        due: float = time.perf_counter() + 0.4
+        schedule.origin = due
+        reader.play()
+        time.sleep(0.2)
+        schedule.origin = due + 60.0
+        time.sleep(0.3)                             # past the first moment: it waits for the moved one
+        self.assertTrue(reader.is_playing())
+        thread = reader._play_thread
+        assert thread is not None
+        reader.stop()
+        thread.join(1.0)
+        self.assertFalse(thread.is_alive())
+        reader.join()
+        self.assertEqual(came, [])
+
     def test_nv12_comes_packed_at_half_the_bytes(self) -> None:
         shapes: list[tuple[int, ...]] = []
         reader = StreamReader(0, 'video', lambda _c, _t, frame, _chunk, _i: shapes.append(frame.shape), True, fps=1000.0, nv12=True)

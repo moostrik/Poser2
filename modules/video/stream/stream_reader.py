@@ -241,6 +241,16 @@ class StreamReader:
             self._read_progress.set()
             self._close()
 
+    def _wait_moment(self, schedule: FrameSchedule, frame_id: int, due: float) -> float | None:
+        """Waits for a frame's moment as `schedule` has it when the wait ends: another reader's catch-up may move it
+        meanwhile. The moment it goes out at; None when the reader is stopped while it waits."""
+        while not self._waker.wait(due):
+            moved: float | None = schedule.moment(self.cam_id, frame_id)
+            if moved is None or moved <= time.perf_counter():
+                return due if moved is None else max(due, moved)
+            due = moved
+        return None
+
     def _play_frames(self) -> None:
         frames_in = self._frames_in
         if self.ffmpeg_process is None or frames_in is None:
@@ -286,8 +296,8 @@ class StreamReader:
                 now: float = time.perf_counter()
                 if now - due > frame_interval:
                     due = self.schedule.catch_up(self.cam_id, frame_count, now)     # behind: every reader comes later, together
-                due = max(due, next_time)           # never before the frame before it
-                if self._waker.wait(due):
+                due = self._wait_moment(self.schedule, frame_count, max(due, next_time))    # never before the frame before it
+                if due is None:
                     break               # stopped while it waited
                 next_time = due
 

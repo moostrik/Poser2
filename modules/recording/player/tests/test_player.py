@@ -1,16 +1,22 @@
 """`Player`'s panel readouts: the playhead and the chunk at the frame shown, two timed chunks beside each other, and
-back to 0 at a stop; the tracks the folder holds, and the warning of those it does not."""
+back to 0 at a stop; the tracks the folder holds, and the warning of those it does not; a recording of two chunks
+played."""
 
+import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import Callable
 from unittest.mock import patch
 
 import numpy as np
 
-from modules.recording import Track, Player, PlayerSettings
+from modules import video
+from modules.camera import ClipFrame
+from modules.recording import Track, Player, PlayerSettings, Recorder, RecorderSettings
 from modules.recording.player.recording_folder import FolderProbe, RecordingFolder, Timeline
 from modules.recording.player.tests.test_frame_hand_over import FakeReaders
+from modules.recording.tests.recordings import FPS, cam_frame, player, record
 
 
 class ReadoutsTest(unittest.TestCase):
@@ -144,6 +150,83 @@ class MissingTracksTest(unittest.TestCase):
     def test_a_folder_with_every_expected_track_warns_of_none(self) -> None:
         with self.assertNoLogs('modules.recording.player.player', 'WARNING'):
             self.open({Track.VIDEO, Track.DEPTH, Track.POSES, Track.TRACKLETS})
+
+
+@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+class TwoChunksTest(unittest.TestCase):
+    """One camera's recording of two chunks, played through the real decoders; each test has a player of its own."""
+    COUNTS: tuple[int, int] = (90, 45)
+    folder: tempfile.TemporaryDirectory
+    recording: Path
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)      # a stopped decoder holds its file for a moment
+        cls.recording = record(Path(cls.folder.name), [Track.VIDEO], 1, cls.feed)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.folder.cleanup()
+
+    @classmethod
+    def feed(cls, rec: Recorder) -> None:
+        for i in range(sum(cls.COUNTS)):
+            if i == cls.COUNTS[0]:
+                time.sleep(0.2)
+                RecorderSettings.split.fire(rec.settings)
+                wait_for(lambda: not rec.split_requested.is_set())
+                time.sleep(0.2)
+            rec.submit_frame(cam_frame(0, 40, 100.0 + i / FPS))
+            time.sleep(0.003)
+
+    def make_player(self) -> None:
+        self.player: Player = player(Path(self.folder.name), 1)
+        self.player.settings.folder = self.recording.name
+        self.out: list[tuple[int, int]] = []            # each frame gone out: (chunk, frame)
+        self.player.add_frame_callback(self.on_frame)
+
+    def on_frame(self, clip: ClipFrame) -> None:
+        assert clip.source_frame is not None
+        self.out.append((clip.source_frame.chunk, clip.source_frame.number))
+
+    def play(self, body: Callable[[], None]) -> None:
+        """`body` while the player plays."""
+        self.player.start()
+        try:
+            body()
+        finally:
+            self.player.settings.stop = True
+            self.player.stop()
+
+    def whole(self) -> list[tuple[int, int]]:
+        return [(chunk, frame) for chunk, count in enumerate(self.COUNTS) for frame in range(count)]
+
+    def test_the_clock_moved_while_the_next_chunk_waits_drops_nothing_and_keeps_the_order(self) -> None:
+        for ms in (25, 45, 65):
+            with self.subTest(ms=ms):
+                self.make_player()
+
+                def move() -> None:
+                    self.assertTrue(wait_for(lambda: self.player.ending is not None, 10.0))
+                    time.sleep(0.15)                        # the next chunk's first frame waits
+                    ending = self.player.ending
+                    assert ending is not None and ending.clock._origin is not None
+                    with ending.clock._origin.lock:
+                        ending.clock._origin.origin += ms / 1000.0
+                    self.assertTrue(wait_for(lambda: len(self.out) >= len(self.whole()), 5.0), len(self.out))
+
+                self.play(move)
+                self.assertEqual(self.out[:len(self.whole())], self.whole())
+                self.assertEqual(self.player._drop_warning.total, 0)
+
+
+def wait_for(condition: Callable[[], bool], seconds: float = 5.0) -> bool:
+    end: float = time.perf_counter() + seconds
+    while time.perf_counter() < end:
+        if condition():
+            return True
+        time.sleep(0.005)
+    return condition()
 
 
 if __name__ == '__main__':

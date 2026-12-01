@@ -12,17 +12,6 @@ The recorder in the other apps is in their plans: [hd_trio's](../../apps/hd_trio
 Written 2026-12-01 at 4b3c3fe4, Matthias' go the same day. **(measured)** is from that day's probes: deep_flow `-sim` replay
 on `20261201-160724_DeepMeasurement`, two runs with a seek to 0.93 and a loop in each 10 to 12 s, and the player alone.
 
-- **A2. A frame's wait follows the clock.** Problem: a reader asks its frame's moment once and then waits it out
-  (`StreamReader._play_frames`). The next chunk's readers take their first frame's moment as soon as they play, up to a
-  minute ahead; a catch-up after that moves the origin, not their wait **(seen)**. Chunk 1's first frame then goes out
-  before chunk 0's last, which are dropped as older: 25 ms gave 2 dropped, 45 ms 3, 65 ms 4, 0 ms none **(measured)**.
-  Every start and seek has catch-ups of 110 to 220 ms in all, before or after that first read, so it is a race **(measured)**.
-  The two drops of 16:18:41 and 16:18:43 are one chunk change: the second's warning waited for the 2.24 s of topic B
-  **(deduction)**. A loop starts the hand-over anew, so it drops nothing by this. To do: after the wait the reader asks the
-  moment again and waits on while it lies ahead; `next_time` is the last moment it went out at. No lock is held while it waits.
-
-  Test: `test_stream_reader`: a schedule moved 45 ms during the wait, the frame goes out at the moved moment, and a stop ends
-  the wait. `test_player`: two chunks, the clock moved by 25, 45 and 65 ms while chunk 1 waits: no drop, capture order.
 - **A3. A reader is loaded when its first frame is in.** Problem: `is_loaded` is true once ffmpeg has started, and the
   clock starts then, 85 to 220 ms before the first frame comes out of the decoder; the readers catch up one after the
   other **(seen, measured)**. To do: the load reads the first frame on the load's own thread, and the play takes it first.
@@ -110,18 +99,17 @@ on `20261201-160724_DeepMeasurement`, two runs with a seek to 0.93 and a loop in
 
 ## The rules it touches
 
-- CLAUDE.md Time: "A thread that waits for a moment waits on a `utils.Waker`" (A2, A5)
+- CLAUDE.md Time: "A thread that waits for a moment waits on a `utils.Waker`" (A5)
 - CLAUDE.md Time: "Downstream of the camera, take time from the frame or the tick instead of reading a clock" (A5)
-- CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (A2, A3, A4, A5, B1)
+- CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (A3, A4, A5, B1)
 - CLAUDE.md Composition and wiring: "Clean up in an explicit stop or teardown, never in `__del__`" (A3, A4)
-- CLAUDE.md Data pipeline: "A stage hands on its items in capture order" (A2, A5)
+- CLAUDE.md Data pipeline: "A stage hands on its items in capture order" (A5)
 - CLAUDE.md Data pipeline: "A stage inside it has its own thread only when it blocks or would hold up the others" (A3)
-- CLAUDE.md Concurrency: "A stage that drops an item shows the count to the user" (A2)
 - CLAUDE.md Performance: "Prefer the design with the lower latency, measured in the context of the app" (A3, A5)
 - CLAUDE.md Error handling: "Log exceptions with context; never fail silently" (A4, B1)
 - CLAUDE.md API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (B1)
 - CLAUDE.md API evolution: "Update all affected call sites in the same change" (A5)
 - CLAUDE.md Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (A3, A5, B1)
-- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (A2, A3, A4, A5, B1)
+- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (A3, A4, A5, B1)
 - camera.md: "Stamp a frame or tracklet message once, where the backend hands it over, with its moment of capture where the device reports one, else its arrival" (A5)
 - camera.md: "The parts of one capture carry one stamp" (A5)
