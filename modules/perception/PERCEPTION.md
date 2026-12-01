@@ -255,14 +255,14 @@ color goes up at once to start the pose and no GPU work and no consumer runs on 
 camera wait, and a third drops the oldest, counted. Its own thread makes the corrected camera frame,
 which every user of the camera needs:
 
-- the color: `ImageUpload` copies it from a pinned staging buffer (`StagingRing`, `STAGING_COUNT` 3, reused once
+- the color: `ImageUpload` copies it from a pinned staging buffer (`StagingPool`, `STAGING_COUNT` 3, reused once
   the copy queued from it has run), converts it (BGR, NV12 or mono) to RGB half, straightens it by the tilt's
   reprojection, its map read at a mesh (`map_mesh`), and mirrors it, in one CUDA kernel. From pinned memory the copy is queued and the thread goes on; from
   the frame's own pageable memory it would wait until the GPU had taken it, so only a GPU `STAGING_COUNT` copies
   behind makes it wait. NV12 is read as BT.601 limited range with the chroma repeated, as `getCvFrame` reads an
   OAK4's frame, so the colors match the BGR it replaced; the torch ops repeat the chroma by a broadcast view, as
   `repeat_interleave` waits for the GPU to size its output;
-- the depth: copied the same way, through the same ring, its confidence beside it under a key of its own, turned
+- the depth: copied the same way, through the same pool, its confidence beside it under a key of its own, turned
   into meters and moved onto the color's view at a grid as fine as the depth itself (`aligned_depth_size`), the
   nearest kept where two land on one cell and 0 where nothing lands, straightened and mirrored as the color, handed
   on as a `GpuDepth`: one tensor (H, W, 2), meters and the confidence 0 to 1, the layout GL takes as RG32F. The

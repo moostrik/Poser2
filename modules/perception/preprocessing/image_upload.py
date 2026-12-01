@@ -8,7 +8,7 @@ compiled at runtime (`SOURCE`, `cuda_kernels`), which does it all per output pix
 compiled (logged once), or with `kernel` off, the same runs as torch ops: the conversion and the straightening over
 the whole stack (the cameras' maps stacked), the mirror per frame; they are
 the reference `scripts/gpu_input_timing.py` holds the kernel to. Neither the caller's thread nor this waits for the
-GPU while it has room: a frame goes through its cameras' ring of staging buffers (`staging_ring.py`). Not
+GPU while it has room: a frame goes through its cameras' pool of staging buffers (`staging_pool.py`). Not
 thread-safe: one uploader's thread uses it."""
 
 import ctypes
@@ -22,7 +22,7 @@ from modules.camera import CameraFrame
 
 from .cuda_kernels import CudaKernelError, CudaKernels
 from .map_mesh import MESH_AT, MeshCache, mesh_at, source_mesh
-from .staging_ring import StagingRing
+from .staging_pool import StagingPool
 
 logger = logging.getLogger(__name__)
 
@@ -158,7 +158,7 @@ class ImageUpload:
     """See the module docstring."""
 
     def __init__(self) -> None:
-        self.staging: StagingRing = StagingRing()      # each stack's pinned buffers, by its cameras
+        self.staging: StagingPool = StagingPool()      # each stack's pinned buffers, by its cameras
         self._meshes: MeshCache = MeshCache(source_mesh)                   # each camera's map at its mesh's nodes
         self._grids: dict[int, tuple[torch.Tensor, torch.Tensor]] = {}       # each camera's mesh and its `grid_sample` grid
         self._kernels: CudaKernels = CudaKernels(SOURCE, ('upload',), 'ImageUpload')

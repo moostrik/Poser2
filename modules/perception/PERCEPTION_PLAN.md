@@ -4,18 +4,9 @@ What is not built in `modules/perception`, apart from the threads the app refact
 ([REFACTOR_PLAN.md](../../REFACTOR_PLAN.md)). What is built is in [PERCEPTION.md](PERCEPTION.md), its times and how
 the refactor's steps were checked in [TIMING.md](TIMING.md). **(deduction)** marks what is inferred.
 
-## A. Names
-
-- A1. `StagingRing` (`preprocessing/staging_ring.py`) is renamed after what it is, a pool of staging buffers taken
-  in turn (triple buffering), not a ring buffer: `StagingPool` (`staging_pool.py`). Its module, `ImageUpload`'s use
-  (`preprocessing/image_upload.py`) and PERCEPTION.md change with it. Why: it holds `STAGING_COUNT` separate pinned
-  buffers per key, takes the next with `slot = (slot + 1) % STAGING_COUNT` and waits for that buffer's copy event
-  (`StagingRing.buffer`); a ring buffer is one block with a wrapping head **(seen)**. Check: the perception unit
-  tests, an import of each app's main.
-
 ## B. The camera's poses come complete
 
-Written 2026-12-01; waits for Matthias' go. Topics A to C are built in the order A1, C1, B1, C2 with C3 as one step, C4.
+Written 2026-12-01; waits for Matthias' go. Topics B and C are built in the order C1, B1, C2 with C3 as one step, C4.
 
 - **B1. No join makes a pose.** After C1. Problem **(seen)**: the camera sends a pose's box and its points in two
   messages, and `CameraCropJoin` and `CameraPoseJoin` put them together on the PC, over the uploaded image and a crop on
@@ -143,7 +134,7 @@ only low_flow's sets the pose's to 2, for the PC's poses.
 
 ## The rules it touches
 
-- `CLAUDE.md` Naming: name a concept after what it is in the domain, and use that one term everywhere it appears (A1, C2)
+- `CLAUDE.md` Naming: name a concept after what it is in the domain, and use that one term everywhere it appears (C2)
 - `CLAUDE.md` Composition and wiring: "Fix a problem where it is made, not where it shows" (B1, C1, C2)
 - `CLAUDE.md` Data pipeline: "A stage hands on its items in capture order" (B1)
 - `CLAUDE.md` Data pipeline: "A stage treats a missing value the same whatever its cause" (B1)
