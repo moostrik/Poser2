@@ -101,12 +101,11 @@ class FrameFlagsTest(unittest.TestCase):
             camera._update_correction(tilt, 0.0)
         self.assertEqual(queue.send.call_count, 2)
 
-    def test_the_color_placed_on_the_device_refuses_a_panorama_and_depth(self) -> None:
+    def test_the_color_placed_on_the_device_takes_depth_and_refuses_a_panorama(self) -> None:
         with self.assertRaisesRegex(ValueError, "color frame.*CAMERA with projection CYLINDRICAL"):
             on_device(projection=Projection.CYLINDRICAL)
         depth = DepthSettings()
-        with self.assertRaisesRegex(ValueError, "color frame.*CAMERA with depth"):
-            on_device(depth)
+        on_device(depth)
         Camera(Oak4CameraSettings(projection=Projection.CYLINDRICAL), depth=depth)      # at PC it runs both
 
     def test_the_grey_frame_placed_on_the_pc_refuses_at_open(self) -> None:

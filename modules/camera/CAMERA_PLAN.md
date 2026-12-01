@@ -19,11 +19,6 @@ it runs already: `ImageUpload`'s kernel converts NV12 and straightens, and `Dept
 straight onto the straightened view, nearest wins, gaps stay empty; both take the frame's `reprojection` and mirror, so
 neither needs a change **(seen)**.
 
-- **B4. The pose chain beside depth.** Problem: `check_placement` refuses it, for a reason B3 takes away: the depth's
-  alignment is made from the first video frame's transformation, which is the sensor's again **(seen)**. To do: the
-  refusal of depth goes (`CYLINDRICAL`'s stays), with its test and the text of [OAK4.md](oak4/OAK4.md#tilt-correction) and
-  [CAMERA.md](CAMERA.md). The probe prints the whole `DepthAlignment` (both lenses, rotation and translation; the log line
-  holds the translation only **(seen)**) and `dropped_depth`. Check: tests; its live runs are B7's.
 - **B5. deep_flow gets the `CAMERA` pose producer.** Problem: its camera is built with `ModelChain.OFF` and placement `PC`,
   and it has no choice of pose model on the camera **(seen)**. To do, as low_flow has it:
   - `PoseProducerType.CAMERA`; `model_chain` and placement from the producer; `pose_model`, `CameraPoseJoin` and

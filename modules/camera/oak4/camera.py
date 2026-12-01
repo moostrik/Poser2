@@ -62,7 +62,8 @@ class Camera(Thread):
         device warp calibration and Straighten, for a grey camera; None, the warp at 0 and 0 with no Straighten.
         `model_chain`: the models that run on the camera, its detector with the thresholds of `detector`; `pose_model`:
         the two-model chain's, which picks the up to `max_players` players it poses by the thresholds of the app's
-        `tracker` and cuts their crops by `crop`. `reprojection_placement`: where the frames are straightened."""
+        `tracker` and cuts their crops by `crop`. `reprojection_placement`: where the grey frame, or the color frame's
+        models' copy, is straightened."""
         if model_chain != ModelChain.OFF and detector is None:
             raise ValueError(f'the OAK4: model_chain {model_chain.name} takes the thresholds of a detector, which this '
                              f'app has not')
@@ -100,7 +101,7 @@ class Camera(Thread):
         self.color: bool =              settings.color
         self.depth_settings: DepthSettings | None = depth
         self.depth_model: DepthModel | None = depth.depth_model if depth is not None and clips is None else None
-        check_placement(self.color, reprojection_placement, settings.projection, self.depth_model is not None)
+        check_placement(self.color, reprojection_placement, settings.projection)
         self.on_device: bool =          reprojection_placement == ReprojectionPlacement.CAMERA
         for resolution in (settings.resolution, settings.ethernet_resolution):
             require_resolution(self.color, resolution, f'OAK4 {self.device_id}')

@@ -86,7 +86,7 @@ One job: hand an app a camera. That is three things.
   placement ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)). A backend runs the placement its device can
   and refuses another at open with an error that names it
   (`require_placement`): the OAK4's grey frame is straightened on the device only, its color at `CAMERA` not as a
-  panorama and not with depth (`check_placement`), and the PC builds no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its rotation alone, whatever
+  panorama (`check_placement`), and the PC builds no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its rotation alone, whatever
   its projection.
 - Nothing in the show reads a rig camera's readings: they are for setting the rig up. A backend fills what its
   device measures and leaves the rest at its default, NaN for the angles. `roll_offset` sits with the readings,

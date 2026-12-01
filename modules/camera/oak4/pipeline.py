@@ -123,21 +123,17 @@ def add_warped_clips(pipeline: dai.Pipeline, warp: ColorWarpNodes) -> tuple[dai.
     return script.outputs[CLIPS_OUTPUT], script.inputs[CLIPS_INPUT]
 
 
-def check_placement(color: bool, placement: ReprojectionPlacement, projection: Projection, depth: bool) -> None:
+def check_placement(color: bool, placement: ReprojectionPlacement, projection: Projection) -> None:
     """Refuses a placement of the reprojection the OAK4 cannot run. The grey frame goes through the device's Warp, which
-    warps grey only (Luxonis's Warp node page); the color frame is straightened on either side, on the device by a
-    homography, so no panorama, and not with depth, which is aligned to the frame as the sensor took it."""
+    warps grey only (Luxonis's Warp node page); the color frame's models take it as it is or straightened on the device,
+    by a homography, so no panorama."""
     if not color:
         require_placement(placement, {ReprojectionPlacement.CAMERA}, "the OAK4's grey frame")
         return
     require_placement(placement, set(ReprojectionPlacement), "the OAK4's color frame")
-    if placement == ReprojectionPlacement.CAMERA:
-        if projection == Projection.CYLINDRICAL:
-            raise ValueError("the OAK4's color frame: reprojection_placement CAMERA with projection CYLINDRICAL is not "
-                             "built; its device warp is a homography, which a panorama is not")
-        if depth:
-            raise ValueError("the OAK4's color frame: reprojection_placement CAMERA with depth is not built; the depth "
-                             "is aligned to the frame as the sensor took it")
+    if placement == ReprojectionPlacement.CAMERA and projection == Projection.CYLINDRICAL:
+        raise ValueError("the OAK4's color frame: reprojection_placement CAMERA with projection CYLINDRICAL is not "
+                         "built; its device warp is a homography, which a panorama is not")
 
 
 def build_pipeline(

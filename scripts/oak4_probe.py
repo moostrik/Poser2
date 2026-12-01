@@ -11,7 +11,7 @@
 
 Lists the devices depthai sees, opens the first (or the one named) through `Camera` exactly as an
 app would, and prints the frame rate, the frame type and size, the tracklets, with their keypoints
-under a pose chain, the depth, and the readings (exposure readback, tilt and roll from the IMU, the
+under a pose chain, the depth with its alignment and drops, and the readings (exposure readback, tilt and roll from the IMU, the
 lens) at the end. With no flags it runs Deep Flow's setup: color at P720 and 60 fps, the detector
 alone (`--no-model` leaves it out, `--two-models` runs the pose chain) and depth at
 NEURAL_480. A failure names the depthai call, not an app.
@@ -848,6 +848,7 @@ def main(argv: list[str] | None = None) -> int:
         logger.info(f'{len(depths)} depth frames of {depths[-1].image.shape} {depths[-1].image.dtype}, {valid:.1f} % valid; '
                     f'{depth_fps:.1f} fps, worst gap {max(depth_gaps, default=0.0) * 1000:.1f} ms, '
                     f'latency mean {sum(settled_depth) / len(settled_depth):.1f} ms, max {max(settled_depth):.1f}')
+        logger.info(f'RESULT depth: dropped_depth {settings.readings.dropped_depth}, alignment {depths[-1].alignment}')
     gaps = [b.timestamp - a.timestamp for a, b in zip(frames, frames[1:])]
     settled = [frame for frame in frames if frame.timestamp >= first.timestamp + WARM_UP]
     if len(settled) > 1:
