@@ -2,12 +2,12 @@
 
 from modules.board import (
     FrameStoreMixin, WindowStoreMixin, CameraImageStoreMixin, CropImageStoreMixin, CameraTrackletStoreMixin,
-    TimeSeriesStoreMixin, InferenceFrameStoreMixin,
+    TimeSeriesStoreMixin, InferenceFrameStoreMixin, TrackletStoreMixin,
 )
 
 
 class RenderBoard(FrameStoreMixin, WindowStoreMixin, CameraImageStoreMixin, InferenceFrameStoreMixin, CropImageStoreMixin,
-                 CameraTrackletStoreMixin, TimeSeriesStoreMixin):
+                 CameraTrackletStoreMixin, TrackletStoreMixin[None], TimeSeriesStoreMixin):
 
     def __init__(self) -> None:
         FrameStoreMixin.__init__(self)
@@ -16,4 +16,5 @@ class RenderBoard(FrameStoreMixin, WindowStoreMixin, CameraImageStoreMixin, Infe
         InferenceFrameStoreMixin.__init__(self)
         CropImageStoreMixin.__init__(self)
         CameraTrackletStoreMixin.__init__(self)
+        TrackletStoreMixin.__init__(self)
         TimeSeriesStoreMixin.__init__(self)

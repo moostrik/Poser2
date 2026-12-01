@@ -4,6 +4,7 @@ from modules.board import (
     FrameStoreMixin, WindowStoreMixin, CameraImageStoreMixin, CropImageStoreMixin, CameraTrackletStoreMixin,
     TrackletStoreMixin, ObservationStoreMixin,
 )
+from modules.tracker import PanoramicAnnotation
 
 from .flashes import FlashStoreMixin
 from .groups import GroupStoreMixin
@@ -14,7 +15,7 @@ from .sound_levels import SoundLevelStoreMixin
 
 class RenderBoard(
     FrameStoreMixin, GroupStoreMixin, WindowStoreMixin, CameraImageStoreMixin, CropImageStoreMixin,
-    CameraTrackletStoreMixin, TrackletStoreMixin, ObservationStoreMixin,
+    CameraTrackletStoreMixin, TrackletStoreMixin[PanoramicAnnotation], ObservationStoreMixin,
     LightFrameStoreMixin, PlayheadStoreMixin, SoundLevelStoreMixin, FlashStoreMixin,
 ):
     """Thread-safe blackboard for the White Space app: the module slices (poses, windows, images, tracklets) and

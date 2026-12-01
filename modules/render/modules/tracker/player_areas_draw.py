@@ -7,47 +7,52 @@ from modules.tracker import PlayerGates
 from modules.utils import Color, Rect
 from ...layer_base import LayerBase
 
-ENTER: Color = Color(1.0, 1.0, 1.0)         # the colors of a new and of a tracked tracklet (`TrackletDraw`)
-STAY: Color = Color(0.0, 1.0, 0.0)
-LINE_WIDTH: float = 0.004                   # a part of the image's height
+ENTER: Color = Color(1.0, 1.0, 0.0)
+STAY: Color = Color(0.0, 1.0, 1.0)
+LINE_WIDTH: float = 0.002                   # a part of the image's height
+PLAYER_ASPECT: float = 0.4                  # a standing player's width, of their height
 
 
 @dataclass(frozen=True)
 class PlayerArea:
-    """An area of the picker, fractions of the image: `rect` holds the middle of a box's bottom edge, and a box that
-    stands on the image's bottom reaches `top` or higher."""
+    """An area of the picker, fractions of the image: `rect` holds the middle of a box's bottom edge, and `box` is the
+    smallest box, a standing player's in the image's center."""
     rect: Rect
-    top: float
+    box: Rect
 
 
-def enter_area(gates: PlayerGates) -> PlayerArea:
-    """Where a track becomes a player."""
+def enter_area(gates: PlayerGates, aspect_ratio: float) -> PlayerArea:
+    """Where a track becomes a player, in an image of `aspect_ratio`; its smallest box stands on the image's bottom."""
     return PlayerArea(Rect(0.5 - gates.enter_center, 1.0 - gates.enter_bottom, 2.0 * gates.enter_center, gates.enter_bottom),
-                      1.0 - gates.enter_height)
+                      _centered_box(gates.enter_height, 1.0 - gates.enter_height, aspect_ratio))
 
 
-def stay_area(gates: PlayerGates) -> PlayerArea:
-    """Where a player stays one: at any height of the image."""
-    return PlayerArea(Rect(0.5 - gates.stay_center, 0.0, 2.0 * gates.stay_center, 1.0), 1.0 - gates.stay_height)
+def stay_area(gates: PlayerGates, aspect_ratio: float) -> PlayerArea:
+    """Where a player stays one, in an image of `aspect_ratio`: at any height; its smallest box is centered."""
+    return PlayerArea(Rect(0.5 - gates.stay_center, 0.0, 2.0 * gates.stay_center, 1.0),
+                      _centered_box(gates.stay_height, 0.5 - gates.stay_height / 2.0, aspect_ratio))
+
+
+def _centered_box(height: float, top: float, aspect_ratio: float) -> Rect:
+    """A standing player's box across the image's center."""
+    width: float = PLAYER_ASPECT * height / aspect_ratio
+    return Rect(0.5 - width / 2.0, top, width, height)
 
 
 class PlayerAreasDraw(LayerBase):
-    """The enter area in white and the stay area in green, each an outline and the line its smallest box reaches.
+    """The enter area in yellow and the stay area in cyan, each an outline and the outline of its smallest box.
     `gates` and `aspect_ratio`, the image's, are inputs its owner sets."""
 
     def __init__(self) -> None:
         self.gates: PlayerGates | None = None
         self.aspect_ratio: float = 1.0
         self._outline: shaders.StrokeRect = shaders.StrokeRect()
-        self._line: shaders.FillRect = shaders.FillRect()
 
     def allocate(self, width: int | None = None, height: int | None = None, internal_format: int | None = None) -> None:
         self._outline.allocate()
-        self._line.allocate()
 
     def deallocate(self) -> None:
         self._outline.deallocate()
-        self._line.deallocate()
 
     def update(self) -> None:
         pass
@@ -57,8 +62,8 @@ class PlayerAreasDraw(LayerBase):
             return
         BlendState.push()
         BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)
-        for area, color in ((stay_area(self.gates), STAY), (enter_area(self.gates), ENTER)):
-            if area.rect.width > 0.0 and area.rect.height > 0.0:
-                self._outline.use(area.rect, color, LINE_WIDTH / self.aspect_ratio / area.rect.width, LINE_WIDTH / area.rect.height)
-            self._line.use(Rect(area.rect.x, area.top - LINE_WIDTH / 2, area.rect.width, LINE_WIDTH), color)
+        for area, color in ((stay_area(self.gates, self.aspect_ratio), STAY), (enter_area(self.gates, self.aspect_ratio), ENTER)):
+            for rect in (area.rect, area.box):
+                if rect.width > 0.0 and rect.height > 0.0:
+                    self._outline.use(rect, color, LINE_WIDTH / self.aspect_ratio / rect.width, LINE_WIDTH / rect.height)
         BlendState.pop()

@@ -17,6 +17,7 @@ from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
 from modules.inference import CameraCropJoinSettings, CameraPoseJoinSettings,CropExtractorSettings, InferenceFrameJoinSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
     PoseEstimatorSettings, SegmenterSettings, SerialUploaderSettings
+from modules.gl import Colormap
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
 
@@ -183,9 +184,26 @@ class _PoseCompositorSettings(render.PoseCompositorSettings):
     front_stage: Field[Stage] = Field(Stage.LERP, description="Pipeline stage of the front line (track color)")
 
 
-class CameraMonitorSettings(BaseSettings):
-    """The camera's monitor: the inference frame's color, and the tracker's areas and boxes and the raw pose over it."""
-    areas: Field[bool] = Field(True, description="The tracker's boxes and areas (enter white, stay green) and the raw pose over it")
+class CameraMonitorPose(IntEnum):
+    """The pose stage the camera's monitor draws, or off."""
+    OFF =       render.POSE_OFF
+    RAW =       Stage.RAW
+    CLEAN =     Stage.CLEAN
+    SMOOTH =    Stage.SMOOTH
+    LERP =      Stage.LERP
+
+
+class _CameraMonitorSettings(render.CameraMonitorSettings):
+    """The camera's monitor, without a depth: it shows the color."""
+    show:     Field[render.CameraMonitorView] = Field(render.CameraMonitorView.COLOR, visible=False, saved=False)
+    colormap: Field[Colormap] = Field(Colormap.JET, visible=False, saved=False)
+    pose:     Field[CameraMonitorPose] = Field(CameraMonitorPose.RAW, description="The pose stage drawn, or off")
+
+
+class CameraMonitorGroup(BaseSettings):
+    """The inference frame's two monitors, what the camera delivered."""
+    monitor_main:  Group[_CameraMonitorSettings] = Group(_CameraMonitorSettings, tint=render.MAIN_TINT, description="The camera's monitor in the main panel")
+    monitor_debug: Group[_CameraMonitorSettings] = Group(_CameraMonitorSettings, tint=render.DEBUG_TINT, description="The camera's monitor in the debug panel")
 
 
 # The view's layer's settings (render/layers/view)
@@ -269,7 +287,7 @@ class FlowSettings(BaseSettings):
     """The flow chain, in its order: the inference frame it takes in, the view, the color, the motion, the bridge and
     the fluid."""
     input_fps: Field[float]                      = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
-    camera : Group[CameraMonitorSettings] = Group(CameraMonitorSettings)
+    camera : Group[CameraMonitorGroup]           = Group(CameraMonitorGroup)
     view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
     color  : Group[render.ColorLayerSettings]    = Group(render.ColorLayerSettings)
     motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings, share=[input_fps.as_('fps')])

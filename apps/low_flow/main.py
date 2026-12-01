@@ -155,9 +155,10 @@ class LowFlowMain:
         self.uploader.add_tracklet_callback(self._on_tracklets)
         self.uploader.add_tracklet_callback(self.recorder.submit_tracklets)
 
-        # The tracker's players to inference; the crop step, on inference's thread, tells the masks asked
-        # to the inference frame join
+        # The tracker's players to inference, and to the board for the camera's monitor; the crop step, on inference's
+        # thread, tells the masks asked to the inference frame join
         self.tracker.add_tracklet_callback(self.inference.set_tracklets)
+        self.tracker.add_tracklet_callback(self.board.set_tracklets)
         self.crops.add_asked_callback(self._on_masks_asked, p.segmentation_crop)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Inference's poses drive the frame domain;

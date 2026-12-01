@@ -149,8 +149,9 @@ class DeepFlowMain:
         self.uploader.add_tracklet_callback(self._on_tracklets)
         self.uploader.add_tracklet_callback(self.recorder.submit_tracklets)
 
-        # The tracker's players to inference
+        # The tracker's players to inference, and to the board for the camera's monitor
         self.tracker.add_tracklet_callback(self.inference.set_tracklets)
+        self.tracker.add_tracklet_callback(self.board.set_tracklets)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Inference's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames

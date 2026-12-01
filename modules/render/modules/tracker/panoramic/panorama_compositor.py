@@ -18,7 +18,7 @@ from .panorama_compositor_settings import PanoramaCompositorSettings, Part, REJE
 from .strip import elevation_window, strip_aspect_ratio
 
 
-class PanoramaBoard(HasTracklets, HasObservations, Protocol):
+class PanoramaBoard(HasTracklets[PanoramicAnnotation], HasObservations, Protocol):
     """The slice of the board this needs: the fused primaries and the raw observations."""
 
 

@@ -17,7 +17,7 @@ from modules.utils import Color, Rect, Point2f, fit
 
 from ..board import RenderBoard
 from ..settings import FlowSettings, PoseFrame, RenderSettings, Stage, WindowsSettings
-from .layers import CameraMonitorLayer, ViewInput, ViewOutput, ViewLayer, PoseMonitorCompositor
+from .layers import ViewInput, ViewOutput, ViewLayer, PoseMonitorCompositor
 from .chain import ChainLayers, Size, TICK_LAYERS, INFERENCE_FRAME_LAYERS, MONITORS, POSE_SHAPES, shown, size_of, layers_of, shape_of
 
 
@@ -45,7 +45,7 @@ class DeepFlowRender(Render):
         self._debug_layers: list[ChainLayers] = shown(settings.layer.debug)
 
         self.L: dict[ChainLayers, dict[int, render.LayerBase]] = {layer: {} for layer in ChainLayers}
-        self._debug_monitors: dict[ChainLayers, dict[int, render.Monitor2DLayer]] = {}     # each stage's debug monitor
+        self._debug_monitors: dict[ChainLayers, dict[int, render.LayerBase]] = {}     # the camera's and each stage's debug monitor
 
         for i in range(self.num_cams):
             cam_image =     self.L[ChainLayers.cam_image][i] =   render.camera_image_layer(i, self.board)
@@ -60,9 +60,12 @@ class DeepFlowRender(Render):
             self.L[ChainLayers.motion][i] =                      render.Motion3DLayer(       i, flow.motion)
             self.L[ChainLayers.bridge][i] =                      render.Bridge3DLayer(       flow.bridge)
             fluid =         self.L[ChainLayers.fluid][i] =       render.Fluid3DLayer(        flow.fluid)
-            self.L[ChainLayers.camera_monitor][i] = CameraMonitorLayer(i, self.board, cast(render.InferenceFrameImageLayer,self.L[ChainLayers.inference_frame_image][i]),
-                                                                       cast(render.InferenceFrameDepthLayer, self.L[ChainLayers.inference_frame_depth][i]),
-                                                                       flow.camera, flow.view.crop, tracker)
+            image = cast(render.InferenceFrameImageLayer, self.L[ChainLayers.inference_frame_image][i])
+            depth = cast(render.InferenceFrameDepthLayer, self.L[ChainLayers.inference_frame_depth][i])
+            self.L[ChainLayers.camera_monitor][i] = render.CameraMonitorLayer(
+                i, self.board, image, flow.camera.monitor_main, tracker, settings.colors, depth=depth, depth_range=flow.view.crop)
+            self._debug_monitors.setdefault(ChainLayers.camera_monitor, {})[i] = render.CameraMonitorLayer(
+                i, self.board, image, flow.camera.monitor_debug, tracker, settings.colors, depth=depth, depth_range=flow.view.crop)
             # each stage's main monitor in self.L, shown in the main panel; its debug monitor in self._debug_monitors,
             # shown in the debug panel; the flat stages' flat, the fluid's 3D
             for key, stage, flat in ((ChainLayers.view_monitor, render.FlowStage.VIEW, flow.view),
@@ -148,18 +151,16 @@ class DeepFlowRender(Render):
         self._window_size = self.window_size(0)
         self.subdivision = self._make_layout()
         self._view_size = (self.flow.view.width, self.flow.view.height)
-        for layer_type, cam_dict in self.L.items():
-            for layer in cam_dict.values():
-                size: Size = size_of(layer_type)
-                if size == Size.LARGE:
-                    layer.allocate(OUTPUT_WIDTH * 2, OUTPUT_HEIGHT * 2, GL_RGBA16F)
-                elif size == Size.VIEW:
-                    layer.allocate(*self._view_size, GL_RGBA16F)
-                elif size == Size.OUTPUT:
-                    layer.allocate(OUTPUT_WIDTH, OUTPUT_HEIGHT, GL_RGBA16F)
-        for monitors in self._debug_monitors.values():
-            for monitor in monitors.values():
-                monitor.allocate(OUTPUT_WIDTH * 2, OUTPUT_HEIGHT * 2, GL_RGBA16F)     # a monitor renders at the size it is drawn at
+        for layers in (self.L, self._debug_monitors):       # a debug monitor at its main monitor's size
+            for layer_type, cam_dict in layers.items():
+                for layer in cam_dict.values():
+                    size: Size = size_of(layer_type)
+                    if size == Size.LARGE:
+                        layer.allocate(OUTPUT_WIDTH * 2, OUTPUT_HEIGHT * 2, GL_RGBA16F)
+                    elif size == Size.VIEW:
+                        layer.allocate(*self._view_size, GL_RGBA16F)
+                    elif size == Size.OUTPUT:
+                        layer.allocate(OUTPUT_WIDTH, OUTPUT_HEIGHT, GL_RGBA16F)
         self.allocate_window_renders()
         self._border.allocate()
         self.screen_recording.allocate()

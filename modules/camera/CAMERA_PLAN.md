@@ -15,31 +15,6 @@ names in two vocabularies and two units; the inference settings are spread over 
 decided with him in the thread (names, colors, A/B, the panel); the flow apps deep_flow and low_flow, and hd_trio
 for the tracker's names only.
 
-- **A2. The camera monitor draws what is asked, by player.** Problem **(seen)**: one switch, `areas`, draws the
-  boxes, the areas and the RAW pose together; only RAW can be shown; the camera monitor is one layer, while every flow
-  stage has a main and a debug monitor (`monitor_main`, `monitor_debug`) to compare; each area's smallest box is a line
-  across it, which reads as a bottom limit; boxes are white (new), green (tracked) and red (lost), the same white and
-  green as the areas; deep_flow and low_flow each have a near copy of `CameraMonitorLayer` (low_flow's without depth).
-  To do:
-  - One `CameraMonitorLayer` in render's `shared`, its depth optional, used by both apps; the two app copies go, and
-    one `CameraMonitorSettings` with it.
-  - The camera monitor has a main and a debug monitor, as the flow stages: two layers, each with its own group
-    `monitor_main` and `monitor_debug` (`MAIN_TINT`, `DEBUG_TINT`), the main panel showing the first, the debug panel
-    the second (Matthias: A/B is main and debug).
-  - Each group's fields: `show`, `colormap`, `tracklets` (bool), `areas` (bool), `pose` (a stage or off; RAW by
-    default).
-  - Colors by player (Matthias): a box that is no player is grey; a player's box and pose take the player's color
-    from `ColorSettings.track_color_tuples`, as `PoseDraw` does; the enter area thin yellow, the stay area thin cyan.
-    A lost player's box stays in its color, dimmed.
-  - Each area's smallest box is drawn as a box in the image's center, the area's color, `height` high, standing on the
-    image's bottom for enter (as its `bottom` asks) and centered for stay; its width a standing player's, 0.4 of its
-    height.
-  - `PoseDraw`'s stage is set per frame from its monitor's settings.
-  - `TrackletDraw` takes its colors from its owner; the panoramic tracker's compositor (white_space, hd_trio) passes
-    today's.
-
-  Check: tests of the area geometry (centered boxes); deep_flow and low_flow in -sim on DeepMeasurement and LowMeasure,
-  once, at the end of the topic: each switch draws what it says, and main and debug show different stages side by side.
 - **A3. The inference pipeline has its own panel.** Problem **(seen)**: the detector and the tracker sit in the camera
   group, the crop, the pose model and the joins in the pose group, so the pipeline from image to raw pose is in two
   panels and out of its order. To do, in deep_flow and low_flow: a root group `inference` in the pipeline's order,
@@ -51,7 +26,9 @@ for the tracker's names only.
   timings thread's drops cleanup says, whichever is built first.
 
   Check: both apps start in -sim with each producer, the panel in that order; the settings files load with no unknown
-  key; a saved file holds the same values as before.
+  key; a saved file holds the same values as before. In the same runs, deep_flow on DeepMeasurement and low_flow on
+  LowMeasure, the camera monitor (A2, built): each switch draws what it says, and main and debug show different stages
+  side by side.
 
 ## Open
 

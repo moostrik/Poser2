@@ -3,8 +3,10 @@
 # Local application imports
 from typing import Any
 
+from modules.camera import CameraTracklet, TrackingStatus
 from modules.settings import Field, BaseSettings
 from modules.gl import Fbo, Texture
+from modules.utils import Color
 from ...layer_base import LayerBase
 
 from ..pose import PoseBoxDraw, PoseDraw, PoseDrawSettings
@@ -19,6 +21,18 @@ class TrackerCompositorSettings(BaseSettings):
     bbox_line_width:Field[int]   = Field(2, min=1, max=10, description="Bounding box line width in pixels")
 
 
+def status_color(tracklet: CameraTracklet) -> Color:
+    """A tracklet's color by its status: white new, green tracked, red lost, fading in with its age."""
+    alpha: float = min(tracklet.age / 100.0, 0.33)
+    if tracklet.status == TrackingStatus.NEW:
+        return Color(1.0, 1.0, 1.0, 1.0)
+    if tracklet.status == TrackingStatus.TRACKED:
+        return Color(0.0, 1.0, 0.0, alpha)
+    if tracklet.status == TrackingStatus.LOST:
+        return Color(1.0, 0.0, 0.0, alpha)
+    return Color(1.0, 1.0, 1.0, alpha)
+
+
 class TrackerCompositor(LayerBase):
     def __init__(self, cam_id: int, board: Any, cam_texture: Texture, settings: TrackerCompositorSettings, color_settings: ColorSettings) -> None:
         self.settings: TrackerCompositorSettings = settings
@@ -27,7 +41,7 @@ class TrackerCompositor(LayerBase):
         self._fbo: Fbo = Fbo()
 
         self._cam_texture: Texture = cam_texture
-        self._depth_track_draw: TrackletDraw = TrackletDraw(cam_id, board)
+        self._depth_track_draw: TrackletDraw = TrackletDraw(cam_id, board, status_color)
 
         # The boxes: the history color 2x wide under the track color; their stage, widths and color, and the pose's
         # stage and width, are inputs, handed on from the settings each update (`_set_inputs`).

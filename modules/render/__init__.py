@@ -30,6 +30,9 @@ from .modules.flow import       StageLayer, StageLayerSettings, StageOutput, \
                                 MAIN_TINT, DEBUG_TINT
 from .modules.board import      BoardImageLayer, BoardImageRead, TimeSeriesLayer, TimeSeriesLayerSettings
 
+# shared: the layers that are not general and that more than one app uses
+from .shared import         CameraMonitorLayer, CameraMonitorSettings, CameraMonitorView, DepthRange, POSE_OFF
+
 # general: the layers that draw no module's data
 from .general.layer_compositor import LayerCompositor, LayerCompositorSettings
 from .general.lut_grade import LutGrade, LutSettings

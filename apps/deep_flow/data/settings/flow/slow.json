@@ -1,7 +1,19 @@
 {
   "camera": {
-    "show": "BOTH",
-    "colormap": "JET"
+    "monitor_main": {
+      "show": "BOTH",
+      "colormap": "JET",
+      "tracklets": true,
+      "areas": true,
+      "pose": "RAW"
+    },
+    "monitor_debug": {
+      "show": "BOTH",
+      "colormap": "JET",
+      "tracklets": true,
+      "areas": true,
+      "pose": "RAW"
+    }
   },
   "view": {
     "width": 448,

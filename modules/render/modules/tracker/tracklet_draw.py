@@ -1,4 +1,7 @@
 
+# Standard library imports
+from collections.abc import Callable
+
 # Local application imports
 from modules.gl import Text, shaders
 from modules.utils import Color
@@ -10,8 +13,11 @@ from ...layer_base import LayerBase
 
 
 class TrackletDraw(LayerBase):
-    def __init__(self, cam_id: int, board: HasCameraTracklets) -> None:
+    """A camera's tracklets, each box filled in the color `color` gives it, with its id and age."""
+
+    def __init__(self, cam_id: int, board: HasCameraTracklets, color: Callable[[CameraTracklet], Color]) -> None:
         self._board: HasCameraTracklets = board
+        self._color: Callable[[CameraTracklet], Color] = color
         self._cam_id: int = cam_id
         self._tracklets: list[CameraTracklet] = []
         self._shader: shaders.FillRect = shaders.FillRect()
@@ -51,18 +57,7 @@ class TrackletDraw(LayerBase):
         t_x: float = tracklet.roi.x
         t_y: float = tracklet.roi.y
 
-        r: float = 1.0
-        g: float = 1.0
-        b: float = 1.0
-        a: float = min(tracklet.age / 100.0, 0.33)
-        if tracklet.status == TrackingStatus.NEW:
-            r, g, b, a = (1.0, 1.0, 1.0, 1.0)
-        if tracklet.status == TrackingStatus.TRACKED:
-            r, g, b, a = (0.0, 1.0, 0.0, a)
-        if tracklet.status == TrackingStatus.LOST:
-            r, g, b, a = (1.0, 0.0, 0.0, a)
-
-        shader.use(tracklet.roi, Color(r, g, b, a))
+        shader.use(tracklet.roi, self._color(tracklet))
 
         # Convert tracklet coordinates to pixel space if needed
         # Tracklet ROI is typically in normalized coordinates (0-1)
