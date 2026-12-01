@@ -8,7 +8,7 @@ import numpy as np
 
 from modules.camera import Projection
 from modules.camera.geometry import PerspectiveReprojection, TiltCorrection, camera_rotation, corrected_keypoints, \
-    corrected_roi, rotation_reprojection, straight_intrinsics
+    corrected_roi
 from modules.utils import Rect
 
 FOCAL: float = 538.0
@@ -139,31 +139,6 @@ class TiltCorrectionTest(unittest.TestCase):
         off = TiltCorrection(False)
         off.update(-30.0, 0.0, LENS, SIZE)
         self.assertIsNone(off.reprojection)
-
-
-class StraightIntrinsicsTest(unittest.TestCase):
-    OFF_CENTER: list[list[float]] = [[FOCAL, 0.0, 441.0], [0.0, FOCAL, 372.0], [0.0, 0.0, 1.0]]
-
-    def test_a_straight_frame_s_lens_is_its_view_s_and_a_mirror_turns_its_center(self) -> None:
-        correction = TiltCorrection(True, rotation=90)
-        correction.update(-20.0, 90.0, self.OFF_CENTER, SIZE)
-        reprojection = correction.reprojection
-        assert isinstance(reprojection, PerspectiveReprojection)
-        plain = straight_intrinsics(self.OFF_CENTER, reprojection, False, SIZE)
-        mirrored = straight_intrinsics(self.OFF_CENTER, reprojection, True, SIZE)
-        assert plain is not None and mirrored is not None
-        view = reprojection.intrinsics
-        np.testing.assert_allclose((plain[0][0], plain[1][1], plain[0][2], plain[1][2]),
-                                   (view[0, 0], view[1, 1], view[0, 2], SIZE[0] - view[1, 2]))     # its rows as the lens's
-        self.assertAlmostEqual(mirrored[0][2], SIZE[1] - plain[0][2])
-
-    def test_a_frame_not_straightened_keeps_its_lens_and_one_without_has_none(self) -> None:
-        self.assertEqual(straight_intrinsics(self.OFF_CENTER, None, False, SIZE), self.OFF_CENTER)
-        mirrored = straight_intrinsics(self.OFF_CENTER, None, True, SIZE)
-        assert mirrored is not None
-        self.assertEqual(mirrored[0][2], SIZE[0] - 441.0)
-        self.assertIsNone(straight_intrinsics(None, None, False, SIZE))
-        self.assertIsNone(straight_intrinsics(self.OFF_CENTER, rotation_reprojection(SIZE, 90.0), False, SIZE))
 
 
 class CorrectedPointsTest(unittest.TestCase):

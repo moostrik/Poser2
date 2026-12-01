@@ -28,8 +28,8 @@ class ClipQueue(Protocol):
 
 @dataclass(frozen=True)
 class SentClip:
-    """What a frame sent keeps of its recording until it comes back, the reprojection the camera straightens it by,
-    and the moment it was sent."""
+    """What a frame sent keeps of its recording until it comes back, the reprojection it is straightened by where
+    the camera warps, and the moment it was sent."""
     readings: FrameReadings | None
     source_frame: SourceFrame
     reprojection: Reprojection | None

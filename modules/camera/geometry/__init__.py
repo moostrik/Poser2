@@ -5,7 +5,7 @@ from .warp import           WARP_MESH, warp_reprojection, warp_mesh, frame_cover
 from .orientation import    orientation_from_gravity, imu_to_camera, unroll_imu_frame, correction_roll, \
                             calibrated_orientation, wrapped_angle
 from .tilt_correction import TILT_STEP, TiltCorrection, corrected_roi, corrected_keypoints, \
-                            cylindrical_view, moved_a_step, straight_intrinsics
+                            cylindrical_view, moved_a_step
 from .flips import          mirror_roi, mirror_keypoints
 from .reprojection import   Lens, EquidistantLens, FlatLens, camera_rotation, Reprojection, \
                             CylindricalReprojection, PerspectiveReprojection, rotated_size, \

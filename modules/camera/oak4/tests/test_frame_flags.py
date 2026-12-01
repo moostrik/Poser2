@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import depthai as dai
 import numpy as np
 
-from modules.camera import CameraFrame, FrameType, PerspectiveReprojection, Projection, ReprojectionPlacement
+from modules.camera import CameraFrame, FrameType, Projection, ReprojectionPlacement
 from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.pose_crop import CROPS_FORMAT
@@ -54,18 +54,15 @@ class FrameFlagsTest(unittest.TestCase):
         camera = Camera(Oak4CameraSettings(view_tilt=12.0, tilt_correction=False))
         self.assertEqual((camera.tilt_correction.view_tilt, camera.tilt_correction.enabled), (12.0, False))
 
-    def test_the_color_placed_on_the_device_is_straight_and_mirrored_when_delivered(self) -> None:
-        camera = on_device(mirror=True, tilt_correction=True)
-        self.assertTrue(camera.warps)
-        camera._intrinsics = [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]]
-        camera.frame_size = (640, 480)
-        camera._update_correction(-20.0, 0.0)
-        frame = emitted(camera)
-        self.assertEqual((frame.reprojection, frame.mirror, frame.straightened), (None, False, True))
-        view = camera.tilt_correction.reprojection
-        assert isinstance(view, PerspectiveReprojection) and frame.intrinsics is not None
-        self.assertAlmostEqual(frame.intrinsics[0][0], float(view.intrinsics[0, 0]))      # the straight frame's lens
-        self.assertNotAlmostEqual(frame.intrinsics[0][0], 500.0)
+    def test_the_color_is_delivered_alike_on_either_placement(self) -> None:
+        for camera in (Camera(Oak4CameraSettings(mirror=True, tilt_correction=True)), on_device(mirror=True, tilt_correction=True)):
+            lens = [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]]
+            camera._intrinsics = lens
+            camera.frame_size = (640, 480)
+            camera._update_correction(-20.0, 0.0)
+            frame = emitted(camera)
+            assert frame.reprojection is not None
+            self.assertEqual((frame.reprojection.tilt, frame.mirror, frame.straightened, frame.intrinsics), (20.0, True, False, lens))
 
     def test_the_color_at_pc_and_the_grey_say_whether_they_are_straight(self) -> None:
         self.assertFalse(emitted(Camera(Oak4CameraSettings())).straightened)

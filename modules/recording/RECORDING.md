@@ -21,9 +21,9 @@ next is in [RECORDING_PLAN.md](RECORDING_PLAN.md).
 
 ## What is recorded
 
-A recording holds the images as the camera delivered them, and only what its playback plays. The OAK4's color at
-`PC` is straightened and mirrored by the uploader, live and in -sim alike, so its video's correction can still be
-tuned on a recording; at `CAMERA` the camera does both, and its recording is straight and has no mirror flag. The OAK-D straightens on the device
+A recording holds the images as the camera delivered them, and only what its playback plays. The OAK4's color is
+straightened and mirrored by the uploader, live and in -sim alike, at `PC` and at `CAMERA`, where the camera straightens
+its models' copy only, so its video's correction can still be tuned on a recording. The OAK-D straightens on the device
 (`warp_mesh.py`) and bakes its rotation and mirror into the warp, setting no mirror flag, so hd_trio's clips play
 mirrored in any player, as shown. `ChunkInfo.straightened` says which: true for a chunk whose video was straightened
 when delivered, by its camera or at an earlier recording, false for one still to be straightened. The recorder takes it
@@ -35,8 +35,8 @@ counts as straight, as nothing is straightened again without it. A recording's d
 
 The tracklets and the poses are always in the straight image, the one the models see, as labels live in a dataset's
 rectified frame: the recorder takes the tracklets after the uploader has straightened them with the frame they were
-found in (`TrackletStraightening`, in either uploader), the camera's own and the PC detector's alike; the OAK-D's
-are straight as delivered from its warp. It takes only those marked `straightened` (an error otherwise), and a chunk keeps
+found in (`TrackletStraightening`, in either uploader), the camera's own and the PC detector's alike; the OAK-D's from
+its warp and the OAK4's at `CAMERA` are straight as delivered. It takes only those marked `straightened` (an error otherwise), and a chunk keeps
 no mark for them: they are straight by its layout. Playback hands them on marked `straightened`, so nothing straightens them again. An OAK4 recording
 whose tilt is tuned anew so plays its tracklets and poses on the old straightening; the PC detector and the pose model
 make fresh ones ([the recorded poses](#the-recorded-poses)).

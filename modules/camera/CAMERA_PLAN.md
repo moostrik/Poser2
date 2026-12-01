@@ -19,55 +19,6 @@ it runs already: `ImageUpload`'s kernel converts NV12 and straightens, and `Dept
 straight onto the straightened view, nearest wins, gaps stay empty; both take the frame's `reprojection` and mirror, so
 neither needs a change **(seen)**.
 
-- **B3. The image leaves the camera unstraightened in NV12, and the models get BGR without converting back.** Problem
-  **(seen)**:
-  - At `CAMERA` the video output is the warp's, so the image waits for it and comes straight.
-  - The models' frame goes NV12 → BGR (`to_bgr`) → straightened NV12, and the detector's resize and each pose crop convert
-    it to BGR888i again, with half its chroma gone.
-  - `Camera.warps` answers both "the models see a straight frame" and "the delivered frame is straight".
-
-  Decided (Matthias, 2026-11-30):
-  - Every app at `CAMERA` sends so, low_flow too: the camera has one path.
-  - After a new reprojection a few frames' points can come from the one before; frames are not tagged with their warp.
-
-  To do:
-  - The sensor's (or the clips') NV12 goes to the video output and to the warp, the warp's output to the model chain only;
-    `build_pipeline` takes the two. The warp's output is BGR888i, which the detector's resize and the crop Script take as
-    it is, with `setMaxOutputFrameSize` `* 3` for `* 3 // 2`. `to_bgr` stays, live and fed. That the GPU's transform writes
-    BGR888i is a **(deduction)**, so it is tried first; if it does not, the transform keeps NV12.
-  - The two meanings of `warps` part: the delivered frame is as at `PC` (its `reprojection`, mirror flag and the sensor's
-    lens, `straightened` False); the models' copy is straight, and what they find is `straightened` True.
-  - Both sides take one `TiltCorrection`: the PC each frame's own `reprojection`, the camera the same as warp config, sent
-    at each new one. Fed, the frame carries the reprojection of its own `SentClip`, as the correction follows the sender.
-  - Live, neither output holds the other up: the warp's input keeps the newest frame and does not block. Fed, the warp
-    blocks, so each frame has its config; the Script sends the image first, then the config and the frame to the warp.
-  - A frame the warp skips shows: with `TWO_MODELS` in `dropped_crops`, as now **(seen)**; with `DETECTOR` by the gaps in
-    the tracklet messages' numbers, in `dropped_tracklets`, whose description then says so. No flow app runs `DETECTOR`, so
-    that count is the probe's, and it holds the frames the detector skips too **(seen)**.
-  - Live, a warp that stops no longer stops the image, so the reopen after 5 s without frames does not see it
-    **(deduction)**, as it does not see a stopped detector today. [OAK4.md](oak4/OAK4.md#the-color-warp) says so.
-  - The exposure region is placed off the frame's own transformation, as at `PC`.
-  - What goes: `Oak4SensorControl`'s `cut_size`, `part_to_sensor` and `straight_intrinsics`, with their tests;
-    `centered_part` stays, for `read_frame_lens`.
-  - The tests that hold today's way change: `test_frame_flags`, `test_clip_input`, `test_control`.
-  - The probe straightens the frame that came back itself (`straight_image`) before it compares it, or its points, with
-    the PC's (`report_points` too).
-  - The documents: [OAK4.md](oak4/OAK4.md#the-color-warp), [CAMERA.md](CAMERA.md),
-    [RECORDING.md](../recording/RECORDING.md#what-is-recorded), [LOW_FLOW.md](../../apps/low_flow/LOW_FLOW.md).
-    [OAK4.md](oak4/OAK4.md#tilt-correction) also gets: after a tilt step of 0.25° one depth **(seen; live only)** and a few
-    frames' camera points can use another reprojection than their image; accepted, not worth the code. Possible fix: a
-    short history of reprojections per camera, looked up by each output's stamp, or frames tagged with a warp id.
-
-  Check: whether the GPU writes BGR, tried on the camera first, and the probe fed 20261130-170746_DeepMeasurement at
-  `CAMERA`, the chain running, 20 s after 10 s, against the runs of 2026-12-01 before it
-  ([Beside Neural Depth](oak4/OAK4.md#beside-neural-depth)), whose points are 0.23 (0.59), 1.79 at most, % of the box's
-  height off the PC's, the same in all four **(seen)**:
-  - each frame back equals the one sent, and the join's drops are 0;
-  - the points' distance from the PC's is the one before: not equal to the bit, as the crops keep their full chroma
-    **(deduction)**;
-  - the exposure region lands as at `PC` (test).
-
-  The other runs, and the recording's, are B5's to B7's.
 - **B4. The pose chain beside depth.** Problem: `check_placement` refuses it, for a reason B3 takes away: the depth's
   alignment is made from the first video frame's transformation, which is the sensor's again **(seen)**. To do: the
   refusal of depth goes (`CYLINDRICAL`'s stays), with its test and the text of [OAK4.md](oak4/OAK4.md#tilt-correction) and

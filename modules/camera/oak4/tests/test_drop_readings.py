@@ -75,6 +75,12 @@ class DropReadingsTest(unittest.TestCase):
             camera._crops_callback('', message)
         self.assertEqual(([each.cut for each in sent], camera.readings.dropped_crops), ([True, True, False], 1))
 
+    def test_with_the_detector_alone_a_frame_without_tracklets_is_counted(self) -> None:
+        camera = Camera(Oak4CameraSettings(), model_chain=ModelChain.DETECTOR, detector=MagicMock())
+        for number in (4, 5, 8):
+            camera._tracker_callback('', message(number, b'', dai.Clock.now(), tracklets=[]))
+        self.assertEqual(camera.readings.dropped_tracklets, 2)
+
     def test_a_depth_frame_before_the_lens_is_known_does_not_go_out(self) -> None:
         camera = Camera(Oak4CameraSettings())
         sent: list = []

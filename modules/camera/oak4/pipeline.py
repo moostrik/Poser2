@@ -35,12 +35,14 @@ CLIPS_SCRIPT: str = f"""
 while True:
     node.outputs['{CLIPS_OUTPUT}'].send(node.inputs['{CLIPS_INPUT}'].get())
 """
-WARP_OUTPUT: str = 'warps'              # the Script's other output, each clip frame's warp
+WARP_OUTPUT: str = 'warps'              # the Script's other outputs: each clip frame's warp
+WARP_FRAMES_OUTPUT: str = 'warp_frames'    # and the frame again, for the warp
 WARPED_CLIPS_SCRIPT: str = f"""
 while True:
     clip = node.inputs['{CLIPS_INPUT}'].get()
-    node.outputs['{WARP_OUTPUT}'].send(clip['{WARP_STREAM}'])
     node.outputs['{CLIPS_OUTPUT}'].send(clip['{FRAME_STREAM}'])
+    node.outputs['{WARP_OUTPUT}'].send(clip['{WARP_STREAM}'])
+    node.outputs['{WARP_FRAMES_OUTPUT}'].send(clip['{FRAME_STREAM}'])
 """
 
 
@@ -107,17 +109,18 @@ def add_clips(pipeline: dai.Pipeline) -> tuple[dai.Node.Output, dai.Node.Input]:
 
 
 def add_warped_clips(pipeline: dai.Pipeline, warp: ColorWarpNodes) -> tuple[dai.Node.Output, dai.Node.Input]:
-    """A recording as the pipeline's frames source through the `warp`: each message holds a frame and its own warp's
-    config, so a frame dropped on the way takes its config along, and the Script hands the nodes the two."""
+    """A recording as the pipeline's frames source, and through the `warp` its models': each message holds a frame and
+    its own warp's config, so a frame dropped on the way takes its config along; the Script sends the frame on first, as
+    it came, and then hands the warp the two."""
     script: dai.node.Script = pipeline.create(dai.node.Script)
     script.setScript(WARPED_CLIPS_SCRIPT)
     warp.configs.setWaitForMessage(True)                # one config a frame
     for each in (warp.frames, warp.bgr, warp.configs):  # none dropped without the other
         each.setBlocking(True)
     script.outputs[WARP_OUTPUT].link(warp.configs)
-    script.outputs[CLIPS_OUTPUT].link(warp.frames)
-    logger.info("OAK4 frames: a recording's clips, straightened on the camera")
-    return warp.out, script.inputs[CLIPS_INPUT]
+    script.outputs[WARP_FRAMES_OUTPUT].link(warp.frames)
+    logger.info("OAK4 frames: a recording's clips, straightened on the camera for its models")
+    return script.outputs[CLIPS_OUTPUT], script.inputs[CLIPS_INPUT]
 
 
 def check_placement(color: bool, placement: ReprojectionPlacement, projection: Projection, depth: bool) -> None:
@@ -140,6 +143,7 @@ def check_placement(color: bool, placement: ReprojectionPlacement, projection: P
 def build_pipeline(
     pipeline: dai.Pipeline,
     frames: dai.Node.Output,
+    model_frames: dai.Node.Output,
     control: dai.Node.Input | None,
     fps: float,
     model_chain: ModelChain,
@@ -152,9 +156,9 @@ def build_pipeline(
 ) -> PipelineOutputs:
     """Build the camera's pipeline into `pipeline`, the one bound to its device, on the frames of its source
     (`add_camera`), whose sensor `control` sets, or of a recording (`add_clips`), `control` None: no sensor and so no
-    IMU; the `model_chain` with its archives from `models` (`model_archives`), the two-model chain's pose model
-    `pose_model` on up to `max_players` players, a chain's detector with the thresholds of `detector`, and the depth of
-    `depth_model`, none for None."""
+    IMU; on `model_frames`, the same frames or straightened (`add_color_warp`), the `model_chain` with its archives from
+    `models` (`model_archives`), the two-model chain's pose model `pose_model` on up to `max_players` players, a chain's
+    detector with the thresholds of `detector`; and the depth of `depth_model`, none for None."""
     pose_archive, detector_archive = model_archives(model_chain, pose_model)
     logger.info("OAK4 pipeline: %s%s%s", f'model chain {model_chain.name}', f', {pose_archive}' if pose_archive is not None else '',
                 f', depth {depth_model.name}' if depth_model is not None else '')
@@ -162,10 +166,10 @@ def build_pipeline(
     chain: ModelChainOutputs | None = None
     if model_chain == ModelChain.TWO_MODELS:
         assert pose_archive is not None and detector_archive is not None and detector is not None
-        chain = add_pose_chain(pipeline, frames, models / detector_archive, models / pose_archive, detector, cam_id, max_players, fps)
+        chain = add_pose_chain(pipeline, model_frames,models / detector_archive, models / pose_archive, detector, cam_id, max_players, fps)
     elif model_chain == ModelChain.DETECTOR:
         assert detector_archive is not None and detector is not None
-        chain = add_detector_chain(pipeline, frames, models / detector_archive, detector, fps)
+        chain = add_detector_chain(pipeline, model_frames,models / detector_archive, detector, fps)
     depth: dai.Node.Output | None = None
     depth_config: dai.Node.Input | None = None
     if depth_model is not None:
@@ -190,7 +194,7 @@ def add_warp(pipeline: dai.Pipeline, source: dai.Node.Output, src_size: tuple[in
 
 def add_detector_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, archive_path: Path,
                        detector: DetectorSettings, fps: float) -> ModelChainOutputs:
-    """The detector on the delivered frame, decoded by its archive's config, and the device's tracker on its
+    """The detector on the models' frame, decoded by its archive's config, and the device's tracker on its
     detections."""
     network = add_detector(pipeline, frames, dai.NNArchive(archive_path), detector)
     return ModelChainOutputs(add_tracker(pipeline, network.passthrough, network.out, fps), network.detectionParser.inputConfig)
@@ -198,7 +202,7 @@ def add_detector_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, archive_
 
 def add_detector(pipeline: dai.Pipeline, frames: dai.Node.Output, archive: dai.NNArchive,
                  detector: DetectorSettings) -> dai.node.DetectionNetwork:
-    """The delivered frame stretched into the model and the network on it: the first stage of every chain."""
+    """The models' frame stretched into the model and the network on it: the first stage of every chain."""
     size: tuple[int, int] | None = archive.getInputSize()
     if size is None:
         raise ValueError('the model archive names no input size')

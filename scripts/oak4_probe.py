@@ -22,7 +22,8 @@ chunk that is shorter plays there and back, so its player never jumps. It
 reports the frames sent and back, the drops, the messages with boxes and with keypoints a second, the join's counts and
 the latencies, and checks that each frame back is the one sent, stamped with its send, and that the keypoints lie in
 their player's box; `--image` writes the last frame with its boxes and keypoints. With `--placement CAMERA` each frame
-back is held against the PC's, `straight_image` of the frame sent, which the image then shows beside it; `--swing` adds
+back, straightened by what it carries (`straight_image`), is held against the frame sent, straightened by its own
+reading, which the image then shows beside it; `--swing` adds
 this tilt to every second frame, so a frame warped by another's reading shows. With `--two-models` the points of the
 compared frames are held against the same model (`--pose-model`) on the PC, with the settings of `--app`, on the PC's own
 crop of that frame's box.
@@ -596,7 +597,7 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_
                     **chain_settings(setup))
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed, without its image
     recent: deque[CameraFrame] = deque(maxlen=RECENT)   # the last ones with theirs
-    straight: list[tuple[CameraFrame, int]] = []        # the straightened ones to hold against the PC's, after the run
+    straight: list[tuple[CameraFrame, int]] = []        # the ones straightened after the run, to hold against the PC's
     messages: list[CameraTracklets] = []
     handed: list[tuple[float, float]] = []              # each frame's stamp, and from its arrival to here: the copy out of its message
     outputs: ChainOutputs | None = ChainOutputs(camera, camera.slot_join) if camera.slot_join is not None else None
@@ -608,8 +609,7 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_
         checked: bool = source is not None and source.number % (CHECK_EVERY + 1) == 0     # an odd step: every swing's
         if camera.warps and source is not None and checked:
             straight.append((frame, source.number))
-        differs: bool = source is None or (checked and not camera.warps
-                                           and not np.array_equal(frame.image, clips.images[source.number]))
+        differs: bool = source is None or (checked and not np.array_equal(frame.image, clips.images[source.number]))
         frames.append((replace(frame, image=frame.image[:0]), differs))
         recent.append(frame)
     camera.add_frame_callback(on_frame)
@@ -678,7 +678,7 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_
     keypoints: list[float] = []
     if outputs is not None:
         boxes, keypoints = [[s for stamp, s in times if stamp >= since] for times in (outputs.boxes, outputs.pose_times)]
-    logger.info(f'RESULT stage warped frame: {spread([f.arrival - f.timestamp for f, _ in measured if f.arrival is not None])}')
+    logger.info(f'RESULT stage frame: {spread([f.arrival - f.timestamp for f, _ in measured if f.arrival is not None])}')
     logger.info(f'RESULT stage YOLO boxes ({len(boxes)} frames): {spread(boxes)}')
     logger.info(f'RESULT stage pose keypoints ({len(keypoints)} frames): {spread(keypoints)}')
     logger.info(f'RESULT stage copy out of the message: {spread([s for stamp, s in handed if stamp >= since])}')
@@ -699,6 +699,7 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_
     logger.info(f'RESULT numbers: {sum(b[1] > a[1] for a, b in zip(back, back[1:]))} of {len(back) - 1} rise; '
                 f'{sum(differs for _, differs in frames)} frames back differ from the frame sent, one in {CHECK_EVERY + 1} compared')
     on_pc = StraightOnPc(clips, camera)
+    straight = [(replace(frame, image=straight_image(frame)), number) for frame, number in straight]   # as their points are
     if straight:
         offs: list[float] = [on_pc.off(frame, number) for frame, number in straight]
         tilts: set[str] = {f'{reprojection.tilt:.1f}' for reprojection in on_pc.reprojections if reprojection is not None}
@@ -717,7 +718,7 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_
     if image and shown:
         frame: CameraFrame = by_stamp[shown[-1].timestamp]
         beside: np.ndarray | None = on_pc.image(frame.source_frame.number) if camera.warps and frame.source_frame is not None else None
-        draw(frame, shown[-1], outputs.poses.get(frame.timestamp, {}) if outputs is not None else {}, image, beside)
+        draw(replace(frame, image=straight_image(frame)) if camera.warps else frame, shown[-1], outputs.poses.get(frame.timestamp, {}) if outputs is not None else {}, image, beside)
     elif image and straight:                            # nobody in it: the last one compared
         draw(straight[-1][0], CameraTracklets(0, 0.0, [], straightened=True), {}, image, on_pc.image(straight[-1][1]))
     return 0

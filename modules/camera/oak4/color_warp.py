@@ -1,5 +1,5 @@
-"""The color frame straightened on the camera: the reprojection and the mirror as one perspective transform, the
-`ImageManip`s that make it, and the config that holds it (OAK4.md, tilt correction)."""
+"""The models' copy of the color frame, straightened on the camera: the reprojection and the mirror as one perspective
+transform, the `ImageManip`s that make it, and the config that holds it (OAK4.md, tilt correction)."""
 
 from dataclasses import dataclass
 
@@ -17,7 +17,7 @@ STRIDE_ROOM: int = 256          # px a side of the frame the node makes may be p
 
 @dataclass(frozen=True)
 class Warp:
-    """How the camera straightens one frame: by its reprojection, then mirrored; without one, mirrored or as it is."""
+    """How the camera straightens its models' copy of one frame: by its reprojection, then mirrored; without one, mirrored or as it is."""
     reprojection: Reprojection | None
     mirror: bool
 
@@ -53,20 +53,20 @@ def warp_config(warp: Warp, size: tuple[int, int]) -> dai.ImageManipConfig:
 
 
 def _set_warp(config: dai.ImageManipConfig, warp: Warp, size: tuple[int, int]) -> None:
-    """Into a config that holds nothing yet: the transform, cut at the straight image's size, NV12, black outside."""
+    """Into a config that holds nothing yet: the transform, cut at the straight image's size, BGR, black outside."""
     width, height = warp.size(size)
     config.addTransformPerspective([float(value) for value in warp.matrix(size).reshape(-1)])
     config.addCrop(0, 0, width, height)
     config.setOutputSize(width, height)
     config.setOutputCenter(False)           # the transform's own place: centered, the picture would be moved to the middle
     config.setBackgroundColor(0, 0, 0)
-    config.setFrameType(dai.ImgFrame.Type.NV12)
+    config.setFrameType(dai.ImgFrame.Type.BGR888i)
 
 
 @dataclass
 class ColorWarpNodes:
-    """The warp's ends in the pipeline: the frames in and out, NV12, the BGR frames between its nodes, and its
-    configs."""
+    """The warp's ends in the pipeline: the frames in, NV12, the frames out, BGR, the BGR frames between its nodes, and
+    its configs."""
     frames: dai.Node.Input
     bgr: dai.Node.Input
     configs: dai.Node.Input
@@ -75,15 +75,15 @@ class ColorWarpNodes:
 
 def add_color_warp(pipeline: dai.Pipeline, warp: Warp, size: tuple[int, int]) -> ColorWarpNodes:
     """The nodes that straighten a frame of `size`, by this warp until a config comes: the frame as BGR, then the
-    transform back into NV12, as a perspective transform of an NV12 frame misplaces its chroma, whatever the backend and
-    the type out (depthai 3.12.2); both on the GPU."""
+    transform, as a perspective transform of an NV12 frame misplaces its chroma, whatever the backend and the type out
+    (depthai 3.12.2); both on the GPU."""
     width, height = size
     to_bgr: dai.node.ImageManip = pipeline.create(dai.node.ImageManip)
     to_bgr.initialConfig.setFrameType(dai.ImgFrame.Type.BGR888i)
     to_bgr.setMaxOutputFrameSize((width + STRIDE_ROOM) * (height + STRIDE_ROOM) * 3)
     transform: dai.node.ImageManip = pipeline.create(dai.node.ImageManip)
     _set_warp(transform.initialConfig, warp, size)
-    transform.setMaxOutputFrameSize((width + STRIDE_ROOM) * (height + STRIDE_ROOM) * 3 // 2)
+    transform.setMaxOutputFrameSize((width + STRIDE_ROOM) * (height + STRIDE_ROOM) * 3)
     to_bgr.out.link(transform.inputImage)
     for manip in (to_bgr, transform):
         manip.setBackend(dai.ImageManipProperties.Backend.GPU)

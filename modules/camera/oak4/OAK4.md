@@ -36,8 +36,8 @@ The pinned bar shows one badge, `Camera`, and the latency row capture to arrival
 | Video latency     | 28 to 29 ms  | Check the link: Ethernet adds about 6 ms       |
 | Depth latency     | 42 to 52 ms  | Moves between phases of a run; this is normal  |
 | Link              | USB          | Fell back to Ethernet                          |
-| Dropped tracklets | 0            | The pose crops do not keep up with the tracker |
-| Dropped crops     | 0            | The crop `Script` skipped the frame, or its message was lost |
+| Dropped tracklets | 0            | The pose crops do not keep up with the tracker; with `DETECTOR`, the warp or the detector skipped the frame |
+| Dropped crops     | 0            | The warp or the crop `Script` skipped the frame, or its message was lost |
 | Dropped poses     | 0            | The same, or the frame's pose message was lost |
 | Dropped depth     | Few per open | Rises with every frame: grey with depth        |
 
@@ -47,7 +47,7 @@ out before it, by capture time, and holds no frame back (`depth_match.py`). Dept
 [what arrives](#what-arrives)), so a video frame counts once a later depth went out, or once two newer video frames
 came. A depth frame waits for the first color frame's transformation, so the first few frames at each
 open go without depth; a grey frame's is not taken, so with depth every grey frame does. The frames the device's
-detector skips show as the video rate against the tracker's, not as a count.
+detector skips show as the video rate against the tracker's, and with `DETECTOR` in dropped tracklets.
 
 The camera's `readings` show its own `cpu`, `memory` and `temperature` on the line under `video_latency`, once a second (see [camera load](#camera-load)).
 
@@ -576,7 +576,7 @@ Neural Depth at `NEURAL_480` runs off the stereo pair beside the fed chain in on
 own capture, as it has no live color to pair with. Fed `20261130-170746_DeepMeasurement` at 50 fps by deep_flow's settings,
 `P800`, RTMPose-l on every frame, flood light 1.0, USB, 20 s after 10 s, one run each but two at `CAMERA` with the models,
 2026-12-01, the frame
-straightened on the camera before it goes out (`CAMERA`) or on the PC. Every run has all 1000 depth frames by their stamps,
+straightened on the PC (`PC`), or, from a version since changed, on the camera before it goes out (`CAMERA`). Every run has all 1000 depth frames by their stamps,
 all 1500 frames back and no drop, and where the pose runs a pose for each of 1000 frames with a player. Median (p95), ms:
 
 | Placement, models, color sensor and IMU | Depth       | Frame       | Pose points | CPU, mean (highest) |
@@ -594,6 +594,11 @@ all 1500 frames back and no drop, and where the pose runs a pose for each of 100
 
 The depth free-runs beside the feed, so its phase to the uploads differs from open to open: two 75 s runs at `PC` with
 the chain, the sensor off, have 33.3 (36.8) and 29.1 (31.9) ms **(the cause a deduction)**.
+
+In the `CAMERA` rows the camera's points are 0.23 (0.59), 1.79 at most, % of the box's height off the PC's model on the
+frame the camera sent. Sent unstraightened, with the models' copy in BGR, they are 0.28 (0.88), 3.48 at most, off the PC's
+model on the frame straightened on the PC, 2026-12-01, one run as above with the sensor off. The PC's own points move
+0.16 (0.59), 1.93 at most, between an NV12 frame straightened and its BGR straightened.
 
 ### Frame size
 
@@ -628,7 +633,7 @@ Capture to PC, mean ms (std), 720x720 at about 59 fps with detector and tracker,
 | BGR, then `ImageManip`           | 42.7 (1.0) | 33.9 (0.7) |
 | NV12, cropped by the Camera node | 28.8 (0.3) | 24.9 (0.5) |
 
-A color frame at `PC` takes the NV12 path, with no `ImageManip`; at `CAMERA` it goes through [the color warp](#the-color-warp). Undistortion adds about 3 ms to it, and [the frame](#the-frame) says why it stays on.
+A color frame takes the NV12 path, with no `ImageManip`; at `CAMERA` the models' copy goes through [the color warp](#the-color-warp). Undistortion adds about 3 ms to it, and [the frame](#the-frame) says why it stays on.
 
 Compare latencies only on one OS version. On OS 1.25.3 NV12 over Ethernet measured 21.9 ms, and the 7 ms difference is unexplained.
 
@@ -730,8 +735,8 @@ The node logs a warning on every frame, because the detector's stretched frame a
 ## The backend
 
 Each camera opens its own device and builds its own pipeline on it, as a depthai 3 pipeline is bound to one device.
-The pipeline is built on one frames source, `add_camera`'s sensor output with its control input or `add_clips`'s, through
-the color warp at `CAMERA` ([The color warp](#the-color-warp)): the model chain and the video output all take that one output.
+The pipeline is built on one frames source, `add_camera`'s sensor output with its control input or `add_clips`'s: the
+video output takes it, and the model chain too, at `CAMERA` through the color warp ([The color warp](#the-color-warp)).
 It reads the frames, the tracklets and the IMU through queues on the node outputs, on depthai's callback thread,
 where they become the contract's and get their capture time. The device runs the model chain its app passes to the
 constructor, which follows from where the poses are made: `OFF` in deep_flow and, at `pose_producer` `PC`, in low_flow,
@@ -739,15 +744,16 @@ constructor, which follows from where the poses are made: `OFF` in deep_flow and
 per frame by `SlotJoin`, by device id.
 The join hands the frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. A frame
 whose crop list has not come while a newer frame's has, or within `keep` newer frames, goes out with its tracklets
-without slots and counts once in `dropped_tracklets`; one whose tracklets never came lost them upstream, goes out with
+without slots and counts once in `dropped_tracklets` (with `DETECTOR`, without a join, that counts the numbers missing
+from the tracklet messages); one whose tracklets never came lost them upstream, goes out with
 nothing and is not counted; a
 half that comes after its frame went out is turned away. The two halves come on two queues' callback threads, and the
 join hands on each new count under its lock, so an older count never overwrites a newer one. The join is emptied at each open, as a new pipeline numbers
 its frames anew; a frame it held with its tracklets counts as dropped. Given a
 depth group (`DepthSettings`) it delivers depth at its `depth_model` as DEPTH frames on the left camera's view, each with its confidence and the `DepthAlignment` that puts
 it on the frames' view on the GPU. An NV12 frame goes on packed, so the callback thread does no color work; the
-boxes, crops and points go on as the models found them, and the uploader and the joins straighten and mirror them with
-their frame.
+boxes, crops and points go on as the models found them, straight at `CAMERA`, else the uploader and the joins straighten
+and mirror them with their frame.
 
 ### Fed a recording
 
@@ -771,7 +777,7 @@ IMU, no Neural Depth (depth is not fed) and no IR control. low_flow does so in -
   (`SourceFrame`, its chunk and number), and the recording's lens and mirror; the sender keeps them by number, as an
   `ImgFrame` takes no exposure and no ISO. A frame without a reading gets the rotation alone, a recording straightened
   when delivered no reprojection. At `CAMERA` the correction follows the reading before the frame is sent, with its warp
-  beside it; a straight recording gets no warp, and its frames keep its mirror flag.
+  beside it, and the frame back carries that reprojection; a straight recording gets no warp.
 - The first open waits for the recording's `ClipInfo`. A frame of another size than it names is warned of once and not
   sent. Only a sent frame that does not come back in 5 s opens the camera again, so a paused or stopped player leaves
   it open.
@@ -804,7 +810,7 @@ That gives a view of about 79.6° by 67.6° **(deduction)**, and `readings.fov_f
 
 The color frame's lens is the unit's own, read off its calibration at the open, before the pipeline is built (`read_frame_lens` in [calibration.py](calibration.py)): the 3x3 of the part of the sensor the frame is cut from, the most of it at the frame's aspect, centered, scaled to the frame. At every resolution, at 30 and 60 fps, it is the lens the frames' transformation carries, to 0.0002 px (2026-11-29, OAK-4-PRO-W, depthai 3.12.2). Asked at the frame's size, `getCameraIntrinsics` leaves the width's crop out of cx: 37.3 px at 992x800. The grey frame's warp takes the unit's factory lens as one focal (`read_lens_calibration`), and `fov` for a CYLINDRICAL strip. The color sensor spans 95° and the stereo pair 127° (Luxonis docs), so the whole frame has depth. Depth has about 291 rows of real detail inside the 720 rows, since the frame spans about 775 of the 800 mono rows **(deduction)**.
 
-`HORIZONTAL_MIRROR` has no effect on this camera: the flipped frame matches the plain one. So a color frame at `PC` leaves its rotation and mirror to the PC: the rotation goes into the frame's reprojection, with the tilt correction when it is on (`TiltCorrection`), the mirror on the frame as its flag, and the uploader straightens and mirrors the image, boxes and keypoints to match. The tilt holds at any rotation: it is the optical axis's, whatever the turn about it. The grey frame's device warp takes the rotation and the mirror itself.
+`HORIZONTAL_MIRROR` has no effect on this camera: the flipped frame matches the plain one. So a color frame leaves its rotation and mirror to the PC: the rotation goes into the frame's reprojection, with the tilt correction when it is on (`TiltCorrection`), the mirror on the frame as its flag, and the uploader straightens and mirrors the image, boxes and keypoints to match. The tilt holds at any rotation: it is the optical axis's, whatever the turn about it. The grey frame's device warp takes the rotation and the mirror itself.
 
 ## Depth
 
@@ -874,19 +880,22 @@ Depth pixels move by the reprojection, and their values change too. Depth is mea
 | Depth | `DepthAligner`, two CUDA kernels          |
 | Boxes | `corrected_roi` and `corrected_keypoints` |
 
-`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. The constructor's `reprojection_placement` says where the color frame is corrected: `PC`, on the PC, as deep_flow and low_flow with the PC's poses, or `CAMERA`, on the camera, as low_flow with the camera's, so its models see the straight, mirrored frame the PC's do. The grey frame's is `CAMERA`, its Warp, which warps grey only (Luxonis docs); `PC` refuses at open. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC for the color frame and in the device warp for the grey one. `CAMERA` refuses two things on the color frame at open (`check_placement`): `CYLINDRICAL`, which is no homography, and depth, which is aligned to the frame as the sensor took it.
+`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. The color frame that goes to the PC is corrected there. The constructor's `reprojection_placement` says what the camera's models see: at `PC` that frame, as deep_flow and low_flow with the PC's poses, or at `CAMERA` a copy corrected on the camera, as low_flow with the camera's, so they see the straight, mirrored frame the PC's do. Both sides correct by one `TiltCorrection`. The grey frame's is `CAMERA`, its Warp, which warps grey only (Luxonis docs); `PC` refuses at open. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC for the color frame and in the device warp for the grey one. `CAMERA` refuses two things on the color frame at open (`check_placement`): `CYLINDRICAL`, which is no homography, and depth, which is aligned to the frame as the sensor took it.
+
+After a tilt step of 0.25° one depth **(seen; live only)** and a few frames' camera points can use another reprojection than their image; accepted, not worth the code. A possible fix: a short history of reprojections per camera, looked up by each output's stamp, or frames tagged with a warp id.
 
 ### The color warp
 
-At `CAMERA` the color frame goes through two `ImageManip` nodes before the video output and every model (`add_color_warp` in [color_warp.py](color_warp.py)), both on the GPU: to BGR, then the perspective transform and back to NV12, black outside. They see the frame the uploader would make, so it goes on with no `reprojection`, no mirror, `straightened` and the straight image's lens.
+At `CAMERA` the color frame goes to the video output as the sensor took it, NV12, and beside it through two `ImageManip` nodes to the models (`add_color_warp` in [color_warp.py](color_warp.py)), both on the GPU: to BGR, then the perspective transform, BGR too, black outside. The models see the frame the uploader makes, so what they find is `straightened`; the frame itself carries its `reprojection`, mirror and the sensor's lens, as at `PC`. The detector's resize and the pose crops take BGR as it is, with its full chroma.
 
 - The transform is the PC's own map: `H = K R K'⁻¹` (`PerspectiveReprojection.homography`), the mirror after it, `H · M`. `addTransformPerspective` takes a source pixel to its straight one, its inverse, and counts pixels at their centers, where the map counts edges (`Warp.matrix`). It is cut at the straight image's size, with `setOutputCenter` off, which would otherwise move the picture to the frame's middle.
 - An NV12 frame transformed directly comes out with its chroma misplaced, on every backend and whatever type comes out, and its luma right, so the transform takes BGR.
 - An exact identity is no transform to the node, which then wrote nothing into the frame; the matrix keeps a perspective of 1e-9.
-- Each new reprojection of `TiltCorrection` (`TILT_STEP`) sends a whole config, which the node keeps for the frames after it. Live each node takes the newest frame only: frames that wait at the start would wait on, 160 ms of them. Fed, a frame and its own config go in as one message, which a `Script` splits, so no frame is straightened by another's reading ([Fed a recording](#fed-a-recording)).
-- The frame's transformation holds the warp. The exposure region is placed off the part of the sensor the frame is cut from.
+- Each new reprojection of `TiltCorrection` (`TILT_STEP`) sends a whole config, which the node keeps for the frames after it. Live each node takes the newest frame only and does not block, so neither output holds the other up: frames that wait at the start would wait on, 160 ms of them. Fed, a frame and its own config go in as one message; a `Script` sends the frame to the video output first, then the two to the warp, which takes every one, so no frame is straightened by another's reading ([Fed a recording](#fed-a-recording)).
+- Live, a warp that stops does not stop the frames, so the reopen after 5 s without frames does not see it **(deduction)**, as it does not see a stopped detector.
+- The GPU's transform writes BGR888i: 400 frames fed at 50 fps all came back, 0.4 to 0.9 BGR levels off the PC's on average, 2026-12-01.
 
-Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a player in view, 10 s after 3 s, every second frame's tilt 5° further, 2026-11-29, depthai 3.12.2:
+Measured of a version since changed, the warp's output in NV12 and sent to the PC. Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a player in view, 10 s after 3 s, every second frame's tilt 5° further, 2026-11-29, depthai 3.12.2:
 
 | Measure                                | `DETECTOR`, `PC`   | `DETECTOR`, `CAMERA` | `TWO_MODELS`, `CAMERA` |
 |----------------------------------------|--------------------|----------------------|------------------------|

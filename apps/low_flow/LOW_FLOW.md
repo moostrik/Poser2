@@ -10,11 +10,11 @@ on the PC, and how the camera's poses are made, is in
 ## The producers of poses compared
 
 Both ways run on one set of settings (the detector's thresholds, the tracker's, the crop's padding and interval), so
-they compare. The measurements below are of a pipeline since changed: the frame straightened on the camera in both ways,
-the camera's detector in both, the box predicted on the PC, a lost player posed only on the PC, the camera's points in
+they compare. The measurements below are of a pipeline since changed: the frame straightened on the camera in both ways
+and sent so to the PC, the camera's detector in both, the box predicted on the PC, a lost player posed only on the PC, the camera's points in
 the PC's crops, and Lite-HRNet on the camera.
 
-The camera straightens and mirrors the frame in both ways, and `PC` and `TWO_MODELS` detect with the same model and
+The camera straightened and mirrored the frame in both ways, and `PC` and `TWO_MODELS` detect with the same model and
 cut the same crop, so they differ in the pose model and the tracker. Both ways hold 50 poses a second on one
 player, with no drop in the 20 s of any run. They differ in latency and quality:
 

@@ -39,8 +39,9 @@ One job: hand an app a camera. That is three things.
 - A camera hands its frames and its models' boxes and points as delivered: the uploader straightens them on the
   GPU by the frame's `reprojection`, its rotation among it, then mirrors them by `mirror`, in that order, into the
   straight image the models see, where tracklets and poses live from then on and are recorded
-  ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's and an OAK4's frames and boxes at `CAMERA` are straight as
-  delivered (no `reprojection`, no mirror, `straightened`). Off the GPU `straight_image` applies the reprojection and the mirror in
+  ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's frames and boxes at `CAMERA` and an OAK4's grey ones are straight as
+  delivered (no `reprojection`, no mirror, `straightened`); an OAK4's color frame never is, its boxes and points are at
+  `CAMERA`, found in its models' straightened copy. Off the GPU `straight_image` applies the reprojection and the mirror in
   the frame's own layout (NV12's luma as a plain array, its chroma as one pixel a pair), a rotation alone as an exact
   turn of the pixels, `bgr_frame` converts an NV12 frame (the OAK4's color) to BGR, and `straight_corners` gives a
   drawing the same reprojection and mirror. One
@@ -65,12 +66,12 @@ One job: hand an app a camera. That is three things.
   (`PerspectiveReprojection.fitted`, by `TiltCorrection`), or, where the lens is not known, as pixels with no lens and
   so no field (`rotation_reprojection`, `has_lens` False). Rotation 180 with the mirror
   is a flip top to bottom, rotation 90 with the mirror a transpose. The OAK-D bakes both into its warp; the OAK4's grey
-  frame into its device warp and its color at `CAMERA` into its color warp; the OAK4's color at `PC`, the webcam and
-  the Vimba carry the rotation in the frame's reprojection and the mirror as its flag.
+  frame into its device warp, and at `CAMERA` its color into its models' color warp; the OAK4's color frame, the webcam
+  and the Vimba carry the rotation in the frame's reprojection and the mirror as its flag.
 - `projection` picks the straight image by use, not by camera: `CYLINDRICAL`, a panorama whose column is a bearing
   (white_space), or `PERSPECTIVE`, one view with straight lines straight (hd_trio, deep_flow, low_flow).
   `reprojection_placement` places the reprojection, a stage of the data pipeline: `CAMERA`, the camera's own mesh
-  (the OAK-D's warp, the OAK4's grey frame) or homography (the OAK4's color, [OAK4.md](oak4/OAK4.md#the-color-warp)),
+  (the OAK-D's warp, the OAK4's grey frame) or homography (the OAK4's color for its models, its frame straightened on the PC, [OAK4.md](oak4/OAK4.md#the-color-warp)),
   or `PC`, the uploader's GPU grid (the OAK-D's and the OAK4's color
   frames, the webcam, the Vimba). It is a setting of the OAK-D (`reprojection_placement`); on the OAK4 the app passes it
   to the constructor. white_space and hd_trio place it on the device, as their detector runs on the
@@ -363,8 +364,7 @@ exposure may use (`auto_iso_limit`, `Oak4SensorControl`), which depthai 2 has no
 ISO ranges (`Oak4SensorSettings`). Its stereo pair keeps its own auto exposure **(deduction)**.
 
 `exposure_region` is in fractions of the frame as the camera delivers it; the control sends the box round its corners
-on the sensor (`sensor_region`). The OAK4 maps it through the first frame's transformation, or, where
-the camera straightens the color frame, takes it of the frame as the sensor took it (`part_to_sensor`), the OAK-D through its
+on the sensor (`sensor_region`). The OAK4 maps it through the first frame's transformation, the OAK-D through its
 warp's reprojection and mirror (`oakd/warp_mesh.py`, `frame_to_sensor`), in the sensor mode's pixels **(deduction:
 depthai 2's docs do not say which pixels the region is in)**.
 

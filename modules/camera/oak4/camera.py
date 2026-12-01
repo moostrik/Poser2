@@ -14,8 +14,7 @@ from numpy import ndarray
 
 from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraCrops, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraCropsCallback, CameraFrameCallback, CameraPosesCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ModelChain, ClipFrame, ClipInfo, ClipSource
-from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report, \
-    straight_intrinsics
+from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report
 from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
     system_readings, device_warp_orientation, calibrate, DetectorSettings, SequenceGaps, WarpSettings
@@ -137,8 +136,8 @@ class Camera(Thread):
         self.depth: DepthFrames = DepthFrames(settings.readings, self.rates, self.device_id, self._emit_depth)
         self._warp_queue: dai.InputQueue | None = None          # the open device's color warp, live
         self._warped_by: Reprojection | None = None             # the reprojection it was last sent
-        # The mirror of the color frames and their boxes, or the recording's: the color warp's where the camera
-        # straightens them (`warps`), else left to the frame's flag; the grey frame's warp mirrors on the device
+        # The mirror of the color frames, or the recording's: left to the frame's flag, and the color warp's in the models'
+        # copy (`warps`); the grey frame's warp mirrors on the device
         self.mirror: bool = self.color and settings.mirror
 
         # CALLBACKS (run in registration order)
@@ -148,6 +147,7 @@ class Camera(Thread):
         self._poses_callbacks: Broadcast[[CameraPoses]] = Broadcast(name='OAK4 poses')
         self._crop_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} crops')   # the open device's
         self._pose_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} poses')
+        self._tracklet_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} tracklets')
 
         self.mount_readout: MountReadout = MountReadout(self.settings.readings, IMU_BOARD_ROLL)
         self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
@@ -176,19 +176,19 @@ class Camera(Thread):
 
     @property
     def warps(self) -> bool:
-        """The camera straightens and mirrors the color frames itself: at CAMERA, the sensor's and a recording's that
-        are not straight."""
+        """The camera straightens and mirrors its models' copy of the color frames: at CAMERA, the sensor's and a
+        recording's that are not straight."""
         return self.color and self.on_device and (self.clips is None or self.raw_clips)
 
     @property
     def straightened(self) -> bool:
-        """The frames are straight when delivered: by the color warp, by the grey frame's, or at their recording."""
-        return self.warps or (not self.color if self.clips is None else not self.raw_clips)
+        """The frames are straight when delivered: by the grey frame's warp, or at their recording."""
+        return not self.color if self.clips is None else not self.raw_clips
 
     @property
     def models_straight(self) -> bool:
-        """What the models find is in the straight image, as they saw the frame."""
-        return self.straightened
+        """What the models find is in the straight image: in their straightened copy, or as the frames are."""
+        return self.warps or self.straightened
 
     def start(self) -> None:
         if self.clips is not None:
@@ -298,14 +298,14 @@ class Camera(Thread):
                                              frame_height=self.frame_height)
                 if warp is not None:
                     frames.link(warp.frames)
-                    frames = warp.out
                     self._warp_queue = warp.configs.createInputQueue()
                     self._warped_by = self.tilt_correction.reprojection
             elif warp is not None:
                 frames, clips = add_warped_clips(self.pipeline, warp)
             else:
                 frames, clips = add_clips(self.pipeline)
-            outputs: PipelineOutputs = build_pipeline(self.pipeline, frames, control, self.fps, self.model_chain,
+            outputs: PipelineOutputs = build_pipeline(self.pipeline, frames, warp.out if warp is not None else frames, control,
+                                                      self.fps, self.model_chain,
                                                       Path(self.model_path), pose_model=self.pose_model,
                                                       depth_model=self.depth_model, cam_id=self.cam_id,
                                                       max_players=self.max_players, detector=self.detector)
@@ -443,8 +443,7 @@ class Camera(Thread):
             return
         control: dai.InputQueue = outputs.control.createInputQueue()
         assert self.device is not None
-        self.control = Oak4SensorControl(self.settings.sensor, self.settings.color_sensor, control,
-                                         cut_size=self.frame_size if self.warps else None)
+        self.control = Oak4SensorControl(self.settings.sensor, self.settings.color_sensor, control)
         if has_ir_lights(self.device):                  # a camera without them has no IR stage
             self.ir_lights = IrLightControl(self.settings.ir_lights, self.device)
         if outputs.depth_config is not None and self.depth_settings is not None:
@@ -453,6 +452,7 @@ class Camera(Thread):
     def _setup_chain(self, chain: ModelChainOutputs) -> None:
         """The host's ends of the model chain: its tracklets, its crops and its poses, and the settings it runs by."""
         assert self.detector is not None            # a chain's, refused without
+        self._tracklet_gaps = SequenceGaps(f'cam {self.cam_id} tracklets')
         tracklets: dai.MessageQueue = chain.tracklets.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
         tracklets.addCallback(self._tracker_callback)
         self.queues.append(tracklets)
@@ -512,7 +512,7 @@ class Camera(Thread):
         if not self.running or clip_input is None or clip.cam_id != self.cam_id or clip.kind != FrameType.VIDEO:
             return
         if self.warps:
-            self._follow_clip(clip.readings)        # before the frame goes: it is straightened by its own reading
+            self._follow_clip(clip.readings)        # before the frame goes: both sides straighten it by its own reading
             clip_input.send(clip, self._color_warp())
         else:
             clip_input.send(clip)
@@ -581,14 +581,15 @@ class Camera(Thread):
 
     def _tracker_callback(self, name: str, msg: dai.Tracklets) -> None:
         """The hand-over of the device's tracklets: the contract's, with the capture time of the frame they were found
-        in. In the two-model chain the slots come with the crop list (`_crops_callback`), and the tracklets wait in the
-        join for them."""
+        in, numbered as it, so without a join a number skipped is a frame without tracklets. In the two-model chain the
+        slots come with the crop list (`_crops_callback`), and the tracklets wait in the join for them."""
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
         self.rates.add_tracklets(arrival, timestamp)
         tracklets: list[CameraTracklet] = [camera_tracklet(t, self.cam_id, timestamp) for t in msg.tracklets]
         self.settings.readings.tracklets = len(tracklets)
         if self.slot_join is None:
+            self.settings.readings.dropped_tracklets += self._tracklet_gaps.count(msg.getSequenceNum())
             self._emit_tracklets(tracklets, timestamp, arrival)
             return
         for frame_time, joined in self.slot_join.put_tracklets(msg.getSequenceNum(), timestamp, tracklets):
@@ -608,7 +609,7 @@ class Camera(Thread):
                 self._emit_tracklets(joined, frame_time, arrival)
 
     def _poses_callback(self, name: str, msg: dai.Buffer) -> None:
-        """The hand-over of one frame's poses (`add_pose_gather`): its players' points in the delivered frame. They are
+        """The hand-over of one frame's poses (`add_pose_gather`): its players' points in the models' frame. They are
         numbered as their frame, so a number skipped is a frame without poses."""
         self.settings.readings.dropped_poses += self._pose_gaps.count(msg.getSequenceNum())
         if self.running:
@@ -636,16 +637,14 @@ class Camera(Thread):
         none after `stop()`."""
         if not self.running:
             return
-        reprojection: Reprojection | None = self.tilt_correction.reprojection
-        intrinsics: list[list[float]] | None = self._intrinsics
-        if self.warps:                                  # the straight frame's own lens
-            warped_by: Reprojection | None = sent.reprojection if sent is not None else reprojection
-            intrinsics = straight_intrinsics(intrinsics, warped_by, self.mirror, self.frame_size)
+        # the correction follows the sender where the camera warps, so a clip frame has its own by now
+        reprojection: Reprojection | None = (sent.reprojection if sent is not None and self.warps
+                                             else self.tilt_correction.reprojection)
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=kind, image=image, timestamp=timestamp,
-                                         nv12=nv12, mirror=self.mirror and not self.warps,
+                                         nv12=nv12, mirror=self.mirror,
                                          reprojection=None if self.straightened else reprojection,
                                          readings=readings,
-                                         intrinsics=intrinsics, alignment=alignment, arrival=arrival,
+                                         intrinsics=self._intrinsics, alignment=alignment, arrival=arrival,
                                          confidence=confidence, source_frame=sent.source_frame if sent is not None else None,
                                          straightened=self.straightened and kind != FrameType.DEPTH))
 
