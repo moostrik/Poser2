@@ -8,28 +8,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 **(seen)** is read in the code, **(deduction)** inferred.
 
-## A. One timeout for a lost player
-
-In the flow apps the tracker's `lost_timeout` ends the posing of a lost player. Under it lies a second time, the device
-tracker's: a track ends 2.0 s after its last match on the PC
-(`LOST_TIME`) and after 120 frames, 2.4 s at 50 fps, on the OAK4 (depthai's default, as `setTrackletMaxLifespan` is not
-called) **(seen)**. A REMOVED ends the player in every way, whatever `lost_timeout` says **(seen)**.
-
-- **A2.** One lost time for the device's tracks, 2.0 s (Matthias, 2026-11-30). To do:
-  - It is built after [TRACKER_PLAN.md](../tracker/TRACKER_PLAN.md) A, so the PC's tracker is `OcSortTracker`. `LOST_TIME`,
-    in its file, is the one constant, exported by `modules/tracker`; OC-SORT uses it in seconds, as now.
-  - The OAK4's `add_tracker` takes the camera's `fps`, as its detector runs on every frame, and sets
-    `setTrackletMaxLifespan(round(LOST_TIME * fps))`: depthai counts the tracker's messages, one per detector run, and
-    removes a track when its count passes this **(seen: depthai-core v3.12.2, `ObjectTrackerImpl.cpp`)**; 100 at 50 fps,
-    50 at 25. The PC detector's `interval` has no part in it. With a test. The OAK-D's depthai 2 has no such call, so it stays.
-  - `lost_timeout`'s panel range ends at `LOST_TIME` in `PerCamTrackerSettings` (Matthias); no settings file is above it
-    **(seen)**.
-  - [TRACKER.md](../tracker/TRACKER.md) and [OAK4.md](oak4/OAK4.md#pose-chains) follow.
-
-  Check: low_flow fed LowMeasure at `CAMERA`, the frames and the seconds from the last detection to REMOVED in the
-  device's tracklets, with 100 and with 50 set: depthai counts the tracker's messages, so a dropped detector
-  run makes the time longer **(seen)**; that the firmware runs this source is a **(deduction)**. The recording's 3.4 s loss is long enough for both **(seen)**.
-
 ## B. deep_flow's poses on the camera, with depth on
 
 deep_flow poses on the PC only: its `pose_producer` has `PC` and `RECORDED`, and `check_placement` refuses the camera's

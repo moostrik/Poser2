@@ -189,6 +189,17 @@ detector's `confidence` and `overlap`, the tracker's thresholds and `lost_timeou
 and on each change, to inputs the nodes read without waiting; nobody is picked before they come. The thresholds judge the
 boxes in the frame as it is on the camera: straight at `CAMERA`, as the sensor took it at `PC`.
 
+The device's tracker ends a lost track after the OC-SORT tracker's `LOST_TIME`, 2.0 s
+([TRACKER.md](../../tracker/TRACKER.md#the-oc-sort-tracker)): `add_tracker` sets `trackletMaxLifespan` to it at the camera's
+`fps`, as depthai counts the tracker's messages, one per detector run. A detector run the chain skips makes it longer. low_flow
+fed `20261130-170446_LowMeasure` at 50 fps, `CAMERA`, two tracks of one loss, no message dropped, 2026-12-01:
+
+| `trackletMaxLifespan` | LOST messages | Last match to REMOVED |
+|-----------------------|---------------|-----------------------|
+| 50                    | 50, 50        | 1.020, 1.020 s        |
+| 100, as set           | 100, 100      | 2.020, 2.020 s        |
+| 120, depthai's        | 120, 120      | 2.421, 2.420 s        |
+
 `TWO_MODELS` detects with `DETECTOR`'s YOLOv8n and tracks on its boxes. Beside them it cuts each player's crop as the PC's
 crop step does: the box times 1 + `padding`, filled out to 3:4 with picture, black past the frame, every `interval`-th
 frame (`add_pose_crop` in [pose_crop.py](pose_crop.py)). The box is the tracker's last one, so the pose does not wait for

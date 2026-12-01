@@ -62,7 +62,8 @@ The pick-up area is `add_center_threshold`, `add_height_threshold` and `add_bott
 hold area is the looser `update_center_threshold` and `update_height_threshold`, so a player moving off center or
 crouching stays. Of two tracks equally old the one nearest the area's center is first, then the lowest device id. A
 player not detected for `lost_timeout` is removed, which in deep_flow and low_flow also ends their pose, as inference
-has no timeout of its own there. A person past `max_players` is ignored until a slot is free.
+has no timeout of its own there. Its range ends at `LOST_TIME`, as the device's or the OC-SORT tracker's REMOVED ends a
+player whatever it says. A person past `max_players` is ignored until a slot is free.
 
 Each chain has one decision. With `camera_picks` the OAK4 picks, before its crops, with the same function on the same
 thresholds ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)): its tracklets name their slots (`CameraTracklet.track_id`)
@@ -98,7 +99,7 @@ last:
 | `INERTIA`         | 0.3941737 | fixed in `OCSTracker::init`                                     | the weight of the momentum           |
 | `COST_LIMIT`      | 0.01      | fixed, `execLapjv`                                              | the cost a pair is left at           |
 | `FRAME`           | 640 x 512 | the frame the OAK4's tracker sees, the network's **(deduction)** | the pixels the filter counts in      |
-| `LOST_TIME`       | 2 s       | `trackletMaxLifespan`, 120 frames                               | how long a track is LOST             |
+| `LOST_TIME`       | 2 s       | `trackletMaxLifespan`, set to `LOST_TIME` at the OAK4's `fps`   | how long a track is LOST             |
 
 Constants not listed are the algorithm's own (the filter's noise) or have no effect here: depthai's `trackerThreshold`
 (0), its maximum of 60 objects, and its BYTE round, which its detection threshold of 0 leaves without boxes.

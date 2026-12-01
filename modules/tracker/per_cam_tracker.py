@@ -7,6 +7,7 @@ from dataclasses import replace
 from modules.camera import CameraTracklets, TrackingStatus
 from modules.settings import BaseSettings, Field
 from modules.utils import Broadcast, PerformanceTimer, Rect, Stage
+from .oc_sort_tracker import LOST_TIME
 from .player_picker import PlayerGates, expired_slots, pick_players, player_slots
 from .tracklet import Tracklet, TrackletDict, TrackletDictCallback
 
@@ -22,7 +23,7 @@ class PerCamTrackerSettings(BaseSettings):
                                                    description="Largest offset of a new player's box center from the frame center (fraction of width)")
     update_center_threshold:  Field[float] = Field(0.3,  min=0.0, max=1.0, step=0.05,
                                                    description="Largest offset of a tracked player's box center from the frame center (fraction of width)")
-    lost_timeout:             Field[float] = Field(2.0,  min=1.0, max=5.0, step=0.1,
+    lost_timeout:             Field[float] = Field(LOST_TIME,  min=1.0, max=LOST_TIME, step=0.1,
                                                    description="Seconds a player is remembered after their last detection")
     add_height_threshold:     Field[float] = Field(0.5,  min=0.0, max=1.0, step=0.05,
                                                    description="Minimum box height of a new player (fraction of frame)")

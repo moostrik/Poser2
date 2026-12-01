@@ -10,6 +10,7 @@ import logging
 import depthai as dai
 
 from modules.pose import PoseModel
+from modules.tracker import LOST_TIME
 
 from .. import ModelChain, Projection, ReprojectionPlacement, require_placement
 from .depth_match import CAPTURE_TOLERANCE
@@ -161,10 +162,10 @@ def build_pipeline(
     chain: ModelChainOutputs | None = None
     if model_chain == ModelChain.TWO_MODELS:
         assert pose_archive is not None and detector_archive is not None and detector is not None
-        chain = add_pose_chain(pipeline, frames, models / detector_archive, models / pose_archive, detector, cam_id, max_players)
+        chain = add_pose_chain(pipeline, frames, models / detector_archive, models / pose_archive, detector, cam_id, max_players, fps)
     elif model_chain == ModelChain.DETECTOR:
         assert detector_archive is not None and detector is not None
-        chain = add_detector_chain(pipeline, frames, models / detector_archive, detector)
+        chain = add_detector_chain(pipeline, frames, models / detector_archive, detector, fps)
     depth: dai.Node.Output | None = None
     depth_config: dai.Node.Input | None = None
     if depth_model is not None:
@@ -188,11 +189,11 @@ def add_warp(pipeline: dai.Pipeline, source: dai.Node.Output, src_size: tuple[in
 
 
 def add_detector_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, archive_path: Path,
-                       detector: DetectorSettings) -> ModelChainOutputs:
+                       detector: DetectorSettings, fps: float) -> ModelChainOutputs:
     """The detector on the delivered frame, decoded by its archive's config, and the device's tracker on its
     detections."""
     network = add_detector(pipeline, frames, dai.NNArchive(archive_path), detector)
-    return ModelChainOutputs(add_tracker(pipeline, network.passthrough, network.out), network.detectionParser.inputConfig)
+    return ModelChainOutputs(add_tracker(pipeline, network.passthrough, network.out, fps), network.detectionParser.inputConfig)
 
 
 def add_detector(pipeline: dai.Pipeline, frames: dai.Node.Output, archive: dai.NNArchive,
@@ -216,10 +217,12 @@ def add_detector(pipeline: dai.Pipeline, frames: dai.Node.Output, archive: dai.N
     return network
 
 
-def add_tracker(pipeline: dai.Pipeline, frames: dai.Node.Output, detections: dai.Node.Output) -> dai.Node.Output:
+def add_tracker(pipeline: dai.Pipeline, frames: dai.Node.Output, detections: dai.Node.Output, fps: float) -> dai.Node.Output:
     """The device's object tracker on the players; `frames` are the frames the detections were made
-    on (the network's passthrough), so it only ever sees frames that were inferred."""
+    on (the network's passthrough), so it only ever sees frames that were inferred, at the camera's `fps`. A lost track
+    ends after `LOST_TIME`, counted in its messages."""
     tracker: dai.node.ObjectTracker = pipeline.create(dai.node.ObjectTracker)
+    tracker.setTrackletMaxLifespan(round(LOST_TIME * fps))
     tracker.setDetectionLabelsToTrack([TRACKER_PERSON_LABEL])
     tracker.setTrackerType(TRACKER_TYPE)
     tracker.setTrackerIdAssignmentPolicy(dai.TrackerIdAssignmentPolicy.SMALLEST_ID)
@@ -230,13 +233,13 @@ def add_tracker(pipeline: dai.Pipeline, frames: dai.Node.Output, detections: dai
 
 
 def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, detector_archive: Path,
-                   pose_archive: Path, detector: DetectorSettings, cam_id: int, max_players: int) -> ModelChainOutputs:
+                   pose_archive: Path, detector: DetectorSettings, cam_id: int, max_players: int, fps: float) -> ModelChainOutputs:
     """The two-model chain, all on the device: the detector and its tracker, and beside them a crop of each picked player
     as the PC's crop step cuts it, by the tracker's last box or the last pose (`add_pose_crop`, which the gathered poses
     go back to), and the top-down pose model on each; the tracklets, all of them, each frame's crops as soon as they are
     cut, and its gathered poses (`add_pose_gather`), whose keypoints `KeypointJoin` puts on the tracklets."""
     detection = add_detector(pipeline, frames, dai.NNArchive(detector_archive), detector)
-    tracklets: dai.Node.Output = add_tracker(pipeline, detection.passthrough, detection.out)
+    tracklets: dai.Node.Output = add_tracker(pipeline, detection.passthrough, detection.out, fps)
     crop: PoseCropNodes = add_pose_crop(pipeline, frames, tracklets, pose_archive, cam_id, max_players)
     archive = dai.NNArchive(pose_archive)
     check_keypoints(archive)

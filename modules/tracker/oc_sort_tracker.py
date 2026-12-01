@@ -27,7 +27,7 @@ from modules.utils import Broadcast, Rect
 
 from .oc_sort_filter import OcSortFilter
 
-LOST_TIME: float = 2.0          # s a lost track is kept; the camera counts frames (`trackletMaxLifespan`, 120)
+LOST_TIME: float = 2.0          # s a lost track is kept, here and on the OAK4
 
 # depthai 3.12.2's, as the OAK4's tracker runs with them
 IOU_THRESHOLD: float = 0.2      # `occlusionRatioThreshold`: a detection and a track overlapping less are never matched
