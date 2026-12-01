@@ -18,6 +18,27 @@ camera's readings group; pinned values stay in their groups too; one name, `drop
 
 The survey's counts, 113 fields and 12 groups with nothing else, are not counted again here.
 
+## D. Segmentation and Poses chips
+
+Written 2026-12-01. Decided with Matthias: in the latency row, a `Segmentation` chip and a `Poses` chip beside each other,
+each the time from the capture to its result's hand-on, whoever makes it; the display waits for neither.
+
+- **D1. The two chips.** Matthias: "do the new chips". Problem **(seen)**: the one perception chip, `Perception frames`, times
+  the join, in low_flow with the mask and in deep_flow with the depth. The mask's `mask_latency` holds one frame's value; the
+  poses' latency is pinned nowhere in the flow apps, where the pose pipeline's own chip, of a later stage, is unpinned. To do:
+  - `Segmentation`: average and 99th percentile, the worst camera's, recorded by the `Segmenter` as it hands a batch with a
+    mask on, on its thread; in its settings, unpinned in hd_trio.
+  - `Poses`: the same of each pose set with points, recorded by the join's `submit_pose_set`, a `PoseSetCallback`, on the
+    producer's thread, with no queue. First in the join's settings, so it stands next to `Segmentation`; low_flow and deep_flow.
+  - `Perception frames` stays.
+  - Documents: PERCEPTION.md, PANEL.md.
+
+  Check: unit tests of both (average, 99th percentile; nobody, or no mask or points, adds none; no frame waits for a pose set);
+  each app's settings files load; pyright.
+- **D2. The runs, on his go.** `-sim`, about 1 minute each: low_flow on `20261201-210819_LowMeasure`, `CAMERA` and `PC`;
+  deep_flow on its saved recording. Check: `Poses` about the recorded latency where the poses are recorded, `Segmentation`
+  beside it in low_flow, no stage drops more.
+
 ## Open
 
 - The Drops row's chain order: each app's `stages.py` list and `tests/test_stages.py` exist only to sort the chips in pipeline order; sorting by name or first drop would remove both. Parked (Matthias, 2026-12-01).
@@ -39,6 +60,18 @@ The survey's counts, 113 fields and 12 groups with nothing else, are not counted
 - camera.md: "`oak_device/` holds only code that reads the same on depthai 2 and depthai 3" (C6)
 - panels.md: "A component's monitors come last in its settings" (C6)
 - docs.md: "State each fact in one place; elsewhere, link to that section instead of restating it" (C1 to C6)
+
+## Rules topic D touches
+
+- CLAUDE.md Data pipeline: "A stage treats a missing value the same whatever its cause" (D1)
+- CLAUDE.md Time: "Read `time.perf_counter()` for every stamp and duration; `time.time()` and `monotonic()` step 15.6 ms on Windows, coarser than a frame" (D1)
+- CLAUDE.md Performance: "Prefer the design with the lower latency, measured in the context of the app" (D1: no frame waits for the poses)
+- CLAUDE.md Settings: "Keep `Field` descriptions to one short line of panel text: what the value is and its unit" (D1)
+- CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (D1)
+- CLAUDE.md Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (D2)
+- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (D1)
+- panels.md: "A component's monitors come last in its settings" (D1)
+- docs.md: "State each fact in one place; elsewhere, link to that section instead of restating it" (D1)
 
 ## Rules it touches
 
