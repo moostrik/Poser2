@@ -1299,6 +1299,40 @@ class PinnedReadout(Control):
         return True
 
 
+class DropsReadout(Control):
+    """The stages that dropped as chips, "<stage> <last 10 s>/<since the start>", red while the first is above 0, "none"
+    without any: the field lists the stages, the two joined to it their counts. The chips are filled in again when one
+    changes; lists of different lengths are a change still coming, and wait for the next."""
+
+    def __init__(self, settings: BaseSettings, name: str, field: Field) -> None:
+        self._lists: list[Field] = joined_fields(settings, field)
+        super().__init__(settings, name, field)
+
+    def build(self) -> None:
+        self.container = self.tooltip(ui.row().classes("w-full gap-3 flex-wrap items-center"))
+        self.show(self.shown)
+
+    def watched(self) -> list[Field]:
+        return self._lists
+
+    def value(self) -> Any:
+        return [getattr(self.settings, field.name) for field in self._lists]
+
+    def show(self, value: Any) -> None:
+        if len({len(values) for values in value}) == 1:
+            self._fill([(f"{stage} {recent}/{total}", recent > 0) for stage, recent, total in zip(*value)])
+
+    def _fill(self, chips: list[tuple[str, bool]]) -> None:
+        """The chips in the row, each its text and whether it is red."""
+        self.container.clear()
+        with self.container:
+            for text, red in chips or [("none", False)]:
+                ui.label(text).classes(("bg-negative" if red else "bg-grey-8") + " rounded px-2 py-1")
+
+    def binds(self) -> bool:
+        return True
+
+
 # -- the page's entry points -----------------------------------------------------
 
 def control_class(field: Field) -> type[Control]:

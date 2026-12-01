@@ -54,7 +54,7 @@ at most that much, ten times a second **(deduction)**.
 ## The pinned bar
 
 The bar above the tabs holds the pinned fields of the whole tree, in the order of the panel's cards; a pinned field
-that is not `visible` is in the bar alone. It has two rows:
+that is not `visible` is in the bar alone. It has three rows:
 
 - The main row (`Pinned.MAIN`): the controls, then the read-only ones, the status badges first. Beside its controls
   and its show's own readouts every app pins the same ones: `Camera` (but smile), `Input` (but smile), `Output` and
@@ -65,6 +65,12 @@ that is not `visible` is in the bar alone. It has two rows:
 - The latency row (`Pinned.LATENCY`), "Latency", folded until it is opened: each step's latency since the capture,
   average and 99th percentile in ms (`utils.Latency`), in the order the chain runs. The last is the end-to-end
   latency; the gap between two is that step's own time. In -sim it counts from the playback.
+- The drops row (`Pinned.DROPS`), "Drops", folded until it is opened: a chip for each stage that dropped, its items of
+  the last 10 s and since the start of the run (`DropWarning.counts`, [UTILS.md](../utils/UTILS.md#stage)), red while
+  the first is above 0; "none" without any. Which stages drop is not known when the tree is described, so the row is
+  three lists in `PanelSettings`, filled by the link thread. The stages are in chain order, which each app gives
+  `PanelServer` (`STAGES` in its `stages.py`): the board and the recorders are made before the cameras, so the order
+  they are made in is not the chain's.
 
 A status badge shows its label with OK or WARNING, or with `options` the value of the field it names, with the
 fields joined to that one.

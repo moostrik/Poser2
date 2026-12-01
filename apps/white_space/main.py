@@ -24,6 +24,7 @@ from .light import Conductor, Tick
 from .inout import OscLightSender, SoundExtras, UdpLightReceiver
 from .render import WhiteSpaceRender
 from .settings import Settings, Stage, OakGroup
+from .stages import STAGES
 from .statemachine import StateMachine
 from .tracker_journal import TrackerJournal
 
@@ -47,7 +48,7 @@ class WhiteSpaceMain:
         if not interface:
             self.settings.setup.panel.browser = False  # launcher override; the settings file cannot turn it back on
         self.settings.initialize()
-        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
+        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop, stages=STAGES)
 
         max_players: int = self.settings.setup.max_players
         num_cams: int = self.settings.setup.camera.num_cams

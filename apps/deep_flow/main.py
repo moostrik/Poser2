@@ -24,6 +24,7 @@ from .series import Series, TIMER_SERIES
 from .pose.pipeline import pipeline_spec
 from .pose.producer_type import camera_picks, host_detects, model_chain, plays_poses, reprojection_placement, running_producer_type
 from .settings import PoseProducerType, Settings, Stage
+from .stages import STAGES
 from .render import DeepFlowRender
 
 DATA_PATH = 'apps/deep_flow/data'
@@ -47,7 +48,7 @@ class DeepFlowMain:
         replaying: bool = camera.sim_enabled and camera.replay      # a recording played on the PC, not fed to the OAK4
         inference = self.settings.setup.inference
         producer_type = running_producer_type(inference.pose_producer, replaying)
-        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
+        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop, stages=STAGES)
 
         max_players: int = self.settings.setup.max_players
         num_cams: int = self.settings.setup.num_cams

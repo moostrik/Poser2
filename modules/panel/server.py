@@ -18,10 +18,11 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Sequence
 from multiprocessing.connection import Client, Connection
 from typing import Any, Callable
 
-from modules.utils import DropWarning, get_log_buffer
+from modules.utils import DropCount, DropWarning, get_log_buffer
 from modules.settings import BaseSettings, Field, Pinned, SettingsStore, Widget, mirror
 
 logger = logging.getLogger(__name__)
@@ -44,19 +45,32 @@ class PanelSettings(BaseSettings):
     dropped: Field[int] = Field(0, access=Field.READ, visible=False, description="Items all stages dropped over the last 10 s")
     drops: Field[bool] = Field(True, access=Field.READ, visible=False, pinned=Pinned.MAIN, widget=Widget.status, options=dropped,
                                description="Items all stages dropped over the last 10 s; the log names the stage")
+    drop_stages: Field[list[str]] = Field([""], access=Field.READ, visible=False, pinned=Pinned.DROPS,
+                                          description="Each stage that dropped: items over the last 10 s / since the start of the run")
+    drops_recent: Field[list[int]] = Field([0], access=Field.READ, visible=False, joined=True, description="Items each stage dropped over the last 10 s")
+    drops_total: Field[list[int]] = Field([0], access=Field.READ, visible=False, joined=True, description="Items each stage dropped since the start of the run")
+
+
+def stage_place(stages: Sequence[str], name: str) -> int:
+    """The place of the stage called `name` in `stages`: that of the longest one it starts with, last without any."""
+    return max((index for index, stage in enumerate(stages) if name.startswith(stage)),
+               key=lambda index: len(stages[index]), default=len(stages))
 
 
 class PanelServer:
     """Runs the panel in its own process; `start()` after the settings are initialized, `stop()` on exit.
 
-    A panel process that ends while the app runs is logged and started again."""
+    `stages` are the app's stages that can drop in chain order, the order of the panel's drops; one is found by the
+    start of its name (`Camera` for `Camera 0`). A panel process that ends while the app runs is logged and started
+    again."""
 
     def __init__(self, root: BaseSettings, settings: PanelSettings, store: SettingsStore,
-                 on_exit: Callable[[], None] | None = None):
+                 on_exit: Callable[[], None] | None = None, stages: Sequence[str] = ()):
         self.root = root
         self.settings = settings
         self.store = store
         self.on_exit = on_exit
+        self.stages: Sequence[str] = stages
         self._thread: threading.Thread | None = None
         self._stopped = threading.Event()
         self._process: subprocess.Popen[bytes] | None = None
@@ -145,6 +159,7 @@ class PanelServer:
         """Send the tree, then apply what comes and send what changes, until the connection ends."""
         buffer = get_log_buffer()
         cursor, entries = buffer.get_entries_since(0) if buffer is not None else (0, [])
+        self._count_drops(time.perf_counter())      # the lists' defaults hold an empty name
         diff = mirror.ValueDiff(self.root)      # before the values, so a change in between is sent again, not lost
         s = self.settings
         config: dict[str, Any] = {
@@ -166,8 +181,7 @@ class PanelServer:
             if now < due:
                 continue
             due = now + LINK_INTERVAL
-            s.dropped = DropWarning.recent(now)
-            s.drops = s.dropped == 0
+            self._count_drops(now)
             changes = diff.changes()
             if changes:
                 self._send(("values", changes))
@@ -175,6 +189,17 @@ class PanelServer:
                 cursor, entries = buffer.get_entries_since(cursor)
                 if entries:
                     self._send(("log", [tuple(e) for e in entries]))
+
+    def _count_drops(self, now: float) -> None:
+        """The drops of all stages, and of each in chain order, into the settings."""
+        counts: dict[str, DropCount] = DropWarning.counts(now)
+        stages: list[str] = sorted(counts, key=lambda stage: (stage_place(self.stages, stage), stage))
+        s = self.settings
+        s.dropped = sum(count.recent for count in counts.values())
+        s.drops = s.dropped == 0
+        s.drop_stages = stages
+        s.drops_recent = [counts[stage].recent for stage in stages]
+        s.drops_total = [counts[stage].total for stage in stages]
 
     def _send(self, message: tuple) -> None:
         conn = self._conn

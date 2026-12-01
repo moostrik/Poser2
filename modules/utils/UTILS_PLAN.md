@@ -22,29 +22,6 @@ CAMERA_PLAN topic A is built (da7e2a03..6a3fde14): the tracker's settings are `e
 inference settings sit at `setup.inference`, the render's `camera` stage is `input`. C4 empties groups in that layout; no step
 here names a tracker setting.
 
-- **C3. The pinned row `Drops`.** Problem **(seen)**: the panel shows one number, so which stage dropped is only in
-  the log. To do:
-  - `Pinned.DROPS`, the third row: "Drops", folded until it is opened, its state under `DROPS_KEY` as Latency's.
-  - The tree is fixed once described, so a chip per stage cannot be a field per stage. `PanelSettings` gets three
-    `READ` list fields, not visible: the stages (`pinned=DROPS`), the 10 s counts and the totals, the last two `joined`
-    to it. The link thread writes them from `DropWarning.counts` beside `dropped`; `ValueDiff` sends them in one
-    batch. The mirror already carries lists of `str` and `int`.
-  - A list field's default cannot be empty **(seen: `field.py`)**, so the three start as `[""]` and `[0]`; the link
-    thread writes them before it sends the first values, or a chip without a name shows.
-  - A control, `DropsReadout`, beside `PinnedReadout`: bound to the three, it clears and refills its row when one
-    changes, as the sortable and the switch list do **(seen: `controls.py`, `_rebuild`)**. A chip is "PoseEstimator 3/12", red only while
-    the first number, the 10 s count, is above 0; no chips is "none". The three are set one after the other, so it
-    waits for lists of equal length; the last write of the batch shows it right **(deduction)**. `page.py` builds the
-    row with it.
-  - Chain order: apps make the board and the recorders before the cameras **(seen: each `main.py`)**, so the order
-    the warnings are made in is not the chain's. Each app gives `PanelServer` its stages in chain order, from the
-    first to the last; a stage matches by its start (`Camera`), what is not in the list comes last.
-  - The main row's `Drops` badge stays: the total of the last 10 s.
-
-  Check: unit tests of the row: order, "none", a stage that never dropped has no chip, red and back, unequal lists; the
-  fold is remembered. A link test with empty lists through the mirror (`test_link`). A test per app that every stage
-  name it makes is in its order list, the names read from the source of the packages it imports (the first argument
-  of `DropWarning`, `Stage` and the `ModelWorker`s).
 - **C4. The drop fields go.** Problem **(seen)**: each component has its own `dropped` or `dropped_*` beside the
   tally, each with code that copies the count. To do:
   - Fields out: `ModelWorker`s' (detectors, pose, segmentation), `Inference`, both uploaders, `CameraSync`, the crop and

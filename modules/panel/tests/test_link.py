@@ -7,11 +7,11 @@ import unittest
 from multiprocessing import Pipe
 from typing import Callable
 
-from modules.utils import LogRingBuffer
+from modules.utils import DropWarning, LogRingBuffer
 from modules.settings import BaseSettings, Field, Group, SettingsStore, Widget, mirror
 
 from ..process import AppLink
-from ..server import PanelServer, PanelSettings
+from ..server import PanelServer, PanelSettings, stage_place
 
 
 class Probe(BaseSettings):
@@ -36,6 +36,64 @@ def until(condition: Callable[[], bool], timeout: float = 2.0) -> bool:
             return True
         time.sleep(0.01)
     return condition()
+
+
+class Panelled(BaseSettings):
+    panel = Group(PanelSettings)
+
+
+class TestStagePlace(unittest.TestCase):
+    def test_a_stage_is_found_by_its_start_the_longest_first(self):
+        stages = ("Camera", "CameraSync", "Inference")
+        self.assertEqual([stage_place(stages, name) for name in ("Camera 3", "CameraSync frame_sync", "Inference", "ClipSaver")],
+                         [0, 1, 2, 3])
+
+
+class TestDrops(unittest.TestCase):
+    """The drops of each stage, over the link into the mirror."""
+
+    def setUp(self):
+        DropWarning.clear()
+        self.addCleanup(DropWarning.clear)
+        self.tree = Panelled()
+        self.tree.initialize()
+        app_end, panel_end = Pipe()
+        self.server = PanelServer(self.tree, self.tree.panel, SettingsStore(self.enterContext(tempfile.TemporaryDirectory())),
+                                  stages=("Camera", "Inference"))
+        self.server._conn = app_end
+        self.thread = threading.Thread(target=self.server._link, args=(app_end,), daemon=True)
+        self.thread.start()
+        _, description, values, _, _ = panel_end.recv()
+        self.copy = mirror.build_mirror(description)
+        mirror.apply(self.copy, values)
+        self.panel = self.copy.children["panel"]
+        self.end = panel_end
+
+    def tearDown(self):
+        self.server._stopped.set()
+        self.thread.join(timeout=2.0)
+        self.end.close()
+
+    def lists(self):
+        return self.panel.drop_stages, self.panel.drops_recent, self.panel.drops_total
+
+    def test_without_drops_the_lists_are_empty_from_the_first_values_on(self):
+        self.assertEqual(self.lists(), ([], [], []))
+        self.assertEqual(self.panel.fields["drop_stages"].default, [""])
+
+    def test_the_stages_that_dropped_come_in_chain_order(self):
+        DropWarning("Own").add(1)
+        DropWarning("Inference").add(2)
+        DropWarning("Camera 1").add(3)
+        DropWarning("Camera 0").add(4)
+        end = time.perf_counter() + 2.0
+        while self.lists()[2] != [4, 3, 2, 1] and time.perf_counter() < end:
+            if self.end.poll(0.1):
+                message = self.end.recv()
+                if message[0] == "values":
+                    mirror.apply(self.copy, message[1])
+        self.assertEqual(self.lists(), (["Camera 0", "Camera 1", "Inference", "Own"], [4, 3, 2, 1], [4, 3, 2, 1]))
+        self.assertEqual((self.panel.dropped, self.panel.drops), (10, False))
 
 
 class TestLink(unittest.TestCase):

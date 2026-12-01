@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from modules.panel.state import ACTIVE_TAB_KEY, STATE_FILE, PanelState
+from modules.panel.state import ACTIVE_TAB_KEY, DROPS_KEY, LATENCY_KEY, STATE_FILE, PanelState
 
 
 class TestKeys(unittest.TestCase):
@@ -69,6 +69,14 @@ class TestFile(unittest.TestCase):
         self.assertTrue(again.card_open("tab.card"))
         self.assertEqual(again.active_tab(["other", "tab"]), "tab")
         self.assertFalse(again.hidden("tab", "__hide_init__", True))
+
+    def test_the_folds_of_the_pinned_bar_are_remembered(self):
+        state = PanelState(self.path)
+        self.assertFalse(state.card_open(DROPS_KEY))
+        state.set_card_open(DROPS_KEY, True)
+        again = PanelState(self.path)
+        again.load()
+        self.assertEqual((again.card_open(DROPS_KEY), again.card_open(LATENCY_KEY)), (True, False))
 
     def test_reads_the_old_file(self):
         self.path.write_text('{"tab.every": true, "tab.inner": false, "__active_tab__": "tab", "tab.__hide_feedback__": true}')
