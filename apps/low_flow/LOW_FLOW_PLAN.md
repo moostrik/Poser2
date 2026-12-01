@@ -74,12 +74,22 @@ pressure") limits how far. The water gets a speed of sound too, so a push travel
   crossed in 1.8 s), the settings files 0, off. FLUID_2D.md says the setting is the 2D's alone for now. Question: the 3D's
   G4, after it is seen in low_flow.
 
+## H. The view's GPU time
+
+- **H1.** low_flow's view takes 2.9 ms of GPU time a frame, deep_flow's 0.19 ms, for the same crop and mask; its own
+  work, a crop and a small copy, is under 0.1 ms (deduced from deep_flow's crop timing, not measured alone). The wait
+  on the segmentation's masks is ruled out: with finished masks the time stayed (2.81 to 2.87 ms, the inference plan's
+  C5, which also took `wait_event` out of `view_mask.py`). Find what the 2.9 ms is, from the code and a -sim run with
+  the view's parts timed one by one, and fix it where it is made. It costs the frame: motion, bridge and fluid start
+  after it.
+
 ## Checks
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
 | D7       | GPU harness for each new kernel; -sim                                                               |
 | D8       | -sim, the GPU fluid time                                                                            |
+| H1       | -sim (LowMeasure), the view's GPU time before and after, against deep_flow's 0.19 ms; the view's parts timed one by one |
 | G4       | GPU harness, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 widths/s, no sub-steps), carried with a flow; its energy kept with `fade_time` 0, a ripple of 0.1 widths at 10 widths/s surviving; a closed wall reflecting it, an open one letting it out; `fade_time` settling it; a dt changing frame to frame without a kick; c very large the same as today's solve; then in the app |
 
 ## Rules it touches
@@ -89,5 +99,6 @@ pressure") limits how far. The water gets a speed of sound too, so a push travel
 - Prefer the textbook unit for a quantity: G4 in widths/s and s.
 - Similar things share the noun and differ by a qualifier: G4 (`pressure.fade_time`).
 - Name a concept after what it is in the domain: G4 (`sound_speed`).
-- Prefer the design with the lower latency, measured in the context of the app: D7, D8, G4.
+- Prefer the design with the lower latency, measured in the context of the app: D7, D8, G4, H1.
+- Fix a problem where it is made, not where it shows: H1.
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.
