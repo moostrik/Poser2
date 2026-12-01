@@ -43,7 +43,7 @@ class PerceptionFrameJoinSettings(BaseSettings):
     fps:           Field[float] = Field(30.0, access=Field.INIT, visible=False, description="The cameras' frame rate (fps)")
     avg_fps:       Field[int]   = Field(0, access=Field.READ, label="Perception frames", description="Perception frames, the slowest camera: average / 1% low (fps)")
     low_fps:       Field[int]   = Field(0, access=Field.READ, joined=True, description="Perception frames, the slowest camera's 1% low (fps)")
-    input:         Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps, target=fps,
+    perception:    Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps, target=fps,
                                         description="Perception frames: average / 1% low (fps), against the cameras' rate")
     latency:       Field[int]   = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Perception frames",
                                         description="Frame capture to the perception frame, the worst camera: average / 99th percentile (ms)")
@@ -127,7 +127,7 @@ class PerceptionFrameJoin:
         average: float = min((rate.get_rate_average(now) for rate in rates), default=0.0)
         low: float = min((rate.get_rate_low(now) for rate in rates), default=0.0)
         self.settings.avg_fps, self.settings.low_fps = round(average), round(low)
-        self.settings.input = on_target(average, low, self.settings.fps)
+        self.settings.perception = on_target(average, low, self.settings.fps)
         latencies: list[Latency] = list(self._latencies.values())
         self.settings.latency = round(max((latency.get_average(now) for latency in latencies), default=0.0))
         self.settings.latency_p99 = round(max((latency.get_percentile_99(now) for latency in latencies), default=0.0))

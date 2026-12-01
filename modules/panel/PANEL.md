@@ -57,11 +57,11 @@ The bar above the tabs holds the pinned fields of the whole tree, in the order o
 that is not `visible` is in the bar alone. It has three rows:
 
 - The main row (`Pinned.MAIN`): the controls, then the read-only ones, the status badges first. Beside its controls
-  and its show's own readouts every app pins the same ones: `Camera` (but smile), `Input` (but smile), `Output` and
-  `Drops`. `Input` is the rate at which the data
-  pipeline hands its result to the output, `Output` the rate of what the show puts out: each is the average and the
-  1% low over the last 10 s (`utils.FPS`), green while the average is within 5 % of its target and the 1% low at
-  least 90 % of it, and without a color when there is no target. `Drops` is what all stages dropped over the last 10 s.
+  and its show's own readouts every app pins the same ones: `Camera` (but smile), the rate of the data pipeline's result
+  (but smile), `Output` and `Drops`. The data pipeline's result is `Perception` in the flow apps, the perception
+  frames, and `Input` in hd_trio and white_space, the pose sets. `Output` is the rate of what the show puts out. Each
+  rate is the average and the 1% low over the last 10 s (`utils.FPS`), green while the average is within 5 % of its
+  target and the 1% low at least 90 % of it, and without a color when there is no target. `Drops` is what all stages dropped over the last 10 s.
 - The latency row (`Pinned.LATENCY`), "Latency", folded until it is opened: each step's latency since the capture,
   average and 99th percentile in ms (`utils.Latency`), in the order the chain runs. The last is the end-to-end
   latency; the gap between two is that step's own time. In -sim it counts from the playback. A camera's chips (`Video`,
