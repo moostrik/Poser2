@@ -159,7 +159,6 @@ class LowFlowMain:
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_latency_callback(Stage.RAW, partial(self.board.set_time_sample, Series.POSE_LATENCY_RAW))
         self.perception.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
-        self.perception.add_pose_set_callback(self.perception_frame_join.submit_pose_set)    # their latency
         self.pipeline.add_latency_callback(Stage.SMOOTH, partial(self.board.set_time_sample, Series.POSE_LATENCY_SMOOTH))
 
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the perception frame join and

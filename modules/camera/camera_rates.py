@@ -38,13 +38,11 @@ class CameraRates:
         readings.video_age = round(self._video.get_age(now), 1)
         if isinstance(readings, RigCameraReadings):
             readings.video_latency = round(self._video_latency.get_average(now), 1)
-            readings.video_latency_p99 = round(self._video_latency.get_percentile_99(now), 1)
             readings.tracker_fps = round(self._tracker.get_rate_average(now), 1)
             readings.tracker_latency = round(self._tracker_latency.get_average(now), 1)
         if isinstance(readings, DepthReadings):
             readings.depth_fps = round(self._depth.get_rate_average(now), 1)
             readings.depth_latency = round(self._depth_latency.get_average(now), 1)
-            readings.depth_latency_p99 = round(self._depth_latency.get_percentile_99(now), 1)
 
     def reset(self) -> None:
         """The camera closed: the records start again, the readings are 0, and no frame has an age."""

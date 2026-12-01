@@ -7,9 +7,9 @@ from modules.camera.oak_device.device_settings import OakDeviceSettings, OakRead
 from modules.settings import Widget
 
 RATES: list[str] = ['video_fps', 'video_age']
-RIG: list[str] = ['video_latency', 'video_latency_p99', 'tracker_fps', 'tracker_latency', 'tracklets',
+RIG: list[str] = ['video_latency', 'tracker_fps', 'tracker_latency', 'tracklets',
                   'tilt_measured', 'roll_measured', 'tilt_corrected', 'roll_corrected']
-DEPTH: list[str] = ['depth_fps', 'depth_latency', 'depth_latency_p99']
+DEPTH: list[str] = ['depth_fps', 'depth_latency']
 OAK: list[str] = ['cpu', 'memory', 'temperature', 'link', 'fov_factory']
 
 

@@ -53,22 +53,20 @@ at most that much, ten times a second **(deduction)**.
 
 ## The pinned bar
 
-The bar above the tabs holds the pinned fields of the whole tree, in the order of the panel's cards; a pinned field
-that is not `visible` is in the bar alone. It has two rows:
+The bar above the tabs holds the pinned fields of the whole tree (`Pinned.MAIN`), in the order of the panel's cards; a pinned
+field that is not `visible` is in the bar alone. The controls come first, then the read-only ones, the lights before the
+rest. Beside its controls and its show's own readouts every app pins the same lights: `Camera` (but smile), `Output` and
+`Drops`. `Output` is the rate of what the show puts out. It shows the average over the last 10 s (`utils.FPS`) and is judged by its lows, as the average hides a missed refresh
+(`output_verdict`): amber when the 1% low is under three quarters of the target, red when the 5% low is, grey for 10 s from its
+first swap or light frame, and without a target. `Drops` is what all stages
+dropped over the last 10 s: green without any, amber with one, red with one in each of those seconds, grey until 10 s after
+the first picture (white_space: the first light frame); the log names the stage ([UTILS.md](../utils/UTILS.md#stage)).
 
-- The main row (`Pinned.MAIN`): the controls, then the read-only ones, the status badges first. Beside its controls
-  and its show's own readouts every app pins the same ones: `Camera` (but smile), `Output` and `Drops`. `Output` is the rate of what the show puts out. It
-  shows the average over the last 10 s (`utils.FPS`) and is judged by its lows, as the average hides a missed refresh
-  (`output_verdict`): amber when the 1% low is under three quarters of the target, red when the 5% low is, grey for 10 s from its
-  first swap or light frame, and without a target. `Drops` is what all stages
-  dropped over the last 10 s: green without any, amber with one, red with one in each of those seconds, grey until 10 s after
-  the first picture (white_space: the first light frame); the log names the stage ([UTILS.md](../utils/UTILS.md#stage)).
-- The latency row (`Pinned.LATENCY`), "Latency", folded until it is opened: each step's latency since the capture,
-  average and 99th percentile in ms (`utils.Latency`), in the order the chain runs. The last is the end-to-end
-  latency; the gap between two is that step's own time. In -sim it counts from the playback. A camera's chips (`Video`,
-  deep_flow's `Depth`) are pinned in its readings, one per camera, with the id of its `cam_<id>` group in the label where
-  the app has several. `Poses` times the poses to their hand-on, whoever makes them, and the display does not wait for them; beside it stands
-  the perception frame join's, `Perception frames`, in low_flow `Segmentations`, as its frames are the mask's. A chip in ms shows whole ms.
+Each way to the show has one latency, the average of 10 s from the capture (`utils.Latency`), in ms; in -sim it counts
+from the playback. An app names the render's, to the swap that first shows the image, after what the image carries:
+`RGB-D` in deep_flow, `Segmentations` in low_flow and hd_trio, `Image` in smile. `Poses`, in every app with a pose
+pipeline, is to the pipeline's last frame stage, before the prediction and the interpolation. A step's own latency is in
+its group.
 
 A light (`Widget.status`) shows its label in the color of its `Verdict`: grey, it cannot judge yet; green; amber, something is
 off and the show goes on; red, it does not. With `options` it shows the value of the field it names, with the fields joined to that one.

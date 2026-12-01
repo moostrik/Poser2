@@ -2,11 +2,11 @@
 
 import threading
 
-from .recent_values import RecentValues, percentile
+from .recent_values import RecentValues
 
 
 class Latency:
-    """The latencies of one hand-on over the last seconds, in ms: their average and their 99th percentile. Read at a
+    """The latencies of one hand-on over the last seconds, in ms: their average. Read at a
     given moment (`now`, perf_counter); 0 where no item came."""
 
     def __init__(self) -> None:
@@ -24,11 +24,6 @@ class Latency:
         with self._lock:
             _, latencies = self._latencies.recent(now)
             return float(latencies.mean()) if len(latencies) else 0.0
-
-    def get_percentile_99(self, now: float) -> float:
-        with self._lock:
-            _, latencies = self._latencies.recent(now)
-            return percentile(latencies, 0.99) if len(latencies) else 0.0
 
     def reset(self) -> None:
         with self._lock:

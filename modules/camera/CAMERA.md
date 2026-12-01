@@ -342,8 +342,7 @@ camera's own view too (`CameraReadingsDraw`).
   fixes it ([The OAK-D](#the-oak-d)). A camera without a correction is left out.
 - The time since a camera's last frame is in its readings (`video_age`), NaN before its first, which is red too.
 - A camera writes its rates and latencies into its readings on the app's tick (`CameraRates`), so a stream that
-  stopped falls to 0 there. Beside `camera_fps` they have no verdict; each camera's video and depth latency are pinned from its
-  readings ([PANEL.md](../panel/PANEL.md#the-pinned-bar)).
+  stopped falls to 0 there. Beside `camera_fps` they have no verdict.
 - An OAK counts its drops itself, where they happen, as the stage `Camera <id>` (`utils.DropWarning`): the OAK4 its
   tracklets, crops, poses, depth and clips, the OAK-D its clips. They are warned of as a stage's are.
 - `fov_factory` is not judged: it describes the build, not how the tripod was set this

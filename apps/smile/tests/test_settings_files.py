@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from apps.smile.settings import Settings
-from modules.settings import SettingsStore
+from modules.settings import BaseSettings, Field, Group, SettingsStore
 
 STORE: SettingsStore = SettingsStore(Path(__file__).resolve().parents[1] / 'data' / 'settings')
 
@@ -17,6 +17,15 @@ class SettingsFilesTest(unittest.TestCase):
             for name in names:
                 with self.subTest(group=group, name=name), self.assertNoLogs('modules.settings', level='WARNING'):
                     self.assertTrue(STORE.load(Settings(), group, name))
+
+    def test_the_pinned_readouts(self) -> None:
+        def pinned(settings: BaseSettings) -> list[str]:
+            names = [field.label or name for name, field in settings.fields.items() if field.pinned is not None and field.access == Field.READ]
+            for name, child in settings.children.items():
+                group = getattr(type(settings), name, None)
+                names += pinned(child) if not isinstance(group, Group) or group.pinned else []
+            return names
+        self.assertCountEqual(pinned(Settings()), ['drops', 'output', 'Image', 'last_duration'])
 
 
 if __name__ == '__main__':

@@ -57,8 +57,7 @@ class Render(ABC):
             DropWarning.set_first_picture(now)
             self._swapped = self._drawn
             self._latency.add(now, self._drawn)
-        settings: WindowManagerSettings = self.window_manager.settings
-        settings.latency, settings.latency_p99 = round(self._latency.get_average(now)), round(self._latency.get_percentile_99(now))
+        self.window_manager.settings.latency = round(self._latency.get_average(now))
 
     def run(self) -> None:
         """The window loop on the calling thread, the main thread, until the windows close."""

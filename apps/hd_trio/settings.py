@@ -276,7 +276,7 @@ class PoseGroup(BaseSettings):
     pose            : Group[PoseModelSettings]                = Group(PoseModelSettings, description="The pose model")
     perception      : Group[BoxPredictionPerceptionSettings]  = Group(BoxPredictionPerceptionSettings)
     pose_crop       : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=[max_players])
-    perception_frame_join: Group[PerceptionFrameJoinSettings]   = Group(PerceptionFrameJoinSettings, pinned=False)
+    perception_frame_join: Group[PerceptionFrameJoinSettings]   = Group(PerceptionFrameJoinSettings)
     pose_pipeline   : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings)
     angle_extractor : Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     bbox            : Group[BboxFeature]                      = Group(BboxFeature, share=_feature_share)
@@ -525,6 +525,7 @@ class RenderSettings(BaseSettings):
 
 class WindowsSettings(WindowManagerSettings):
     """The render's windows: window 0 the operator's, windows 1-3 the cameras'"""
+    latency: Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Segmentations", unit="ms", description="Capture of an image to the swap that first shows it with its mask, average")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
     window_1: Group[WindowSettings]        = Group(WindowSettings)
     window_2: Group[WindowSettings]        = Group(WindowSettings)

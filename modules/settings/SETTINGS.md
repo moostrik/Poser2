@@ -21,8 +21,8 @@ Every keyword but `default`, `access` and `saved` is a panel hint (`min`, `max`,
 `drag`, `seek`, `count`): the
 descriptor neither clamps nor checks against them. `widget` picks the control; `Widget.resolve` picks one from the
 type when it is `Widget.default`, and a widget that cannot show the type is refused at declaration.
-`saved=False` leaves the field out of the files. `pinned` names the row of the panel's pinned bar the field is in too
-(`Pinned.MAIN`, `Pinned.LATENCY`); `joined` puts its value after a `/` in the readout of the field before it
+`saved=False` leaves the field out of the files. `pinned` (`Pinned.MAIN`) puts the field in the panel's pinned bar
+too; `joined` puts its value after a `/` in the readout of the field before it
 ([PANEL.md, The pinned bar](../panel/PANEL.md#the-pinned-bar)).
 
 A new widget is a member of `Widget` with the types it shows in `_TYPES` (`modules/settings/widget.py`), a control

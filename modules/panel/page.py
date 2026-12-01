@@ -17,12 +17,12 @@ from typing import Callable, NamedTuple
 from nicegui import ui
 
 from modules.utils import LogRingBuffer
-from modules.settings import BaseSettings, Field, Access, Group, Pinned, SettingsStore, Widget
+from modules.settings import BaseSettings, Field, Access, Group, SettingsStore, Widget
 
 from .controls import DEPTH_BG, ActionButton, Control, PinnedReadout, access_css_class, build_control, build_entry, generate_label
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .file_controls import SettingsLink, file_controls
-from .state import LATENCY_KEY, PanelState
+from .state import PanelState
 
 logger = logging.getLogger(__name__)
 
@@ -316,9 +316,8 @@ def cam_ids(root: BaseSettings) -> dict[int, str]:
 
 
 def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -> None:
-    """The pinned fields of the whole tree above the tabs, scaled down: the main ones (`Pinned.MAIN`), a row of what
-    can be changed and a row of what can only be read, status badges first, then a row that folds, the
-    latencies (`Pinned.LATENCY`); each in the order of the panel's cards. A pinned field that is not `visible` is in the bar alone. Nothing when nothing is pinned."""
+    """The pinned fields of the whole tree above the tabs, scaled down: a row of what can be changed and a row of what
+    can only be read, the lights first; each in the order of the panel's cards. A pinned field that is not `visible` is in the bar alone. Nothing when nothing is pinned."""
     fields: list[tuple[BaseSettings, str, Field]] = []
     actions: list[tuple[BaseSettings, str, Field]] = []
 
@@ -345,9 +344,7 @@ def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -
         return
 
     inputs = [p for p in fields if p[2].access in (Access.WRITE, Access.READWRITE)]
-    read_only = [p for p in fields if p[2].access in (Access.READ, Access.INIT)]
-    readouts = [p for p in read_only if p[2].pinned is Pinned.MAIN]
-    latencies = [p for p in read_only if p[2].pinned is Pinned.LATENCY]
+    readouts = [p for p in fields if p[2].access in (Access.READ, Access.INIT)]
     ids: dict[int, str] = cam_ids(root)
     readouts.sort(key=lambda p: p[2].widget is not Widget.status)   # stable: tree order otherwise
     # The frame follows the bar's scaled height (see .poser-pinned in panel.css).
@@ -364,17 +361,6 @@ def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -
                     ActionButton(settings, name, field)
         if readouts:
             _readout_row(readouts, controls, ids, root)
-        if latencies:
-            with _folded_row("Latency", LATENCY_KEY, state):
-                _readout_row(latencies, controls, ids, root)
-
-
-def _folded_row(title: str, key: str, state: PanelState) -> ui.expansion:
-    """A row of the pinned bar that folds; the state remembers under `key` whether it is open."""
-    row = ui.expansion(title, value=state.card_open(key)).props("duration=0 dense dense-toggle").classes("w-full")
-    row.on("show", lambda: state.set_card_open(key, True))
-    row.on("hide", lambda: state.set_card_open(key, False))
-    return row
 
 
 def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list[Control], ids: dict[int, str],

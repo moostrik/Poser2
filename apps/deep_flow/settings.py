@@ -6,7 +6,7 @@ Its root ``Settings`` holds ``setup`` and ``flow``; each root group's files are 
 
 from enum import IntEnum, auto
 
-from modules.settings import BaseSettings, Field, Group, Widget
+from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, DepthReadings
 from modules.camera.oak4 import DepthSettings, Oak4CameraSettings, OakReadings
@@ -132,7 +132,7 @@ class PoseGroup(BaseSettings):
 
     _feature_share: list = [frequency, output_frequency]
 
-    pose_pipeline  : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings, pinned=False)
+    pose_pipeline  : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings)
     angle_extractor: Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     point          : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)
     velocity       : Group[VelocityFeature]                  = Group(VelocityFeature)
@@ -234,6 +234,7 @@ class RenderSettings(BaseSettings):
 
 class WindowsSettings(WindowManagerSettings):
     """The render's windows: window 0 the operator's, window 1 the output's"""
+    latency: Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="RGB-D", unit="ms", description="Capture of an image and its depth to the swap that first shows them, average")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
     window_1: Group[WindowSettings]        = Group(WindowSettings, defaults={'enabled': False})     # the output's, off
 

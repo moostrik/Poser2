@@ -27,7 +27,7 @@ Start an app from the venv: `.venv\Scripts\python launcher.py -app deep_flow`.
 
 ### Reading the panel
 
-The pinned bar shows one badge, `Camera`, and the latency row capture to arrival on the PC; `Drops` counts the camera's own drops too, and the log names them as `Camera <id>`; the verdicts are in `camera_health`, the numbers in the camera's `readings`, and which of its messages dropped in the log.
+The pinned bar shows one light, `Camera`; `Drops` counts the camera's own drops too, and the log names them as `Camera <id>`; the verdicts are in `camera_health`, the numbers in the camera's `readings`, and which of its messages dropped in the log.
 
 | Readout           | Expected     | When it is off                                 |
 |-------------------|--------------|------------------------------------------------|

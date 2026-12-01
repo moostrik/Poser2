@@ -18,59 +18,6 @@ camera's readings group; pinned values stay in their groups too; one name, `drop
 
 The survey's counts, 113 fields and 12 groups with nothing else, are not counted again here.
 
-## E. The pinned bar
-
-Worked out with Matthias, 2026-12-01 and 02; go 2026-12-01. The goal: the app's health at a glance, and no warning of what does not
-matter. The bar becomes one row: the lights `Camera`, `Drops` and `Output`, one latency number for each way to the show, and each
-app's own controls and show readouts. Amber: something is off, the show goes on. Red: it does not. Grey: it can't judge yet.
-
-| Light    | Shows                   | Amber                                               | Red                                        |
-|----------|-------------------------|-----------------------------------------------------|--------------------------------------------|
-| `Camera` | the slowest average fps | it is more than 5 % off; the mount                  | no frame for 1 s                           |
-| `Drops`  | lost in the last 10 s   | 1 or more                                           | something lost in each of the last 10 s    |
-| `Output` | the average fps         | the 1% low under three quarters of the target       | the 5% low under it                      |
-
-| App         | `Output`'s target | Latencies in the bar, the average of 10 s, from the capture      |
-|-------------|-------------------|------------------------------------------------------------------|
-| deep_flow   | the loop's        | `RGB-D` to the swap that first shows it, `Poses` to ready        |
-| low_flow    | the loop's        | `Segmentations` to the swap, `Poses` to ready                    |
-| hd_trio     | none: grey        | `Segmentations` to the swap, `Poses` to ready                    |
-| white_space | its light's, 32   | `Poses` to ready                                                 |
-| smile       | the loop's        | `Image` to the swap; no `Camera` light                           |
-
-The loop's target is what paces it **(seen: `WindowManager._write_rate`)**: the screen's refresh with v-sync, else `fps_limit`, else none.
-So a 120 Hz screen is green where the app makes 120 and red where it does not, and 60 by `fps_limit` is judged against 60.
-
-`Poses` is ready at the pose pipeline's last frame stage, before the prediction and the interpolation, which bridge this delay.
-`RGB-D` is the image with the depth of its capture on its view; `Depth` stays the camera's depth as it arrives.
-
-Output's numbers **(seen)**, the 13 timing logs at 60 Hz since 2026-11-21, each 25 s or more. With v-sync a missed refresh is shown for two,
-so a low reads about 60 or 30: the 1% low falls at 1 miss in 100, the 5% low at 1 in 20 **(deduction)**; the average hides it. Not
-checked: white_space's shares of 32, as no log holds its light's rate.
-
-| App         | Runs | Average, median (lowest) | 5% low, median (lowest) | 1% low, median | 1% low under 45 |
-|-------------|------|--------------------------|-------------------------|----------------|-----------------|
-| deep_flow   | 8    | 59.6 (58.6)              | 57.9 (57.5)             | 50.3           | 3 runs          |
-| low_flow    | 2    | 60.0 (60.0)              | 57.8 (57.2)             | 54.8           | 0               |
-| white_space | 2    | 60.0 (60.0)              | 56.3 (55.3)             | 53.5           | 0               |
-| smile       | 1    | 59.4                     | 59.1                    | 35.8           | 1 run           |
-
-One commit a step, with its documents and tests. No app is run; Matthias looks at the bar himself.
-
-- **E5. The latencies: the numbers in the bar, one average a step in the groups.** Problem **(seen)**: 20 fields, a 99th percentile beside
-  six, four of the last frame alone, and a folded row. To do: `Render`'s latency and the pose pipeline's, pinned `MAIN`, named as in the
-  table in each app's settings; the flow apps' pose pipeline group is pinned again. Gone: `Pinned.LATENCY`, the row and its fold, every
-  `latency_p99`, `get_percentile_99`, the join's `pose_set_latency`, `depth_latency`, `pose_latency`, `mask_latency`, `crop_latency`, and
-  low_flow's `_PerceptionFrameJoinSettings`: the join's readout is `Perception frames`. Check: a test of each app's pinned fields, the
-  settings files, `oak4_probe.py` imports. PANEL.md, PERCEPTION.md, smile's README where it names a readout.
-
-## Rules topic E touches
-
-- CLAUDE.md Settings: "Prefer a description for every field and panel shown to the user" (E5)
-- CLAUDE.md API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (E5)
-- CLAUDE.md API evolution: "Keep settings files in sync with code changes" (E5)
-- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (E5)
-
 ## Rules topic C touches
 
 - CLAUDE.md Concurrency: "A stage that drops an item shows the count to the user" (C1, C2, C3, C4)

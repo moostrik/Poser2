@@ -43,7 +43,7 @@ class Probe(BaseSettings):
     area = Field(Rect(0.0, 0.0, 1.0, 1.0))
     fps = Field(0.0, access=Field.READ, saved=False)
     low_fps = Field(0.0, access=Field.READ, joined=True)
-    latency = Field(0, access=Field.READ, pinned=Pinned.LATENCY)
+    latency = Field(0, access=Field.READ, pinned=Pinned.MAIN)
     reset = Field(False, widget=Widget.button)
     position = Field([0.0, 10.0], visible=False)
     drag = Field(-1.0, visible=False)

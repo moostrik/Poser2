@@ -6,7 +6,7 @@ from pathlib import Path
 
 from apps.deep_flow.settings import Settings
 from modules.render import MonitorSettings
-from modules.settings import SettingsStore, mirror
+from modules.settings import BaseSettings, Field, Group, SettingsStore, mirror
 
 STORE: SettingsStore = SettingsStore(Path(__file__).resolve().parents[1] / 'data' / 'settings')
 
@@ -35,6 +35,15 @@ class SettingsFilesTest(unittest.TestCase):
         monitors = [path for path, child in mirror.walk(settings) if isinstance(child, MonitorSettings)]
         self.assertCountEqual(settings.setup.render.viewers.monitors, [*monitors, 'flow.fluid.show'])
         self.assertIn('show', settings.flow.fluid.fields)
+
+    def test_the_pinned_readouts(self) -> None:
+        def pinned(settings: BaseSettings) -> list[str]:
+            names = [field.label or name for name, field in settings.fields.items() if field.pinned is not None and field.access == Field.READ]
+            for name, child in settings.children.items():
+                group = getattr(type(settings), name, None)
+                names += pinned(child) if not isinstance(group, Group) or group.pinned else []
+            return names
+        self.assertCountEqual(pinned(Settings()), ['camera', 'drops', 'output', 'RGB-D', 'Poses'])
 
 
 if __name__ == '__main__':

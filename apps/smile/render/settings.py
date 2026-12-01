@@ -9,6 +9,7 @@ from modules.window import WindowManagerSettings, WindowSettings
 
 class WindowsSettings(WindowManagerSettings):
     """The render's windows: window 0 the operator's, windows 1-2 the walls (`sphere.WALLS`)"""
+    latency: Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Image", unit="ms", description="Capture of a camera image to the swap that first shows it, average")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
     window_1: Group[WindowSettings]        = Group(WindowSettings)
     window_2: Group[WindowSettings]        = Group(WindowSettings)
