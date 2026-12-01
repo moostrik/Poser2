@@ -525,7 +525,7 @@ class RenderSettings(BaseSettings):
 
 class WindowsSettings(WindowManagerSettings):
     """The render's windows: window 0 the operator's, windows 1-3 the cameras'"""
-    latency: Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Segmentations", unit="ms", description="Capture of an image to the swap that first shows it with its mask, average")
+    latency: Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Segmentations", unit="ms", description="Capture of an image to the swap that first shows it with its mask, average (ms)")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
     window_1: Group[WindowSettings]        = Group(WindowSettings)
     window_2: Group[WindowSettings]        = Group(WindowSettings)

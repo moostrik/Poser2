@@ -58,9 +58,9 @@ class CameraReadings(BaseSettings):
 class RigCameraReadings(CameraReadings):
     """What a rig camera reports back about itself, for setting the rig up, a recording's playback included: its frames'
     latency, its tracklets and its mount."""
-    video_latency:    Field[float] = Field(0.0, access=Field.READ, label="Video", unit="ms", description="Frame capture to arrival on the PC, average")
+    video_latency:    Field[float] = Field(0.0, access=Field.READ, label="Video", unit="ms", description="Frame capture to arrival on the PC, average (ms)")
     tracker_fps:      Field[float] = Field(0.0, access=Field.READ, newline=True, description="Tracker updates/s")
-    tracker_latency:  Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the tracklets' arrival on the PC, average")
+    tracker_latency:  Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the tracklets' arrival on the PC, average (ms)")
     tracklets:        Field[int]   = Field(0, access=Field.READ, description="Active tracklets")
     # The mount as the board reports it: NaN until measured, and on a board without an IMU.
     tilt_measured:    Field[float] = Field(float('nan'), access=Field.READ, newline=True, description="Up-tilt (°) from the camera's own IMU")
@@ -73,7 +73,7 @@ class RigCameraReadings(CameraReadings):
 class DepthReadings(BaseSettings):
     """What a camera that delivers depth reports back about it, beside its other readings."""
     depth_fps:        Field[float] = Field(0.0, access=Field.READ, newline=True, description="Depth FPS")
-    depth_latency:    Field[float] = Field(0.0, access=Field.READ, label="Depth", unit="ms", description="Frame capture to the depth's arrival on the PC, average")
+    depth_latency:    Field[float] = Field(0.0, access=Field.READ, label="Depth", unit="ms", description="Frame capture to the depth's arrival on the PC, average (ms)")
 
 
 class CameraSettings(BaseSettings):
