@@ -14,12 +14,25 @@ from modules.utils import Rect
 def _frame(image: np.ndarray, nv12: bool = False, rotation: int = 0, mirror: bool = False) -> CameraFrame:
     rows: int = image.shape[0] * 2 // 3 if nv12 else image.shape[0]
     return CameraFrame(0, FrameType.VIDEO, image, 0.0, nv12=nv12,
-                       reprojection=rotation_reprojection((image.shape[1], rows), rotation), mirror=mirror)
+                       reprojection=rotation_reprojection((image.shape[1], rows), rotation), mirror=mirror,
+                       straightened=False)
 
 
 # 2 high, 3 wide: each pixel its own value
 IMAGE: np.ndarray = np.array([[1, 2, 3],
                               [4, 5, 6]], dtype=np.uint8)
+
+
+class StraightFrameTest(unittest.TestCase):
+    def test_a_frame_says_whether_it_is_straight(self) -> None:
+        with self.assertRaises(TypeError):
+            CameraFrame(0, FrameType.VIDEO, IMAGE, 0.0)         # pyright: ignore[reportCallIssue]
+
+    def test_a_straight_frame_with_a_reprojection_or_a_mirror_is_refused(self) -> None:
+        CameraFrame(0, FrameType.VIDEO, IMAGE, 0.0, straightened=True)
+        for way in ({'mirror': True}, {'reprojection': rotation_reprojection((3, 2), 90)}):
+            with self.assertRaisesRegex(ValueError, 'a straight frame'):
+                CameraFrame(0, FrameType.VIDEO, IMAGE, 0.0, straightened=True, **way)
 
 
 class BgrFrameTest(unittest.TestCase):
@@ -96,7 +109,8 @@ class StraightImageTest(unittest.TestCase):
         lens = np.array([[100.0, 0.0, 32.0], [0.0, 100.0, 24.0], [0.0, 0.0, 1.0]])
         view = lens.copy()
         view[0, 2] += 16.0
-        frame = CameraFrame(0, FrameType.VIDEO, image, 0.0, reprojection=PerspectiveReprojection(FlatLens(lens), (64, 48), view, source_size=(64, 48)))
+        frame = CameraFrame(0, FrameType.VIDEO, image, 0.0, reprojection=PerspectiveReprojection(FlatLens(lens), (64, 48), view, source_size=(64, 48)),
+                            straightened=False)
         straight = straight_image(frame)
         self.assertEqual(int(np.argmax(straight[24])), 26)       # a 16 px shift right
 
@@ -129,7 +143,7 @@ class SourceSizeTest(unittest.TestCase):
         moved = corrected_roi(roi, doubled)
         for a, b in ((moved.x, roi.x), (moved.y, roi.y), (moved.width, roi.width), (moved.height, roi.height)):
             self.assertAlmostEqual(a, b, places=6)
-        frame = CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 0.0, reprojection=doubled)
+        frame = CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 0.0, reprojection=doubled, straightened=False)
         self.assertEqual(straight_image(frame).shape, (96, 128, 3))
         corners = straight_corners(frame)
         for point, (x, y) in zip((corners.top_left, corners.top_right, corners.bottom_right, corners.bottom_left), ((0, 0), (1, 0), (1, 1), (0, 1))):

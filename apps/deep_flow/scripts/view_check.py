@@ -151,9 +151,10 @@ def main() -> int:
     last: dict[str, np.ndarray] = {}
     for i in range(count):
         t = float(i)
-        color_frame = CameraFrame(0, FrameType.VIDEO, colors[i], t, intrinsics=info.intrinsics)
+        color_frame = CameraFrame(0, FrameType.VIDEO, colors[i], t, intrinsics=info.intrinsics, straightened=True)
         uploader.submit_frame(color_frame)
-        uploader.submit_frame(CameraFrame(0, FrameType.DEPTH, depths[i], t, alignment=alignment, confidence=confidences[i]))
+        uploader.submit_frame(CameraFrame(0, FrameType.DEPTH, depths[i], t, alignment=alignment, confidence=confidences[i],
+                                          straightened=False))
         end = time.perf_counter() + 5.0
         while (len(images) <= i or len(gpu_depths) <= i) and time.perf_counter() < end:
             time.sleep(0.002)

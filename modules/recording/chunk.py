@@ -5,8 +5,8 @@ The tracks are recorded apart, in the temp folder, and for a `.mkv` merged by st
 The fixed info of the chunk goes into the file's tags; the per-frame lines go in as an attachment. The image tracks
 are `Track`'s, each its stream in the `.mkv`: 0 color, 1 depth, 2 the depth's confidence.
 
-The frames are as the camera delivered them: `straightened` says whether the camera straightened them itself, and
-`mirror` that they are still to be mirrored, as `CameraFrame`'s does; a replay straightens one not straightened
+The frames are as the camera delivered them: `straightened` says whether they were straight then, straightened and
+mirrored, and `mirror` that they are still to be mirrored, as `CameraFrame`'s do; a chunk with both is refused. A replay straightens one not straightened
 again from its readings and the app's rotation. The tracklets and the poses are in the straight image, the one the
 models see: straightened and mirrored.
 One line per frame, in the frames' order, so a line's place is its frame's number.
@@ -190,8 +190,16 @@ def _known(values: dict, names: frozenset[str], part: str) -> dict:
     return {name: value for name, value in values.items() if name in names}
 
 
-class VersionError(Exception):
-    """A chunk of a version this reader does not know, or with metadata and no version: nothing of it is read."""
+class RefusedError(Exception):
+    """A chunk that does not play: nothing of it is read."""
+
+
+class VersionError(RefusedError):
+    """A chunk of a version this reader does not know, or with metadata and no version."""
+
+
+class StraightMirrorError(RefusedError):
+    """A chunk whose video is straight and still to be mirrored: a straight image has no mirror to do."""
 
 
 def info_values(info: ChunkInfo) -> dict:
@@ -223,7 +231,7 @@ SOURCE_FRAME_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(S
 
 
 def chunk_info(values: dict) -> ChunkInfo:
-    """The info line's values as a `ChunkInfo`. Raises a `VersionError`."""
+    """The info line's values as a `ChunkInfo`. Raises a `RefusedError`."""
     _check_version(values)
     values = dict(_known({name: value for name, value in values.items() if name != 'version'}, INFO_FIELDS, 'info line'))
     alignment: dict | None = values.pop('depth_alignment', None)
@@ -231,12 +239,15 @@ def chunk_info(values: dict) -> ChunkInfo:
     if alignment is not None:
         alignment = _known(alignment, ALIGNMENT_FIELDS, 'depth alignment')
         depth_alignment = DepthAlignment(**{**alignment, 'color_size': tuple(alignment['color_size'])})
-    return ChunkInfo(**values, depth_alignment=depth_alignment)
+    info = ChunkInfo(**values, depth_alignment=depth_alignment)
+    if info.straightened and info.mirror:
+        raise StraightMirrorError('the chunk says straight and holds a mirror')
+    return info
 
 
 def tags_info(tags: dict[str, str]) -> ChunkInfo | None:
     """A chunk's info from its file's tags, as `merge_chunk` writes them, by their names in lower case; None for a
-    chunk whose tags lack it. A value a chunk has no tag for takes its default. Raises a `VersionError`."""
+    chunk whose tags lack it. A value a chunk has no tag for takes its default. Raises a `RefusedError`."""
     values: dict = {}
     try:
         for name in ['version'] + [entry.name for entry in fields(ChunkInfo)]:
@@ -256,7 +267,7 @@ def tags_info(tags: dict[str, str]) -> ChunkInfo | None:
 
 def info_beside(clip: Path) -> ChunkInfo | None:
     """The info line of the metadata beside an `.mp4` chunk's color clip, read alone; None when it has none. Raises a
-    `VersionError`."""
+    `RefusedError`."""
     beside: Path = metadata_beside(clip)
     if not beside.is_file():
         return None
@@ -369,7 +380,7 @@ class FrameLines(Sequence[FrameMetadata]):
 def parse_metadata(text: str, cam_id: int = 0) -> ChunkMetadata:
     """The info line and one `FrameMetadata` per following line, the tracklets of camera `cam_id`, each line
     parsed when it is first read (`FrameLines`). A last line that does not parse is left out: a chunk cut off
-    by a crash stops there, and what came before it is good. Raises a `VersionError`."""
+    by a crash stops there, and what came before it is good. Raises a `RefusedError`."""
     lines: list[str] = text.splitlines()
     info: ChunkInfo | None = None
     try:
@@ -456,7 +467,7 @@ def metadata_text(path: Path) -> str | None:
 
 
 def read_metadata(path: Path, cam_id: int = 0) -> ChunkMetadata:
-    """The metadata of a chunk; empty when it has none. Raises a `VersionError`."""
+    """The metadata of a chunk; empty when it has none. Raises a `RefusedError`."""
     text: str | None = metadata_text(path)
     return parse_metadata(text, cam_id) if text is not None else ChunkMetadata(None, [])
 

@@ -41,7 +41,7 @@ def feed(rec) -> None:
         rec.submit_frame(replace(frame, readings=replace(frame.readings, tilt=-20.0 + i)))
         if Track.DEPTH in rec.settings.tracks:
             rec.submit_frame(CameraFrame(0, FrameType.DEPTH, np.full((120, 160), 3000, np.uint16), t,
-                                         confidence=np.full((120, 160), 200, np.uint8)))
+                                         confidence=np.full((120, 160), 200, np.uint8), straightened=False))
         rec.submit_tracklets(cam_tracklets(0, t))
         rec.submit_poses(poses(t), {0: t}, t + 0.05)
         time.sleep(0.003)

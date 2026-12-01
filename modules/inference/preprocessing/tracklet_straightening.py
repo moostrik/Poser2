@@ -5,8 +5,9 @@ uploader makes its image."""
 from collections import deque
 from dataclasses import replace
 from threading import Lock
+from typing import TypeVar
 
-from modules.camera import CameraCrops, CameraFrame, CameraPoses, CameraTracklet, CameraTracklets, Reprojection, \
+from modules.camera import CameraCrops, CameraFrame, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, Reprojection, \
     corrected_keypoints, corrected_roi, mirror_keypoints, mirror_roi
 from modules.utils import Rect
 
@@ -14,14 +15,14 @@ NOTED: int = 16             # color frames per camera whose straightening is kep
 
 # A color frame's way into the image the uploader makes: its reprojection and its mirror
 Straightening = tuple[Reprojection | None, bool]
-AS_DELIVERED: Straightening = (None, False)
+Message = TypeVar('Message', CameraTracklets, CameraCrops, CameraPoses)
 
 
 class TrackletStraightening:
     """Each camera's last `NOTED` color frames' straightening, by capture time (`note`, on the submitting thread), and
-    a message straightened by its frame's (on its reader's thread). A message whose frame is
-    no longer noted takes the newest frame's; tracklets `straightened` already, or of a camera without frames yet, pass
-    as they are."""
+    a message straightened by its frame's (on its reader's thread) and marked `straightened`. A message marked already
+    passes as it is; one whose frame is no longer noted takes the newest frame's; one of a camera without frames yet
+    cannot be straightened."""
 
     def __init__(self) -> None:
         self._noted: dict[int, deque[tuple[float, Straightening]]] = {}    # per camera: (capture, its straightening)
@@ -33,51 +34,46 @@ class TrackletStraightening:
             noted = self._noted.setdefault(frame.cam_id, deque(maxlen=NOTED))
             noted.append((frame.timestamp, (frame.reprojection, frame.mirror)))
 
-    def straightened(self, cam_tracklets: CameraTracklets) -> CameraTracklets:
-        """The tracklets in the image the uploader makes, as their frame is straightened and mirrored."""
-        if cam_tracklets.straightened:
-            return cam_tracklets
-        return straightened_tracklets(cam_tracklets, *self._straightening_at(cam_tracklets))
+    def straightened(self, message: Message) -> Message | None:
+        """The message in the image the uploader makes, as its frame is straightened and mirrored; None of a camera
+        without frames yet, to go on `emptied`."""
+        if message.straightened:
+            return message
+        straightening: Straightening | None = self._straightening_at(message.cam_id, message.timestamp)
+        return None if straightening is None else straightened_message(message, straightening)
 
-    def straightened_crops(self, cam_crops: CameraCrops) -> CameraCrops:
-        """The camera's pose crops in the image the uploader makes, as their frame is straightened and mirrored."""
-        straightening: Straightening = self._straightening_at(cam_crops)
-        return replace(cam_crops, crops=[crop if crop.box is None else replace(crop, box=_straight_roi(crop.box, straightening))
-                                         for crop in cam_crops.crops])
-
-    def straightened_poses(self, cam_poses: CameraPoses) -> CameraPoses:
-        """The camera's poses in the image the uploader makes, as their frame is straightened and mirrored: their points
-        moved by the map, then mirrored."""
-        reprojection, mirror = self._straightening_at(cam_poses)
-        poses = []
-        for pose in cam_poses.poses:
-            keypoints = pose.keypoints if reprojection is None else corrected_keypoints(pose.keypoints, reprojection)
-            if mirror:
-                keypoints = mirror_keypoints(keypoints)
-            assert keypoints is not None
-            poses.append(replace(pose, keypoints=keypoints))
-        return replace(cam_poses, poses=poses)
-
-    def _straightening_at(self, message: CameraTracklets | CameraCrops | CameraPoses) -> Straightening:
-        """The straightening of the message's frame, the newest frame's when it is no longer noted; none for a camera
-        without frames yet."""
+    def _straightening_at(self, cam_id: int, capture: float) -> Straightening | None:
+        """The straightening of the frame captured at `capture`, the newest frame's when it is no longer noted; None for
+        a camera without frames yet."""
         with self._lock:
-            noted = self._noted.get(message.cam_id)
+            noted = self._noted.get(cam_id)
             if not noted:
-                return AS_DELIVERED
+                return None
             for timestamp, straightening in reversed(noted):
-                if timestamp == message.timestamp:
+                if timestamp == capture:
                     return straightening
             return noted[-1][1]
 
 
-def straightened_tracklets(cam_tracklets: CameraTracklets, reprojection: Reprojection | None,
-                           mirror: bool) -> CameraTracklets:
-    """The tracklets in the frame as the uploader makes it, as the image is: their boxes straightened by their frame's
+def emptied(message: Message) -> Message:
+    """The message with nothing found in it, marked `straightened`, as one dropped goes on."""
+    if isinstance(message, CameraTracklets):
+        return replace(message, tracklets=[], straightened=True)
+    if isinstance(message, CameraCrops):
+        return replace(message, crops=[], straightened=True)
+    return replace(message, poses=[], straightened=True)
+
+
+def straightened_message(message: Message, straightening: Straightening) -> Message:
+    """The message in the image as the uploader makes it: its boxes and points straightened by their frame's
     reprojection, then mirrored as the frame is, in `CameraFrame`'s order."""
-    tracklets: list[CameraTracklet] = [replace(tracklet, roi=_straight_roi(tracklet.roi, (reprojection, mirror)))
-                                       for tracklet in cam_tracklets.tracklets]
-    return replace(cam_tracklets, tracklets=tracklets, straightened=True)
+    if isinstance(message, CameraTracklets):
+        tracklets: list[CameraTracklet] = [replace(tracklet, roi=_straight_roi(tracklet.roi, straightening)) for tracklet in message.tracklets]
+        return replace(message, tracklets=tracklets, straightened=True)
+    if isinstance(message, CameraCrops):
+        crops = [crop if crop.box is None else replace(crop, box=_straight_roi(crop.box, straightening)) for crop in message.crops]
+        return replace(message, crops=crops, straightened=True)
+    return replace(message, poses=[_straight_pose(pose, straightening) for pose in message.poses], straightened=True)
 
 
 def _straight_roi(roi: Rect, straightening: Straightening) -> Rect:
@@ -85,3 +81,12 @@ def _straight_roi(roi: Rect, straightening: Straightening) -> Rect:
     if reprojection is not None:
         roi = corrected_roi(roi, reprojection)
     return mirror_roi(roi) if mirror else roi
+
+
+def _straight_pose(pose: CameraPose, straightening: Straightening) -> CameraPose:
+    reprojection, mirror = straightening
+    keypoints = pose.keypoints if reprojection is None else corrected_keypoints(pose.keypoints, reprojection)
+    if mirror:
+        keypoints = mirror_keypoints(keypoints)
+    assert keypoints is not None        # None only for None
+    return replace(pose, keypoints=keypoints)

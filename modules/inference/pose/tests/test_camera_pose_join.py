@@ -20,8 +20,8 @@ def keypoints(x: float = 0.5, y: float = 0.6, score: float = 0.9) -> np.ndarray:
     return np.full((17, 3), (x, y, score), dtype=np.float32)
 
 
-def message(timestamp: float, *poses: CameraPose, cam_id: int = 0) -> CameraPoses:
-    return CameraPoses(cam_id, timestamp, list(poses))
+def message(timestamp: float, *poses: CameraPose, cam_id: int = 0, straight: bool = True) -> CameraPoses:
+    return CameraPoses(cam_id, timestamp, list(poses), straightened=straight)
 
 
 def cut(timestamp: float, *track_ids: int, cam_id: int = 0, cropped: bool = True) -> tuple[FrameDict, dict[int, Image], dict[int, float]]:
@@ -73,11 +73,18 @@ class CameraPoseJoinTest(unittest.TestCase):
         np.testing.assert_allclose([box.x, box.y, box.width, box.height], [BOX.x, BOX.y, BOX.width, BOX.height], atol=1e-5)
 
     def test_its_points_are_straightened_as_their_frame(self) -> None:
-        self.join.note_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((4, 4, 3), np.uint8), 1.0, mirror=True))
-        self.join.submit_cam_poses(message(1.0, CameraPose(0, keypoints(0.7))))
+        self.join.note_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((4, 4, 3), np.uint8), 1.0, mirror=True, straightened=False))
+        for straight, x in ((False, 0.3), (True, 0.7)):             # a marked message passes as it is
+            self.join.submit_cam_poses(message(1.0 + straight, CameraPose(0, keypoints(0.7)), straight=straight))
+            self.join.submit(*cut(1.0 + straight, 0))
+            self.join.settle()
+            self.assertAlmostEqual(float(self.out[-1][0][Points2D].values[0, 0]), (x - 0.2) / 0.6, places=5)
+
+    def test_poses_not_straight_before_their_camera_s_first_frame_give_no_points_and_are_counted(self) -> None:
+        self.join.submit_cam_poses(message(1.0, CameraPose(0, keypoints()), straight=False))
         self.join.submit(*cut(1.0, 0))
-        self.join.settle()
-        self.assertAlmostEqual(float(self.out[0][0][Points2D].values[0, 0]), (0.3 - 0.2) / 0.6, places=5)
+        self.assertEqual(self.points(), [False])
+        self.assertEqual(self.settings.dropped, 1)
 
     def test_a_pose_waits_for_its_own_capture_s_points(self) -> None:
         self.join.submit_cam_poses(message(0.9, CameraPose(0, keypoints(0.2))))

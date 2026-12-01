@@ -30,7 +30,7 @@ class CameraColumnsTest(unittest.TestCase):
         rng = np.random.default_rng(7)
         self.frame_image: np.ndarray = rng.integers(0, 256, (120, 160), dtype=np.uint8)      # a mono camera's frame
         stream = torch.cuda.Stream()
-        images, ready = ImageUpload().upload([CameraFrame(2, FrameType.VIDEO, self.frame_image, 1.0)], stream)
+        images, ready = ImageUpload().upload([CameraFrame(2, FrameType.VIDEO, self.frame_image, 1.0, straightened=True)], stream)
         self.image = GpuImage(2, 1.0, images[0], ready)
 
     def wait_for_row(self, columns: CameraColumns) -> np.ndarray:

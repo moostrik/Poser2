@@ -25,8 +25,8 @@ class FakeCropStep:
         self.heard.append((frames, snapshot[0][0], snapshot[1]))
 
 
-def crops(timestamp: float, *track_ids: int) -> CameraCrops:
-    return CameraCrops(0, timestamp, True, [CameraCrop(track_id, track_id + 7, BOX) for track_id in track_ids])
+def crops(timestamp: float, *track_ids: int, straight: bool = True) -> CameraCrops:
+    return CameraCrops(0, timestamp, True, [CameraCrop(track_id, track_id + 7, BOX) for track_id in track_ids], straightened=straight)
 
 
 def snapshot(timestamp: float, image: object = 'image') -> tuple:
@@ -55,9 +55,15 @@ class CameraCropJoinTest(unittest.TestCase):
         self.join.submit_crops(crops(2.0))
         self.assertEqual(self.heard(), [(1.0, {0, 1}, 'a'), (2.0, set(), 'b')])
 
+    def test_crops_not_straight_before_their_camera_s_first_frame_go_on_empty_and_are_counted(self) -> None:
+        self.join.submit_crops(crops(1.0, 0, straight=False))
+        self.join.submit_snapshot(snapshot(1.0, 'a'))
+        self.assertEqual(self.heard(), [(1.0, set(), 'a')])
+        self.assertEqual(self.settings.dropped, 1)
+
     def test_a_pose_has_the_camera_s_box_straightened_as_its_frame(self) -> None:
-        self.join.note_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((4, 4, 3), np.uint8), 1.0, mirror=True))
-        self.join.submit_crops(crops(1.0, 0))
+        self.join.note_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((4, 4, 3), np.uint8), 1.0, mirror=True, straightened=False))
+        self.join.submit_crops(crops(1.0, 0, straight=False))
         self.join.submit_snapshot(snapshot(1.0))
         self.join.settle()
         pose = self.crop_step.heard[0][0][0]
@@ -96,7 +102,7 @@ class CameraCropJoinTest(unittest.TestCase):
 
     def test_a_frame_the_camera_does_not_pose_goes_nowhere(self) -> None:
         self.join.submit_crops(crops(1.0, 0))
-        self.join.submit_crops(CameraCrops(0, 2.0, False, [CameraCrop(0, 7, None)]))
+        self.join.submit_crops(CameraCrops(0, 2.0, False, [CameraCrop(0, 7, None)], straightened=True))
         for timestamp in (1.0, 2.0, 3.0):
             self.join.submit_snapshot(snapshot(timestamp))
         self.join.submit_crops(crops(3.0, 0))

@@ -33,7 +33,7 @@ def detector(model_type: ModelType) -> FaceDetector:
 
 
 def uploaded(image: np.ndarray, timestamp: float = 1.0) -> GpuImage:
-    frame = CameraFrame(0, FrameType.VIDEO, image, timestamp)
+    frame = CameraFrame(0, FrameType.VIDEO, image, timestamp, straightened=True)
     images, ready = ImageUpload().upload([frame], torch.cuda.Stream())
     return GpuImage(0, timestamp, images[0], ready, frame)
 

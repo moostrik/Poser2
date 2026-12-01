@@ -12,7 +12,7 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraTracklet, DepthAlignment, FrameReadings, SourceFrame, TrackingStatus
-from modules.recording.chunk import IMAGE_TRACKS, VERSION, ChunkInfo, Track, FrameMetadata, VersionError, finish_unmerged, frame_line, info_line, \
+from modules.recording.chunk import IMAGE_TRACKS, VERSION, ChunkInfo, Track, FrameMetadata, RefusedError, VersionError, finish_unmerged, frame_line, info_line, \
     info_values, make_chunk_name, make_file_name, make_folder_name, make_metadata_name, merge_chunk, parse_metadata, read_metadata, tags_info
 from modules.recording.player.chunk_readers import ChunkReaders, Decoding
 from modules.recording.player.recording_folder import RecordingFolder
@@ -113,6 +113,16 @@ class MissingNumberTest(unittest.TestCase):
     def test_an_empty_poses_entry_is_told_apart_from_none(self) -> None:
         frames = parse_metadata(self.INFO + frame_line(0, FrameMetadata(1.5, poses={})) + frame_line(1, FrameMetadata(1.6))).frames
         self.assertEqual((frames[0].poses, frames[1].poses), ({}, None))
+
+
+class StraightMirrorTest(unittest.TestCase):
+    def test_a_chunk_that_says_straight_and_holds_a_mirror_is_refused_by_its_line_and_its_tags(self) -> None:
+        both = ChunkInfo(320, 240, LENS, True, 60.0, straightened=True)
+        with self.assertRaisesRegex(RefusedError, 'straight and holds a mirror'):
+            parse_metadata(info_line(both) + frame_line(0, FrameMetadata(1.5)))
+        with self.assertRaisesRegex(RefusedError, 'straight and holds a mirror'):
+            tags_info({key: json.dumps(value) if value is None or isinstance(value, (list, dict)) else str(value)
+                       for key, value in info_values(both).items()})
 
 
 class UnknownFieldTest(unittest.TestCase):

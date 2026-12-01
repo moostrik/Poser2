@@ -95,7 +95,7 @@ in which box. Two joins bring them together.
 
 `CameraCropJoin` (`preprocessing/camera_crop_join.py`) takes the camera's pose crops, one message a frame, which come
 ahead of their points (`CameraCrops`), and the uploaded images. Each frame's crops go on to a crop step of its own as
-poses whose box is the camera's, straightened as their image, which cuts the PC's pose crops there as they are: no
+poses whose box is the camera's, straightened as their image unless marked straight already, which cuts the PC's pose crops there as they are: no
 padding and no interval of its own, as the camera's boxes have both.
 
 - A frame's crops wait for the image of their capture, or for a later one, which says it never comes: then they go on
@@ -107,8 +107,9 @@ padding and no interval of its own, as the camera's boxes have both.
 found in the same capture, the camera's own message of them (`CameraPoses`). Only the crop's box says where the points lie
 in the crop, so they are put in that box, where the PC's pose model would put its own.
 
-- A pose's points are those of its slot, the pose's `track_id`, in the message of its capture, straightened as their frame
-  with a `TrackletStraightening` of its own, as `CameraCropJoin` straightens its crops.
+- A pose's points are those of its slot, the pose's `track_id`, in the message of its capture, straightened as their frame,
+  unless marked straight already, with a `TrackletStraightening` of its own, as `CameraCropJoin` straightens its crops.
+  Crops and poses not marked of a camera without frames yet go on empty, counted in the joins' `dropped`.
 - A frame's poses come later than its crops, so a pose waits for the
   message of its own capture, or for a later one, which says it never comes. The camera sends one for every frame, empty
   for one it does not pose, and counts those that do not come (`dropped_poses`). A set of several cameras goes on whole,

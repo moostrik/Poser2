@@ -61,7 +61,8 @@ class SessionRecordersTest(unittest.TestCase):
 
     def video_set(self, t: float) -> None:
         for c in range(CAMS):
-            self.video_recorder.submit_frame(CameraFrame(c, FrameType.VIDEO, np.full((240, 320, 3), 80, np.uint8), t, arrival=t + 0.01))
+            self.video_recorder.submit_frame(CameraFrame(c, FrameType.VIDEO, np.full((240, 320, 3), 80, np.uint8), t, arrival=t + 0.01,
+                                                          straightened=True))
         time.sleep(0.005)
 
     def pose_set(self, t: float) -> None:

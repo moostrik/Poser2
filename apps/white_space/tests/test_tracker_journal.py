@@ -94,7 +94,7 @@ class TestJournalWriter(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             journal = TrackerJournal(settings, data_path=tmp)
             journal.start()
-            journal.submit_cam_tracklets(CameraTracklets(cam_id=2, timestamp=1.5, tracklets=[raw]))
+            journal.submit_cam_tracklets(CameraTracklets(cam_id=2, timestamp=1.5, tracklets=[raw], straightened=True))
             journal.stop()
 
             lines = self.read_lines(self.capture_folders(tmp, settings)[0])
@@ -109,7 +109,7 @@ class TestJournalWriter(unittest.TestCase):
             journal = TrackerJournal(settings, data_path=tmp)
             journal.start()
             before: float = time.perf_counter()
-            journal.submit_cam_tracklets(CameraTracklets(cam_id=2, timestamp=1.5, tracklets=[]))
+            journal.submit_cam_tracklets(CameraTracklets(cam_id=2, timestamp=1.5, tracklets=[], straightened=True))
             journal.stop()
             lines = self.read_lines(self.capture_folders(tmp, settings)[0])
             self.assertAlmostEqual(lines[0]['wall'], time.time(), delta=60.0)

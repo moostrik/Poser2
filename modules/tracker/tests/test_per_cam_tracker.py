@@ -105,7 +105,7 @@ class TestLifecycle(unittest.TestCase):
         tracker.add_tracklet_callback(lambda players: heard.append((set(players), threading.current_thread().name)))
         tracker.start()
         try:
-            message = CameraTracklets(0, 1.0, [CameraTracklet(0, 7, TrackingStatus.TRACKED, Rect(0.4, 0.2, 0.2, 0.7), 10, 1.0)])
+            message = CameraTracklets(0, 1.0, [CameraTracklet(0, 7, TrackingStatus.TRACKED, Rect(0.4, 0.2, 0.2, 0.7), 10, 1.0)], straightened=True)
             tracker.submit_cam_tracklets(message)
             tracker.update(1.0)
             self.assertTrue(tracker._stage.settle())

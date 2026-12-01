@@ -27,7 +27,7 @@ class _Recorder:
 
 
 def frame(cam_id: int, timestamp: float) -> CameraFrame:
-    return CameraFrame(cam_id, FrameType.VIDEO, np.zeros((2, 2), np.uint8), timestamp)
+    return CameraFrame(cam_id, FrameType.VIDEO, np.zeros((2, 2), np.uint8), timestamp, straightened=False)
 
 
 def synced(fps: float) -> tuple[CameraSync, list[dict[int, SyncMessage]]]:
@@ -57,7 +57,7 @@ class CameraSyncTest(unittest.TestCase):
         sync = CameraSync(CameraSyncSettings())
         calls: list[int] = []
         sync.add_set_callback(_Recorder(0, calls).fire)
-        sync.submit(CameraFrame(0, FrameType.DEPTH, np.zeros((2, 2), np.uint16), 12.5))
+        sync.submit(CameraFrame(0, FrameType.DEPTH, np.zeros((2, 2), np.uint16), 12.5, straightened=False))
         self.assertEqual(calls, [])
 
     def test_a_set_holds_one_frame_of_each_camera(self) -> None:

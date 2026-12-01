@@ -45,7 +45,8 @@ class FakeDevice:
 
     def push(self, image: np.ndarray, rotation: int = 0, mirror: bool = False) -> None:
         frame = CameraFrame(cam_id=0, kind=FrameType.VIDEO, image=image, timestamp=time.perf_counter(),
-                            reprojection=rotation_reprojection((image.shape[1], image.shape[0]), rotation), mirror=mirror)
+                            reprojection=rotation_reprojection((image.shape[1], image.shape[0]), rotation), mirror=mirror,
+                            straightened=False)
         for c in self.callbacks:
             c(frame)
 

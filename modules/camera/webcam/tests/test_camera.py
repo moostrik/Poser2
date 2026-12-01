@@ -96,6 +96,7 @@ class TestWebCamera(unittest.TestCase):
         assert reprojection is not None
         self.assertEqual((reprojection.rotation, reprojection.size), (270, (4, 6)))
         self.assertTrue(frame.mirror)
+        self.assertFalse(frame.straightened)
 
     def test_it_asks_the_driver_for_its_highest_rate(self):
         self.camera = Camera(self.settings)

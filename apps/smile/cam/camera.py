@@ -53,7 +53,7 @@ class Camera:
         self._callbacks: Broadcast[[CameraFrame]] = Broadcast(name='camera frame')
         self._device_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='device frame')
         # the newest frame, stamped when it arrived; 0 before the first
-        self._frame: CameraFrame = CameraFrame(0, FrameType.VIDEO, NO_FRAME, 0.0)
+        self._frame: CameraFrame = CameraFrame(0, FrameType.VIDEO, NO_FRAME, 0.0, straightened=True)
         self._image: np.ndarray | None = None
         self._online: bool = False          # the online source has the image: the device and the image source are muted
         # The newest frame handed over (the device's or the phone's), for this thread to hand on
@@ -150,7 +150,7 @@ class Camera:
         """A frame of the online source, handed over like any other; dropped while the source is off."""
         if not self._online:
             return
-        self._hand_over(CameraFrame(0, FrameType.VIDEO, frame, perf_counter()))
+        self._hand_over(CameraFrame(0, FrameType.VIDEO, frame, perf_counter(), straightened=True))
 
     def _run(self) -> None:
         """Hands each frame handed over on as it comes, and emits the image input at its own rate while it is in use;
@@ -179,7 +179,7 @@ class Camera:
                     # on an absolute schedule: each image is due a period after the last one's due time, not after
                     # it came out
                     next_image = max(next_image + 1.0 / IMAGE_FPS, now - 1.0 / IMAGE_FPS)
-                    self._emit(CameraFrame(0, FrameType.VIDEO, image, now))
+                    self._emit(CameraFrame(0, FrameType.VIDEO, image, now, straightened=True))
             except Exception:
                 logger.exception('Camera: a frame failed')
 

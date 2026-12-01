@@ -23,7 +23,7 @@ def video_frame(i: int, timestamp: float | None = None) -> CameraFrame:
     """Frame `i`, captured at `i` s unless given."""
     t: float = float(i) if timestamp is None else timestamp
     return CameraFrame(0, FrameType.VIDEO, np.full((720, 896, 3), i % 255, np.uint8), t, readings=FrameReadings(-30.0 + i, 1.0, 1000, 100),
-                       intrinsics=LENS, arrival=t + 0.01)
+                       intrinsics=LENS, arrival=t + 0.01, straightened=False)
 
 
 POINTS: np.ndarray = np.tile(np.array([[0.25, 0.5, 0.9]], dtype=np.float32), (17, 1))
@@ -42,14 +42,14 @@ def poses(timestamp: float, cam_id: int = 0) -> FrameDict:
 
 def tracklets(timestamp: float) -> CameraTracklets:
     tracklet = CameraTracklet(cam_id=0, id=1, status=TrackingStatus.TRACKED, roi=Rect(0.1, 0.2, 0.3, 0.4), age=1, timestamp=timestamp)
-    return CameraTracklets(0, timestamp, [tracklet], arrival=timestamp + 0.033)
+    return CameraTracklets(0, timestamp, [tracklet], arrival=timestamp + 0.033, straightened=True)
 
 
 def depth_frame(value: int, timestamp: float, confidence: int = 255, cam_id: int = 0,
                 size: tuple[int, int] = (374, 300)) -> CameraFrame:
     """A camera's depth frame of `value` mm, with a confidence of `confidence`."""
     return CameraFrame(cam_id, FrameType.DEPTH, np.full(size[::-1], value, np.uint16), timestamp,
-                       confidence=np.full(size[::-1], confidence, np.uint8))
+                       confidence=np.full(size[::-1], confidence, np.uint8), straightened=False)
 
 
 def stream_packets(path: Path, stream: int) -> list[tuple[int, bool]]:
@@ -98,7 +98,7 @@ def cam_frame(cam_id: int, value: int, timestamp: float, straightened: bool = Fa
                        intrinsics=LENS, arrival=timestamp + 0.01, straightened=straightened)
 
 
-def cam_tracklets(cam_id: int, timestamp: float, straightened: bool = False) -> CameraTracklets:
+def cam_tracklets(cam_id: int, timestamp: float, straightened: bool = True) -> CameraTracklets:
     tracklet = CameraTracklet(cam_id=cam_id, id=1, status=TrackingStatus.TRACKED, roi=Rect(0.1, 0.2, 0.3, 0.4), age=1, timestamp=timestamp)
     return CameraTracklets(cam_id, timestamp, [tracklet], arrival=timestamp + 0.033, straightened=straightened)
 

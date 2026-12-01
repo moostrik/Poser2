@@ -106,4 +106,4 @@ class Camera(Thread):
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=FrameType.VIDEO, image=image,
                                          timestamp=arrival,
                                          reprojection=rotation_reprojection((image.shape[1], image.shape[0]), self.rotation),
-                                         mirror=self.settings.mirror))
+                                         mirror=self.settings.mirror, straightened=False))

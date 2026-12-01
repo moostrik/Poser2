@@ -28,6 +28,14 @@ One job: hand an app a camera. That is three things.
 - A camera that runs a pose model hands on three messages of a frame, each on its own: its tracklets, the boxes with
   their slots (`CameraTracklets`), its pose crops (`CameraCrops`), and its poses, the points of each slot
   (`CameraPoses`), one for every frame, empty for one it does not pose.
+- Every output says which of two spaces it is in (`straightened`, required): the image as the sensor took it, through its
+  lens correction, or the straight image, straightened and mirrored. The way between them, the `reprojection` and then the
+  mirror, stays on the frame, found by the capture's stamp, so a straight frame carries neither (`CameraFrame` refuses
+  both); what a model finds is marked as the model saw the frame. A depth is on its own camera's view, which its
+  `DepthAlignment` takes to the first space, and is never marked straight; a crop's points are put into the frame on the
+  camera. On the PC one rule holds for all: what is marked passes, the rest is straightened by its frame's way and marked,
+  the images and the depth in their GPU passes, the rest in `TrackletStraightening`; unmarked and before its camera's first
+  frame it goes on empty and counted.
 - A camera hands its frames and its models' boxes and points as delivered: the uploader straightens them on the
   GPU by the frame's `reprojection`, its rotation among it, then mirrors them by `mirror`, in that order, into the
   straight image the models see, where tracklets and poses live from then on and are recorded
@@ -73,7 +81,7 @@ One job: hand an app a camera. That is three things.
   frame is not its straight image's size through the rotation; the boxes, the image and the depth are moved by it.
   Tracklets are straightened in the upload, by the reprojection and mirror of the frame they were found in
   (`TrackletStraightening`, the SerialUploader's and the BatchUploader's alike); a camera that straightens on the
-  device hands them on straight already. Recording follows the
+  device hands them on marked straight. Recording follows the
   placement ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)). A backend runs the placement its device can
   and refuses another at open with an error that names it
   (`require_placement`): the OAK4's grey frame is straightened on the device only, its color at `CAMERA` not as a

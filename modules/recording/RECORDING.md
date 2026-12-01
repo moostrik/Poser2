@@ -29,12 +29,15 @@ mirrored in any player, as shown. `ChunkInfo.straightened` says which: true for 
 when delivered, by its camera or at an earlier recording, false for one still to be straightened. The recorder takes it
 from the chunk's first frame (`CameraFrame.straightened`), which every camera backend and the replay camera set, so a
 recording of a recording played says what the first one did; a frame's `mirror` is stored with it, and its readings, from which replay builds the reprojection
-again through the app's rotation, the recording keeping none.
+again through the app's rotation, the recording keeping none. Straight means straightened and mirrored, so a chunk that says
+straight and holds a mirror is refused when it opens, by name, for a replay and a fed camera alike; a chunk without info
+counts as straight, as nothing is straightened again without it. A recording's depth is on its own view, never straight.
 
 The tracklets and the poses are always in the straight image, the one the models see, as labels live in a dataset's
 rectified frame: the recorder takes the tracklets after the uploader has straightened them with the frame they were
 found in (`TrackletStraightening`, in either uploader), the camera's own and the PC detector's alike; the OAK-D's
-are straight as delivered from its warp. Playback hands them on marked `straightened`, so nothing straightens them again. An OAK4 recording
+are straight as delivered from its warp. It takes only those marked `straightened` (an error otherwise), and a chunk keeps
+no mark for them: they are straight by its layout. Playback hands them on marked `straightened`, so nothing straightens them again. An OAK4 recording
 whose tilt is tuned anew so plays its tracklets and poses on the old straightening; the PC detector and the pose model
 make fresh ones ([the recorded poses](#the-recorded-poses)).
 

@@ -75,7 +75,7 @@ class FakeSmile:
         from modules.inference import GpuImage, ImageUpload
         if not hasattr(self, '_upload'):
             self._upload, self._stream = ImageUpload(), torch.cuda.Stream()
-        frame = CameraFrame(0, FrameType.VIDEO, image, time.perf_counter())
+        frame = CameraFrame(0, FrameType.VIDEO, image, time.perf_counter(), straightened=True)
         images, ready = self._upload.upload([frame], self._stream)
         return GpuImage(0, frame.timestamp, images[0], ready, frame)
 

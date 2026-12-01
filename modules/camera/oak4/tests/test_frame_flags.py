@@ -1,15 +1,18 @@
 """What a frame carries: the mirror the camera leaves to the host, and the reprojection, the tilt correction's through
 the rotation. Runs without a device. On a depthai 3 install (`.venv`)."""
 
+import struct
 import unittest
 from datetime import timedelta
 from unittest.mock import MagicMock
 
+import depthai as dai
 import numpy as np
 
 from modules.camera import CameraFrame, FrameType, PerspectiveReprojection, Projection, ReprojectionPlacement
 from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
+from modules.camera.oak4.pose_crop import CROPS_FORMAT
 
 
 def on_device(depth: DepthSettings | None = None, **settings) -> Camera:
@@ -67,6 +70,29 @@ class FrameFlagsTest(unittest.TestCase):
     def test_the_color_at_pc_and_the_grey_say_whether_they_are_straight(self) -> None:
         self.assertFalse(emitted(Camera(Oak4CameraSettings())).straightened)
         self.assertTrue(emitted(on_device(color=False)).straightened)
+
+    def test_a_depth_is_never_straight(self) -> None:
+        for camera in (Camera(Oak4CameraSettings()), on_device(color=False)):
+            frames: list[CameraFrame] = []
+            camera.running = True
+            camera.add_frame_callback(frames.append)
+            camera._emit_frame(FrameType.DEPTH, np.zeros((6, 4), np.uint16), 1.0, 1.0)
+            self.assertFalse(frames[0].straightened)
+
+    def test_what_the_models_find_is_marked_as_they_saw_the_frame(self) -> None:
+        for camera, straight in ((Camera(Oak4CameraSettings()), False), (on_device(), True), (on_device(color=False), True)):
+            found: list = []
+            camera.running = True
+            for add in (camera.add_tracklet_callback, camera.add_crops_callback, camera.add_poses_callback):
+                add(found.append)
+            camera._emit_tracklets([], 1.0, 1.0)
+            message = MagicMock(**{'getData.return_value': struct.pack(CROPS_FORMAT, True), 'getSequenceNum.return_value': 0,
+                                   'getTimestamp.return_value': dai.Clock.now()})
+            camera._crops_callback('', message)
+            message.getData.return_value = b''
+            camera._poses_callback('', message)
+            self.assertEqual([(type(each).__name__, each.straightened) for each in found],
+                             [('CameraTracklets', straight), ('CameraCrops', straight), ('CameraPoses', straight)])
 
     def test_a_new_reprojection_goes_to_the_device_once(self) -> None:
         camera = on_device()

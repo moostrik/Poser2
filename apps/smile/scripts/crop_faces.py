@@ -28,7 +28,7 @@ def crop_file(detector: FaceDetector, upload: ImageUpload, path: Path, out: Path
     image = cv2.imread(str(path))
     if image is None:
         return f'{path}: not an image'
-    frame = CameraFrame(0, FrameType.VIDEO, image, time.perf_counter())
+    frame = CameraFrame(0, FrameType.VIDEO, image, time.perf_counter(), straightened=True)
     images, ready = upload.upload([frame], torch.cuda.current_stream())
     faces = detector.detect(GpuImage(0, frame.timestamp, images[0], ready, frame)).faces
     if not faces:

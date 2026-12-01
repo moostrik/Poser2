@@ -468,7 +468,10 @@ class Recorder(Thread):
             self.recording_join.submit_frame(frame)
 
     def submit_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The tracklets in the straight image, the camera's or the PC detector's: while recording, to the join."""
+        """The tracklets in the straight image, the camera's or the PC detector's: while recording, to the join; an error
+        for those not in it, as a recording's are by its layout."""
+        if not cam_tracklets.straightened:
+            raise ValueError(f'camera {cam_tracklets.cam_id}: the recorder takes straightened tracklets only')
         if self._taking_parts():
             self.recording_join.submit_tracklets(cam_tracklets)
 

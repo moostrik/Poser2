@@ -131,7 +131,7 @@ class Camera:
         timestamp: float = captured if captured is not None else self._video_timestamp if self._video_timestamp is not None else arrival
         if frame_type == FrameType.DEPTH:
             self.rates.add_depth(arrival, timestamp)
-        straight: bool = info is not None and info.straightened        # straightened when delivered
+        straight: bool = info is None or info.straightened      # when delivered; without info nothing is straightened again
         reprojection: Reprojection | None = None
         if info is not None and not straight:
             reprojection = (self.tilt_correction.reprojection if self.tilt_correction is not None
@@ -143,7 +143,7 @@ class Camera:
         nv12: bool = frame_type == FrameType.VIDEO and self.player.nv12
         frame = CameraFrame(cam_id=self.cam_id, kind=frame_type, image=clip.image, timestamp=timestamp, nv12=nv12, mirror=mirror,
                             reprojection=reprojection, readings=readings, intrinsics=intrinsics, alignment=alignment, arrival=arrival,
-                            confidence=clip.confidence, straightened=straight)
+                            confidence=clip.confidence, straightened=straight and frame_type == FrameType.VIDEO)
         self._frame_callbacks(frame)
         if frame_type == FrameType.VIDEO and metadata is not None:
             self._queue_recorded(metadata, timestamp)

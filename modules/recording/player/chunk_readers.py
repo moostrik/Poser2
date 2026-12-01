@@ -7,7 +7,7 @@ camera plays its frames captured from half a frame period before camera 0's firs
 its last; a range from a chunk's start or to its end takes every camera's from its start or to its end, where the
 recorder cut them all at one time. A camera plays the tracks it
 has (`Track`): color, depth where its chunk holds depth, and its confidence, decoded gray, where the chunk holds
-that too (`ChunkInfo.confidence`). A camera whose chunk is of a version the reader does not know plays nothing of it."""
+that too (`ChunkInfo.confidence`). A camera whose chunk is refused (`RefusedError`) plays nothing of it."""
 
 import logging
 from collections.abc import Sequence
@@ -19,7 +19,7 @@ import numpy as np
 
 from modules.video import DEPTH_STEP_MM, Hardware, StreamFrameCallback, StreamReader
 
-from ..chunk import ChunkInfo, ChunkMetadata, Track, FrameMetadata, VersionError, chunk_tracks, image_tracks, make_chunk_name, make_file_name, read_metadata
+from ..chunk import ChunkInfo, ChunkMetadata, Track, FrameMetadata, RefusedError, chunk_tracks, image_tracks, make_chunk_name, make_file_name, read_metadata
 from .play_clock import PlayClock
 from .recording_folder import RecordingFolder
 
@@ -66,7 +66,7 @@ class ChunkReaders:
         self.chunk: int = chunk
         self.tracks: dict[int, set[Track]] = {}       # each camera's tracks: what its frames wait for
         self.metadata: dict[int, ChunkMetadata] = {}
-        self._refused: set[int] = set()               # the cameras whose chunk this reader does not know
+        self._refused: set[int] = set()               # the cameras whose chunk is refused
         if known is not None and known.folder.path == folder.path and known.chunk == chunk:
             self.metadata = dict(known.metadata)
             self._refused = set(known._refused)
@@ -74,7 +74,7 @@ class ChunkReaders:
             for c in range(num_cams):
                 try:
                     self._read_metadata(c, decoding.suffix)
-                except VersionError as e:
+                except RefusedError as e:
                     logger.error('Camera %d plays nothing of chunk %d of %s: %s', c, chunk, folder.name, e)
                     self._refused.add(c)
         ranges: dict[int, tuple[int, int | None]] = {c: self._range(c, lo, hi) for c in range(num_cams)}

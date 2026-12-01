@@ -46,12 +46,12 @@ class Nv12ToRgbTest(unittest.TestCase):
 
 
 def _color(timestamp: float, cam_id: int = 0) -> CameraFrame:
-    return CameraFrame(cam_id, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), timestamp)
+    return CameraFrame(cam_id, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), timestamp, straightened=False)
 
 
 def _depth(timestamp: float, cam_id: int = 0) -> CameraFrame:
     return CameraFrame(cam_id, FrameType.DEPTH, np.zeros((30, 40), np.uint16), timestamp,
-                       confidence=np.full((30, 40), 255, np.uint8))
+                       confidence=np.full((30, 40), 255, np.uint8), straightened=False)
 
 
 def _tracklet(roi: Rect, timestamp: float) -> CameraTracklet:
@@ -131,7 +131,7 @@ class HandOffTest(unittest.TestCase):
         self.uploader.start()
         frame = _depth(3.0)
         frame.image[:] = 1500
-        unsure = CameraFrame(0, FrameType.DEPTH, frame.image, 4.0, confidence=np.full((30, 40), 51, np.uint8))
+        unsure = CameraFrame(0, FrameType.DEPTH, frame.image, 4.0, confidence=np.full((30, 40), 51, np.uint8), straightened=False)
         self.uploader.submit_frame(frame)
         self.uploader.submit_frame(unsure)
         self.wait_for(2)
@@ -151,7 +151,7 @@ class HandOffTest(unittest.TestCase):
             self.uploader.start()
             for t in (1.0, 2.0, 3.0, 4.0):
                 self.uploader.submit_frame(_depth(t) if t in (1.0, 4.0) else
-                                           CameraFrame(0, FrameType.DEPTH, np.zeros((30, 40), np.uint16), t))
+                                           CameraFrame(0, FrameType.DEPTH, np.zeros((30, 40), np.uint16), t, straightened=False))
                 self.wait_for(int(t))
             wait_for(lambda: len(finished) >= 4, 5.0)
         for handed in (depths, finished):
@@ -177,7 +177,7 @@ class HandOffTest(unittest.TestCase):
         with self.assertLogs('modules.utils.stage', 'ERROR'):
             self.uploader.submit_frame(_color(1.0))
             self.uploader.submit_frame(_depth(1.0))
-            self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [_tracklet(Rect(0.1, 0.2, 0.3, 0.4), 1.0)]))
+            self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [_tracklet(Rect(0.1, 0.2, 0.3, 0.4), 1.0)], straightened=False))
             self.assertTrue(self.uploader._stage.settle())
         self.assertEqual(snapshots, [({0: None}, {0: 1.0}, None)])
         self.assertEqual([(d.timestamp, d.depth) for d in depths], [(1.0, None)])
@@ -207,11 +207,13 @@ class HandOffTest(unittest.TestCase):
         self.uploader.add_tracklet_callback(handed.append)
         self.uploader.start()
         shift = shifted((64, 48), 0.25)
-        self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, reprojection=shift))
-        self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 2.0, mirror=True))
+        self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, reprojection=shift,
+                                               straightened=False))
+        self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 2.0, mirror=True, straightened=False))
         box = Rect(0.1, 0.2, 0.3, 0.4)
-        self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [_tracklet(box, 1.0)]))   # the frame of 1.0, after the frame of 2.0
-        self.uploader.submit_tracklets(CameraTracklets(0, 2.0, [_tracklet(box, 2.0)]))
+        # the frame of 1.0, after the frame of 2.0
+        self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [_tracklet(box, 1.0)], straightened=False))
+        self.uploader.submit_tracklets(CameraTracklets(0, 2.0, [_tracklet(box, 2.0)], straightened=False))
         end = time.perf_counter() + 5.0
         while len(handed) < 2 and time.perf_counter() < end:
             time.sleep(0.005)
@@ -224,8 +226,8 @@ class HandOffTest(unittest.TestCase):
         self.uploader.add_tracklet_callback(handed.append)
         self.uploader.start()
         self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0,
-                                               reprojection=rotation_reprojection((64, 48), 90), mirror=True))
-        self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [_tracklet(Rect(0.1, 0.2, 0.3, 0.4), 1.0)]))
+                                               reprojection=rotation_reprojection((64, 48), 90), mirror=True, straightened=False))
+        self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [_tracklet(Rect(0.1, 0.2, 0.3, 0.4), 1.0)], straightened=False))
         end = time.perf_counter() + 5.0
         while not handed and time.perf_counter() < end:
             time.sleep(0.005)
@@ -239,7 +241,7 @@ class HandOffTest(unittest.TestCase):
         self.uploader.start()
         self.uploader.submit_frame(CameraFrame(0, FrameType.DEPTH, np.full((30, 40), 1500, np.uint16), 1.0,
                                                confidence=np.full((30, 40), 255, np.uint8),
-                                               reprojection=rotation_reprojection((40, 30), 90)))
+                                               reprojection=rotation_reprojection((40, 30), 90), straightened=False))
         end = time.perf_counter() + 5.0
         while not depths and time.perf_counter() < end:
             time.sleep(0.005)
@@ -251,13 +253,24 @@ class HandOffTest(unittest.TestCase):
         handed: list[CameraTracklets] = []
         self.uploader.add_tracklet_callback(handed.append)
         self.uploader.start()
-        self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, mirror=True))
+        self.uploader.submit_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, mirror=True, straightened=False))
         message = CameraTracklets(0, 1.0, [_tracklet(Rect(0.1, 0.2, 0.3, 0.4), 1.0)], straightened=True)
         self.uploader.submit_tracklets(message)
         end = time.perf_counter() + 5.0
         while not handed and time.perf_counter() < end:
             time.sleep(0.005)
         self.assertIs(handed[0], message)
+
+    def test_tracklets_before_their_camera_s_first_frame_go_on_empty_and_are_counted_unless_they_are_straight(self) -> None:
+        handed: list[CameraTracklets] = []
+        self.uploader.add_tracklet_callback(handed.append)
+        self.uploader.start()
+        tracklet = _tracklet(Rect(0.1, 0.2, 0.3, 0.4), 1.0)
+        for straight in (False, True):
+            self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [tracklet], straightened=straight))
+        self.assertTrue(self.uploader._stage.settle())
+        self.assertEqual([(message.tracklets, message.straightened) for message in handed], [([], True), ([tracklet], True)])
+        self.assertEqual(self.uploader.settings.dropped, 1)
 
     def test_each_image_is_handed_on_as_a_snapshot_of_one(self) -> None:
         snapshots: list[ImageSnapshot] = []
@@ -287,9 +300,9 @@ class ImageUploadTest(unittest.TestCase):
     def test_a_stack_gives_each_image_as_one_by_one_does(self) -> None:
         rng = np.random.default_rng(0)
         shift = shifted((64, 48), 0.1)
-        frames = [CameraFrame(0, FrameType.VIDEO, rng.integers(0, 255, (48, 64), np.uint8), 1.0),
-                  CameraFrame(1, FrameType.VIDEO, rng.integers(0, 255, (48, 64), np.uint8), 1.0, reprojection=shift),
-                  CameraFrame(2, FrameType.VIDEO, rng.integers(0, 255, (48, 64), np.uint8), 1.0, mirror=True)]
+        frames = [CameraFrame(0, FrameType.VIDEO, rng.integers(0, 255, (48, 64), np.uint8), 1.0, straightened=True),
+                  CameraFrame(1, FrameType.VIDEO, rng.integers(0, 255, (48, 64), np.uint8), 1.0, reprojection=shift, straightened=False),
+                  CameraFrame(2, FrameType.VIDEO, rng.integers(0, 255, (48, 64), np.uint8), 1.0, mirror=True, straightened=False)]
         stream = torch.cuda.Stream()
         stacked, ready = ImageUpload().upload(frames, stream)
         ready.synchronize()
@@ -306,7 +319,8 @@ class ImageUploadTest(unittest.TestCase):
         stream = torch.cuda.Stream()
         upload = ImageUpload()
         for rotation, mirror in ((90, False), (180, True), (270, True), (0, True)):
-            frame = CameraFrame(0, FrameType.VIDEO, bgr, 1.0, reprojection=rotation_reprojection((10, 6), rotation), mirror=mirror)
+            frame = CameraFrame(0, FrameType.VIDEO, bgr, 1.0, reprojection=rotation_reprojection((10, 6), rotation), mirror=mirror,
+                                straightened=False)
             expected = torch.from_numpy(straight_image(frame)[..., ::-1].copy()).permute(2, 0, 1).float() / 255.0     # RGB CHW
             for kernel in (False, True):
                 images, ready = upload.upload([frame], stream, kernel=kernel)
@@ -322,7 +336,7 @@ class ImageUploadTest(unittest.TestCase):
         for image, nv12 in ((rng.integers(0, 255, (48, 64, 3), np.uint8), False), (rng.integers(0, 255, (72, 64), np.uint8), True)):
             for mirror in (False, True):
                 for reprojection in (None, shift, rotation_reprojection((64, 48), 90)):
-                    frame = CameraFrame(0, FrameType.VIDEO, image, 1.0, nv12=nv12, reprojection=reprojection, mirror=mirror)
+                    frame = CameraFrame(0, FrameType.VIDEO, image, 1.0, nv12=nv12, reprojection=reprojection, mirror=mirror, straightened=False)
                     by_kernel, ready = upload.upload([frame], stream, kernel=True)
                     by_torch, torch_ready = upload.upload([frame], stream, kernel=False)
                     torch_ready.synchronize()
@@ -333,7 +347,7 @@ class ImageUploadTest(unittest.TestCase):
         rng = np.random.default_rng(1)
         shift = shifted((64, 48), 0.1)
         frames = [CameraFrame(cam, FrameType.VIDEO, rng.integers(0, 255, (72, 64), np.uint8), 1.0, nv12=True,
-                              reprojection=shift, mirror=cam == 1) for cam in range(3)]
+                              reprojection=shift, mirror=cam == 1, straightened=False) for cam in range(3)]
         stream = torch.cuda.Stream()
         stacked, ready = ImageUpload().upload(frames, stream)
         ready.synchronize()

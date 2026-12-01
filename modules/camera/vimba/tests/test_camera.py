@@ -112,6 +112,7 @@ class TestVimbaCam(unittest.TestCase):
         self.assertEqual(int(frame.image[0, 0, 0]), 7)
         self.assertIsNotNone(frame.reprojection)
         self.assertTrue(frame.mirror)
+        self.assertFalse(frame.straightened)
 
     def test_an_incomplete_frame_is_skipped_counted_and_given_back(self):
         frame = FakeFrame(10, complete=False)

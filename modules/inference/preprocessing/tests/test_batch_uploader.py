@@ -17,7 +17,7 @@ from ..batch_uploader import WAITING
 
 def _set(timestamp: float, cams: int = 4) -> dict[int, CameraFrame]:
     """A moment of `cams` mono cameras, each frame stamped `timestamp` plus its camera's offset."""
-    return {cam_id: CameraFrame(cam_id, FrameType.VIDEO, np.full((48, 64), cam_id * 10, np.uint8), timestamp + cam_id * 0.001)
+    return {cam_id: CameraFrame(cam_id, FrameType.VIDEO, np.full((48, 64), cam_id * 10, np.uint8), timestamp + cam_id * 0.001, straightened=False)
             for cam_id in range(cams)}
 
 
@@ -101,18 +101,30 @@ class BatchUploaderTest(unittest.TestCase):
         self.uploader.add_tracklet_callback(handed.append)
         self.uploader.start()
         frames = _set(1.0, cams=2)
-        frames[1] = CameraFrame(1, FrameType.VIDEO, frames[1].image, frames[1].timestamp, mirror=True)  # straightened on the PC
+        frames[1] = CameraFrame(1, FrameType.VIDEO, frames[1].image, frames[1].timestamp, mirror=True, straightened=False)
         self.uploader.submit_set(frames)
+        self.assertTrue(self.uploader._stage.settle())
         box = Rect(0.1, 0.2, 0.3, 0.4)
         for cam_id, frame in frames.items():
             tracklet = CameraTracklet(cam_id=cam_id, id=1, status=TrackingStatus.TRACKED, roi=box, age=1,
                                       timestamp=frame.timestamp)
-            self.uploader.submit_tracklets(CameraTracklets(cam_id, frame.timestamp, [tracklet]))
+            self.uploader.submit_tracklets(CameraTracklets(cam_id, frame.timestamp, [tracklet], straightened=False))
         wait_for(lambda: len(handed) >= 2, 5.0)
         by_camera = {message.cam_id: message for message in handed}
         self.assertEqual(by_camera[0].tracklets[0].roi, box)                    # straight on the device: as it came
         self.assertAlmostEqual(by_camera[1].tracklets[0].roi.x, 0.6)            # mirrored as its frame
         self.assertTrue(all(message.straightened for message in handed))
+
+    def test_tracklets_before_their_camera_s_first_frame_go_on_empty_and_are_counted_unless_they_are_straight(self) -> None:
+        handed: list[CameraTracklets] = []
+        self.uploader.add_tracklet_callback(handed.append)
+        self.uploader.start()
+        tracklet = CameraTracklet(cam_id=0, id=1, status=TrackingStatus.TRACKED, roi=Rect(0.1, 0.2, 0.3, 0.4), age=1, timestamp=1.0)
+        for straight in (False, True):
+            self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [tracklet], straightened=straight))
+        self.assertTrue(self.uploader._stage.settle())
+        self.assertEqual([(message.tracklets, message.straightened) for message in handed], [([], True), ([tracklet], True)])
+        self.assertEqual(self.uploader.settings.dropped, 1)
 
 
 if __name__ == '__main__':

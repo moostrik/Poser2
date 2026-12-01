@@ -36,7 +36,7 @@ failed = 0
 for rotation in (0, 90, 180, 270):
     for mirror in (False, True):
         frame = CameraFrame(0, FrameType.VIDEO, image, 0.0, reprojection=rotation_reprojection((7, 5), rotation),
-                            mirror=mirror)
+                            mirror=mirror, straightened=False)
         expected = uploaded(np.ascontiguousarray(straight_image(frame)))
         drawn = uploaded(image, frame)
         same = drawn.shape == expected.shape and np.array_equal(drawn, expected)

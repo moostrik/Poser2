@@ -135,7 +135,7 @@ def main() -> int:
                       info.intrinsics, (width, height))
         for name, image, nv12_layout in (('BGR', bgr, False), ('NV12', nv12, True)):
             frame = CameraFrame(cam_id=0, kind=FrameType.VIDEO, image=image, timestamp=0.0, nv12=nv12_layout,
-                                reprojection=turned.reprojection, mirror=mirrored)
+                                reprojection=turned.reprojection, mirror=mirrored, straightened=False)
             kernel_image = upload.upload([frame], stream, kernel=True)[0][0].float()
             torch_image = upload.upload([frame], stream, kernel=False)[0][0].float()
             assert kernel_image.shape == torch_image.shape, (kernel_image.shape, torch_image.shape)

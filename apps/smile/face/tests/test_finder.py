@@ -16,7 +16,7 @@ from .test_quality import keypoints
 
 
 def frame_with(faces: tuple[Face, ...], timestamp: float, image: np.ndarray) -> FaceFrame:
-    camera = CameraFrame(0, FrameType.VIDEO, image, timestamp)
+    camera = CameraFrame(0, FrameType.VIDEO, image, timestamp, straightened=True)
     return FaceFrame(cam_id=0, timestamp=timestamp, width=image.shape[1], height=image.shape[0], faces=faces,
                      image=GpuImage(0, timestamp, torch.zeros(1), cast(torch.cuda.Event, None), camera))   # no GPU work: no event
 

@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 import depthai as dai
 import numpy as np
 
-from modules.camera import CameraFrame, ClipFrame, ClipInfo, FrameReadings, FrameType, ReprojectionPlacement, SourceFrame
+from modules.camera import CameraFrame, CameraTracklets, ClipFrame, ClipInfo, FrameReadings, FrameType, ReprojectionPlacement, SourceFrame
 from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.clip_input import ClipInput, FRAME_STREAM, WARP_STREAM
@@ -182,15 +182,23 @@ class ClipCameraTest(unittest.TestCase):
         self.assertEqual(len(set(lenses)), 3)                       # each its own view's, the last the rotation's alone
         self.assertEqual(lenses[2], LENS[0][0])
 
-    def test_at_camera_a_straight_recording_gets_no_warp_and_keeps_its_own_mirror(self) -> None:
-        for mirror in (False, True):
-            camera, queue, frames = self.on_device(info(True, mirror=mirror))
-            self.assertFalse(camera.warps)
-            camera._clip_callback(clip(read=readings(10.0)))
-            self.assertIsInstance(queue.sent[0], dai.ImgFrame)
-            camera._video_callback('video', queue.sent[0])
-            self.assertEqual((frames[0].reprojection, frames[0].mirror, frames[0].straightened, frames[0].intrinsics),
-                             (None, mirror, True, LENS))
+    def test_at_camera_a_straight_recording_gets_no_warp(self) -> None:
+        camera, queue, frames = self.on_device(info(True))
+        self.assertFalse(camera.warps)
+        camera._clip_callback(clip(read=readings(10.0)))
+        self.assertIsInstance(queue.sent[0], dai.ImgFrame)
+        camera._video_callback('video', queue.sent[0])
+        self.assertEqual((frames[0].reprojection, frames[0].mirror, frames[0].straightened, frames[0].intrinsics),
+                         (None, False, True, LENS))
+
+    def test_what_its_models_find_is_marked_as_they_saw_the_frame(self) -> None:
+        for recording, at_pc in ((info(), False), (info(True), True), (info(None), True)):
+            for placement, marked in ((ReprojectionPlacement.PC, at_pc), (ReprojectionPlacement.CAMERA, True)):
+                camera, _, _ = self.camera(recording, placement)
+                found: list[CameraTracklets] = []
+                camera.add_tracklet_callback(found.append)
+                camera._emit_tracklets([], 1.0, 1.0)
+                self.assertEqual(found[0].straightened, marked)
 
     def test_at_pc_a_raw_recording_s_frames_are_not_straight(self) -> None:
         camera, queue, frames = self.camera(info())

@@ -80,7 +80,7 @@ class RecordingJoinThreadTest(unittest.TestCase):
 
     def test_depth_is_left_out_when_not_recorded(self) -> None:
         frame = cam_frame(0, 0, 0.0)
-        depth = type(frame)(0, FrameType.DEPTH, frame.image[..., 0].astype('uint16'), 0.0)
+        depth = type(frame)(0, FrameType.DEPTH, frame.image[..., 0].astype('uint16'), 0.0, straightened=False)
         self.join.submit_frame(depth)
         self.join.settle()
         self.assertEqual(self.join.waiting, 0)
@@ -174,7 +174,7 @@ class PairingTest(unittest.TestCase):
 
     def test_the_frames_are_kept_as_delivered(self) -> None:
         frame = video_frame(0)
-        mirrored = CameraFrame(0, FrameType.VIDEO, frame.image, 0.0, mirror=True, intrinsics=LENS)
+        mirrored = CameraFrame(0, FrameType.VIDEO, frame.image, 0.0, mirror=True, intrinsics=LENS, straightened=False)
         self.recorder.submit_frame(mirrored)
         self.recorder.submit_frame(depth_frame(1000, 0.0))
         self.assertIs(self.recorder.frames[0].get_nowait().video.image, frame.image)

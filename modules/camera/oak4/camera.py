@@ -185,6 +185,11 @@ class Camera(Thread):
         """The frames are straight when delivered: by the color warp, by the grey frame's, or at their recording."""
         return self.warps or (not self.color if self.clips is None else not self.raw_clips)
 
+    @property
+    def models_straight(self) -> bool:
+        """What the models find is in the straight image, as they saw the frame."""
+        return self.straightened
+
     def start(self) -> None:
         if self.clips is not None:
             self.clips.add_frame_callback(self._clip_callback)      # once: the player has no way to take it back
@@ -597,7 +602,7 @@ class Camera(Thread):
         self.settings.readings.dropped_crops += self._crop_gaps.count(msg.getSequenceNum())
         cut, crops = unpack_crops(bytes(msg.getData()))
         if self.running:
-            self._crops_callbacks(CameraCrops(self.cam_id, timestamp, cut, crops))
+            self._crops_callbacks(CameraCrops(self.cam_id, timestamp, cut, crops, straightened=self.models_straight))
         if self.slot_join is not None:
             for frame_time, joined in self.slot_join.put_crops(msg.getSequenceNum(), timestamp, crops):
                 self._emit_tracklets(joined, frame_time, arrival)
@@ -607,7 +612,8 @@ class Camera(Thread):
         numbered as their frame, so a number skipped is a frame without poses."""
         self.settings.readings.dropped_poses += self._pose_gaps.count(msg.getSequenceNum())
         if self.running:
-            self._poses_callbacks(CameraPoses(self.cam_id, capture_time(msg, self._clock_offset), unpack_poses(bytes(msg.getData()))))
+            self._poses_callbacks(CameraPoses(self.cam_id, capture_time(msg, self._clock_offset), unpack_poses(bytes(msg.getData())),
+                                              straightened=self.models_straight))
 
     def _set_dropped_tracklets(self, dropped: int) -> None:
         """The join's drop count, into the readings; called under the join's lock."""
@@ -641,13 +647,13 @@ class Camera(Thread):
                                          readings=readings,
                                          intrinsics=intrinsics, alignment=alignment, arrival=arrival,
                                          confidence=confidence, source_frame=sent.source_frame if sent is not None else None,
-                                         straightened=self.straightened))
+                                         straightened=self.straightened and kind != FrameType.DEPTH))
 
     def _emit_tracklets(self, tracklets: list[CameraTracklet], timestamp: float, arrival: float) -> None:
         if not self.running:
             return
         self._tracklet_callbacks(CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets,
-                                                arrival=arrival))
+                                                arrival=arrival, straightened=self.models_straight))
 
     # ── CameraSource ───────────────────────────────────────────────────
 

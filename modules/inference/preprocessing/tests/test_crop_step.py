@@ -33,9 +33,9 @@ class CropStepTest(unittest.TestCase):
 
     def upload_two(self) -> ImageSnapshot:
         """The first image's snapshot, a newer image uploaded after it."""
-        self.uploader._upload(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0))
+        self.uploader._upload(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, straightened=True))
         given: ImageSnapshot = self.snapshots[-1]
-        self.uploader._upload(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 2.0))
+        self.uploader._upload(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 2.0, straightened=True))
         return given
 
     def test_the_crop_is_cut_from_the_images_it_was_given(self) -> None:
@@ -224,7 +224,7 @@ class CropStepTest(unittest.TestCase):
         crops.add_set_callback(estimator.submit)
         out: list = []
         estimator.add_pose_set_callback(lambda frames, _timestamps: out.append(frames))
-        self.uploader._upload(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0))
+        self.uploader._upload(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 1.0, straightened=True))
         n: int = len(PointLandmark)
         keypoints = Points2D.from_xy_arrays(np.full(n, 0.5), np.full(n, 0.5), np.full(n, 0.9, np.float32))
         with_points = Frame(track_id=0, cam_id=0, timestamp=1.0,

@@ -208,7 +208,7 @@ def uploaded_image(path: Path) -> GpuImage:
     bgr = cv2.imread(str(path))
     if bgr is None:
         raise FileNotFoundError(path)
-    frame = CameraFrame(0, FrameType.VIDEO, bgr, 1.0)
+    frame = CameraFrame(0, FrameType.VIDEO, bgr, 1.0, straightened=True)
     images, ready = ImageUpload().upload([frame], torch.cuda.Stream())
     torch.cuda.synchronize()
     return GpuImage(0, 1.0, images[0], ready, frame)

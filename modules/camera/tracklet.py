@@ -1,6 +1,6 @@
 """A tracklet as a camera reports it: the device's own track of one player in one camera's frame."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 
 import numpy as np
@@ -35,7 +35,7 @@ class CameraTracklets:
     timestamp: float                        # its frame's capture, as each tracklet's
     tracklets: list[CameraTracklet]         # may be empty: no player is a message too
     arrival: float | None = None            # its hand-over; None where `timestamp` is it
-    straightened: bool = False              # in the frame as the uploader makes it, straightened and mirrored
+    straightened: bool = field(kw_only=True)    # in the straight image, else in the image as the sensor took it
 
 
 @dataclass(frozen=True)
@@ -54,6 +54,7 @@ class CameraCrops:
     timestamp: float                        # its frame's capture, as `CameraFrame.timestamp`
     cut: bool                               # whether the camera poses the frame
     crops: list[CameraCrop]                 # its players', cut or not; empty with nobody in the frame
+    straightened: bool = field(kw_only=True)    # as the tracklets'
 
 
 @dataclass(frozen=True)
@@ -69,3 +70,4 @@ class CameraPoses:
     cam_id: int
     timestamp: float                        # its frame's capture, as `CameraFrame.timestamp`
     poses: list[CameraPose]
+    straightened: bool = field(kw_only=True)    # as the tracklets'

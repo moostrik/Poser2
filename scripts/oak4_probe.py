@@ -191,7 +191,7 @@ class StraightOnPc:
 
     def _straight(self, image: np.ndarray, number: int) -> np.ndarray:
         return straight_image(CameraFrame(0, FrameType.VIDEO, image, 0.0, nv12=True, mirror=self._clips.info.mirror,
-                                          reprojection=self.reprojections[number]))
+                                          reprojection=self.reprojections[number], straightened=False))
 
 
 def spread(values: list[float]) -> str:
@@ -719,7 +719,7 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_
         beside: np.ndarray | None = on_pc.image(frame.source_frame.number) if camera.warps and frame.source_frame is not None else None
         draw(frame, shown[-1], outputs.poses.get(frame.timestamp, {}) if outputs is not None else {}, image, beside)
     elif image and straight:                            # nobody in it: the last one compared
-        draw(straight[-1][0], CameraTracklets(0, 0.0, []), {}, image, on_pc.image(straight[-1][1]))
+        draw(straight[-1][0], CameraTracklets(0, 0.0, [], straightened=True), {}, image, on_pc.image(straight[-1][1]))
     return 0
 
 

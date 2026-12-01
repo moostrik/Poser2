@@ -11,15 +11,14 @@ them), at once, for the readers in the package, which wait on the event on their
 capture times to the capture callbacks; then, only when a finished callback is registered, it waits for its stream
 and hands each image on written, for the readers outside the package.
 
-The cameras' tracklets come here too (`submit_tracklets`), as their models found them in the frame as delivered:
-this thread straightens and mirrors them as the frame they were found in, whose reprojection and mirror `submit_set`
-notes by capture time (`TrackletStraightening`), and hands them on in the order they came; a camera that
-straightens on the device hands them on as they are. No depth: it does not go through it."""
+The cameras' tracklets come here too (`submit_tracklets`): those marked straight pass, the others
+this thread straightens and mirrors as the frame they were found in, whose reprojection and mirror `submit_set`
+notes by capture time (`TrackletStraightening`), and hands on in the order they came; before their camera's first frame
+they go on empty, counted in `dropped`. No depth: it does not go through it."""
 
 import logging
 import time
 from collections.abc import Hashable
-from dataclasses import replace
 
 import torch
 
@@ -29,7 +28,7 @@ from modules.utils import Broadcast, PerformanceTimer, Stage
 
 from .image_upload import ImageUpload, straight_size
 from .source import GpuImage, GpuImageCallback, ImageDict, ImageSnapshot, ImageSnapshotCallback
-from .tracklet_straightening import TrackletStraightening
+from .tracklet_straightening import TrackletStraightening, emptied
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +46,7 @@ def _key(item: _Item) -> Hashable:
 
 class BatchUploaderSettings(BaseSettings):
     """The batch uploader's monitor."""
-    dropped: Field[int] = Field(0, access=Field.READ, description="Camera sets and tracklet messages dropped: the queue full, or failed")
+    dropped: Field[int] = Field(0, access=Field.READ, description="Camera sets and tracklet messages dropped: the queue full, failed, or tracklets before a frame")
 
 
 class BatchUploader:
@@ -62,6 +61,7 @@ class BatchUploader:
         self._set_wait: PerformanceTimer = PerformanceTimer(name="Wait upload set")
         self._tracklet_wait: PerformanceTimer = PerformanceTimer(name="Wait upload tracklets")
         self._straightening: TrackletStraightening = TrackletStraightening()
+        self._early: int = 0        # tracklet messages that came before their camera's first frame, not straight
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name="BatchUploader tracklet")
         self._timer: PerformanceTimer = PerformanceTimer(name="GPU Set Upload", sample_count=200, report_interval=100,
                                                          color="green", omit_init=25)
@@ -100,20 +100,25 @@ class BatchUploader:
         value, queued = item
         if isinstance(value, CameraTracklets):
             self._tracklet_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
-            self._tracklet_callbacks(self._straightening.straightened(value))
+            straight: CameraTracklets | None = self._straightening.straightened(value)
+            if straight is None:                        # its camera has no frames yet
+                self._early += 1
+                self._count_dropped(self._stage.dropped)
+                straight = emptied(value)
+            self._tracklet_callbacks(straight)
             return
         self._set_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
         self._upload(value)
 
     def _count_dropped(self, total: int) -> None:
-        self.settings.dropped = total
+        self.settings.dropped = total + self._early
 
     def _dropped(self, item: _Item) -> None:
         """A dropped set: its snapshot with each image None, in its place; a dropped tracklet message: an empty one,
         as no players seen."""
         frames, _ = item
         if isinstance(frames, CameraTracklets):
-            self._tracklet_callbacks(replace(frames, tracklets=[], straightened=True))
+            self._tracklet_callbacks(emptied(frames))
             return
         self._snapshot_callbacks(({cam_id: None for cam_id in frames}, {cam_id: frame.timestamp for cam_id, frame in frames.items()}, None))
 

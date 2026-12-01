@@ -42,7 +42,7 @@ class TestMaxControls(unittest.TestCase):
         self.app = SimpleNamespace(
             settings=self.settings, generator=mock.Mock(ready=True),
             # a Mock attribute is truthy: the camera must really not be stalled
-            camera=SimpleNamespace(frame=lambda: CameraFrame(0, FrameType.VIDEO, np.zeros((4, 4, 3), np.uint8), 0.0),
+            camera=SimpleNamespace(frame=lambda: CameraFrame(0, FrameType.VIDEO, np.zeros((4, 4, 3), np.uint8), 0.0, straightened=True),
                                    stalled=False, next_image=mock.Mock()),
             render=mock.Mock(), board=RenderBoard(), lights=mock.Mock(), face=mock.Mock(), save=mock.Mock(), sequencer=mock.Mock(),
             music_map=mock.Mock(get_music_id=lambda: '0001'), osc=mock.Mock(), laughter_test=mock.Mock(),

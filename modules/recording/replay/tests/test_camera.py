@@ -69,6 +69,11 @@ class ReplayCameraTest(unittest.TestCase):
         assert self.frames[0].arrival is not None
         self.assertGreater(self.frames[0].arrival, 12.5)
 
+    def test_without_info_its_frames_are_straight_and_not_straightened_again_and_its_depth_is_on_its_own_view(self) -> None:
+        self.player.push(1, np.zeros((4, 6, 3), dtype=np.uint8), captured=12.5)
+        self.player.push(1, np.zeros((4, 6), dtype=np.uint16), FrameType.DEPTH, captured=12.5)
+        self.assertEqual([(f.reprojection, f.mirror, f.straightened) for f in self.frames], [(None, False, True), (None, False, False)])
+
     def test_a_recorded_frame_s_depth_takes_its_video_s_time(self) -> None:
         self.player.push(1, np.zeros((4, 6, 3), dtype=np.uint8))
         time.sleep(0.003)

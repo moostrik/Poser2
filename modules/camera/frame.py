@@ -1,6 +1,6 @@
 """A camera frame as the contract hands it on: the image with its origin, kind and capture time."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import TYPE_CHECKING
 
@@ -47,7 +47,8 @@ class DepthAlignment:
 @dataclass(frozen=True)
 class CameraFrame:
     """One frame from one camera, as delivered. Who shows it applies what it carries, in this order: the reprojection
-    (the rotation among it), then `mirror` (left to right)."""
+    (the rotation among it), then `mirror` (left to right): its way from the image as the sensor took it into the
+    straight image. A straight frame has neither to do. A DEPTH frame is on its own camera's view, never straight."""
     cam_id: int
     kind: FrameType
     image: np.ndarray                       # BGR uint8 (H, W, 3) or gray (H, W); NV12 (H * 3 / 2, W) with `nv12`; DEPTH: uint16 mm, 0 none
@@ -61,7 +62,11 @@ class CameraFrame:
     arrival: float | None = None            # its hand-over, s on `perf_counter`; None where `timestamp` is it
     confidence: np.ndarray | None = None    # DEPTH: uint8 (H, W) on the depth's view, higher surer; a DEPTH frame without one is dropped
     source_frame: SourceFrame | None = None # the recorded frame it is, from an OAK4 fed a recording
-    straightened: bool = False              # straightened when delivered, by the camera or at its recording
+    straightened: bool = field(kw_only=True)    # in the straight image when delivered, straightened and mirrored
+
+    def __post_init__(self) -> None:
+        if self.straightened and (self.reprojection is not None or self.mirror):
+            raise ValueError(f'camera {self.cam_id}: a straight frame carries no reprojection and no mirror')
 
 
 def bgr_frame(frame: CameraFrame) -> CameraFrame:

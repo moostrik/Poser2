@@ -3,9 +3,9 @@ camera's own pose model makes (INFERENCE.md, *The camera's poses*).
 
 It takes the crop step's poses with their crops (`submit`, a `crop.SetCallback`), each pose's box the window cut at its
 image's capture, the camera's poses, a message a frame (`submit_cam_poses`), kept per camera by capture time, and the
-camera's frames (`note_frame`), which say how the points are straightened as their image is. A pose goes on with the
-points of its slot in its own capture, normalized to its box; with NaN points where there are none: no box, no message,
-or none of its slot in it.
+camera's frames (`note_frame`), which say how the points not marked straight are straightened as their image is. A pose
+goes on with the points of its slot in its own capture, normalized to its box; with NaN points where there are none: no
+box, no message, none of its slot in it, or, counted in `dropped`, no frame of its camera yet to straighten it by.
 
 A set goes on whole, in the order it came, once each of its cameras has its message or a later one, which says it never
 comes. An empty set goes on in its place. Past `WAITING` sets the oldest goes on with the points that came, counted in
@@ -32,7 +32,7 @@ KEPT: int = 32          # messages kept per camera: they come around their image
 
 class CameraPoseJoinSettings(BaseSettings):
     """The join's monitor."""
-    dropped: Field[int] = Field(0, access=Field.READ, description="Pose sets handed on before their camera's poses came")
+    dropped: Field[int] = Field(0, access=Field.READ, description="Pose sets handed on before their camera's poses or its first frame came")
 
 
 @dataclass(frozen=True)
@@ -108,8 +108,14 @@ class CameraPoseJoin(PoseSetCallbackMixin):
         points: dict[int, np.ndarray] = {}      # by slot, in the image; a slot is one camera's
         for cam_id, timestamp in waiting.stamps.items():
             message: CameraPoses | None = self._messages[cam_id].at(timestamp)
-            if message is not None:
-                points.update((pose.track_id, pose.keypoints) for pose in self._straightening.straightened_poses(message).poses)
+            if message is None:
+                continue
+            straight: CameraPoses | None = self._straightening.straightened(message)
+            if straight is None:                # its camera has no frames yet: no points
+                self.settings.dropped += 1
+                self._drop_warning.add()
+                continue
+            points.update((pose.track_id, pose.keypoints) for pose in straight.poses)
         self._notify_pose_set_callbacks({track_id: _with_points(pose, points.get(track_id))
                                          for track_id, pose in waiting.poses.items()}, waiting.timestamps)
         if waiting.poses:

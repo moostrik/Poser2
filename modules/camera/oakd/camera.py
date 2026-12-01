@@ -128,6 +128,11 @@ class Camera(Thread):
         """The recording's frames are not straight (`ChunkInfo.straightened` False), so the device warps them."""
         return self.clip_info is not None and self.clip_info.straightened is False
 
+    @property
+    def straightened(self) -> bool:
+        """The frames, and what its detector finds in them, are straight: by the warp, or at their recording."""
+        return self.on_device or not self.raw_frames
+
     def start(self) -> None:
         if self.clips is not None:
             self.clips.add_frame_callback(self._clip_callback)      # once: the player has no way to take it back
@@ -446,13 +451,13 @@ class Camera(Thread):
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=kind, image=image, timestamp=timestamp,
                                          reprojection=self._reprojection, mirror=self.mirror_on_pc,
                                          readings=readings, arrival=arrival,
-                                         straightened=self.on_device or not self.raw_frames))
+                                         straightened=self.straightened))
 
     def _emit_tracklets(self, tracklets: list[CameraTracklet], timestamp: float, arrival: float) -> None:
         if not self.running:
             return
         self._tracklet_callbacks(CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets,
-                                                arrival=arrival))
+                                                arrival=arrival, straightened=self.straightened))
 
     # ── CameraSource ───────────────────────────────────────────────────
 

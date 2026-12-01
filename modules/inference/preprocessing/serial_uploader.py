@@ -4,7 +4,6 @@ arrival order."""
 
 import time
 import logging
-from dataclasses import replace
 
 import numpy as np
 import torch
@@ -16,7 +15,7 @@ from modules.utils import Broadcast, DropWarning, PerformanceTimer, Stage
 from .depth_align import DepthAligner
 from .image_upload import ImageUpload
 from .source import GpuDepth, GpuDepthCallback, GpuImage, GpuImageCallback, ImageSnapshot, ImageSnapshotCallback
-from .tracklet_straightening import TrackletStraightening
+from .tracklet_straightening import TrackletStraightening, emptied
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +32,7 @@ def _key(item: _Item) -> tuple[int, FrameType] | str:
 class SerialUploaderSettings(BaseSettings):
     """How the serial uploader does its GPU work, and its monitor."""
     depth_kernels: Field[bool] = Field(True, description="Align the depth with CUDA kernels compiled at runtime; off, with torch ops as a CUDA graph")
-    dropped:       Field[int]  = Field(0, access=Field.READ, description="Frames and tracklet messages dropped: the queue full, failed, or a depth without a confidence")
+    dropped:       Field[int]  = Field(0, access=Field.READ, description="Frames and tracklets dropped: queue full, failed, a depth without confidence, or tracklets before a frame")
 
 
 class SerialUploader:
@@ -52,9 +51,10 @@ class SerialUploader:
     a depth as a `GpuDepth`); a dropped tracklet message goes on empty. A depth without a confidence is a fault: it is
     dropped and counted in the same way, and logged once. Frames and tracklet messages are taken in the order they came.
 
-    The camera's tracklets come here too (`submit_tracklets`), as its model found them in the frame as delivered: this
-    thread straightens and mirrors them as the frame they were found in, whose reprojection and mirror
-    `submit_frame` notes by capture time (`TrackletStraightening`, a dropped frame included), and hands them on.
+    The camera's tracklets come here too (`submit_tracklets`): those marked straight pass, the others this
+    thread straightens and mirrors as the frame they were found in, whose reprojection and mirror
+    `submit_frame` notes by capture time (`TrackletStraightening`, a dropped frame included), and hands on; before their
+    camera's first frame they go on empty, counted in `dropped`.
 
     Input:  BGR uint8 (H, W, 3), grayscale uint8 (H, W) or packed NV12 uint8 (H * 3 / 2, W)
     Output: float16 RGB CHW [0, 1] tensors keyed by cam_id
@@ -79,6 +79,7 @@ class SerialUploader:
         self._finish_timer: PerformanceTimer = PerformanceTimer(name="Wait upload finished")
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name="SerialUploader tracklet")
         self._faulty: int = 0       # depth frames that came without a confidence
+        self._early: int = 0        # tracklet messages that came before their camera's first frame, not straight
         # How long a frame and a tracklet message wait in their queue for this thread (ms), as timer samples
         self._frame_wait: PerformanceTimer = PerformanceTimer(name="Wait upload")
         self._tracklet_wait: PerformanceTimer = PerformanceTimer(name="Wait upload tracklets")
@@ -112,7 +113,12 @@ class SerialUploader:
         value, queued = item
         if isinstance(value, CameraTracklets):
             self._tracklet_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
-            self._tracklet_callbacks(self._straightening.straightened(value))
+            straight: CameraTracklets | None = self._straightening.straightened(value)
+            if straight is None:                        # its camera has no frames yet
+                self._early += 1
+                self._count_dropped(self._stage.dropped)
+                straight = emptied(value)
+            self._tracklet_callbacks(straight)
             return
         now: float = time.perf_counter()
         self._fault_warning.warn(now)
@@ -131,7 +137,7 @@ class SerialUploader:
                 self._upload_depth(value)
 
     def _count_dropped(self, total: int) -> None:
-        self.settings.dropped = total + self._faulty
+        self.settings.dropped = total + self._faulty + self._early
 
     def _dropped(self, item: _Item) -> None:
         """A dropped item, in its place: a color frame as a snapshot whose image is None, a depth as a `GpuDepth` whose
@@ -139,7 +145,7 @@ class SerialUploader:
         seen."""
         frame = item[0]
         if not isinstance(frame, CameraFrame):
-            self._tracklet_callbacks(replace(frame, tracklets=[], straightened=True))
+            self._tracklet_callbacks(emptied(frame))
             return
         if frame.kind == FrameType.VIDEO:
             self._snapshot_callbacks(({frame.cam_id: None}, {frame.cam_id: frame.timestamp}, None))
