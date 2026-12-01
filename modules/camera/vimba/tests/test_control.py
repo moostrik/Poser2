@@ -168,13 +168,13 @@ class TestSensorControl(unittest.TestCase):
         self.assertAlmostEqual(self.settings.readings.video_fps, 30.0, delta=0.5)
         self.assertEqual(self.control._drop_warning.total, 3)
 
-    def test_the_longest_gap_of_a_few_is_the_low_rate(self):
-        for arrival in (0.0, 0.02, 0.12, 0.14):
-            self.control.count_frame(arrival)                # gaps of 20, 100 and 20 ms
+    def test_the_age_is_that_of_the_last_frame(self):
+        for arrival in (0.0, 0.02, 0.14):
+            self.control.count_frame(arrival)
         self.control.rates.update(0.14)
-        self.assertEqual(self.settings.readings.video_low_fps, 10.0)
-        self.control.rates.update(10.2)
-        self.assertEqual(self.settings.readings.video_low_fps, 0.0)    # no frames since
+        self.assertEqual(self.settings.readings.video_age, 0.0)
+        self.control.rates.update(10.14)
+        self.assertEqual(self.settings.readings.video_age, 10.0)
 
     def test_clamps_to_the_range_of_the_feature(self):
         self.settings.gamma = 3.0

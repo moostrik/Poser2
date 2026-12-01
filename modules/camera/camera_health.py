@@ -14,22 +14,20 @@ logger = logging.getLogger(__name__)
 
 # The fraction a camera's measured frame rate may drift from its configured `fps` before it warns.
 FPS_TOLERANCE: float = 0.05
+# How long (s) a camera may give no frame, and how long after the first update it is not judged yet.
+MAX_AGE: float = 1.0
+START_TIME: float = 10.0
 
 
 class CameraHealthSettings(BaseSettings):
-    """The pinned verdict on the cameras and the verdicts it is made of, on their mount and rate."""
-    camera:          Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status,
-                                          description="Every camera at its rate, without stutter, its mount as corrected; the log names the one off")
+    """The pinned verdict on the cameras, with the rate it shows, and the verdicts it is made of."""
+    avg_fps:         Field[int]      = Field(0, access=Field.READ, label="Slowest camera", description="The slowest camera's average video rate (fps)")
+    camera:          Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps,
+                                          description="The slowest camera's average rate (fps); the log names the camera that is off")
     mount:           Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
                                           description=f"Each camera's tilt and roll within {TILT_STEP:g}° of its correction; Straighten fixes one off")
     camera_fps:      Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
-                                          description=f"Camera frame rates within {FPS_TOLERANCE:.0%} of fps; each camera view shows its rate")
-    video_rate:      Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, widget=Widget.status, label="Video",
-                                          description="Every camera's 1% low video rate at least half its fps")
-
-# The fraction of its configured `fps` a camera's 1% low video rate may dip to before it warns
-# (delivery stutter, which the average hides).
-LOW_RATE_FACTOR: float = 0.5
+                                          description=f"Camera frame rates within {FPS_TOLERANCE:.0%} of fps, a frame within {MAX_AGE:g} s; each camera view shows its rate")
 
 
 def mount_deviation(camera: RigCameraSettings) -> tuple[float, float]:
@@ -41,51 +39,63 @@ def mount_deviation(camera: RigCameraSettings) -> tuple[float, float]:
     return (readings.tilt_measured - readings.tilt_corrected, roll)
 
 
-def _verdict(ok: bool) -> Verdict:
-    return Verdict.GREEN if ok else Verdict.RED
-
-
 def fps_deviation(camera: RigCameraSettings) -> float:
     """The camera's signed frame-rate deviation as a fraction of its configured `fps`."""
     return camera.readings.video_fps / camera.fps - 1.0
 
 
+def mount_off(camera: RigCameraSettings) -> bool:
+    """Whether the camera's tilt or roll is off its correction; not without a reading."""
+    return any(abs(value) > TILT_STEP for value in mount_deviation(camera))     # NaN is off nothing
+
+
+def without_frames(camera: RigCameraSettings) -> bool:
+    """Whether the camera gave no frame for `MAX_AGE`, or none at all."""
+    return not camera.readings.video_age < MAX_AGE
+
+
 class CameraHealth:
-    """The cameras' readings as the panel's verdicts: mounted as expected, at their rate, without stutter."""
+    """The cameras' readings as the panel's verdicts: mounted as expected, at their rate. Judged from `START_TIME` after
+    the first update, as a camera takes seconds to open."""
 
     def __init__(self, cameras: Sequence[RigCameraSettings], settings: CameraHealthSettings) -> None:
         self._cameras: Sequence[RigCameraSettings] = cameras
         self.settings: CameraHealthSettings = settings
+        self._started: float | None = None
 
     def _off(self, camera: RigCameraSettings) -> list[str]:
         """The checks this camera fails, as the log names them."""
         readings = camera.readings
         checks: list[str] = []
-        deviations: tuple[float, float] = mount_deviation(camera)
-        if any(abs(value) > TILT_STEP for value in deviations if not math.isnan(value)):
-            checks.append(f"mount {deviations[0]:+.2f}° tilt, {deviations[1]:+.2f}° roll off its correction")
-        if abs(fps_deviation(camera)) > FPS_TOLERANCE:
+        if mount_off(camera):
+            tilt, roll = mount_deviation(camera)
+            checks.append(f"mount {tilt:+.2f}° tilt, {roll:+.2f}° roll off its correction")
+        if without_frames(camera):
+            checks.append(f"no frame for {MAX_AGE:g} s")
+        elif abs(fps_deviation(camera)) > FPS_TOLERANCE:
             checks.append(f"rate {readings.video_fps:.1f} fps of {camera.fps:g}")
-        if readings.video_low_fps < LOW_RATE_FACTOR * camera.fps:
-            checks.append(f"1% low {readings.video_low_fps:.1f} fps of {camera.fps:g}")
         return checks
 
-    def _judge(self) -> None:
-        """The cameras' verdict; as it turns red, one line in the log with each camera and the checks it fails."""
-        s = self.settings
-        ok: bool = all(verdict == Verdict.GREEN for verdict in (s.mount, s.camera_fps, s.video_rate))
-        if s.camera != Verdict.RED and not ok:
-            logger.warning("Camera health: %s", '; '.join(f"camera {index}: {', '.join(checks)}" for index, checks in
-                                                          enumerate(map(self._off, self._cameras)) if checks))
-        s.camera = _verdict(ok)
+    def _rate_verdict(self) -> Verdict:
+        """The cameras' rates: red without a frame, amber off `fps`."""
+        if any(map(without_frames, self._cameras)):
+            return Verdict.RED
+        return Verdict.AMBER if any(abs(fps_deviation(camera)) > FPS_TOLERANCE for camera in self._cameras) else Verdict.GREEN
 
     def update(self, now: float) -> None:
-        """Recompute the three verdicts (`mount`, `camera_fps`, `video_rate`), and the one they make
-        (`camera`), from their readings. Cheap; call it on the render tick, at its time `now` (s)."""
-        mount_deviations: list[float] = [abs(value) for camera in self._cameras
-                                         for value in mount_deviation(camera) if not math.isnan(value)]
-        self.settings.mount = _verdict(all(value <= TILT_STEP for value in mount_deviations))
-        self.settings.camera_fps = _verdict(all(abs(fps_deviation(camera)) <= FPS_TOLERANCE for camera in self._cameras))
-        lows: list[float] = [camera.readings.video_low_fps for camera in self._cameras]
-        self.settings.video_rate = _verdict(all(low >= LOW_RATE_FACTOR * camera.fps for camera, low in zip(self._cameras, lows)))
-        self._judge()
+        """The rate shown and the two verdicts (`mount`, `camera_fps`), and the worse of them as the cameras' (`camera`),
+        from their readings; as that turns worse, one line in the log with each camera and the checks it fails. Cheap;
+        call it on the render tick, at its time `now` (s)."""
+        s = self.settings
+        s.avg_fps = round(min((camera.readings.video_fps for camera in self._cameras), default=0.0))
+        if self._started is None:
+            self._started = now
+        if now - self._started < START_TIME:
+            return
+        s.mount = Verdict.AMBER if any(map(mount_off, self._cameras)) else Verdict.GREEN
+        s.camera_fps = self._rate_verdict()
+        verdict: Verdict = max(s.mount, s.camera_fps)
+        if verdict > max(s.camera, Verdict.GREEN):
+            logger.warning("Camera health: %s", '; '.join(f"camera {index}: {', '.join(checks)}" for index, checks in
+                                                          enumerate(map(self._off, self._cameras)) if checks))
+        s.camera = verdict

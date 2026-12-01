@@ -33,8 +33,8 @@ Calibrate in this order. Cameras first: everything else is tuned against the fra
    - Read the open log: per camera one `lens:` line (its field and center offset, which must match
      the table under *The lens*) and one `frame:` line (the delivered size, the
      elevation window, the horizon row, the rows covered).
-   - Read the pinned badge (`camera.camera_health.camera`). It must be a green `Camera OK`. On a red
-     `Camera WARNING` the log names the camera and the failed check, and for the mount the camera row the axis: each view shows how far its tilt
+   - Read the pinned badge (`camera.camera_health.camera`). It must be green, 10 s after the start. When it
+     is amber or red the log names the camera and the failed check, and for the mount the camera row the axis: each view shows how far its tilt
      and roll moved since the open, red past 0.25°; press Straighten and save.
    - Level each camera against a spirit level, read its roll, type it into
      `camera.cam_N.roll_offset`.
@@ -687,13 +687,13 @@ camera never straightened warps at tilt 0 and roll 0. Straighten does nothing in
 - **`camera.cam_N.readings.tilt_measured` / `roll_measured`** — from each board's IMU, live.
 - **`camera.cam_N.readings.tilt_corrected` / `roll_corrected`** — what its warp undoes, the roll past the
   mount.
-- **`camera.camera_health.camera`** — pinned, always on screen: a green `Camera OK` when every camera keeps
+- **`camera.camera_health.camera`** — pinned, always on screen, the slowest camera's rate: green when every camera keeps
   its rate and its live tilt and roll are within 0.25° (`TILT_STEP`) of what its warp undoes
-  (`camera_health.mount`), a red `Camera WARNING` otherwise, the log naming the camera and the check; on the
+  (`camera_health.mount`), amber otherwise, red without a frame for 1 s, the log naming the camera and the check; on the
   mount a tripod moved, and Straighten fixes it. A board without an IMU is left out of the mount and never warns; check its roll by eye against a vertical edge.
 - **The camera row** — each camera's view carries its video frame rate and its tilt and roll moved since
   the open (live − corrected, signed), each red past 0.25°, with `no IMU` in place of tilt and roll for a
-  board without one. It is what names the camera and the axis on a `WARNING`. The frame rate has its own
+  board without one. It is what names the camera and the axis when the light is off. The frame rate has its own
   verdict in the badge, `camera.camera_health.camera_fps`, off when any camera is more than 5 % off `fps`.
 - **`camera.cam_N.roll_offset`** — what that camera reads when level. Subtracted from the raw
   reading, so the roll the warp undoes is the camera's true roll. Per camera and never shared: it

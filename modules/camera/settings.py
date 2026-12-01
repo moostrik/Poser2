@@ -50,9 +50,9 @@ def require_placement(placement: ReprojectionPlacement, runs: set[ReprojectionPl
 
 
 class CameraReadings(BaseSettings):
-    """What every camera reports back: the rate its frames arrive at. Read-only; a backend fills it."""
+    """What every camera reports back: the rate its frames arrive at and the last one's age. Read-only; a backend fills it."""
     video_fps:        Field[float] = Field(0.0, access=Field.READ, description="Video FPS")
-    video_low_fps:    Field[float] = Field(0.0, access=Field.READ, description="Video rate, 1% low (fps): at the 99th percentile gap between frames")
+    video_age:        Field[float] = Field(float('nan'), access=Field.READ, unit="s", description="Time since the last video frame; NaN without one")
 
 
 class RigCameraReadings(CameraReadings):

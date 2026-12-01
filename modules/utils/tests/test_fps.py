@@ -1,5 +1,6 @@
 """Tests for FPS: a rate over the last seconds, from the gaps between arrivals."""
 
+import math
 import unittest
 
 from modules.utils import FPS
@@ -30,6 +31,14 @@ class TestFps(unittest.TestCase):
         self.assertAlmostEqual(fps.get_rate_average(now + 5.0), 30.0, delta=0.2)
         self.assertEqual(fps.get_rate_average(now + 10.1), 0.0)
         self.assertEqual(fps.get_rate_low(now + 10.1), 0.0)
+
+    def test_its_age_is_the_time_since_the_last_event(self):
+        fps = FPS()
+        self.assertTrue(math.isnan(fps.get_age(1.0)))
+        self.feed(fps, [1.0, 2.0])
+        self.assertEqual(fps.get_age(2.5), 0.5)
+        fps.reset()
+        self.assertTrue(math.isnan(fps.get_age(3.0)))
 
 
 if __name__ == '__main__':

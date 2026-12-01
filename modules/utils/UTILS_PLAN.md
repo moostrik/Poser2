@@ -57,11 +57,6 @@ checked: white_space's shares of 32, as no log holds its light's rate.
 
 One commit a step, with its documents and tests. No app is run; Matthias looks at the bar himself.
 
-- **E3. Camera: the rate and the mount.** Problem **(seen)**: the light judges the 1% low, and holds no value; nothing holds when the last
-  frame came. To do: `CameraRates` gives the time since the last frame into the readings; the light is grey until 10 s after the app's
-  start, then red without a frame, so a camera that never comes is red. The mount check stays in every app: in the flow apps it
-  cannot fail, as the color OAK4's correction follows the IMU by the same 0.25°. `video_rate` and `video_low_fps` go; the log line stays.
-  Check: `test_camera_health`, the camera's `test_settings`, `test_retry` (oak4), `test_control` (vimba), `test_camera` (webcam). CAMERA.md.
 - **E4. Output: smooth at its target.** Problem **(seen)**: the average hides a missed refresh. To do: `FPS.get_rate_low(now, share)` for the 5%; `output_verdict` in `utils/time/fps.py`; the loop's target
   stays; grey for 10 s from its first swap and without a target, the conductor from its first light frame;
   `on_target`, `LOW_SHARE` and every `low_fps` field go. Check: `test_fps`, `test_window_manager`, the conductor's tests. WINDOW.md,
@@ -75,11 +70,11 @@ One commit a step, with its documents and tests. No app is run; Matthias looks a
 
 ## Rules topic E touches
 
-- CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (E3, E4: each light waits for its own first item)
+- CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (E4: each light waits for its own first item)
 - CLAUDE.md Settings: "Prefer a description for every field and panel shown to the user" (E5)
-- CLAUDE.md API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (E3 to E5)
-- CLAUDE.md API evolution: "Keep settings files in sync with code changes" (E3 to E5)
-- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (E3 to E5)
+- CLAUDE.md API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (E4 to E5)
+- CLAUDE.md API evolution: "Keep settings files in sync with code changes" (E4 to E5)
+- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (E4 to E5)
 
 ## Rules topic C touches
 

@@ -1,5 +1,6 @@
 """FPS: a rate of events, from the gaps between their arrivals."""
 
+import math
 import threading
 
 import numpy as np
@@ -46,6 +47,11 @@ class FPS:
                 return 0.0
             longest: float = percentile_99(np.append(gaps, max(0.0, now - self._last)))
             return 1.0 / longest if longest > 0.0 else 0.0
+
+    def get_age(self, now: float) -> float:
+        """The time since the last event (s); NaN before the first."""
+        with self._lock:
+            return math.nan if self._last is None else max(0.0, now - self._last)
 
     def reset(self) -> None:
         with self._lock:

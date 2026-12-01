@@ -35,7 +35,7 @@ class CameraRates:
         """The rates and latencies at `now` (perf_counter), into the readings."""
         readings: CameraReadings = self.readings
         readings.video_fps = round(self._video.get_rate_average(now), 1)
-        readings.video_low_fps = round(self._video.get_rate_low(now), 1)
+        readings.video_age = round(self._video.get_age(now), 1)
         if isinstance(readings, RigCameraReadings):
             readings.video_latency = round(self._video_latency.get_average(now), 1)
             readings.video_latency_p99 = round(self._video_latency.get_percentile_99(now), 1)
@@ -47,7 +47,7 @@ class CameraRates:
             readings.depth_latency_p99 = round(self._depth_latency.get_percentile_99(now), 1)
 
     def reset(self) -> None:
-        """The camera closed: the records start again, and the readings are 0."""
+        """The camera closed: the records start again, the readings are 0, and no frame has an age."""
         for record in (self._video, self._tracker, self._depth, self._video_latency, self._tracker_latency, self._depth_latency):
             record.reset()
         self.update(0.0)

@@ -325,25 +325,24 @@ panel.
 ## The cameras' health
 
 `CameraHealth` turns the cameras' readings into one verdict pinned on the panel, `camera`, because the readings
-themselves sit on each camera's settings, deep in the panel, where a readout goes to be ignored. It holds when the
-three below do; as it turns red one line in the log names each camera off and the checks it fails. Which camera and
-value is off is drawn on that camera's own view too (`CameraReadingsDraw`).
+themselves sit on each camera's settings, deep in the panel, where a readout goes to be ignored. It shows the slowest
+camera's average rate and is the worse of the two verdicts below, grey until 10 s after the app's first tick; as it turns
+worse one line in the log names each camera off and the checks it fails. Which camera and value is off is drawn on that
+camera's own view too (`CameraReadingsDraw`).
 
-| Verdict      | Holds when                                                                      |
-|--------------|---------------------------------------------------------------------------------|
-| `mount`      | every tilt and roll deviation (`mount_deviation`) is within `TILT_STEP` (0.25°) |
-| `camera_fps` | every camera's frame rate is within `FPS_TOLERANCE` (5 %) of its `fps`          |
-| `video_rate` | every camera's 1% low video rate (`utils.FPS`) is at least half its `fps`       |
+| Verdict      | Amber                                                                 | Red                                             |
+|--------------|-----------------------------------------------------------------------|-------------------------------------------------|
+| `mount`      | a tilt or roll deviation (`mount_deviation`) past `TILT_STEP` (0.25°) |                                                 |
+| `camera_fps` | a frame rate more than `FPS_TOLERANCE` (5 %) off its camera's `fps`   | a camera without a frame for `MAX_AGE` (1 s)    |
 
 - A camera without an IMU is left out of `mount`: that is the board, nothing to fix on site; its view says `no IMU`.
 - The deviation is the live reading less the one the straight image is corrected for (`tilt_corrected`,
   `roll_corrected`), the roll past the rotation, so a camera off it is straightened by the wrong amount. A camera that
   follows its IMU stays within the step; a device warp, fixed at open, warns when its tripod moved, and Straighten
   fixes it ([The OAK-D](#the-oak-d)). A camera without a correction is left out.
-- A camera that delivers no frames reads 0 and fails `camera_fps`.
-- `video_rate` catches what the average hides: late frames, which a viewer sees as stutter.
+- The time since a camera's last frame is in its readings (`video_age`), NaN before its first, which is red too.
 - A camera writes its rates and latencies into its readings on the app's tick (`CameraRates`), so a stream that
-  stopped falls to 0 there. They have no verdict of their own; each camera's video and depth latency are pinned from its
+  stopped falls to 0 there. Beside `camera_fps` they have no verdict; each camera's video and depth latency are pinned from its
   readings ([PANEL.md](../panel/PANEL.md#the-pinned-bar)).
 - An OAK counts its drops itself, where they happen, as the stage `Camera <id>` (`utils.DropWarning`): the OAK4 its
   tracklets, crops, poses, depth and clips, the OAK-D its clips. They are warned of as a stage's are.

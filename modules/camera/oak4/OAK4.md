@@ -31,7 +31,7 @@ The pinned bar shows one badge, `Camera`, and the latency row capture to arrival
 
 | Readout           | Expected     | When it is off                                 |
 |-------------------|--------------|------------------------------------------------|
-| Camera            | OK           | The log names the camera and the failed check  |
+| Camera            | 60, green    | The log names the camera and the failed check  |
 | Video rate        | 60 fps       | The camera or the link is not keeping up       |
 | Video latency     | 28 to 29 ms  | Check the link: Ethernet adds about 6 ms       |
 | Depth latency     | 42 to 52 ms  | Moves between phases of a run; this is normal  |
