@@ -66,8 +66,8 @@ has no timeout of its own there. Its range ends at `LOST_TIME`, as the device's 
 player whatever it says. A person past `max_players` is ignored until a slot is free.
 
 Each chain has one decision. With `camera_picks` the OAK4 picks, before its crops, with the same function on the same
-thresholds ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)): its tracklets name their slots (`CameraTracklet.track_id`)
-and the tracker takes those. A player whose tracklet names none is LOST, and one whose slot names another track is
+thresholds ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)): its tracklets name their slots (`CameraTracklet.track_id`), of its
+crop list, with or without a pose of the frame, and the tracker takes those. A player whose tracklet names none is LOST, and one whose slot names another track is
 removed, its slot taken with the next message. low_flow's does so with `pose_producer` `CAMERA`; a recording played on the PC names no slots, so there the tracker picks.
 
 ## The OC-SORT tracker

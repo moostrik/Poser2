@@ -217,7 +217,7 @@ INFO_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(ChunkInfo
 ALIGNMENT_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(DepthAlignment))
 READINGS_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(FrameReadings))
 FRAME_FIELDS: frozenset[str] = frozenset({'frame'} | {entry.name for entry in fields(FrameMetadata)})
-TRACKLET_FIELDS: frozenset[str] = frozenset({'id', 'status', 'roi', 'age', 'keypoints'})
+TRACKLET_FIELDS: frozenset[str] = frozenset({'id', 'status', 'roi', 'age', 'keypoints'})     # an old recording's keypoints are skipped
 POSE_FIELDS: frozenset[str] = frozenset({'box', 'points'})
 SOURCE_FRAME_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(SourceFrame))
 
@@ -275,8 +275,7 @@ def frame_line(number: int, frame: FrameMetadata) -> str:
         readings = {name: _nullable(value) for name, value in asdict(frame.readings).items()}
     tracklets: list[dict] | None = None
     if frame.tracklets is not None:
-        tracklets = [{'id': t.id, 'status': t.status.name, 'roi': [_nullable(v) for v in t.roi], 'age': t.age,
-                      'keypoints': _nullables(t.keypoints) if t.keypoints is not None else None} for t in frame.tracklets]
+        tracklets = [{'id': t.id, 'status': t.status.name, 'roi': [_nullable(v) for v in t.roi], 'age': t.age} for t in frame.tracklets]
     poses: dict[str, dict] | None = None
     if frame.poses is not None:
         poses = {str(track_id): {'box': _rounded(box), 'points': _rounded(points)} for track_id, (box, points) in frame.poses.items()}
@@ -332,8 +331,7 @@ def _frame(values: dict, cam_id: int) -> FrameMetadata:
         timestamp,
         _readings(readings) if readings is not None else None,
         values.get('video_latency'),
-        [CameraTracklet(cam_id=cam_id, id=t['id'], status=TrackingStatus[t['status']], roi=Rect(*(_number(v) for v in t['roi'])), age=t['age'], timestamp=timestamp,
-                        keypoints=np.array(t['keypoints'], dtype=np.float32) if t['keypoints'] is not None else None)
+        [CameraTracklet(cam_id=cam_id, id=t['id'], status=TrackingStatus[t['status']], roi=Rect(*(_number(v) for v in t['roi'])), age=t['age'], timestamp=timestamp)
          for t in tracklets] if tracklets is not None else None,
         values.get('tracklet_latency'),
         {int(track_id): (np.array(p['box'], dtype=np.float32), np.array(p['points'], dtype=np.float32)) for track_id, p in poses.items()}

@@ -25,7 +25,6 @@ class CameraTracklet:
     roi: Rect                               # normalized to the frame
     age: int                                # frames
     timestamp: float                        # its frame's capture, as `CameraFrame.timestamp`
-    keypoints: np.ndarray | None = None     # with a pose model on the camera: float32 (17, 3), COCO, x y normalized, score
     track_id: int | None = None             # with a camera that picks its players: the player's slot; None for nobody's
 
 
@@ -41,9 +40,11 @@ class CameraTracklets:
 
 @dataclass(frozen=True)
 class CameraCrop:
-    """A player's pose crop as the camera cuts it: the player's slot and the crop's box, normalized to the frame."""
+    """A player's pose crop as the camera cuts it: the player's slot, the device tracker's id, and the crop's box,
+    normalized to the frame, None where the frame's crops are not cut."""
     track_id: int
-    box: Rect
+    device_id: int
+    box: Rect | None
 
 
 @dataclass(frozen=True)
@@ -51,4 +52,20 @@ class CameraCrops:
     """A camera's pose crops of one frame, as one message, which comes ahead of their points."""
     cam_id: int
     timestamp: float                        # its frame's capture, as `CameraFrame.timestamp`
-    crops: list[CameraCrop] | None          # empty with nobody in the frame; None for a frame the camera does not pose
+    cut: bool                               # whether the camera poses the frame
+    crops: list[CameraCrop]                 # its players', cut or not; empty with nobody in the frame
+
+
+@dataclass(frozen=True)
+class CameraPose:
+    """A player's pose as the camera's pose model found it in the player's crop: the player's slot and the points."""
+    track_id: int
+    keypoints: np.ndarray                   # float32 (17, 3), COCO: x and y normalized to the frame, and the score
+
+
+@dataclass(frozen=True)
+class CameraPoses:
+    """A camera's poses of one frame, as one message; one for every frame, empty for one whose crops are not cut."""
+    cam_id: int
+    timestamp: float                        # its frame's capture, as `CameraFrame.timestamp`
+    poses: list[CameraPose]

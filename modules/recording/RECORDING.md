@@ -87,7 +87,7 @@ The metadata, attached or beside, is the same lines:
 | per frame  | its number, `timestamp` (the capture)                                                    |
 | per frame  | tilt and roll (°), exposure (µs), ISO (`FrameReadings`)                                  |
 | per frame  | `video_latency` (s): the frame's arrival minus its capture                               |
-| per frame  | the tracklets: `id`, `status`, `roi`, `age`, `keypoints` (null without a pose model)     |
+| per frame  | the tracklets: `id`, `status`, `roi`, `age`; an old recording's `keypoints` are skipped  |
 | per frame  | `tracklet_latency` (s): their arrival minus their frame's capture                        |
 | per frame  | `poses`: per `track_id`, the box (x, y, width, height) and the points (17 × x, y, score) |
 | per frame  | `pose_latency` (s): the poses' arrival minus the frame's capture                         |
@@ -113,7 +113,7 @@ The metadata, attached or beside, is the same lines:
   reads time, and a replay's stamps are not live's arrivals.
 - The source frame matches the frames of two recordings made of one, each fed to the camera.
 - Not recorded: the reprojection, the rotation and `view_tilt` (a playback makes its own, from the recorded tilt, the
-  app's rotation and its `view_tilt`), the model chain (the keypoints say whether a pose model ran), the camera's settings, the depth's latency
+  app's rotation and its `view_tilt`), the model chain, the camera's settings, the depth's latency
   (the player hands a frame's depth with its color).
 - The in and out markers are the recording's, in `in_out.json` in its folder, so they survive a restart and a change
   of settings file; not in the chunks: a recording is many chunk files, ffmpeg changes a file's tags only by writing the whole file anew, and `mkvpropedit`, which
@@ -261,9 +261,9 @@ hands its tracker the OC-SORT trackers' tracklets in their place ([INFERENCE.md]
 settings say whose data is used, and the recording's never mixes with a model's; the PC detector's boxes over the
 camera's or the recorded tracklets (white_space's and hd_trio's `person_detector.enabled`; deep_flow's always, low_flow's
 unless `pose_producer` is `CAMERA`), the PC's poses or the recorded ones (`pose_producer`, deep_flow's and low_flow's). Live, or fed to the camera, `RECORDED` runs the PC's pose model and logs one warning.
-low_flow's `pose_producer` `CAMERA` plays the recorded tracklets' keypoints in -sim
-([INFERENCE.md](../inference/INFERENCE.md#the-cameras-poses)); a recording made without the camera's pose chain has none, so its players
-go on without points.
+low_flow's `pose_producer` `CAMERA` plays the recorded poses too, on the recorded tracklets
+([INFERENCE.md](../inference/INFERENCE.md#the-cameras-poses)); a recording without the poses track has none, so its players
+go on without points. A camera's points are recorded in the poses track only, as the PC's are.
 
 A replay cuts exactly the frames the recording has a poses entry of: the crop step asks `RecordedPoses` per camera and
 capture, in place of the pose crop's `interval` (`CutChoice`). A frame with a poses entry is cut, a null one not, and

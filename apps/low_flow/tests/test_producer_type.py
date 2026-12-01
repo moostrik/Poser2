@@ -3,8 +3,8 @@ each."""
 
 import unittest
 
-from apps.low_flow.pose.producer_type import camera_picks, host_detects, model_chain, reprojection_placement, \
-    running_producer_type
+from apps.low_flow.pose.producer_type import camera_picks, host_detects, model_chain, plays_poses, \
+    reprojection_placement, running_producer_type
 from apps.low_flow.settings import PoseProducerType, Settings
 from modules.camera import ModelChain, ReprojectionPlacement
 
@@ -46,6 +46,11 @@ class PipelineTest(unittest.TestCase):
         picking = [(producer, replaying) for producer in PoseProducerType for replaying in (False, True)
                    if camera_picks(producer, replaying)]
         self.assertEqual(picking, [(PoseProducerType.CAMERA, False)])
+
+    def test_a_replay_of_the_camera_s_poses_plays_the_recording_s_on_its_tracklets(self) -> None:
+        self.assertEqual([plays_poses(producer, True) for producer in PoseProducerType], [False, True, True])
+        self.assertFalse(plays_poses(PoseProducerType.CAMERA, False))
+        self.assertFalse(host_detects(PoseProducerType.CAMERA))
 
 
 if __name__ == '__main__':

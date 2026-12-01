@@ -30,8 +30,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from modules.camera import CameraTracklet, Projection, Rotation, TiltCorrection, corrected_keypoints, corrected_roi, \
-    mirror_keypoints, mirror_roi  # noqa: E402
+from modules.camera import CameraTracklet, Projection, Rotation, TiltCorrection, corrected_roi, mirror_roi  # noqa: E402
 from modules.recording.chunk import IMAGE_TRACKS, VERSION, ChunkInfo, Container, FrameMetadata, chunk_info, frame_line, info_line, \
     make_metadata_name, metadata_args, metadata_text, parse_metadata, parse_name, tags_info  # noqa: E402
 from modules.video import probe, run  # noqa: E402
@@ -87,12 +86,12 @@ def straight_tracklets(frame: FrameMetadata, info: ChunkInfo, correction: TiltCo
         return None
     straight: list[CameraTracklet] = []
     for tracklet in frame.tracklets:
-        roi, keypoints = tracklet.roi, tracklet.keypoints
+        roi = tracklet.roi
         if correction.reprojection is not None:
-            roi, keypoints = corrected_roi(roi, correction.reprojection), corrected_keypoints(keypoints, correction.reprojection)
+            roi = corrected_roi(roi, correction.reprojection)
         if info.mirror:
-            roi, keypoints = mirror_roi(roi), mirror_keypoints(keypoints)
-        straight.append(replace(tracklet, roi=roi, keypoints=keypoints))
+            roi = mirror_roi(roi)
+        straight.append(replace(tracklet, roi=roi))
     return straight
 
 

@@ -16,13 +16,13 @@ from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.tracker import PerCamTracker, OcSortTracker
 from modules.pose import pipeline, FrameDict, configure_features
-from modules.inference import pose, person, segmentation, CameraCropJoin, CameraPoses, CropExtractor, CropExtractorSettings, GpuImage, Inference, RecordedPoses, InferenceFrameJoin, Masks, SerialUploader
+from modules.inference import pose, person, segmentation, CameraCropJoin, CameraPoseJoin, CropExtractor, CropExtractorSettings, GpuImage, Inference, RecordedPoses, InferenceFrameJoin, Masks, SerialUploader
 from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
 from .series import Series, TIMER_SERIES
 from .pose.pipeline import pipeline_spec
-from .pose.producer_type import camera_picks, host_detects, model_chain, reprojection_placement, running_producer_type
+from .pose.producer_type import camera_picks, host_detects, model_chain, plays_poses, reprojection_placement, running_producer_type
 from .settings import PoseProducerType, Settings, Stage
 from .render import LowFlowRender
 
@@ -90,35 +90,34 @@ class LowFlowMain:
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # INFERENCE — each uploaded image and the tracker's players, through the crop step (the pose model's crops at
         # their interval and the segmentation's every frame, in one pass, from the same images and boxes) to the models
-        # The producer of the poses (`pose_producer`): the pose model, the recording's poses, which say what is cut, or
-        # the camera's, of its keypoints and the crops it cut, in replay the tracker's players
+        # The producer of the poses (`pose_producer`): the pose model, the recording's poses, which say what is cut (a
+        # replay's camera's too), or the camera's, of its points and the crops it cut
         self.recorded_poses: RecordedPoses | None = None
-        self.camera_poses: CameraPoses | None = None
-        if self.player is not None and producer_type == PoseProducerType.RECORDED:
+        self.camera_pose_join: CameraPoseJoin | None = None
+        if self.player is not None and plays_poses(producer_type, replaying):
             self.recorded_poses = RecordedPoses(self.player)
             self.player.add_frame_callback(self.recorded_poses.set_clip_frame)
             self.player.add_jump_callback(self.recorded_poses.clear_waiting)
         elif producer_type == PoseProducerType.CAMERA:
-            self.camera_poses = CameraPoses(p.camera_poses)
-            self.uploader.add_tracklet_callback(self.camera_poses.submit_cam_tracklets)
-            if replaying:       # a recording names no slots: its poses go by the tracker's players
-                self.tracker.add_tracklet_callback(self.camera_poses.set_tracklets)     # before inference's, which poses them
-        self.pose_producer: pose.PoseEstimator | RecordedPoses | CameraPoses = (
-            self.recorded_poses or self.camera_poses or pose.PoseEstimator(p.pose))
+            self.camera_pose_join = CameraPoseJoin(p.camera_pose_join)
+        self.pose_producer: pose.PoseEstimator | RecordedPoses | CameraPoseJoin = (
+            self.recorded_poses or self.camera_pose_join or pose.PoseEstimator(p.pose))
         # Each crop is cut at its model's input size: one antialiased resample from the camera frame
         segmentation_crop = (p.segmentation_crop, p.segmentation.width, p.segmentation.height)
         self.camera_crop_join: CameraCropJoin | None = None
-        if camera_picks(producer_type, replaying):
+        if self.camera_pose_join is not None:
             # The camera cuts the pose crops: the PC's are at its boxes as they are, each frame it posed
             as_cut = CropExtractorSettings(padding=0.0, max_players=max_players, interval=1)
             as_cut.initialize()
             pose_crops = CropExtractor((as_cut, p.pose.width, p.pose.height))
-            pose_crops.add_set_callback(self.pose_producer.submit)
+            pose_crops.add_set_callback(self.camera_pose_join.submit)
             self.camera_crop_join = CameraCropJoin(p.camera_crop_join, pose_crops)
             for camera in self.cameras:
                 assert isinstance(camera, Camera)                   # one that picks its players
                 camera.add_crops_callback(self.camera_crop_join.submit_crops)
                 camera.add_frame_callback(self.camera_crop_join.note_frame)
+                camera.add_poses_callback(self.camera_pose_join.submit_cam_poses)
+                camera.add_frame_callback(self.camera_pose_join.note_frame)
             self.crops = CropExtractor(segmentation_crop)
         else:
             self.crops = CropExtractor((p.pose_crop, p.pose.width, p.pose.height), segmentation_crop, choice=self.recorded_poses)

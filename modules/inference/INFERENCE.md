@@ -19,14 +19,14 @@ models share; each model has its package; the inference frame and its join, whic
 |--------------------------------------|-----------------------------------------------------|----------------|--------------------------------------------------------------------|
 | `SerialUploader`                     | `preprocessing/serial_uploader.py`                  | its own        | each frame of one camera onto the GPU, the moment it comes         |
 | `CameraSync`, `BatchUploader`        | `preprocessing/camera_sync.py`, `batch_uploader.py` | its own, each  | several cameras' frames of one moment, as one set, onto the GPU    |
-| `TrackletStraightening`              | `preprocessing/tracklet_straightening.py`           | the uploader's | the tracklets straightened as their frame, for both uploaders      |
+| `TrackletStraightening`              | `preprocessing/tracklet_straightening.py`           | its reader's   | tracklets, the camera's crops and poses straightened as their frame |
 | `ImageUpload`                        | `preprocessing/image_upload.py`                     | the uploader's | the GPU work both uploaders share                                  |
 | `DepthAligner`                       | `preprocessing/depth_align.py`, `cuda_kernels.py`   | the uploader's | the depth moved onto the color's view                              |
 | `Inference`                          | `inference.py`                                      | its own        | each image set and the players: a frame each, their boxes, the crops |
 | `CropExtractor`                      | `preprocessing/crop_extractor.py`, `crop.py`        | inference's    | every player's box cut at every size, in one pass                  |
 | `PoseEstimator`                      | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
 | `CameraCropJoin`                     | `preprocessing/camera_crop_join.py`                 | its own        | the PC's pose crops at the boxes of the camera's                   |
-| `CameraPoses`                        | `pose/camera_poses.py`                              | its own        | the poses with the keypoints of the camera's own pose model        |
+| `CameraPoseJoin`                     | `pose/camera_pose_join.py`                          | its own        | the poses with the points of the camera's own pose model           |
 | `RecordedPoses`                      | `pose/recorded_poses.py`                            | its own        | the poses recorded with the video, played back in -sim             |
 | `Segmenter`                          | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
 | `PersonDetector`                     | `person/`                                           | its own        | YOLOv8n, the players' boxes on the PC (the PC detector, inference's last model) |
@@ -70,7 +70,7 @@ their results (NaN points, masks and crops None) in capture order.
   new player on a slot (another `created_at`) starts a new filter. Without it the tracker's latest box stands.
   hd_trio predicts; white_space has it off. This is the one place the box is predicted: the pose pipeline hands it on
   as it is.
-- A camera that runs the pose model itself (OAK4) cuts its own pose crops and hands its keypoints over in its tracklets
+- A camera that runs the pose model itself (OAK4) cuts its own pose crops and hands its poses over in a message of their own
   ([the camera's poses](#the-cameras-poses)).
 - A tracker annotation (`TrackerAnnotation`) adds `BBoxAzimuth` from its `world_angle`, and `Distance` from its
   `zone_distance` when that is a reading.
@@ -103,24 +103,25 @@ padding and no interval of its own, as the camera's boxes have both.
 - An image whose crops never come, as a later frame's have, goes on with the players of the frame before, missing (NaN).
   The camera counts it (`dropped_crops`). A frame it does not pose, by the `interval`, makes no set.
 
-`CameraPoses` (`pose/camera_poses.py`) takes the crop step's poses and the keypoints the camera's pose model
-found in the same capture. Only the crop's box says where the points lie in the crop,
-so the keypoints are put in that box, where the PC's pose model would put its own.
+`CameraPoseJoin` (`pose/camera_pose_join.py`) takes the crop step's poses and the points the camera's pose model
+found in the same capture, the camera's own message of them (`CameraPoses`). Only the crop's box says where the points lie
+in the crop, so they are put in that box, where the PC's pose model would put its own.
 
-- It takes the crop step's poses with their crops and the uploader's straightened tracklets. A tracklet names its
-  player's slot, the pose's `track_id`. A recording's names none: there the poses are the PC crop step's, and the
-  tracker's players give a `track_id` its device id, taken when the pose is submitted, as the device hands a
-  freed id to its next player.
-- A frame's tracklets come later than its crops **(deduction)**, so a pose waits for the
-  message of its own capture, or for a later one, which says it never comes. A set of several cameras goes on whole,
+- A pose's points are those of its slot, the pose's `track_id`, in the message of its capture, straightened as their frame
+  with a `TrackletStraightening` of its own, as `CameraCropJoin` straightens its crops.
+- A frame's poses come later than its crops, so a pose waits for the
+  message of its own capture, or for a later one, which says it never comes. The camera sends one for every frame, empty
+  for one it does not pose, and counts those that do not come (`dropped_poses`). A set of several cameras goes on whole,
   once each of its cameras has its message or a later one; an empty set goes on in its place.
-- A pose goes on with the keypoints of its tracklet, a LOST one's too, normalized to its box, and with NaN points without
-  keypoints, a tracklet or a box.
+- A pose goes on with the points of its slot, a lost player's too, normalized to its box, and with NaN points without
+  a message, a pose of its slot in it or a box.
 - After a lost id the player keeps the points of the crop around their last pose, up to the per-camera tracker's
   `lost_timeout`, as it holds the player on the lost id and takes no new one until then.
 - The tracklet's box stays the tracker's, and the segmentation's crops are the inference stage's, at the tracker's box.
 - The submits queue for its own thread. Past 16 waiting sets the oldest goes on with the points that came, counted in
-  `dropped` (`CameraPosesSettings`).
+  `dropped` (`CameraPoseJoinSettings`).
+- A replay plays them from the recording's poses track, as at `RECORDED`, on its recorded tracklets; a recording without
+  that track gives NaN points.
 - low_flow takes them with `pose_producer` `CAMERA`, to compare with the PC's model, against "Prefer a PC stage for every
   stage a camera runs on its device" on purpose. `pose.enabled` does nothing unless `PC`.
 
@@ -128,11 +129,11 @@ so the keypoints are put in that box, where the PC's pose model would put its ow
 (`apps/low_flow/pose/producer_type.py`): the camera's model chain, the PC detector, where the frames are straightened,
 and who picks the players.
 
-| `pose_producer` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                 |
-|-----------------|-----------------------------------------------------------------|-----------------------------------------|
-| `PC`            | no chain, the PC detector and the PC's model                    | the same on the replayed video          |
-| `CAMERA`        | `TWO_MODELS`, `CameraCropJoin` and `CameraPoses`                | `CameraPoses` on the recorded tracklets |
-| `RECORDED`      | as `PC`, with one warning                                       | `RecordedPoses` on the poses track      |
+| `pose_producer` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                       |
+|-----------------|-----------------------------------------------------------------|-----------------------------------------------|
+| `PC`            | no chain, the PC detector and the PC's model                    | the same on the replayed video                |
+| `CAMERA`        | `TWO_MODELS`, `CameraCropJoin` and `CameraPoseJoin`             | `RecordedPoses`, on the recorded tracklets    |
+| `RECORDED`      | as `PC`, with one warning                                       | `RecordedPoses`, on the PC detector's players |
 
 ## From the frame to the model
 

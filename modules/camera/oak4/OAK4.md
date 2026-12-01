@@ -38,6 +38,7 @@ The pinned bar shows one badge, `Camera`, and the latency row capture to arrival
 | Link              | USB          | Fell back to Ethernet                          |
 | Dropped tracklets | 0            | The pose crops do not keep up with the tracker |
 | Dropped crops     | 0            | The crop `Script` skipped the frame, or its message was lost |
+| Dropped poses     | 0            | The same, or the frame's pose message was lost |
 | Dropped depth     | Few per open | Rises with every frame: grey with depth        |
 
 The drop counts run since the start and stay over a reopen. Dropped depth counts the video frames sent without
@@ -176,7 +177,7 @@ The detector is 640x512 so a frame goes in at its own 5:4 shape and a player kee
 ### Pose chains
 
 A frame goes to the camera once, fed, and its results come back once: no step of the chain runs on the PC, only the join
-of results that have arrived (`KeypointJoin`). The depthai-nodes library is not used, as its nodes run on the PC and each
+of results that have arrived (`SlotJoin`). The depthai-nodes library is not used, as its nodes run on the PC and each
 one between two steps of the camera is a trip to it and back.
 
 `TWO_MODELS` picks its players on the camera, before the crops, as each crop costs a pose: the crop `Script` holds the
@@ -211,9 +212,10 @@ with their players' slots and device ids, stamped and numbered as the frame, one
 PC at once, ahead of the points (`CameraCrops`), and sends an `ImageManip` each crop's config; a second one
 takes the list and the pose model's output of each crop, as the model gives them in the order of the crops, puts their
 points into the frame and sends one message a frame (`add_pose_gather` in [pose_gather.py](pose_gather.py)): each player's slot,
-device id and 17 points, x, y and score. So the points leave the camera finished; the PC unpacks them (`unpack_poses`) and puts
-them, with the slot as `track_id`, on the tracklets (`KeypointJoin`); a frame whose points never came names no slots, so its
-players are LOST for that frame. `crop_rectangle` and `keypoints_in_frame` are the Scripts' arithmetic; their source is in the
+device id and 17 points, x, y and score. So the points leave the camera finished; the PC unpacks them (`unpack_poses`) and
+hands them on by slot, a message of their own (`CameraPoses`), one for every frame, empty for one not cut. The slots come on
+the tracklets from the crop list, as `track_id` (`SlotJoin`), which does not wait for the poses; a frame the Script skipped
+has no list, so its tracklets name no slots and its players are LOST for that frame. `crop_rectangle` and `keypoints_in_frame` are the Scripts' arithmetic; their source is in the
 Scripts, and their tests hold it against the PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
 **(deduction)**.
 
@@ -733,18 +735,19 @@ the color warp at `CAMERA` ([The color warp](#the-color-warp)): the model chain 
 It reads the frames, the tracklets and the IMU through queues on the node outputs, on depthai's callback thread,
 where they become the contract's and get their capture time. The device runs the model chain its app passes to the
 constructor, which follows from where the poses are made: `OFF` in deep_flow and, at `pose_producer` `PC`, in low_flow,
-`TWO_MODELS` at `CAMERA`; no setting of the camera says so beside it, so the two cannot disagree. `DETECTOR` gives boxes only; in the two-model chain a tracklet carries its keypoints, from its player's crop, put on it
-per frame by `KeypointJoin`, by track id.
+`TWO_MODELS` at `CAMERA`; no setting of the camera says so beside it, so the two cannot disagree. `DETECTOR` gives boxes only; in the two-model chain a tracklet carries its player's slot, of the frame's crop list, put on it
+per frame by `SlotJoin`, by device id.
 The join hands the frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. A frame
-whose keypoints have not come while a newer frame's have, or within `keep` newer frames, goes out with its tracklets
-without keypoints and counts once in `dropped_tracklets`; one whose tracklets never came lost them upstream, goes out with
+whose crop list has not come while a newer frame's has, or within `keep` newer frames, goes out with its tracklets
+without slots and counts once in `dropped_tracklets`; one whose tracklets never came lost them upstream, goes out with
 nothing and is not counted; a
 half that comes after its frame went out is turned away. The two halves come on two queues' callback threads, and the
 join hands on each new count under its lock, so an older count never overwrites a newer one. The join is emptied at each open, as a new pipeline numbers
 its frames anew; a frame it held with its tracklets counts as dropped. Given a
 depth group (`DepthSettings`) it delivers depth at its `depth_model` as DEPTH frames on the left camera's view, each with its confidence and the `DepthAlignment` that puts
 it on the frames' view on the GPU. An NV12 frame goes on packed, so the callback thread does no color work; the
-boxes and keypoints go on as the model found them, and the uploader straightens and mirrors them with their frame.
+boxes, crops and points go on as the models found them, and the uploader and the joins straighten and mirror them with
+their frame.
 
 ### Fed a recording
 

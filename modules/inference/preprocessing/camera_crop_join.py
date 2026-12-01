@@ -120,11 +120,11 @@ class CameraCropJoin:
         cam_crops: CameraCrops = camera.crops.popleft()
         cam_id, timestamp = cam_crops.cam_id, cam_crops.timestamp
         camera.last = timestamp
-        if cam_crops.crops is None:
+        if not cam_crops.cut:
             return
         camera.players = [each.track_id for each in cam_crops.crops]
         poses: FrameDict = {each.track_id: Frame(each.track_id, cam_id, timestamp, {BBox: BBox.from_rect(each.box)})
-                            for each in self._straightening.straightened_crops(cam_crops)}
+                            for each in self._straightening.straightened_crops(cam_crops).crops if each.box is not None}
         self._crops.process(poses, snapshot or ({cam_id: None}, {cam_id: timestamp}, None))
 
     def _without_crops(self, cam_id: int, camera: _Camera) -> None:

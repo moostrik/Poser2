@@ -178,7 +178,7 @@ class Camera:
             if metadata.tracklets is None:
                 return
             tracklets: list[CameraTracklet] = [CameraTracklet(cam_id=self.cam_id, id=t.id, status=t.status, roi=t.roi, age=t.age,
-                                                              timestamp=timestamp, keypoints=t.keypoints) for t in metadata.tracklets]
+                                                              timestamp=timestamp) for t in metadata.tracklets]
             message = CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets, straightened=True)
             due: float = timestamp + (metadata.tracklet_latency or 0.0)
             heapq.heappush(self._waiting, (due, self._order, message))

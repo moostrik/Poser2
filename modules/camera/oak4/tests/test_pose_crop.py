@@ -105,12 +105,12 @@ def gathered(slot: int, device_id: int, points: list[float] | None):
 class UnpackCropsTest(unittest.TestCase):
     def test_each_player_s_crop_by_its_slot(self) -> None:
         data: bytes = struct.pack(CROPS_FORMAT, True) + struct.pack(CROP_FORMAT, 1, 7, 0.5, 0.25, 0.5, 0.125)
-        self.assertEqual(unpack_crops(data), [CameraCrop(1, Rect(0.25, 0.1875, 0.5, 0.125))])
+        self.assertEqual(unpack_crops(data), (True, [CameraCrop(1, 7, Rect(0.25, 0.1875, 0.5, 0.125))]))
 
-    def test_a_frame_not_cut_is_not_one_without_players(self) -> None:
+    def test_a_frame_not_cut_names_its_players_without_a_box(self) -> None:
         player: bytes = struct.pack(CROP_FORMAT, 1, 7, 0.0, 0.0, 0.0, 0.0)
-        self.assertIsNone(unpack_crops(struct.pack(CROPS_FORMAT, False) + player))
-        self.assertEqual(unpack_crops(struct.pack(CROPS_FORMAT, True)), [])
+        self.assertEqual(unpack_crops(struct.pack(CROPS_FORMAT, False) + player), (False, [CameraCrop(1, 7, None)]))
+        self.assertEqual(unpack_crops(struct.pack(CROPS_FORMAT, True)), (True, []))
 
 
 class CropScriptTest(unittest.TestCase):

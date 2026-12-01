@@ -26,7 +26,7 @@ class FakeCropStep:
 
 
 def crops(timestamp: float, *track_ids: int) -> CameraCrops:
-    return CameraCrops(0, timestamp, [CameraCrop(track_id, BOX) for track_id in track_ids])
+    return CameraCrops(0, timestamp, True, [CameraCrop(track_id, track_id + 7, BOX) for track_id in track_ids])
 
 
 def snapshot(timestamp: float, image: object = 'image') -> tuple:
@@ -96,7 +96,7 @@ class CameraCropJoinTest(unittest.TestCase):
 
     def test_a_frame_the_camera_does_not_pose_goes_nowhere(self) -> None:
         self.join.submit_crops(crops(1.0, 0))
-        self.join.submit_crops(CameraCrops(0, 2.0, None))
+        self.join.submit_crops(CameraCrops(0, 2.0, False, [CameraCrop(0, 7, None)]))
         for timestamp in (1.0, 2.0, 3.0):
             self.join.submit_snapshot(snapshot(timestamp))
         self.join.submit_crops(crops(3.0, 0))

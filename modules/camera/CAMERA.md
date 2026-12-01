@@ -25,7 +25,10 @@ One job: hand an app a camera. That is three things.
   (`utils.CaptureStream`). A depth frame's `confidence`
   rides on it, on the depth's own view, never as a frame of its own; every depth frame has one, and the uploader and
   the recorder drop one without.
-- A camera hands its frames and its model's boxes and keypoints as delivered: the uploader straightens them on the
+- A camera that runs a pose model hands on three messages of a frame, each on its own: its tracklets, the boxes with
+  their slots (`CameraTracklets`), its pose crops (`CameraCrops`), and its poses, the points of each slot
+  (`CameraPoses`), one for every frame, empty for one it does not pose.
+- A camera hands its frames and its models' boxes and points as delivered: the uploader straightens them on the
   GPU by the frame's `reprojection`, its rotation among it, then mirrors them by `mirror`, in that order, into the
   straight image the models see, where tracklets and poses live from then on and are recorded
   ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's and an OAK4's frames and boxes at `CAMERA` are straight as
@@ -483,7 +486,7 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,            |
 |                      | `device`, `imu`, `models`                                                                    |
 | `oak4/`              | the OAK4: `camera`, `clip_input`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,            |
-|                      | `messages`, `models`, `keypoint_join`, `depth_frames` (with `depth_match`), `calibration`   |
+|                      | `messages`, `models`, `slot_join`, `depth_frames` (with `depth_match`), `calibration`       |
 |                      | (the color frame's lens), `color_warp`                                                       |
 | `vimba/`, `webcam/`  | the Mako over GigE, the PC's own camera                                                      |
 
@@ -503,7 +506,7 @@ Kept, and listed so a reader knows what is live:
 
 | Code                             | Runs when                                            | In a settings file |
 |----------------------------------|------------------------------------------------------|-------------|
-| `KeypointJoin`, `add_pose_chain` | low_flow's `pose_producer` `CAMERA`                  | low_flow    |
+| `SlotJoin`, `add_pose_chain`     | low_flow's `pose_producer` `CAMERA`                  | low_flow    |
 | `add_detector_chain`             | an app passes the OAK4 `DETECTOR`; none does         | none        |
 | `vimba`, `webcam`                | smile's image source                                 | smile       |
 | `oakd.Camera` with `clips`       | hd_trio and white_space in -sim, `replay` off        | both        |

@@ -236,8 +236,8 @@ def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, detector_arc
                    pose_archive: Path, detector: DetectorSettings, cam_id: int, max_players: int, fps: float) -> ModelChainOutputs:
     """The two-model chain, all on the device: the detector and its tracker, and beside them a crop of each picked player
     as the PC's crop step cuts it, by the tracker's last box or the last pose (`add_pose_crop`, which the gathered poses
-    go back to), and the top-down pose model on each; the tracklets, all of them, each frame's crops as soon as they are
-    cut, and its gathered poses (`add_pose_gather`), whose keypoints `KeypointJoin` puts on the tracklets."""
+    go back to), and the top-down pose model on each; the tracklets, all of them, each frame's crop list as soon as it
+    is made, whose slots `SlotJoin` puts on the tracklets, and its gathered poses (`add_pose_gather`)."""
     detection = add_detector(pipeline, frames, dai.NNArchive(detector_archive), detector)
     tracklets: dai.Node.Output = add_tracker(pipeline, detection.passthrough, detection.out, fps)
     crop: PoseCropNodes = add_pose_crop(pipeline, frames, tracklets, pose_archive, cam_id, max_players)

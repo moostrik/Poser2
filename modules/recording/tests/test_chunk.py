@@ -25,7 +25,7 @@ class MetadataTest(unittest.TestCase):
     def test_the_lines_read_back(self) -> None:
         info = ChunkInfo(900, 720, LENS, True, 60.0)
         points = np.array([[0.1, 0.2, 0.9]] * 17, dtype=np.float32)
-        tracklet = CameraTracklet(cam_id=2, id=4, status=TrackingStatus.TRACKED, roi=Rect(0.1, 0.2, 0.3, 0.4), age=7, timestamp=1.5, keypoints=points)
+        tracklet = CameraTracklet(cam_id=2, id=4, status=TrackingStatus.TRACKED, roi=Rect(0.1, 0.2, 0.3, 0.4), age=7, timestamp=1.5)
         box = np.array([0.1, 0.2, 0.3, 0.4], dtype=np.float32)
         text = (info_line(info) + frame_line(0, FrameMetadata(1.5, FrameReadings(-30.0, 1.0, 1000, 100), 0.01, [tracklet], 0.033,
                                                               {3: (box, points)}, 0.05))
@@ -36,10 +36,9 @@ class MetadataTest(unittest.TestCase):
         first = metadata.frames[0]
         self.assertEqual((first.timestamp, first.readings, first.video_latency, first.tracklet_latency),
                          (1.5, FrameReadings(-30.0, 1.0, 1000, 100), 0.01, 0.033))
-        assert first.tracklets is not None and first.tracklets[0].keypoints is not None
+        assert first.tracklets is not None
         self.assertEqual((first.tracklets[0].cam_id, first.tracklets[0].id, first.tracklets[0].status, first.tracklets[0].roi, first.tracklets[0].age),
                          (2, 4, TrackingStatus.TRACKED, Rect(0.1, 0.2, 0.3, 0.4), 7))
-        np.testing.assert_array_almost_equal(first.tracklets[0].keypoints, points)
         assert first.poses is not None
         np.testing.assert_array_almost_equal(first.poses[3][0], box)
         np.testing.assert_array_almost_equal(first.poses[3][1], points)
@@ -50,6 +49,15 @@ class MetadataTest(unittest.TestCase):
         self.assertIsNone(metadata.frames[1].tracklets)
         self.assertIsNone(metadata.frames[2].readings)
         self.assertEqual(metadata.frames[2].tracklets, [])
+
+    def test_a_tracklet_is_written_without_points_and_an_old_one_s_are_skipped_without_a_warning(self) -> None:
+        info = info_line(ChunkInfo(900, 720, LENS, True, 60.0))
+        tracklet = CameraTracklet(cam_id=0, id=4, status=TrackingStatus.TRACKED, roi=Rect(0.1, 0.2, 0.3, 0.4), age=7, timestamp=1.5)
+        values = json.loads(frame_line(0, FrameMetadata(1.5, tracklets=[tracklet])))
+        self.assertNotIn('keypoints', values['tracklets'][0])
+        values['tracklets'][0]['keypoints'] = [[0.1, 0.2, 0.9]] * 17
+        with self.assertNoLogs('modules.recording.chunk', 'WARNING'):
+            self.assertEqual(parse_metadata(info + json.dumps(values)).frames[0].tracklets, [tracklet])
 
     def test_the_source_frame_reads_back(self) -> None:
         text = info_line(ChunkInfo(900, 720, LENS, True, 60.0)) + frame_line(0, FrameMetadata(1.5, source_frame=SourceFrame(1, 42))) \
@@ -72,10 +80,8 @@ class MissingNumberTest(unittest.TestCase):
 
     def frame(self) -> FrameMetadata:
         """A frame with a number missing in each of its tracks."""
-        keypoints = np.full((17, 3), 0.5, dtype=np.float32)
-        keypoints[2] = (np.nan, np.nan, 0.0)
         tracklet = CameraTracklet(cam_id=0, id=4, status=TrackingStatus.TRACKED, roi=Rect(0.1, float('nan'), 0.3, 0.4), age=7,
-                                  timestamp=1.5, keypoints=keypoints)
+                                  timestamp=1.5)
         points = np.column_stack((np.full((17, 2), np.nan), np.zeros(17))).astype(np.float32)
         return FrameMetadata(1.5, FrameReadings(float('nan'), float('nan'), 1000, 100), 0.01, [tracklet], 0.033,
                              {3: (np.full(4, np.nan, np.float32), points)}, 0.05)
@@ -86,9 +92,6 @@ class MissingNumberTest(unittest.TestCase):
         self.assertTrue(np.isnan(read.readings.tilt) and np.isnan(read.readings.roll))
         self.assertEqual((read.readings.exposure, read.readings.iso), (1000, 100))
         self.assertTrue(np.isnan(read.tracklets[0].roi.y))
-        keypoints = read.tracklets[0].keypoints
-        assert keypoints is not None
-        self.assertTrue(np.isnan(keypoints[2, :2]).all() and keypoints[2, 2] == 0.0 and keypoints[3, 0] == 0.5)
         box, points = read.poses[3]
         self.assertTrue(np.isnan(box).all() and np.isnan(points[:, :2]).all() and not points[:, 2].any())
 
@@ -96,8 +99,8 @@ class MissingNumberTest(unittest.TestCase):
         line: str = frame_line(0, self.frame())
         self.assertNotIn('NaN', line)
         values = json.loads(line)
-        self.assertEqual((values['readings']['tilt'], values['tracklets'][0]['roi'][1], values['tracklets'][0]['keypoints'][2][0],
-                          values['poses']['3']['box'][0], values['poses']['3']['points'][0]), (None, None, None, None, [None, None, 0.0]))
+        self.assertEqual((values['readings']['tilt'], values['tracklets'][0]['roi'][1],
+                          values['poses']['3']['box'][0], values['poses']['3']['points'][0]), (None, None, None, [None, None, 0.0]))
         self.check(line)
 
     def test_the_nan_of_a_chunk_written_before_is_read(self) -> None:

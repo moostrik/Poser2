@@ -3,25 +3,18 @@
 
 import inspect
 import struct
-from typing import NamedTuple
 
 import depthai as dai
 import numpy as np
 
 from modules.pose import NUM_KEYPOINTS
 
+from .. import CameraPose
 from .models import KEYPOINTS_OUTPUT
 from .pose_crop import CROP_FORMAT, CROPS, CROPS_FORMAT, POSE_FORMAT
 
 POSES: str = 'poses'                    # the Script's other input
 GATHERED: str = 'gathered'              # and its output
-
-
-class CropPose(NamedTuple):
-    """A player's pose in a frame: the player's slot, and the keypoints of its crop as the contract carries them:
-    (17, 3) float32, x and y normalized to the frame, and the score; None in a frame whose crops are not cut."""
-    track_id: int
-    keypoints: np.ndarray | None
 
 
 def keypoints_in_frame(points, x, y, width, height):
@@ -72,7 +65,7 @@ def add_pose_gather(pipeline: dai.Pipeline, crops: dai.Node.Output, poses: dai.N
     return script.outputs[GATHERED]
 
 
-def unpack_poses(data: bytes) -> dict[int, CropPose]:
-    """The poses of a frame's players by their device ids, as the gather Script packed them."""
-    return {device_id: CropPose(slot, np.array(points, np.float32).reshape(NUM_KEYPOINTS, 3) if cut else None)
-            for slot, device_id, cut, *points in struct.iter_unpack(POSE_FORMAT, data)}
+def unpack_poses(data: bytes) -> list[CameraPose]:
+    """The poses of a frame's players, as the gather Script packed them; none of a frame whose crops are not cut."""
+    return [CameraPose(slot, np.array(points, np.float32).reshape(NUM_KEYPOINTS, 3))
+            for slot, _, cut, *points in struct.iter_unpack(POSE_FORMAT, data) if cut]

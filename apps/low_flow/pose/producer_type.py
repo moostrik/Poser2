@@ -34,6 +34,11 @@ def host_detects(producer: PoseProducerType) -> bool:
     return producer != PoseProducerType.CAMERA
 
 
+def plays_poses(producer: PoseProducerType, replaying: bool) -> bool:
+    """Whether the poses are the recording's: asked for, or in replay the camera's, which a recording holds as its poses."""
+    return producer == PoseProducerType.RECORDED or (producer == PoseProducerType.CAMERA and replaying)
+
+
 def camera_picks(producer: PoseProducerType, replaying: bool) -> bool:
     """Whether the camera picks the players: with its poses. A recording played on the PC names no slots."""
     return producer == PoseProducerType.CAMERA and not replaying

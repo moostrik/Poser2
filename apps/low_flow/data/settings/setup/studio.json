@@ -109,7 +109,7 @@
         "pose_model": "RTMPOSE_L"
       },
       "camera_crop_join": {},
-      "camera_poses": {},
+      "camera_pose_join": {},
       "segmentation": {
         "resolution": "EXTREME",
         "enabled": true,

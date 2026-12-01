@@ -113,6 +113,6 @@ What limits these numbers:
   `DETECTOR` and `TWO_MODELS`' detector see 640x512.
 - The PC's rate includes the segmentation's load on the same GPU. In `CAMERA` the pose crop is still cut on the GPU,
   with nobody reading it.
-- `TWO_MODELS` joins its boxes to their keypoints in `KeypointJoin`, up to 8 frames, 160 ms at 50 fps **(deduction)**.
-  A frame whose keypoints still come when a later frame has no detection loses them
+- `TWO_MODELS` held a frame's boxes until its keypoints came, up to 8 frames, 160 ms at 50 fps **(deduction)**, and a
+  frame whose keypoints came after a later frame's lost them; the poses are a message of their own since
   ([OAK4.md](../../modules/camera/oak4/OAK4.md#pose-chains)).

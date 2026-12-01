@@ -1,5 +1,5 @@
 """One OAK4 camera on depthai 3 (https://docs.luxonis.com/software-v3/depthai), as a `CameraSource`: its frames,
-its depth, its tracklets with the keypoints of its model chain, and its readings (OAK4.md); on its sensor, or fed a
+its depth, the tracklets, pose crops and poses of its model chain, and its readings (OAK4.md); on its sensor, or fed a
 recording's clips through its own pipeline."""
 
 import logging
@@ -12,7 +12,7 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraCrops, CameraTracklet, CameraTracklets, FrameType, CameraCropsCallback, CameraFrameCallback, \
+from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, RigCameraReadings, CameraCrops, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraCropsCallback, CameraFrameCallback, CameraPosesCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ModelChain, ClipFrame, ClipInfo, ClipSource
 from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report, \
     straight_intrinsics
@@ -33,8 +33,8 @@ from .messages import packed_nv12
 from .sensor import SENSOR_SOCKET, DepthModel
 from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, delivered_size, ModelChainOutputs, PipelineOutputs
 from .pose_crop import CropSettings, unpack_crops
-from .pose_gather import CropPose, unpack_poses
-from .keypoint_join import KeypointJoin
+from .pose_gather import unpack_poses
+from .slot_join import SlotJoin
 from .depth_frames import DepthFrames
 from .settings import DepthSettings, Oak4CameraSettings
 
@@ -120,8 +120,8 @@ class Camera(Thread):
         self._set_resolution(settings.resolution)
         self.model_chain: ModelChain = model_chain
         self.pose_model: PoseModel = pose_model
-        self.keypoint_join: KeypointJoin | None = (KeypointJoin(on_dropped=self._set_dropped_tracklets)
-                                                   if self.model_chain == ModelChain.TWO_MODELS else None)
+        self.slot_join: SlotJoin | None = (SlotJoin(on_dropped=self._set_dropped_tracklets)
+                                           if self.model_chain == ModelChain.TWO_MODELS else None)
 
         # DEVICE — its pipeline and queues are made in `_open` and closed with it.
         self.device: dai.Device | None = None
@@ -145,7 +145,9 @@ class Camera(Thread):
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK4 frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='OAK4 tracklets')
         self._crops_callbacks: Broadcast[[CameraCrops]] = Broadcast(name='OAK4 crops')
+        self._poses_callbacks: Broadcast[[CameraPoses]] = Broadcast(name='OAK4 poses')
         self._crop_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} crops')   # the open device's
+        self._pose_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} poses')
 
         self.mount_readout: MountReadout = MountReadout(self.settings.readings, IMU_BOARD_ROLL)
         self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
@@ -219,6 +221,7 @@ class Camera(Thread):
         self._frame_callbacks.clear()
         self._tracklet_callbacks.clear()
         self._crops_callbacks.clear()
+        self._poses_callbacks.clear()
         self._wake.close()
 
     def _last_sign(self) -> float:
@@ -301,8 +304,8 @@ class Camera(Thread):
                                                       Path(self.model_path), pose_model=self.pose_model,
                                                       depth_model=self.depth_model, cam_id=self.cam_id,
                                                       max_players=self.max_players, detector=self.detector)
-            if self.keypoint_join is not None:
-                self.keypoint_join.clear()          # the new pipeline numbers its frames anew
+            if self.slot_join is not None:
+                self.slot_join.clear()        # the new pipeline numbers its frames anew
             self._setup_queues(outputs, clips)
             self.pipeline.start()
         except Exception as e:                       # the camera is there and refuses the setup: a retry changes nothing
@@ -455,6 +458,7 @@ class Camera(Thread):
             crops.addCallback(self._crops_callback)
             self.queues.append(crops)
         if chain.poses is not None:
+            self._pose_gaps = SequenceGaps(f'cam {self.cam_id} poses')
             poses: dai.MessageQueue = chain.poses.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             poses.addCallback(self._poses_callback)
             self.queues.append(poses)
@@ -572,36 +576,38 @@ class Camera(Thread):
 
     def _tracker_callback(self, name: str, msg: dai.Tracklets) -> None:
         """The hand-over of the device's tracklets: the contract's, with the capture time of the frame they were found
-        in. In the two-model chain the keypoints come with the poses (`_poses_callback`), and the tracklets wait in the
+        in. In the two-model chain the slots come with the crop list (`_crops_callback`), and the tracklets wait in the
         join for them."""
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
         self.rates.add_tracklets(arrival, timestamp)
         tracklets: list[CameraTracklet] = [camera_tracklet(t, self.cam_id, timestamp) for t in msg.tracklets]
         self.settings.readings.tracklets = len(tracklets)
-        if self.keypoint_join is None:
+        if self.slot_join is None:
             self._emit_tracklets(tracklets, timestamp, arrival)
             return
-        for frame_time, joined in self.keypoint_join.put_tracklets(msg.getSequenceNum(), timestamp, tracklets):
-            self._emit_tracklets(joined, frame_time, arrival)
-
-    def _poses_callback(self, name: str, msg: dai.Buffer) -> None:
-        """The two-model chain's poses of one frame (`add_pose_gather`): its players' points in the delivered frame."""
-        if self.keypoint_join is None:
-            return
-        arrival: float = time.perf_counter()
-        timestamp: float = capture_time(msg, self._clock_offset)
-        keypoints: dict[int, CropPose] = unpack_poses(bytes(msg.getData()))
-        for frame_time, joined in self.keypoint_join.put_keypoints(msg.getSequenceNum(), timestamp, keypoints):
+        for frame_time, joined in self.slot_join.put_tracklets(msg.getSequenceNum(), timestamp, tracklets):
             self._emit_tracklets(joined, frame_time, arrival)
 
     def _crops_callback(self, name: str, msg: dai.Buffer) -> None:
-        """The hand-over of one frame's pose crops, ahead of their points. They are numbered as their frame, so a number
-        skipped is a frame whose crops were dropped."""
+        """The hand-over of one frame's pose crops, ahead of their points, and their players' slots to the join. They are
+        numbered as their frame, so a number skipped is a frame whose crops were dropped."""
+        arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
         self.settings.readings.dropped_crops += self._crop_gaps.count(msg.getSequenceNum())
+        cut, crops = unpack_crops(bytes(msg.getData()))
         if self.running:
-            self._crops_callbacks(CameraCrops(self.cam_id, timestamp, unpack_crops(bytes(msg.getData()))))
+            self._crops_callbacks(CameraCrops(self.cam_id, timestamp, cut, crops))
+        if self.slot_join is not None:
+            for frame_time, joined in self.slot_join.put_crops(msg.getSequenceNum(), timestamp, crops):
+                self._emit_tracklets(joined, frame_time, arrival)
+
+    def _poses_callback(self, name: str, msg: dai.Buffer) -> None:
+        """The hand-over of one frame's poses (`add_pose_gather`): its players' points in the delivered frame. They are
+        numbered as their frame, so a number skipped is a frame without poses."""
+        self.settings.readings.dropped_poses += self._pose_gaps.count(msg.getSequenceNum())
+        if self.running:
+            self._poses_callbacks(CameraPoses(self.cam_id, capture_time(msg, self._clock_offset), unpack_poses(bytes(msg.getData()))))
 
     def _set_dropped_tracklets(self, dropped: int) -> None:
         """The join's drop count, into the readings; called under the join's lock."""
@@ -655,8 +661,12 @@ class Camera(Thread):
     def add_tracklet_callback(self, callback: CameraTrackletCallback) -> None:
         self._tracklet_callbacks.add_callback(callback)
 
-    # ── The two-model chain's crops ────────────────────────────────────
+    # ── The two-model chain's crops and poses ──────────────────────────
 
     def add_crops_callback(self, callback: CameraCropsCallback) -> None:
         """Each frame's pose crops, as soon as they are cut."""
         self._crops_callbacks.add_callback(callback)
+
+    def add_poses_callback(self, callback: CameraPosesCallback) -> None:
+        """Each frame's poses, empty for one whose crops are not cut."""
+        self._poses_callbacks.add_callback(callback)

@@ -75,13 +75,12 @@ def pack_settings(tracker: PerCamTrackerSettings, crop: CropSettings) -> bytes:
     return struct.pack(SETTINGS_FORMAT, *player_gates(tracker), tracker.lost_timeout, crop.padding, crop.interval)
 
 
-def unpack_crops(data: bytes) -> list[CameraCrop] | None:
-    """A frame's players' crops as the crop Script packed them, None where they are not cut."""
+def unpack_crops(data: bytes) -> tuple[bool, list[CameraCrop]]:
+    """Whether a frame's crops are cut, and its players' crops as the crop Script packed them, without a box where they
+    are not."""
     cut, = struct.unpack_from(CROPS_FORMAT, data)
-    if not cut:
-        return None
-    return [CameraCrop(slot, Rect(x - width / 2.0, y - height / 2.0, width, height))
-            for slot, _, x, y, width, height in struct.iter_unpack(CROP_FORMAT, data[struct.calcsize(CROPS_FORMAT):])]
+    return cut, [CameraCrop(slot, device_id, Rect(x - width / 2.0, y - height / 2.0, width, height) if cut else None)
+                 for slot, device_id, x, y, width, height in struct.iter_unpack(CROP_FORMAT, data[struct.calcsize(CROPS_FORMAT):])]
 
 
 def crop_script(width: int, height: int, frame_type: dai.ImgFrame.Type, cam_id: int, max_players: int) -> str:

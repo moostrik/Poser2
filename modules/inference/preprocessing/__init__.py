@@ -7,3 +7,4 @@ from .batch_uploader import BatchUploader, BatchUploaderSettings
 from .depth_align import DepthAligner, depth_meters
 from .crop_extractor import CropExtractor, CropExtractorSettings, CutChoice
 from .camera_crop_join import CameraCropJoin, CameraCropJoinSettings
+from .tracklet_straightening import TrackletStraightening

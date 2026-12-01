@@ -1,4 +1,4 @@
-"""The OAK4's drops on the panel: a frame the keypoint join drops, and a video frame sent without its depth, each count
+"""The OAK4's drops on the panel: a frame the slot join drops, a frame's crops or poses that never came, and a video frame sent without its depth, each count
 in the camera's readings. Runs without a device. On a depthai 3 install (`.venv`)."""
 
 import struct
@@ -7,12 +7,12 @@ from unittest.mock import MagicMock
 
 import depthai as dai
 
-from modules.camera import CameraCrops, ModelChain
+from modules.camera import CameraCrops, CameraPoses, CameraTracklets, ModelChain
 from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.depth_match import WAITING, DepthMatch
 from modules.camera.oak4.pipeline import DEPTH_STREAM, CONFIDENCE_STREAM
-from modules.camera.oak4.pose_crop import CROPS_FORMAT
+from modules.camera.oak4.pose_crop import CROP_FORMAT, CROPS_FORMAT, POSE_FORMAT
 from modules.tracker import PerCamTrackerSettings
 
 FRAME: float = 1.0 / 60.0
@@ -25,14 +25,44 @@ def depth_group() -> MagicMock:
     return MagicMock(**{'__getitem__.side_effect': lambda name: {DEPTH_STREAM: frame, CONFIDENCE_STREAM: frame}[name]})
 
 
+def message(number: int, data: bytes, timestamp, **attributes) -> MagicMock:
+    """A device's message of frame `number`."""
+    return MagicMock(**{'getData.return_value': data, 'getSequenceNum.return_value': number,
+                        'getTimestamp.return_value': timestamp}, **attributes)
+
+
 class DropReadingsTest(unittest.TestCase):
     def test_a_frame_the_join_drops_shows_in_the_readings(self) -> None:
         camera = Camera(Oak4CameraSettings(), model_chain=ModelChain.TWO_MODELS, detector=MagicMock(),
                         tracker=PerCamTrackerSettings(), crop=MagicMock())
-        assert camera.keypoint_join is not None
-        camera.keypoint_join.put_tracklets(1, 0.0, [])              # its keypoints never come
-        camera.keypoint_join.put_keypoints(2, 1.0, {})
+        assert camera.slot_join is not None
+        camera.slot_join.put_tracklets(1, 0.0, [])              # its crop list never comes
+        camera.slot_join.put_crops(2, 1.0, [])
         self.assertEqual(camera.readings.dropped_tracklets, 1)
+
+    def test_a_lost_pose_message_is_counted_and_the_tracklets_keep_their_slots(self) -> None:
+        camera = Camera(Oak4CameraSettings(), model_chain=ModelChain.TWO_MODELS, detector=MagicMock(),
+                        tracker=PerCamTrackerSettings(), crop=MagicMock())
+        tracklets: list[CameraTracklets] = []
+        poses: list[CameraPoses] = []
+        camera.add_tracklet_callback(tracklets.append)
+        camera.add_poses_callback(poses.append)
+        camera.running = True
+        whole = (0.5, 0.5, 1.0, 1.0)
+        for number in range(3):
+            stamp = dai.Clock.now()
+            crops = message(number, struct.pack(CROPS_FORMAT, True) + struct.pack(CROP_FORMAT, 2, 7, *whole), stamp)
+            camera._crops_callback('', crops)
+            found = MagicMock(id=7, status=dai.Tracklet.TrackingStatus.TRACKED, age=5)
+            found.roi.x = found.roi.y = found.roi.width = found.roi.height = 0.25
+            camera._tracker_callback('', message(number, b'', stamp, tracklets=[found]))
+            if number != 1:                                     # its pose message never comes
+                posed = number == 0                             # and frame 2's crops are not cut
+                camera._poses_callback('', message(number, struct.pack(POSE_FORMAT, 2, 7, posed, *[0.5] * 51), stamp))
+        self.assertEqual([[t.track_id for t in each.tracklets] for each in tracklets], [[2]] * 3)
+        self.assertEqual([[p.track_id for p in each.poses] for each in poses], [[2], []])
+        self.assertEqual([each.timestamp for each in poses], [tracklets[0].timestamp, tracklets[2].timestamp])
+        self.assertEqual((camera.readings.dropped_poses, camera.readings.dropped_tracklets, camera.readings.dropped_crops), (1, 0, 0))
 
     def test_a_frame_whose_crops_never_came_is_counted_and_one_not_cut_is_handed_on(self) -> None:
         camera = Camera(Oak4CameraSettings())
@@ -43,7 +73,7 @@ class DropReadingsTest(unittest.TestCase):
             message = MagicMock(**{'getData.return_value': struct.pack(CROPS_FORMAT, cut),
                                    'getSequenceNum.return_value': number, 'getTimestamp.return_value': dai.Clock.now()})
             camera._crops_callback('', message)
-        self.assertEqual(([each.crops for each in sent], camera.readings.dropped_crops), ([[], [], None], 1))
+        self.assertEqual(([each.cut for each in sent], camera.readings.dropped_crops), ([True, True, False], 1))
 
     def test_a_depth_frame_before_the_lens_is_known_does_not_go_out(self) -> None:
         camera = Camera(Oak4CameraSettings())

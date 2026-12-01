@@ -19,44 +19,6 @@ it runs already: `ImageUpload`'s kernel converts NV12 and straightens, and `Dept
 straight onto the straightened view, nearest wins, gaps stay empty; both take the frame's `reprojection` and mirror, so
 neither needs a change **(seen)**.
 
-- **B1. The camera's poses are their own message** (Matthias, 2026-11-30). Problem **(all seen)**:
-  - The points travel on the tracklets (`CameraTracklet.keypoints`), from when one model gave box and points together;
-    that chain is gone.
-  - `KeypointJoin` holds a frame's tracklets until its poses come, and puts the slot on them from the poses. A pose message
-    lost leaves them without slots, and the tracker takes the players as lost for that frame.
-  - A recording made at `CAMERA` holds the points twice, in the tracklets and in the POSES track, and a replay reads the first.
-
-  To do, on the camera:
-  - `CameraPoses` in the contract, beside `CameraTracklets` and `CameraCrops`: `cam_id`, `timestamp`, and per player the
-    slot and the points (`CameraPose`); with its callback. It is sent for every frame, empty for one not cut.
-  - `CameraTracklet.keypoints` goes; `track_id` stays.
-  - The slots come from the crop list, which leaves the camera before the pose is made and names each player's slot and
-    device id on an uncut frame too. `unpack_crops` keeps both: `CameraCrop` gets the device id, its box None where it is
-    not cut, and `CameraCrops` the bool `cut` in place of `crops` None. `KeypointJoin` becomes `SlotJoin`, of the tracklets
-    and the crop list, by the frame's number; a frame the Script skipped has no list, so its tracklets go on without slots.
-  - `dropped_tracklets` counts the tracklet messages handed on without slots; `dropped_poses` is new, from the gaps in the
-    pose messages' numbers, which hold the frames the Script skipped too. Their descriptions say so.
-
-  On the PC:
-  - Inference's `CameraPoses` is renamed `CameraPoseJoin` (`camera_pose_join`, its file, settings class and group, as
-    `CameraCropJoin`'s); low_flow's two settings files follow. It takes the pose messages from the camera, straightens them
-    with its own `TrackletStraightening` as `CameraCropJoin` does its crops, and finds a pose by capture time and slot.
-    The lookup by device id and `set_tracklets` go.
-  - `TrackletStraightening` straightens a tracklet's box only, and a pose message's points.
-  - The points are recorded in the POSES track only. `TRACKLET_FIELDS` keeps `keypoints`, which an old recording holds and
-    which is skipped without a warning; `frame_line`, `_frame`, `replay.Camera` and `convert_recording.py` drop it. The
-    layout's version stays, as a reader needs nothing new.
-  - A replay at `CAMERA` keeps the recorded tracklets, and its poses come from the POSES track, through `RecordedPoses`;
-    what is cut is the recording's, as at `RECORDED`. A recording without that track gives NaN points. low_flow's
-    `_expect_held_tracklets` stays.
-  - The tests: `keypoint_join`, `pose_gather`, `pose_crop`, `camera_poses`, `camera_crop_join`, `tracklet_straightening`,
-    `chunk`, `round_trip`, `replay`, `producer_type`. The probe (`oak4_probe.py`), which reads the points off the tracklets.
-  - The documents: [OAK4.md](oak4/OAK4.md#pose-chains), [CAMERA.md](CAMERA.md), [INFERENCE.md](../inference/INFERENCE.md#the-cameras-poses),
-    [RECORDING.md](../recording/RECORDING.md#what-is-recorded), [TRACKER.md](../tracker/TRACKER.md) and
-    [LOW_FLOW.md](../../apps/low_flow/LOW_FLOW.md).
-
-  Check: tests, one of them a lost pose message: the tracklets keep their slots, the pose goes on with NaN points, and the
-  count is 1. Its runs are B6's and B7's.
 - **B2. Every output says whether it is straightened.** Problem **(all seen)**:
   - The frame says so (`straightened`), but with a default, so one that does not set it says False. A depth takes its
     video's value, though it is on its own camera's view. The tracklets never set it on an OAK, also where they are

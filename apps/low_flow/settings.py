@@ -15,7 +15,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
-from modules.inference import CameraCropJoinSettings, CameraPosesSettings, CropExtractorSettings, InferenceFrameJoinSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
+from modules.inference import CameraCropJoinSettings, CameraPoseJoinSettings,CropExtractorSettings, InferenceFrameJoinSettings, InferenceSettings, ModelType, PersonDetectorSettings, \
     PoseEstimatorSettings, SegmenterSettings, SerialUploaderSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
@@ -131,7 +131,7 @@ class PoseProducerType(IntEnum):
     """Whose poses the app takes."""
     PC =        0       # the PC's pose model
     RECORDED =  1       # the recording's, in replay; live it is the PC's
-    CAMERA =    2       # the camera's own pose chain's, in replay the recording's of it
+    CAMERA =    2       # the camera's own pose chain's, in replay the recording's on its tracklets
 
 
 class PoseGroup(BaseSettings):
@@ -151,7 +151,7 @@ class PoseGroup(BaseSettings):
 
     pose           : Group[PoseEstimatorSettings]            = Group(PoseEstimatorSettings, share=_batch_share)
     camera_crop_join: Group[CameraCropJoinSettings]          = Group(CameraCropJoinSettings)
-    camera_poses   : Group[CameraPosesSettings]              = Group(CameraPosesSettings)
+    camera_pose_join: Group[CameraPoseJoinSettings]          = Group(CameraPoseJoinSettings)
     segmentation   : Group[SegmenterSettings]                = Group(SegmenterSettings, share=_batch_share)
     inference      : Group[InferenceSettings]                = Group(InferenceSettings)
     pose_crop      : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=[max_players, crop_interval.as_('interval')])
