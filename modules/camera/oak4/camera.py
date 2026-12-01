@@ -23,7 +23,7 @@ from modules.tracker import PerCamTrackerSettings
 from modules.utils import Broadcast, Waker
 
 from .calibration import read_frame_lens
-from .clip_input import ClipInput, SentClip
+from .clip_input import ClipDepth, ClipInput, SentClip
 from .color_warp import ColorWarpNodes, Warp, add_color_warp, warp_config
 from .control import DepthControl, DetectorControl, Oak4SensorControl, PoseCropControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
@@ -49,8 +49,8 @@ FRAME_CHECK: float = 0.5        # s between two looks at the time of the last fr
 
 class Camera(Thread):
     """A `CameraSource` on an OAK4: its frames, its depth, the tracklets of its model chain, and its readings; with
-    `clips`, the recording's frames go through the device in place of the sensor's, without its depth, its IMU and its
-    sensor and IR controls."""
+    `clips`, the recording's frames go through the device in place of the sensor's, without its Neural Depth, its IMU and
+    its sensor and IR controls, and the recording's depth goes out beside them."""
 
     def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth: DepthSettings | None = None,
                  warp: WarpSettings | None = None, clips: ClipSource | None = None,
@@ -58,7 +58,8 @@ class Camera(Thread):
                  detector: DetectorSettings | None = None, tracker: PerCamTrackerSettings | None = None,
                  crop: CropSettings | None = None, max_players: int = 1,
                  reprojection_placement: ReprojectionPlacement = ReprojectionPlacement.PC) -> None:
-        """`depth`: the app's depth group, which the camera delivers depth for; None, no depth. `warp`: the app's
+        """`depth`: the app's depth group, which the camera delivers depth for, its own or with `clips` the recording's;
+        None, no depth. `warp`: the app's
         device warp calibration and Straighten, for a grey camera; None, the warp at 0 and 0 with no Straighten.
         `model_chain`: the models that run on the camera, its detector with the thresholds of `detector`; `pose_model`:
         the two-model chain's, which picks the up to `max_players` players it poses by the thresholds of the app's
@@ -507,16 +508,28 @@ class Camera(Thread):
     # ── The recording's clips ──────────────────────────────────────────
 
     def _clip_callback(self, clip: ClipFrame) -> None:
-        """The player's clip frame of this camera, to the open device's clip input; nothing while it is closed. Only
-        the video frames: depth is not fed."""
+        """The player's clip frame of this camera, to the open device's clip input; nothing while it is closed. A depth,
+        with a depth group, waits there for its color frame to come back."""
         clip_input: ClipInput | None = self.clip_input
-        if not self.running or clip_input is None or clip.cam_id != self.cam_id or clip.kind != FrameType.VIDEO:
+        if not self.running or clip_input is None or clip.cam_id != self.cam_id:
             return
-        if self.warps:
+        if clip.kind == FrameType.DEPTH:
+            if self.depth_settings is not None:
+                self._emit_clip_depth(clip_input.put_depth(clip))
+        elif self.warps:
             self._follow_clip(clip.readings)        # before the frame goes: both sides straighten it by its own reading
             clip_input.send(clip, self._color_warp())
         else:
             clip_input.send(clip)
+
+    def _emit_clip_depth(self, depth: ClipDepth | None) -> None:
+        """A recorded depth, at its color frame's return or at once after it, with that frame's stamp and correction."""
+        if depth is None:
+            return
+        arrival: float = time.perf_counter()
+        self.rates.add_depth(arrival, depth.timestamp)
+        self._emit_frame(FrameType.DEPTH, depth.depth.image, depth.timestamp, arrival, confidence=depth.depth.confidence,
+                         alignment=self.clip_info.depth_alignment if self.clip_info is not None else None, sent=depth.color)
 
     def _info_callback(self, info: ClipInfo) -> None:
         """The recording's clip info, on the player's thread, before its first frame: the first open waits for it."""
@@ -568,6 +581,11 @@ class Camera(Thread):
         else:
             self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival, readings=self._frame_readings(msg))
         self.depth.video(timestamp)
+        if clip_input is not None and sent is not None and self.depth_settings is not None:
+            depth, missed = clip_input.take_depth(msg.getSequenceNum(), timestamp, sent)
+            self._emit_clip_depth(depth)
+            if missed and self.clip_info is not None and self.clip_info.depth:
+                readings.dropped_depth += 1
 
     def _frame_readings(self, msg: dai.ImgFrame) -> FrameReadings:
         """The IMU's latest tilt and roll, and the exposure (µs) and ISO this frame was taken with."""

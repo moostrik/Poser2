@@ -19,33 +19,6 @@ it runs already: `ImageUpload`'s kernel converts NV12 and straightens, and `Dept
 straight onto the straightened view, nearest wins, gaps stay empty; both take the frame's `reprojection` and mirror, so
 neither needs a change **(seen)**.
 
-- **B6. deep_flow feeds a recording through the OAK4, with the recording's depth beside it** (Matthias, 2026-11-30).
-  Problem: deep_flow's -sim plays on the PC only, so its camera's poses can't be seen on a recording; and a fed camera
-  computes no depth (`depth_model` is None with clips), so a feed alone leaves the view without depth **(seen)**. To do:
-  - low_flow's `replay` setting in deep_flow's camera group: in -sim, on, the recording plays on the PC; off, the player is
-    the OAK4's `clips`. `replaying` then decides the producer, as low_flow's, not the player's presence.
-  - The OAK4 given a depth group and clips plays the recorded depth. The player hands a frame's color and then its depth,
-    with one stamp and the same `SourceFrame` **(seen)**, so a depth belongs to the color frame sent last: the camera keeps
-    it under that frame's number in `ClipInput`, not by `SourceFrame`, which comes again at a loop. When the color comes
-    back its depth goes out after it, with the color's stamp, its `SentClip`'s reprojection and the mirror, `straightened`
-    False. That a depth is always in before its color is back, 9 ms after its send, is a **(deduction)**, so one that comes
-    later goes out at once, by the same number.
-  - A color that never comes back takes its depth with it (counted in `dropped_clips`); one back without a depth while the
-    recording holds depth counts in `dropped_depth`. `DepthFrames` and `DepthMatch` stay the live depth's.
-  - `ClipInfo` gets the chunk's `DepthAlignment`, which the depth frame carries, and its confidence goes with it. Each
-    depth goes into the readings' rate and latency (`rates.add_depth`), as live and in a replay.
-  - low_flow, without a depth group, is unchanged: its player plays no depth **(seen)**.
-  - Tests of `ClipInput` and the camera: a pair back, a color dropped, a depth that comes later, a loop.
-    [OAK4.md](oak4/OAK4.md#fed-a-recording) ("depth is not fed"), [CAMERA.md](CAMERA.md) and the docstrings of `oak4.Camera`
-    and deep_flow's `main.py` follow.
-
-  Check, deep_flow fed DeepMeasurement with `camera.json` and `replay` off: the points lie on the person, against the
-  recording's own PC poses, by source frame, over the frames that have poses (every second one, as `studio.json`'s interval
-  is 2 **(deduction)**); each frame on the board has its depth, with the color's stamp; the aligned depth is the PC
-  replay's of the same source frame, both started at the same frame, but for the few pixels a tilt up to 0.01° apart moves;
-  `dropped_clips` and `dropped_depth` are 0. The run records, and the recording's POSES track, played back at `CAMERA`, gives
-  the poses recorded, on the image.
-
 - **B7. The whole, measured.** Problem: B3 to B5 change what the camera's GPU and CPU do beside Neural Depth, and no step
   shows what that costs the depth. To do: the end result measured (Matthias, 2026-12-01: no baseline first), the probe fed
   DeepMeasurement at `CAMERA` with the pose, the color sensor and the IMU on, 20 s after 10 s, two runs (no player

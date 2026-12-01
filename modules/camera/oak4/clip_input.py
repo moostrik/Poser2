@@ -36,12 +36,22 @@ class SentClip:
     sent: float
 
 
+@dataclass(frozen=True)
+class ClipDepth:
+    """A recorded depth that goes out with the color frame it was recorded with, which came back with `timestamp`."""
+    depth: ClipFrame
+    timestamp: float
+    color: SentClip
+
+
 class ClipInput:
     """One open device's clip queue: each clip frame goes in packed NV12, stamped with its send on depthai's clock,
     numbered from 0, with the recording's lens and size as its transformation, and with its warp in one message where
     the camera straightens it. The send is the hand-over to the device;
     what the frame had of its recording waits for its number to come back (`take`), and a gap in the numbers is a clip
-    frame dropped on the way."""
+    frame dropped on the way. A recorded depth is not sent: it waits under the number of the color frame sent last
+    (`put_depth`), which the player hands over right before it, for that frame to go out (`take_depth`), and goes with a
+    frame that never comes back."""
 
     def __init__(self, queue: ClipQueue, size: tuple[int, int], intrinsics: list[list[float]] | None, cam_id: int) -> None:
         self.queue: ClipQueue = queue
@@ -54,6 +64,10 @@ class ClipInput:
         self._next_sequence: int = 0            # the sender's thread's
         self._lock: Lock = Lock()
         self._out: dict[int, SentClip] = {}     # by sequence number: sent and not back, under the lock
+        self._last_sent: int | None = None      # the color frame handed over last, None where it was not sent; under the lock
+        self._depths: dict[int, ClipFrame] = {}     # by its color frame's number, until that one went out; under the lock
+        self._gone_out: int = -1                # the last color frame that went out, under the lock
+        self._without_depth: tuple[float, SentClip] | None = None   # it, while it has no depth, under the lock
         self.returned: SequenceGaps = SequenceGaps(f'cam {cam_id} clips', first=0)   # the device's output thread's
 
     def send(self, clip: ClipFrame, warp: Warp | None = None) -> None:
@@ -62,6 +76,8 @@ class ClipInput:
         image: np.ndarray = clip.image
         width, height = self.size
         if image.shape != (height * 3 // 2, width):
+            with self._lock:
+                self._last_sent = None
             if not self._warned_size:
                 self._warned_size = True
                 logger.warning(f'cam {self.cam_id}: a clip frame of {image.shape} is not packed NV12 of {width}x{height}, '
@@ -80,6 +96,7 @@ class ClipInput:
         img.setTransformation(self._transformation)
         img.setSequenceNum(sequence)
         with self._lock:
+            self._last_sent = sequence
             self._out[sequence] = SentClip(clip.readings, clip.source_frame, warp.reprojection if warp is not None else None,
                                            time.perf_counter())
         now = clock_now()
@@ -106,6 +123,34 @@ class ClipInput:
             for number in [n for n in self._out if n <= sequence]:
                 del self._out[number]
         return taken
+
+    def put_depth(self, depth: ClipFrame) -> ClipDepth | None:
+        """The depth recorded with the color frame sent last, to wait for it; returned when that one went out already,
+        to go out at once."""
+        with self._lock:
+            number: int | None = self._last_sent
+            if number is None:
+                return None
+            if number > self._gone_out:
+                self._depths[number] = depth
+                return None
+            if number < self._gone_out or self._without_depth is None:
+                return None
+            timestamp, color = self._without_depth
+            self._without_depth = None
+            return ClipDepth(depth, timestamp, color)
+
+    def take_depth(self, sequence: int, timestamp: float, color: SentClip) -> tuple[ClipDepth | None, bool]:
+        """Color frame `sequence` went out with `timestamp`: the depth recorded with it, where it is in, and whether the
+        one that went out before it never had its depth."""
+        with self._lock:
+            missed: bool = self._without_depth is not None
+            depth: ClipFrame | None = self._depths.get(sequence)
+            for number in [n for n in self._depths if n <= sequence]:
+                del self._depths[number]
+            self._gone_out = sequence
+            self._without_depth = (timestamp, color) if depth is None else None
+        return ClipDepth(depth, timestamp, color) if depth is not None else None, missed
 
     def oldest_out(self) -> float | None:
         """The moment the oldest frame not back yet was sent; None while none is out."""

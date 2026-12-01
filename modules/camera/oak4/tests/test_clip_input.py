@@ -5,6 +5,7 @@ nothing. Runs without a device (a fake queue), on a depthai 3 install (`.venv`).
 import math
 import time
 import unittest
+from dataclasses import replace
 from threading import Thread
 from typing import cast
 from unittest.mock import MagicMock, patch
@@ -12,8 +13,8 @@ from unittest.mock import MagicMock, patch
 import depthai as dai
 import numpy as np
 
-from modules.camera import CameraFrame, CameraTracklets, ClipFrame, ClipInfo, FrameReadings, FrameType, ReprojectionPlacement, SourceFrame
-from modules.camera.oak4 import Oak4CameraSettings
+from modules.camera import CameraFrame, CameraTracklets, ClipFrame, ClipInfo, DepthAlignment, FrameReadings, FrameType, ReprojectionPlacement, SourceFrame
+from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.clip_input import ClipInput, FRAME_STREAM, WARP_STREAM
 from modules.camera.oak4.messages import packed_nv12
@@ -21,6 +22,7 @@ from modules.camera.oak4.messages import packed_nv12
 CAMERA: str = 'modules.camera.oak4.camera'
 SIZE: tuple[int, int] = (16, 8)
 LENS: list[list[float]] = [[20.0, 0.0, 8.0], [0.0, 20.0, 4.0], [0.0, 0.0, 1.0]]
+ALIGNMENT: DepthAlignment = DepthAlignment(LENS, LENS, SIZE, np.eye(4).tolist())
 
 
 class FakeQueue:
@@ -206,6 +208,97 @@ class ClipCameraTest(unittest.TestCase):
         camera._clip_callback(clip(read=readings(10.0)))
         camera._video_callback('video', queue.sent[0])
         self.assertFalse(frames[0].straightened)
+
+    def fed_depth(self, placement: ReprojectionPlacement = ReprojectionPlacement.PC, depth: bool = True) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
+        camera, queue, frames = self.camera(replace(info(mirror=True), depth=depth, depth_alignment=ALIGNMENT), placement)
+        camera.depth_settings = DepthSettings()
+        return camera, queue, frames
+
+    @staticmethod
+    def send(camera: Camera, number: int, color: bool = True, depth: bool = True) -> None:
+        """A recorded frame as the player hands it: its color, then its depth, with one source frame."""
+        if color:
+            camera._clip_callback(clip(number, read=readings(10.0 + number)))
+        if depth:
+            camera._clip_callback(replace(clip(number, np.full((4, 6), number, np.uint16), kind=FrameType.DEPTH),
+                                          confidence=np.full((4, 6), 200, np.uint8)))
+
+    @staticmethod
+    def back(camera: Camera, queue: FakeQueue, sequence: int) -> None:
+        message = queue.sent[sequence]
+        camera._video_callback('video', message if isinstance(message, dai.ImgFrame) else
+                               cast(dai.ImgFrame, cast(dai.MessageGroup, message)[FRAME_STREAM]))
+
+    def test_a_depth_goes_out_after_its_color_with_its_stamp_and_its_correction(self) -> None:
+        for placement in ReprojectionPlacement:
+            camera, queue, frames = self.fed_depth(placement)
+            for number in range(3):
+                self.send(camera, number)
+            self.assertEqual(frames, [])
+            for number in range(3):
+                self.back(camera, queue, number)
+            self.assertEqual([f.kind for f in frames], [FrameType.VIDEO, FrameType.DEPTH] * 3)
+            for color, depth, number in zip(frames[::2], frames[1::2], range(3), strict=True):
+                assert color.reprojection is not None and depth.confidence is not None
+                self.assertEqual(color.reprojection.tilt, -(10.0 + number))
+                self.assertIs(depth.reprojection, color.reprojection)
+                self.assertEqual((depth.timestamp, depth.mirror, depth.straightened, depth.alignment), (color.timestamp, True, False, ALIGNMENT))
+                self.assertEqual((int(depth.image[0, 0]), int(depth.confidence[0, 0])), (number, 200))
+            self.assertEqual((camera.readings.dropped_depth, camera.readings.dropped_clips), (0, 0))
+
+    def test_a_color_dropped_takes_its_depth_with_it(self) -> None:
+        camera, queue, frames = self.fed_depth()
+        for number in range(3):
+            self.send(camera, number)
+        self.back(camera, queue, 0)
+        self.back(camera, queue, 2)
+        self.assertEqual([int(f.image[0, 0]) for f in frames if f.kind == FrameType.DEPTH], [0, 2])
+        self.assertEqual((camera.readings.dropped_depth, camera.readings.dropped_clips), (0, 1))
+
+    def test_a_depth_that_comes_after_its_color_goes_out_at_once(self) -> None:
+        camera, queue, frames = self.fed_depth()
+        self.send(camera, 0, depth=False)
+        self.back(camera, queue, 0)
+        self.send(camera, 0, color=False)
+        self.assertEqual([f.kind for f in frames], [FrameType.VIDEO, FrameType.DEPTH])
+        self.assertEqual(frames[0].timestamp, frames[1].timestamp)
+        self.send(camera, 1)
+        self.back(camera, queue, 1)
+        self.assertEqual(camera.readings.dropped_depth, 0)
+
+    def test_a_color_without_a_depth_counts_where_the_recording_holds_depth(self) -> None:
+        for held, count in ((True, 1), (False, 0)):
+            camera, queue, _ = self.fed_depth(depth=held)
+            self.send(camera, 0, depth=False)
+            self.send(camera, 1)
+            for number in range(2):
+                self.back(camera, queue, number)
+            self.assertEqual(camera.readings.dropped_depth, count)
+
+    def test_at_a_loop_a_source_frame_comes_again_and_each_depth_is_its_own_color_s(self) -> None:
+        camera, queue, frames = self.fed_depth()
+        for number in (0, 1, 0, 1):
+            self.send(camera, number)
+        for sequence in range(4):
+            self.back(camera, queue, sequence)
+        self.assertEqual([int(f.image[0, 0]) for f in frames if f.kind == FrameType.DEPTH], [0, 1, 0, 1])
+        self.assertEqual([f.timestamp for f in frames[::2]], [f.timestamp for f in frames[1::2]])
+
+    def test_a_color_not_sent_has_its_depth_not_sent(self) -> None:
+        camera, queue, frames = self.fed_depth()
+        self.send(camera, 0)
+        with self.assertLogs('modules.camera.oak4.clip_input', 'WARNING'):
+            camera._clip_callback(clip(1, np.zeros((24, 32), np.uint8)))
+        self.send(camera, 1, color=False)
+        self.back(camera, queue, 0)
+        self.assertEqual([int(f.image[0, 0]) for f in frames if f.kind == FrameType.DEPTH], [0])
+
+    def test_without_a_depth_group_no_depth_goes_out(self) -> None:
+        camera, queue, frames = self.fed_depth()
+        camera.depth_settings = None
+        self.send(camera, 0)
+        self.back(camera, queue, 0)
+        self.assertEqual([f.kind for f in frames], [FrameType.VIDEO])
 
     def test_the_frames_dropped_count_since_the_start(self) -> None:
         camera, queue, _ = self.camera(info())

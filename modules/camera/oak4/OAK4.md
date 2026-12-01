@@ -759,7 +759,7 @@ and mirror them with their frame.
 
 `oak4.Camera` given a recording's player as its `clips` (a `ClipSource`) sends the recorded color frames through its
 own pipeline, so its model chain and tracker run on them as on the sensor's. Without a sensor it builds no control, no
-IMU, no Neural Depth (depth is not fed) and no IR control. low_flow does so in -sim with `replay` off.
+IMU, no Neural Depth and no IR control. low_flow and deep_flow do so in -sim with `replay` off.
 
 - The frames enter a `Script` node, which forwards each message as it came: an input queue belongs to one node's
   input, where the frames source is linked to several, and a queue per consumer would send each frame several times.
@@ -778,6 +778,14 @@ IMU, no Neural Depth (depth is not fed) and no IR control. low_flow does so in -
   `ImgFrame` takes no exposure and no ISO. A frame without a reading gets the rotation alone, a recording straightened
   when delivered no reprojection. At `CAMERA` the correction follows the reading before the frame is sent, with its warp
   beside it, and the frame back carries that reprojection; a straight recording gets no warp.
+- Given a depth group too (deep_flow), the recorded depth goes out beside the color, not through the device. The player
+  hands a frame's color and then its depth, so the depth waits under the number of the color sent last (`ClipInput`), not
+  under its source frame, which comes again at a loop. When the color is back the depth goes out after it, with its stamp,
+  its reprojection and its mirror, the recording's alignment (`ClipInfo`) and its confidence; one that comes later goes
+  out at once. A color that never comes back takes its depth along (`dropped_clips`); one back without a depth counts in
+  `dropped_depth` where the recording holds depth. `DepthFrames` and `DepthMatch` are the live depth's. Fed
+  `20261130-170746_DeepMeasurement` and played on the PC from the same frame, the aligned depth is the same to the bit, 7
+  frames compared; 712 of 712 frames on the board have their depth, 2026-12-01.
 - The first open waits for the recording's `ClipInfo`. A frame of another size than it names is warned of once and not
   sent. Only a sent frame that does not come back in 5 s opens the camera again, so a paused or stopped player leaves
   it open.

@@ -288,8 +288,8 @@ folder, each cut's capture time once the cut is made, and the stop (`add_start_c
 that feeds recorded clips through its device (`oakd.Camera` and `oak4.Camera` with `clips`) takes them by the camera's
 `ClipSource` protocol, each a `ClipFrame` whose metadata the recording's `FrameMetadata` is, with its readings and its
 source frame (chunk and number) as the camera's own types. Before the first frame the player hands each camera's
-`ClipInfo` once (`add_info_callback`): its first chunk's `straightened`, size, lens and mirror, and the readings of the
-first frame it plays.
+`ClipInfo` once (`add_info_callback`): its first chunk's `straightened`, size, lens and mirror, the readings of the
+first frame it plays, and whether it holds depth, with its alignment.
 
 | Folder      | Role                                          | Holds                                                                          |
 |-------------|-----------------------------------------------|--------------------------------------------------------------------------------|

@@ -1,7 +1,8 @@
 """Deep Flow — single-camera 3D volumetric fluid installation.
 
 Runs in `.venv`, the depthai 3 venv (`scripts\\install.bat`), on one OAK4. `-sim` plays the
-recordings on the host with the replay backend, with no camera attached.
+recordings on the host with the replay backend, with no camera attached, or with `replay` off their color through the
+OAK4, their depth beside it.
 """
 
 import time
@@ -43,7 +44,7 @@ class DeepFlowMain:
             self.settings.setup.panel.browser = False  # launcher override; the settings file cannot turn it back on
         self.settings.initialize()
         camera = self.settings.setup.camera
-        replaying: bool = camera.sim_enabled                        # a recording played on the PC
+        replaying: bool = camera.sim_enabled and camera.replay      # a recording played on the PC, not fed to the OAK4
         producer_type = running_producer_type(self.settings.setup.pose.pose_producer, replaying)
         self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
 
@@ -72,15 +73,16 @@ class DeepFlowMain:
                 self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
+        if self.player is not None and replaying:
             # the recordings on the host, without a device
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
                 correction = TiltCorrection(cam.tilt_correction, cam.view_tilt, int(cam.rotation), cam.projection)
                 self.cameras.append(replay.Camera(self.player, cam.readings, i, correction, int(cam.rotation)))
         else:
-            for i in range(num_cams):
+            for i in range(num_cams):           # live, or in -sim fed the recordings, their depth beside
                 cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(Camera(cam, cam_id=i, depth=cam.depth,
+                self.cameras.append(Camera(cam, cam_id=i, depth=cam.depth, clips=self.player,
                                            model_chain=model_chain(producer_type), pose_model=p.pose.pose_model,
                                            detector=camera.person_detector, tracker=camera.tracker, crop=p.pose_crop, max_players=max_players,
                                            reprojection_placement=reprojection_placement(producer_type)))

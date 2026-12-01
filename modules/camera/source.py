@@ -5,7 +5,7 @@ from typing import Callable, Protocol, TypeAlias
 
 import numpy as np
 
-from .frame import CameraFrame, FrameReadings, FrameType, SourceFrame
+from .frame import CameraFrame, DepthAlignment, FrameReadings, FrameType, SourceFrame
 from .settings import CameraReadings
 from .tracklet import CameraCrops, CameraPoses, CameraTracklets
 
@@ -38,13 +38,16 @@ ClipFrameCallback: TypeAlias = Callable[[ClipFrame], None]
 class ClipInfo:
     """What a camera's recorded frames were as recorded, handed once before the first of them: whether the camera
     straightened them itself (None: not recorded), the first frame's readings (None: none recorded), their size and
-    their 3x3 lens in px (None: not recorded), and whether they are still to be mirrored left to right."""
+    their 3x3 lens in px (None: not recorded), whether they are still to be mirrored left to right, and whether depth
+    was recorded with them, with its alignment (None: on the video's view already)."""
     cam_id: int
     straightened: bool | None
     readings: FrameReadings | None
     size: tuple[int, int] | None
     intrinsics: list[list[float]] | None
     mirror: bool
+    depth: bool = False
+    depth_alignment: DepthAlignment | None = None
 
 
 ClipInfoCallback: TypeAlias = Callable[[ClipInfo], None]

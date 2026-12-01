@@ -518,5 +518,5 @@ Kept, and listed so a reader knows what is live:
 | `add_detector_chain`             | an app passes the OAK4 `DETECTOR`; none does         | none        |
 | `vimba`, `webcam`                | smile's image source                                 | smile       |
 | `oakd.Camera` with `clips`       | hd_trio and white_space in -sim, `replay` off        | both        |
-| `oak4.Camera` with `clips`       | low_flow in -sim, `replay` off                       | none        |
+| `oak4.Camera` with `clips`       | low_flow and deep_flow in -sim, `replay` off         | none        |
 
