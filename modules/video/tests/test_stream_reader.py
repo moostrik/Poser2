@@ -1,12 +1,14 @@
 """`StreamReader`: a range starts at its frame, no decoder outlives a reader, a stalled decoder is logged, and a file's
 frame count is exact."""
 
+import io
 import os
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from threading import Event
 from typing import Callable
 from unittest import mock
 
@@ -14,7 +16,7 @@ import numpy as np
 
 from modules import video
 from modules.video import StreamReader
-from modules.video.process import big_pipe, run
+from modules.video.process import run
 from modules.video.stream import stream_reader
 
 
@@ -32,6 +34,11 @@ def wait_for(condition, seconds: float = 5.0) -> bool:
             return True
         time.sleep(0.005)
     return False
+
+
+def silent(_args: list[str], stdin: int, stdout: int) -> subprocess.Popen:
+    """A decoder that runs and gives no frame."""
+    return subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'], stdin=stdin, stdout=stdout, stderr=subprocess.PIPE)
 
 
 class FixedSchedule:
@@ -89,6 +96,62 @@ class StreamReaderTest(unittest.TestCase):
         reader.stop()
         reader.join()
         self.assertFalse(reader.is_loaded())
+
+    def test_a_reader_is_loaded_when_its_first_frame_is_in_and_plays_it_first(self) -> None:
+        path: str = os.path.join(self.folder.name, 'steps.mp4')
+        writer = video.ClipWriter(path, 30.0, video.h264_encode(video.Hardware.CPU))
+        for i in range(5):
+            writer.add(np.full((48, 64, 3), 20 + 50 * i, np.uint8))
+        writer.close()
+        go = Event()
+        read = StreamReader._read_frame
+
+        def held(reader: StreamReader, frames_in: io.FileIO) -> np.ndarray | None:
+            go.wait(5.0)
+            return read(reader, frames_in)
+
+        came: list[tuple[int, int]] = []        # each frame's number, and the one its picture says
+        reader = StreamReader(0, 'video', lambda _c, _t, frame, _chunk, frame_id:
+                              came.append((frame_id, round((int(np.median(frame)) - 20) / 50))), True, fps=1000.0)
+        with mock.patch.object(StreamReader, '_read_frame', held):
+            reader.load(path, 0)
+            self.assertTrue(wait_for(lambda: reader.ffmpeg_process is not None))
+            time.sleep(0.2)
+            self.assertFalse(reader.is_loaded())        # its decoder runs, its first frame is not read
+            go.set()
+            self.assertTrue(wait_for(reader.is_loaded))
+        self.assertIsNotNone(reader._first)
+        reader.play()
+        self.assertTrue(wait_for(lambda: not reader.is_playing()))
+        reader.join()
+        self.assertEqual(came, [(i, i) for i in range(5)])
+
+    def test_a_stop_during_a_load_whose_decoder_gives_no_frame_ends_it(self) -> None:
+        reader = self.reader()
+        with mock.patch.object(stream_reader, 'popen', silent):
+            reader.load(self.path, 0)
+            self.assertTrue(wait_for(lambda: reader.ffmpeg_process is not None))
+        process = reader.ffmpeg_process
+        assert process is not None
+        time.sleep(0.1)
+        self.assertFalse(reader.is_loaded())
+        started: float = time.perf_counter()
+        with self.assertNoLogs('modules.video.stream.stream_reader', 'ERROR'):
+            reader.stop()
+            reader.join()
+        self.assertLess(time.perf_counter() - started, 2.0)
+        self.assertIsNotNone(process.poll())
+        self.assertFalse(reader.is_loaded())
+        self.assertTrue(reader.is_stopped())
+
+    def test_an_empty_range_is_loaded_and_plays_nothing(self) -> None:
+        reader = self.reader()
+        reader.load(self.path, 0, 12, 12)
+        self.assertTrue(wait_for(reader.is_loaded))
+        reader.play()
+        self.assertTrue(wait_for(lambda: not reader.is_playing()))
+        reader.join()
+        self.assertEqual(self.frames, [])
 
     def test_a_schedule_sets_when_each_frame_comes_never_out_of_order(self) -> None:
         schedule = FixedSchedule(time.perf_counter() + 0.5, [0.0, 0.02, 0.01, 0.04])     # frame 2 due before frame 1
@@ -200,23 +263,16 @@ class StreamReaderTest(unittest.TestCase):
 
     def test_a_decoder_that_gives_no_frame_is_logged(self) -> None:
         reader = self.reader()
-        frames_in, write_fd = big_pipe()
-        try:
-            process = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'], stdout=write_fd)
-        finally:
-            os.close(write_fd)
-        reader.ffmpeg_process, reader._frames_in = process, frames_in
-        reader.video_file, reader.chunk_id, reader.bytes_per_frame = 'silent.mp4', 0, 16
-        with mock.patch.object(stream_reader, 'STALL_SECONDS', 0.2), \
+        with mock.patch.object(stream_reader, 'STALL_SECONDS', 0.2), mock.patch.object(stream_reader, 'popen', silent), \
                 self.assertLogs('modules.video.stream.stream_reader', 'ERROR') as logs:
-            reader.play()
+            reader.load(self.path, 0)
             logged: bool = wait_for(lambda: len(logs.output) > 0)
             reader.stop()
             reader.join()
         self.assertTrue(logged)
-        self.assertIn('silent.mp4', logs.output[0])
+        self.assertIn('clip.mp4', logs.output[0])
         self.assertIn('CPU', logs.output[0])
-        self.assertIsNotNone(process.poll())
+        self.assertIsNone(reader.ffmpeg_process)
         self.assertEqual(self.frames, [])
 
     def test_a_frame_callback_that_raises_is_logged_and_the_reader_plays_on(self) -> None:

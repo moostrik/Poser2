@@ -73,6 +73,9 @@ class StreamReader:
 
         self._load_lock: Lock = Lock()
         self._load_thread: Thread | None = None
+        self._loading: bool = False                     # the load's thread has the decoder and closes it at a stop
+        self._loaded: bool = False
+        self._first: np.ndarray | None = None           # the first frame, read by the load; none of an empty range
 
         self._play_thread: Thread | None = None
         self.stop_event = Event()
@@ -81,8 +84,8 @@ class StreamReader:
 
         self._watch_thread: Thread | None = None
         self._reading: Event = Event()          # a read waits for its frame
-        self._read_progress: Event = Event()    # set as a read starts and as it ends, and when the play ends
-        self._play_ended: Event = Event()
+        self._read_progress: Event = Event()    # set as a read starts and as it ends, and when the decoder is ended
+        self._closed: Event = Event()
 
         self.video_file: str = ''
         self.chunk_id: int
@@ -90,8 +93,9 @@ class StreamReader:
         self.end_frame: int | None = None
 
     def is_loaded(self) -> bool:
+        """The decoder runs and its first frame is in."""
         with self._load_lock:
-            return self.ffmpeg_process is not None
+            return self._loaded and self.ffmpeg_process is not None
 
     def is_loading(self) -> bool:
         return self._load_thread is not None and self._load_thread.is_alive()
@@ -103,8 +107,12 @@ class StreamReader:
         return not self.is_loading() and not self.is_playing()
 
     def load(self, video_file: str, chunk_id: int, start_frame: int = 0, end_frame: int | None = None) -> None:
-        self._load_thread = Thread(target=self._load, args=(video_file, chunk_id, start_frame, end_frame))
+        self.video_file, self.chunk_id, self.start_frame, self.end_frame = video_file, chunk_id, start_frame, end_frame
+        self._loading = True
+        self._load_thread = Thread(target=self._load, name='StreamReader load')
+        self._watch_thread = Thread(target=self._watch, name='StreamReader watch')
         self._load_thread.start()
+        self._watch_thread.start()
 
     def play(self) -> None:
         if not self.is_loaded():
@@ -115,22 +123,20 @@ class StreamReader:
             return
 
         self._play_thread = Thread(target=self._play)
-        self._watch_thread = Thread(target=self._watch, name='StreamReader watch')
         self._play_thread.start()
-        self._watch_thread.start()
 
     def stop(self) -> None:
-        """End the reader for good. One that never played ends its decoder here: nothing else would,
-        and a reader still loading ends it when the load is done. One that plays has its decoder ended
-        here too, so a read waiting on a decoder that stalled returns and the reader's thread ends."""
+        """End the reader for good. One that loads or plays has its decoder ended here, so a read waiting on a
+        decoder that stalled returns; its thread closes the pipe. One loaded and not played is closed here: nothing
+        else would."""
         self.stop_event.set()
         self._waker.set()
-        if self._play_thread is None:
-            self._close()
-            return
         with self._load_lock:
+            reading: bool = self._loading or self._play_thread is not None
             process = self.ffmpeg_process
-        if process is not None:
+        if not reading:
+            self._close()
+        elif process is not None:
             self._ending.set()
             process.terminate()
 
@@ -146,54 +152,80 @@ class StreamReader:
             self._watch_thread = None
         self._waker.close()
 
-    def _load(self, video_file: str, chunk_id: int, start_frame: int = 0, end_frame: int | None = None) -> None:
+    def _load(self) -> None:
+        """The load's thread: the decoder started and its first frame read, so the play starts with it there."""
+        opened: bool = False
         try:
-            info = probe(video_file, self.stream)
-            self.frame_width, self.frame_height, fps = info.width, info.height, info.fps
-            if self.fps == 0.0:
-                self.fps = fps
-            # Half a frame early: the seek takes the first frame at or after it, and stamps are rounded.
-            seek: list[str] = ['-ss', f'{(start_frame - 0.5) / fps}'] if start_frame > 0 else []
+            frames_in: io.FileIO = self._open()
+            if self.end_frame is None or self.end_frame > self.start_frame:
+                self._first = self._read_frame(frames_in)
+            opened = True
         except Exception as e:
-            logger.error('Error getting video dimensions of %s: %s', video_file, e)
-            self.ffmpeg_process = None
-            return
+            if not self.stop_event.is_set():
+                logger.error('Error loading %s: %s', self.video_file, e)
+        with self._load_lock:
+            self._loading = False
+            self._loaded = opened and not self.stop_event.is_set()
+            loaded: bool = self._loaded
+        if not loaded:
+            self._close()
+
+    def _open(self) -> io.FileIO:
+        """Starts the decoder at the first frame; the pipe its frames come through."""
+        info = probe(self.video_file, self.stream)
+        self.frame_width, self.frame_height, fps = info.width, info.height, info.fps
+        if self.fps == 0.0:
+            self.fps = fps
+        # Half a frame early: the seek takes the first frame at or after it, and stamps are rounded.
+        seek: list[str] = ['-ss', f'{(self.start_frame - 0.5) / fps}'] if self.start_frame > 0 else []
 
         pix_fmt: str = DEPTH_PIX_FMT if self.depth else 'nv12' if self.nv12 else 'bgr24' if self.color else 'gray'     # BGR matches getCvFrame
         self.channels = 3 if self.color and not self.depth and not self.nv12 else 1
-        self.bytes_per_frame: int = (depth_frame_bytes(self.frame_width, self.frame_height) if self.depth
-                                     else self.frame_width * self.frame_height * 3 // 2 if self.nv12
-                                     else self.frame_width * self.frame_height * self.channels)
+        self.bytes_per_frame = (depth_frame_bytes(self.frame_width, self.frame_height) if self.depth
+                                else self.frame_width * self.frame_height * 3 // 2 if self.nv12
+                                else self.frame_width * self.frame_height * self.channels)
 
-        args: list[str] = ['-nostdin', *seek, *hwaccel_args(self.decoder), '-i', video_file, '-map', f'0:v:{self.stream}',
+        args: list[str] = ['-nostdin', *seek, *hwaccel_args(self.decoder), '-i', self.video_file, '-map', f'0:v:{self.stream}',
                            # Each frame once: a constant rate repeats the first after a seek. On the file's own clock:
                            # half a frame early, the stamps collide on one of 1 / fps
                            '-fps_mode', 'passthrough', '-enc_time_base', 'demux',
                            '-f', 'rawvideo', '-pix_fmt', pix_fmt, 'pipe:1']
-        ffmpeg_process: subprocess.Popen | None = None
-        frames_in: io.FileIO | None = None
+        frames_in, write_fd = big_pipe()
         try:
-            frames_in, write_fd = big_pipe()
-            try:
-                ffmpeg_process = popen(args, subprocess.DEVNULL, write_fd)
-            finally:
-                os.close(write_fd)      # the child has its own copy; ours must close for the read to reach the end
-            ErrorReader(ffmpeg_process, lambda line: self._log_error(video_file, line), name='StreamReader errors')
-        except OSError as e:
-            logger.error('Error loading %s: %s', video_file, e)
-            if frames_in is not None:
-                frames_in.close()
-            ffmpeg_process, frames_in = None, None
-
+            ffmpeg_process: subprocess.Popen = popen(args, subprocess.DEVNULL, write_fd)
+        except OSError:
+            frames_in.close()
+            raise
+        finally:
+            os.close(write_fd)      # the child has its own copy; ours must close for the read to reach the end
+        ErrorReader(ffmpeg_process, lambda line: self._log_error(self.video_file, line), name='StreamReader errors')
         with self._load_lock:
             self.ffmpeg_process = ffmpeg_process
             self._frames_in = frames_in
-            self.video_file = video_file
-            self.chunk_id = chunk_id
-            self.start_frame = start_frame
-            self.end_frame = end_frame
         if self.stop_event.is_set():
-            self._close()
+            self._ending.set()
+            ffmpeg_process.terminate()      # stopped before the process was there to end
+        return frames_in
+
+    def _read_frame(self, frames_in: io.FileIO) -> np.ndarray | None:
+        """The decoder's next frame; None at the stream's end, or when `stop` ended the decoder."""
+        # A bytearray, not bytes: an array over bytes is read-only, and torch warns on it
+        in_bytes = bytearray(self.bytes_per_frame)
+        self._reading.set()
+        self._read_progress.set()
+        try:
+            if read_exactly(frames_in, memoryview(in_bytes)) < len(in_bytes):
+                return None
+        finally:
+            self._reading.clear()
+            self._read_progress.set()
+        if self.depth:
+            return p012_to_depth(in_bytes, self.frame_width, self.frame_height, self.depth_step_mm)
+        if self.nv12:
+            return np.frombuffer(in_bytes, np.uint8).reshape([self.frame_height * 3 // 2, self.frame_width])
+        if self.channels == 3:
+            return np.frombuffer(in_bytes, np.uint8).reshape([self.frame_height, self.frame_width, 3])
+        return np.frombuffer(in_bytes, np.uint8).reshape([self.frame_height, self.frame_width])
 
     def _log_error(self, video_file: str, line: bytes) -> None:
         """One of ffmpeg's error lines, logged unless the reader ends its decoder (an ended decoder may say so)."""
@@ -204,7 +236,7 @@ class StreamReader:
         """Logs, once per stall, a read that waited `STALL_SECONDS` for its frame: a decoder that hangs gives no frame
         and no error."""
         logged: bool = False
-        while not self._play_ended.is_set():
+        while not self._closed.is_set():
             if self._read_progress.wait(STALL_SECONDS):
                 self._read_progress.clear()
                 logged = False
@@ -220,6 +252,8 @@ class StreamReader:
             process, self.ffmpeg_process = self.ffmpeg_process, None
             frames_in, self._frames_in = self._frames_in, None
         self._ending.set()
+        self._closed.set()
+        self._read_progress.set()
         if frames_in is not None:
             frames_in.close()
         if process is not None:
@@ -237,8 +271,6 @@ class StreamReader:
         except Exception as e:
             logger.error('Reader of %s failed: %s', self.video_file, e)
         finally:
-            self._play_ended.set()
-            self._read_progress.set()
             self._close()
 
     def _wait_moment(self, schedule: FrameSchedule, frame_id: int, due: float) -> float | None:
@@ -257,6 +289,7 @@ class StreamReader:
             logger.warning('video not loaded')
             return
         frame_interval: float = 1.0 / self.fps
+        first, self._first = self._first, None
 
         end_frame: int | None = self.end_frame
         frame_count: int = self.start_frame     # the decoder starts there: `_load` seeks
@@ -268,28 +301,14 @@ class StreamReader:
             if end_frame is not None and frame_count >= end_frame:
                 break
             try:
-                # A bytearray, not bytes: an array over bytes is read-only, and torch warns on it
-                in_bytes = bytearray(self.bytes_per_frame)
-                self._reading.set()
-                self._read_progress.set()
-                read: bool = read_exactly(frames_in, memoryview(in_bytes)) == len(in_bytes)
-                self._reading.clear()
-                self._read_progress.set()
-                if not read:
-                    break       # the stream's end, or its decoder ended by `stop`
+                frame: np.ndarray | None = first if first is not None else self._read_frame(frames_in)
             except (OSError, ValueError) as e:
                 if not self.stop_event.is_set():
                     logger.error('Error reading frame: %s', e)
                 break
-
-            if self.depth:
-                frame: np.ndarray = p012_to_depth(in_bytes, self.frame_width, self.frame_height, self.depth_step_mm)
-            elif self.nv12:
-                frame: np.ndarray = np.frombuffer(in_bytes, np.uint8).reshape([self.frame_height * 3 // 2, self.frame_width])
-            elif self.channels == 3:
-                frame: np.ndarray = np.frombuffer(in_bytes, np.uint8).reshape([self.frame_height, self.frame_width, 3])
-            else:
-                frame: np.ndarray = np.frombuffer(in_bytes, np.uint8).reshape([self.frame_height, self.frame_width])
+            if frame is None:
+                break       # the stream's end, or its decoder ended by `stop`
+            first = None
 
             due: float | None = self.schedule.moment(self.cam_id, frame_count) if self.schedule is not None else None
             if due is not None and self.schedule is not None:

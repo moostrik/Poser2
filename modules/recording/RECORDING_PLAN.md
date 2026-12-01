@@ -12,13 +12,6 @@ The recorder in the other apps is in their plans: [hd_trio's](../../apps/hd_trio
 Written 2026-12-01 at 4b3c3fe4, Matthias' go the same day. **(measured)** is from that day's probes: deep_flow `-sim` replay
 on `20261201-160724_DeepMeasurement`, two runs with a seek to 0.93 and a loop in each 10 to 12 s, and the player alone.
 
-- **A3. A reader is loaded when its first frame is in.** Problem: `is_loaded` is true once ffmpeg has started, and the
-  clock starts then, 85 to 220 ms before the first frame comes out of the decoder; the readers catch up one after the
-  other **(seen, measured)**. To do: the load reads the first frame on the load's own thread, and the play takes it first.
-  A stop during the load ends the decoder, which ends that read; the load's thread closes the pipe.
-
-  Test: `test_stream_reader`: not loaded before the first frame, which comes first in the play; a stop while the decoder
-  gives none. Run, `-sim`, 80 s: the seek-and-loop probe, 6 loops: no catch-up at a start, seek or loop.
 - **A4. A failed load is skipped.** Problem: a reader whose load failed is never loaded, and the player waits for it
   forever **(seen)**. To do: a load that fails is ended, not waited for: logged, and that track of the chunk does not play
   (`tracks` without it, so no frame waits for it). A chunk without a color reader is skipped, the markers' next one loads;
@@ -101,15 +94,14 @@ on `20261201-160724_DeepMeasurement`, two runs with a seek to 0.93 and a loop in
 
 - CLAUDE.md Time: "A thread that waits for a moment waits on a `utils.Waker`" (A5)
 - CLAUDE.md Time: "Downstream of the camera, take time from the frame or the tick instead of reading a clock" (A5)
-- CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (A3, A4, A5, B1)
-- CLAUDE.md Composition and wiring: "Clean up in an explicit stop or teardown, never in `__del__`" (A3, A4)
+- CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (A4, A5, B1)
+- CLAUDE.md Composition and wiring: "Clean up in an explicit stop or teardown, never in `__del__`" (A4)
 - CLAUDE.md Data pipeline: "A stage hands on its items in capture order" (A5)
-- CLAUDE.md Data pipeline: "A stage inside it has its own thread only when it blocks or would hold up the others" (A3)
-- CLAUDE.md Performance: "Prefer the design with the lower latency, measured in the context of the app" (A3, A5)
+- CLAUDE.md Performance: "Prefer the design with the lower latency, measured in the context of the app" (A5)
 - CLAUDE.md Error handling: "Log exceptions with context; never fail silently" (A4, B1)
 - CLAUDE.md API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (B1)
 - CLAUDE.md API evolution: "Update all affected call sites in the same change" (A5)
-- CLAUDE.md Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (A3, A5, B1)
-- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (A3, A4, A5, B1)
+- CLAUDE.md Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (A5, B1)
+- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (A4, A5, B1)
 - camera.md: "Stamp a frame or tracklet message once, where the backend hands it over, with its moment of capture where the device reports one, else its arrival" (A5)
 - camera.md: "The parts of one capture carry one stamp" (A5)

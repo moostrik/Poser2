@@ -215,6 +215,7 @@ a track: expected, and held by the chunk they play from. The rules it keeps, eac
 | A camera plays the tracks its chunk has                                    | a color-only camera plays beside one with depth                                  |
 | A depth frame goes out with its confidence, None where the chunk has none  | the confidence rides on its depth, never paired with another frame's             |
 | The markers, a seek and a scrub are places on camera 0's frames            | the other cameras play the same recorded moment, found by time                   |
+| A play starts when every reader's first frame is in                        | its clock starts with nothing to catch up                                        |
 | A stop ends a reader's decoder                                             | a decoder that stalled cannot hold the player                                    |
 
 The cameras of a rig run unsynced, so a camera's frame of one round is up to half a frame period from camera 0's.
