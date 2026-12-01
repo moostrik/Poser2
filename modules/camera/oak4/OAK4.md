@@ -572,7 +572,8 @@ wait for the next upload **(deduction)**.
 
 Neural Depth at `NEURAL_480` runs off the stereo pair beside the fed chain in one pipeline (`--live-depth`), timed from its
 own capture, as it has no live color to pair with. Fed `20261130-170746_DeepMeasurement` at 50 fps by deep_flow's settings,
-`P800`, RTMPose-l on every frame, flood light 1.0, USB, 20 s after 10 s, one run each, 2026-12-01, the frame
+`P800`, RTMPose-l on every frame, flood light 1.0, USB, 20 s after 10 s, one run each but two at `CAMERA` with the models,
+2026-12-01, the frame
 straightened on the camera before it goes out (`CAMERA`) or on the PC. Every run has all 1000 depth frames by their stamps,
 all 1500 frames back and no drop, and where the pose runs a pose for each of 1000 frames with a player. Median (p95), ms:
 
@@ -585,7 +586,9 @@ all 1500 frames back and no drop, and where the pose runs a pose for each of 100
 | `CAMERA`, none, off                     | 31.7 (33.3) | 16.4 (18.2) |             | 32 (34) %           |
 | `CAMERA`, none, on                      | 29.3 (35.6) | 17.3 (19.3) |             | 36 (38) %           |
 | `CAMERA`, `TWO_MODELS`, off             | 30.6 (33.1) | 15.5 (18.2) | 19.7 (23.9) | 42 (47) %           |
+| `CAMERA`, `TWO_MODELS`, off, again      | 29.9 (36.0) | 16.5 (20.8) | 24.4 (26.2) | 44 (48) %           |
 | `CAMERA`, `TWO_MODELS`, on              | 32.7 (41.3) | 17.8 (27.6) | 24.6 (29.0) | 53 (56) %           |
+| `CAMERA`, `TWO_MODELS`, on, again       | 33.3 (43.3) | 19.3 (28.4) | 25.3 (33.0) | 54 (58) %           |
 
 The depth free-runs beside the feed, so its phase to the uploads differs from open to open: two 75 s runs at `PC` with
 the chain, the sensor off, have 33.3 (36.8) and 29.1 (31.9) ms **(the cause a deduction)**.

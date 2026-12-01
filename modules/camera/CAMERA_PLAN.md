@@ -56,9 +56,7 @@ neither needs a change **(seen)**.
     [LOW_FLOW.md](../../apps/low_flow/LOW_FLOW.md).
 
   Check: tests, one of them a lost pose message: the tracklets keep their slots, the pose goes on with NaN points, and the
-  count is 1. The probe fed LowMeasure at `CAMERA`, before and after: the points by source frame and slot within the spread
-  of two runs, the boxes' arrival no later than before, every drop count 0. low_flow fed LowMeasure at `CAMERA` and
-  recorded: no points in the tracklets, the POSES track holds them, and played back at `CAMERA` the poses are the recorded ones.
+  count is 1. Its runs are B6's and B7's.
 - **B2. Every output says whether it is straightened.** Problem **(all seen)**:
   - The frame says so (`straightened`), but with a default, so one that does not set it says False. A depth takes its
     video's value, though it is on its own camera's view. The tracklets never set it on an OAK, also where they are
@@ -117,7 +115,7 @@ neither needs a change **(seen)**.
     `oak4_probe.py`, and the tests in `camera`, `inference`, `recording`, `tracker`, smile, white_space and hd_trio that
     make one of the four.
 
-  Check: tests, and low_flow in -sim on LowMeasure, before and after: its picture and boxes the same. The tests: each
+  Check: tests; its runs are B5's and B6's. The tests: each
   maker's marks; a recording without info plays unstraightened as before; a marked message passes and an unmarked one
   is straightened, once; what comes before the first frame goes on empty and is counted; a frame both straight and with a
   reprojection or a mirror is refused, a recording too; the version 2 test recording plays as before.
@@ -160,21 +158,21 @@ neither needs a change **(seen)**.
     frames' camera points can use another reprojection than their image; accepted, not worth the code. Possible fix: a
     short history of reprojections per camera, looked up by each output's stamp, or frames tagged with a warp id.
 
-  Check, the probe fed 20261130-170746_DeepMeasurement at `CAMERA`, the chain running, the same run before and after:
-  - each frame back equals the one sent, the join's drops are 0, and its arrival is that of a run at `PC` without a
-    chain, next to it, within the spread of two such runs;
-  - the points' distance from the PC's is the one before, within the spread of two runs: not equal to the bit, as the
-    crops keep their full chroma **(deduction)**; for the size, l w8a16 on show_v2 is 0.27 (0.67) % of the box **(seen)**;
+  Check: whether the GPU writes BGR, tried on the camera first, and the probe fed 20261130-170746_DeepMeasurement at
+  `CAMERA`, the chain running, 20 s after 10 s, against the runs of 2026-12-01 before it
+  ([Beside Neural Depth](oak4/OAK4.md#beside-neural-depth)), whose points are 0.23 (0.59), 1.79 at most, % of the box's
+  height off the PC's, the same in all four **(seen)**:
+  - each frame back equals the one sent, and the join's drops are 0;
+  - the points' distance from the PC's is the one before: not equal to the bit, as the crops keep their full chroma
+    **(deduction)**;
   - the exposure region lands as at `PC` (test).
 
-  Check of the recording, low_flow fed LowMeasure at `CAMERA` and recorded: the chunk has `straightened` False, and
-  replayed the points are on the image. LowMeasure is itself not straight, so it goes through the warp **(seen)**.
+  The other runs, and the recording's, are B5's to B7's.
 - **B4. The pose chain beside depth.** Problem: `check_placement` refuses it, for a reason B3 takes away: the depth's
   alignment is made from the first video frame's transformation, which is the sensor's again **(seen)**. To do: the
   refusal of depth goes (`CYLINDRICAL`'s stays), with its test and the text of [OAK4.md](oak4/OAK4.md#tilt-correction) and
-  [CAMERA.md](CAMERA.md). Check, the probe live at `CAMERA` and at `PC`, two models, depth on, no player: the whole
-  `DepthAlignment` (both lenses, rotation and translation; the log line holds the translation only **(seen)**) is `PC`'s,
-  and so is `dropped_depth`. The probe prints both.
+  [CAMERA.md](CAMERA.md). The probe prints the whole `DepthAlignment` (both lenses, rotation and translation; the log line
+  holds the translation only **(seen)**) and `dropped_depth`. Check: tests; its live runs are B7's.
 - **B5. deep_flow gets the `CAMERA` pose producer.** Problem: its camera is built with `ModelChain.OFF` and placement `PC`,
   and it has no choice of pose model on the camera **(seen)**. To do, as low_flow has it:
   - `PoseProducerType.CAMERA`; `model_chain` and placement from the producer; `pose_model`, `CameraPoseJoin` and
@@ -193,7 +191,7 @@ neither needs a change **(seen)**.
 
   Check: tests of `producer_type` and of the crop step; in -sim on DeepMeasurement the app starts with each producer, and
   `CAMERA` shows its POSES track; live with `CAMERA`, no player, a recording: its
-  `straightened` is False and it holds the alignment.
+  `straightened` is False, it holds the alignment, and no tracklet holds points.
 - **B6. deep_flow feeds a recording through the OAK4, with the recording's depth beside it** (Matthias, 2026-11-30).
   Problem: deep_flow's -sim plays on the PC only, so its camera's poses can't be seen on a recording; and a fed camera
   computes no depth (`depth_model` is None with clips), so a feed alone leaves the view without depth **(seen)**. To do:
@@ -218,7 +216,8 @@ neither needs a change **(seen)**.
   recording's own PC poses, by source frame, over the frames that have poses (every second one, as `studio.json`'s interval
   is 2 **(deduction)**); each frame on the board has its depth, with the color's stamp; the aligned depth is the PC
   replay's of the same source frame, both started at the same frame, but for the few pixels a tilt up to 0.01° apart moves;
-  `dropped_clips` and `dropped_depth` are 0.
+  `dropped_clips` and `dropped_depth` are 0. The run records, and the recording's POSES track, played back at `CAMERA`, gives
+  the poses recorded, on the image.
 
 - **B7. The whole, measured.** Problem: B3 to B5 change what the camera's GPU and CPU do beside Neural Depth, and no step
   shows what that costs the depth. To do: the end result measured (Matthias, 2026-12-01: no baseline first), the probe fed
@@ -226,6 +225,8 @@ neither needs a change **(seen)**.
   needed), against the runs of 2026-11-30; the numbers go in [OAK4.md](oak4/OAK4.md). Comparison runs follow only where the
   end result is worse than the table, and only as many as needed to find why. Check: no depth frame missing, the depth's
   arrival not worse than the table's, the points' drops 0, the points on the straightened image. The camera's CPU is noted.
+  And the probe live at `CAMERA` and at `PC`, two models, depth on, no player: the whole `DepthAlignment` is `PC`'s, and so
+  is `dropped_depth`.
 
   | Fed DeepMeasurement, 75 s after 10 s       | Measured             |
   |--------------------------------------------|----------------------|
