@@ -16,3 +16,10 @@ designed.
   the GL; whether hd_trio's density should be gated by a player mask is hd_trio's question, for when hd_trio's turn comes (open).
 
 A probe that skips a sampler whose guard is off would show only real misses; a note, not a step.
+
+The CUDA to OpenGL hand-over (`gl.Tensor`: map, copy, unmap) costs OpenGL a wait of about 1.5 ms after the copy is
+done, once a frame, at the first hand-over OpenGL needs: measured in low_flow, mostly hidden in deep_flow
+(deduced; [TIMING.md](../flow/TIMING.md#the-2d-flow)). Why OpenGL waits that long is not shown; a WDDM trace needs an
+elevated shell. Untried ideas: one map and unmap for all of a frame's tensors; the hand-overs at the start of the
+tick, before work that does not need them. At best about 1.2 ms of low_flow's latency, no frame rate (deduced);
+parked on the user's word (2026-12-01), a note, not a step.

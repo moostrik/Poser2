@@ -691,10 +691,15 @@ The perception keeps up with the camera: 2995 captures in 60 s, 49.9 a second, t
 the 20 ms a frame; the pose 25 a second, at its interval. The render runs over three times the 60 fps it aims at.
 `GPU fluid` holds the whole step, its passes without timers of their own.
 
-`GPU view` brackets `ViewLayer.update`: the crop and `ViewMask.place`, which has the CUDA stream wait for the
-segmentation's `ready` event, copies the mask into a GL pixel buffer and unmaps it (`modules/gl/texture/tensor.py`); the
-unmap has OpenGL wait for that stream, so the timer's end waits until the segmentation's GPU work is done. Its
-2.89 ms is mostly that wait. The view's own work, a crop and a mask drawn at 448 × 800, is under 0.1 ms
-**(deduction)**: deep_flow's view, a crop with its depth and a fill, takes 0.19, its crop alone 0.016
-([The view](#the-view)). The wait holds the GL queue, so the motion, the bridge and the fluid queued after it
-start later.
+`GPU view` brackets `ViewLayer.update`: the crop and `ViewMask.place`, which hands the mask from CUDA to GL
+(`gl.Tensor`: map, copy into a pixel buffer, unmap). Nearly all of its time is OpenGL waiting after that hand-over, not
+the view's work and not the segmentation: measured 2026-12-01 (-sim, `20261201-210819_LowMeasure`, v_sync off, 30 s
+after 10 s), the view 1.41 to 1.47 ms median, its crop 0.008 and the mask drawn 0.006; with the mask's upload left
+out the view takes 0.023 and the wait moves to the camera image's hand-over before it (0.4 to 1.6 ms); with the
+segmentation off and a made-up mask uploaded each frame it stays 1.45. An Nsight Systems capture shows the CUDA copy
+done on the GPU 0.22 ms after it is called, with nothing of ours queued before it, and OpenGL drawing 1.66 ms
+(median) after that, in steps near 1.6 and 3.2 ms; why it waits that long is open in the
+[GL plan](../gl/GL_PLAN.md#findings-to-look-into). deep_flow hands over its image and depth the same way, before its view's timer (image 0.23, depth
+0.29 median), and its GPU is busy then, so the wait is mostly hidden **(deduction)**. Counted alike, low_flow's
+image and view take 1.9 ms against deep_flow's 0.72. The wait holds the GL queue, so the motion, the bridge and the
+fluid queued after it start later; it does not limit the frame rate.
