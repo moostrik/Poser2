@@ -150,7 +150,7 @@ class RecordedPoses(PoseSetCallbackMixin):
         if missed:
             with self._lock:
                 warning: DropWarning = self.missed.setdefault(
-                    cam_id, DropWarning(f'Recorded poses: cam {cam_id} poses without their track_id'))
+                    cam_id, DropWarning('Recorded poses', f'cam {cam_id} poses without their track_id'))
             warning.add(missed)
         return {track_id: recorded_pose(frame, *recorded[track_id]) if track_id in recorded else without_points(frame)
                 for track_id, frame in frames.items()}

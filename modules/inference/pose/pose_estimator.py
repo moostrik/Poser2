@@ -43,7 +43,7 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], PoseSetCallbackMi
         PoseSetCallbackMixin.__init__(self)
 
         self.max_batch: int = min(settings.max_players, 8)
-        self._cut_warning: DropWarning = DropWarning(f"Pose: players past the largest batch ({self.max_batch})")
+        self._cut_warning: DropWarning = DropWarning('PoseEstimator', f'players past the largest batch ({self.max_batch})')
         self._model_size: tuple[int, int] = (settings.width, settings.height)
         self._engine: Engine = make_engine(settings.model_type, settings.model_file(settings.model),
                                            self.max_batch if settings.model_type is ModelType.ONNX else None)

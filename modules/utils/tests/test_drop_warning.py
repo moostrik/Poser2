@@ -1,13 +1,22 @@
-"""DropWarning: drops added between two warnings are one line with their sum, at most once a second."""
+"""DropWarning: drops added between two warnings are one line with their sum, at most once a second; the tally counts
+them per stage when they happen, the last 10 s and since the start."""
 
 import unittest
 
-from modules.utils import DropWarning
+from modules.utils import DropCount, DropWarning
 
 
 class DropWarningTest(unittest.TestCase):
+    def setUp(self) -> None:
+        DropWarning.clear()
+        self.addCleanup(DropWarning.clear)
+        self.now: float = 100.0
+
+    def warning(self, stage: str, reason: str = '') -> DropWarning:
+        return DropWarning(stage, reason, clock=lambda: self.now)
+
     def test_drops_are_warned_of_once_a_second_with_their_sum(self) -> None:
-        warning = DropWarning('test')
+        warning = self.warning('test')
         warning.add(3)
         with self.assertLogs('modules.utils.drop_warning', 'WARNING') as logs:
             warning.warn(100.0)
@@ -19,26 +28,49 @@ class DropWarningTest(unittest.TestCase):
         with self.assertLogs('modules.utils.drop_warning', 'WARNING') as logs:
             warning.warn(101.1)
         self.assertIn('test: 2 dropped', logs.output[0])
+        self.assertEqual(warning.total, 5)
 
     def test_a_second_without_drops_says_nothing(self) -> None:
-        warning = DropWarning('test')
+        warning = self.warning('test')
         with self.assertNoLogs('modules.utils.drop_warning', 'WARNING'):
             warning.warn(100.0)
             warning.add(0)
             warning.warn(102.0)
+        self.assertEqual(DropWarning.counts(100.0), {})
 
-    def test_the_tally_counts_every_warning_and_forgets_after_10_s(self) -> None:
-        now = 1e6                                           # after every other test's
-        DropWarning.recent(now)
-        one, other = DropWarning('one'), DropWarning('other')
+    def test_the_reason_is_in_the_line_alone(self) -> None:
+        one, other = self.warning('Crop', 'past max_players'), self.warning('Crop')
+        one.add(2)
+        with self.assertLogs('modules.utils.drop_warning', 'WARNING') as logs:
+            one.warn(100.0)
+        self.assertIn('Crop past max_players: 2 dropped', logs.output[0])
+        other.add()
+        self.assertEqual(DropWarning.counts(100.0), {'Crop': DropCount(3, 3)})
+        self.assertEqual((one.total, other.total), (2, 1))
+
+    def test_the_tally_counts_each_stage_over_10_s_and_since_the_start(self) -> None:
+        one, other = self.warning('one'), self.warning('other')
         one.add(3)
+        self.now = 105.0
         other.add(2)
-        with self.assertLogs('modules.utils.drop_warning', 'WARNING'):
-            one.warn(now)
-            other.warn(now + 5.0)
-        self.assertEqual(DropWarning.recent(now + 5.0), 5)
-        self.assertEqual(DropWarning.recent(now + 10.0), 2)
-        self.assertEqual(DropWarning.recent(now + 15.0), 0)
+        self.assertEqual(DropWarning.counts(105.0), {'one': DropCount(3, 3), 'other': DropCount(2, 2)})
+        self.assertEqual(DropWarning.recent(105.0), 5)
+        self.assertEqual(DropWarning.counts(110.0), {'one': DropCount(0, 3), 'other': DropCount(2, 2)})
+        self.assertEqual(DropWarning.recent(110.0), 2)
+        self.assertEqual(DropWarning.recent(115.0), 0)
+        self.assertEqual(DropWarning.counts(115.0), {'one': DropCount(0, 3), 'other': DropCount(0, 2)})
+
+    def test_a_drop_that_is_never_warned_of_counts(self) -> None:
+        self.warning('one').add()
+        self.assertEqual(DropWarning.counts(100.0), {'one': DropCount(1, 1)})
+
+    def test_old_drops_are_let_go_as_new_ones_come(self) -> None:
+        warning = self.warning('one')
+        for _ in range(100):
+            self.now += 1.0
+            warning.add()
+        self.assertEqual(len(DropWarning._recent), 10)
+        self.assertEqual(DropWarning.counts(self.now), {'one': DropCount(10, 100)})
 
 
 if __name__ == '__main__':

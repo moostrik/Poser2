@@ -61,7 +61,6 @@ class Stage(Generic[T]):
         self._stopped: bool = False
         self._busy: bool = False                    # the thread is handing items on
         self._thread: Thread | None = None
-        self.dropped: int = 0
         self._drop_warning: DropWarning = DropWarning(name)
 
     # ── Lifecycle ─────────────────────────────────────────────────────
@@ -90,6 +89,11 @@ class Stage(Generic[T]):
         if thread is not None and thread.is_alive():
             thread.join(timeout=2.0)
         self._thread = None
+
+    @property
+    def dropped(self) -> int:
+        """The drops since the start."""
+        return self._drop_warning.total
 
     @property
     def running(self) -> bool:
@@ -124,7 +128,6 @@ class Stage(Generic[T]):
                     if entry.key == key and not entry.dropped:
                         entry.dropped = True
                         break
-                self.dropped += 1
                 self._drop_warning.add()
                 total = self.dropped
             else:
@@ -175,7 +178,6 @@ class Stage(Generic[T]):
         if done:
             return
         with self._wake:
-            self.dropped += len(kept)
             self._drop_warning.add(len(kept))
             if self._on_dropped is not None:
                 self._call(self._on_dropped, self.dropped)

@@ -63,7 +63,7 @@ class CropExtractor:
         self.settings: CropExtractorSettings | None = crops[0][0] if crops else None
         self._choice: CutChoice | None = choice
         self._crops: tuple[tuple[CropExtractorSettings, int, int], ...] = crops
-        self._cut_warning: DropWarning = DropWarning("Crop: players past max_players")
+        self._cut_warning: DropWarning = DropWarning('CropExtractor', 'players past max_players')
         # each crop's callbacks, by its settings' id
         self._callbacks: dict[int, Broadcast[[FrameDict, CropImageDict]]] = {
             id(settings): Broadcast(name="crop") for settings, _, _ in crops}

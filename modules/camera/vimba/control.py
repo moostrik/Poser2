@@ -33,7 +33,7 @@ class SensorControl:
         self._read_next: float = 0.0            # time of the next read of the actual values
         self.rates: CameraRates = CameraRates(settings.readings)     # the complete frames'
         self._dropped: int = 0                  # incomplete frames skipped since the start
-        self._drop_warning: DropWarning = DropWarning('Vimba camera incomplete frames')
+        self._drop_warning: DropWarning = DropWarning('Vimba camera', 'incomplete frames')
         self._frames_lock: Lock = Lock()
 
         self.settings.bind(VimbaCameraSettings.measure_balance, self._on_measure_balance)

@@ -22,23 +22,6 @@ CAMERA_PLAN topic A is built (da7e2a03..6a3fde14): the tracker's settings are `e
 inference settings sit at `setup.inference`, the render's `camera` stage is `input`. C4 empties groups in that layout; no step
 here names a tracker setting.
 
-- **C1. The tally counts per stage, when the drop happens.** Problem **(seen: `drop_warning.py`)**: the tally has one
-  total, over 10 s; it takes a drop when its owner calls `warn`, on its next item, so the last drops of a stage that
-  stopped never count; and it is stamped with the caller's clock, for some a capture time, read against
-  `perf_counter`. To do:
-  - `DropWarning(stage, reason='')`: the tally counts by stage; the reason is only in the log line. Today's names that
-    hold both are split, each under the name of the stage it belongs to: "Pose: players past the largest batch" is
-    `PoseEstimator`, "Crop: players past max_players" `CropExtractor`, "SerialUploader depth without a confidence"
-    `SerialUploader`, "Recorded poses: cam 0 ..." `Recorded poses`, "Vimba camera incomplete frames" `Vimba camera`.
-  - `add` puts the count in the tally at once, stamped with `perf_counter`; `warn` only logs, as today.
-  - `counts(now)`: per stage, the drops of the last 10 s and since the start of the run, of the stages that dropped. Two
-    warnings of one stage are one entry. `recent(now)` is the sum of the 10 s. Old entries are let go in `add` too.
-  - `total`, this warning's drops since the start, in place of `Stage.dropped`'s own count.
-  - A test sets the time through `DropWarning`'s `clock` argument (default `perf_counter`; `Stage` does not pass its
-    own), and empties the per-process tally between tests with `DropWarning.clear()`.
-
-  Check: unit tests: two stages, 10 s and total, an entry that ages out of the 10 s and stays in the total, a drop that
-  is never warned of, one stage with two reasons.
 - **C2. Every dropping place reports to the tally.** Problem **(seen)**: some drops reach no tally, some only through
   another component. To do:
   - The uploaders' tracklet messages before a frame (`_early`, both uploaders), counted in `dropped` only, are added.

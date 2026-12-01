@@ -87,7 +87,7 @@ class SerialUploader:
         # Frames by camera and kind and tracklet messages, `QUEUED` each
         self._stage: Stage[_Item] = Stage('SerialUploader', job=self._run, drop=self._dropped, key=_key,
                                           size=QUEUED, on_dropped=self._count_dropped)
-        self._fault_warning: DropWarning = DropWarning('SerialUploader depth without a confidence')
+        self._fault_warning: DropWarning = DropWarning('SerialUploader', 'depth without a confidence')
 
     def start(self) -> None:
         self._stage.start()

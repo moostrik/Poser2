@@ -26,11 +26,12 @@ class that does a stage's job holds one and hands it the job (composition), as a
   result through its usual callbacks in capture order, with what the stage says a dropped value is (NaN, None, empty).
 - The job takes the items one by one, or all that wait as a batch (`batch`), for a stage whose work is cheaper per
   set (a tracker's tick).
-- The drops are counted (`dropped`, `on_dropped`) and warned of from the stage's own thread, never from the callback
+- The drops are counted (`dropped`) and warned of from the stage's own thread, never from the callback
   that submits, at most once a second with the count since the last warning (`DropWarning`, which every drop count
-  outside a stage uses too: the cameras' readings, the player's frames, the players past a batch). What is warned of
-  goes into one tally of the process, the drops of the last 10 s (`DropWarning.recent`), which the panel shows as
-  `Drops`; the log names the stage.
+  outside a stage uses too: the cameras' readings, the player's frames, the players past a batch). A drop goes into one
+  tally of the process as it happens, per stage, the last 10 s and since the start of the run (`DropWarning.counts`):
+  the panel shows it as `Drops`. A `DropWarning`'s reason is only in the log line, so a stage's several warnings are one
+  entry. A stage that stopped has an entry but no log line.
 - A job or batch that raises is logged, and each of its items is dropped in its place: counted and handed to `drop`. A
   job sends last, once all it hands on is made, so nothing is sent twice; a `Broadcast` catches a failing callback. A
   `drop` that raises is logged, and the next item taken (CLAUDE.md, Error handling).
