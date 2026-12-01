@@ -33,7 +33,7 @@ _ELEMENT_KINDS = ("bool", "int", "float", "str", "enum")
 # goes by its member's name.
 _HINTS = ("min", "max", "step", "description", "label", "unit", "row_label", "width", "visible", "joined",
           "newline", "color", "saved")
-_REFERENCES = ("options", "target", "drag", "seek", "count")
+_REFERENCES = ("options", "drag", "seek", "count")
 
 _NO_WIRING: tuple[bool, bool, str | None] = (False, False, None)
 _UNSENT = object()      # a value the other side does not hold

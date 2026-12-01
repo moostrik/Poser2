@@ -57,9 +57,7 @@ The bar above the tabs holds the pinned fields of the whole tree, in the order o
 that is not `visible` is in the bar alone. It has three rows:
 
 - The main row (`Pinned.MAIN`): the controls, then the read-only ones, the status badges first. Beside its controls
-  and its show's own readouts every app pins the same ones: `Camera` (but smile), the rate of the data pipeline's result
-  (but smile), `Output` and `Drops`. The data pipeline's result is `Perception` in the flow apps, the perception
-  frames, and `Input` in hd_trio and white_space, the pose sets. `Output` is the rate of what the show puts out. Each
+  and its show's own readouts every app pins the same ones: `Camera` (but smile), `Output` and `Drops`. `Output` is the rate of what the show puts out. Each
   rate is the average and the 1% low over the last 10 s (`utils.FPS`), green while the average is within 5 % of its
   target and the 1% low at least 90 % of it, and without a color when there is no target. `Drops` is what all stages dropped over the last 10 s.
 - The latency row (`Pinned.LATENCY`), "Latency", folded until it is opened: each step's latency since the capture,
@@ -75,8 +73,8 @@ that is not `visible` is in the bar alone. It has three rows:
   `PanelServer` (`STAGES` in its `stages.py`): the board and the recorders are made before the cameras, so the order
   they are made in is not the chain's.
 
-A status badge shows its label with OK or WARNING, or with `options` the value of the field it names, with the
-fields joined to that one.
+A light (`Widget.status`) shows its label in the color of its `Verdict`: grey, it cannot judge yet; green; amber, something is
+off and the show goes on; red, it does not. With `options` it shows the value of the field it names, with the fields joined to that one.
 
 ## The controls
 

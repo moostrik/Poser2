@@ -20,7 +20,7 @@ The survey's counts, 113 fields and 12 groups with nothing else, are not counted
 
 ## E. The pinned bar
 
-Worked out with Matthias, 2026-12-01 and 02; no go yet. The goal: the app's health at a glance, and no warning of what does not
+Worked out with Matthias, 2026-12-01 and 02; go 2026-12-01. The goal: the app's health at a glance, and no warning of what does not
 matter. The bar becomes one row: the lights `Camera`, `Drops` and `Output`, one latency number for each way to the show, and each
 app's own controls and show readouts. Amber: something is off, the show goes on. Red: it does not. Grey: it can't judge yet.
 
@@ -57,11 +57,6 @@ checked: white_space's shares of 32, as no log holds its light's rate.
 
 One commit a step, with its documents and tests. No app is run; Matthias looks at the bar himself.
 
-- **E1. A light has three colors; `Perception` and `Input` go.** Problem **(seen)**: a status is a bool, green or red, and two badges judge
-  by the 1% low of frames nobody sees late. To do: `Verdict` (`GREY`, `GREEN`, `AMBER`, `RED`, `IntEnum`) in `modules/utils`, which
-  settings imports; `Widget.status` takes it in place of a bool, everywhere; the join's `perception` and the pose pipeline's
-  `input` go, with their `fps` fields, which nothing else reads, and the shares into them. Check: `test_controls`, `test_widget`,
-  `test_mirror`, the join's and the pipeline's tests, the settings files.
 - **E2. Drops: the light and the terminal line only.** Problem **(seen)**: a loss shows in the light, in a row and in the stage's warning
   line, and the start of nearly every run lights it. To do: the light is grey until 10 s after the first picture (white_space:
   the first light frame), which `Render.on_swap` and the conductor tell the tally once; the verdict from the seconds of the last 10 with a loss. Gone:
@@ -92,11 +87,9 @@ One commit a step, with its documents and tests. No app is run; Matthias looks a
 
 - CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (E2, E3, E4: each light waits for its own first item)
 - CLAUDE.md Settings: "Prefer a description for every field and panel shown to the user" (E5)
-- CLAUDE.md Types: "Prefer `IntEnum` over string keys for dict lookups and identifiers" (E1)
-- CLAUDE.md API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (E1 to E5)
-- CLAUDE.md API evolution: "Keep settings files in sync with code changes" (E1 to E5)
-- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (E1 to E5)
-- UTILS.md: utils imports nothing else of the project (E1)
+- CLAUDE.md API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (E2 to E5)
+- CLAUDE.md API evolution: "Keep settings files in sync with code changes" (E2 to E5)
+- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (E2 to E5)
 
 ## Rules topic C touches
 

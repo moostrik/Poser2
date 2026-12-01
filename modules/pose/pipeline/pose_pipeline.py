@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Callable
 
-from modules.utils import FPS, Broadcast, Latency, PerformanceTimer, Stage, on_target
+from modules.utils import FPS, Broadcast, Latency, PerformanceTimer, Stage
 
 from ..features import Points2D
 from ..frame import FrameDict, FrameDictCallback, GroupRecord, GroupCallback, has_points, replace, replace_group
@@ -148,7 +148,6 @@ class PosePipeline:
         s = self.settings
         average, low = self._rate.get_rate_average(now), self._rate.get_rate_low(now)
         s.avg_fps, s.low_fps = round(average), round(low)
-        s.input = on_target(average, low, s.fps)
         s.pose_fps = round(self._pose_rate.get_rate_average(now))
         s.pose_low_fps = round(self._pose_rate.get_rate_low(now))
         last: _Stage | None = next((stage for stage in reversed(self._stages.values()) if stage.spec.domain == Domain.FRAME), None)

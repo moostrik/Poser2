@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from multiprocessing.connection import Client, Connection
 from typing import Any, Callable
 
-from modules.utils import DropCount, DropWarning, get_log_buffer
+from modules.utils import DropCount, DropWarning, Verdict, get_log_buffer
 from modules.settings import BaseSettings, Field, Pinned, SettingsStore, Widget, mirror
 
 logger = logging.getLogger(__name__)
@@ -43,7 +43,7 @@ class PanelSettings(BaseSettings):
     browser_width: Field[int] = Field(900, access=Field.INIT, visible=False)
     browser_height: Field[int] = Field(1100, access=Field.INIT, visible=False)
     dropped: Field[int] = Field(0, access=Field.READ, visible=False, description="Items all stages dropped over the last 10 s")
-    drops: Field[bool] = Field(True, access=Field.READ, visible=False, pinned=Pinned.MAIN, widget=Widget.status, options=dropped,
+    drops: Field[Verdict] = Field(Verdict.GREY, access=Field.READ, visible=False, pinned=Pinned.MAIN, widget=Widget.status, options=dropped,
                                description="Items all stages dropped over the last 10 s; the log names the stage")
     drop_stages: Field[list[str]] = Field([""], access=Field.READ, visible=False, pinned=Pinned.DROPS,
                                           description="Each stage that dropped: items over the last 10 s / since the start of the run")
@@ -196,7 +196,7 @@ class PanelServer:
         stages: list[str] = sorted(counts, key=lambda stage: (stage_place(self.stages, stage), stage))
         s = self.settings
         s.dropped = sum(count.recent for count in counts.values())
-        s.drops = s.dropped == 0
+        s.drops = Verdict.RED if s.dropped else Verdict.GREEN
         s.drop_stages = stages
         s.drops_recent = [counts[stage].recent for stage in stages]
         s.drops_total = [counts[stage].total for stage in stages]

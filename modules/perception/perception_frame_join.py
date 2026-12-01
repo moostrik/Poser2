@@ -28,8 +28,8 @@ from enum import IntEnum, auto
 from typing import Any, Callable
 
 from modules.pose import FrameDict, has_points
-from modules.settings import BaseSettings, Field, Pinned, Widget
-from modules.utils import FPS, Broadcast, CaptureStream, Latency, Stage, on_target
+from modules.settings import BaseSettings, Field, Pinned
+from modules.utils import FPS, Broadcast, CaptureStream, Latency, Stage
 
 from .perception_frame import Crops, Depth, PerceptionFrame, PerceptionFrameCallback, PerceptionResult, Masks, Poses
 from .preprocessing import GpuImage
@@ -40,12 +40,9 @@ KEPT: int = 8       # moments of each stream kept and queued per camera: depth t
 
 
 class PerceptionFrameJoinSettings(BaseSettings):
-    """Configuration for PerceptionFrameJoin: the rate its frames are to come at, and its monitors."""
-    fps:           Field[float] = Field(30.0, access=Field.INIT, visible=False, description="The cameras' frame rate (fps)")
+    """Configuration for PerceptionFrameJoin: its monitors."""
     avg_fps:       Field[int]   = Field(0, access=Field.READ, label="Perception frames", description="Perception frames, the slowest camera: average / 1% low (fps)")
     low_fps:       Field[int]   = Field(0, access=Field.READ, joined=True, description="Perception frames, the slowest camera's 1% low (fps)")
-    perception:    Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps, target=fps,
-                                        description="Perception frames: average / 1% low (fps), against the cameras' rate")
     pose_set_latency: Field[int] = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Poses",
                                          description="Frame capture to its poses, the worst camera: average / 99th percentile (ms)")
     pose_set_latency_p99: Field[int] = Field(0, access=Field.READ, joined=True,
@@ -133,7 +130,6 @@ class PerceptionFrameJoin:
         average: float = min((rate.get_rate_average(now) for rate in rates), default=0.0)
         low: float = min((rate.get_rate_low(now) for rate in rates), default=0.0)
         self.settings.avg_fps, self.settings.low_fps = round(average), round(low)
-        self.settings.perception = on_target(average, low, self.settings.fps)
         pose_sets: list[Latency] = list(self._pose_set_latencies.values())
         self.settings.pose_set_latency = round(max((latency.get_average(now) for latency in pose_sets), default=0.0))
         self.settings.pose_set_latency_p99 = round(max((latency.get_percentile_99(now) for latency in pose_sets), default=0.0))

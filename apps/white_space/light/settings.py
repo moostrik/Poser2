@@ -1,4 +1,5 @@
 from enum import IntEnum, auto
+from modules.utils import Verdict
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 
 
@@ -132,7 +133,7 @@ class LightSettings(BaseSettings):
 
     avg_fps:     Field[int]   = Field(0, access=Field.READ, label="Light frames", newline=True, description="Light frame rate: average / 1% low (fps)")
     low_fps:     Field[int]   = Field(0, access=Field.READ, joined=True, description="Light frame rate, 1% low (fps)")
-    output:      Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps, target=light_rate,
+    output:      Field[Verdict] = Field(Verdict.GREY, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps,
                                       description="Light frame rate: average / 1% low (fps), against light_rate")
 
     clock:        Group[ClockSettings]        = Group(ClockSettings, share=[light_rate])

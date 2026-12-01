@@ -38,7 +38,7 @@ class TestAccepts(unittest.TestCase):
             self.assertTrue(Widget.default.accepts(t))
 
     def test_bool_widgets(self):
-        for w in (Widget.switch, Widget.toggle, Widget.button, Widget.status):
+        for w in (Widget.switch, Widget.toggle, Widget.button):
             self.assertTrue(w.accepts(bool))
             self.assertFalse(w.accepts(int))
 
@@ -50,7 +50,7 @@ class TestAccepts(unittest.TestCase):
             self.assertFalse(w.accepts(str))
 
     def test_enum_widgets_accept_any_enum(self):
-        for w in (Widget.select, Widget.radio):
+        for w in (Widget.select, Widget.radio, Widget.status):
             self.assertTrue(w.accepts(Mode))
             self.assertFalse(w.accepts(str))
 

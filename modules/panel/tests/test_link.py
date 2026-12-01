@@ -7,7 +7,7 @@ import unittest
 from multiprocessing import Pipe
 from typing import Callable
 
-from modules.utils import DropWarning, LogRingBuffer
+from modules.utils import DropWarning, LogRingBuffer, Verdict
 from modules.settings import BaseSettings, Field, Group, SettingsStore, Widget, mirror
 
 from ..process import AppLink
@@ -93,7 +93,7 @@ class TestDrops(unittest.TestCase):
                 if message[0] == "values":
                     mirror.apply(self.copy, message[1])
         self.assertEqual(self.lists(), (["Camera 0", "Camera 1", "Perception", "Own"], [4, 3, 2, 1], [4, 3, 2, 1]))
-        self.assertEqual((self.panel.dropped, self.panel.drops), (10, False))
+        self.assertEqual((self.panel.dropped, self.panel.drops.name), (10, Verdict.RED.name))
 
 
 class TestLink(unittest.TestCase):

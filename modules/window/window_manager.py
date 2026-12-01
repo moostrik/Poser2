@@ -12,7 +12,7 @@ import glfw
 if TYPE_CHECKING:
     from .render import Render
 from modules.gl import Shader, enable_debug_output
-from modules.utils import FPS, Broadcast, PerformanceTimer, Waker, on_target
+from modules.utils import FPS, Broadcast, PerformanceTimer, Verdict, Waker, on_target
 from .monitor import Monitor
 from .window import Window
 from .window_input import WindowInput
@@ -259,7 +259,7 @@ class WindowManager:
                 monitor = 0                 # its monitor missing, the window waits on the primary (`Window.placement`)
             target = self._monitors[monitor].refresh_rate if self._monitors else 0
         s.avg_fps, s.low_fps, s.target_fps = round(average), round(low), target
-        s.output = on_target(average, low, target)
+        s.output = Verdict.GREY if not target else Verdict.GREEN if on_target(average, low, target) else Verdict.RED
 
     def _draw(self) -> None:
         """Each shown window drawn, the others swapped, then the v-sync window last."""

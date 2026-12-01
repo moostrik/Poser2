@@ -5,6 +5,7 @@ import math
 from collections.abc import Sequence
 
 from modules.settings import BaseSettings, Field, Pinned, Widget
+from modules.utils import Verdict
 
 from .geometry import TILT_STEP, correction_roll, wrapped_angle
 from .settings import RigCameraSettings
@@ -17,13 +18,13 @@ FPS_TOLERANCE: float = 0.05
 
 class CameraHealthSettings(BaseSettings):
     """The pinned verdict on the cameras and the verdicts it is made of, on their mount and rate."""
-    camera:          Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status,
+    camera:          Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status,
                                           description="Every camera at its rate, without stutter, its mount as corrected; the log names the one off")
-    mount:           Field[bool]  = Field(True, access=Field.READ, widget=Widget.status,
+    mount:           Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
                                           description=f"Each camera's tilt and roll within {TILT_STEP:g}° of its correction; Straighten fixes one off")
-    camera_fps:      Field[bool]  = Field(False, access=Field.READ, widget=Widget.status,
+    camera_fps:      Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
                                           description=f"Camera frame rates within {FPS_TOLERANCE:.0%} of fps; each camera view shows its rate")
-    video_rate:      Field[bool]  = Field(False, access=Field.READ, widget=Widget.status, label="Video",
+    video_rate:      Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, widget=Widget.status, label="Video",
                                           description="Every camera's 1% low video rate at least half its fps")
 
 # The fraction of its configured `fps` a camera's 1% low video rate may dip to before it warns
@@ -38,6 +39,10 @@ def mount_deviation(camera: RigCameraSettings) -> tuple[float, float]:
     roll: float = (math.nan if math.isnan(readings.roll_measured) or math.isnan(readings.roll_corrected)
                    else wrapped_angle(correction_roll(readings.roll_measured, int(camera.rotation)) - readings.roll_corrected))
     return (readings.tilt_measured - readings.tilt_corrected, roll)
+
+
+def _verdict(ok: bool) -> Verdict:
+    return Verdict.GREEN if ok else Verdict.RED
 
 
 def fps_deviation(camera: RigCameraSettings) -> float:
@@ -68,19 +73,19 @@ class CameraHealth:
     def _judge(self) -> None:
         """The cameras' verdict; as it turns red, one line in the log with each camera and the checks it fails."""
         s = self.settings
-        ok: bool = s.mount and s.camera_fps and s.video_rate
-        if s.camera and not ok:
+        ok: bool = all(verdict == Verdict.GREEN for verdict in (s.mount, s.camera_fps, s.video_rate))
+        if s.camera != Verdict.RED and not ok:
             logger.warning("Camera health: %s", '; '.join(f"camera {index}: {', '.join(checks)}" for index, checks in
                                                           enumerate(map(self._off, self._cameras)) if checks))
-        s.camera = ok
+        s.camera = _verdict(ok)
 
     def update(self, now: float) -> None:
         """Recompute the three verdicts (`mount`, `camera_fps`, `video_rate`), and the one they make
         (`camera`), from their readings. Cheap; call it on the render tick, at its time `now` (s)."""
         mount_deviations: list[float] = [abs(value) for camera in self._cameras
                                          for value in mount_deviation(camera) if not math.isnan(value)]
-        self.settings.mount = all(value <= TILT_STEP for value in mount_deviations)
-        self.settings.camera_fps = all(abs(fps_deviation(camera)) <= FPS_TOLERANCE for camera in self._cameras)
+        self.settings.mount = _verdict(all(value <= TILT_STEP for value in mount_deviations))
+        self.settings.camera_fps = _verdict(all(abs(fps_deviation(camera)) <= FPS_TOLERANCE for camera in self._cameras))
         lows: list[float] = [camera.readings.video_low_fps for camera in self._cameras]
-        self.settings.video_rate = all(low >= LOW_RATE_FACTOR * camera.fps for camera, low in zip(self._cameras, lows))
+        self.settings.video_rate = _verdict(all(low >= LOW_RATE_FACTOR * camera.fps for camera, low in zip(self._cameras, lows)))
         self._judge()

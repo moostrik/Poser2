@@ -16,12 +16,16 @@ from typing import Any, Callable, ClassVar, NamedTuple, TypeVar, cast, get_args
 from nicegui import ui
 
 from modules.settings import BaseSettings, Field, Access, Widget, mirror
-from modules.utils import Color, Point2f, Rect
+from modules.utils import Color, Point2f, Rect, Verdict
 
 from .knob import Knob, CHANGE_THROTTLE
 
 SLIDER_WIDTH: int = 48      # Tailwind width step of a slider without a `width` hint
 VALUE_DIGITS: int = 3       # the room a status badge keeps for each value it shows
+
+# A light's color by its verdict's name: the panel's own enum is made from the description
+VERDICT_COLORS: dict[str, str] = {Verdict.GREY.name: "grey-8", Verdict.GREEN.name: "positive", Verdict.AMBER.name: "warning",
+                                  Verdict.RED.name: "negative"}
 
 # The background of a card by its depth, lighter the deeper it sits; a path select's levels take it too.
 DEPTH_BG = ["bg-grey-9", "bg-grey-8", "bg-grey-7", "bg-grey-6", "bg-grey-5"]
@@ -287,9 +291,8 @@ class Switch(Control):
 
 
 class Status(Control):
-    """Read-only good/bad indicator: one badge carrying the field's label, green with OK or red
-    with WARNING; with ``options`` naming the field of its value, the label and that value, with the
-    fields joined to it, and no color while ``target`` names a field that is 0.
+    """Read-only light: one badge carrying the field's label in its verdict's color (`Verdict`), with OK when green, else
+    WARNING; with ``options`` naming the field of its value, the label and that value, with the fields joined to it.
 
     Both texts sit in the same grid cell and only one is visible, so the badge is always as wide as
     the longer one and does not jump in size when the value flips. A value's badge has room for the
@@ -302,13 +305,11 @@ class Status(Control):
         super().__init__(settings, name, field)
 
     def watched(self) -> list[Field]:
-        return [self.field, *self._values, *([self.field.target] if self.field.target is not None else [])]
+        return [self.field, *self._values]
 
     def value(self) -> Any:
-        """The verdict, the values shown, and whether there is something to judge them against."""
-        target: Field | None = self.field.target
-        return (super().value(), [getattr(self.settings, field.name) for field in self._values],
-                target is None or bool(getattr(self.settings, target.name)))
+        """The verdict and the values shown."""
+        return super().value(), [getattr(self.settings, field.name) for field in self._values]
 
     def build(self) -> None:
         if self._values:
@@ -326,14 +327,15 @@ class Status(Control):
         self.show(self.shown)
 
     def show(self, value: Any) -> None:
-        ok, values, judged = value
+        verdict, values = value
         if self._values:
             self.text.set_text(f"{self.label} {joined_text(values)}")
         else:
+            ok: bool = verdict.name in (Verdict.GREEN.name, Verdict.GREY.name)
             shown, hidden = (self.ok_text, self.warning_text) if ok else (self.warning_text, self.ok_text)
             shown.classes(remove="invisible")
             hidden.classes(add="invisible")
-        self.badge.props("color=grey-8" if not judged else "color=positive" if ok else "color=negative")
+        self.badge.props(f"color={VERDICT_COLORS[verdict.name]}")
 
 
 class Toggle(Control):

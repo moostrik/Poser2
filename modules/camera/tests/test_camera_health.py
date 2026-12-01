@@ -5,6 +5,7 @@ import math
 import unittest
 
 from modules.camera import CameraHealth, CameraHealthSettings, RigCameraSettings, mount_deviation, fps_deviation
+from modules.utils import Verdict
 
 
 def _cameras(readings: list[tuple[float, float]], corrected: tuple[float, float] = (12.0, 0.5),
@@ -23,7 +24,7 @@ def _cameras(readings: list[tuple[float, float]], corrected: tuple[float, float]
 def _mount(readings: list[tuple[float, float]]) -> bool:
     settings = CameraHealthSettings()
     CameraHealth(_cameras(readings), settings).update(0.0)
-    return settings.mount
+    return settings.mount == Verdict.GREEN
 
 
 def _camera_fps(rates: list[float], configured_fps: float = 30.0) -> bool:
@@ -35,7 +36,7 @@ def _camera_fps(rates: list[float], configured_fps: float = 30.0) -> bool:
         cameras.append(camera)
     settings = CameraHealthSettings()
     CameraHealth(cameras, settings).update(0.0)
-    return settings.camera_fps
+    return settings.camera_fps == Verdict.GREEN
 
 
 class TestMountCheck(unittest.TestCase):
@@ -112,7 +113,7 @@ class TestVerdict(unittest.TestCase):
         settings = CameraHealthSettings()
         with self.assertNoLogs('modules.camera.camera_health', 'WARNING'):
             CameraHealth(self.cameras(), settings).update(0.0)
-        self.assertTrue(settings.camera and settings.mount and settings.camera_fps and settings.video_rate)
+        self.assertEqual({settings.camera, settings.mount, settings.camera_fps, settings.video_rate}, {Verdict.GREEN})
 
     def test_as_it_turns_red_the_log_names_the_camera_and_its_checks_once(self) -> None:
         cameras, settings = self.cameras(), CameraHealthSettings()
@@ -123,7 +124,7 @@ class TestVerdict(unittest.TestCase):
             health.update(1.0)
             health.update(2.0)
         self.assertEqual([line.getMessage() for line in logs.records], ['Camera health: camera 1: 1% low 10.0 fps of 30'])
-        self.assertEqual((settings.camera, settings.video_rate, settings.camera_fps, settings.mount), (False, False, True, True))
+        self.assertEqual((settings.camera, settings.video_rate, settings.camera_fps, settings.mount), (Verdict.RED, Verdict.RED, Verdict.GREEN, Verdict.GREEN))
 
     def test_it_has_its_verdicts_and_no_numbers(self) -> None:
         self.assertEqual(list(CameraHealthSettings().fields), ['camera', 'mount', 'camera_fps', 'video_rate'])

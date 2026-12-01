@@ -10,7 +10,7 @@ forwards the finished LightFrame to the board and the output callbacks (UDP send
 from threading import Event, Thread
 from typing import Any, Callable
 
-from modules.utils import FPS, on_target
+from modules.utils import FPS, Verdict, on_target
 
 from .clock import Clock, Tick
 from .frame import LightFrame, LightFrameCallback
@@ -231,4 +231,4 @@ class Conductor(Thread):
         s = self._settings
         average, low = self._frame_rate.get_rate_average(now), self._frame_rate.get_rate_low(now)
         s.avg_fps, s.low_fps = round(average), round(low)
-        s.output = on_target(average, low, s.light_rate)
+        s.output = Verdict.GREEN if on_target(average, low, s.light_rate) else Verdict.RED

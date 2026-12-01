@@ -117,13 +117,12 @@ class MotionFeature(BaseSettings):
 class PerceptionGroup(BaseSettings):
     """The perception pipeline, from the image to the raw pose, in its order."""
     max_players:        Field[int]                  = Field(1, min=1, max=16, access=Field.INIT)
-    frequency:          Field[float]                = Field(30.0, access=Field.INIT)
 
     person_detector     : Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The thresholds of the camera's person detector")
     tracker             : Group[PerCamTrackerSettings]      = Group(PerCamTrackerSettings)
     pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings, share=[max_players])
     pose                : Group[PoseModelSettings]          = Group(PoseModelSettings, description="The camera's pose model")
-    perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings, share=[frequency.as_('fps')])
+    perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
 
 
 class PoseGroup(BaseSettings):
@@ -133,7 +132,7 @@ class PoseGroup(BaseSettings):
 
     _feature_share: list = [frequency, output_frequency]
 
-    pose_pipeline  : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings, share=[frequency.as_('fps')], pinned=False)
+    pose_pipeline  : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings, pinned=False)
     angle_extractor: Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     point          : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)
     velocity       : Group[VelocityFeature]                  = Group(VelocityFeature)
@@ -250,7 +249,7 @@ class SetupSettings(BaseSettings):
     input_fps:          Field[float] = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
 
     camera   : Group[Oak4Group]      = Group(Oak4Group, share=[num_cams, input_fps.as_('fps')])
-    perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players, input_fps.as_('frequency')])
+    perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players])
     pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('frequency')])
     render: Group[RenderSettings] = Group(RenderSettings)
     windows: Group[WindowsSettings] = Group(WindowsSettings)

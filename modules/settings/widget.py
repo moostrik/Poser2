@@ -155,7 +155,7 @@ _TYPES: dict[Widget, tuple[type, ...] | None] = {
     Widget.switch: (bool,),
     Widget.toggle: (bool,),
     Widget.button: (bool,),
-    Widget.status: (bool,),
+    Widget.status: (Enum,),
     Widget.slider: (int, float),
     Widget.log_slider: (int, float),
     Widget.number: (int, float),

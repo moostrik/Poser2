@@ -261,7 +261,7 @@ class PoseGroup(BaseSettings):
     pose            : Group[PoseModelSettings]               = Group(PoseModelSettings, description="The pose model")
     perception      : Group[BoxPredictionPerceptionSettings] = Group(BoxPredictionPerceptionSettings)
     pose_crop       : Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=[max_players])
-    pose_pipeline   : Group[pipeline.PosePipelineSettings]   = Group(pipeline.PosePipelineSettings, share=[frequency.as_('fps')])
+    pose_pipeline   : Group[pipeline.PosePipelineSettings]   = Group(pipeline.PosePipelineSettings)
     angle_extractor : Group[nodes.AngleExtractorSettings]    = Group(nodes.AngleExtractorSettings)
     angle_calibrator: Group[nodes.AngleCalibratorSettings]   = Group(nodes.AngleCalibratorSettings)
     leg_deviation_extractor: Group[nodes.LegDeviationExtractorSettings] = Group(nodes.LegDeviationExtractorSettings)
