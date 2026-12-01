@@ -8,6 +8,71 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 **(seen)** is read in the code, **(deduction)** inferred.
 
+## A. The camera monitor, the tracker's names and the inference panel
+
+Matthias, 2026-12-01: the camera monitor is hard to read and can't compare pose stages; the tracker's settings have
+names in two vocabularies and two units; the inference settings are spread over the camera and pose groups. All
+decided with him in the thread (names, colors, A/B, the panel); the flow apps deep_flow and low_flow, and hd_trio
+for the tracker's names only.
+
+- **A1. The tracker's settings are `enter` and `stay`.** Problem **(seen)**: `PerCamTrackerSettings` names one
+  idea three ways (`add_`/`update_` in the fields, pick-up/hold on the monitor, `lost_timeout` for the time a player
+  keeps a slot), `age_filter` counts detector matches while `lost_timeout` counts seconds, and every name ends in
+  `_threshold`. The picker is a hysteresis: a strict gate to become a player, a looser one to stay one. To do:
+  - Two groups, `enter` (`delay` s, `center`, `height`, `bottom`) and `stay` (`center`, `height`, `timeout` s, at most
+    `LOST_TIME`); descriptions as today, units in them. No stay `bottom`: a jump lifts the box's bottom (Matthias).
+  - `enter.delay` is seconds, timed by stamps as `stay.timeout` is: the picker keeps each track's first stamp (the
+    frame it first appears in) and lets it enter once `now - first` reaches `delay`; the stamp goes when the track is
+    REMOVED. No rate is needed, and a skipped detector run does not shift it; the camera's Script keeps the same, beside
+    its slots. Old value 3 matches at 50/s is 0.06 s, the new default.
+  - `PlayerGates` and `pick_players`/`expired_slots` follow the names; the OAK4's settings message (`pose_crop.py`)
+    sends the same values; `player_gates` reads the groups.
+  - The monitor's areas are the enter and the stay area (`PlayerAreasDraw`, its docstring and colors' comment).
+  - `LOST_TIME`, the device tracker's own time to delete a track, keeps its name: LOST is the tracker's status.
+  - Settings files: deep_flow and low_flow `studio.json` and `camera.json`, hd_trio `studio.json` and `umu.json`,
+    values carried over (the delay converted at each file's fps). white_space's panoramic tracker is another tracker and stays.
+  - Tests (`test_per_cam_tracker`, `test_pose_crop`, `test_control`), [TRACKER.md](../tracker/TRACKER.md),
+    [OAK4.md](oak4/OAK4.md#pose-chains), white_space's `machine.py` comment.
+
+  Check: unit tests; each of the six settings files loads with no unknown key and the same gates as before.
+- **A2. The camera monitor draws what is asked, by player.** Problem **(seen)**: one switch, `areas`, draws the
+  boxes, the areas and the RAW pose together; only RAW can be shown; the camera monitor is one layer, while every flow
+  stage has a main and a debug monitor (`monitor_main`, `monitor_debug`) to compare; each area's smallest box is a line
+  across it, which reads as a bottom limit; boxes are white (new), green (tracked) and red (lost), the same white and
+  green as the areas; deep_flow and low_flow each have a near copy of `CameraMonitorLayer` (low_flow's without depth).
+  To do:
+  - One `CameraMonitorLayer` in render's `shared`, its depth optional, used by both apps; the two app copies go, and
+    one `CameraMonitorSettings` with it.
+  - The camera monitor has a main and a debug monitor, as the flow stages: two layers, each with its own group
+    `monitor_main` and `monitor_debug` (`MAIN_TINT`, `DEBUG_TINT`), the main panel showing the first, the debug panel
+    the second (Matthias: A/B is main and debug).
+  - Each group's fields: `show`, `colormap`, `tracklets` (bool), `areas` (bool), `pose` (a stage or off; RAW by
+    default).
+  - Colors by player (Matthias): a box that is no player is grey; a player's box and pose take the player's color
+    from `ColorSettings.track_color_tuples`, as `PoseDraw` does; the enter area thin yellow, the stay area thin cyan.
+    A lost player's box stays in its color, dimmed.
+  - Each area's smallest box is drawn as a box in the image's center, the area's color, `height` high, standing on the
+    image's bottom for enter (as its `bottom` asks) and centered for stay; its width a standing player's, 0.4 of its
+    height.
+  - `PoseDraw`'s stage is set per frame from its monitor's settings.
+  - `TrackletDraw` takes its colors from its owner; the panoramic tracker's compositor (white_space, hd_trio) passes
+    today's.
+
+  Check: tests of the area geometry (centered boxes); deep_flow and low_flow in -sim on DeepMeasurement and LowMeasure,
+  once, at the end of the topic: each switch draws what it says, and main and debug show different stages side by side.
+- **A3. The inference pipeline has its own panel.** Problem **(seen)**: the detector and the tracker sit in the camera
+  group, the crop, the pose model and the joins in the pose group, so the pipeline from image to raw pose is in two
+  panels and out of its order. To do, in deep_flow and low_flow: a root group `inference` in the pipeline's order,
+  `person_detector`, `tracker`, `inference`, `pose_crop`, `pose` (the model), `camera_crop_join`, `camera_pose_join`,
+  `inference_frame_join`; the pose group keeps the processing after the raw pose. The pose group's own fields that
+  configure inference move with it: `pose_producer`, `max_players`, `model_type`, the model paths, `verbose`,
+  `crop_interval`; `frequency`, which the frame join and the pose pipeline both take, goes to the root and is shared
+  into both. Shares and every `settings.` path follow; the settings files move their keys; the drop counts go as the
+  timings thread's drops cleanup says, whichever is built first.
+
+  Check: both apps start in -sim with each producer, the panel in that order; the settings files load with no unknown
+  key; a saved file holds the same values as before.
+
 ## Open
 
 - On location, hd_trio (OAK-1 W, IMX378 at `P1080`): the lens intrinsics are asked at the mode's size from the full sensor
