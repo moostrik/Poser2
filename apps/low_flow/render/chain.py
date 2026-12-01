@@ -11,7 +11,7 @@ class ChainLayers(IntEnum):
     """Every layer the renderer runs, in the chain's order, each stage with its monitor; the pose last."""
     # the camera: the inference frame
     inference_frame_image = 0
-    camera_monitor = auto()
+    input_monitor = auto()
     # the view
     view =          auto()
     view_monitor =  auto()
@@ -60,7 +60,7 @@ CHAIN: tuple[ChainLayer, ...] = (
     ChainLayer(ChainLayers.cam_image,               shape=ChainLayers.cam_image, tick=True),
     ChainLayer(ChainLayers.cam_crop,                shape=ChainLayers.cam_crop, tick=True),
     ChainLayer(ChainLayers.inference_frame_image,   shape=ChainLayers.inference_frame_image, tick=True, per_inference_frame=True),
-    ChainLayer(ChainLayers.camera_monitor,          shape=ChainLayers.inference_frame_image, tick=True),
+    ChainLayer(ChainLayers.input_monitor,           shape=ChainLayers.inference_frame_image, tick=True),
     # the view: the window cut, the mask; then the density's color from them
     ChainLayer(ChainLayers.view,                    Size.VIEW, ChainLayers.view, tick=True, per_inference_frame=True),
     ChainLayer(ChainLayers.view_monitor,            Size.VIEW, ChainLayers.view, tick=True),
@@ -87,7 +87,7 @@ INFERENCE_FRAME_LAYERS: list[ChainLayers] = [chain_layer.layer for chain_layer i
 
 # What a panel can show, the select's `Layers`, and the chain's layer that draws it
 SHOWN: dict[Layers, ChainLayers] = {
-    Layers.camera:      ChainLayers.camera_monitor,
+    Layers.input:       ChainLayers.input_monitor,
     Layers.view:        ChainLayers.view_monitor,
     Layers.color:       ChainLayers.color_monitor,
     Layers.motion:      ChainLayers.motion_monitor,

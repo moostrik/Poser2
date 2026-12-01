@@ -1,5 +1,5 @@
 {
-  "camera": {
+  "input": {
     "monitor_main": {
       "show": "BOTH",
       "colormap": "JET",

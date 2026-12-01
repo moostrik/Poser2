@@ -150,7 +150,7 @@ class DeepFlowMain:
         self.uploader.add_tracklet_callback(self._on_tracklets)
         self.uploader.add_tracklet_callback(self.recorder.submit_tracklets)
 
-        # The tracker's players to inference, and to the board for the camera's monitor
+        # The tracker's players to inference, and to the board for the input's monitor
         self.tracker.add_tracklet_callback(self.inference.set_tracklets)
         self.tracker.add_tracklet_callback(self.board.set_tracklets)
 

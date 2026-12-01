@@ -32,7 +32,7 @@ class LowFlowRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, windows: WindowsSettings, recorder_settings: ScreenRecorderSettings, screen_recordings: str,
                  tracker: PerCamTrackerSettings, num_cams: int = 1, max_players: int = 1) -> None:
         """`flow` is the flow chain's settings; `recorder_settings` the screen recorder's, `screen_recordings` the folder
-        its recordings go to; `tracker` the tracker's, whose areas the camera's monitor shows."""
+        its recordings go to; `tracker` the tracker's, whose areas the input's monitor shows."""
         super().__init__(windows)
         self.max_players: int = max_players
         self.num_cams: int = num_cams
@@ -45,16 +45,16 @@ class LowFlowRender(Render):
         self._debug_layers: list[ChainLayers] = shown(settings.layer.debug)
 
         self.L: dict[ChainLayers, dict[int, render.LayerBase]] = {layer: {} for layer in ChainLayers}
-        self._debug_monitors: dict[ChainLayers, dict[int, render.LayerBase]] = {}     # the camera's and each stage's debug monitor
+        self._debug_monitors: dict[ChainLayers, dict[int, render.LayerBase]] = {}     # the input's and each stage's debug monitor
 
         for i in range(self.num_cams):
             cam_image =     self.L[ChainLayers.cam_image][i] =   render.camera_image_layer(i, self.board)
             cam_crop =      self.L[ChainLayers.cam_crop][i] =    render.crop_image_layer(i, self.board)
             image =         self.L[ChainLayers.inference_frame_image][i] = render.InferenceFrameImageLayer()
-            self.L[ChainLayers.camera_monitor][i] = render.CameraMonitorLayer(
-                i, self.board, image, flow.camera.monitor_main, tracker, settings.colors)
-            self._debug_monitors.setdefault(ChainLayers.camera_monitor, {})[i] = render.CameraMonitorLayer(
-                i, self.board, image, flow.camera.monitor_debug, tracker, settings.colors)
+            self.L[ChainLayers.input_monitor][i] = render.InputMonitorLayer(
+                i, self.board, image, flow.input.monitor_main, tracker)
+            self._debug_monitors.setdefault(ChainLayers.input_monitor, {})[i] = render.InputMonitorLayer(
+                i, self.board, image, flow.input.monitor_debug, tracker)
 
             # The stages, each with its monitor, and the pose's monitor
             view =          self.L[ChainLayers.view][i] =        ViewLayer(           flow.view)

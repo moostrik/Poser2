@@ -10,7 +10,7 @@ Three categories, each a folder. A layer is found by what it draws, not by its t
 |------------|---------------------------------------------------------------------|------------------------------------------------------------------------|
 | `modules/` | the layers that draw a module's data                                | `pose/`, `camera/`, `tracker/`, `inference/`, `flow/`, `board/`        |
 | `general/` | the layers that draw no module's data and are useful to any app     | `layer_compositor.py`, `lut_grade.py`, `screen_recording/`             |
-| `shared/`  | the layers that are not general and that more than one app uses     | `camera_monitor_layer.py`                                              |
+| `shared/`  | the layers that are not general and that more than one app uses     | `input_monitor_layer.py`                                               |
 
 `general/screen_recording/` is described in [SCREEN_RECORDING.md](general/screen_recording/SCREEN_RECORDING.md).
 
@@ -30,7 +30,7 @@ layers, so a shader sits with the layer that uses it.
 modules/render/
   modules/   pose/  camera/  tracker/ (with panoramic/)  inference/  flow/  board/
   general/   layer_compositor.py  lut_grade.py  screen_recording/
-  shared/    camera_monitor_layer.py
+  shared/    input_monitor_layer.py
 ```
 
 A shader useful to any app (a mask operation, a blend, a tint) sits in `modules/gl/shaders/` ([GL.md](../gl/GL.md));

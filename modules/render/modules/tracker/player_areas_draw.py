@@ -7,9 +7,9 @@ from modules.tracker import PlayerGates
 from modules.utils import Color, Rect
 from ...layer_base import LayerBase
 
-ENTER: Color = Color(1.0, 1.0, 0.0)
-STAY: Color = Color(0.0, 1.0, 1.0)
+WHITE: Color = Color(1.0, 1.0, 1.0)
 LINE_WIDTH: float = 0.002                   # a part of the image's height
+DASH: float = 0.012                         # a dash's length, a part of the image's height
 PLAYER_ASPECT: float = 0.4                  # a standing player's width, of their height
 
 
@@ -40,7 +40,7 @@ def _centered_box(height: float, aspect_ratio: float) -> Rect:
 
 
 class PlayerAreasDraw(LayerBase):
-    """The enter area in yellow and the stay area in cyan, each an outline and the outline of its smallest box.
+    """The enter area in white and the stay area in dashed white, each an outline and the outline of its smallest box.
     `gates` and `aspect_ratio`, the image's, are inputs its owner sets."""
 
     def __init__(self) -> None:
@@ -62,8 +62,9 @@ class PlayerAreasDraw(LayerBase):
             return
         BlendState.push()
         BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)
-        for area, color in ((stay_area(self.gates, self.aspect_ratio), STAY), (enter_area(self.gates, self.aspect_ratio), ENTER)):
+        for area, dash in ((stay_area(self.gates, self.aspect_ratio), DASH), (enter_area(self.gates, self.aspect_ratio), 0.0)):
             for rect in (area.rect, area.box):
                 if rect.width > 0.0 and rect.height > 0.0:
-                    self._outline.use(rect, color, LINE_WIDTH / self.aspect_ratio / rect.width, LINE_WIDTH / rect.height)
+                    width, height = rect.width * self.aspect_ratio, rect.height         # parts of the image's height
+                    self._outline.use(rect, WHITE, LINE_WIDTH / width, LINE_WIDTH / height, dash / width, dash / height)
         BlendState.pop()

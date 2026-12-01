@@ -265,13 +265,13 @@ injection the camera's track color, and weights the own camera's injection by th
 and another's by the cross-camera similarity times `similarity_scale`; deep_flow measures on the
 view's image, gives the bridge the color stage's color, made from the view's image and mask, and takes the mask
 from the view stage, its own layer (`apps/deep_flow/render/layers/view/`), every injection at full weight. Each of
-its stages (capture, view, color, motion, bridge, fluid) has two monitors, their settings last in the stage's panel (`<stage>.monitor_main`,
+its stages (input, view, color, motion, bridge, fluid) has two monitors, their settings last in the stage's panel (`<stage>.monitor_main`,
 `monitor_debug`), one entry in the panels' lists, the stage's name: the main panel shows the stage's main monitor,
 the debug panel its debug monitor; a view's depth is drawn in its colormap from its near to its far. The render's
 `debug` switch shows both panels, or, off, the main panel alone, as a second screen shows it.
-The camera's monitors (`camera.monitor_main`, `monitor_debug`) are simple ones, what the camera delivered: the inference
-frame's color, its depth or both, and over them, each with its switch, the tracker's boxes (a player's in their color, grey
-for no player, a lost player's dimmed), its enter and stay areas with their smallest boxes, and a stage's pose. The pose's monitor (`pose`) shows
+The input's monitors (`input.monitor_main`, `monitor_debug`) are simple ones, what the camera delivered: the inference
+frame's color, its depth or both, and over them, each with its switch, the tracker's boxes (a player green, a lost player
+red, no player grey), its enter (white) and stay (dashed white) areas with their smallest boxes, and a stage's pose. The pose's monitor (`pose`) shows
 the pose after the pipeline, on the crop or on the view.
 
 ## Packages

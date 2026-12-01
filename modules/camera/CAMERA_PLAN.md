@@ -8,24 +8,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 **(seen)** is read in the code, **(deduction)** inferred.
 
-## A. The camera monitor, the tracker's names and the inference panel
-
-Matthias, 2026-12-01: the camera monitor is hard to read and can't compare pose stages; the tracker's settings have
-names in two vocabularies and two units; the inference settings are spread over the camera and pose groups. All
-decided with him in the thread (names, colors, A/B, the panel); the flow apps deep_flow and low_flow, and hd_trio
-for the tracker's names only.
-
-- **A2, the rename: the render's `camera` stage is `input`.** Not built: Matthias folded it in on 2026-12-01 and it waits
-  for his go. Problem: the flow chain's first stage is named after where its data comes from and not after its place;
-  input is the textbook name for a chain's first stage, pairs with output, and the bar's Input chip already names this
-  data's hand-on. To do:
-  - The `Layers` entry in deep_flow and low_flow, and the chain's layer.
-  - The shared monitor layer and its settings (`InputMonitorLayer`, `InputMonitorSettings`, or the equivalent names).
-  - The panel's label, the settings files' keys (`camera` in the flow files, the playlists' entries), and the documents
-    (FLOW.md, MONITOR.md, RENDER.md).
-
-  Check: unit tests; each settings file loads with no unknown key and the same values.
-
 ## Open
 
 - On location, hd_trio (OAK-1 W, IMX378 at `P1080`): the lens intrinsics are asked at the mode's size from the full sensor

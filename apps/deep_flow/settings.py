@@ -38,7 +38,7 @@ class Stage(IntEnum):
 
 class Layers(IntEnum):
     """What a panel can show, in the chain's order: each stage's monitor, the show, the timings and the pose."""
-    camera = 0
+    input = 0
     view =          auto()
     color =         auto()
     motion =        auto()
@@ -229,8 +229,8 @@ class ViewLayerSettings(render.StageLayerSettings):
     monitor_debug: Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, last=True, tint=render.DEBUG_TINT)
 
 
-class CameraMonitorPose(IntEnum):
-    """The pose stage the camera's monitor draws, or off."""
+class InputMonitorPose(IntEnum):
+    """The pose stage the input's monitor draws, or off."""
     OFF =       render.POSE_OFF
     RAW =       Stage.RAW
     CLEAN =     Stage.CLEAN
@@ -238,14 +238,14 @@ class CameraMonitorPose(IntEnum):
     LERP =      Stage.LERP
 
 
-class _CameraMonitorSettings(render.CameraMonitorSettings):
-    pose: Field[CameraMonitorPose] = Field(CameraMonitorPose.RAW, description="The pose stage drawn, or off")
+class _InputMonitorSettings(render.InputMonitorSettings):
+    pose: Field[InputMonitorPose] = Field(InputMonitorPose.RAW, description="The pose stage drawn, or off")
 
 
-class CameraMonitorGroup(BaseSettings):
+class InputMonitorGroup(BaseSettings):
     """The inference frame's two monitors, what the camera delivered."""
-    monitor_main:  Group[_CameraMonitorSettings] = Group(_CameraMonitorSettings, tint=render.MAIN_TINT, description="The camera's monitor in the main panel")
-    monitor_debug: Group[_CameraMonitorSettings] = Group(_CameraMonitorSettings, tint=render.DEBUG_TINT, description="The camera's monitor in the debug panel")
+    monitor_main:  Group[_InputMonitorSettings] = Group(_InputMonitorSettings, tint=render.MAIN_TINT, description="The input's monitor in the main panel")
+    monitor_debug: Group[_InputMonitorSettings] = Group(_InputMonitorSettings, tint=render.DEBUG_TINT, description="The input's monitor in the debug panel")
 
 
 class PoseFrame(IntEnum):
@@ -314,7 +314,7 @@ class FlowSettings(BaseSettings):
     """The flow chain, in its order: the inference frame it takes in, the view, the color, the motion, the bridge and
     the fluid."""
     input_fps: Field[float]                      = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
-    camera : Group[CameraMonitorGroup]           = Group(CameraMonitorGroup)
+    input  : Group[InputMonitorGroup]            = Group(InputMonitorGroup)
     view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
     color  : Group[render.ColorLayerSettings]    = Group(render.ColorLayerSettings)
     motion : Group[render.Motion3DLayerSettings] = Group(render.Motion3DLayerSettings, share=[input_fps.as_('fps')])

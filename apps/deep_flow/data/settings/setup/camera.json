@@ -203,7 +203,7 @@
         "main": [
           "show",
           "pose",
-          "camera"
+          "input"
         ],
         "debug": [
           "fluid"

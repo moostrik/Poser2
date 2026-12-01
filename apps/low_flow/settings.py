@@ -39,7 +39,7 @@ class Stage(IntEnum):
 
 class Layers(IntEnum):
     """What a panel can show, in the chain's order: each stage's monitor, the timings and the pose."""
-    camera = 0
+    input = 0
     view =          auto()
     color =         auto()
     motion =        auto()
@@ -51,7 +51,7 @@ class Layers(IntEnum):
 
 class LayerSettings(BaseSettings):
     """The two panels' layers, each drawn in order: `main` is the show and what the screen recording records."""
-    main:  Field[list[Layers]] = Field([Layers.camera], description="Layers drawn in the main panel, the show", widget=Widget.playlist)
+    main:  Field[list[Layers]] = Field([Layers.input],description="Layers drawn in the main panel, the show", widget=Widget.playlist)
     debug: Field[list[Layers]] = Field([Layers.pose], description="Layers drawn in the debug panel", widget=Widget.playlist)
 
 
@@ -193,8 +193,8 @@ class _PoseCompositorSettings(render.PoseCompositorSettings):
     front_stage: Field[Stage] = Field(Stage.LERP, description="Pipeline stage of the front line (track color)")
 
 
-class CameraMonitorPose(IntEnum):
-    """The pose stage the camera's monitor draws, or off."""
+class InputMonitorPose(IntEnum):
+    """The pose stage the input's monitor draws, or off."""
     OFF =       render.POSE_OFF
     RAW =       Stage.RAW
     CLEAN =     Stage.CLEAN
@@ -202,17 +202,17 @@ class CameraMonitorPose(IntEnum):
     LERP =      Stage.LERP
 
 
-class _CameraMonitorSettings(render.CameraMonitorSettings):
-    """The camera's monitor, without a depth: it shows the color."""
-    show:     Field[render.CameraMonitorView] = Field(render.CameraMonitorView.COLOR, visible=False, saved=False)
+class _InputMonitorSettings(render.InputMonitorSettings):
+    """The input's monitor, without a depth: it shows the color."""
+    show:     Field[render.InputMonitorView] = Field(render.InputMonitorView.COLOR, visible=False, saved=False)
     colormap: Field[Colormap] = Field(Colormap.JET, visible=False, saved=False)
-    pose:     Field[CameraMonitorPose] = Field(CameraMonitorPose.RAW, description="The pose stage drawn, or off")
+    pose:     Field[InputMonitorPose] = Field(InputMonitorPose.RAW, description="The pose stage drawn, or off")
 
 
-class CameraMonitorGroup(BaseSettings):
+class InputMonitorGroup(BaseSettings):
     """The inference frame's two monitors, what the camera delivered."""
-    monitor_main:  Group[_CameraMonitorSettings] = Group(_CameraMonitorSettings, tint=render.MAIN_TINT, description="The camera's monitor in the main panel")
-    monitor_debug: Group[_CameraMonitorSettings] = Group(_CameraMonitorSettings, tint=render.DEBUG_TINT, description="The camera's monitor in the debug panel")
+    monitor_main:  Group[_InputMonitorSettings] = Group(_InputMonitorSettings, tint=render.MAIN_TINT, description="The input's monitor in the main panel")
+    monitor_debug: Group[_InputMonitorSettings] = Group(_InputMonitorSettings, tint=render.DEBUG_TINT, description="The input's monitor in the debug panel")
 
 
 # The view's layer's settings (render/layers/view)
@@ -298,7 +298,7 @@ class FlowSettings(BaseSettings):
     """The flow chain, in its order: the inference frame it takes in, the view, the color, the motion, the bridge and
     the fluid."""
     input_fps: Field[float]                      = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
-    camera : Group[CameraMonitorGroup]           = Group(CameraMonitorGroup)
+    input  : Group[InputMonitorGroup]            = Group(InputMonitorGroup)
     view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
     color  : Group[render.ColorLayerSettings]    = Group(render.ColorLayerSettings)
     motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings, share=[input_fps.as_('fps')])
