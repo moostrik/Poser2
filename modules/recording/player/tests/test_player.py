@@ -12,11 +12,11 @@ from unittest.mock import patch
 import numpy as np
 
 from modules import video
-from modules.camera import ClipFrame
+from modules.camera import ClipFrame, FrameType
 from modules.recording import Track, Player, PlayerSettings, Recorder, RecorderSettings
 from modules.recording.player.recording_folder import FolderProbe, RecordingFolder, Timeline
 from modules.recording.player.tests.test_frame_hand_over import FakeReaders
-from modules.recording.tests.recordings import FPS, cam_frame, player, record
+from modules.recording.tests.recordings import FPS, cam_frame, depth_frame, player, record
 
 
 class ReadoutsTest(unittest.TestCase):
@@ -218,6 +218,84 @@ class TwoChunksTest(unittest.TestCase):
                 self.play(move)
                 self.assertEqual(self.out[:len(self.whole())], self.whole())
                 self.assertEqual(self.player._drop_warning.total, 0)
+
+    def break_load(self, broken: Callable[[str, int], bool]) -> None:
+        """The loads of the files (and their stream) `broken` says fail from here, as of a file that cannot be read."""
+        def probe(path: str, stream: int = 0) -> video.StreamInfo:
+            if broken(path, stream):
+                raise RuntimeError('broken')
+            return video.probe(path, stream)
+        patcher = patch('modules.video.stream.stream_reader.probe', probe)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_chunk_that_fails_is_skipped(self) -> None:
+        self.make_player()
+        self.break_load(lambda path, _stream: path.endswith('0_000.mkv'))
+        loops: list[int] = []
+        self.player.add_loop_callback(lambda: loops.append(0))
+        with self.assertLogs('modules.recording.player', 'ERROR') as logs:
+            self.play(lambda: self.assertTrue(wait_for(lambda: len(self.out) >= self.COUNTS[1] + 5, 10.0)))
+        second: list[tuple[int, int]] = [(1, frame) for frame in range(self.COUNTS[1])]
+        self.assertEqual(self.out[:self.COUNTS[1] + 5], second + second[:5])      # played, and again after the skip
+        self.assertTrue([line for line in logs.output if 'Chunk 0' in line and 'skipped' in line])
+
+    def test_a_seek_into_a_chunk_that_fails_plays_the_next(self) -> None:
+        self.make_player()
+        broken: list[str] = []
+        self.break_load(lambda path, _stream: any(path.endswith(name) for name in broken))
+
+        def seek() -> None:
+            self.assertTrue(wait_for(lambda: len(self.out) > 5, 10.0))
+            broken.append('0_001.mkv')
+            self.player.settings.seek = 0.9
+            jumped: int = len(self.out)
+            self.assertTrue(wait_for(lambda: len(self.out) > jumped + 10, 10.0))
+
+        with self.assertLogs('modules.recording.player', 'ERROR'):
+            self.play(seek)
+        self.assertEqual([chunk for chunk, _ in self.out], [0] * len(self.out))
+
+    def test_when_no_chunk_can_play_the_player_stops_and_says_so_once(self) -> None:
+        self.make_player()
+        self.break_load(lambda _path, _stream: True)
+        with self.assertLogs('modules.recording.player', 'ERROR') as logs:
+            self.play(lambda: self.assertTrue(wait_for(lambda: self.player.active_folder == '' and not self.player.closing)))
+        self.assertEqual(len([line for line in logs.output if 'stops: none of its chunks' in line]), 1)
+        self.assertEqual(self.out, [])
+
+
+@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+class FailedTrackTest(unittest.TestCase):
+    def test_a_track_that_fails_does_not_play_and_the_color_goes_on_without_it(self) -> None:
+        def feed(rec: Recorder) -> None:
+            for i in range(30):
+                rec.submit_frame(cam_frame(0, 40, 100.0 + i / FPS))
+                rec.submit_frame(depth_frame(3000, 100.0 + i / FPS, size=(160, 120)))
+                time.sleep(0.003)
+
+        def probe(path: str, stream: int = 0) -> video.StreamInfo:
+            if stream == Track.DEPTH:
+                raise RuntimeError('broken')
+            return video.probe(path, stream)
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            recording = record(Path(folder), [Track.VIDEO, Track.DEPTH], 1, feed)
+            play = player(Path(folder), 1)
+            play.settings.folder = recording.name
+            kinds: list[FrameType] = []
+            play.add_frame_callback(lambda clip: kinds.append(clip.kind))
+            with patch('modules.video.stream.stream_reader.probe', probe), \
+                    self.assertLogs('modules.recording.player', 'ERROR') as logs:
+                play.start()
+                try:
+                    played: bool = wait_for(lambda: len(kinds) >= 20, 10.0)
+                finally:
+                    play.settings.stop = True
+                    play.stop()
+        self.assertTrue(played)
+        self.assertEqual(set(kinds), {FrameType.VIDEO})
+        self.assertTrue([line for line in logs.output if 'plays no DEPTH' in line])
 
 
 def wait_for(condition: Callable[[], bool], seconds: float = 5.0) -> bool:

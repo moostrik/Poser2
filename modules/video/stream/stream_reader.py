@@ -75,6 +75,7 @@ class StreamReader:
         self._load_thread: Thread | None = None
         self._loading: bool = False                     # the load's thread has the decoder and closes it at a stop
         self._loaded: bool = False
+        self._failed: bool = False
         self._first: np.ndarray | None = None           # the first frame, read by the load; none of an empty range
 
         self._play_thread: Thread | None = None
@@ -96,6 +97,11 @@ class StreamReader:
         """The decoder runs and its first frame is in."""
         with self._load_lock:
             return self._loaded and self.ffmpeg_process is not None
+
+    def has_failed(self) -> bool:
+        """Its load failed: it never plays. One stopped during its load has not failed."""
+        with self._load_lock:
+            return self._failed
 
     def is_loading(self) -> bool:
         return self._load_thread is not None and self._load_thread.is_alive()
@@ -159,6 +165,8 @@ class StreamReader:
             frames_in: io.FileIO = self._open()
             if self.end_frame is None or self.end_frame > self.start_frame:
                 self._first = self._read_frame(frames_in)
+                if self._first is None and not self._stream_ended():
+                    raise RuntimeError('its decoder gave no frame')
             opened = True
         except Exception as e:
             if not self.stop_event.is_set():
@@ -166,6 +174,7 @@ class StreamReader:
         with self._load_lock:
             self._loading = False
             self._loaded = opened and not self.stop_event.is_set()
+            self._failed = not opened and not self.stop_event.is_set()
             loaded: bool = self._loaded
         if not loaded:
             self._close()
@@ -206,6 +215,13 @@ class StreamReader:
             self._ending.set()
             ffmpeg_process.terminate()      # stopped before the process was there to end
         return frames_in
+
+    def _stream_ended(self) -> bool:
+        """Whether the decoder, whose pipe reached its end without a frame, ended well: its range starts past the
+        stream's end."""
+        process = self.ffmpeg_process
+        assert process is not None
+        return process.wait(timeout=CLOSE_TIMEOUT) == 0
 
     def _read_frame(self, frames_in: io.FileIO) -> np.ndarray | None:
         """The decoder's next frame; None at the stream's end, or when `stop` ended the decoder."""

@@ -134,6 +134,7 @@ class Player(Thread):
         self.playing: ChunkReaders | None = None        # of the one playing,
         self.ending: ChunkReaders | None = None         # of the one before it, its last frames while the next plays,
         self.closing: list[ChunkReaders] = []           # and of those stopped, until their threads end
+        self._skipped: set[int] = set()                 # the chunks skipped since one last played
         self.known: ChunkReaders | None = None          # the last chunk played: its metadata for a seek after a stop
         self.hand_over: FrameHandOver = FrameHandOver(list(IMAGE_TRACKS))
         self._drop_warning: DropWarning = DropWarning("Player frames")    # the hand-over's drops, warned of as a stage's
@@ -199,6 +200,7 @@ class Player(Thread):
                         self._prepare_folder(message.value)
                     self.hand_over.take_dropped()
                     self.settings.held_tracks = self.held
+                    self._skipped.clear()
                     self._set_load_folder(message.value)
                     self._set_load_chunk(-1)
                     self._set_play_chunk(-1)
@@ -217,6 +219,7 @@ class Player(Thread):
                     self._stop()
                     self._load_seek()
                     state = State.SEEKING
+                state = self._skip_unplayable(state)
                 if state == State.SEEKING and self._finished_loading():
                     self._start(loop=False)
                     if self.seek_outside:
@@ -275,6 +278,30 @@ class Player(Thread):
         self.loading = ChunkReaders(self.folders[self.load_folder], self._get_load_chunk(), lo, hi, self.num_cams, self.tracks,
                                     self.hand_over.submit_frame, decoding, known)
 
+    def _skip_unplayable(self, state: State) -> State:
+        """What was loaded without any color is skipped: the markers' next chunk loads, or the player stops when none
+        of them can play; a scrub shows nothing of it. The state after it."""
+        readers: ChunkReaders | None = self.loading
+        if readers is None or not readers.loaded():
+            return state
+        if readers.ready or readers.make_ready():
+            return state
+        logger.error('Chunk %d of %s is skipped: no color to play', readers.chunk, readers.folder.name)
+        readers.stop()
+        self.closing.append(readers)
+        self.loading = None
+        if state == State.SCRUB:
+            return state
+        self.seek_outside = False
+        self._skipped.add(readers.chunk)
+        timeline: Timeline = self._timeline()
+        if self._skipped.issuperset(range(timeline.start_chunk, timeline.end_chunk + 1)):
+            logger.error('%s stops: none of its chunks between the markers can play', readers.folder.name)
+            self.active_folder = ''
+            return State.STOP
+        self._load()
+        return state
+
     def _start(self, loop: bool = True, follows: bool = False) -> None:
         """Play what is loaded. ``loop``: the loop callbacks may hear of it, at the in marker. ``follows``: it is
         the chunk after the one that played: its clock carries the playing one's on, and no jump is told."""
@@ -287,6 +314,7 @@ class Player(Thread):
         readers: ChunkReaders | None = self.loading
         self.loading = None
         self.playing = readers
+        self._skipped.clear()
         runs_on: bool = follows and before is not None and readers is not None and readers.chunk == before.chunk + 1
         self._set_play_chunk(readers.chunk if readers is not None else -1)
         if readers is not None:
@@ -342,6 +370,7 @@ class Player(Thread):
         self.loading = None
         self.ending = before
         self.playing = readers
+        self._skipped.clear()
         self._set_play_chunk(readers.chunk)
         readers.clock.carry_on(before.clock, perf_counter())
         self.hand_over.follow(readers)
@@ -415,7 +444,8 @@ class Player(Thread):
             self.closing.remove(readers)
 
     def _finished_loading(self) -> bool:
-        return self.loading is None or self.loading.loaded()
+        """What is loading is ready to play, found at this pass (`_skip_unplayable`)."""
+        return self.loading is None or self.loading.ready
 
     def _finished_playing(self) -> bool:
         return self.playing is None or self.playing.finished()

@@ -81,6 +81,7 @@ class ChunkReaders:
         self.first: dict[int, int] = {c: first for c, (first, _) in ranges.items()}    # each camera's first frame played
         frames: dict[int, Sequence[FrameMetadata]] = {c: metadata.frames for c, metadata in self.metadata.items()}
         self.clock: PlayClock = PlayClock(frames, self.first, decoding.fps)
+        self.ready: bool = False                      # loaded, and a camera's color plays (`make_ready`)
         self._readers: list[StreamReader] = []
         for c in range(num_cams):
             if c in self._refused:
@@ -154,11 +155,24 @@ class ChunkReaders:
                        poses=None if Track.POSES in self._unplayed else frame.poses)
 
     def loaded(self) -> bool:
-        return all(reader.is_loaded() for reader in self._readers)
+        """Every reader's load has ended, loaded or failed."""
+        return all(reader.is_loaded() or reader.has_failed() for reader in self._readers)
+
+    def make_ready(self) -> bool:
+        """Once loaded: a track whose load failed does not play, so no frame waits for it. Whether the chunk is ready
+        to play: a camera's color plays, without any it does not."""
+        for reader in self._readers:
+            track: Track = cast(Track, reader.frame_type)
+            if reader.has_failed() and track in self.tracks.get(reader.cam_id, ()):
+                self.tracks[reader.cam_id].discard(track)
+                logger.error('Camera %d plays no %s of chunk %d of %s: it did not load', reader.cam_id, track.name, self.chunk, self.folder.name)
+        self.ready = any(Track.VIDEO in tracks for tracks in self.tracks.values())
+        return self.ready
 
     def play(self) -> None:
         for reader in self._readers:
-            reader.play()
+            if not reader.has_failed():
+                reader.play()
 
     def finished(self) -> bool:
         """No reader plays any more."""

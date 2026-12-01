@@ -144,6 +144,40 @@ class StreamReaderTest(unittest.TestCase):
         self.assertFalse(reader.is_loaded())
         self.assertTrue(reader.is_stopped())
 
+    def test_a_file_that_cannot_be_opened_fails_its_load(self) -> None:
+        cut: str = os.path.join(self.folder.name, 'cut.mp4')
+        with open(cut, 'wb') as file:
+            file.write(b'not a clip')
+        for path in (os.path.join(self.folder.name, 'missing.mp4'), cut):
+            reader = self.reader()
+            with self.assertLogs('modules.video.stream.stream_reader', 'ERROR') as logs:
+                reader.load(path, 0)
+                self.assertTrue(wait_for(reader.has_failed))
+                reader.join()
+            self.assertIn(os.path.basename(path), logs.output[0])
+            self.assertFalse(reader.is_loaded())
+            self.assertTrue(reader.is_stopped())
+
+    def test_a_decoder_that_fails_before_its_first_frame_fails_the_load(self) -> None:
+        def failing(_args: list[str], stdin: int, stdout: int) -> subprocess.Popen:
+            return subprocess.Popen([sys.executable, '-c', 'import sys; sys.exit(1)'], stdin=stdin, stdout=stdout, stderr=subprocess.PIPE)
+        reader = self.reader()
+        with mock.patch.object(stream_reader, 'popen', failing), self.assertLogs('modules.video.stream.stream_reader', 'ERROR') as logs:
+            reader.load(self.path, 0)
+            self.assertTrue(wait_for(reader.has_failed))
+            reader.join()
+        self.assertIn('gave no frame', logs.output[0])
+        self.assertIsNone(reader.ffmpeg_process)
+
+    def test_a_range_past_the_stream_s_end_is_loaded_and_plays_nothing(self) -> None:
+        reader = self.reader()
+        reader.load(self.path, 0, 60)
+        self.assertTrue(wait_for(reader.is_loaded))
+        reader.play()
+        self.assertTrue(wait_for(lambda: not reader.is_playing()))
+        reader.join()
+        self.assertEqual(self.frames, [])
+
     def test_an_empty_range_is_loaded_and_plays_nothing(self) -> None:
         reader = self.reader()
         reader.load(self.path, 0, 12, 12)
