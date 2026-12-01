@@ -16,7 +16,7 @@ from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.tracker import PerCamTracker, OcSortTracker
 from modules.pose import pipeline, FrameDict, configure_features
-from modules.perception import pose, person, segmentation, CameraCropJoin, CameraPoseJoin, CropExtractor, CropExtractorSettings, GpuImage, Perception, RecordedPoses, PerceptionFrameJoin, Masks, SerialUploader
+from modules.perception import pose, person, segmentation, CameraPoseProducer, CropExtractor, GpuImage, Perception, PerceptionFrameJoin, Masks, SerialUploader
 from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
@@ -92,39 +92,25 @@ class LowFlowMain:
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # PERCEPTION — each uploaded image and the tracker's players, through the crop step (the pose model's crops at
         # their interval and the segmentation's every frame, in one pass, from the same images and boxes) to the models
-        # The producer of the poses (`pose_producer`): the pose model, the recording's poses, which say what is cut (a
-        # replay's camera's too), or the camera's, of its points and the crops it cut
-        self.recorded_poses: RecordedPoses | None = None
-        self.camera_pose_join: CameraPoseJoin | None = None
-        if self.player is not None and plays_poses(producer_type, replaying):
-            self.recorded_poses = RecordedPoses(self.player)
-            self.player.add_frame_callback(self.recorded_poses.set_clip_frame)
-            self.player.add_jump_callback(self.recorded_poses.clear_waiting)
-        elif producer_type == PoseProducerType.CAMERA:
-            self.camera_pose_join = CameraPoseJoin()
-        self.pose_producer: pose.PoseEstimator | RecordedPoses | CameraPoseJoin = (
-            self.recorded_poses or self.camera_pose_join or pose.PoseEstimator(perception.pose))
+        # The producer of the poses (`pose_producer`): the pose model, or the camera's, in a replay the recording's as the camera's
+        self.camera_pose_producer: CameraPoseProducer | None = None
+        if producer_type == PoseProducerType.CAMERA or plays_poses(producer_type, replaying):
+            self.camera_pose_producer = CameraPoseProducer(max_players)
         # Each crop is cut at its model's input size: one antialiased resample from the camera frame
         segmentation_crop = (perception.segmentation_crop, perception.segmentation.width, perception.segmentation.height)
-        self.camera_crop_join: CameraCropJoin | None = None
-        if self.camera_pose_join is not None:
-            # The camera cuts the pose crops: the PC's are at its boxes as they are, each frame it posed
-            as_cut = CropExtractorSettings(padding=0.0, max_players=max_players, interval=1)
-            as_cut.initialize()
-            pose_crops = CropExtractor((as_cut, perception.pose.width, perception.pose.height))
-            pose_crops.add_set_callback(self.camera_pose_join.submit)
-            self.camera_crop_join = CameraCropJoin(pose_crops)
+        self.pose_producer: pose.PoseEstimator | CameraPoseProducer
+        if self.camera_pose_producer is not None:
             for camera in self.cameras:
-                assert isinstance(camera, Camera)                   # one that picks its players
-                camera.add_crops_callback(self.camera_crop_join.submit_crops)
-                camera.add_frame_callback(self.camera_crop_join.note_frame)
-                camera.add_poses_callback(self.camera_pose_join.submit_cam_poses)
-                camera.add_frame_callback(self.camera_pose_join.note_frame)
+                assert isinstance(camera, (Camera, replay.Camera))      # one that hands on poses
+                camera.add_poses_callback(self.camera_pose_producer.submit)
+            self.pose_producer = self.camera_pose_producer
             self.crops = CropExtractor(segmentation_crop)
         else:
-            self.crops = CropExtractor((perception.pose_crop, perception.pose.width, perception.pose.height),segmentation_crop, choice=self.recorded_poses)
-            self.crops.add_set_callback(self.pose_producer.submit)
-            self.pose_producer.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
+            pose_estimator = pose.PoseEstimator(perception.pose)
+            self.crops = CropExtractor((perception.pose_crop, perception.pose.width, perception.pose.height), segmentation_crop)
+            self.crops.add_set_callback(pose_estimator.submit)
+            pose_estimator.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
+            self.pose_producer = pose_estimator
         # The segmentation, every frame, on its own crops
         self.segmenter = segmentation.Segmenter(perception.segmentation)
         self.crops.add_image_callback(self.segmenter.submit, perception.segmentation_crop)
@@ -145,12 +131,13 @@ class LowFlowMain:
         for oc_sort_tracker in self.oc_sort_trackers:
             oc_sort_tracker.add_tracklet_callback(self.uploader.submit_tracklets)
         # What each camera's frames wait for from the first: tracklets, of a replay with the camera's poses where the
-        # recording holds them (`_expect_held_tracklets`), and the poses of each image set
+        # recording holds them, and the poses, so too of a replay of the recording's (`_expect_held_tracks`)
         recorded_tracklets: bool = replaying and not host_detects(producer_type)
+        recorded_poses: bool = plays_poses(producer_type, replaying)
         for i in range(num_cams):
-            self.recorder.expect_tracks(i, tracklets=not recorded_tracklets, poses=True)
-        if self.player is not None and recorded_tracklets:
-            self.player.add_jump_callback(partial(self._expect_held_tracklets, self.player))
+            self.recorder.expect_tracks(i, tracklets=not recorded_tracklets, poses=not recorded_poses)
+        if self.player is not None and recorded_poses:
+            self.player.add_jump_callback(partial(self._expect_held_tracks, self.player, recorded_tracklets))
         # The tracklets in the straight image: to the tracker, the board, the tracker's update and the recorder
         self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
         self.uploader.add_tracklet_callback(self.board.set_camera_tracklets)
@@ -179,8 +166,6 @@ class LowFlowMain:
         # the camera's interval, then its snapshot to perception
         self.uploader.add_finished_gpu_image_callback(self.perception_frame_join.submit_image)
         self.uploader.add_finished_gpu_image_callback(self._on_image)
-        if self.camera_crop_join is not None:
-            self.uploader.add_snapshot_callback(self.camera_crop_join.submit_snapshot)
         self.uploader.add_snapshot_callback(self.perception.submit)
         # PERCEPTION FRAME JOIN — each uploaded image and its masks, as one frame on the board
         self.segmenter.add_segmentation_callback(self._on_masks)
@@ -218,8 +203,6 @@ class LowFlowMain:
         self.pose_producer.start()
         self.segmenter.start()
         self.pipeline.start()
-        if self.camera_crop_join is not None:
-            self.camera_crop_join.start()
         self.perception.start()
         self.perception_frame_join.start()
         self.tracker.start()
@@ -256,11 +239,12 @@ class LowFlowMain:
         hand-over, stamped here; the recorder packs them on its own thread."""
         self.recorder.submit_poses(poses, timestamps, time.perf_counter())
 
-    def _expect_held_tracklets(self, player: Player) -> None:
-        """A recording starts to play, on the player's thread: the recorder hears whether tracklets come, which they do
-        where the recording holds them."""
+    def _expect_held_tracks(self, player: Player, recorded_tracklets: bool) -> None:
+        """A recording starts to play, on the player's thread: the recorder hears whether poses come, which they do where
+        the recording holds them, and tracklets, where they are the recording's."""
         for camera in self.cameras:
-            self.recorder.expect_tracks(camera.cam_id, tracklets=Track.TRACKLETS in player.held, poses=True)
+            self.recorder.expect_tracks(camera.cam_id, tracklets=not recorded_tracklets or Track.TRACKLETS in player.held,
+                                        poses=Track.POSES in player.held)
 
     def _on_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """The camera's tracklets have reached the tracker's queue: its update, at their capture time."""
@@ -291,8 +275,6 @@ class LowFlowMain:
             camera.stop()
         self.uploader.stop()
         self.perception.stop()
-        if self.camera_crop_join is not None:
-            self.camera_crop_join.stop()
         self.pipeline.stop()
         self.chunk_timer.stop()
         self.recorder.stop()

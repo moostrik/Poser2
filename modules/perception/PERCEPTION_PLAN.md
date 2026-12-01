@@ -4,43 +4,9 @@ What is not built in `modules/perception`, apart from the threads the app refact
 ([REFACTOR_PLAN.md](../../REFACTOR_PLAN.md)). What is built is in [PERCEPTION.md](PERCEPTION.md), its times and how
 the refactor's steps were checked in [TIMING.md](TIMING.md). **(deduction)** marks what is inferred.
 
-## B. The camera's poses come complete
-
-Written 2026-12-01; waits for Matthias' go. Built in the order B1, C2 with C3 as one step, C4.
-
-- **B1. No join makes a pose.** Problem **(seen)**: the camera sends a pose's box and its points in two
-  messages, and `CameraCropJoin` and `CameraPoseJoin` put them together on the PC, over the uploaded image and a crop on
-  the GPU nobody reads. A replay takes neither: `RecordedPoses` puts the recorded poses on the players found through the
-  crop step. To do:
-  - `CameraPoseProducer` (`pose/camera_pose_producer.py`) takes the camera's poses, each with its box, makes pose
-    frames of them and hands on the set, on its own thread. It matches nothing. A pose with box None or without points is
-    a pose without points.
-  - The camera hands a lost frame on as missing: it notes each frame's capture time (`_video_callback`), and at a poses
-    message first sends, for each time noted since the last one, the last players with box None and points NaN. Frames
-    and poses of one capture carry one stamp **(seen: `CameraCropJoin` matches them by it)**. Cleared at each open. A frame
-    whose image was lost too has no time and is left out, as today. Left out on purpose: poses that stop while the images
-    go on. The last pose then stays up, where today the players go on as missing after 8 images.
-  - `replay.Camera` sends the recorded poses as the same message (`add_poses_callback`), marked straight, at the recorded
-    latency and no sooner than the one before: the points put in the frame by their box, a missing one with box None. A
-    frame without a poses entry sends none; a jump drops what waits. low_flow's `RECORDED` takes the same way.
-  - The camera refuses `TWO_MODELS` where its models' frames are not straight, so `TrackletStraightening` straightens
-    tracklets only.
-  - Gone: `CameraCropJoin`, `CameraPoseJoin`, their `CropExtractor`, `add_crops_callback`, `CameraCrops`, `RecordedPoses`,
-    `CutChoice` with the crop step's `choice`, and both apps' branches for a replay's poses. The crop list stays for
-    `SlotJoin`. low_flow's `PC` keeps its pose crop and `set_last_poses`.
-  - deep_flow: the producer is the pose pipeline's frame source (`track_ids`, `add_frames_callback`); its perception stage
-    and its empty crop step go, as nothing reads them.
-  - Documents: PERCEPTION.md (*The camera's poses*; with several cameras the poses need a sync, as a player not in a set
-    is reset **(seen: `FilterTracker`)**), RECORDING.md, CAMERA.md, OAK4.md, INPUT_THREADS.md, LOW_FLOW.md; both `stages.py`.
-
-  Check: tests of a lost message, two in a row, poses that stop, a message after a frame noted late, an empty message, a
-  reopen, and in a replay a missing, an absent and an empty entry and a jump; `oak4/tests`; both apps' tests; pyright.
-  Run, on his go, about 1 minute: deep_flow fed with the OAK4, beside `20261201-190435_DeepMeasurement` by `source_frame`:
-  the poses as far apart as two fed passes are, no pose crop cut on the GPU, the pose latency no higher than before (median 19.7 ms, p95 22.9, 2026-12-01).
-
 ## C. The interval is the PC model's
 
-Written 2026-12-01; waits for Matthias' go. After B. Decided with Matthias: an interval is only for a model on the PC,
+Written 2026-12-01; waits for Matthias' go. Built in the order C2 with C3 as one step, C4. Decided with Matthias: an interval is only for a model on the PC,
 where the camera's rate is above what it can do; the camera poses every frame. Its default is 1; of the settings files,
 only low_flow's sets the pose's to 2, for the PC's poses.
 
@@ -122,18 +88,11 @@ only low_flow's sets the pose's to 2, for the PC's poses.
 ## The rules it touches
 
 - `CLAUDE.md` Naming: name a concept after what it is in the domain, and use that one term everywhere it appears (C2)
-- `CLAUDE.md` Composition and wiring: "Fix a problem where it is made, not where it shows" (B1, C2)
-- `CLAUDE.md` Data pipeline: "A stage hands on its items in capture order" (B1)
-- `CLAUDE.md` Data pipeline: "A stage treats a missing value the same whatever its cause" (B1)
-- `CLAUDE.md` Performance: "Avoid unnecessary copies" (B1)
-- `CLAUDE.md` Data pipeline: "A stage that drops an item hands on its result as missing" (B1)
-- `CLAUDE.md` Data pipeline: "Only the tracker ends a player" (B1)
-- camera.md: "The camera's thread runs only the camera" (B1)
-- camera.md: "The parts of one capture carry one stamp" (B1)
+- `CLAUDE.md` Composition and wiring: "Fix a problem where it is made, not where it shows" (C2)
 - `CLAUDE.md` Settings: "`BaseSettings` subclasses are pure data containers with no runtime side effects" (C2)
-- `CLAUDE.md` API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (B1, C2)
-- `CLAUDE.md` API evolution: "Update all affected call sites in the same change" (B1, C2)
+- `CLAUDE.md` API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (C2)
+- `CLAUDE.md` API evolution: "Update all affected call sites in the same change" (C2)
 - `CLAUDE.md` API evolution: "Keep settings files in sync with code changes" (C2, C3)
-- `CLAUDE.md` Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (B1, C4)
-- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (B1, C2 with C3, C4)
+- `CLAUDE.md` Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (C4)
+- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (C2 with C3, C4)
 - panels.md: "A settings class mirrors the code it configures: a group for each step, in the order the code runs them" (C3)

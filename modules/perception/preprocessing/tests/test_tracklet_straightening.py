@@ -1,11 +1,10 @@
-"""The straightening of what a camera finds, written once for both uploaders and both joins: a message of tracklets, pose
-crops or poses straightened and mirrored as the frame it was found in, by capture time; on plain CPU, no device."""
+"""The straightening of what a camera finds, written once for both uploaders: a message of tracklets straightened and mirrored as the frame it was found in, by capture time; on plain CPU, no device."""
 
 import unittest
 
 import numpy as np
 
-from modules.camera import CameraCrop, CameraCrops, CameraFrame, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, TrackingStatus, Reprojection, \
+from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, TrackingStatus, Reprojection, \
     corrected_roi, rotation_reprojection, straight_image
 from modules.utils import Rect
 
@@ -14,20 +13,11 @@ from .test_map_mesh import shifted
 
 BOX: Rect = Rect(0.1, 0.2, 0.3, 0.4)
 SHIFT: Reprojection = shifted((64, 48), 0.25)
-POINTS: np.ndarray = np.full((17, 3), (0.1, 0.5, 0.9), dtype=np.float32)
 
 
 def tracklets(timestamp: float, straight: bool = False) -> CameraTracklets:
     tracklet = CameraTracklet(cam_id=0, id=1, status=TrackingStatus.TRACKED, roi=BOX, age=1, timestamp=timestamp)
     return CameraTracklets(0, timestamp, [tracklet], straightened=straight)
-
-
-def crops(timestamp: float, straight: bool = False) -> CameraCrops:
-    return CameraCrops(0, timestamp, [CameraCrop(3, 7, BOX)], straightened=straight)
-
-
-def poses(timestamp: float, straight: bool = False) -> CameraPoses:
-    return CameraPoses(0, timestamp, [CameraPose(3, POINTS, BOX)], straightened=straight)
 
 
 def frame(timestamp: float, reprojection: Reprojection | None = None, mirror: bool = False) -> CameraFrame:
@@ -63,32 +53,12 @@ class TrackletStraighteningTest(unittest.TestCase):
         assert handed is not None
         self.assertEqual((handed.tracklets[0].roi, handed.straightened), (BOX, True))
 
-    def test_pose_crops_take_their_own_frame_s_straightening(self) -> None:
-        self.straightening.note(frame(1.0, reprojection=SHIFT, mirror=True))
-        self.straightening.note(frame(2.0))
-        for timestamp, x in ((1.0, 0.35), (2.0, 0.1)):
-            straight = self.straightening.straightened(crops(timestamp))
-            assert straight is not None
-            [crop] = straight.crops
-            self.assertEqual((crop.track_id, crop.device_id, straight.straightened), (3, 7, True))
-            self.assertAlmostEqual(crop.box.x, x)           # shifted to 0.35, its mirror there too
-
-    def test_poses_are_straightened_first_then_mirrored_as_their_own_frame(self) -> None:
-        self.straightening.note(frame(1.0, reprojection=SHIFT, mirror=True))
-        self.straightening.note(frame(2.0))
-        for timestamp, x in ((1.0, 1.0 - 0.35), (2.0, 0.1)):
-            straight = self.straightening.straightened(poses(timestamp))
-            assert straight is not None
-            self.assertEqual((straight.poses[0].track_id, straight.straightened), (3, True))
-            np.testing.assert_array_almost_equal(straight.poses[0].keypoints, np.full((17, 3), (x, 0.5, 0.9)))
-            self.assertAlmostEqual(straight.poses[0].box.x, 0.35 if timestamp == 1.0 else 0.1)
-
     def test_a_marked_message_passes_as_it_is_whatever_its_frame(self) -> None:
         for noted in (False, True):
             if noted:
                 self.straightening.note(frame(1.0, reprojection=SHIFT, mirror=True))
-            for message in (tracklets(1.0, True), crops(1.0, True), poses(1.0, True)):
-                self.assertIs(self.straightening.straightened(message), message)
+            message = tracklets(1.0, True)
+            self.assertIs(self.straightening.straightened(message), message)
 
     def test_an_unmarked_one_is_straightened_once(self) -> None:
         self.straightening.note(frame(1.0, reprojection=SHIFT, mirror=True))
@@ -97,11 +67,9 @@ class TrackletStraighteningTest(unittest.TestCase):
         self.assertIs(self.straightening.straightened(straight), straight)
 
     def test_an_unmarked_one_of_a_camera_without_frames_is_none_and_goes_on_empty_and_marked(self) -> None:
-        for message in (tracklets(1.0), crops(1.0), poses(1.0)):
-            self.assertIsNone(self.straightening.straightened(message))
-        empty = (emptied(tracklets(1.0)), emptied(crops(1.0)), emptied(poses(1.0)))
-        self.assertEqual((empty[0].tracklets, empty[1].crops, empty[2].poses), ([], [], []))
-        self.assertTrue(all(message.straightened and message.timestamp == 1.0 for message in empty))
+        self.assertIsNone(self.straightening.straightened(tracklets(1.0)))
+        empty = emptied(tracklets(1.0))
+        self.assertEqual((empty.tracklets, empty.straightened, empty.timestamp), ([], True, 1.0))
 
 
 def message(roi: Rect) -> CameraTracklets:
@@ -120,13 +88,11 @@ class StraightenedMessageTest(unittest.TestCase):
         self.assertAlmostEqual(result.tracklets[0].roi.x, 1.0 - 0.35 - 0.3)
 
     def test_turned_and_mirrored_as_the_image_is(self) -> None:
-        """A box and a keypoint land where `straight_image` puts the pixels under them, for every rotation and mirror."""
+        """A box lands where `straight_image` puts the pixels under it, for every rotation and mirror."""
         height, width = 20, 40
         roi = BOX
-        point = np.full((17, 3), (5.5 / 40, 12.5 / 20, 0.9), dtype=np.float32)      # the center of pixel (12, 5)
         image = np.zeros((height, width), dtype=np.uint8)
         image[int(roi.y * height):int((roi.y + roi.height) * height), int(roi.x * width):int((roi.x + roi.width) * width)] = 1
-        image[int(point[0, 1] * height), int(point[0, 0] * width)] = 2
         for rotation in (0, 90, 180, 270):
             for mirror in (False, True):
                 flags = (rotation, mirror)
@@ -135,15 +101,11 @@ class StraightenedMessageTest(unittest.TestCase):
                                                       straightened=False))
                 h, w = oriented.shape
                 box = straightened_message(message(roi), (reprojection, mirror)).tracklets[0].roi
-                pose = straightened_message(CameraPoses(0, 0.0, [CameraPose(0, point, BOX)], straightened=False), (reprojection, mirror)).poses[0]
                 rows, columns = np.nonzero(oriented == 1)
                 self.assertAlmostEqual(box.x, columns.min() / w, msg=flags)
                 self.assertAlmostEqual(box.y, rows.min() / h, msg=flags)
                 self.assertAlmostEqual(box.width, (columns.max() + 1 - columns.min()) / w, msg=flags)
                 self.assertAlmostEqual(box.height, (rows.max() + 1 - rows.min()) / h, msg=flags)
-                x, y = pose.keypoints[0, :2]
-                # the keypoint's pixel center, (column + 0.5) / width: within the pixel it marks
-                self.assertEqual(oriented[min(int(y * h), h - 1), min(int(x * w), w - 1)], 2, msg=flags)
 
     def test_the_rest_of_the_message_stays(self) -> None:
         source = message(BOX)

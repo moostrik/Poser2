@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import depthai as dai
 
-from modules.camera import CameraCrops, CameraPoses, CameraTracklets, ModelChain
+from modules.camera import CameraPoses, CameraTracklets, ModelChain, ReprojectionPlacement
 from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.depth_match import WAITING, DepthMatch
@@ -44,7 +44,7 @@ class DropReadingsTest(unittest.TestCase):
 
     def test_a_frame_the_join_drops_shows_in_the_readings(self) -> None:
         camera = Camera(Oak4CameraSettings(), model_chain=ModelChain.TWO_MODELS, detector=MagicMock(),
-                        tracker=PerCamTrackerSettings(), crop=MagicMock())
+                        tracker=PerCamTrackerSettings(), crop=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
         assert camera.slot_join is not None
         camera.slot_join.put_tracklets(1, 0.0, [])              # its crop list never comes
         camera.slot_join.put_crops(2, 1.0, [])
@@ -52,7 +52,7 @@ class DropReadingsTest(unittest.TestCase):
 
     def test_a_lost_pose_message_is_counted_and_the_tracklets_keep_their_slots(self) -> None:
         camera = Camera(Oak4CameraSettings(), model_chain=ModelChain.TWO_MODELS, detector=MagicMock(),
-                        tracker=PerCamTrackerSettings(), crop=MagicMock())
+                        tracker=PerCamTrackerSettings(), crop=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
         tracklets: list[CameraTracklets] = []
         poses: list[CameraPoses] = []
         camera.add_tracklet_callback(tracklets.append)
@@ -73,16 +73,10 @@ class DropReadingsTest(unittest.TestCase):
         self.assertEqual([each.timestamp for each in poses], [tracklets[0].timestamp, tracklets[2].timestamp])
         self.assertEqual((tally(), camera.pose_drops.total), ({'Camera 0': 1}, 1))
 
-    def test_a_frame_whose_crops_never_came_is_counted(self) -> None:
+    def test_a_frame_whose_crop_list_never_came_is_counted(self) -> None:
         camera = Camera(Oak4CameraSettings())
-        sent: list[CameraCrops] = []
-        camera.add_crops_callback(sent.append)
-        camera.running = True
         for number in (7, 9, 10):
-            message = MagicMock(**{'getData.return_value': b'',
-                                   'getSequenceNum.return_value': number, 'getTimestamp.return_value': dai.Clock.now()})
-            camera._crops_callback('', message)
-        self.assertEqual(len(sent), 3)
+            camera._crops_callback('', message(number, b'', dai.Clock.now()))
         self.assertEqual((tally(), camera.crop_drops.total), ({'Camera 0': 1}, 1))
 
     def test_with_the_detector_alone_a_frame_without_tracklets_is_counted(self) -> None:

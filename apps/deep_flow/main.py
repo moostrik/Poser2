@@ -16,7 +16,7 @@ from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.tracker import PerCamTracker
 from modules.pose import pipeline, FrameDict, configure_features
-from modules.perception import CameraCropJoin, CameraPoseJoin, CropExtractor, CropExtractorSettings, GpuDepth, GpuImage, Perception, RecordedPoses, Depth, PerceptionFrameJoin, SerialUploader
+from modules.perception import CameraPoseProducer, GpuDepth, GpuImage, Depth, PerceptionFrameJoin, SerialUploader
 from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
@@ -82,36 +82,11 @@ class DeepFlowMain:
         self.tracker = PerCamTracker(perception.tracker, num_cams, max_players,
                                      camera_picks=not replaying)       # a replay's tracklets name no slots
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
-        # PERCEPTION — each uploaded image and the tracker's players, through the crop step to the producer of the poses:
-        # the recording's in a replay, which say what is cut, else the camera's, of its points and the crops it cut
-        # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
-        self.pose_producer: RecordedPoses | CameraPoseJoin
-        self.camera_crop_join: CameraCropJoin | None = None
-        if self.player is not None and replaying:
-            recorded_poses = RecordedPoses(self.player)
-            self.player.add_frame_callback(recorded_poses.set_clip_frame)
-            self.player.add_jump_callback(recorded_poses.clear_waiting)
-            self.crops = CropExtractor((perception.pose_crop, perception.pose.width, perception.pose.height), choice=recorded_poses)
-            self.crops.add_set_callback(recorded_poses.submit)
-            recorded_poses.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
-            self.pose_producer = recorded_poses
-        else:
-            # The camera cuts the pose crops: the PC's are at its boxes as they are, each frame it posed
-            camera_pose_join = CameraPoseJoin()
-            as_cut = CropExtractorSettings(padding=0.0, max_players=max_players, interval=1)
-            as_cut.initialize()
-            pose_crops = CropExtractor((as_cut, perception.pose.width, perception.pose.height))
-            pose_crops.add_set_callback(camera_pose_join.submit)
-            self.camera_crop_join = CameraCropJoin(pose_crops)
-            for source in self.cameras:
-                assert isinstance(source, Camera)                   # one that picks its players
-                source.add_crops_callback(self.camera_crop_join.submit_crops)
-                source.add_frame_callback(self.camera_crop_join.note_frame)
-                source.add_poses_callback(camera_pose_join.submit_cam_poses)
-                source.add_frame_callback(camera_pose_join.note_frame)
-            self.crops = CropExtractor()                            # perception cuts none
-            self.pose_producer = camera_pose_join
-        self.perception = Perception(max_players, self.crops, self.pose_producer)
+        # POSES — the camera's, in a replay the recording's as the camera's, made into the pose pipeline's frames
+        self.pose_producer = CameraPoseProducer(max_players)
+        for source in self.cameras:
+            assert isinstance(source, (Camera, replay.Camera))      # one that hands on poses
+            source.add_poses_callback(self.pose_producer.submit)
         self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join,(Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
 
         # The camera's thread only hands its frames and tracklets over: the frames to the uploader and to the recorder
@@ -122,40 +97,36 @@ class DeepFlowMain:
             source.add_frame_callback(self.recorder.submit_frame)
             source.add_tracklet_callback(self.uploader.submit_tracklets)
         # What each camera's frames wait for from the first: tracklets, of a replay where the recording holds them
-        # (`_expect_held_tracklets`), and the poses of each image set
+        # (`_expect_held_tracks`), and the poses, of a replay so too
         for i in range(num_cams):
-            self.recorder.expect_tracks(i, tracklets=not replaying, poses=True)
+            self.recorder.expect_tracks(i, tracklets=not replaying, poses=not replaying)
         if self.player is not None and replaying:
-            self.player.add_jump_callback(partial(self._expect_held_tracklets, self.player))
+            self.player.add_jump_callback(partial(self._expect_held_tracks, self.player))
         # The tracklets in the straight image: to the tracker, the board, the tracker's update and the recorder
         self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
         self.uploader.add_tracklet_callback(self.board.set_camera_tracklets)
         self.uploader.add_tracklet_callback(self._on_tracklets)
         self.uploader.add_tracklet_callback(self.recorder.submit_tracklets)
 
-        # The tracker's players to perception, and to the board for the perception monitor
-        self.tracker.add_tracklet_callback(self.perception.set_tracklets)
+        # The tracker's players to the board, for the perception monitor
         self.tracker.add_tracklet_callback(self.board.set_tracklets)
 
-        # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
+        # POSE PIPELINE — the stages are declared in pose/pipeline.py. The producer's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames
         # go to the board and the sound; the board also reads each stage's window.
-        self.pipeline = pipeline.PosePipeline(p.pose_pipeline, pipeline_spec(p, self.perception))
+        self.pipeline = pipeline.PosePipeline(p.pose_pipeline, pipeline_spec(p, self.pose_producer))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_latency_callback(Stage.RAW, partial(self.board.set_time_sample, Series.POSE_LATENCY_RAW))
-        self.perception.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
+        self.pose_producer.add_pose_set_callback(self._record_poses)     # each frame's poses, with the video
         self.pipeline.add_latency_callback(Stage.SMOOTH, partial(self.board.set_time_sample, Series.POSE_LATENCY_SMOOTH))
 
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the perception frame join and
-        # the camera's interval, then its snapshot to perception; each uploaded depth to the perception frame join
+        # the camera's interval; each uploaded depth to the perception frame join
         self.uploader.add_finished_gpu_image_callback(self.perception_frame_join.submit_image)
         self.uploader.add_finished_gpu_image_callback(self._on_image)
-        if self.camera_crop_join is not None:
-            self.uploader.add_snapshot_callback(self.camera_crop_join.submit_snapshot)
-        self.uploader.add_snapshot_callback(self.perception.submit)
         self.uploader.add_finished_gpu_depth_callback(self._on_depth)
 
         # PERCEPTION FRAME JOIN — each uploaded image and its depth, as one frame on the board
@@ -187,12 +158,9 @@ class DeepFlowMain:
     def start(self) -> None:
         self.panel_server.start()
 
-        # The producer before perception, perception before the uploader: each stage's inputs come once it runs
-        self.pose_producer.start()
+        # The pipeline before the producer, the stages before the cameras: each stage's inputs come once it runs
         self.pipeline.start()
-        if self.camera_crop_join is not None:
-            self.camera_crop_join.start()
-        self.perception.start()
+        self.pose_producer.start()
         self.perception_frame_join.start()
         self.tracker.start()
         self.uploader.start()
@@ -215,15 +183,15 @@ class DeepFlowMain:
             self.board.set_time_sample(Series.CAMERA_INTERVAL, (image.timestamp - last) * 1000.0, image.timestamp)
 
     def _record_poses(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
-        """An image set's poses with its capture times, on the producer's thread, to the recorder as they are: their
+        """A frame's poses with its capture time, on the producer's thread, to the recorder as they are: their
         hand-over, stamped here; the recorder packs them on its own thread."""
         self.recorder.submit_poses(poses, timestamps, time.perf_counter())
 
-    def _expect_held_tracklets(self, player: Player) -> None:
-        """A recording starts to play, on the player's thread: the recorder hears whether tracklets come, which they do
-        where the recording holds them."""
+    def _expect_held_tracks(self, player: Player) -> None:
+        """A recording starts to play, on the player's thread: the recorder hears whether tracklets and poses come, which
+        they do where the recording holds them."""
         for source in self.cameras:
-            self.recorder.expect_tracks(source.cam_id, tracklets=Track.TRACKLETS in player.held, poses=True)
+            self.recorder.expect_tracks(source.cam_id, tracklets=Track.TRACKLETS in player.held, poses=Track.POSES in player.held)
 
     def _on_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """The tracklets have reached the tracker's queue: its update, at their capture time."""
@@ -257,9 +225,6 @@ class DeepFlowMain:
         for camera in self.cameras:
             camera.stop()
         self.uploader.stop()
-        self.perception.stop()
-        if self.camera_crop_join is not None:
-            self.camera_crop_join.stop()
         self.pipeline.stop()
         self.chunk_timer.stop()
         self.recorder.stop()

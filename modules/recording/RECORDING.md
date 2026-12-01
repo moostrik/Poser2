@@ -12,7 +12,7 @@ the design and its reasons; how each part works is in its module's docstring:
 | the chunks' length           | `chunk_timer.py`                                                     |
 | playing                      | `player/player.py` and [its parts](#the-players-parts)               |
 | the camera of a recording    | `replay/camera.py`                                                   |
-| the poses of a recording     | `modules/perception/pose/recorded_poses.py`                          |
+| the poses of a recording     | `replay/camera.py`                                                   |
 
 The threads a frame goes through after it are deep_flow's ([INPUT_THREADS.md](../flow/INPUT_THREADS.md)). What is
 next is in [RECORDING_PLAN.md](RECORDING_PLAN.md).
@@ -111,7 +111,7 @@ The metadata, attached or beside, is the same lines:
    "poses": {"0": {"box": [0.1, 0.2, 0.3, 0.4], "points": [[null, null, 0.0], ...]}}, "pose_latency": 0.05}
   ```
 - A recording made before keeps its `NaN`, which is read.
-- The poses are the producer's, as `Perception` hands them on: each pose's crop as its box and the pose model's points in it. The box goes with
+- The poses are the producer's, as it hands them on: each pose's crop as its box and the pose model's points in it. The box goes with
   the points, so a replay does not depend on the box smoother and predictor reproducing live's box: the predictor
   reads time, and a replay's stamps are not live's arrivals.
 - The source frame matches the frames of two recordings made of one, each fed to the camera.
@@ -145,8 +145,8 @@ deep_flow records live and in -sim alike. A replay is recorded again as the repl
 recording's poses. Fed to the OAK4 (`replay` off) it is recorded with the camera's tracklets and poses of it, so a
 recording without poses gets them by being fed once. The recorder sits behind the live path: the app hands a camera's frames to the uploader first, and the
 recorder takes the tracklets from the uploader, straightened, the camera's or the PC detector's, whichever the app
-uses. A camera's frames wait for tracklets when the camera's detector or the PC detector is on, and a replay's when the
-recording it plays holds them.
+uses. A camera's frames wait for tracklets when the camera's detector or the PC detector is on, and a replay's, and for
+the recording's poses, when the recording it plays holds them.
 
 The rules the recorder keeps, each with its reason:
 
@@ -210,7 +210,7 @@ a track: expected, and held by the chunk they play from. The rules it keeps, eac
 | A frame's wait follows the clock                                           | a catch-up while it waits moves its moment too, so the chunks keep their order   |
 | The next chunk carries the clock on and plays as soon as it is loaded      | its readers hold each frame until its moment, so no camera's first frame is late |
 | A loop carries the clock on, its first frame one period after the last     | nothing that waits is dropped, and the stamps run on as at a chunk change        |
-| A seek, a scrub or another folder starts the clock anew, and is told       | the replay camera and `RecordedPoses` drop what waits (`add_jump_callback`)      |
+| A seek, a scrub or another folder starts the clock anew, and is told       | the replay camera drops what waits (`add_jump_callback`)      |
 | Each camera's frames go out under its own lock, in chunk and frame order   | a camera never waits for another's; a frame older than one gone out is dropped   |
 | A dropped frame, unpaired or out of order, counts on the panel and warns   | the stage `Player frames`                                                        |
 | A camera plays the tracks its chunk has                                    | a color-only camera plays beside one with depth                                  |
@@ -270,23 +270,21 @@ hands its tracker the OC-SORT trackers' tracklets in their place ([PERCEPTION.md
 
 ## The recorded poses
 
-`RecordedPoses` (`modules/perception`) is the producer of poses deep_flow makes in a replay, and low_flow in -sim with its
-`pose_producer` at `RECORDED`, in place of the pose model, which is then not made and not loaded. One rule for every track: the app's
+The replay camera plays the recorded poses as a camera that poses its players hands them over (`add_poses_callback`,
+[PERCEPTION.md](../perception/PERCEPTION.md#the-cameras-poses)): each frame's entry as one message (`CameraPoses`), marked straight, stamped with the frame's
+capture, after the recorded `pose_latency` and no sooner than the message before it, the points put in the frame by their
+box. deep_flow takes them in a replay, and low_flow with its `pose_producer` at `CAMERA` or `RECORDED`, in place of the pose
+model, which is then not made and not loaded. One rule for every track: the app's
 settings say whose data is used, and the recording's never mixes with a model's; the PC detector's boxes over the
 camera's or the recorded tracklets (white_space's and hd_trio's `person_detector.enabled`; low_flow's
 unless `pose_producer` is `CAMERA`), the PC's poses or the recorded ones (low_flow's `pose_producer`). Live, or fed to the camera, `RECORDED` runs the PC's pose model and logs one warning.
-deep_flow, and low_flow's `pose_producer` `CAMERA`, play the recorded poses on the recorded tracklets
-([PERCEPTION.md](../perception/PERCEPTION.md#the-cameras-poses)); a recording without the poses track has none, so its players
-go on without points. A camera's points are recorded in the poses track only, as the PC's are.
 
-A replay cuts exactly the frames the recording has a poses entry of: the crop step asks `RecordedPoses` per camera and
-capture, in place of the pose crop's `interval` (`CutChoice`). A frame with a poses entry is cut, a null one not, and
-every frame of a chunk without the poses track. The crops are cut for what reads them (the previews), and each pose gets
-its recorded box and points by `track_id`, handed on after the recorded `pose_latency`. A pose its frame's entry has not,
-or of a chunk without poses, goes on with NaN points; an empty entry is an empty set, which ends the player as live. The
-sets go out in order: one is due no sooner than the set before it, an empty one right after it, and a jump starts anew.
-The `track_id`s come from the host tracker on the recorded tracklets, the same tracker on the same messages as live, so
-they match the recording's **(deduction)**.
+- A frame recorded without an entry, not posed or its poses lost with its image, sends none; an empty entry is an empty
+  message, which ends the player as live; a pose recorded as missing goes on without box and points.
+- A recording without the poses track has none, so nobody has a pose.
+- A jump drops the messages that wait.
+- The poses are by the recorded `track_id`. The host tracker's players, on the recorded tracklets, have the same ones, as
+  it is the same tracker on the same messages as live **(deduction)**.
 
 The pose recorder of `modules/pose` (`PoseRecorder`, HDF5 per stage) is another thing: it records
 a stage's features, for the show to play or as data. In hd_trio it records with the video: the recorder hands it the

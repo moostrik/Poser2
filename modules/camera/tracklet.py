@@ -48,21 +48,12 @@ class CameraCrop:
 
 
 @dataclass(frozen=True)
-class CameraCrops:
-    """A camera's pose crops of one frame, as one message, which comes ahead of their points."""
-    cam_id: int
-    timestamp: float                        # its frame's capture, as `CameraFrame.timestamp`
-    crops: list[CameraCrop]                 # its players'; empty with nobody in the frame
-    straightened: bool = field(kw_only=True)    # as the tracklets'
-
-
-@dataclass(frozen=True)
 class CameraPose:
     """A player's pose as the camera's pose model found it in the player's crop: the player's slot, the points and the
-    crop's box."""
+    crop's box; of a frame whose poses were lost, NaN points and no box."""
     track_id: int
     keypoints: np.ndarray                   # float32 (17, 3), COCO: x and y normalized to the frame, and the score
-    box: Rect                               # normalized to the frame
+    box: Rect | None                        # normalized to the frame
 
 
 @dataclass(frozen=True)

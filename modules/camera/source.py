@@ -7,11 +7,10 @@ import numpy as np
 
 from .frame import CameraFrame, DepthAlignment, FrameReadings, FrameType, SourceFrame
 from .settings import CameraReadings
-from .tracklet import CameraCrops, CameraPoses, CameraTracklets
+from .tracklet import CameraPoses, CameraTracklets
 
 CameraFrameCallback: TypeAlias = Callable[[CameraFrame], None]
 CameraTrackletCallback: TypeAlias = Callable[[CameraTracklets], None]
-CameraCropsCallback: TypeAlias = Callable[[CameraCrops], None]
 CameraPosesCallback: TypeAlias = Callable[[CameraPoses], None]
 
 

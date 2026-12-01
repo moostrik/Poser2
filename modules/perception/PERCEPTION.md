@@ -8,7 +8,7 @@ every app uses them together, and the crop step and the detectors read the uploa
 on is in [INPUT_THREADS.md](../flow/INPUT_THREADS.md). **(deduction)** marks what is inferred.
 
 No code in the package is one app's: the face model is smile's alone, the segmentation hd_trio's and low_flow's,
-`RecordedPoses` deep_flow's and low_flow's, but each is general code with one user, as the camera's backends are.
+`CameraPoseProducer` deep_flow's and low_flow's, but each is general code with one user, as the camera's backends are.
 
 ## The parts
 
@@ -19,15 +19,13 @@ models share; each model has its package; the perception frame and its join, whi
 |--------------------------------------|-----------------------------------------------------|----------------|--------------------------------------------------------------------|
 | `SerialUploader`                     | `preprocessing/serial_uploader.py`                  | its own        | each frame of one camera onto the GPU, the moment it comes         |
 | `CameraSync`, `BatchUploader`        | `preprocessing/camera_sync.py`, `batch_uploader.py` | its own, each  | several cameras' frames of one moment, as one set, onto the GPU    |
-| `TrackletStraightening`              | `preprocessing/tracklet_straightening.py`           | its reader's   | tracklets, the camera's crops and poses straightened as their frame |
+| `TrackletStraightening`              | `preprocessing/tracklet_straightening.py`           | its reader's   | tracklets straightened as their frame                              |
 | `ImageUpload`                        | `preprocessing/image_upload.py`                     | the uploader's | the GPU work both uploaders share                                  |
 | `DepthAligner`                       | `preprocessing/depth_align.py`, `cuda_kernels.py`   | the uploader's | the depth moved onto the color's view                              |
 | `Perception`                         | `perception.py`                                     | its own        | each image set and the players: a frame each, their boxes, the crops |
 | `CropExtractor`                      | `preprocessing/crop_extractor.py`, `crop.py`        | perception's   | every player's box cut at every size, in one pass                  |
 | `PoseEstimator`                      | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
-| `CameraCropJoin`                     | `preprocessing/camera_crop_join.py`                 | its own        | the PC's pose crops at the boxes of the camera's                   |
-| `CameraPoseJoin`                     | `pose/camera_pose_join.py`                          | its own        | the poses with the points of the camera's own pose model           |
-| `RecordedPoses`                      | `pose/recorded_poses.py`                            | its own        | the poses recorded with the video, played back in -sim             |
+| `CameraPoseProducer`                 | `pose/camera_pose_producer.py`                      | its own        | the poses a camera makes, live or recorded, as pose sets           |
 | `Segmenter`                          | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
 | `PersonDetector`                     | `person/`                                           | its own        | YOLOv8n, the players' boxes on the PC (the PC detector, perception's last model) |
 | `FaceDetector`                       | `face/`                                             | its own        | SCRFD and the 106 landmarks, the faces (smile)                     |
@@ -39,8 +37,8 @@ models share; each model has its package; the perception frame and its join, whi
 
 `Perception` (`perception.py`) is the data pipeline's perception stage, and the pose pipeline's frame source: the poses
 come out of it, whoever makes them, and with their set's capture times by camera (`add_pose_set_callback`), so
-an empty set names its images too. What makes the crop step's poses into poses with points is a producer
-(`PoseProducer`): the pose model, the recorded poses, the camera's. The app makes the one it runs with ([the camera's poses](#the-cameras-poses)), and
+an empty set names its images too. What makes the poses with points is a producer
+(`PoseProducer`): the pose model, of the crop step's poses, or the camera's. The app makes the one it runs with ([the camera's poses](#the-cameras-poses)), and
 adds its `submit` to the crop step's set callbacks; white_space and hd_trio have the pose model only. The tracker's callback latches each slot's newest tracklet (`set_tracklets`); an
 uploaded image set (`submit`, the uploader's snapshot callback) is queued for its own thread (`utils.Stage`), which
 makes a `Frame` per slot whose camera is in the set, and hands the frames and the set to the crop step. At most `WAITING` sets wait; beyond that
@@ -90,42 +88,27 @@ their results (NaN points, masks and crops None) in capture order.
 
 ## The camera's poses
 
-With an OAK4 that runs a pose chain, live or fed, the camera's crops decide the poses: which frames are posed, whom, and
-in which box. Two joins bring them together.
+An OAK4 that runs a pose chain, live or fed, poses its players itself and hands each frame's poses over complete: per player
+the slot, the points and the box of the crop they were found in (`CameraPoses`), one message a frame, empty with nobody in it, in
+the straight image. `CameraPoseProducer` (`pose/camera_pose_producer.py`) makes pose frames of a message, each with the
+crop's box and its points normalized to it, and hands them on as a set with the capture time, on its own thread. It
+matches nothing. A box is at the pose model's aspect, as the camera cuts it; the angles count on it.
 
-`CameraCropJoin` (`preprocessing/camera_crop_join.py`) takes the camera's pose crops, one message a frame, which come
-ahead of their points (`CameraCrops`), and the uploaded images. Each frame's crops go on to a crop step of its own as
-poses whose box is the camera's, straightened as their image unless marked straight already, which cuts the PC's pose crops there as they are: no
-padding of its own, as the camera's boxes have it.
-
-- A frame's crops wait for the image of their capture, or for a later one, which says it never comes: then they go on
-  with their image None, as the camera has posed them all the same.
-- An image whose crops never come, as a later frame's have, goes on with the players of the frame before, missing (NaN).
-  The camera counts it.
-
-`CameraPoseJoin` (`pose/camera_pose_join.py`) takes the crop step's poses and the points the camera's pose model
-found in the same capture, the camera's own message of them (`CameraPoses`). Only the crop's box says where the points lie
-in the crop, so they are put in that box, where the PC's pose model would put its own.
-
-- A pose's points are those of its slot, the pose's `track_id`, in the message of its capture, straightened as their frame,
-  unless marked straight already, with a `TrackletStraightening` of its own, as `CameraCropJoin` straightens its crops.
-  Crops and poses not marked of a camera without frames yet go on empty, counted.
-- A frame's poses come later than its crops, so a pose waits for the
-  message of its own capture, or for a later one, which says it never comes. The camera sends one for every frame, empty
-  with nobody in it, and counts those that do not come. A set of several cameras goes on whole,
-  once each of its cameras has its message or a later one; an empty set goes on in its place.
-- A pose goes on with the points of its slot, a lost player's too, normalized to its box, and with NaN points without
-  a message, a pose of its slot in it or a box.
+- The camera hands on a frame whose poses were lost itself, ahead of the next poses, at that frame's capture: the last players, without
+  box and points ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)). Only the tracker ends a player, so it is not empty.
+- In a replay the replay camera hands over the recording's poses as the same message
+  ([RECORDING.md](../recording/RECORDING.md#the-recorded-poses)), and the rest is the same code.
 - After a lost id the player keeps the points of the crop around their last pose, up to the per-camera tracker's
   `stay.timeout`, as it holds the player on the lost id and takes no new one until then.
-- The tracklet's box stays the tracker's, and the segmentation's crops are the perception stage's, at the tracker's box;
-  in deep_flow, without a segmentation, its crop step has no crops and cuts nothing.
-- The submits queue for its own thread. Past 16 waiting sets the oldest goes on with the points that came, counted.
-- A replay plays them from the recording's poses track, as at `RECORDED`, on its recorded tracklets; a recording without
-  that track gives NaN points.
+- The poses need neither the image nor the perception stage: deep_flow has none, its producer is the pose pipeline's frame
+  source (`track_ids`, `add_frames_callback`). In low_flow the poses come out of `Perception` as the model's do, and the
+  segmentation's crops are its, at the tracker's box.
+- A set is one camera's. The pose pipeline resets a player not in a set (`FilterTracker`), so several cameras that pose
+  their players need their messages brought together as one set first, as `CameraSync` does the frames. No app has them.
+- When the poses stop while the frames go on, nothing is handed on, and the last pose stays.
 - deep_flow takes its poses no other way, against "Prefer a PC stage for every stage a camera runs on its device" on
-  purpose; it has no model on the PC, and one boolean, replaying or not, gives its row `CAMERA` below. low_flow takes
-  them with `pose_producer` `CAMERA`, to compare with the PC's model. Its `pose.enabled` does nothing unless `PC`.
+  purpose; it has no model on the PC. low_flow takes them with `pose_producer` `CAMERA`, to compare with the PC's model.
+  Its `pose.enabled` does nothing unless `PC`.
 
 low_flow's `pose_producer` is the one choice of where its poses are made; all that goes with it follows
 (its `pose/producer_type.py`): the camera's model chain, the PC detector, where the models' frames are
@@ -134,8 +117,8 @@ straightened, and who picks the players.
 | `pose_producer` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                       |
 |-----------------|-----------------------------------------------------------------|-----------------------------------------------|
 | `PC`            | no chain, the PC detector and the PC's model                    | the same on the replayed video                |
-| `CAMERA`        | `TWO_MODELS`, `CameraCropJoin` and `CameraPoseJoin`             | `RecordedPoses`, on the recorded tracklets    |
-| `RECORDED`      | as `PC`, with one warning                                       | `RecordedPoses`, on the PC detector's players |
+| `CAMERA`        | `TWO_MODELS`, the camera's poses                                | the recorded poses and tracklets              |
+| `RECORDED`      | as `PC`, with one warning                                       | the recorded poses, the PC detector's players |
 
 ## From the frame to the model
 
@@ -164,9 +147,7 @@ in any order unless they are synchronized so
   output pixel and alias. All sizes share one `crops_ready` event; each size has its own callbacks, and its finished callbacks
   for readers outside the package, called after the crop stream has run. It cuts the perception stage's
   box, so it runs on that stage's thread, not in the upload. A size is cut
-  every `interval`-th set, by the perception stage's count (the pose's every other frame, the segmentation's every frame), the first one, with a
-  `CutChoice`, for the cameras that says in place of it (a replay's recorded poses,
-  [RECORDING.md](../recording/RECORDING.md#the-recorded-poses)); after the crops it tells
+  every `interval`-th set, by the perception stage's count (the pose's every other frame, the segmentation's every frame); after the crops it tells
   each size's asked callbacks per camera which poses were cut, none with nobody in the image and None for an image not
   cut, so the perception frame join does not wait for results that do not come. A producer of poses takes its crops from the
   set callbacks (`add_set_callback`), which also give the capture time of each camera cut. An image that is None (its set dropped before) is cut

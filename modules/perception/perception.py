@@ -62,8 +62,8 @@ class BoxPredictionPerceptionSettings(BoxPredictionSettings):
 
 
 class PoseProducer(Protocol):
-    """What makes the crop step's poses into poses with points, whose poses come out of this stage (the pose model, the
-    recording's poses in -sim, the camera's)."""
+    """What makes the poses with points, whose poses come out of this stage (the pose model, of the crop step's poses; the
+    camera's, `CameraPoseProducer`)."""
     def add_pose_set_callback(self, callback: PoseSetCallback) -> None: ...
 
 

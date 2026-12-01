@@ -210,5 +210,80 @@ class RecordedTrackletsTest(unittest.TestCase):
         self.assertEqual([m.timestamp for _, m in self.messages], [now + 0.01])
 
 
+def posed(poses: dict | None, latency: float | None = 0.03) -> FrameMetadata:
+    return FrameMetadata(10.0, poses=poses, pose_latency=latency)
+
+
+def pose(x: float = 0.5) -> tuple[np.ndarray, np.ndarray]:
+    """A recorded pose: its box and its points, in the box."""
+    return np.array([0.2, 0.1, 0.6, 0.8], np.float32), np.full((17, 3), (x, 0.5, 0.9), np.float32)
+
+
+class RecordedPosesTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.readings = RigCameraReadings()
+        self.readings.initialize()
+        self.player = FakePlayer()
+        self.camera = Camera(self.player, self.readings, cam_id=1)
+        self.messages = []
+        self.camera.add_poses_callback(lambda message: self.messages.append((time.perf_counter(), message)))
+        self.camera.start()
+
+    def tearDown(self) -> None:
+        self.camera.stop()
+        self.camera.join(1.0)
+
+    def push(self, captured: float, metadata: FrameMetadata) -> None:
+        self.player.push(1, np.zeros((4, 6, 3), dtype=np.uint8), captured=captured, metadata=metadata)
+
+    def come(self, count: int) -> None:
+        self.assertTrue(wait_for(lambda: len(self.messages) >= count))
+
+    def test_a_frame_s_poses_come_after_their_latency_as_the_camera_s_their_points_in_the_frame(self) -> None:
+        captured = time.perf_counter()
+        self.push(captured, posed({3: pose()}))
+        self.come(1)
+        came, message = self.messages[0]
+        self.assertGreaterEqual(came, captured + 0.029)
+        self.assertEqual((message.cam_id, message.timestamp, message.straightened), (1, captured, True))
+        [found] = message.poses
+        self.assertEqual(found.track_id, 3)
+        np.testing.assert_allclose(found.keypoints, np.full((17, 3), (0.5, 0.5, 0.9)), atol=1e-6)
+        np.testing.assert_allclose((found.box.x, found.box.y, found.box.width, found.box.height), (0.2, 0.1, 0.6, 0.8), atol=1e-6)
+
+    def test_a_missing_pose_has_no_box_and_no_points(self) -> None:
+        missing = np.full(4, np.nan, np.float32), np.full((17, 3), (np.nan, np.nan, 0.0), np.float32)
+        self.push(time.perf_counter(), posed({0: missing}))
+        self.come(1)
+        [found] = self.messages[0][1].poses
+        self.assertIsNone(found.box)
+        self.assertTrue(np.isnan(found.keypoints[:, :2]).all())
+
+    def test_a_frame_without_an_entry_sends_none_and_an_empty_entry_an_empty_message(self) -> None:
+        now = time.perf_counter()
+        self.push(now, posed(None, None))
+        self.push(now + 0.01, posed({}, 0.0))
+        self.come(1)
+        time.sleep(0.03)
+        self.assertEqual([(message.timestamp, message.poses) for _, message in self.messages], [(now + 0.01, [])])
+
+    def test_they_go_out_in_order_where_a_later_one_s_latency_is_the_shorter(self) -> None:
+        now = time.perf_counter()
+        self.push(now, posed({0: pose()}, 0.08))
+        self.push(now + 0.01, posed({}, None))
+        self.come(2)
+        self.assertEqual([message.timestamp for _, message in self.messages], [now, now + 0.01])
+
+    def test_a_jump_drops_what_waits(self) -> None:
+        now = time.perf_counter()
+        self.push(now, posed({0: pose()}, 0.2))
+        time.sleep(0.03)
+        self.player.jump()
+        self.push(now + 0.01, posed({0: pose()}, 0.0))
+        self.come(1)
+        time.sleep(0.25)
+        self.assertEqual([message.timestamp for _, message in self.messages], [now + 0.01])
+
+
 if __name__ == '__main__':
     unittest.main()

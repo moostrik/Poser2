@@ -188,7 +188,8 @@ Both chains run on the settings the PC's stages run on, the app's one set, passe
 detector's `confidence` and `overlap`, the tracker's `enter` and `stay`, and the pose crop's `padding`.
 A chain without the settings it needs is refused. `DetectorControl` and `PoseCropControl` send them at the open
 and on each change, to inputs the nodes read without waiting; nobody is picked before they come. The thresholds judge the
-boxes in the frame as it is on the camera: straight at `CAMERA`, as the sensor took it at `PC`.
+boxes in the frame as it is on the camera: straight at `CAMERA`, as the sensor took it at `PC`. `TWO_MODELS` is refused at
+`PC`: its poses are in the straight image.
 
 The device's tracker ends a lost track after the OC-SORT tracker's `LOST_TIME`, 2.0 s
 ([TRACKER.md](../../tracker/TRACKER.md#the-oc-sort-tracker)): `add_tracker` sets `trackletMaxLifespan` to it at the camera's
@@ -209,11 +210,13 @@ around all the points of the last pose (`pose_box`), as MMPose's real-time pose 
 pose of its own at the last box detected, until the tracker ends it. The crop `Script` takes those points of the gathered
 poses without leaving the camera. It lists the frame's crops
 with their players' slots and device ids, stamped and numbered as the frame, one list a frame, which goes to the
-PC at once, ahead of the points (`CameraCrops`), and sends an `ImageManip` each crop's config; a second one
+PC at once, ahead of the points, for the slots of the tracklets (`SlotJoin`), and sends an `ImageManip` each crop's config; a second one
 takes the list and the pose model's output of each crop, as the model gives them in the order of the crops, puts their
 points into the frame and sends one message a frame (`add_pose_gather` in [pose_gather.py](pose_gather.py)): each player's slot,
 device id, crop and 17 points, x, y and score. So the points leave the camera finished; the PC unpacks them (`unpack_poses`) and
-hands them on by slot, a message of their own (`CameraPoses`), one for every frame, empty with nobody in it. The slots come on
+hands them on by slot, a message of their own (`CameraPoses`), one for every frame, empty with nobody in it. A frame whose message never came is
+handed on as missing ahead of the next one: its capture time is noted from its color frame, and the last players go on
+without box and points (`LostPoses`); one whose color frame was lost too is left out. The slots come on
 the tracklets from the crop list, as `track_id` (`SlotJoin`), which does not wait for the poses; a frame the Script skipped
 has no list, so its tracklets name no slots and its players are LOST for that frame. `crop_rectangle` and `keypoints_in_frame` are the Scripts' arithmetic; their source is in the
 Scripts, and their tests hold it against the PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased

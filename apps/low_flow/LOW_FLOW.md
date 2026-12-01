@@ -111,8 +111,8 @@ What limits these numbers:
   compare among the fed ways only. All hold the color warp's 15 ms ([OAK4.md](../../modules/camera/oak4/OAK4.md#the-color-warp)).
 - `TWO_MODELS` and the PC crop the box times 1.25, the camera at the detection, the PC at its tracker's predicted box;
   `DETECTOR` and `TWO_MODELS`' detector see 640x512.
-- The PC's rate includes the segmentation's load on the same GPU. In `CAMERA` the pose crop is still cut on the GPU,
-  with nobody reading it.
+- The PC's rate includes the segmentation's load on the same GPU. In `CAMERA` the pose crop was cut on the GPU too in these runs, with nobody
+  reading it; it no longer is.
 - `TWO_MODELS` held a frame's boxes until its keypoints came, up to 8 frames, 160 ms at 50 fps **(deduction)**, and a
   frame whose keypoints came after a later frame's lost them; the poses are a message of their own since
   ([OAK4.md](../../modules/camera/oak4/OAK4.md#pose-chains)).

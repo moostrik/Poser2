@@ -1,21 +1,18 @@
 """The straightening of what a camera finds in its frames: each camera's frames' reprojection and mirror noted by capture
-time, and the camera's tracklets, pose crops and poses, straightened and mirrored as the frame they were found in, as the
-uploader makes its image."""
+time, and the camera's tracklets, straightened and mirrored as the frame they were found in, as the uploader makes its
+image."""
 
 from collections import deque
 from dataclasses import replace
 from threading import Lock
-from typing import TypeVar
 
-from modules.camera import CameraCrops, CameraFrame, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, Reprojection, \
-    corrected_keypoints, corrected_roi, mirror_keypoints, mirror_roi
+from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, Reprojection, corrected_roi, mirror_roi
 from modules.utils import Rect
 
 NOTED: int = 16             # color frames per camera whose straightening is kept for their tracklets, which come about 2 frames later
 
 # A color frame's way into the image the uploader makes: its reprojection and its mirror
 Straightening = tuple[Reprojection | None, bool]
-Message = TypeVar('Message', CameraTracklets, CameraCrops, CameraPoses)
 
 
 class TrackletStraightening:
@@ -34,7 +31,7 @@ class TrackletStraightening:
             noted = self._noted.setdefault(frame.cam_id, deque(maxlen=NOTED))
             noted.append((frame.timestamp, (frame.reprojection, frame.mirror)))
 
-    def straightened(self, message: Message) -> Message | None:
+    def straightened(self, message: CameraTracklets) -> CameraTracklets | None:
         """The message in the image the uploader makes, as its frame is straightened and mirrored; None of a camera
         without frames yet, to go on `emptied`."""
         if message.straightened:
@@ -55,25 +52,16 @@ class TrackletStraightening:
             return noted[-1][1]
 
 
-def emptied(message: Message) -> Message:
+def emptied(message: CameraTracklets) -> CameraTracklets:
     """The message with nothing found in it, marked `straightened`, as one dropped goes on."""
-    if isinstance(message, CameraTracklets):
-        return replace(message, tracklets=[], straightened=True)
-    if isinstance(message, CameraCrops):
-        return replace(message, crops=[], straightened=True)
-    return replace(message, poses=[], straightened=True)
+    return replace(message, tracklets=[], straightened=True)
 
 
-def straightened_message(message: Message, straightening: Straightening) -> Message:
-    """The message in the image as the uploader makes it: its boxes and points straightened by their frame's
-    reprojection, then mirrored as the frame is, in `CameraFrame`'s order."""
-    if isinstance(message, CameraTracklets):
-        tracklets: list[CameraTracklet] = [replace(tracklet, roi=_straight_roi(tracklet.roi, straightening)) for tracklet in message.tracklets]
-        return replace(message, tracklets=tracklets, straightened=True)
-    if isinstance(message, CameraCrops):
-        crops = [replace(crop, box=_straight_roi(crop.box, straightening)) for crop in message.crops]
-        return replace(message, crops=crops, straightened=True)
-    return replace(message, poses=[_straight_pose(pose, straightening) for pose in message.poses], straightened=True)
+def straightened_message(message: CameraTracklets, straightening: Straightening) -> CameraTracklets:
+    """The message in the image as the uploader makes it: its boxes straightened by their frame's reprojection, then
+    mirrored as the frame is, in `CameraFrame`'s order."""
+    tracklets: list[CameraTracklet] = [replace(tracklet, roi=_straight_roi(tracklet.roi, straightening)) for tracklet in message.tracklets]
+    return replace(message, tracklets=tracklets, straightened=True)
 
 
 def _straight_roi(roi: Rect, straightening: Straightening) -> Rect:
@@ -81,12 +69,3 @@ def _straight_roi(roi: Rect, straightening: Straightening) -> Rect:
     if reprojection is not None:
         roi = corrected_roi(roi, reprojection)
     return mirror_roi(roi) if mirror else roi
-
-
-def _straight_pose(pose: CameraPose, straightening: Straightening) -> CameraPose:
-    reprojection, mirror = straightening
-    keypoints = pose.keypoints if reprojection is None else corrected_keypoints(pose.keypoints, reprojection)
-    if mirror:
-        keypoints = mirror_keypoints(keypoints)
-    assert keypoints is not None        # None only for None
-    return replace(pose, keypoints=keypoints, box=_straight_roi(pose.box, straightening))

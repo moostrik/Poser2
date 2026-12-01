@@ -19,10 +19,8 @@ Per thread, the callbacks in the order they are registered (`apps/deep_flow/main
 | the uploader's (`SerialUploader`)                 | uploads each frame and hands it on ([below](#the-uploader))    | the GPU, in a copy while its queue is full |
 | the recording join's (`RecordingJoin`)            | matches a capture's items, hands the capture to the recorder   | nothing                                    |
 | the tracklets' (depthai)                          | queues them for the tracker, the board; `tracker.update`       | nothing                                    |
-| the tracker's                                     | associates the tracklets, to perception and the board          | nothing                                    |
-| perception's (`Perception`)                       | a pose per player, its box; a replay's crops                   | nothing                                    |
-| the crops' join's (`CameraCropJoin`)              | the PC's crops at the camera's crop boxes                      | nothing                                    |
-| the poses' (`CameraPoseJoin`, `RecordedPoses`)    | the camera's points, or the recording's poses, to the pipeline | nothing                                    |
+| the tracker's                                     | associates the tracklets, to the board                         | nothing                                    |
+| the poses' (`CameraPoseProducer`)                 | the camera's poses, or the recording's, to the pipeline        | nothing                                    |
 | the pipeline's (`PosePipeline raw`)               | RAW, CLEAN, SMOOTH and their users, one capture time waiting   | nothing                                    |
 | the frame join's (`PerceptionFrameJoin`)          | joins the image and its depth, hands the frame on              | the next item                              |
 | the render                                        | every capture since the last tick, then the fluid              | the GPU, in a copy while its queue is full |
@@ -39,29 +37,20 @@ straightening, the depth's alignment by the camera's calibration) is the uploade
 only; what only the flow needs (the view's crop and size, the depth's read into it at its
 `tolerance`, the mask) is the flow's view stage ([VIEW.md](VIEW.md)).
 
-When an image is on the GPU, the uploader hands it to three others, each of which only takes note and returns:
+When an image is on the GPU, the uploader hands it to two others, each of which only takes note and returns:
 
 - the perception frame join, which queues the image for its own thread;
-- the camera-interval time sample;
-- through the snapshot callback, perception, which queues exactly that image, two waiting at most (the oldest
-  dropped and handed on with its image None). On its own thread `Perception` makes a pose per player
-  from the tracker's newest boxes. Live or fed, the camera's crops decide the poses and its own pose model finds their
-  points: the same snapshot goes to `CameraCropJoin`, whose crop step cuts the PC's crops at the camera's boxes, and
-  `CameraPoseJoin` puts the points in them ([PERCEPTION.md](../perception/PERCEPTION.md#the-cameras-poses)). In a replay
-  perception hands its poses with the image to the crop step, `CropExtractor.process(frames, snapshot)`, which cuts the
-  crops from exactly this image and not a newer one, and `RecordedPoses` gives them the recording's points
-  ([RECORDING.md](../recording/RECORDING.md#the-recorded-poses)). Either way a crop is at the pose model's input size,
-  queued on the GPU and not waited for, and the producer hands its poses on with the image's capture time, to the
-  pipeline and the recorder.
-  The uploader knows nothing of poses.
+- the camera-interval time sample.
 
+The poses do not pass the uploader: the camera, or in a replay the replay camera, hands them to the producer
+([PERCEPTION.md](../perception/PERCEPTION.md#the-cameras-poses)), and the producer to the pipeline and the recorder.
 
 ### No camera sync
 
-deep_flow runs perception on every uploaded image and `tracker.update` on every tracklet message; `CameraSync` is for
+deep_flow poses every frame on the camera and runs `tracker.update` on every tracklet message; `CameraSync` is for
 the apps with several cameras.
 
-Every thread in the table that queues, the uploader, the tracker, perception, the pose model, the pipeline, the
+Every thread in the table that queues, the uploader, the tracker, the pose producer, the pipeline, the
 perception frame join and the recording join, is a `utils.Stage`: its inbox bounded per key or not, a dropped item
 counted, warned of and handed on in its place through the usual callbacks (NaN, None, empty)
 ([UTILS.md](../utils/UTILS.md#stage)).

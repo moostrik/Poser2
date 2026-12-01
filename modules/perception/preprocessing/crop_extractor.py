@@ -2,7 +2,6 @@ import logging
 import time
 from collections.abc import Mapping
 from threading import Lock
-from typing import Protocol
 
 import torch
 import torch.nn.functional as F
@@ -24,11 +23,6 @@ class CropExtractorSettings(BaseSettings):
     interval:         Field[int]   = Field(1, min=1, max=8, description="Frames from one cut to the next: 1 every frame, 2 every other")
 
 
-class CutChoice(Protocol):
-    """Which images are cut: what says it of each camera's, in place of an interval (`RecordedPoses`)."""
-    def cuts(self, cam_id: int, timestamp: float) -> bool: ...
-
-
 class CropExtractor:
     """The crop step: every pose's box cut out of the images it is for, as each crop it is given, in one pass.
 
@@ -44,8 +38,7 @@ class CropExtractor:
     outside the package get them finished (`add_finished_image_callback`): after the other callbacks the crop stream
     is waited for, only when a crop that is cut has such a callback.
 
-    A crop is cut every `interval`-th set, by its caller's count, and handed on only then; with a `choice`, the first
-    is cut for the cameras whose image it says, in place of its interval. After the crops, each one's asked callbacks
+    A crop is cut every `interval`-th set, by its caller's count, and handed on only then. After the crops, each one's asked callbacks
     hear, per camera in the capture times, its capture time and the poses cut for its image, none with nobody in it:
     None for an image not cut, so a consumer that waits for the results knows none come. An image that is None (an upload or a
     set dropped before) is cut from nothing: its poses go on with their crops None, and the models hand them on
@@ -57,10 +50,9 @@ class CropExtractor:
     All tensors are float16 RGB CHW [0, 1].
     """
 
-    def __init__(self, *crops: tuple[CropExtractorSettings, int, int], choice: CutChoice | None = None) -> None:
+    def __init__(self, *crops: tuple[CropExtractorSettings, int, int]) -> None:
         """`crops`: each crop's settings, width and height, the pose model's first; with none it cuts nothing."""
         self.settings: CropExtractorSettings | None = crops[0][0] if crops else None
-        self._choice: CutChoice | None = choice
         self._crops: tuple[tuple[CropExtractorSettings, int, int], ...] = crops
         self._cut_warning: DropWarning = DropWarning('CropExtractor', 'players past max_players')
         # each crop's callbacks, by its settings' id
@@ -177,13 +169,9 @@ class CropExtractor:
 
     def _due(self, timestamps: dict[int, float], index: int) -> dict[int, set[int]]:
         """The cameras each crop is cut for, by its settings' id: all when set `index` is its turn by its
-        `interval`, or the ones the choice says."""
-        due: dict[int, set[int]] = {id(settings): set(timestamps) if index % settings.interval == 0 else set()
-                                    for settings, _, _ in self._crops}
-        if self._choice is not None and self.settings is not None:
-            due[id(self.settings)] = {cam_id for cam_id, timestamp in timestamps.items()
-                                      if self._choice.cuts(cam_id, timestamp)}
-        return due
+        `interval`."""
+        return {id(settings): set(timestamps) if index % settings.interval == 0 else set()
+                for settings, _, _ in self._crops}
 
     def _tell_asked(self, timestamps: dict[int, float], cams: dict[int, set[int]],
                     cut: dict[int, tuple[FrameDict, CropImageDict]]) -> None:

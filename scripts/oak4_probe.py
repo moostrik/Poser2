@@ -762,7 +762,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--flood-light', type=float, default=0.0, help='IR flood light brightness, 0 to 1')
     parser.add_argument('--mirror', action='store_true')
     parser.add_argument('--view-tilt', type=float, default=None, help='turn the tilt correction on, the view at this tilt (°)')
-    parser.add_argument('--placement', choices=[p.name for p in ReprojectionPlacement], default='', help='where the frame is straightened; left out, color on the PC and grey on the camera')
+    parser.add_argument('--placement', choices=[p.name for p in ReprojectionPlacement], default='', help='where the frame is straightened; left out, color on the PC, grey and the two models on the camera')
     parser.add_argument('--rotation', type=int, choices=[int(r) for r in Rotation], default=int(Rotation.DEG_0))
     parser.add_argument('--start', type=int, default=None, help='with --recording, the first frame fed; left out, the in marker\'s')
     parser.add_argument('--swing', type=float, default=0.0, help='with --recording, added to every second frame\'s tilt (°)')
@@ -805,7 +805,7 @@ def main(argv: list[str] | None = None) -> int:
     settings.initialize()
     pose_model = PoseModel[args.pose_model]
     placement: ReprojectionPlacement = (ReprojectionPlacement[args.placement] if args.placement
-                                        else ReprojectionPlacement.CAMERA if args.grey else ReprojectionPlacement.PC)
+                                        else ReprojectionPlacement.CAMERA if args.grey or args.two_models else ReprojectionPlacement.PC)
     model_chain: ModelChain = (ModelChain.OFF if args.no_model else ModelChain.TWO_MODELS if args.two_models
                                else ModelChain.DETECTOR)
     if args.pc:

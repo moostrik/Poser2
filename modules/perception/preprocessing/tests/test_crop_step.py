@@ -89,31 +89,6 @@ class CropStepTest(unittest.TestCase):
         self.assertEqual(cut, {'pose': 2, 'segmentation': 4})
         self.assertEqual(asked, [{0}, None, {0}, None])
 
-    def test_a_choice_says_which_camera_s_images_the_first_size_cuts_in_place_of_its_interval(self) -> None:
-        class Choice:
-            def cuts(self, cam_id: int, timestamp: float) -> bool:
-                return (cam_id, timestamp) in ((0, 1.0), (1, 1.5))
-
-        pose_crop, segmentation_crop = crop_of(192, 256), crop_of(768, 1024)
-        pose_crop[0].interval = 2
-        crops = CropExtractor(pose_crop, segmentation_crop, choice=Choice())
-        cut: list[tuple[str, set]] = []
-        crops.add_image_callback(lambda frames, images: cut.append(('pose', set(frames))))
-        crops.add_image_callback(lambda frames, images: cut.append(('segmentation', set(frames))), segmentation_crop[0])
-        captured: list[dict[int, float]] = []
-        crops.add_set_callback(lambda frames, images, timestamps: captured.append(timestamps))
-        asked: list[tuple[int, set | None]] = []
-        crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append((cam_id, None if poses is None else set(poses))))
-        images, _, ready = self.upload_two()
-        both = {0: images[0], 1: images[0]}
-        players = {0: self.pose, 1: Frame(track_id=1, cam_id=1, timestamp=1.0, features={BBox: self.pose[BBox]})}
-        crops.process(players, (both, {0: 1.0, 1: 1.0}, ready))     # camera 0 alone
-        crops.process(players, (both, {0: 1.5, 1: 1.5}, ready))     # camera 1 alone, which the interval would pass
-        crops.process(players, (both, {0: 2.0, 1: 2.0}, ready))     # neither
-        self.assertEqual(cut, [('pose', {0}), ('segmentation', {0, 1}), ('pose', {1}), ('segmentation', {0, 1}), ('segmentation', {0, 1})])
-        self.assertEqual(captured, [{0: 1.0}, {1: 1.5}])            # the cameras cut, with their captures
-        self.assertEqual(asked, [(0, {0}), (1, None), (0, None), (1, {1}), (0, None), (1, None)])
-
     def test_a_cut_with_nobody_is_told_apart_from_an_image_not_cut(self) -> None:
         pose_crop = crop_of()
         pose_crop[0].interval = 2

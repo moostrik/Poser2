@@ -1,5 +1,5 @@
 """One OAK4 camera on depthai 3 (https://docs.luxonis.com/software-v3/depthai), as a `CameraSource`: its frames,
-its depth, the tracklets, pose crops and poses of its model chain, and its readings (OAK4.md); on its sensor, or fed a
+its depth, the tracklets and poses of its model chain, and its readings (OAK4.md); on its sensor, or fed a
 recording's clips through its own pipeline."""
 
 import logging
@@ -12,7 +12,7 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrop, CameraCrops, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraCropsCallback, CameraFrameCallback, CameraPosesCallback, \
+from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrop, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraPosesCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ModelChain, ClipFrame, ClipInfo, ClipSource
 from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report
 from ..oak_device import OakReadings, clock_offset, capture_time, read_lens_calibration, lens_report, \
@@ -34,6 +34,7 @@ from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, c
 from .pose_crop import CropSettings, unpack_crops
 from .pose_gather import unpack_poses
 from .slot_join import SlotJoin
+from .lost_poses import LostPoses
 from .depth_frames import DepthFrames
 from .settings import DepthSettings, Oak4CameraSettings
 
@@ -103,6 +104,9 @@ class Camera(Thread):
         self.depth_settings: DepthSettings | None = depth
         self.depth_model: DepthModel | None = depth.depth_model if depth is not None and clips is None else None
         check_placement(self.color, reprojection_placement, settings.projection)
+        if model_chain == ModelChain.TWO_MODELS and reprojection_placement != ReprojectionPlacement.CAMERA:
+            raise ValueError('the OAK4: model_chain TWO_MODELS with reprojection_placement PC is not built; its poses are '
+                             'in the straight image')
         self.on_device: bool =          reprojection_placement == ReprojectionPlacement.CAMERA
         for resolution in (settings.resolution, settings.ethernet_resolution):
             require_resolution(self.color, resolution, f'OAK4 {self.device_id}')
@@ -132,6 +136,8 @@ class Camera(Thread):
         self.slot_join: SlotJoin | None = (SlotJoin(on_dropped=self.tracklet_drops.add)
                                            if self.model_chain == ModelChain.TWO_MODELS else None)
 
+        self.lost_poses: LostPoses | None = LostPoses() if self.model_chain == ModelChain.TWO_MODELS else None
+
         # DEVICE — its pipeline and queues are made in `_open` and closed with it.
         self.device: dai.Device | None = None
         self.pipeline: dai.Pipeline | None = None
@@ -153,7 +159,6 @@ class Camera(Thread):
         # CALLBACKS (run in registration order)
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK4 frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='OAK4 tracklets')
-        self._crops_callbacks: Broadcast[[CameraCrops]] = Broadcast(name='OAK4 crops')
         self._poses_callbacks: Broadcast[[CameraPoses]] = Broadcast(name='OAK4 poses')
         self._crop_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} crops')   # the open device's
         self._pose_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} poses')
@@ -235,7 +240,6 @@ class Camera(Thread):
             self.warp.unbind(WarpSettings.straighten, self._on_straighten)
         self._frame_callbacks.clear()
         self._tracklet_callbacks.clear()
-        self._crops_callbacks.clear()
         self._poses_callbacks.clear()
         self._wake.close()
 
@@ -321,6 +325,8 @@ class Camera(Thread):
                                                       max_players=self.max_players, detector=self.detector)
             if self.slot_join is not None:
                 self.slot_join.clear()        # the new pipeline numbers its frames anew
+            if self.lost_poses is not None:
+                self.lost_poses.clear()
             self._setup_queues(outputs, clips)
             self.pipeline.start()
         except Exception as e:                       # the camera is there and refuses the setup: a retry changes nothing
@@ -460,7 +466,7 @@ class Camera(Thread):
             self.depth_control = DepthControl(self.depth_settings, outputs.depth_config.createInputQueue())
 
     def _setup_chain(self, chain: ModelChainOutputs) -> None:
-        """The host's ends of the model chain: its tracklets, its crops and its poses, and the settings it runs by."""
+        """The host's ends of the model chain: its tracklets, its crop lists and its poses, and the settings it runs by."""
         assert self.detector is not None            # a chain's, refused without
         self._tracklet_gaps = SequenceGaps(f'cam {self.cam_id} tracklets')
         tracklets: dai.MessageQueue = chain.tracklets.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
@@ -573,6 +579,8 @@ class Camera(Thread):
             self.clip_drops.warn(arrival)
             sent = clip_input.take(msg.getSequenceNum())
         self.rates.add_video(arrival, timestamp)
+        if self.lost_poses is not None:
+            self.lost_poses.note(timestamp)
         if self.control is not None:
             self.control.readback(msg)
         if self._transformation is None:
@@ -627,28 +635,30 @@ class Camera(Thread):
         self.tracklet_drops.warn(arrival)
 
     def _crops_callback(self, name: str, msg: dai.Buffer) -> None:
-        """The hand-over of one frame's pose crops, ahead of their points, and their players' slots to the join. They are
-        numbered as their frame, so a number skipped is a frame whose crops were dropped."""
+        """One frame's crop list, ahead of its poses: its players' slots to the join. It is numbered as its frame, so a
+        number skipped is a frame whose list was dropped."""
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
         self.crop_drops.add(self._crop_gaps.count(msg.getSequenceNum()))
         self.crop_drops.warn(arrival)
         crops: list[CameraCrop] = unpack_crops(bytes(msg.getData()))
-        if self.running:
-            self._crops_callbacks(CameraCrops(self.cam_id, timestamp, crops, straightened=self.models_straight))
         if self.slot_join is not None:
             for frame_time, joined in self.slot_join.put_crops(msg.getSequenceNum(), timestamp, crops):
                 self._emit_tracklets(joined, frame_time, arrival)
             self.tracklet_drops.warn(arrival)
 
     def _poses_callback(self, name: str, msg: dai.Buffer) -> None:
-        """The hand-over of one frame's poses (`add_pose_gather`): its players' points and crops in the models' frame. They are
-        numbered as their frame, so a number skipped is a frame without poses."""
+        """The hand-over of one frame's poses (`add_pose_gather`): its players' points and crops in the models' frame. They
+        are numbered as their frame, so a number skipped is a frame without poses; a frame before it whose poses never
+        came goes out first, with the last players missing."""
         self.pose_drops.add(self._pose_gaps.count(msg.getSequenceNum()))
         self.pose_drops.warn(time.perf_counter())
-        if self.running:
-            self._poses_callbacks(CameraPoses(self.cam_id, capture_time(msg, self._clock_offset), unpack_poses(bytes(msg.getData())),
-                                              straightened=self.models_straight))
+        timestamp: float = capture_time(msg, self._clock_offset)
+        poses: list[CameraPose] = unpack_poses(bytes(msg.getData()))
+        lost: list[tuple[float, list[CameraPose]]] = self.lost_poses.before(timestamp, poses) if self.lost_poses is not None else []
+        for lost_time, missing in lost:
+            self._emit_poses(missing, lost_time)
+        self._emit_poses(poses, timestamp)
 
     def _system_callback(self, name: str, msg: dai.SystemInformationRVC4) -> None:
         readings: OakReadings = self.settings.readings
@@ -684,6 +694,11 @@ class Camera(Thread):
         self._tracklet_callbacks(CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets,
                                                 arrival=arrival, straightened=self.models_straight))
 
+    def _emit_poses(self, poses: list[CameraPose], timestamp: float) -> None:
+        if not self.running:
+            return
+        self._poses_callbacks(CameraPoses(self.cam_id, timestamp, poses, straightened=self.models_straight))
+
     # ── CameraSource ───────────────────────────────────────────────────
 
     def update(self, now: float) -> None:
@@ -696,12 +711,8 @@ class Camera(Thread):
     def add_tracklet_callback(self, callback: CameraTrackletCallback) -> None:
         self._tracklet_callbacks.add_callback(callback)
 
-    # ── The two-model chain's crops and poses ──────────────────────────
-
-    def add_crops_callback(self, callback: CameraCropsCallback) -> None:
-        """Each frame's pose crops, as soon as they are cut."""
-        self._crops_callbacks.add_callback(callback)
+    # ── The two-model chain's poses ────────────────────────────────────
 
     def add_poses_callback(self, callback: CameraPosesCallback) -> None:
-        """Each frame's poses, empty with nobody in it."""
+        """Each frame's poses, empty with nobody in it, of a frame whose poses were lost the last players missing."""
         self._poses_callbacks.add_callback(callback)

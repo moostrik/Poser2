@@ -28,6 +28,11 @@ class RefusalTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'TWO_MODELS cuts its players'):
             Camera(settings, model_chain=two_models, detector=MagicMock(), tracker=PerCamTrackerSettings())
 
+    def test_the_two_models_refuse_frames_that_are_not_straight(self) -> None:
+        with self.assertRaisesRegex(ValueError, 'TWO_MODELS with reprojection_placement PC'):
+            Camera(Oak4CameraSettings(device_id='A'), model_chain=ModelChain.TWO_MODELS, detector=MagicMock(),
+                   tracker=PerCamTrackerSettings(), crop=MagicMock())
+
     def test_a_camera_without_ir_lights_has_no_ir_stage(self) -> None:
         for drivers, staged in (([], False), ([('LM3644', 2, 0x63)], True)):
             settings = Oak4CameraSettings(device_id='A')
