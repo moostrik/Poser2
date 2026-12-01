@@ -70,12 +70,13 @@ class SlotJoinTest(unittest.TestCase):
         self.assertEqual((join.dropped, set(join.frames)), (1, {4}))
 
     def test_a_half_before_clear_never_joins_the_frame_of_its_number_after_it(self) -> None:
-        join = SlotJoin()
+        counts: list[int] = []
+        join = SlotJoin(on_dropped=counts.append)
         join.put_tracklets(3, 0.3, [])
         join.put_crops(9, 0.9, [])                      # frame 3 goes out
         join.put_tracklets(10, 1.0, [])
         join.clear()                                    # a new pipeline: frame 10's tracklets are left
-        self.assertEqual(join.dropped, 2)
+        self.assertEqual((join.dropped, counts), (2, [1, 1]))            # each increase
         self.assertEqual(join.put_tracklets(3, 1.8, []), [])           # a number gone out before the clear is not too late
         self.assertEqual(len(join.put_crops(3, 1.8, [])), 1)
         self.assertEqual(join.put_tracklets(9, 2.0, []), [])           # the new pipeline's frame 9 waits for its own crops

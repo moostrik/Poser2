@@ -18,7 +18,7 @@ from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens
     imu_rotation_to_camera, log_connected_sensors, SensorControl, ColorSensorControl, ColorSensorSettings, WarpSettings, IrLightControl, \
     has_ir_lights, DetectorSettings, MountReadout, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
     calibrate
-from modules.utils import Broadcast, Waker
+from modules.utils import Broadcast, DropWarning, Waker
 
 from .clip_input import ClipInput
 from .device import get_device_list
@@ -103,6 +103,7 @@ class Camera(Thread):
         self.clip_input: ClipInput | None = None       # the open device's clip queue, with clips
 
         self.rates: CameraRates = CameraRates(settings.readings)
+        self.clip_drops: DropWarning = DropWarning(f'Camera {cam_id}', 'clips')
 
         # CALLBACKS (run in registration order)
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK-D frame')
@@ -404,7 +405,10 @@ class Camera(Thread):
         self.rates.add_video(arrival, timestamp)
         clip_input: ClipInput | None = self.clip_input
         if clip_input is not None:
-            readings.dropped_clips += clip_input.returned.count(msg.getSequenceNum())
+            clips: int = clip_input.returned.count(msg.getSequenceNum())
+            readings.dropped_clips += clips
+            self.clip_drops.add(clips)
+            self.clip_drops.warn(arrival)
         if self.control is not None:
             self.control.readback(msg)
         frame_readings = FrameReadings(readings.tilt_measured, readings.roll_measured,

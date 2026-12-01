@@ -10,6 +10,8 @@ from typing import cast
 import depthai as dai
 from numpy import ndarray
 
+from modules.utils import DropWarning
+
 from .. import CameraRates, DepthAlignment, RigCameraReadings
 from ..oak_device import capture_time
 
@@ -24,14 +26,16 @@ DepthEmit = Callable[[ndarray, float, float, DepthAlignment, ndarray], None]
 
 class DepthFrames:
     """One OAK4's depth: each message group of depth and confidence, from the depth queue's callback thread, aligned
-    and stamped and handed to `emit`; its rate, latency and drops into the readings. The video frames tell it their
+    and stamped and handed to `emit`; its rate and latency into the readings, its drops into `drops`. The video frames tell it their
     capture (`video`) and, once per open, their lens (`set_lens`)."""
 
-    def __init__(self, readings: RigCameraReadings, rates: CameraRates, device_id: str, emit: DepthEmit) -> None:
+    def __init__(self, readings: RigCameraReadings, rates: CameraRates, drops: DropWarning, device_id: str,
+                 emit: DepthEmit) -> None:
         self.readings: RigCameraReadings = readings
         self.device_id: str = device_id
         self._emit: DepthEmit = emit
-        self.match: DepthMatch = DepthMatch()
+        self.drops: DropWarning = drops
+        self.match: DepthMatch = DepthMatch(on_dropped=self._count_dropped)
         self.rates: CameraRates = rates
         self.enabled: bool = False                  # the open pipeline sends depth
         self._clock_offset: float = 0.0
@@ -67,7 +71,8 @@ class DepthFrames:
     def video(self, timestamp: float) -> None:
         """A video frame captured at `timestamp` went out, for its depth to be paired with."""
         if self.enabled:
-            self.readings.dropped_depth = self.match.video(timestamp)
+            self.match.video(timestamp)
+            self.drops.warn(time.perf_counter())
 
     def depth(self, name: str, group: dai.MessageGroup) -> None:
         """The depth queue's callback: uint16 millimeters on the left camera's view with its confidence, one message
@@ -83,9 +88,14 @@ class DepthFrames:
         if alignment is None:
             return                  # its video frame counts as one without depth
         paired: float | None = self.match.depth(own)
-        self.readings.dropped_depth = self.match.dropped
+        self.drops.warn(arrival)
         self._emit(msg.getFrame().copy(), own if paired is None else paired, arrival, alignment,
                    confidence.getFrame().copy())
+
+    def _count_dropped(self, count: int) -> None:
+        """The match's drops; called under its lock."""
+        self.readings.dropped_depth += count
+        self.drops.add(count)
 
     def _depth_alignment(self, msg: dai.ImgFrame) -> DepthAlignment | None:
         """Where the depth lands in the video frames, made once from the calibration the frames' transformations

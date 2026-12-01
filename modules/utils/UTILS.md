@@ -28,7 +28,7 @@ class that does a stage's job holds one and hands it the job (composition), as a
   set (a tracker's tick).
 - The drops are counted (`dropped`) and warned of from the stage's own thread, never from the callback
   that submits, at most once a second with the count since the last warning (`DropWarning`, which every drop count
-  outside a stage uses too: the cameras' readings, the player's frames, the players past a batch). A drop goes into one
+  outside a stage uses too: the cameras' own, the player's frames, the players past a batch). A drop goes into one
   tally of the process as it happens, per stage, the last 10 s and since the start of the run (`DropWarning.counts`):
   the panel shows it as `Drops`. A `DropWarning`'s reason is only in the log line, so a stage's several warnings are one
   entry. A stage that stopped has an entry but no log line.

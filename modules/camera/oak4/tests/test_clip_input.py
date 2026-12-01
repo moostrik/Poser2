@@ -254,6 +254,7 @@ class ClipCameraTest(unittest.TestCase):
         self.back(camera, queue, 2)
         self.assertEqual([int(f.image[0, 0]) for f in frames if f.kind == FrameType.DEPTH], [0, 2])
         self.assertEqual((camera.readings.dropped_depth, camera.readings.dropped_clips), (0, 1))
+        self.assertEqual((camera.depth_drops.total, camera.clip_drops.total), (0, 1))
 
     def test_a_depth_that_comes_after_its_color_goes_out_at_once(self) -> None:
         camera, queue, frames = self.fed_depth()
@@ -273,7 +274,7 @@ class ClipCameraTest(unittest.TestCase):
             self.send(camera, 1)
             for number in range(2):
                 self.back(camera, queue, number)
-            self.assertEqual(camera.readings.dropped_depth, count)
+            self.assertEqual((camera.readings.dropped_depth, camera.depth_drops.total), (count, count))
 
     def test_at_a_loop_a_source_frame_comes_again_and_each_depth_is_its_own_color_s(self) -> None:
         camera, queue, frames = self.fed_depth()
@@ -306,7 +307,7 @@ class ClipCameraTest(unittest.TestCase):
             camera._clip_callback(clip())
         for number in (0, 2, 3):
             camera._video_callback('video', queue.sent[number])
-        self.assertEqual(camera.readings.dropped_clips, 1)
+        self.assertEqual((camera.readings.dropped_clips, camera.clip_drops.total, camera.clip_drops.stage), (1, 1, 'Camera 0'))
 
 
 class FakeOpenCamera(Camera):

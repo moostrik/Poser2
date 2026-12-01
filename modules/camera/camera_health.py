@@ -5,7 +5,6 @@ import math
 from collections.abc import Sequence
 
 from modules.settings import BaseSettings, Field, Pinned, Widget
-from modules.utils import DropWarning
 
 from .geometry import TILT_STEP, correction_roll, wrapped_angle
 from .settings import RigCameraSettings
@@ -45,9 +44,6 @@ class CameraHealthSettings(BaseSettings):
 # (delivery stutter, which the average hides).
 LOW_RATE_FACTOR: float = 0.5
 
-# A rig camera's drop counts, each since the start
-DROP_READINGS: tuple[str, ...] = ('dropped_tracklets', 'dropped_crops', 'dropped_depth','dropped_clips')
-
 
 def mount_deviation(camera: RigCameraSettings) -> tuple[float, float]:
     """The camera's signed (tilt, roll) deviation (°): the measured tilt and roll less what the straight image is
@@ -64,15 +60,11 @@ def fps_deviation(camera: RigCameraSettings) -> float:
 
 
 class CameraHealth:
-    """The cameras' readings as the panel's verdicts: mounted as expected, at their rate, without stutter; and their
-    drop counts (`DROP_READINGS`) warned of as a stage's are (`utils.DropWarning`), the rise on each tick."""
+    """The cameras' readings as the panel's verdicts: mounted as expected, at their rate, without stutter."""
 
     def __init__(self, cameras: Sequence[RigCameraSettings], settings: CameraHealthSettings) -> None:
         self._cameras: Sequence[RigCameraSettings] = cameras
         self.settings: CameraHealthSettings = settings
-        self._drop_warnings: list[dict[str, DropWarning]] = [
-            {reading: DropWarning(f"Camera {index} {reading}") for reading in DROP_READINGS} for index in range(len(cameras))]
-        self._drops_seen: list[dict[str, int]] = [{reading: 0 for reading in DROP_READINGS} for _ in cameras]
 
     def _off(self, camera: RigCameraSettings) -> list[str]:
         """The checks this camera fails, as the log names them."""
@@ -98,8 +90,7 @@ class CameraHealth:
 
     def update(self, now: float) -> None:
         """Recompute the three verdicts (`mount`, `camera_fps`, `video_rate`), the one they make (`camera`) and the worst
-        readings, and warn of the drop counts' rise. Cheap; call it on the render tick, whose time (`now`, s) paces the warnings."""
-        self._warn_drops(now)
+        readings. Cheap; call it on the render tick, at its time `now` (s)."""
         mount_deviations: list[float] = [abs(value) for camera in self._cameras
                                          for value in mount_deviation(camera) if not math.isnan(value)]
         self.settings.mount = all(value <= TILT_STEP for value in mount_deviations)
@@ -114,12 +105,3 @@ class CameraHealth:
         self.settings.depth_latency_p99 = round(max((camera.readings.depth_latency_p99 for camera in self._cameras), default=0.0))
         self._judge()
         self.settings.link = ', '.join(sorted({camera.readings.link for camera in self._cameras if camera.readings.link}))
-
-    def _warn_drops(self, now: float) -> None:
-        """Each camera's drop counts' rise since the last tick, warned of at most once a second with its sum."""
-        for camera, seen, warnings in zip(self._cameras, self._drops_seen, self._drop_warnings):
-            for reading in DROP_READINGS:
-                count: int = getattr(camera.readings, reading)
-                warnings[reading].add(count - seen[reading])
-                seen[reading] = count
-                warnings[reading].warn(now)

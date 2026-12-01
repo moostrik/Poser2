@@ -28,6 +28,7 @@ from modules.camera import CameraTracklets
 from modules.recording import make_folder_name
 from modules.settings import BaseSettings, Field, Widget
 from modules.tracker import PanoramicAnnotation, Tracklet, TrackletDict
+from modules.utils import DropWarning
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +103,8 @@ class TrackerJournal:
         self._lifecycle_lock = Lock()       # one begin/end transition at a time
         self._writer: Thread | None = None
         self._poll_seconds: float = TRACK_POLL_SECONDS
-        self._dropped: int = 0
+        self._dropped: int = 0              # entries of this capture, in its end line
+        self._drop_warning: DropWarning = DropWarning('TrackerJournal')
         self._mark_count: int = 0
         self.folder_path: Path | None = None
 
@@ -184,6 +186,7 @@ class TrackerJournal:
                     except Exception:
                         logger.exception("TrackerJournal track poll failed; polling stops")
                         track_provider = None
+                self._drop_warning.warn(time.perf_counter())
                 try:
                     entry: tuple = self._queue.get(timeout=0.1)
                 except Empty:
@@ -195,8 +198,6 @@ class TrackerJournal:
 
             file.write(json.dumps({'k': 'end', 't': time.perf_counter(),
                                    'dropped': self._dropped, 'marks': self._mark_count}) + '\n')
-        if self._dropped:
-            logger.warning("TrackerJournal dropped %d entries (queue full)", self._dropped)
 
     @staticmethod
     def _to_line(entry: tuple) -> str:
@@ -220,6 +221,7 @@ class TrackerJournal:
             self._queue.put_nowait(entry)
         except Full:
             self._dropped += 1
+            self._drop_warning.add()
 
     # INTAKE — wired beside the board's taps; one flag check when idle, one queue put capturing
     def submit_cam_tracklets(self, cam_tracklets: CameraTracklets) -> None:

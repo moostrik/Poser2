@@ -20,7 +20,7 @@ from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens
     system_readings, device_warp_orientation, calibrate, DetectorSettings, SequenceGaps, WarpSettings
 from modules.pose import PoseModel
 from modules.tracker import PerCamTrackerSettings
-from modules.utils import Broadcast, Waker
+from modules.utils import Broadcast, DropWarning, Waker
 
 from .calibration import read_frame_lens
 from .clip_input import ClipDepth, ClipInput, SentClip
@@ -121,7 +121,15 @@ class Camera(Thread):
         self._set_resolution(settings.resolution)
         self.model_chain: ModelChain = model_chain
         self.pose_model: PoseModel = pose_model
-        self.slot_join: SlotJoin | None = (SlotJoin(on_dropped=self._set_dropped_tracklets)
+        # DROPS — the camera's own, each what of it
+        stage: str = f'Camera {cam_id}'
+        self.tracklet_drops: DropWarning = DropWarning(stage, 'tracklets')
+        self.crop_drops: DropWarning = DropWarning(stage, 'crops')
+        self.pose_drops: DropWarning = DropWarning(stage, 'poses')
+        self.clip_drops: DropWarning = DropWarning(stage, 'clips')
+        self.depth_drops: DropWarning = DropWarning(stage, 'depth')
+
+        self.slot_join: SlotJoin | None = (SlotJoin(on_dropped=self._count_dropped_tracklets)
                                            if self.model_chain == ModelChain.TWO_MODELS else None)
 
         # DEVICE — its pipeline and queues are made in `_open` and closed with it.
@@ -135,7 +143,7 @@ class Camera(Thread):
         self.detector_control: DetectorControl | None = None
         self.clip_input: ClipInput | None = None    # the open device's clip queue, with clips
         self.rates: CameraRates = CameraRates(settings.readings)
-        self.depth: DepthFrames = DepthFrames(settings.readings, self.rates, self.device_id, self._emit_depth)
+        self.depth: DepthFrames = DepthFrames(settings.readings, self.rates, self.depth_drops, self.device_id, self._emit_depth)
         self._warp_queue: dai.InputQueue | None = None          # the open device's color warp, live
         self._warped_by: Reprojection | None = None             # the reprojection it was last sent
         # The mirror of the color frames, or the recording's: left to the frame's flag, and the color warp's in the models'
@@ -561,7 +569,10 @@ class Camera(Thread):
         clip_input: ClipInput | None = self.clip_input
         sent: SentClip | None = None
         if clip_input is not None:
-            readings.dropped_clips += clip_input.returned.count(msg.getSequenceNum())
+            clips: int = clip_input.returned.count(msg.getSequenceNum())
+            readings.dropped_clips += clips
+            self.clip_drops.add(clips)
+            self.clip_drops.warn(arrival)
             sent = clip_input.take(msg.getSequenceNum())
         self.rates.add_video(arrival, timestamp)
         if self.control is not None:
@@ -586,6 +597,8 @@ class Camera(Thread):
             self._emit_clip_depth(depth)
             if missed and self.clip_info is not None and self.clip_info.depth:
                 readings.dropped_depth += 1
+                self.depth_drops.add()
+                self.depth_drops.warn(arrival)
 
     def _frame_readings(self, msg: dai.ImgFrame) -> FrameReadings:
         """The IMU's latest tilt and roll, and the exposure (µs) and ISO this frame was taken with."""
@@ -608,36 +621,46 @@ class Camera(Thread):
         tracklets: list[CameraTracklet] = [camera_tracklet(t, self.cam_id, timestamp) for t in msg.tracklets]
         self.settings.readings.tracklets = len(tracklets)
         if self.slot_join is None:
-            self.settings.readings.dropped_tracklets += self._tracklet_gaps.count(msg.getSequenceNum())
+            self._count_dropped_tracklets(self._tracklet_gaps.count(msg.getSequenceNum()))
+            self.tracklet_drops.warn(arrival)
             self._emit_tracklets(tracklets, timestamp, arrival)
             return
         for frame_time, joined in self.slot_join.put_tracklets(msg.getSequenceNum(), timestamp, tracklets):
             self._emit_tracklets(joined, frame_time, arrival)
+        self.tracklet_drops.warn(arrival)
 
     def _crops_callback(self, name: str, msg: dai.Buffer) -> None:
         """The hand-over of one frame's pose crops, ahead of their points, and their players' slots to the join. They are
         numbered as their frame, so a number skipped is a frame whose crops were dropped."""
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
-        self.settings.readings.dropped_crops += self._crop_gaps.count(msg.getSequenceNum())
+        dropped: int = self._crop_gaps.count(msg.getSequenceNum())
+        self.settings.readings.dropped_crops += dropped
+        self.crop_drops.add(dropped)
+        self.crop_drops.warn(arrival)
         cut, crops = unpack_crops(bytes(msg.getData()))
         if self.running:
             self._crops_callbacks(CameraCrops(self.cam_id, timestamp, cut, crops, straightened=self.models_straight))
         if self.slot_join is not None:
             for frame_time, joined in self.slot_join.put_crops(msg.getSequenceNum(), timestamp, crops):
                 self._emit_tracklets(joined, frame_time, arrival)
+            self.tracklet_drops.warn(arrival)
 
     def _poses_callback(self, name: str, msg: dai.Buffer) -> None:
         """The hand-over of one frame's poses (`add_pose_gather`): its players' points in the models' frame. They are
         numbered as their frame, so a number skipped is a frame without poses."""
-        self.settings.readings.dropped_poses += self._pose_gaps.count(msg.getSequenceNum())
+        dropped: int = self._pose_gaps.count(msg.getSequenceNum())
+        self.settings.readings.dropped_poses += dropped
+        self.pose_drops.add(dropped)
+        self.pose_drops.warn(time.perf_counter())
         if self.running:
             self._poses_callbacks(CameraPoses(self.cam_id, capture_time(msg, self._clock_offset), unpack_poses(bytes(msg.getData())),
                                               straightened=self.models_straight))
 
-    def _set_dropped_tracklets(self, dropped: int) -> None:
-        """The join's drop count, into the readings; called under the join's lock."""
-        self.settings.readings.dropped_tracklets = dropped
+    def _count_dropped_tracklets(self, count: int) -> None:
+        """Tracklet messages dropped; the join's come under its lock."""
+        self.settings.readings.dropped_tracklets += count
+        self.tracklet_drops.add(count)
 
     def _system_callback(self, name: str, msg: dai.SystemInformationRVC4) -> None:
         readings: RigCameraReadings = self.settings.readings

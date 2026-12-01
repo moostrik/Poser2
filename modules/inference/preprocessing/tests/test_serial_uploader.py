@@ -271,6 +271,7 @@ class HandOffTest(unittest.TestCase):
         self.assertTrue(self.uploader._stage.settle())
         self.assertEqual([(message.tracklets, message.straightened) for message in handed], [([], True), ([tracklet], True)])
         self.assertEqual(self.uploader.settings.dropped, 1)
+        self.assertEqual(self.uploader._early_warning.total, 1)
 
     def test_each_image_is_handed_on_as_a_snapshot_of_one(self) -> None:
         snapshots: list[ImageSnapshot] = []

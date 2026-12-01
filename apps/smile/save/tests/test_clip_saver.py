@@ -16,6 +16,7 @@ from apps.smile.sequence import SequencerSettings
 from apps.smile.save import record
 from apps.smile.save.clip_saver import ClipSaver, SavedVisitor
 from modules import video
+from modules.utils import DropWarning
 
 
 def started(saver: ClipSaver) -> ClipSaver:
@@ -55,6 +56,21 @@ class TestClipSaverStart(unittest.TestCase):
                 self.assertIsNone(saver._watermark())               # no name, no mark
             finally:
                 saver.stop()
+
+
+class TestClipSaverDrops(unittest.TestCase):
+    def test_a_frame_that_finds_the_queue_full_is_a_drop(self) -> None:
+        DropWarning.clear()
+        self.addCleanup(DropWarning.clear)
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = SequencerSettings()
+            settings.saver.enabled = True
+            saver = ClipSaver(settings.saver, settings.grin, lambda: '', root=tmp, max_queue_size=1)
+            saver.available = True
+            for _ in range(3):
+                saver.submit_frame(np.zeros((2, 2, 3), np.uint8))
+            self.assertEqual(DropWarning.counts(0.0)['ClipSaver'].total, 2)
+            saver.stop()
 
 
 @unittest.skipUnless(video.available(), 'ffmpeg not on the PATH')

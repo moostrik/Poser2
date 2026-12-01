@@ -88,6 +88,7 @@ class SerialUploader:
         self._stage: Stage[_Item] = Stage('SerialUploader', job=self._run, drop=self._dropped, key=_key,
                                           size=QUEUED, on_dropped=self._count_dropped)
         self._fault_warning: DropWarning = DropWarning('SerialUploader', 'depth without a confidence')
+        self._early_warning: DropWarning = DropWarning('SerialUploader', 'tracklets before a frame')
 
     def start(self) -> None:
         self._stage.start()
@@ -116,6 +117,8 @@ class SerialUploader:
             straight: CameraTracklets | None = self._straightening.straightened(value)
             if straight is None:                        # its camera has no frames yet
                 self._early += 1
+                self._early_warning.add()
+                self._early_warning.warn(time.perf_counter())
                 self._count_dropped(self._stage.dropped)
                 straight = emptied(value)
             self._tracklet_callbacks(straight)

@@ -343,8 +343,8 @@ value is off is drawn on that camera's own view too (`CameraReadingsDraw`).
 - `video_rate` catches what the average hides: late frames, which a viewer sees as stutter.
 - A camera writes its rates and latencies into its readings on the app's tick (`CameraRates`), so a stream that
   stopped falls to 0 there. The worst camera's, and each link, are published without a verdict.
-- Each camera's drop counts (`dropped_tracklets`, `dropped_crops`, `dropped_depth`, `dropped_clips`) are warned of on the tick, as a
-  stage's drops are: their rise, at most once a second with its sum (`utils.DropWarning`).
+- An OAK counts its drops itself, where they happen, as the stage `Camera <id>` (`utils.DropWarning`): the OAK4 its
+  tracklets, crops, poses, depth and clips, the OAK-D its clips. They are warned of as a stage's are.
 - `fov_factory` is not judged: it describes the build, not how the tripod was set this
   morning, and a warning at every launch teaches the operator to ignore warnings.
 

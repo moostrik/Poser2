@@ -8,7 +8,7 @@ from pathlib import Path
 
 from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus
 from modules.tracker import PanoramicAnnotation, Tracklet
-from modules.utils import Rect
+from modules.utils import DropWarning, Rect
 
 from apps.white_space.tracker_journal import (
     JOURNAL_FILE, LEGEND, TrackerJournal, TrackerJournalSettings, emit_item, in_item, obs_item,
@@ -166,6 +166,19 @@ class TestJournalWriter(unittest.TestCase):
             track_lines = [line for line in lines if line['k'] == 'track']
             self.assertEqual(len(track_lines), 1)                 # only the change, not every poll
             self.assertEqual(track_lines[0]['track'], {'link_angle': 18.0})
+
+    def test_an_entry_that_finds_the_queue_full_is_a_drop(self) -> None:
+        DropWarning.clear()
+        self.addCleanup(DropWarning.clear)
+        settings = TrackerJournalSettings()
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = TrackerJournal(settings, data_path=tmp)
+            journal._capturing = True                             # without its writer, so nothing is taken
+            for _ in range(1026):
+                journal.submit_observations([])
+            self.assertEqual(DropWarning.counts(0.0)['TrackerJournal'].total, 2)
+            self.assertEqual(journal._dropped, 2)
+            journal._capturing = False
 
 
 if __name__ == '__main__':

@@ -24,7 +24,7 @@ import torch
 
 from modules.camera import CameraFrame, CameraTracklets, CameraTrackletCallback
 from modules.settings import BaseSettings, Field
-from modules.utils import Broadcast, PerformanceTimer, Stage
+from modules.utils import Broadcast, DropWarning, PerformanceTimer, Stage
 
 from .image_upload import ImageUpload, straight_size
 from .source import GpuImage, GpuImageCallback, ImageDict, ImageSnapshot, ImageSnapshotCallback
@@ -62,6 +62,7 @@ class BatchUploader:
         self._tracklet_wait: PerformanceTimer = PerformanceTimer(name="Wait upload tracklets")
         self._straightening: TrackletStraightening = TrackletStraightening()
         self._early: int = 0        # tracklet messages that came before their camera's first frame, not straight
+        self._early_warning: DropWarning = DropWarning('BatchUploader', 'tracklets before a frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name="BatchUploader tracklet")
         self._timer: PerformanceTimer = PerformanceTimer(name="GPU Set Upload", sample_count=200, report_interval=100,
                                                          color="green", omit_init=25)
@@ -103,6 +104,8 @@ class BatchUploader:
             straight: CameraTracklets | None = self._straightening.straightened(value)
             if straight is None:                        # its camera has no frames yet
                 self._early += 1
+                self._early_warning.add()
+                self._early_warning.warn(time.perf_counter())
                 self._count_dropped(self._stage.dropped)
                 straight = emptied(value)
             self._tracklet_callbacks(straight)

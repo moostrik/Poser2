@@ -22,22 +22,6 @@ CAMERA_PLAN topic A is built (da7e2a03..6a3fde14): the tracker's settings are `e
 inference settings sit at `setup.inference`, the render's `camera` stage is `input`. C4 empties groups in that layout; no step
 here names a tracker setting.
 
-- **C2. Every dropping place reports to the tally.** Problem **(seen)**: some drops reach no tally, some only through
-  another component. To do:
-  - The uploaders' tracklet messages before a frame (`_early`, both uploaders), counted in `dropped` only, are added.
-  - The cameras' drops reach it through `CameraHealth`, so smile's OAK4, which has none, reports nothing, and
-    `dropped_poses` is not in its list. The backends report them themselves, where they count them: OAK4 tracklets,
-    crops, poses, depth and clips, OAK-D clips; stage `Camera <id>`, the what as reason. `SlotJoin` and `DepthMatch`
-    hand on the increase, not the total; their callbacks warn at each arrival. `CameraHealth` loses `DROP_READINGS`
-    and `_warn_drops`.
-  - smile's `ClipSaver` logs a full queue once, uncounted; white_space's `TrackerJournal` counts and logs at its end.
-    Both add to the tally at each drop.
-
-  The CAMERA producer's own crop settings (`as_cut`, not on the panel) already warn through `CropExtractor`; with C3
-  the row shows them.
-
-  Check: a unit test per place: one drop there is one drop under its stage (OAK4's in `test_drop_readings`,
-  `test_clip_input`, `test_slot_join`; `.venv-oakd` for the OAK-D).
 - **C3. The pinned row `Drops`.** Problem **(seen)**: the panel shows one number, so which stage dropped is only in
   the log. To do:
   - `Pinned.DROPS`, the third row: "Drops", folded until it is opened, its state under `DROPS_KEY` as Latency's.

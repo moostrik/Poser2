@@ -135,31 +135,5 @@ class TestPinnedLatency(unittest.TestCase):
         self.assertEqual(settings.depth_latency, 47.0)
 
 
-class TestDropWarnings(unittest.TestCase):
-    def test_rises_within_one_second_give_one_warning_with_their_sum(self) -> None:
-        camera = RigCameraSettings()
-        health = CameraHealth([camera], CameraHealthSettings())
-        health.update(10.0)                             # nothing dropped yet: nothing said
-        with self.assertLogs('modules.utils.drop_warning', 'WARNING') as logs:
-            camera.readings.dropped_depth = 2
-            health.update(11.0)
-            camera.readings.dropped_depth = 5
-            health.update(11.4)
-            camera.readings.dropped_depth = 6
-            health.update(12.1)
-        self.assertEqual(logs.output, ['WARNING:modules.utils.drop_warning:Camera 0 dropped_depth: 2 dropped',
-                                       'WARNING:modules.utils.drop_warning:Camera 0 dropped_depth: 4 dropped'])
-
-    def test_a_second_without_a_rise_says_nothing(self) -> None:
-        camera = RigCameraSettings()
-        camera.readings.dropped_tracklets = 3
-        health = CameraHealth([camera], CameraHealthSettings())
-        with self.assertLogs('modules.utils.drop_warning', 'WARNING'):
-            health.update(10.0)                         # the count at the start rises from 0
-        with self.assertNoLogs('modules.utils.drop_warning', 'WARNING'):
-            health.update(11.5)
-            health.update(13.0)
-
-
 if __name__ == '__main__':
     unittest.main()

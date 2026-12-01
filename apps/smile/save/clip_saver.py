@@ -6,6 +6,7 @@ import os
 import datetime
 import json
 import logging
+import time
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
@@ -14,7 +15,7 @@ from ..paths import OUTPUT
 from .record import embed_jpeg
 from modules import video
 from modules.settings import BaseSettings, Field, Pinned
-from modules.utils import Broadcast
+from modules.utils import Broadcast, DropWarning
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +81,7 @@ class ClipSaver:
 
         self.queue: queue.Queue[Command] = queue.Queue(max_queue_size)
         self._share: tuple[str | None, float] | None = None   # the open visitor's track and offset (save thread)
-        self._dropped: bool = False
+        self._drop_warning: DropWarning = DropWarning('ClipSaver', 'grin frames')
         self._saved_callbacks: Broadcast[[SavedVisitor]] = Broadcast(name='saved')
         self.stop_event = threading.Event()
         self.thread = threading.Thread(target=self._save_loop, name='ClipSaver')
@@ -129,16 +130,13 @@ class ClipSaver:
             self.queue.put(('share', track, offset))
 
     def submit_frame(self, image: np.ndarray) -> None:
-        """A grin frame; dropped with a warning when the encoder is that far behind, so the caller never blocks."""
+        """A grin frame; dropped and counted when the encoder is that far behind, so the caller never blocks."""
         if not self._active():
             return
         try:
             self.queue.put_nowait(('frame', image))
-            self._dropped = False
         except queue.Full:
-            if not self._dropped:
-                logger.warning('Save queue full, dropping grin frames')
-                self._dropped = True
+            self._drop_warning.add()
 
     def submit_close(self, keep: bool) -> None:
         """Close the visitor's files: kept for the clip player when the sequence is complete, else deleted."""
@@ -168,6 +166,7 @@ class ClipSaver:
         style: str = STYLES[0]
         writer: video.ClipWriter | None = None
         while not (self.stop_event.is_set() and self.queue.empty()):
+            self._drop_warning.warn(time.perf_counter())
             try:
                 command = self.queue.get(timeout=.1)
             except queue.Empty:

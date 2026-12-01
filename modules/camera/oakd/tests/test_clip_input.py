@@ -105,7 +105,7 @@ class CameraClipsTest(unittest.TestCase):
             for sequence in (0, 2, 3):
                 frame.setSequenceNum(sequence)
                 camera._video_callback(frame)
-        self.assertEqual(camera.readings.dropped_clips, 2)
+        self.assertEqual((camera.readings.dropped_clips, camera.clip_drops.total, camera.clip_drops.stage), (2, 2, 'Camera 0'))
 
 
 if __name__ == '__main__':
