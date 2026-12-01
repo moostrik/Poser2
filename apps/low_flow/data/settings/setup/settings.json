@@ -59,7 +59,7 @@
       "simulator": {
         "video_path": "recordings",
         "video_decoder": "iGPU",
-        "folder": "20261130-170446_LowMeasure"
+        "folder": "20261201-210819_LowMeasure"
       },
       "uploader": {
         "depth_kernels": true
