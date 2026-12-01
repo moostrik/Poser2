@@ -8,38 +8,6 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 **(seen)** is read in the code, **(deduction)** inferred.
 
-## B. deep_flow's poses on the camera, with depth on
-
-deep_flow poses on the PC only: its `pose_producer` has `PC` and `RECORDED`, and `check_placement` refuses the camera's
-straightening with depth, as the depth is aligned to the frame as the sensor took it **(seen)**. Straightening the depth
-on the camera would take `ImageAlign`, which costs about 8 ms and widens edges
-([Depth](oak4/OAK4.md#depth)) **(seen)**. Decided (Matthias, 2026-11-30): the camera sends the color frame and the depth
-unstraightened, and straightens only its own copy, for YOLO and the pose crops. The PC straightens both in the GPU passes
-it runs already: `ImageUpload`'s kernel converts NV12 and straightens, and `DepthAligner` projects each depth point
-straight onto the straightened view, nearest wins, gaps stay empty; both take the frame's `reprojection` and mirror, so
-neither needs a change **(seen)**.
-
-- **B7. The whole, measured.** Problem: B3 to B5 change what the camera's GPU and CPU do beside Neural Depth, and no step
-  shows what that costs the depth. To do: the end result measured (Matthias, 2026-12-01: no baseline first), the probe fed
-  DeepMeasurement at `CAMERA` with the pose, the color sensor and the IMU on, 20 s after 10 s, two runs (no player
-  needed), against the runs of 2026-11-30; the numbers go in [OAK4.md](oak4/OAK4.md). Comparison runs follow only where the
-  end result is worse than the table, and only as many as needed to find why. Check: no depth frame missing, the depth's
-  arrival not worse than the table's, the points' drops 0, the points on the straightened image. The camera's CPU is noted.
-  And the probe live at `CAMERA` and at `PC`, two models, depth on, no player: the whole `DepthAlignment` is `PC`'s, and so
-  is `dropped_depth`.
-
-  | Fed DeepMeasurement, 75 s after 10 s       | Measured             |
-  |--------------------------------------------|----------------------|
-  | Depth's arrival, median (p95), longest     | 28.1 (42.2), 50.1 ms |
-  | Depth's frames missing by stamp            | 0 of 3750            |
-  | Pose points, median (p95)                  | 17.5 (24.2) ms       |
-  | Frames with a player found, without a pose | 62 of 3245           |
-  | Clips, crops and joined frames dropped     | 0                    |
-  | Camera CPU, mean (highest)                 | 47 (51) %            |
-
-  deep_flow's settings, 50 fps, `P800`, `NEURAL_480`, RTMPose-l, interval 1 set in memory, flood light 1.0, USB, played
-  there and back, straightened at `PC`, the color sensor and the IMU not running **(seen)**.
-
 ## Open
 
 - On location, hd_trio (OAK-1 W, IMX378 at `P1080`): the lens intrinsics are asked at the mode's size from the full sensor
@@ -49,9 +17,9 @@ neither needs a change **(seen)**.
 - Rebuild the camera when a start-only setting changes (pose model, fps, ...), without restarting the app.
   Today such values are copied once in the camera's constructor and only a lost camera reopens it.
 - One measurement, after the remaining camera work (Matthias, 2026-11-30): the points finished on the camera
-  ([OAK4.md](oak4/OAK4.md#pose-chains)) and B3, fed at 50 fps with 3 players, l and m. Checked: the image's arrival on the PC in ms against the runs before (fed, l, 14.5 to 17.5
+  ([OAK4.md](oak4/OAK4.md#pose-chains)) and the image sent unstraightened, fed at 50 fps with 3 players, l and m. Checked: the image's arrival on the PC in ms against the runs before (fed, l, 14.5 to 17.5
   **(seen)**; live 39.3 at 60 fps **(seen)**, but from before the warp went to the GPU **(deduction, from its date)**, so
-  the live comparison also needs a run of the code before B3), with and without the models beside it; the points against the PC's, 0 drops, the pose's arrival
+  the live comparison also needs a run of the code before that), with and without the models beside it; the points against the PC's, 0 drops, the pose's arrival
   in ms against the w8a16 runs before (l 29.4, m 20.8) and the camera's CPU; and the crop's time split, at the sustained and the default profile: the NPU's own time from the device's DEBUG log ("NeuralNetwork inference
   took", **(seen)**) against the crop's, which also holds its ImageManip, its waits and the input's conversion. Qualcomm AI
   Hub lists RTMPose-m at 1.75 ms on this chip's NPU, the round trip here is 4.1 to 4.6 ms a crop **(research)**; no rebuild

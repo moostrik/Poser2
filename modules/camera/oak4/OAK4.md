@@ -595,7 +595,26 @@ all 1500 frames back and no drop, and where the pose runs a pose for each of 100
 The depth free-runs beside the feed, so its phase to the uploads differs from open to open: two 75 s runs at `PC` with
 the chain, the sensor off, have 33.3 (36.8) and 29.1 (31.9) ms **(the cause a deduction)**.
 
-In the `CAMERA` rows the camera's points are 0.23 (0.59), 1.79 at most, % of the box's height off the PC's model on the
+As built, the image sent unstraightened and the models' copy in BGR, the same runs with the color sensor and the IMU on,
+2026-12-01, beside the run of 2026-11-30 they were set against (75 s after 10 s, straightened at `PC`, the color sensor
+and the IMU off, the rest alike):
+
+| `TWO_MODELS`, median (p95), longest        | 2026-11-30, `PC`, off | `CAMERA`, on         | `CAMERA`, on, again  |
+|--------------------------------------------|-----------------------|----------------------|----------------------|
+| Depth's arrival, ms                        | 28.1 (42.2), 50.1     | 29.0 (38.4), 57.5    | 33.0 (38.1), 49.3    |
+| Depth's frames missing by stamp            | 0 of 3750             | 0 of 1000            | 0 of 1000            |
+| Frame's arrival, ms                        |                       | 11.5 (15.0), 30.3    | 10.8 (14.0), 25.8    |
+| Pose points, ms                            | 17.5 (24.2)           | 24.5 (29.2), 47.3    | 19.1 (31.7), 40.4    |
+| Frames with a player found, without a pose | 62 of 3245            | 0 of 1000            | 0 of 1000            |
+| Clips, crops and joined frames dropped     | 0                     | 0                    | 0                    |
+| Camera CPU, mean (highest)                 | 47 (51) %             | 51 (55) %            | 52 (56) %            |
+
+The depth is within the spread of the rows above with the color sensor on; that its median is above the run of 2026-11-30
+comes from the sensor and from the phase **(deduction, from those rows)**. The points wait for the warp, which the run at
+`PC` has not **(deduction)**. Live at `CAMERA` and at `PC`, two models, depth on, nobody in view, 15 s each, the whole
+`DepthAlignment` is the same, and `dropped_depth` is 11 and 12, the first frames of the open **(deduction)**.
+
+In the `CAMERA` rows of the first table the camera's points are 0.23 (0.59), 1.79 at most, % of the box's height off the PC's model on the
 frame the camera sent. Sent unstraightened, with the models' copy in BGR, they are 0.28 (0.88), 3.48 at most, off the PC's
 model on the frame straightened on the PC, 2026-12-01, one run as above with the sensor off. The PC's own points move
 0.16 (0.59), 1.93 at most, between an NV12 frame straightened and its BGR straightened.
