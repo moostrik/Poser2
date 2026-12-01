@@ -294,6 +294,21 @@ def header(groups: list[str], link: SettingsLink, store: SettingsStore, *, title
             ).tooltip("Exit application")
 
 
+def cam_ids(root: BaseSettings) -> dict[int, str]:
+    """The camera each settings instance is of, by the instance's `id`: those of a `cam_<id>` group and below it; none
+    in an app with one camera."""
+    found: dict[int, str] = {}
+
+    def walk(settings: BaseSettings, cam_id: str | None) -> None:
+        if cam_id is not None:
+            found[id(settings)] = cam_id
+        for name, child in settings.children.items():
+            walk(child, name.removeprefix("cam_") if name.removeprefix("cam_").isdigit() else cam_id)
+
+    walk(root, None)
+    return found if len(set(found.values())) > 1 else {}
+
+
 def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -> None:
     """The pinned fields of the whole tree above the tabs, scaled down: the main ones (`Pinned.MAIN`), a row of what
     can be changed and a row of what can only be read, status badges first, then two rows that fold, the
@@ -328,6 +343,7 @@ def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -
     readouts = [p for p in read_only if p[2].pinned is Pinned.MAIN]
     latencies = [p for p in read_only if p[2].pinned is Pinned.LATENCY]
     drops = [p for p in read_only if p[2].pinned is Pinned.DROPS]
+    ids: dict[int, str] = cam_ids(root)
     readouts.sort(key=lambda p: p[2].widget is not Widget.status)   # stable: tree order otherwise
     # The frame follows the bar's scaled height (see .poser-pinned in panel.css).
     ui.add_head_html("<script>panel.watchPinnedFrame();</script>")
@@ -342,10 +358,10 @@ def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -
                 for settings, name, field in actions:
                     ActionButton(settings, name, field)
         if readouts:
-            _readout_row(readouts, controls)
+            _readout_row(readouts, controls, ids)
         if latencies:
             with _folded_row("Latency", LATENCY_KEY, state):
-                _readout_row(latencies, controls)
+                _readout_row(latencies, controls, ids)
         if drops:
             with _folded_row("Drops", DROPS_KEY, state):
                 for settings, name, field in drops:
@@ -360,14 +376,14 @@ def _folded_row(title: str, key: str, state: PanelState) -> ui.expansion:
     return row
 
 
-def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list[Control]) -> None:
-    """A row of the pinned bar: each read-only field's status badge or chip."""
+def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list[Control], ids: dict[int, str]) -> None:
+    """A row of the pinned bar: each read-only field's status badge or chip, a camera's with its id (`cam_ids`)."""
     with ui.row().classes("w-full gap-3 flex-wrap items-center"):
         for settings, name, field in readouts:
             if field.widget is Widget.status:
                 controls.append(build_control(settings, name, field))
             else:
-                controls.append(PinnedReadout(settings, name, field))
+                controls.append(PinnedReadout(settings, name, field, ids.get(id(settings))))
 
 
 # -- the tabs ----------------------------------------------------------------------------

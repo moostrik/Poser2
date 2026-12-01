@@ -22,21 +22,6 @@ CAMERA_PLAN topic A is built (da7e2a03..6a3fde14): the tracker's settings are `e
 inference settings sit at `setup.inference`, the render's `camera` stage is `input`. C4 empties groups in that layout; no step
 here names a tracker setting.
 
-- **C5. `CameraHealth` keeps the badge, its verdicts and its log line.** Built after C6, which makes the class it pins
-  in. Problem **(seen)**: it copies seven numbers out of the readings (`video_fps_avg`, `video_low_fps`,
-  `video_latency`, `video_latency_p99`, `depth_latency`, `depth_latency_p99`, `link`), so each is on the panel twice
-  and the copy is of the worst camera without saying which. To do:
-  - The seven go; `camera`, `mount`, `camera_fps` and `video_rate` stay; `update` judges from the readings. deep_flow's
-    own `_CameraHealthSettings`, which only pins `depth_latency`, goes.
-  - The Latency row's `Video` and `Depth` are one chip per camera, average / 99th percentile from each camera's
-    readings. They are pinned in the rig camera's classes only, `RigCameraReadings` (`Video`) and `DepthReadings`
-    (`Depth`, deep_flow's alone), each p99 `joined`; smile's `oak4` and `replay` groups are not pinned (`Group`'s
-    `pinned=False`).
-  - The panel control adds the camera id, from the `cam_<id>` group, to the label where the app has more than one
-    camera: "Video 0 12/18 ms". A chip in ms shows whole ms.
-
-  Check: `test_camera_health`: badge, verdicts and log line as today; `test_controls`: the id with several cameras and
-  without with one, whole ms.
 - **C7. The whole.** Problem: the rows and the runs are only seen in an app. To do:
   - Each app `-sim` once, at the end, both new rows read by eye: deep_flow, low_flow, hd_trio, white_space, smile,
     about 1 minute each.

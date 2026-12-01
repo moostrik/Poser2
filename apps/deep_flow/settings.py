@@ -6,7 +6,7 @@ Its root ``Settings`` holds ``setup`` and ``flow``; each root group's files are 
 
 from enum import IntEnum, auto
 
-from modules.settings import BaseSettings, Field, Group, Pinned, Widget
+from modules.settings import BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, DepthReadings
 from modules.camera.oak4 import DepthSettings, Oak4CameraSettings, OakReadings
@@ -36,12 +36,6 @@ class Stage(IntEnum):
 #  OAK4 camera group (1 camera)
 # ---------------------------------------------------------------------------
 
-class _CameraHealthSettings(CameraHealthSettings):
-    """The cameras' health, with the depth's latency in the latency row."""
-    depth_latency: Field[int] = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Depth",
-                                      description="Frame capture to the depth's arrival on the PC: average / 99th percentile (ms)")
-
-
 class _DepthCameraReadings(OakReadings, DepthReadings):
     """An OAK's readings and its depth's."""
 
@@ -70,7 +64,7 @@ class Oak4Group(BaseSettings):
 
     _cam_share: list = [fps, color, resolution, model_path]
     cam_0          : Group[DeepFlowCameraSettings]         = Group(DeepFlowCameraSettings, share=_cam_share)
-    camera_health  : Group[_CameraHealthSettings]          = Group(_CameraHealthSettings)
+    camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings)
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[num_cams, fps], defaults={
         "expected_tracks": [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE, Track.TRACKLETS, Track.POSES]})
     uploader       : Group[SerialUploaderSettings] = Group(SerialUploaderSettings)

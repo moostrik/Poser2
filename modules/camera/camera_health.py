@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from modules.settings import BaseSettings, Field, Pinned, Widget
 
 from .geometry import TILT_STEP, correction_roll, wrapped_angle
-from .settings import DepthReadings, RigCameraSettings
+from .settings import RigCameraSettings
 
 logger = logging.getLogger(__name__)
 
@@ -16,8 +16,7 @@ FPS_TOLERANCE: float = 0.05
 
 
 class CameraHealthSettings(BaseSettings):
-    """The pinned verdict on the cameras, the verdicts it is made of, on their mount and rate, and the worst of their
-    readings."""
+    """The pinned verdict on the cameras and the verdicts it is made of, on their mount and rate."""
     camera:          Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status,
                                           description="Every camera at its rate, without stutter, its mount as corrected; the log names the one off")
     mount:           Field[bool]  = Field(True, access=Field.READ, widget=Widget.status,
@@ -26,19 +25,6 @@ class CameraHealthSettings(BaseSettings):
                                           description=f"Camera frame rates within {FPS_TOLERANCE:.0%} of fps; each camera view shows its rate")
     video_rate:      Field[bool]  = Field(False, access=Field.READ, widget=Widget.status, label="Video",
                                           description="Every camera's 1% low video rate at least half its fps")
-    video_fps_avg:   Field[int]   = Field(0, access=Field.READ, label="Video",
-                                          description="Slowest camera's video rate: average / 1% low (fps)")
-    video_low_fps:   Field[int]   = Field(0, access=Field.READ, joined=True,
-                                          description="Slowest camera's video rate, 1% low (fps)")
-    video_latency:   Field[int]   = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Video",
-                                          description="Frame capture to arrival on the PC, the worst camera: average / 99th percentile (ms)")
-    video_latency_p99: Field[int] = Field(0, access=Field.READ, joined=True,
-                                          description="Frame capture to arrival on the PC, the worst camera's 99th percentile (ms)")
-    depth_latency:   Field[int]   = Field(0, access=Field.READ, label="Depth",
-                                          description="Frame capture to the depth's arrival on the PC, the worst camera: average / 99th percentile (ms)")
-    depth_latency_p99: Field[int] = Field(0, access=Field.READ, joined=True,
-                                          description="Frame capture to the depth's arrival on the PC, the worst camera's 99th percentile (ms)")
-    link:            Field[str]   = Field("", access=Field.READ, label="Link", description="How the cameras reach the PC")
 
 # The fraction of its configured `fps` a camera's 1% low video rate may dip to before it warns
 # (delivery stutter, which the average hides).
@@ -89,20 +75,12 @@ class CameraHealth:
         s.camera = ok
 
     def update(self, now: float) -> None:
-        """Recompute the three verdicts (`mount`, `camera_fps`, `video_rate`), the one they make (`camera`) and the worst
-        readings. Cheap; call it on the render tick, at its time `now` (s)."""
+        """Recompute the three verdicts (`mount`, `camera_fps`, `video_rate`), and the one they make
+        (`camera`), from their readings. Cheap; call it on the render tick, at its time `now` (s)."""
         mount_deviations: list[float] = [abs(value) for camera in self._cameras
                                          for value in mount_deviation(camera) if not math.isnan(value)]
         self.settings.mount = all(value <= TILT_STEP for value in mount_deviations)
         self.settings.camera_fps = all(abs(fps_deviation(camera)) <= FPS_TOLERANCE for camera in self._cameras)
         lows: list[float] = [camera.readings.video_low_fps for camera in self._cameras]
-        self.settings.video_fps_avg = round(min((camera.readings.video_fps for camera in self._cameras), default=0.0))
-        self.settings.video_low_fps = round(min(lows, default=0.0))
         self.settings.video_rate = all(low >= LOW_RATE_FACTOR * camera.fps for camera, low in zip(self._cameras, lows))
-        self.settings.video_latency = round(max((camera.readings.video_latency for camera in self._cameras), default=0.0))
-        self.settings.video_latency_p99 = round(max((camera.readings.video_latency_p99 for camera in self._cameras), default=0.0))
-        depths: list[DepthReadings] = [camera.readings for camera in self._cameras if isinstance(camera.readings, DepthReadings)]
-        self.settings.depth_latency = round(max((readings.depth_latency for readings in depths), default=0.0))
-        self.settings.depth_latency_p99 = round(max((readings.depth_latency_p99 for readings in depths), default=0.0))
         self._judge()
-        self.settings.link = ', '.join(sorted({getattr(camera.readings, 'link', '') for camera in self._cameras} - {''}))

@@ -27,7 +27,7 @@ Start an app from the venv: `.venv\Scripts\python launcher.py -app deep_flow`.
 
 ### Reading the panel
 
-The pinned bar shows one badge, `Camera`, and the latency row capture to arrival on the PC; the rest is in `camera_health` and the camera's `readings`.
+The pinned bar shows one badge, `Camera`, the latency row capture to arrival on the PC, and the drops row the camera's own drops, as `Camera <id>`; the verdicts are in `camera_health`, the numbers in the camera's `readings`, and which of its messages dropped in the log.
 
 | Readout           | Expected     | When it is off                                 |
 |-------------------|--------------|------------------------------------------------|
@@ -41,7 +41,7 @@ The pinned bar shows one badge, `Camera`, and the latency row capture to arrival
 | Dropped poses     | 0            | The same, or the frame's pose message was lost |
 | Dropped depth     | Few per open | Rises with every frame: grey with depth        |
 
-The drop counts run since the start and stay over a reopen. Dropped depth counts the video frames sent without
+The drops count from the start of the run and stay over a reopen. Dropped depth counts the video frames sent without
 their depth, and the depth sent without its video frame: the camera matches each depth to the video frame that went
 out before it, by capture time, and holds no frame back (`depth_match.py`). Depth arrives within one frame of its color frame (about 13 ms, see
 [what arrives](#what-arrives)), so a video frame counts once a later depth went out, or once two newer video frames

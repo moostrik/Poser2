@@ -1,44 +1,10 @@
-"""What the cameras' health publishes for the pinned bar: the link the cameras really opened on, the mount and
-rate verdicts, and the slowest latency. It reads plain settings objects, so the interesting cases (a rig with no IMU,
-one camera out of four off) need no hardware."""
+"""The cameras' health: the mount and rate verdicts, the badge they make and its log line. It reads plain settings
+objects, so the interesting cases (a rig with no IMU, one camera out of four off) need no hardware."""
 
 import math
 import unittest
 
-from modules.camera import CameraHealth, CameraHealthSettings, DepthReadings, RigCameraSettings, mount_deviation, fps_deviation
-from modules.camera.oak_device.device_settings import OakDeviceSettings, OakReadings
-from modules.settings import Group
-
-
-class DepthCameraReadings(OakReadings, DepthReadings):
-    """An OAK's readings and its depth's."""
-
-
-class DepthCameraSettings(OakDeviceSettings):
-    readings: Group[DepthCameraReadings] = Group(DepthCameraReadings)
-
-
-def published_link(*links: str) -> str:
-    cameras: list[OakDeviceSettings] = [OakDeviceSettings() for _ in links]
-    for camera, link in zip(cameras, links):
-        camera.readings.link = link
-    settings = CameraHealthSettings()
-    CameraHealth(cameras, settings).update(0.0)
-    return settings.link
-
-
-class PublishedLinkTest(unittest.TestCase):
-    def test_one_camera_shows_its_link(self) -> None:
-        self.assertEqual(published_link('USB'), 'USB')
-
-    def test_cameras_on_one_link_show_it_once(self) -> None:
-        self.assertEqual(published_link('USB', 'USB'), 'USB')
-
-    def test_cameras_on_two_links_show_both(self) -> None:
-        self.assertEqual(published_link('USB', 'ETHERNET'), 'ETHERNET, USB')
-
-    def test_a_backend_without_a_link_shows_none(self) -> None:
-        self.assertEqual(published_link(''), '')
+from modules.camera import CameraHealth, CameraHealthSettings, RigCameraSettings, mount_deviation, fps_deviation
 
 
 def _cameras(readings: list[tuple[float, float]], corrected: tuple[float, float] = (12.0, 0.5),
@@ -131,18 +97,36 @@ class TestCameraFpsCheck(unittest.TestCase):
         self.assertFalse(_camera_fps([0.0]))
 
 
-class TestPinnedLatency(unittest.TestCase):
-    def test_the_slowest_camera_is_published(self) -> None:
-        cameras: list[RigCameraSettings] = []
-        for video, depth in [(26.0, 47.0), (28.0, 44.0)]:
-            camera = DepthCameraSettings()
-            camera.readings.video_latency = video
-            camera.readings.depth_latency = depth
-            cameras.append(camera)
+class TestVerdict(unittest.TestCase):
+    """The badge holds when its three verdicts do; as it turns red one line names the cameras off and their checks."""
+
+    @staticmethod
+    def cameras() -> list[RigCameraSettings]:
+        cameras = _cameras([(12.0, 0.5), (12.0, 0.5)])
+        for camera in cameras:
+            camera.fps = 30.0
+            camera.readings.video_fps = camera.readings.video_low_fps = 30.0
+        return cameras
+
+    def test_the_badge_holds_when_its_verdicts_do(self) -> None:
         settings = CameraHealthSettings()
-        CameraHealth(cameras, settings).update(0.0)
-        self.assertEqual(settings.video_latency, 28.0)
-        self.assertEqual(settings.depth_latency, 47.0)
+        with self.assertNoLogs('modules.camera.camera_health', 'WARNING'):
+            CameraHealth(self.cameras(), settings).update(0.0)
+        self.assertTrue(settings.camera and settings.mount and settings.camera_fps and settings.video_rate)
+
+    def test_as_it_turns_red_the_log_names_the_camera_and_its_checks_once(self) -> None:
+        cameras, settings = self.cameras(), CameraHealthSettings()
+        health = CameraHealth(cameras, settings)
+        health.update(0.0)
+        cameras[1].readings.video_low_fps = 10.0
+        with self.assertLogs('modules.camera.camera_health', 'WARNING') as logs:
+            health.update(1.0)
+            health.update(2.0)
+        self.assertEqual([line.getMessage() for line in logs.records], ['Camera health: camera 1: 1% low 10.0 fps of 30'])
+        self.assertEqual((settings.camera, settings.video_rate, settings.camera_fps, settings.mount), (False, False, True, True))
+
+    def test_it_has_its_verdicts_and_no_numbers(self) -> None:
+        self.assertEqual(list(CameraHealthSettings().fields), ['camera', 'mount', 'camera_fps', 'video_rate'])
 
 
 if __name__ == '__main__':

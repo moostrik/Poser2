@@ -4,11 +4,12 @@ import unittest
 from enum import Enum
 from typing import Any
 
-from modules.settings import BaseSettings, Field, Widget
+from modules.settings import BaseSettings, Field, Group, Widget
 from modules.utils import Color, Point2f, Rect
 
-from ..controls import (CONTROLS, Checklist, Control, DropsReadout, Fallback, Order, Playlist, SortableList, SwitchList, access_css_class,
+from ..controls import (CONTROLS, Checklist, Control, DropsReadout, Fallback, PinnedReadout, Order, Playlist, SortableList, SwitchList, access_css_class,
                         control_class, format_readout, format_time, generate_label)
+from ..page import cam_ids
 
 
 class Mode(Enum):
@@ -222,6 +223,54 @@ class TestDropsReadout(unittest.TestCase):
         self.control.unbind()
         self.write(["A"], [1], [1])
         self.assertEqual(self.control.chips, [])
+
+
+class CamReadings(BaseSettings):
+    latency = Field(0.0, access=Field.READ, label="Video", unit="ms")
+    latency_p99 = Field(0.0, access=Field.READ, joined=True, unit="ms")
+    temperature = Field(0.0, access=Field.READ, unit="°C")
+
+
+class Cam(BaseSettings):
+    readings = Group(CamReadings)
+
+
+class OneCamera(BaseSettings):
+    cam_0 = Group(Cam)
+
+
+class TwoCameras(BaseSettings):
+    cam_0 = Group(Cam)
+    cam_1 = Group(Cam)
+
+
+class TestPinnedReadout(unittest.TestCase):
+    """A chip's text; no element is drawn."""
+
+    @staticmethod
+    def text(settings: BaseSettings, name: str, cam_id: str | None) -> str:
+        def build(control: Any) -> None:
+            control.unit = f" {control.field.unit}"
+
+        cls: Any = type("Bare", (PinnedReadout,), {"widget": None, "build": build})
+        control = cls(settings, name, settings.fields[name], cam_id)
+        return control._text(control.value())
+
+    def test_milliseconds_are_whole_and_another_unit_is_not(self) -> None:
+        readings = CamReadings(latency=12.4, latency_p99=17.6, temperature=51.26)
+        self.assertEqual(self.text(readings, "latency", None), "Video 12/18 ms")
+        self.assertEqual(self.text(readings, "temperature", None), "Temperature 51.3 °C")
+
+    def test_with_several_cameras_the_label_has_the_id(self) -> None:
+        root = TwoCameras()
+        root.cam_1.readings.latency = 12.0
+        root.cam_1.readings.latency_p99 = 18.0
+        ids = cam_ids(root)
+        self.assertEqual(self.text(root.cam_0.readings, "latency", ids.get(id(root.cam_0.readings))), "Video 0 0/0 ms")
+        self.assertEqual(self.text(root.cam_1.readings, "latency", ids.get(id(root.cam_1.readings))), "Video 1 12/18 ms")
+
+    def test_with_one_camera_the_label_has_no_id(self) -> None:
+        self.assertEqual(cam_ids(OneCamera()), {})
 
 
 class TestRegistry(unittest.TestCase):

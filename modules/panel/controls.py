@@ -1273,10 +1273,11 @@ class InitField(Control):
 
 class PinnedReadout(Control):
     """A read-only pinned field as one compact chip, "<Label> <value> <unit>", always bound; with the fields joined to
-    it, "<Label> <value>/<value>"."""
+    it, "<Label> <value>/<value>"; with `cam_id`, "<Label> <cam_id> <value>". Milliseconds are whole."""
 
-    def __init__(self, settings: BaseSettings, name: str, field: Field) -> None:
+    def __init__(self, settings: BaseSettings, name: str, field: Field, cam_id: str | None = None) -> None:
         self._joined: list[Field] = joined_fields(settings, field)
+        self._cam_id: str | None = cam_id
         super().__init__(settings, name, field)
 
     def build(self) -> None:
@@ -1290,7 +1291,9 @@ class PinnedReadout(Control):
         return [getattr(self.settings, field.name) for field in self._joined]
 
     def _text(self, values: list[Any]) -> str:
-        return f"{self.label} {joined_text(values)}{self.unit}"
+        shown: list[Any] = [round(value) if isinstance(value, float) and self.field.unit == "ms" else value for value in values]
+        label: str = self.label if self._cam_id is None else f"{self.label} {self._cam_id}"
+        return f"{label} {joined_text(shown)}{self.unit}"
 
     def show(self, value: Any) -> None:
         self.chip.set_text(self._text(value))

@@ -42,7 +42,7 @@ class CameraSettings(VimbaCameraSettings):
     split:         Field[bool]      = Field(False, widget=Widget.button, description="Split chunk", visible=False)
     split_seconds: Field[float]     = Field(60, min=1, max=60, widget=Widget.number, description="Split the recording into chunks of this length (s)")
 
-    oak4:          Group[_Oak4Settings] = Group(_Oak4Settings)              # -oak: the OAK4, its own rotation and rate
+    oak4:          Group[_Oak4Settings] = Group(_Oak4Settings, pinned=False)              # -oak: the OAK4, its own rotation and rate
     webcam:        Group[camera.CameraSettings] = Group(camera.CameraSettings)  # -wc: the webcam, its own rotation and rate
     uploader:      Group[SerialUploaderSettings] = Group(SerialUploaderSettings)    # the frames to judge onto the GPU
     face_detector: Group[FaceDetectorSettings] = Group(FaceDetectorSettings)        # the faces and what they measure
@@ -50,4 +50,4 @@ class CameraSettings(VimbaCameraSettings):
     control:       Group[ChunkTimerSettings] = Group(ChunkTimerSettings, share=[start, stop, split, split_seconds])   # splits the recording into chunks
     recorder:      Group[_RecorderSettings] = Group(_RecorderSettings, share=[start, stop, split])             # the device's frames as they come
     simulator:     Group[PlayerSettings] = Group(PlayerSettings)          # -sim: the recording played in place of the device
-    replay:        Group[camera.RigCameraReadings] = Group(camera.RigCameraReadings)    # -sim: the readings of the camera the recording plays
+    replay:        Group[camera.RigCameraReadings] = Group(camera.RigCameraReadings, pinned=False)    # -sim: the readings of the camera the recording plays

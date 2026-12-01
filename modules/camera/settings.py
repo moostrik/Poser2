@@ -2,7 +2,7 @@
 
 from enum import IntEnum
 
-from modules.settings import BaseSettings, Field, Group
+from modules.settings import BaseSettings, Field, Group, Pinned
 
 
 class Rotation(IntEnum):
@@ -58,8 +58,9 @@ class CameraReadings(BaseSettings):
 class RigCameraReadings(CameraReadings):
     """What a rig camera reports back about itself, for setting the rig up, a recording's playback included: its frames'
     latency, its tracklets and its mount."""
-    video_latency:    Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to arrival on the PC, average")
-    video_latency_p99: Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to arrival on the PC, 99th percentile")
+    video_latency:    Field[float] = Field(0.0, access=Field.READ, pinned=Pinned.LATENCY, label="Video", unit="ms",
+                                           description="Frame capture to arrival on the PC: average / 99th percentile")
+    video_latency_p99: Field[float] = Field(0.0, access=Field.READ, joined=True, unit="ms", description="Frame capture to arrival on the PC, 99th percentile")
     tracker_fps:      Field[float] = Field(0.0, access=Field.READ, newline=True, description="Tracker updates/s")
     tracker_latency:  Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the tracklets' arrival on the PC, average")
     tracklets:        Field[int]   = Field(0, access=Field.READ, description="Active tracklets")
@@ -74,8 +75,9 @@ class RigCameraReadings(CameraReadings):
 class DepthReadings(BaseSettings):
     """What a camera that delivers depth reports back about it, beside its other readings."""
     depth_fps:        Field[float] = Field(0.0, access=Field.READ, newline=True, description="Depth FPS")
-    depth_latency:    Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the depth's arrival on the PC, average")
-    depth_latency_p99: Field[float] = Field(0.0, access=Field.READ, unit="ms", description="Frame capture to the depth's arrival on the PC, 99th percentile")
+    depth_latency:    Field[float] = Field(0.0, access=Field.READ, pinned=Pinned.LATENCY, label="Depth", unit="ms",
+                                           description="Frame capture to the depth's arrival on the PC: average / 99th percentile")
+    depth_latency_p99: Field[float] = Field(0.0, access=Field.READ, joined=True, unit="ms", description="Frame capture to the depth's arrival on the PC, 99th percentile")
 
 
 class CameraSettings(BaseSettings):

@@ -64,7 +64,9 @@ that is not `visible` is in the bar alone. It has three rows:
   least 90 % of it, and without a color when there is no target. `Drops` is what all stages dropped over the last 10 s.
 - The latency row (`Pinned.LATENCY`), "Latency", folded until it is opened: each step's latency since the capture,
   average and 99th percentile in ms (`utils.Latency`), in the order the chain runs. The last is the end-to-end
-  latency; the gap between two is that step's own time. In -sim it counts from the playback.
+  latency; the gap between two is that step's own time. In -sim it counts from the playback. A camera's chips (`Video`,
+  deep_flow's `Depth`) are pinned in its readings, one per camera, with the id of its `cam_<id>` group in the label where
+  the app has several. A chip in ms shows whole ms.
 - The drops row (`Pinned.DROPS`), "Drops", folded until it is opened: a chip for each stage that dropped, its items of
   the last 10 s and since the start of the run (`DropWarning.counts`, [UTILS.md](../utils/UTILS.md#stage)), red while
   the first is above 0; "none" without any. Which stages drop is not known when the tree is described, so the row is
