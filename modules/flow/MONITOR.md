@@ -5,8 +5,8 @@ panel, drawn only while it is shown. `Monitor2DLayer` draws flat ports; `Monitor
 (the cube, the glyphs in 3D, the flat front for the strip) and the mouse, and with their settings. A stage takes
 the one its ports need: the view, the color, the motion and the bridge the flat one, the fluid the 3D one. Each of
 the flow's stages has its own (`FlowStage`:
-`VIEW`, `COLOR`, `MOTION`, `BRIDGE`, `FLUID`), two in deep_flow, one for the main panel and one for the debug panel, their
-settings last in the stage's panel (`<stage>.monitor_main`, `monitor_debug`); the input has a simple
+`VIEW`, `COLOR`, `MOTION`, `BRIDGE`, `FLUID`), two in deep_flow and low_flow, their
+settings last in the stage's panel (`<stage>.monitor_0`, `monitor_1`), the viewers each is in first ([RENDER.md](../render/RENDER.md#viewers)); the input has a simple
 one of its own (`render.InputMonitorLayer`, in deep_flow and low_flow), two of it as well. The stages and their ports are in
 [FLOW.md](FLOW.md#the-stages-and-their-layers). "Code" is what the files show; **(deduction)**
 marks what is inferred from them.
@@ -19,7 +19,7 @@ marks what is inferred from them.
 
 ## Settings and views
 
-The monitor's panel group (`Monitor2DLayerSettings`, `Monitor3DLayerSettings`) says what is drawn; its
+The monitor's panel group (`Monitor2DLayerSettings`, `Monitor3DLayerSettings`) says where (`viewers`, `z`) and what is drawn; its
 `advanced` group (`Monitor2DAdvancedSettings`; `Monitor3DAdvancedSettings` adds the cube's `opacity`,
 `depth_fade`, `slice`, `slice_position`, `slice_focus` and the `orbit`) says how. Neither has row breaks of its own; the panel wraps them.
 

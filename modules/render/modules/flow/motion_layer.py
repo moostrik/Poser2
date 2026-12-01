@@ -20,7 +20,7 @@ from modules.gl import Texture, BlendState
 from modules.flow import DepthView, TextureKind
 from modules.settings import Field, Group, Pinned
 from modules.utils import FPS, Latency
-from .monitor_2d_layer import DEBUG_TINT, MAIN_TINT, Monitor2DLayerSettings
+from .monitor_2d_layer import Monitor2DLayerSettings
 from .stage_layer import StageLayer, StageLayerSettings, StageOutput
 
 MAX_FRAME_INTERVAL: float = 0.5    # s: a longer gap between two captures is a pause or a loop, not a frame's
@@ -80,8 +80,8 @@ class MotionLayerSettings(StageLayerSettings):
     latency: Field[int] =                   Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Motion", description="Frame capture to its motion: average / 99th percentile (ms)")
     latency_p99: Field[int] =               Field(0, access=Field.READ, joined=True, description="Frame capture to its motion, 99th percentile (ms)")
 
-    monitor_main:  Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, tint=MAIN_TINT, description="The motion stage's monitor in the main panel")
-    monitor_debug: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, tint=DEBUG_TINT, description="The motion stage's monitor in the debug panel")
+    monitor_0: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, description="The motion stage's first monitor")
+    monitor_1: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, description="The motion stage's second monitor")
 
 
 class MotionLayer(StageLayer[MotionInput, MotionOutput]):

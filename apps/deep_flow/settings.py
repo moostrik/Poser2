@@ -33,28 +33,6 @@ class Stage(IntEnum):
 
 
 # ---------------------------------------------------------------------------
-#  Layer selection settings (split view)
-# ---------------------------------------------------------------------------
-
-class Layers(IntEnum):
-    """What a panel can show, in the chain's order: each stage's monitor, the show, the timings and the pose."""
-    input = 0
-    view =          auto()
-    color =         auto()
-    motion =        auto()
-    bridge =        auto()
-    fluid =         auto()
-    show =          auto()     # the fluid's output, its look
-    time_series =   auto()     # the app's timings, over time
-    pose =          auto()
-
-class LayerSettings(BaseSettings):
-    """The two panels' layers, each drawn in order: `main` is the show and what the screen recording records."""
-    main:  Field[list[Layers]] = Field([Layers.show], description="Layers drawn in the main panel, the show", widget=Widget.playlist)
-    debug: Field[list[Layers]] = Field([Layers.pose], description="Layers drawn in the debug panel", widget=Widget.playlist)
-
-
-# ---------------------------------------------------------------------------
 #  OAK4 camera group (1 camera)
 # ---------------------------------------------------------------------------
 
@@ -225,8 +203,8 @@ class ViewLayerSettings(render.StageLayerSettings):
     crop:        Group[ViewCropSettings]      = Group(ViewCropSettings)
     mask:        Group[ViewMaskSettings]      = Group(ViewMaskSettings, description="The player's mask: the crop's depth, its edge guided onto the image's")
 
-    monitor_main:  Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, last=True, tint=render.MAIN_TINT)
-    monitor_debug: Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, last=True, tint=render.DEBUG_TINT)
+    monitor_0:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, last=True, description="The view stage's first monitor")
+    monitor_1:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, last=True, description="The view stage's second monitor")
 
 
 class InputMonitorPose(IntEnum):
@@ -244,8 +222,8 @@ class _InputMonitorSettings(render.InputMonitorSettings):
 
 class InputMonitorGroup(BaseSettings):
     """The inference frame's two monitors, what the camera delivered."""
-    monitor_main:  Group[_InputMonitorSettings] = Group(_InputMonitorSettings, tint=render.MAIN_TINT, description="The input's monitor in the main panel")
-    monitor_debug: Group[_InputMonitorSettings] = Group(_InputMonitorSettings, tint=render.DEBUG_TINT, description="The input's monitor in the debug panel")
+    monitor_0: Group[_InputMonitorSettings] = Group(_InputMonitorSettings, description="The input's first monitor")
+    monitor_1: Group[_InputMonitorSettings] = Group(_InputMonitorSettings, description="The input's second monitor")
 
 
 class PoseFrame(IntEnum):
@@ -261,8 +239,8 @@ class PoseFeatures(IntEnum):
     WINDOW = 2      # the window's, over time
 
 
-class PoseMonitorSettings(BaseSettings):
-    """The pose monitor: the pose stage it reads, where it draws the pose and the features over it; how each is
+class PoseMonitorSettings(render.MonitorSettings):
+    """The pose monitor: the viewers it is in, the pose stage it reads, where it draws the pose and the features over it; how each is
     drawn in its group."""
     stage:    Field[Stage]        = Field(Stage.LERP, description="The pose stage drawn")
     frame:    Field[PoseFrame]    = Field(PoseFrame.VIEW, description="Where the pose is drawn")
@@ -272,12 +250,18 @@ class PoseMonitorSettings(BaseSettings):
     view    : Group[render.ViewPoseLayerSettings] = Group(render.ViewPoseLayerSettings)
     data    : Group[_DataLayerSettings]         = Group(_DataLayerSettings, share=[stage])
 
+
+class PoseMonitorGroup(BaseSettings):
+    """The pose's two monitors, the pose after the pipeline."""
+    monitor_0: Group[PoseMonitorSettings] = Group(PoseMonitorSettings, description="The pose's first monitor")
+    monitor_1: Group[PoseMonitorSettings] = Group(PoseMonitorSettings, defaults={'viewers': [False, True]}, description="The pose's second monitor")
+
+
 class RenderSettings(BaseSettings):
-    """The render's panels and its monitors beside the flow: the pose and the timings."""
-    debug: Field[bool]                           = Field(True, description="The main and the debug panel; off, the main panel alone, as on a second screen")
+    """The render's viewers and its monitors beside the flow: the pose and the timings."""
     freeze_frame: Field[bool]                    = Field(False, description="Hold the last frame; the view and the color are made again on it when a setting changes")
-    layer  : Group[LayerSettings]                = Group(LayerSettings)
-    pose   : Group[PoseMonitorSettings]          = Group(PoseMonitorSettings)
+    viewers: Group[render.ViewersSettings]       = Group(render.ViewersSettings)
+    pose   : Group[PoseMonitorGroup]             = Group(PoseMonitorGroup)
     # the display
     time_series: Group[render.TimeSeriesLayerSettings] = Group(render.TimeSeriesLayerSettings)
     colors : Group[render.ColorSettings]         = Group(render.ColorSettings)
@@ -330,4 +314,4 @@ class Settings(BaseSettings):
     input_fps: Field[float] = Field(60.0, min=1.0, max=120.0, access=Field.INIT)
 
     setup: Group[SetupSettings] = Group(SetupSettings, share=[input_fps])
-    flow : Group[FlowSettings]  = Group(FlowSettings, share=[input_fps], after="setup.render.layer")     # the chain, in the render panel
+    flow : Group[FlowSettings]  = Group(FlowSettings, share=[input_fps], after="setup.render.viewers")     # the chain, in the render panel

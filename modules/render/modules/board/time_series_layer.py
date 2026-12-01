@@ -10,9 +10,10 @@ from OpenGL.GL import GL_RGBA8
 # Local application imports
 from modules.board import HasTimeSeries
 from modules.gl import Fbo, Image, BlendState, Text, Texture, clear_color
-from modules.settings import BaseSettings, Field
+from modules.settings import Field
 from modules.utils import Color, bin_samples, hold_gaps
 from ...layer_base import LayerBase
+from ...monitor_settings import MonitorSettings
 from .shaders import TimeSeries
 
 COLUMNS: int = 600      # time slices across the layer
@@ -24,8 +25,8 @@ LANE_COLORS: list[tuple[float, float, float, float]] = [
 LABEL_BOX: Color = Color(0.0, 0.0, 0.0, 0.66)
 
 
-class TimeSeriesLayerSettings(BaseSettings):
-    """Configuration for TimeSeriesLayer."""
+class TimeSeriesLayerSettings(MonitorSettings):
+    """Configuration for TimeSeriesLayer: the viewers it is in and how it draws."""
     window: Field[float] =          Field(10.0, min=1.0, max=120.0, description="Time shown across the layer (s)")
     max_values: Field[list[float]] = Field([0.0], description="Top of each lane in series order; 0 or a missing entry scales to the data")
     line_width: Field[float] =      Field(2.0, min=1.0, max=10.0, description="Line thickness (pixels)")

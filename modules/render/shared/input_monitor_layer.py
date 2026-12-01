@@ -10,10 +10,11 @@ from modules.board import HasCameraTracklets, HasFrames, HasTracklets
 from modules.camera import CameraTracklet, TrackingStatus
 from modules.gl import BlendState, Colormap, Fbo, Texture, clear_color
 from modules.pose import FrameDict
-from modules.settings import BaseSettings, Field
+from modules.settings import Field
 from modules.tracker import PerCamTrackerSettings, PlayerGates, Tracklet, player_gates
 from modules.utils import Color
 from ..layer_base import LayerBase
+from ..monitor_settings import MonitorSettings
 from ..modules.flow import DepthColormap, DepthDrawMode
 from ..modules.inference import InferenceFrameDepthLayer, InferenceFrameImageLayer
 from ..modules.pose import PoseDraw, PoseDrawSettings
@@ -37,8 +38,8 @@ DRAW_MODES: dict[InputMonitorView, DepthDrawMode] = {InputMonitorView.DEPTH: Dep
                                                      InputMonitorView.BOTH: DepthDrawMode.OVER_IMAGE}
 
 
-class InputMonitorSettings(BaseSettings):
-    """The input's monitor: the color, the depth or both, the depth in `colormap` from the view's near to its far, and
+class InputMonitorSettings(MonitorSettings):
+    """The input's monitor: the viewers it is in, the color, the depth or both, the depth in `colormap` from the view's near to its far, and
     the tracker's boxes, its areas and a stage's pose over them. An app names its stages in `pose`."""
     show:      Field[InputMonitorView] = Field(InputMonitorView.BOTH, description="What is shown: the color, the depth or both")
     colormap:  Field[Colormap] = Field(Colormap.JET, description="The depth's colors, from the view's near to its far")

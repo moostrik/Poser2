@@ -12,7 +12,7 @@ from OpenGL.GL import GL_RGBA16F
 from modules.flow import DensityColor, DensityColorSettings, HasPorts, TextureKind
 from modules.gl import Texture
 from modules.settings import Group
-from .monitor_2d_layer import DEBUG_TINT, MAIN_TINT, Monitor2DLayerSettings
+from .monitor_2d_layer import Monitor2DLayerSettings
 from .stage_layer import StageLayer, StageLayerSettings, StageOutput
 
 
@@ -35,8 +35,8 @@ class ColorOutput(StageOutput):
 
 class ColorLayerSettings(DensityColorSettings, StageLayerSettings):
     """Configuration for ColorLayer: the reset, the density's color, its monitors last."""
-    monitor_main:  Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, tint=MAIN_TINT, description="The color stage's monitor in the main panel")
-    monitor_debug: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, tint=DEBUG_TINT, description="The color stage's monitor in the debug panel")
+    monitor_0: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, description="The color stage's first monitor")
+    monitor_1: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, description="The color stage's second monitor")
 
 
 class ColorLayer(StageLayer[ColorInput, ColorOutput]):

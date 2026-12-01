@@ -7,7 +7,12 @@
       "center_y": 0.5,
       "height": 1.0
     },
-    "monitor_main": {
+    "monitor_0": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "depth.filled",
       "view": "COLORMAP",
       "advanced": {
@@ -19,7 +24,12 @@
         "legend": true
       }
     },
-    "monitor_debug": {
+    "monitor_1": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "depth.filled",
       "view": "IMAGE",
       "advanced": {
@@ -45,7 +55,12 @@
     "use_mask": true,
     "erode": 0,
     "feather": 4.0,
-    "monitor_main": {
+    "monitor_0": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "output.velocity",
       "view": "COLORMAP",
       "advanced": {
@@ -57,7 +72,12 @@
         "legend": true
       }
     },
-    "monitor_debug": {
+    "monitor_1": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "output.velocity",
       "view": "COLORMAP",
       "advanced": {
@@ -83,7 +103,12 @@
       "damping": 0.03,
       "threshold": 0.5
     },
-    "monitor_main": {
+    "monitor_0": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "output.velocity",
       "view": "IMAGE",
       "advanced": {
@@ -95,7 +120,12 @@
         "legend": true
       }
     },
-    "monitor_debug": {
+    "monitor_1": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "output.velocity",
       "view": "IMAGE",
       "advanced": {
@@ -173,7 +203,12 @@
       "wake": 0.0,
       "mask": 0.05
     },
-    "monitor_main": {
+    "monitor_0": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "output.density",
       "view": "COLORMAP",
       "advanced": {
@@ -185,7 +220,12 @@
         "legend": true
       }
     },
-    "monitor_debug": {
+    "monitor_1": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "density.amount",
       "view": "IMAGE",
       "advanced": {
@@ -289,7 +329,19 @@
       "file": "",
       "strength": 1.0
     },
-    "monitor_main": {
+    "show": {
+      "viewers": [
+        true,
+        false
+      ],
+      "z": 0
+    },
+    "monitor_0": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "output.velocity",
       "view": "COLORMAP",
       "advanced": {
@@ -301,7 +353,12 @@
         "legend": true
       }
     },
-    "monitor_debug": {
+    "monitor_1": {
+      "viewers": [
+        false,
+        true
+      ],
+      "z": 0,
       "texture": "output.velocity",
       "view": "COLORMAP",
       "advanced": {

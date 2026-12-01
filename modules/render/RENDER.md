@@ -18,7 +18,8 @@ A layer that is not general and that one app uses sits in that app, in `apps/<ap
 `shared/` when a second app takes it.
 
 Beside the categories, the package's root holds what every layer uses: `LayerBase` and `HasCaptureTime`
-(`layer_base.py`), `DataCache`, `ColorSettings`, and the window's layout (`subdivision.py`).
+(`layer_base.py`), `DataCache`, `ColorSettings`, the window's layout (`subdivision.py`), and the viewers and what a
+monitor's settings hold first (`viewers.py`, `monitor_settings.py`).
 
 ## Packages
 
@@ -58,6 +59,22 @@ varies*). The layout's reasons:
   cut the text off.
 - The labels are drawn last, so nothing lies over text; the seams are drawn under the grid, so the lattice reads over a
   band.
+
+## Viewers
+
+A viewer is where you look; a monitor is a layer that viewers show. deep_flow and low_flow have
+`render.viewers.num_viewers` viewers, fixed at start, side by side in the main window, each with its switch in `enabled`.
+Every monitor's settings start with its place: `viewers`, a switch per viewer, and `z` (`MonitorSettings`).
+
+- A viewer draws the monitors whose switch for it is on, by `z`, then the chain's order, then the monitor's number, so
+  a former stage lies over a latter by its `z` (`Viewers`).
+- A viewer takes the shape of the lowest monitor in its stack.
+- Viewer 0 is the output: the show's window and the screen recording take it, its panel on or off. The only panel on,
+  it fills the window as the show does, without borders and at the show's blend.
+- A monitor in no viewer that is on, the output apart, is neither updated nor drawn, so the names of its textures are
+  not filled in before it is shown.
+- The monitors are the stages' `monitor_0` and `monitor_1`, the pose's, the fluid's picture (`fluid.show`) and the time
+  series.
 
 ## Kinds of layer
 

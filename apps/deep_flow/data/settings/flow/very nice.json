@@ -1,13 +1,23 @@
 {
   "input": {
-    "monitor_main": {
+    "monitor_0": {
+      "viewers": [
+        true,
+        false
+      ],
+      "z": 1,
       "show": "BOTH",
       "colormap": "JET",
       "tracklets": true,
       "areas": true,
       "pose": "RAW"
     },
-    "monitor_debug": {
+    "monitor_1": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "show": "BOTH",
       "colormap": "JET",
       "tracklets": true,
@@ -29,7 +39,12 @@
       "guided_radius": 3.0,
       "edge_contrast": 0.03
     },
-    "monitor_main": {
+    "monitor_0": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "depth.filled",
       "view": "COLORMAP",
       "advanced": {
@@ -41,7 +56,12 @@
         "legend": true
       }
     },
-    "monitor_debug": {
+    "monitor_1": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "depth.filled",
       "view": "IMAGE",
       "advanced": {
@@ -67,7 +87,12 @@
     "use_mask": true,
     "erode": 0,
     "feather": 4.0,
-    "monitor_main": {
+    "monitor_0": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "output.velocity",
       "view": "COLORMAP",
       "advanced": {
@@ -79,7 +104,12 @@
         "legend": true
       }
     },
-    "monitor_debug": {
+    "monitor_1": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "output.velocity",
       "view": "COLORMAP",
       "advanced": {
@@ -117,7 +147,12 @@
       "dead_zone": 0.05,
       "threshold": 0.5
     },
-    "monitor_main": {
+    "monitor_0": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "output.velocity",
       "view": "IMAGE",
       "advanced": {
@@ -129,7 +164,12 @@
         "legend": true
       }
     },
-    "monitor_debug": {
+    "monitor_1": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "output.velocity",
       "view": "IMAGE",
       "advanced": {
@@ -207,7 +247,12 @@
       "wake": 0.0,
       "mask": 0.0866
     },
-    "monitor_main": {
+    "monitor_0": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "output.density",
       "view": "COLORMAP",
       "advanced": {
@@ -219,7 +264,12 @@
         "legend": true
       }
     },
-    "monitor_debug": {
+    "monitor_1": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "density.amount",
       "view": "IMAGE",
       "advanced": {
@@ -385,7 +435,19 @@
         "strength": 1.0
       }
     },
-    "monitor_main": {
+    "show": {
+      "viewers": [
+        true,
+        false
+      ],
+      "z": 0
+    },
+    "monitor_0": {
+      "viewers": [
+        false,
+        false
+      ],
+      "z": 0,
       "texture": "output.density",
       "view": "COLORMAP",
       "advanced": {
@@ -407,7 +469,12 @@
         }
       }
     },
-    "monitor_debug": {
+    "monitor_1": {
+      "viewers": [
+        false,
+        true
+      ],
+      "z": 0,
       "texture": "density",
       "view": "IMAGE",
       "advanced": {

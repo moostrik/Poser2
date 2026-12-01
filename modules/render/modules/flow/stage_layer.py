@@ -31,7 +31,7 @@ class StageOutput:
 class StageLayerSettings(BaseSettings):
     """What every stage layer's settings hold, first on its panel: the reset. Each stage declares its working size
     itself (`width`, `height`, the 3D fluid's `depth`), after the switches it puts first, and its two monitors,
-    the main and the debug panel's, last (`Group(..., last=True)`), of the kind its ports need: flat or 3D."""
+    `monitor_0` and `monitor_1`, last (`Group(..., last=True)`), of the kind its ports need: flat or 3D."""
     reset: Field[bool] =    Field(False, widget=Widget.button, description="Start the stage from rest")
 
 

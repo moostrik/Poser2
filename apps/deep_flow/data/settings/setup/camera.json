@@ -197,48 +197,90 @@
       }
     },
     "render": {
-      "debug": false,
       "freeze_frame": false,
-      "layer": {
-        "main": [
-          "show",
-          "pose",
-          "input"
-        ],
-        "debug": [
-          "fluid"
+      "viewers": {
+        "num_viewers": 2,
+        "enabled": [
+          true,
+          false
         ]
       },
       "pose": {
-        "stage": "LERP",
-        "frame": "VIEW",
-        "features": "NONE",
-        "crop": {
-          "back_stage": "CLEAN",
-          "middle_stage": "SMOOTH",
-          "front_stage": "LERP",
-          "line_width": 2.0,
-          "line_smooth": 0.0,
-          "use_gpu_crop": true
+        "monitor_0": {
+          "viewers": [
+            true,
+            false
+          ],
+          "z": 0,
+          "stage": "LERP",
+          "frame": "VIEW",
+          "features": "NONE",
+          "crop": {
+            "back_stage": "CLEAN",
+            "middle_stage": "SMOOTH",
+            "front_stage": "LERP",
+            "line_width": 2.0,
+            "line_smooth": 0.0,
+            "use_gpu_crop": true
+          },
+          "view": {
+            "line_width": 3.0,
+            "line_smooth": 0.0,
+            "use_scores": false,
+            "draw_anchors": false
+          },
+          "data": {
+            "mode": "WINDOW",
+            "feature_field": "AngleMotion",
+            "line_width": 3.0,
+            "line_smooth": 1.0,
+            "use_scores": false,
+            "render_labels": true,
+            "use_history_color": false,
+            "angle_offset": "NONE"
+          }
         },
-        "view": {
-          "line_width": 3.0,
-          "line_smooth": 0.0,
-          "use_scores": false,
-          "draw_anchors": false
-        },
-        "data": {
-          "mode": "WINDOW",
-          "feature_field": "AngleMotion",
-          "line_width": 3.0,
-          "line_smooth": 1.0,
-          "use_scores": false,
-          "render_labels": true,
-          "use_history_color": false,
-          "angle_offset": "NONE"
+        "monitor_1": {
+          "viewers": [
+            false,
+            false
+          ],
+          "z": 0,
+          "stage": "LERP",
+          "frame": "VIEW",
+          "features": "NONE",
+          "crop": {
+            "back_stage": "CLEAN",
+            "middle_stage": "SMOOTH",
+            "front_stage": "LERP",
+            "line_width": 2.0,
+            "line_smooth": 0.0,
+            "use_gpu_crop": true
+          },
+          "view": {
+            "line_width": 3.0,
+            "line_smooth": 0.0,
+            "use_scores": false,
+            "draw_anchors": false
+          },
+          "data": {
+            "mode": "WINDOW",
+            "feature_field": "AngleMotion",
+            "line_width": 3.0,
+            "line_smooth": 1.0,
+            "use_scores": false,
+            "render_labels": true,
+            "use_history_color": false,
+            "angle_offset": "NONE"
+          }
         }
       },
       "time_series": {
+        "viewers": [
+          false,
+          false
+        ],
+        "z": 0,
         "window": 10.0,
         "max_values": [
           0.0
