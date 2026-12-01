@@ -161,7 +161,6 @@ class OakGroup(BaseSettings):
     camera_health: Group[CameraHealthSettings]      = Group(CameraHealthSettings)
     simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[num_cams, fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
     person_detector: Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The person detector's thresholds, the camera's and the PC's")
-    pc_person_detector: Group[OptionalPersonDetectorSettings] = Group(OptionalPersonDetectorSettings, description="The PC's person detector, live and in playback")
     tracker      : Group[PerCamTrackerSettings]  = Group(PerCamTrackerSettings)
     frame_sync   : Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
@@ -248,26 +247,35 @@ class SimilarityFeature(BaseSettings):
 #  Pose pipeline group
 # ---------------------------------------------------------------------------
 
-class PoseGroup(BaseSettings):
-    max_players       : Field[int]       = Field(3, min=1, max=16, access=Field.INIT)
-    model_type      : Field[ModelType] = Field(ModelType.TRT, access=Field.INIT)
+class PcGroup(BaseSettings):
+    """What only the PC runs by: its models' runtime and files, and each model's run and the mask, in the order they run."""
+    max_players     : Field[int]       = Field(3, min=1, max=16, access=Field.INIT, visible=False)
+    model_type      : Field[ModelType] = Field(ModelType.TRT, access=Field.INIT, description="Runtime the models run on")
     onnx_path       : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     engine_path     : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
-    verbose         : Field[bool]      = Field(False, access=Field.INIT)
+    verbose         : Field[bool]      = Field(False, access=Field.INIT, description="Report each model's times")
+    interval        : Field[int]       = Field(1, min=1, max=8, description="Frames from one run to the next, the pose's and the mask's alike")
+    offset          : Field[int]       = Field(0, min=0, max=7, description="Frames the pose's and the mask's turn is shifted, to alternate with the detector")
+
+    _model_share: list = [model_type, onnx_path, engine_path, verbose]
+    _batch_share: list = [max_players, *_model_share, interval, offset]      # every mask has its pose
+
+    person_detector  : Group[OptionalPersonDetectorSettings]  = Group(OptionalPersonDetectorSettings, share=_model_share, description="The PC's person detector, live and in playback")
+    pose             : Group[PoseEstimatorSettings]           = Group(PoseEstimatorSettings, share=_batch_share, description="The PC's pose model")
+    segmentation_crop: Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=[max_players], description="The mask's crop")
+    segmentation     : Group[SegmenterSettings]               = Group(SegmenterSettings, share=_batch_share, description="The mask")
+
+
+class PoseGroup(BaseSettings):
+    max_players       : Field[int]       = Field(3, min=1, max=16, access=Field.INIT)
     frequency       : Field[float]     = Field(30.0, access=Field.INIT)
     output_frequency: Field[float]     = Field(60.0)
-    interval        : Field[int]       = Field(1, min=1, max=8, description="Frames from one run to the next, the pose's and the mask's alike")
-    offset          : Field[int]       = Field(0, min=0, max=7, description="Frames the turn is shifted, to alternate with the detector")
 
-    _batch_share  : list = [max_players, model_type, onnx_path, engine_path, verbose, interval, offset]     # every mask has its pose
     _feature_share: list = [frequency, output_frequency]
 
     pose            : Group[PoseModelSettings]                = Group(PoseModelSettings, description="The pose model")
-    pc_pose         : Group[PoseEstimatorSettings]            = Group(PoseEstimatorSettings, share=_batch_share, description="The pose model's run on the PC")
-    segmentation    : Group[SegmenterSettings]                = Group(SegmenterSettings, share=_batch_share)
     perception      : Group[BoxPredictionPerceptionSettings]  = Group(BoxPredictionPerceptionSettings)
     pose_crop       : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=[max_players])
-    segmentation_crop: Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=[max_players])
     perception_frame_join: Group[PerceptionFrameJoinSettings]   = Group(PerceptionFrameJoinSettings, share=[frequency.as_('fps')], pinned=False)
     pose_pipeline   : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings, share=[frequency.as_('fps')])
     angle_extractor : Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
@@ -532,6 +540,7 @@ class SetupSettings(BaseSettings):
 
     camera : Group[OakGroup]     = Group(OakGroup, share=[num_cams, input_fps.as_('fps')])
     inout  : Group[InOutGroup]   = Group(InOutGroup)
+    pc     : Group[PcGroup]      = Group(PcGroup, share=[max_players], description="What only the PC runs by")
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[max_players, input_fps.as_('frequency'), render_fps.as_('output_frequency')])
     render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams, input_fps])
     windows: Group[WindowsSettings] = Group(WindowsSettings)

@@ -97,10 +97,10 @@ DEFAULT_STARTUP: dict[str, str] = {'smile': 'Smile', 'low_flow': 'settings'}
 # The settings groups of a model, by its path in the app's setup: the one its model or its thresholds sit in, where it has
 # one, and the PC's
 GROUPS: dict[str, dict[str, tuple[str, ...]]] = {
-    'pose':         {'low_flow': ('perception.pose', 'perception.pc.pose'), '': ('pose.pose', 'pose.pc_pose')},
-    'segmentation': {'low_flow': ('perception.pc.segmentation',), '': ('pose.segmentation',)},
+    'pose':         {'low_flow': ('perception.pose', 'perception.pc.pose'), '': ('pose.pose', 'pc.pose')},
+    'segmentation': {'low_flow': ('perception.pc.segmentation',), '': ('pc.segmentation',)},
     'person':       {'low_flow': ('perception.person_detector', 'perception.pc.person_detector'),
-                     '': ('camera.person_detector', 'camera.pc_person_detector')},
+                     '': ('camera.person_detector', 'pc.person_detector')},
     'face':         {'': ('camera.face_detector',)},
 }
 

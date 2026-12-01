@@ -311,13 +311,6 @@
         "confidence": 0.5,
         "overlap": 0.5
       },
-      "pc_person_detector": {
-        "model_type": "TRT",
-        "engine_path": "apps/white_space/data/models",
-        "onnx_path": "data/models",
-        "verbose": false,
-        "enabled": false
-      },
       "frame_sync": {},
       "tracklet_sync": {}
     },
@@ -343,14 +336,20 @@
         "zone_max_radius": 5.5
       }
     },
-    "pose": {
+    "pc": {
       "model_type": "TRT",
+      "onnx_path": "data/models",
       "engine_path": "apps/white_space/data/models",
       "verbose": false,
+      "person_detector": {
+        "enabled": false
+      },
+      "pose": {}
+    },
+    "pose": {
       "pose": {
         "pose_model": "RTMPOSE_L"
       },
-      "pc_pose": {},
       "perception": {
         "detection_timeout": 1.0
       },

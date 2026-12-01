@@ -106,13 +106,6 @@
         "confidence": 0.5,
         "overlap": 0.5
       },
-      "pc_person_detector": {
-        "model_type": "TRT",
-        "engine_path": "apps/hd_trio/data/models",
-        "onnx_path": "data/models",
-        "verbose": false,
-        "enabled": false
-      },
       "tracker": {
         "enter": {
           "delay": 0.13,
@@ -189,27 +182,33 @@
         "bar": 1.0
       }
     },
-    "pose": {
+    "pc": {
       "model_type": "TRT",
+      "onnx_path": "data/models",
       "engine_path": "apps/hd_trio/data/models",
       "verbose": false,
-      "pose": {
-        "pose_model": "RTMPOSE_L"
+      "person_detector": {
+        "enabled": false
       },
-      "pc_pose": {},
+      "pose": {},
+      "segmentation_crop": {
+        "padding": 0.1
+      },
       "segmentation": {
         "resolution": "EXTREME",
         "enabled": true,
         "reset_interval": 240
+      }
+    },
+    "pose": {
+      "pose": {
+        "pose_model": "RTMPOSE_L"
       },
       "perception": {
         "detection_timeout": 2.0,
         "box_prediction": true
       },
       "pose_crop": {
-        "padding": 0.1
-      },
-      "segmentation_crop": {
         "padding": 0.1
       },
       "angle_extractor": {

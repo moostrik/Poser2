@@ -110,7 +110,7 @@ matches nothing. A box is at the pose model's aspect, as the camera cuts it; the
   purpose; it has no model on the PC. low_flow takes them with `pose_producer` `CAMERA`, to compare with the PC's model.
 
 low_flow's `perception` holds what both ways run by, and its `pc` what only the PC does: the models' runtime and files,
-their turns, the mask. The camera is given nothing of `pc`.
+their turns, the mask. The camera is given nothing of `pc`. white_space and hd_trio have the same group, in `setup`.
 
 low_flow's `pose_producer` is the one choice of where its poses are made; all that goes with it follows
 (its `pose/producer_type.py`): the camera's model chain, the PC detector, where the models' frames are

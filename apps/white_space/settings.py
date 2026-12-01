@@ -119,7 +119,6 @@ class OakGroup(BaseSettings):
     camera_health: Group[CameraHealthSettings]   = Group(CameraHealthSettings)
     simulator : Group[PlayerSettings]         = Group(PlayerSettings, share=[num_cams, fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
     person_detector  : Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The person detector's thresholds, the camera's and the PC's")
-    pc_person_detector: Group[OptionalPersonDetectorSettings] = Group(OptionalPersonDetectorSettings, description="The PC's person detector, live and in playback")
     frame_sync: Group[CameraSyncSettings]         = Group(CameraSyncSettings, share=[fps])
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
 
@@ -238,19 +237,28 @@ class SimilarityFeature(BaseSettings):
 #  Pose pipeline group
 # ---------------------------------------------------------------------------
 
-class PoseGroup(BaseSettings):
-    max_players      : Field[int]       = Field(3, min=1, max=16, access=Field.INIT, description="Players tracked at most (shared from root max_players)")
-    model_type       : Field[ModelType] = Field(ModelType.TRT, access=Field.INIT)
+class PcGroup(BaseSettings):
+    """What only the PC runs by: its models' runtime and files, and each model's run, in the order they run."""
+    max_players      : Field[int]       = Field(3, min=1, max=16, access=Field.INIT, visible=False)
+    model_type       : Field[ModelType] = Field(ModelType.TRT, access=Field.INIT, description="Runtime the models run on")
     onnx_path        : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     engine_path      : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
-    verbose          : Field[bool]      = Field(False, access=Field.INIT)
+    verbose          : Field[bool]      = Field(False, access=Field.INIT, description="Report each model's times")
+
+    _model_share: list = [model_type, onnx_path, engine_path, verbose]
+
+    person_detector : Group[OptionalPersonDetectorSettings]  = Group(OptionalPersonDetectorSettings, share=_model_share, description="The PC's person detector, live and in playback")
+    pose            : Group[PoseEstimatorSettings]           = Group(PoseEstimatorSettings, share=[max_players, *_model_share], description="The PC's pose model")
+
+
+class PoseGroup(BaseSettings):
+    max_players      : Field[int]       = Field(3, min=1, max=16, access=Field.INIT, description="Players tracked at most (shared from root max_players)")
     frequency        : Field[float]     = Field(30.0, access=Field.INIT)
     output_frequency : Field[float]     = Field(32.0, min=1.0, max=120.0, description="LERP tick rate (fps, shared from the root light_rate)")
 
     _feature_share: list = [frequency, output_frequency]
 
     pose            : Group[PoseModelSettings]               = Group(PoseModelSettings, description="The pose model")
-    pc_pose         : Group[PoseEstimatorSettings]           = Group(PoseEstimatorSettings, share=[max_players, model_type, onnx_path, engine_path, verbose], description="The pose model's run on the PC")
     perception      : Group[BoxPredictionPerceptionSettings] = Group(BoxPredictionPerceptionSettings)
     pose_crop       : Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=[max_players])
     pose_pipeline   : Group[pipeline.PosePipelineSettings]   = Group(pipeline.PosePipelineSettings, share=[frequency.as_('fps')])
@@ -417,6 +425,7 @@ class SetupSettings(BaseSettings):
     # Its own group, not under `camera`: the tracker fuses the cameras' output, as `pose` does, and
     # nothing in it is a camera setting. The frame's shape is shared in straight from the root.
     tracker: Group[PanoramicTrackerSettings] = Group(PanoramicTrackerSettings, share=[fov, resolution, view_tilt, frame_height])
+    pc     : Group[PcGroup]         = Group(PcGroup, share=[max_players], description="What only the PC runs by")
     # The LERP stage is ticked by the light conductor, so its interpolators step at the light rate.
     pose   : Group[PoseGroup]       = Group(PoseGroup, share=[max_players, input_fps.as_('frequency'), light_rate.as_('output_frequency')])
     light  : Group[LightSettings]   = Group(LightSettings, share=[max_players, num_cams, light_rate, light_resolution.as_('light_resolution'), fov, spin_down_seconds])

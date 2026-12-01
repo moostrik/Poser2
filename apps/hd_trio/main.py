@@ -89,8 +89,8 @@ class HDTrioMain:
         self.player: Player | None = None
         self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of perception
         self.oc_sort_trackers: list[OcSortTracker] = []                     # its boxes into each camera's tracklets
-        if self.settings.setup.camera.pc_person_detector.enabled:
-            self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector, self.settings.setup.camera.pc_person_detector, person.Resolution.R512X448)     # the OAK-D's
+        if self.settings.setup.pc.person_detector.enabled:
+            self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector, self.settings.setup.pc.person_detector, person.Resolution.R512X448)     # the OAK-D's
             self.oc_sort_trackers = [OcSortTracker(i) for i in range(num_cams)]
             for oc_sort_tracker in self.oc_sort_trackers:
                 self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
@@ -114,10 +114,11 @@ class HDTrioMain:
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # PERCEPTION — each uploaded set and the tracker's players, through the crop step (the pose model's crops and the
         # segmentation's, in one pass, from the same images and boxes) to the models
-        self.pose_estimator = pose.PoseEstimator(ps.pose, ps.pc_pose)
-        self.segmenter = segmentation.Segmenter(ps.segmentation)
+        pc = self.settings.setup.pc
+        self.pose_estimator = pose.PoseEstimator(ps.pose, pc.pose)
+        self.segmenter = segmentation.Segmenter(pc.segmentation)
         self.crops = CropExtractor((ps.pose_crop, ps.pose.width, ps.pose.height, self.pose_estimator),
-                                   (ps.segmentation_crop, ps.segmentation.width, ps.segmentation.height, self.segmenter))
+                                   (pc.segmentation_crop, pc.segmentation.width, pc.segmentation.height, self.segmenter))
         self.crops.add_set_callback(self.pose_estimator.submit)
         self.perception = Perception(max_players, self.crops, self.pose_estimator, self.person_detector, ps.perception)
         # the image, the crops, their masks and their poses of one moment (its render reads it: HD_TRIO_PLAN topic B)
@@ -162,8 +163,8 @@ class HDTrioMain:
         self.uploader.add_snapshot_callback(self.perception.submit)
         # The segmentation, the board and the perception frame join read the segmentation's crops, cut from the same
         # images and boxes as the pose model's
-        self.crops.add_image_callback(self.segmenter.submit, ps.segmentation_crop)
-        self.crops.add_finished_image_callback(self._on_crops, ps.segmentation_crop)
+        self.crops.add_image_callback(self.segmenter.submit, pc.segmentation_crop)
+        self.crops.add_finished_image_callback(self._on_crops, pc.segmentation_crop)
         self.segmenter.add_segmentation_callback(self._on_masks)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
@@ -267,7 +268,7 @@ class HDTrioMain:
         """A set's poses for one camera, on perception's thread: the perception frame join hears whether
         poses, crops and masks come for the camera's image, so a frame without a player does not wait."""
         taken: bool = asked is not None
-        self.perception_frame_join.expect(cam_id, timestamp, taken and bool(asked) and self.settings.setup.pose.segmentation.enabled)
+        self.perception_frame_join.expect(cam_id, timestamp, taken and bool(asked) and self.settings.setup.pc.segmentation.enabled)
 
     def _on_crops(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
         """The segmentation's crops, written, on perception's thread, to the perception frame join, and to the board, which
