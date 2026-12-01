@@ -1,13 +1,15 @@
-"""Tests for the replay camera: the clip frames become stamped contract frames, the recorded tracklets play their
-recorded latency after their frame, and the readings follow."""
+"""Tests for the replay camera: the clip frames become stamped contract frames, held back by their recorded latency, the
+recorded tracklets play theirs after their frame, and the readings follow."""
 
 import time
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
-from modules.camera import CameraTracklet, ClipFrame, FrameType, RigCameraReadings, SourceFrame, TrackingStatus
+from modules.camera import CameraTracklet, ClipFrame, FrameReadings, FrameType, RigCameraReadings, SourceFrame, TrackingStatus
 from modules.recording import FrameMetadata
+from modules.recording.chunk import ChunkInfo
 from modules.recording.replay import Camera
 from modules.utils import Rect
 
@@ -52,11 +54,16 @@ class ReplayCameraTest(unittest.TestCase):
         self.camera.stop()
         self.camera.join(1.0)
 
+    def come(self, count: int) -> None:
+        """Waits for `count` frames, which go out on the camera's thread."""
+        self.assertTrue(wait_for(lambda: len(self.frames) >= count))
+
     def test_a_clip_frame_of_this_camera_is_stamped_and_handed_over(self) -> None:
         image = np.zeros((4, 6, 3), dtype=np.uint8)
         before = time.perf_counter()
         self.player.push(0, image)          # another camera's frame
         self.player.push(1, image)
+        self.come(1)
         self.assertEqual(len(self.frames), 1)
         self.assertEqual(self.frames[0].cam_id, 1)
         self.assertIs(self.frames[0].image, image)
@@ -65,6 +72,7 @@ class ReplayCameraTest(unittest.TestCase):
 
     def test_a_frame_is_stamped_with_its_capture_on_the_play_s_clock(self) -> None:
         self.player.push(1, np.zeros((4, 6, 3), dtype=np.uint8), captured=12.5)
+        self.come(1)
         self.assertEqual(self.frames[0].timestamp, 12.5)
         assert self.frames[0].arrival is not None
         self.assertGreater(self.frames[0].arrival, 12.5)
@@ -72,12 +80,14 @@ class ReplayCameraTest(unittest.TestCase):
     def test_without_info_its_frames_are_straight_and_not_straightened_again_and_its_depth_is_on_its_own_view(self) -> None:
         self.player.push(1, np.zeros((4, 6, 3), dtype=np.uint8), captured=12.5)
         self.player.push(1, np.zeros((4, 6), dtype=np.uint16), FrameType.DEPTH, captured=12.5)
+        self.come(2)
         self.assertEqual([(f.reprojection, f.mirror, f.straightened) for f in self.frames], [(None, False, True), (None, False, False)])
 
     def test_a_recorded_frame_s_depth_takes_its_video_s_time(self) -> None:
         self.player.push(1, np.zeros((4, 6, 3), dtype=np.uint8))
         time.sleep(0.003)
         self.player.push(1, np.zeros((4, 6), dtype=np.uint16), FrameType.DEPTH)
+        self.come(2)
         self.assertEqual([f.kind for f in self.frames], [FrameType.VIDEO, FrameType.DEPTH])
         self.assertEqual(self.frames[1].timestamp, self.frames[0].timestamp)
 
@@ -85,14 +95,64 @@ class ReplayCameraTest(unittest.TestCase):
         confidence = np.full((4, 6), 200, np.uint8)
         self.player.push(1, np.zeros((4, 6), dtype=np.uint16), FrameType.DEPTH, confidence=confidence)
         self.player.push(1, np.zeros((4, 6), dtype=np.uint16), FrameType.DEPTH)
+        self.come(2)
         self.assertIs(self.frames[0].confidence, confidence)
         self.assertIsNone(self.frames[1].confidence)
 
     def test_stopped_it_emits_nothing(self) -> None:
         self.camera.stop()
         self.player.push(1, np.zeros((4, 6, 3), dtype=np.uint8))
+        time.sleep(0.05)
         self.assertEqual(self.frames, [])
         self.assertFalse(self.camera.connected)
+
+    def push_recorded(self, captured: float, latency: float | None, depth: bool = False) -> None:
+        metadata = FrameMetadata(10.0, video_latency=latency)
+        self.player.push(1, np.zeros((4, 6, 3), dtype=np.uint8), captured=captured, metadata=metadata)
+        if depth:
+            self.player.push(1, np.zeros((4, 6), dtype=np.uint16), FrameType.DEPTH, captured=captured, metadata=metadata)
+
+    def test_a_frame_goes_out_its_recorded_latency_after_its_capture_its_depth_with_it(self) -> None:
+        captured = time.perf_counter()
+        self.push_recorded(captured, 0.04, depth=True)
+        self.assertEqual(self.frames, [])
+        self.come(2)
+        self.assertEqual([f.kind for f in self.frames], [FrameType.VIDEO, FrameType.DEPTH])
+        for frame in self.frames:
+            assert frame.arrival is not None
+            self.assertEqual(frame.timestamp, captured)
+            self.assertGreaterEqual(frame.arrival, captured + 0.04)
+            self.assertLess(frame.arrival, captured + 0.06)
+
+    def test_frames_go_out_in_capture_order_where_a_later_one_s_latency_is_the_shorter(self) -> None:
+        captured = time.perf_counter()
+        self.push_recorded(captured, 0.08, depth=True)
+        self.push_recorded(captured + 0.01, 0.0, depth=True)
+        self.push_recorded(captured + 0.02, None)                  # without a recorded latency at once, after them
+        self.come(5)
+        self.assertEqual([f.timestamp - captured for f in self.frames], sorted(f.timestamp - captured for f in self.frames))
+        self.assertGreaterEqual(self.frames[2].arrival, captured + 0.08)
+        self.assertEqual([f.kind for f in self.frames], [FrameType.VIDEO, FrameType.DEPTH, FrameType.VIDEO, FrameType.DEPTH, FrameType.VIDEO])
+
+    def test_a_jump_clears_the_waiting_frames_and_their_last_moment(self) -> None:
+        captured = time.perf_counter()
+        self.push_recorded(captured, 5.0)
+        self.player.jump()
+        self.push_recorded(captured + 0.01, 0.02)
+        self.come(1)
+        time.sleep(0.05)
+        self.assertEqual([f.timestamp for f in self.frames], [captured + 0.01])
+        self.assertLess(self.frames[0].arrival, captured + 0.5)
+
+    def test_what_the_readings_show_follows_as_the_frame_goes_out(self) -> None:
+        info = ChunkInfo(6, 4, None, False, 50.0)
+        with patch.object(self.player, 'get_chunk_info', return_value=info):
+            self.player.push(1, np.zeros((4, 6, 3), dtype=np.uint8), captured=time.perf_counter(),
+                             metadata=FrameMetadata(10.0, FrameReadings(12.0, 1.0, 8000, 400), 0.05))
+        self.assertNotEqual(self.readings.tilt_measured, 12.0)
+        self.come(1)
+        self.assertEqual(self.readings.tilt_measured, 12.0)
+        self.assertFalse(self.frames[0].straightened)               # the chunk's info as the frame came in
 
 
 def recorded(timestamp: float, latency: float | None = 0.03, tracklets: bool = True) -> FrameMetadata:

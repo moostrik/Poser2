@@ -1,8 +1,8 @@
 """A camera fed from recordings without a device: the `Player`'s clip frames, handed over as the camera
 delivered them, and the players in them as the camera's tracklets.
 
-A frame is stamped with its capture on the play's clock (`PlayClock`), arriving as late after it as it
-came live, and goes on as the camera delivered it: the mirror as recorded, depth frames with the recorded
+A frame is stamped with its capture on the play's clock (`PlayClock`), at which the player hands it over, and is held
+back by its recorded latency, so it arrives as late after its capture as it came live. It goes on as the camera delivered it: the mirror as recorded, depth frames with the recorded
 alignment, and the reprojection in the app's `projection` through its `rotation` (the recording keeps neither), with
 the app's `tilt_correction` of the recorded tilt past the app's `view_tilt` and the recorded roll on the recorded
 lens, for a chunk
@@ -11,15 +11,15 @@ lens, so a recording played can be recorded again as it was. The device's warp i
 what was recorded.
 
 A recording that keeps the tracklets plays them: each frame's after its recorded latency, stamped with the frame's
-capture, from this camera's own thread, marked `straightened`: they are in the straight image, so nothing straightens
-them again. It makes no data of its own: whether an app uses them or its host detection's is the app's choice.
+capture, marked `straightened`: they are in the straight image, so nothing straightens
+them again. The frames and the tracklets go out from this camera's own thread. It makes no data of its own: whether an app uses them or its host detection's is the app's choice.
 """
 
 import heapq
 import logging
 import math
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from threading import Lock, Thread
 from typing import Callable, Protocol
 
@@ -41,6 +41,14 @@ class PlayerFeed(Protocol):
     def get_chunk_info(self, cam_id: int) -> ChunkInfo | None: ...
 
 
+@dataclass(frozen=True)
+class HeldFrame:
+    """A clip frame that waits for its moment: its chunk's info as it came in, and its stamp."""
+    clip: ClipFrame
+    info: ChunkInfo | None
+    timestamp: float
+
+
 class Camera:
     def __init__(self, player: PlayerFeed, readings: RigCameraReadings, cam_id: int = 0,
                  tilt_correction: TiltCorrection | None = None, rotation: int = 0) -> None:
@@ -54,9 +62,10 @@ class Camera:
         self.tilt_correction: TiltCorrection | None = tilt_correction
         self._video_timestamp: float | None = None     # the stamp of the recorded frame being handed over
 
-        # The recorded tracklets waiting for their moment: (due, order, message), on this camera's thread
-        self._waiting: list[tuple[float, int, CameraTracklets]] = []
+        # The frames and the recorded tracklets waiting for their moment: (due, order, item), on this camera's thread
+        self._waiting: list[tuple[float, int, HeldFrame | CameraTracklets]] = []
         self._order: int = 0
+        self._last_due: float = -math.inf               # the newest frame's moment, until a jump
         self._lock: Lock = Lock()
         self._waker: Waker = Waker()
         self._thread: Thread | None = None
@@ -72,12 +81,12 @@ class Camera:
         return self.running
 
     def start(self) -> None:
-        """Hooks into the player (before it runs), and starts the thread the recorded tracklets go out on; the frames
-        come on the player's threads."""
+        """Hooks into the player (before it runs), and starts the thread the frames and the recorded tracklets go
+        out on; the frames come in on the player's threads."""
         self.player.add_frame_callback(self._clip_callback)
         self.player.add_jump_callback(self._on_jump)
         self.running = True
-        self._thread = Thread(target=self._send_recorded, daemon=True, name=f'ReplayTracklets{self.cam_id}')
+        self._thread = Thread(target=self._send_recorded, daemon=True, name=f'ReplayCamera{self.cam_id}')
         self._thread.start()
 
     def stop(self) -> None:
@@ -112,23 +121,40 @@ class Camera:
     # ── Hand-over ──────────────────────────────────────────────────────
 
     def _clip_callback(self, clip: ClipFrame) -> None:
-        """A clip frame, on the player's thread, to the callbacks: stamped with its capture on the play's clock,
-        or its hand-over for a recording without metadata, and its hand-over as its arrival; a depth with its
-        confidence. The player hands a recorded frame's video first, so its depth takes the video's stamp: one
-        capture, one time."""
+        """A clip frame, on the player's thread: it waits for its recorded latency, no sooner out than the frame before
+        it, one without a recorded latency at once. Stamped with its capture on the play's clock, or its hand-over for
+        a recording without metadata. The player hands a recorded frame's video first, so its depth takes the video's
+        stamp: one capture, one time."""
         if not self.running or clip.cam_id != self.cam_id:
             return
+        info: ChunkInfo | None = self.player.get_chunk_info(self.cam_id)
+        metadata: FrameMetadata | None = clip.metadata if isinstance(clip.metadata, FrameMetadata) else None
+        handed: float = time.perf_counter()
+        # The player hands a frame's tracks with one stamp; without metadata the depth takes its video's
+        timestamp: float = clip.timestamp if clip.timestamp is not None else handed
+        if clip.kind == FrameType.VIDEO:
+            self._video_timestamp = timestamp
+        elif clip.timestamp is None and self._video_timestamp is not None:
+            timestamp = self._video_timestamp
+        latency: float | None = metadata.video_latency if metadata is not None else None
+        due: float = timestamp + latency if latency is not None else handed
+        with self._lock:
+            if not self.running:
+                return
+            self._last_due = max(due, self._last_due)
+            self._push(self._last_due, HeldFrame(clip, info, timestamp))
+        self._waker.set()
+
+    def _emit_frame(self, held: HeldFrame) -> None:
+        """A frame at its moment, on this camera's thread, to the callbacks: its arrival now; a depth with its
+        confidence. The tracklets recorded of it wait for theirs."""
+        clip, info, timestamp = held.clip, held.info, held.timestamp
         frame_type: FrameType = clip.kind
-        captured: float | None = clip.timestamp
         metadata: FrameMetadata | None = clip.metadata if isinstance(clip.metadata, FrameMetadata) else None
         arrival: float = time.perf_counter()
-        info: ChunkInfo | None = self.player.get_chunk_info(self.cam_id)
         if frame_type == FrameType.VIDEO:
-            self._video_timestamp = captured if captured is not None else arrival
-            self.rates.add_video(arrival, self._video_timestamp)
+            self.rates.add_video(arrival, timestamp)
             self._update_tilt(metadata.readings if metadata is not None else None, info)
-        # The player hands a frame's tracks with one stamp; without metadata the depth takes its video's
-        timestamp: float = captured if captured is not None else self._video_timestamp if self._video_timestamp is not None else arrival
         if frame_type == FrameType.DEPTH:
             self.rates.add_depth(arrival, timestamp)
         straight: bool = info is None or info.straightened      # when delivered; without info nothing is straightened again
@@ -163,13 +189,14 @@ class Camera:
             self.readings.tilt_corrected = self.tilt_correction.tilt
             self.readings.roll_corrected = self.tilt_correction.roll
 
-    # ── The recorded tracklets ─────────────────────────────────────────
+    # ── What waits for its moment ──────────────────────────────────────
 
     def _on_jump(self) -> None:
         """The player starts somewhere that does not follow what played (a loop, a seek): what still waits
         belongs to the frames before it, and is dropped."""
         with self._lock:
             self._waiting.clear()
+            self._last_due = -math.inf
 
     def _queue_recorded(self, metadata: FrameMetadata, timestamp: float) -> None:
         """The frame's recorded tracklets, due their recorded latency after its stamp; none for a frame no tracklets
@@ -181,27 +208,34 @@ class Camera:
                                                               timestamp=timestamp) for t in metadata.tracklets]
             message = CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets, straightened=True)
             due: float = timestamp + (metadata.tracklet_latency or 0.0)
-            heapq.heappush(self._waiting, (due, self._order, message))
-            self._order += 1
+            self._push(due, message)
         self._waker.set()
 
+    def _push(self, due: float, item: HeldFrame | CameraTracklets) -> None:
+        """One more that waits, under the lock; of one moment they go out in the order they came."""
+        heapq.heappush(self._waiting, (due, self._order, item))
+        self._order += 1
+
     def _send_recorded(self) -> None:
-        """This camera's thread: each waiting message out at its moment, stamped with its arrival."""
+        """This camera's thread: each waiting frame and tracklets out at its moment, stamped with its arrival."""
         while True:
             with self._lock:
                 if not self.running:
                     return
                 due: float | None = self._waiting[0][0] if self._waiting else None
-                message: CameraTracklets | None = None
+                item: HeldFrame | CameraTracklets | None = None
                 if due is not None and due <= time.perf_counter():
-                    _, _, message = heapq.heappop(self._waiting)
-            if message is None:
+                    _, _, item = heapq.heappop(self._waiting)
+            if item is None:
                 self._waker.wait(due)
                 continue
             try:
-                self._emit_tracklets(replace(message, arrival=time.perf_counter()))
+                if isinstance(item, HeldFrame):
+                    self._emit_frame(item)
+                else:
+                    self._emit_tracklets(replace(item, arrival=time.perf_counter()))
             except Exception:
-                logger.exception("Replay camera %d: tracklets not sent", self.cam_id)
+                logger.exception("Replay camera %d: %s not sent", self.cam_id, 'frame' if isinstance(item, HeldFrame) else 'tracklets')
 
     def _emit_tracklets(self, message: CameraTracklets) -> None:
         if message.arrival is not None:

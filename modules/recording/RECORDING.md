@@ -42,7 +42,7 @@ whose tilt is tuned anew so plays its tracklets and poses on the old straighteni
 make fresh ones ([the recorded poses](#the-recorded-poses)).
 
 Every part carries its capture time (`timestamp`) and the moment the backend handed it over (`arrival`), on
-`perf_counter`. Their difference, the latency, is stored with the part, so a playback hands each part as late after
+`perf_counter`. Their difference, the latency, is stored with the part, so a replay hands each part on as late after
 its capture as it came live.
 
 A recording is a folder named after its start time (and the panel's `name`), with a counter (`-2`, `-3`) when a
@@ -201,7 +201,7 @@ a track: expected, and held by the chunk they play from. The rules it keeps, eac
 
 | Rule                                                                       | Why                                                                              |
 |----------------------------------------------------------------------------|----------------------------------------------------------------------------------|
-| A frame comes at its recorded capture plus its `video_latency`             | as late after its capture as live, and a frame lost live leaves its gap          |
+| A frame is handed over at its recorded capture, whoever listens            | the latency is the camera's; a frame lost live leaves its gap                    |
 | One origin for every camera and track, from the earliest first frame       | cameras that started apart or dropped unlike frames play in step                 |
 | A frame's tracks go out together, stamped with its capture on the clock    | downstream takes time from the frame, as live                                    |
 | A frame's capture is on the origin its moment was last read on             | a catch-up as it goes out would stamp it after its send                          |
@@ -255,8 +255,13 @@ recorded tilt past its `view_tilt` and the recorded roll on the recorded lens, e
 from the IMU's newest tilt and roll, the recording keeps those read with the frame **(deduction)**. It takes only its readings
 (`RigCameraReadings`), which it fills as a live camera does, and the app's rotation: its lens comes with the recording.
 
+It holds each frame back by its recorded `video_latency`, as the player hands it over at its capture: a frame goes out
+that much later, no sooner than the frame before it, its depth with it; one without a recorded latency at once. A camera
+fed the clips gets them at their captures, 20 ms apart in a recording of 50 fps, and adds its own latency. A jump drops
+the frames that wait, as it does the tracklets.
+
 Its tracklets are the recorded ones, at their frame's stamp plus their `tracklet_latency`: the same messages at the
-same timing as live, marked `straightened` ([What is recorded](#what-is-recorded)). They go out from the camera's own thread, so nothing but the hand-over runs on the player's. It
+same timing as live, marked `straightened` ([What is recorded](#what-is-recorded)). The frames and the tracklets go out from the camera's own thread, so nothing but the hand-over runs on the player's. It
 makes no data of its own and does not know what is used: an app with the PC detector
 hands its tracker the OC-SORT trackers' tracklets in their place ([PERCEPTION.md](../perception/PERCEPTION.md#the-perception-stage),
 [TRACKER.md](../tracker/TRACKER.md#the-oc-sort-tracker)), another model, timing and GPU load than live.

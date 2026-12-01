@@ -1,4 +1,4 @@
-"""An OAK4 fed a recording: a clip frame goes into the clip queue as packed NV12, stamped with its send and numbered; it
+"""An OAK4 fed a recording: a clip frame goes into the clip queue as packed NV12, stamped with its capture and numbered; it
 comes back with its own readings and source frame; the first open waits for the recording, and a paused player reopens
 nothing. Runs without a device (a fake queue), on a depthai 3 install (`.venv`)."""
 
@@ -21,6 +21,7 @@ from modules.camera.oak4.messages import packed_nv12
 
 CAMERA: str = 'modules.camera.oak4.camera'
 SIZE: tuple[int, int] = (16, 8)
+OFFSET: float = 2.25        # perf_counter less depthai's clock
 LENS: list[list[float]] = [[20.0, 0.0, 8.0], [0.0, 20.0, 4.0], [0.0, 0.0, 1.0]]
 ALIGNMENT: DepthAlignment = DepthAlignment(LENS, LENS, SIZE, np.eye(4).tolist())
 
@@ -53,7 +54,7 @@ def info(straightened: bool | None = False, mirror: bool = False, cam_id: int = 
 class ClipInputTest(unittest.TestCase):
     def setUp(self) -> None:
         self.queue = FakeQueue()
-        self.input = ClipInput(self.queue, SIZE, LENS, 0)
+        self.input = ClipInput(self.queue, SIZE, LENS, 0, OFFSET)
 
     def test_a_frame_goes_in_as_it_comes_back_unpadded(self) -> None:
         self.input.send(clip(image=nv12(3)))
@@ -63,13 +64,31 @@ class ClipInputTest(unittest.TestCase):
         self.assertEqual((sent.fb.p1Offset, sent.fb.p2Offset, sent.fb.p3Offset), (0, 128, 128))
         np.testing.assert_array_equal(packed_nv12(sent), nv12(3))
 
-    def test_both_its_stamps_are_its_send(self) -> None:
-        before = dai.Clock.now()  # pyright: ignore[reportCallIssue]
+    def test_both_its_stamps_are_its_capture_on_depthai_s_clock(self) -> None:
         self.input.send(clip())
-        after = dai.Clock.now()  # pyright: ignore[reportCallIssue]
         sent = self.queue.sent[0]
-        self.assertTrue(before <= sent.getTimestamp() <= after)
+        self.assertAlmostEqual(sent.getTimestamp().total_seconds(), 12.5 - OFFSET, places=6)
         self.assertEqual(sent.getTimestamp(), sent.getTimestampDevice())
+
+    def test_without_a_capture_its_stamp_is_its_send(self) -> None:
+        before = dai.Clock.now()  # pyright: ignore[reportCallIssue]
+        self.input.send(replace(clip(), timestamp=None))
+        after = dai.Clock.now()  # pyright: ignore[reportCallIssue]
+        self.assertTrue(before <= self.queue.sent[0].getTimestamp() <= after)
+
+    def test_after_a_catch_up_the_stamps_still_rise(self) -> None:
+        captures: list[float] = [10.0, 10.02, 10.54, 10.56]         # the play's clock moved half a second on
+        for number, captured in enumerate(captures):
+            self.input.send(replace(clip(number), timestamp=captured))
+        stamps: list[float] = [sent.getTimestamp().total_seconds() for sent in self.queue.sent]
+        np.testing.assert_allclose(np.diff(stamps), np.diff(captures), atol=1e-6)
+
+    def test_the_frame_timeout_counts_from_the_send_not_from_the_capture(self) -> None:
+        before: float = time.perf_counter()
+        self.input.send(clip())
+        sent: float | None = self.input.oldest_out()
+        assert sent is not None
+        self.assertGreaterEqual(sent, before)
 
     def test_each_frame_is_numbered_from_0(self) -> None:
         for _ in range(3):
@@ -116,7 +135,7 @@ class ClipCameraTest(unittest.TestCase):
         camera._set_resolution(settings.resolution)
         camera._read_frame_lens()
         queue = FakeQueue()
-        camera.clip_input = ClipInput(queue, camera.frame_size, LENS, 0)
+        camera.clip_input = ClipInput(queue, camera.frame_size, LENS, 0, camera._clock_offset)
         camera.running = True
         frames: list[CameraFrame] = []
         camera.add_frame_callback(frames.append)

@@ -18,8 +18,7 @@ class _Origin:
 class PlayClock:
     """The recorded time of one chunk's play, on `perf_counter`: the `FrameSchedule` every reader of the chunk
     shares. From `start` frame `n` of a camera is captured at the origin plus its recorded capture time minus the
-    base, the earliest first frame's of the cameras (`capture`), and due at that plus its recorded latency
-    (`moment`); a frame lost live leaves its gap. A reader that falls behind moves the origin for every reader, as
+    base, the earliest first frame's of the cameras (`capture`), and due then (`moment`); a frame lost live leaves its gap. A reader that falls behind moves the origin for every reader, as
     far as its frame is still behind (`catch_up`).
     The chunk after it in the recording carries its origin and base on (`carry_on`): the two clocks share the
     origin, so the recorded time runs on across the two while both play. A camera without recorded times (an old
@@ -61,7 +60,7 @@ class PlayClock:
         if origin is None:
             return now
         with origin.lock:
-            due: float | None = self._moment(cam_id, frame_id, origin.origin)
+            due: float | None = self._capture(cam_id, frame_id, origin.origin)
             if due is None:
                 return now
             late: float = now - due
@@ -83,13 +82,13 @@ class PlayClock:
             return self._capture(cam_id, frame_id, read if read is not None else origin.origin)
 
     def moment(self, cam_id: int, frame_id: int) -> float | None:
-        """When the frame is handed over: its capture plus the latency it came with live."""
+        """When the frame is handed over: at its capture."""
         origin: _Origin | None = self._origin
         if origin is None:
             return None
         with origin.lock:
             self._read[(cam_id, frame_id)] = origin.origin
-            return self._moment(cam_id, frame_id, origin.origin)
+            return self._capture(cam_id, frame_id, origin.origin)
 
     def _capture(self, cam_id: int, frame_id: int, origin: float) -> float | None:
         if cam_id not in self._frames:
@@ -98,14 +97,6 @@ class PlayClock:
         if frame is None or self._base is None:
             return None
         return origin + frame.timestamp - self._base
-
-    def _moment(self, cam_id: int, frame_id: int, origin: float) -> float | None:
-        captured: float | None = self._capture(cam_id, frame_id, origin)
-        if captured is None:
-            return None
-        frame: FrameMetadata | None = self._frame(cam_id, frame_id)
-        latency: float | None = frame.video_latency if frame is not None else None
-        return captured + (latency or 0.0)
 
     def _frame(self, cam_id: int, frame_id: int) -> FrameMetadata | None:
         cam_frames: Sequence[FrameMetadata] | None = self._frames.get(cam_id)

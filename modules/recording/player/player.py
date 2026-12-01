@@ -1,6 +1,6 @@
 """Plays a folder of camera recordings: every camera's chunks in step on one clock, the recorded time
-(`PlayClock`), each frame handed over as late after its recorded capture as it came live, a frame's
-tracks together (`FrameHandOver`), between in and out markers on the timeline, and the panel's playback
+(`PlayClock`), each frame handed over at its recorded capture, a frame's tracks
+together (`FrameHandOver`), between in and out markers on the timeline, and the panel's playback
 readouts. It feeds a source (the oak `Camera` with clips, or the replay camera). A chunk is one `.mkv` with color,
 depth and its confidence when they were recorded, and metadata (`chunk`), or a color-only clip of before. The app
 declares the tracks it plays (`expected_tracks`), and the tracks a folder holds are read from its chunks when it opens

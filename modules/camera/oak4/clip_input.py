@@ -4,6 +4,7 @@ and tracker run on it as on the sensor's (OAK4.md, the backend)."""
 import logging
 import time
 from dataclasses import dataclass
+from datetime import timedelta
 from threading import Lock
 from typing import Protocol
 
@@ -45,18 +46,19 @@ class ClipDepth:
 
 
 class ClipInput:
-    """One open device's clip queue: each clip frame goes in packed NV12, stamped with its send on depthai's clock,
-    numbered from 0, with the recording's lens and size as its transformation, and with its warp in one message where
-    the camera straightens it. The send is the hand-over to the device;
-    what the frame had of its recording waits for its number to come back (`take`), and a gap in the numbers is a clip
+    """One open device's clip queue: each clip frame goes in packed NV12, stamped with its capture on depthai's clock,
+    through the open's `clock_offset`, with its send where the recording has none, numbered from 0, with the recording's lens and size as its transformation, and with its warp in one message where
+    the camera straightens it. What the frame had of its recording waits for its number to come back (`take`), and a gap in the numbers is a clip
     frame dropped on the way. A recorded depth is not sent: it waits under the number of the color frame sent last
     (`put_depth`), which the player hands over right before it, for that frame to go out (`take_depth`), and goes with a
     frame that never comes back."""
 
-    def __init__(self, queue: ClipQueue, size: tuple[int, int], intrinsics: list[list[float]] | None, cam_id: int) -> None:
+    def __init__(self, queue: ClipQueue, size: tuple[int, int], intrinsics: list[list[float]] | None, cam_id: int,
+                 clock_offset: float) -> None:
         self.queue: ClipQueue = queue
         self.size: tuple[int, int] = size       # (width, height) the recording's frames have
         self.cam_id: int = cam_id
+        self._clock_offset: float = clock_offset
         self._transformation: dai.ImgTransformation = (dai.ImgTransformation(size[0], size[1], intrinsics)
                                                        if intrinsics is not None else dai.ImgTransformation(*size))
         self._warned_size: bool = False
@@ -99,9 +101,9 @@ class ClipInput:
             self._last_sent = sequence
             self._out[sequence] = SentClip(clip.readings, clip.source_frame, warp.reprojection if warp is not None else None,
                                            time.perf_counter())
-        now = clock_now()
-        img.setTimestamp(now)
-        img.setTimestampDevice(now)
+        stamp: timedelta = timedelta(seconds=clip.timestamp - self._clock_offset) if clip.timestamp is not None else clock_now()
+        img.setTimestamp(stamp)
+        img.setTimestampDevice(stamp)
         message: dai.ADatatype = img
         if warp is not None:
             group = dai.MessageGroup()

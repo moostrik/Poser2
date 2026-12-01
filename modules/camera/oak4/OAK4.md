@@ -786,8 +786,9 @@ IMU, no Neural Depth and no IR control. low_flow and deep_flow do so in -sim wit
 - Each frame is sent on the player's callback (`ClipInput`), so the camera gets the recording's own rate. The host's
   queue holds one frame and drops the oldest, so a slow chain never holds the player's thread. The frames are numbered
   from 0 at each open; a gap in the numbers that come back counts as a drop of the camera's clips.
-- A frame is stamped with its send on depthai's clock, not with its recorded capture as the OAK-D's, which would add
-  the recorded latency to every latency measured. Latencies compare among fed frames only.
+- A frame is stamped with its recorded capture, at which the player hands it over, on depthai's clock through the
+  open's `clock_offset`, so the stamps are as even as the recording's; with its send where the recording has no times.
+  Latencies count from the capture and compare among fed frames only. The frame timeout counts from the send.
 - A frame goes in as packed NV12, as the player hands it (`Player(nv12=True)`) and as the camera's own frame comes, so
   nothing converts or scales it. The recording's lens and size go in as its `ImgTransformation`; the camera's lens is
   the recording's, from its clip info, and one that holds none is turned by the rotation alone. At 50 fps the 992x800 frame is 476 Mbit/s to the device and as much back,

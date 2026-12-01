@@ -448,7 +448,7 @@ class Camera(Thread):
         if clips is not None:
             info: ClipInfo | None = self.clip_info
             self.clip_input = ClipInput(clips.createInputQueue(maxSize=CLIP_QUEUE_SIZE, blocking=False),
-                                        self.frame_size, info.intrinsics if info is not None else None, self.cam_id)
+                                        self.frame_size, info.intrinsics if info is not None else None, self.cam_id, self._clock_offset)
         if outputs.control is None:
             return
         control: dai.InputQueue = outputs.control.createInputQueue()

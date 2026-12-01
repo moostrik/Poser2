@@ -7,43 +7,10 @@ fact)** what was told, **(seen)** what is read in the code.
 The recorder in the other apps is in their plans: [hd_trio's](../../apps/hd_trio/HD_TRIO_PLAN.md) A1,
 [white_space's](../../apps/white_space/WHITE_SPACE_PLAN.md) A1.
 
-## A. The player keeps time
+## B. Reading a chunk's metadata
 
 Written 2026-12-01 at 4b3c3fe4, Matthias' go the same day. **(measured)** is from that day's probes: deep_flow `-sim` replay
-on `20261201-160724_DeepMeasurement`, two runs with a seek to 0.93 and a loop in each 10 to 12 s, and the player alone.
-
-- **A5. A fed frame is sent and stamped at its capture.** Problem: the player hands a frame over at its capture plus
-  `video_latency`, as a replay needs, also to a device that adds its own latency, and the OAK4's `ClipInput.send` stamps it
-  with that send **(seen)**. The recorded capture is steady, 20.00 ms with a spread of 0.01, but the arrival it is sent at
-  has a spread of 0.89 and ranges 12.0 to 28.2 ms; the new recording's stamps spread 1.45, from 9.6 to 28.8. The source's
-  arrival explains 35 % of that variance, its capture none; the rest, 1.16 ms, is our own hand-over **(measured, from the two
-  recordings' 3098 paired frames)**. The player's wait is not it: in a replay a frame goes out 0.8 ms after its moment
-  at the median, 1.9 at p99 **(measured)**; what the fed run adds was not measured. To do:
-  - The player plays the recording, the latency is the camera's. `PlayClock.moment` is the frame's capture, without its
-    `video_latency`, so `FrameHandOver` hands every frame over at its capture, whoever listens.
-  - `replay.Camera`, the stand-in for a camera, holds each frame back by its recorded `video_latency` before its
-    callbacks: it goes out at its capture plus that, no sooner than the frame before it, a depth with its video; one
-    without a recorded latency at once. It waits on the thread the recorded tracklets have (`_queue_recorded`,
-    `_send_recorded`), its arrival, rates and tilt set as it goes out, its chunk's info taken as it comes in. A jump
-    clears the waiting frames and their last moment, as it does the tracklets.
-  - A fed camera gets its frames at their captures, 20 ms apart, and adds its own latency; a fed frame is 27 ms sooner.
-    The OAK4's `ClipInput` takes the open's `clock_offset` and stamps the frame with its capture, `clip.timestamp` less that
-    offset, its send where there is none; the OAK-D's stamps with the capture already. OAK4.md's reason for the send, the
-    recorded latency in every latency, is gone with it: its lines and RECORDING.md's *Playback* follow. `SentClip.sent`
-    stays the send: the frame timeout counts from it.
-
-  No app changes its wiring.
-
-  Test: `test_play_clock` (the moment is the capture), the replay's `test_camera` (a frame goes out its recorded latency
-  after its capture, in capture order also where a later frame's latency is the shorter, and a jump clears the waiting
-  frames), `test_clip_input` (the stamp is the capture on
-  depthai's clock through the offset, and after a catch-up it still rises). Run, 60 s, on his go: deep_flow fed
-  `archive/20261130-170746_DeepMeasurement`, recorded: the capture intervals are the source's to 0.1 ms, `video_latency`
-  about as now (10.5 ms, counted from the capture), no more drops than now. Then the remake, as the saved recording's stamps are
-  the uneven ones: deep_flow feeds `archive/20261130-170746_DeepMeasurement` into the OAK4 again and records it. The new
-  recording replaces `20261201-160724_DeepMeasurement`, which moves to `archive/` and is not deleted.
-
-## B. Reading a chunk's metadata
+on `archive/20261201-160724_DeepMeasurement`, two runs with a seek to 0.93 and a loop in each 10 to 12 s, and the player alone.
 
 - **B1. A chunk's metadata is read from the file itself.** Problem: at every load
   `ChunkReaders._read_metadata` starts an ffmpeg on the player's thread and waits for it without a limit (`chunk._run`,
@@ -86,15 +53,8 @@ on `20261201-160724_DeepMeasurement`, two runs with a seek to 0.93 and a loop in
 
 ## The rules it touches
 
-- CLAUDE.md Time: "A thread that waits for a moment waits on a `utils.Waker`" (A5)
-- CLAUDE.md Time: "Downstream of the camera, take time from the frame or the tick instead of reading a clock" (A5)
-- CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (A5, B1)
-- CLAUDE.md Data pipeline: "A stage hands on its items in capture order" (A5)
-- CLAUDE.md Performance: "Prefer the design with the lower latency, measured in the context of the app" (A5)
+- CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (B1)
 - CLAUDE.md Error handling: "Log exceptions with context; never fail silently" (B1)
 - CLAUDE.md API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (B1)
-- CLAUDE.md API evolution: "Update all affected call sites in the same change" (A5)
-- CLAUDE.md Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (A5, B1)
-- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (A5, B1)
-- camera.md: "Stamp a frame or tracklet message once, where the backend hands it over, with its moment of capture where the device reports one, else its arrival" (A5)
-- camera.md: "The parts of one capture carry one stamp" (A5)
+- CLAUDE.md Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (B1)
+- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (B1)

@@ -127,14 +127,14 @@ class RoundTripTest(unittest.TestCase):
         for i in range(count):
             self.assertLess(abs(depths[i][1] - (1000 + i * 30)), 40)
             self.assertEqual(depths[i][2], FrameReadings(-30.0 + i, 1.0, 1000, 100))
-        # On the recorded time: 1/60 s apart as recorded, not 1/120 as `fps` says, each 10 ms after its capture
+        # On the recorded time: 1/60 s apart as recorded, not 1/120 as `fps` says, each at its capture
         captures = [captured for _, captured in moments[:count]]
         assert all(c is not None for c in captures)
         steps = np.diff(np.array(captures, dtype=np.float64))
         np.testing.assert_allclose(steps, 1.0 / 60.0, atol=1e-6)
         lags = [came - captured for came, captured in moments[:count] if captured is not None]
-        self.assertGreater(float(np.median(lags)), 0.009)
-        self.assertLess(float(np.median(lags)), 0.03)
+        self.assertGreaterEqual(min(lags), 0.0)
+        self.assertLess(float(np.median(lags)), 0.015)
 
     def test_a_color_only_recording_is_one_chunk_with_its_metadata(self) -> None:
         count = 20
