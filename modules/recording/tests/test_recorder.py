@@ -1,6 +1,7 @@
 """`Recorder`: the bound on what waits for the encoders, the writers, a color-only recorder."""
 
 import tempfile
+import threading
 import time
 import unittest
 from dataclasses import replace
@@ -15,6 +16,7 @@ import numpy as np
 from modules import video
 from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, SourceFrame, TrackingStatus
 from modules.recording import Track, RecorderSettings
+from modules.recording.chunk import finish_unmerged
 from modules.recording.recorder import RecState
 from modules.recording.recording_join import FramePoses, RecordedCapture
 from modules.recording.tests.recordings import LENS, depth_frame, video_frame, recorder
@@ -59,6 +61,36 @@ class QueueTest(unittest.TestCase):
             self.recorder._start_recording()
             try:
                 self.assertTrue(self.recorder.frames[0].empty())
+            finally:
+                self.recorder.state = RecState.STOP
+                self.recorder._stop_recording()
+
+    def test_the_cleanup_of_a_crash_leaves_the_new_recording_alone(self) -> None:
+        made = threading.Event()
+        reset = self.recorder.recording_join.reset
+
+        def held(*args, **kwargs) -> None:
+            made.wait()
+            finish_unmerged(*args, **kwargs)
+
+        def after_the_cleanup() -> None:            # the folder is made, no file is open
+            made.set()
+            assert self.recorder._unmerged is not None
+            self.recorder._unmerged.join()
+            reset()
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            self.recorder.temp_path = Path(folder) / 'temp'
+            self.recorder.data_path = folder
+            left = self.recorder.temp_path / 'left'
+            left.mkdir(parents=True)
+            with patch('modules.recording.recorder.finish_unmerged', held), \
+                    patch.object(self.recorder.recording_join, 'reset', after_the_cleanup):
+                self.recorder._start_recording()
+            try:
+                self.assertFalse(left.exists())
+                assert self.recorder.folder_path is not None
+                self.assertTrue(self.recorder.folder_path.is_dir())
             finally:
                 self.recorder.state = RecState.STOP
                 self.recorder._stop_recording()

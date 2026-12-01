@@ -472,13 +472,11 @@ def read_metadata(path: Path, cam_id: int = 0) -> ChunkMetadata:
     return parse_metadata(text, cam_id) if text is not None else ChunkMetadata(None, [])
 
 
-def finish_unmerged(temp_path: Path, output_path: Path, container: Container = Container.MKV) -> None:
-    """Finish what a crash left in the temp folder as `container`: a chunk with its color, its depth and its
+def finish_unmerged(folders: list[Path], output_path: Path, container: Container = Container.MKV) -> None:
+    """Finish what a crash left in the temp `folders` as `container`: a chunk with its color, its depth and its
     confidence when it has them, and its metadata. A track cut off mid-write has no playable file, so its merge
     fails and its parts stay."""
-    if not temp_path.is_dir():
-        return
-    for folder in (entry for entry in temp_path.iterdir() if entry.is_dir()):
+    for folder in folders:
         for metadata in folder.glob(f'*_{METADATA_LABEL}_*{METADATA_SUFFIX}'):
             try:
                 _finish_unmerged_chunk(folder, metadata, output_path, container)

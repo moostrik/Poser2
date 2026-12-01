@@ -230,7 +230,8 @@ class Recorder(Thread):
     def _start_recording(self) -> None:
         output_path: Path = Path(self.data_path) / self.settings.output_path
         if self._unmerged is None or not self._unmerged.is_alive():        # what a crash left, beside the recording
-            self._unmerged = Thread(target=finish_unmerged, args=(self.temp_path, output_path, self.container), daemon=True,
+            left: list[Path] = [entry for entry in self.temp_path.iterdir() if entry.is_dir()] if self.temp_path.is_dir() else []
+            self._unmerged = Thread(target=finish_unmerged, args=(left, output_path, self.container), daemon=True,
                                     name='RecorderUnmerged')
             self._unmerged.start()
 

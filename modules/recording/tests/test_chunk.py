@@ -269,7 +269,7 @@ class MergeTest(unittest.TestCase):
             root = Path(folder)
             (root / 'temp' / 'take').mkdir(parents=True)
             write_parts(root / 'temp' / 'take')
-            finish_unmerged(root / 'temp', root / 'recordings')
+            finish_unmerged([root / 'temp' / 'take'], root / 'recordings')
             chunk = root / 'recordings' / 'take' / make_chunk_name(0, 0)
             self.assertTrue(chunk.is_file())
             self.assertEqual(video.probe(str(chunk), Track.CONFIDENCE).frames, PARTS)
@@ -279,7 +279,7 @@ class MergeTest(unittest.TestCase):
             root = Path(folder)
             (root / 'temp' / 'take').mkdir(parents=True)
             write_parts(root / 'temp' / 'take', confidence=False)        # its info line says it has one
-            finish_unmerged(root / 'temp', root / 'recordings')
+            finish_unmerged([root / 'temp' / 'take'], root / 'recordings')
             self.assertFalse((root / 'recordings' / 'take' / make_chunk_name(0, 0)).exists())
             self.assertEqual(len(list((root / 'temp' / 'take').iterdir())), 3)
 
