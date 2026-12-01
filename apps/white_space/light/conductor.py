@@ -10,7 +10,7 @@ forwards the finished LightFrame to the board and the output callbacks (UDP send
 from threading import Event, Thread
 from typing import Any, Callable
 
-from modules.utils import FPS, Verdict, on_target
+from modules.utils import FPS, DropWarning, Verdict, on_target
 
 from .clock import Clock, Tick
 from .frame import LightFrame, LightFrameCallback
@@ -191,6 +191,7 @@ class Conductor(Thread):
         self._board.set_light_frame(frame)
         self._notify_light_frame(frame)
         self._frame_rate.processed(tick.now)
+        DropWarning.set_first_picture(tick.now)
 
     # ------------------------------------------------------------------
     # Callbacks

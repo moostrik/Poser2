@@ -7,7 +7,7 @@ from typing import Any
 from modules.settings import BaseSettings, Field, Group, Widget, mirror
 from modules.utils import Color, Point2f, Rect
 
-from ..controls import (CONTROLS, Checklist, Control, DropsReadout, Fallback, PinnedReadout, Order, Playlist, SortableList, SwitchList, ViewerStacks, access_css_class,
+from ..controls import (CONTROLS, Checklist, Control, Fallback, PinnedReadout, Order, Playlist, SortableList, SwitchList, ViewerStacks, access_css_class,
                         control_class, format_readout, format_time, generate_label)
 from ..page import cam_ids
 
@@ -268,58 +268,6 @@ class TestViewerStacks(unittest.TestCase):
         self.root.other.monitor_0.z = 4
         self.root.viewers.enabled = [False, False]
         self.assertEqual(len(self.control.layouts), layouts)
-
-
-class Drops(BaseSettings):
-    stages = Field([""], access=Field.READ)
-    recent = Field([0], access=Field.READ, joined=True)
-    totals = Field([0], access=Field.READ, joined=True)
-
-
-class TestDropsReadout(unittest.TestCase):
-    """The chips of the drops row; no element is drawn."""
-
-    def setUp(self) -> None:
-        def fill(control: Any, chips: list[tuple[str, bool]]) -> None:
-            control.chips = chips
-            control.fills = getattr(control, "fills", 0) + 1
-
-        def build(control: Any) -> None:
-            control.show(control.shown)
-
-        self.settings = Drops()
-        self.settings.initialize()
-        self.write([], [], [])
-        cls: Any = type("Bare", (DropsReadout,), {"widget": None, "_fill": fill, "build": build})
-        self.control = cls(self.settings, "stages", self.settings.fields["stages"])
-
-    def write(self, stages: list[str], recent: list[int], totals: list[int]) -> None:
-        self.settings.stages = stages
-        self.settings.recent = recent
-        self.settings.totals = totals
-
-    def test_without_drops_there_is_no_chip(self) -> None:
-        self.assertEqual(self.control.chips, [])
-
-    def test_a_chip_is_red_while_its_stage_dropped_over_the_last_10_s(self) -> None:
-        self.write(["Camera 0", "PoseEstimator"], [0, 3], [4, 12])
-        self.assertEqual(self.control.chips, [("Camera 0 0/4", False), ("PoseEstimator 3/12", True)])
-        self.settings.recent = [0, 0]
-        self.assertEqual(self.control.chips, [("Camera 0 0/4", False), ("PoseEstimator 0/12", False)])
-
-    def test_lists_of_different_lengths_wait_for_the_next_change(self) -> None:
-        self.write(["A"], [1], [1])
-        fills = self.control.fills
-        self.settings.stages = ["A", "B"]
-        self.settings.recent = [1, 2]
-        self.assertEqual(self.control.fills, fills)
-        self.settings.totals = [1, 2]
-        self.assertEqual(self.control.chips, [("A 1/1", True), ("B 2/2", True)])
-
-    def test_unbind_ends_it(self) -> None:
-        self.control.unbind()
-        self.write(["A"], [1], [1])
-        self.assertEqual(self.control.chips, [])
 
 
 class CamReadings(BaseSettings):

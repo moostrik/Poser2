@@ -54,24 +54,20 @@ at most that much, ten times a second **(deduction)**.
 ## The pinned bar
 
 The bar above the tabs holds the pinned fields of the whole tree, in the order of the panel's cards; a pinned field
-that is not `visible` is in the bar alone. It has three rows:
+that is not `visible` is in the bar alone. It has two rows:
 
 - The main row (`Pinned.MAIN`): the controls, then the read-only ones, the status badges first. Beside its controls
   and its show's own readouts every app pins the same ones: `Camera` (but smile), `Output` and `Drops`. `Output` is the rate of what the show puts out. Each
   rate is the average and the 1% low over the last 10 s (`utils.FPS`), green while the average is within 5 % of its
-  target and the 1% low at least 90 % of it, and without a color when there is no target. `Drops` is what all stages dropped over the last 10 s.
+  target and the 1% low at least 90 % of it, and without a color when there is no target. `Drops` is what all stages
+  dropped over the last 10 s: green without any, amber with one, red with one in each of those seconds, grey until 10 s after
+  the first picture (white_space: the first light frame); the log names the stage ([UTILS.md](../utils/UTILS.md#stage)).
 - The latency row (`Pinned.LATENCY`), "Latency", folded until it is opened: each step's latency since the capture,
   average and 99th percentile in ms (`utils.Latency`), in the order the chain runs. The last is the end-to-end
   latency; the gap between two is that step's own time. In -sim it counts from the playback. A camera's chips (`Video`,
   deep_flow's `Depth`) are pinned in its readings, one per camera, with the id of its `cam_<id>` group in the label where
   the app has several. `Poses` times the poses to their hand-on, whoever makes them, and the display does not wait for them; beside it stands
   the perception frame join's, `Perception frames`, in low_flow `Segmentations`, as its frames are the mask's. A chip in ms shows whole ms.
-- The drops row (`Pinned.DROPS`), "Drops", folded until it is opened: a chip for each stage that dropped, its items of
-  the last 10 s and since the start of the run (`DropWarning.counts`, [UTILS.md](../utils/UTILS.md#stage)), red while
-  the first is above 0; "none" without any. Which stages drop is not known when the tree is described, so the row is
-  three lists in `PanelSettings`, filled by the link thread. The stages are in chain order, which each app gives
-  `PanelServer` (`STAGES` in its `stages.py`): the board and the recorders are made before the cameras, so the order
-  they are made in is not the chain's.
 
 A light (`Widget.status`) shows its label in the color of its `Verdict`: grey, it cannot judge yet; green; amber, something is
 off and the show goes on; red, it does not. With `options` it shows the value of the field it names, with the fields joined to that one.

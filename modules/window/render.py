@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Any, Callable
 
-from modules.utils import Latency
+from modules.utils import DropWarning, Latency
 from .window_input import WindowInput
 from .window_manager import WindowManager
 from .window_settings import WindowManagerSettings
@@ -51,8 +51,10 @@ class Render(ABC):
         self._drawn = max(self._drawn, timestamp)
 
     def on_swap(self, now: float) -> None:
-        """The frame's windows are swapped, at `now`: a new image's latency, and the latency into the monitors."""
+        """The frame's windows are swapped, at `now`: a new image's latency, the first one told to the
+        drops' tally, and the latency into the monitors."""
         if self._drawn > self._swapped:
+            DropWarning.set_first_picture(now)
             self._swapped = self._drawn
             self._latency.add(now, self._drawn)
         settings: WindowManagerSettings = self.window_manager.settings

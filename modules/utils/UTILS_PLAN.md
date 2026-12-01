@@ -57,12 +57,6 @@ checked: white_space's shares of 32, as no log holds its light's rate.
 
 One commit a step, with its documents and tests. No app is run; Matthias looks at the bar himself.
 
-- **E2. Drops: the light and the terminal line only.** Problem **(seen)**: a loss shows in the light, in a row and in the stage's warning
-  line, and the start of nearly every run lights it. To do: the light is grey until 10 s after the first picture (white_space:
-  the first light frame), which `Render.on_swap` and the conductor tell the tally once; the verdict from the seconds of the last 10 with a loss. Gone:
-  the row, `Pinned.DROPS`, `DropsReadout`, the three lists, the remembered fold, `PanelServer`'s `stages`, each app's
-  `apps/<app>/stages.py` (not `apps/smile/render/stages.py`), `tests/test_stages.py`, `DropCount` and the totals. Check: `test_link`,
-  `test_state`, the drop warning's tests, the guard tests. PANEL.md, UTILS.md.
 - **E3. Camera: the rate and the mount.** Problem **(seen)**: the light judges the 1% low, and holds no value; nothing holds when the last
   frame came. To do: `CameraRates` gives the time since the last frame into the readings; the light is grey until 10 s after the app's
   start, then red without a frame, so a camera that never comes is red. The mount check stays in every app: in the flow apps it
@@ -79,17 +73,13 @@ One commit a step, with its documents and tests. No app is run; Matthias looks a
   low_flow's `_PerceptionFrameJoinSettings`: the join's readout is `Perception frames`. Check: a test of each app's pinned fields, the
   settings files, `oak4_probe.py` imports. PANEL.md, PERCEPTION.md, smile's README where it names a readout.
 
-## Open
-
-- The Drops row's chain order: each app's `stages.py` list and `tests/test_stages.py` exist only to sort the chips in pipeline order; sorting by name or first drop would remove both. Parked (Matthias, 2026-12-01).
-
 ## Rules topic E touches
 
-- CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (E2, E3, E4: each light waits for its own first item)
+- CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (E3, E4: each light waits for its own first item)
 - CLAUDE.md Settings: "Prefer a description for every field and panel shown to the user" (E5)
-- CLAUDE.md API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (E2 to E5)
-- CLAUDE.md API evolution: "Keep settings files in sync with code changes" (E2 to E5)
-- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (E2 to E5)
+- CLAUDE.md API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (E3 to E5)
+- CLAUDE.md API evolution: "Keep settings files in sync with code changes" (E3 to E5)
+- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (E3 to E5)
 
 ## Rules topic C touches
 

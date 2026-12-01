@@ -3,7 +3,7 @@ them per stage when they happen, the last 10 s and since the start."""
 
 import unittest
 
-from modules.utils import DropCount, DropWarning
+from modules.utils import DropCount, DropWarning, Verdict
 
 
 class DropWarningTest(unittest.TestCase):
@@ -71,6 +71,29 @@ class DropWarningTest(unittest.TestCase):
             warning.add()
         self.assertEqual(len(DropWarning._recent), 10)
         self.assertEqual(DropWarning.counts(self.now), {'one': DropCount(10, 100)})
+
+    def test_the_verdict_is_grey_until_10_s_after_the_first_picture(self) -> None:
+        self.assertEqual(DropWarning.verdict(100.0), Verdict.GREY)
+        DropWarning.set_first_picture(100.0)
+        DropWarning.set_first_picture(105.0)            # the first alone counts
+        self.warning('one').add()
+        self.assertEqual(DropWarning.verdict(109.9), Verdict.GREY)
+        self.assertEqual(DropWarning.verdict(110.0), Verdict.GREEN)     # the start's drop is 10 s old
+
+    def test_the_verdict_is_amber_with_a_drop_and_red_with_one_in_every_second(self) -> None:
+        DropWarning.set_first_picture(100.0)
+        warning = self.warning('one')
+        self.now = 120.5
+        warning.add(1000)
+        self.assertEqual(DropWarning.verdict(121.0), Verdict.AMBER)
+        for _ in range(8):
+            self.now += 1.0
+            warning.add()
+        self.assertEqual(DropWarning.verdict(129.0), Verdict.AMBER)     # 9 of the 10 seconds
+        self.now += 1.0
+        self.warning('other').add()
+        self.assertEqual(DropWarning.verdict(130.0), Verdict.RED)
+        self.assertEqual(DropWarning.verdict(139.9), Verdict.GREEN)
 
 
 if __name__ == '__main__':

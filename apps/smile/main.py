@@ -26,7 +26,6 @@ from . import sphere
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from .settings import Settings
-from .stages import STAGES
 from argparse import ArgumentParser, Namespace
 from enum import Enum
 import logging
@@ -86,7 +85,7 @@ class SmileMain():
             for window in self.settings.setup.windows.windows:
                 window.fullscreen = True
         self.settings.initialize()
-        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop, stages=STAGES)
+        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
 
         self.sequencer: Sequencer = Sequencer(self.settings.setup.sequence)
         # the generator fills the grin player with the grin frames, the render plays them on its own clock

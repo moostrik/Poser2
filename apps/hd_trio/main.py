@@ -20,7 +20,6 @@ from .artnet_bars import ArtNetBars
 from .board import RenderBoard
 from .pose.pipeline import pipeline_spec
 from .settings import Settings, Stage, ShowState, IntroSequenceSettings, OakGroup
-from .stages import STAGES
 from .show_sequencer import ShowSequencer
 from .sound_extras import SoundExtras
 from .render import HDTrioRender
@@ -51,7 +50,7 @@ class HDTrioMain:
             self.settings.setup.panel.browser = False  # launcher override; the settings file cannot turn it back on
         self.settings.setup.render.intro_sequence.arm_record = False     # never armed at start (HD_TRIO.md, The intro figure)
         self.settings.initialize()
-        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop, stages=STAGES)
+        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
 
         max_players: int = self.settings.setup.max_players
         num_cams: int = self.settings.setup.num_cams

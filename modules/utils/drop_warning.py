@@ -10,10 +10,13 @@ from collections.abc import Callable
 from threading import Lock
 from typing import ClassVar, NamedTuple
 
+from .verdict import Verdict
+
 logger = logging.getLogger(__name__)
 
 WARN_INTERVAL: float = 1.0      # s: the shortest time between two warnings of one count
 TALLY_WINDOW: float = 10.0      # s: how long a drop counts as recent in the tally
+START_TIME: float = 10.0        # s: from the first picture, the drops are not judged yet
 
 
 class DropCount(NamedTuple):
@@ -28,6 +31,7 @@ class DropWarning:
 
     _recent: ClassVar[deque[tuple[float, str, int]]] = deque()      # (dropped at, stage, count), every DropWarning's, the last `TALLY_WINDOW`
     _totals: ClassVar[dict[str, int]] = {}                          # per stage that dropped, since the start of the run
+    _first_picture: ClassVar[float | None] = None                   # when the app first showed one (perf_counter)
     _tally_lock: ClassVar[Lock] = Lock()
 
     def __init__(self, stage: str, reason: str = '', clock: Callable[[], float] = time.perf_counter) -> None:
@@ -88,9 +92,31 @@ class DropWarning:
         return sum(count.recent for count in cls.counts(now).values())
 
     @classmethod
+    def set_first_picture(cls, now: float) -> None:
+        """The app shows its first picture, at `now` (perf_counter): the drops are judged from `START_TIME` on; a later
+        call changes nothing."""
+        with cls._tally_lock:
+            if cls._first_picture is None:
+                cls._first_picture = now
+
+    @classmethod
+    def verdict(cls, now: float) -> Verdict:
+        """What the drops of the last `TALLY_WINDOW` up to `now` (perf_counter) say: grey until `START_TIME` after the
+        first picture, green without any, red with one in each of its seconds, else amber."""
+        with cls._tally_lock:
+            if cls._first_picture is None or now - cls._first_picture < START_TIME:
+                return Verdict.GREY
+            cls._forget(now)
+            seconds: set[int] = {int(now - dropped_at) for dropped_at, _, _ in cls._recent}
+        if not seconds:
+            return Verdict.GREEN
+        return Verdict.RED if len(seconds) >= TALLY_WINDOW else Verdict.AMBER
+
+    @classmethod
     def clear(cls) -> None:
         """Empties the tally, for a test."""
         with cls._tally_lock:
+            cls._first_picture = None
             cls._recent.clear()
             cls._totals.clear()
 
