@@ -6,6 +6,8 @@ the refactor's steps were checked in [TIMING.md](TIMING.md). **(deduction)** mar
 
 ## A. low_flow's 1% low
 
+**Parked** (Matthias, 2026-12-01). The probe waits, not yet run, at `F:\_scratch\low_flow_gaps\gaps_probe.py`.
+
 low_flow's perception frames (the picture with its mask) average a full 50 fps, but their 1% low is about 30: one gap
 in a hundred is 27 to 31 ms instead of 20. The poses alone, which never wait for a mask, already sit at 37 to 38; the
 mask takes off another 2 to 8. The old code gives the same **(seen, seven replays, 2026-12-01)**. Where the late gaps
