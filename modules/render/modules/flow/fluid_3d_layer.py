@@ -9,7 +9,6 @@ from modules.gl import GpuTimer, BlendState, Texture
 from modules.flow import CompositeSettings, Fluid3D, Fluid3DSettings, HasPorts
 from modules.settings import Field, Group
 from ...general.lut_grade import LutGrade, LutSettings
-from ...monitor_settings import MonitorSettings
 from .fluid_layer import FluidLayer, FluidLayerSettings, FluidOutput, Injection
 from .monitor_3d_layer import Monitor3DLayerSettings
 
@@ -26,7 +25,7 @@ class Fluid3DLayerSettings(Fluid3DSettings, FluidLayerSettings):
     first; the fluid's width, height and depth are the stage's working size."""
     composite: Group[Fluid3DCompositeSettings] = Group(Fluid3DCompositeSettings, description="The density marched into the picture: its glow, opacity, fog, tint, faint-dye fade and light, the blend and the LUT")
 
-    show:      Group[MonitorSettings] = Group(MonitorSettings, last=True, defaults={"viewers": [True, False]}, description="The fluid's picture in the viewers")
+    show: Field[bool] = Field(True, newline=True, description="The fluid's picture in viewer 0, the output, under every monitor")
     monitor_0: Group[Monitor3DLayerSettings] = Group(Monitor3DLayerSettings, last=True, description="The fluid stage's first monitor")
     monitor_1: Group[Monitor3DLayerSettings] = Group(Monitor3DLayerSettings, last=True, description="The fluid stage's second monitor")
 

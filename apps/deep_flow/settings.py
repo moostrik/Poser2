@@ -241,9 +241,9 @@ class RenderSettings(BaseSettings):
 
 
 class WindowsSettings(WindowManagerSettings):
-    """The render's windows: window 0 the operator's, window 1 the show's"""
+    """The render's windows: window 0 the operator's, window 1 the output's"""
     window_0: Group[WindowSettings]        = Group(WindowSettings)
-    window_1: Group[WindowSettings]        = Group(WindowSettings, defaults={'enabled': False})     # the show's, off
+    window_1: Group[WindowSettings]        = Group(WindowSettings, defaults={'enabled': False})     # the output's, off
 
 
 # ---------------------------------------------------------------------------

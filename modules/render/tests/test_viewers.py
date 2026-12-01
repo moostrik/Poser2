@@ -2,19 +2,24 @@
 
 import unittest
 
-from modules.render import Monitor, MonitorSettings, Viewers, ViewersSettings
+from modules.render import MonitorSettings, PlacedMonitor, ShowMonitor, Viewers, ViewersSettings
+from modules.settings import BaseSettings, Field
 
 
-def monitor(place: int, number: int, viewers: list[bool], z: int = 0) -> Monitor:
-    return Monitor(place, number, MonitorSettings(viewers=viewers, z=z))
+def monitor(place: int, number: int, viewers: list[bool], z: int = 0) -> PlacedMonitor:
+    return PlacedMonitor(place=place, number=number, settings=MonitorSettings(viewers=viewers, z=z))
+
+
+class Fluid(BaseSettings):
+    show = Field(True)
 
 
 class StackTest(unittest.TestCase):
     def test_a_stack_is_ordered_by_z_then_the_chain_then_the_number(self) -> None:
-        low = monitor(5, 1, [True], z=-1)
+        low = monitor(0, 0, [True])
         first, second = monitor(1, 0, [True]), monitor(1, 1, [True])
         later = monitor(2, 0, [True])
-        over = monitor(0, 0, [True], z=1)
+        over = monitor(0, 1, [True], z=1)
         viewers = Viewers(ViewersSettings(num_viewers=1), [over, first, second, later, low])
         self.assertEqual(viewers.stacks, [[low, first, second, later, over]])
 
@@ -31,6 +36,22 @@ class StackTest(unittest.TestCase):
         viewers = Viewers(ViewersSettings(), [both, none, right])
         self.assertEqual(viewers.stacks, [[both], [both, right]])
         self.assertEqual(viewers.shown, [both, right])
+
+
+class ShowTest(unittest.TestCase):
+    def test_the_show_is_in_viewer_0_under_every_monitor_while_its_switch_is_on(self) -> None:
+        fluid = Fluid()
+        former, show = monitor(0, 0, [True, True]), ShowMonitor(place=1, settings=fluid)
+        viewers = Viewers(ViewersSettings(), [former, show])
+        self.assertEqual(viewers.stacks, [[show, former], [former]])
+        fluid.show = False
+        viewers.update()
+        self.assertEqual(viewers.stacks, [[former], [former]])
+
+    def test_a_z_under_0_is_raised_to_0(self) -> None:
+        low = monitor(0, 0, [True], z=-3)
+        Viewers(ViewersSettings(), [low])
+        self.assertEqual(low.settings.z, 0)
 
 
 class SwitchesTest(unittest.TestCase):

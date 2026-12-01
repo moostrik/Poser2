@@ -87,7 +87,7 @@ class LowFlowRender(Render):
         self.screen_recording: render.ScreenRecordingCompositor = render.ScreenRecordingCompositor(recorder_settings, screen_recordings)
 
     def _make_monitors(self, tracker: PerCamTrackerSettings) -> list[render.Monitor]:
-        """What the viewers can show, in the chain's order: each stage's two monitors, the fluid's picture, the timings."""
+        """What the viewers can show, in the chain's order: each stage's two monitors, the show, the timings."""
         flow: FlowSettings = self.flow
         perception: PerceptionMonitorGroup = self.settings.perception
         cams: range = range(self.num_cams)
@@ -97,22 +97,22 @@ class LowFlowRender(Render):
 
         monitors: list[render.Monitor] = []
         for number, look in enumerate((perception.monitor_0, perception.monitor_1)):
-            monitors.append(render.Monitor(ChainLayers.perception_monitor, number, look, {
+            monitors.append(render.PlacedMonitor(place=ChainLayers.perception_monitor, number=number, settings=look, layers={
                 i: render.PerceptionMonitorLayer(i, self.board, image(i), look, tracker) for i in cams}))
         for place, stage, group in ((ChainLayers.view_monitor, render.FlowStage.VIEW, flow.view),
                                     (ChainLayers.color_monitor, render.FlowStage.COLOR, flow.color),
                                     (ChainLayers.motion_monitor, render.FlowStage.MOTION, flow.motion),
                                     (ChainLayers.bridge_monitor, render.FlowStage.BRIDGE, flow.bridge)):
             for number, flat in enumerate((group.monitor_0, group.monitor_1)):
-                monitors.append(render.Monitor(place, number, flat, {i: render.Monitor2DLayer(stage, flat) for i in cams}))
-        monitors.append(render.Monitor(ChainLayers.fluid, 0, flow.fluid.show, self.L[ChainLayers.fluid]))     # the show
+                monitors.append(render.PlacedMonitor(place=place, number=number, settings=flat, layers={i: render.Monitor2DLayer(stage, flat) for i in cams}))
+        monitors.append(render.ShowMonitor(place=ChainLayers.fluid, settings=flow.fluid, layers=self.L[ChainLayers.fluid]))
         for number, fluid in enumerate((flow.fluid.monitor_0, flow.fluid.monitor_1)):
-            monitors.append(render.Monitor(ChainLayers.fluid_monitor, number, fluid, {
+            monitors.append(render.PlacedMonitor(place=ChainLayers.fluid_monitor, number=number, settings=fluid, layers={
                 i: render.Monitor2DLayer(render.FlowStage.FLUID, fluid) for i in cams}))
         time_series = self.settings.time_series
-        monitors.append(render.Monitor(ChainLayers.time_series, 0, time_series, {0: render.TimeSeriesLayer(self.board, time_series)}))     # the board's series, one for all cameras
+        monitors.append(render.PlacedMonitor(place=ChainLayers.time_series, settings=time_series, layers={0: render.TimeSeriesLayer(self.board, time_series)}))     # the board's series, one for all cameras
         for number, pose in enumerate((self.settings.pose.monitor_0, self.settings.pose.monitor_1)):
-            monitors.append(render.Monitor(ChainLayers.pose_monitor, number, pose, {
+            monitors.append(render.PlacedMonitor(place=ChainLayers.pose_monitor, number=number, settings=pose, layers={
                 i: render.PoseMonitorCompositor(i, self.board, pose, self.settings.colors) for i in cams}))
         return monitors
 
@@ -225,7 +225,7 @@ class LowFlowRender(Render):
             cast(render.MotionLayer, motion).write_rate(self.frame_timestamp)
 
         if self.screen_recording.playing:
-            self._hold_show()
+            self._hold_output()
             return
 
         BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)
@@ -250,8 +250,8 @@ class LowFlowRender(Render):
                 for layer in monitor.layers.values():
                     layer.update()
 
-    def _hold_show(self) -> None:
-        """While the held take plays, the show waits: the camera frames are taken and dropped, and no layer works,
+    def _hold_output(self) -> None:
+        """While the held take plays, the output waits: the camera frames are taken and dropped, and no layer works,
         so the fluid goes on where it stopped and the other windows keep its last picture."""
         for i in self.L[ChainLayers.view]:
             self.board.take_perception_frames(i)
@@ -355,10 +355,10 @@ class LowFlowRender(Render):
 
     def draw(self, window: int, width: int, height: int) -> None:
         if self.screen_recording.playing:
-            self._draw_screen_recording(width, height)      # the held take over the main window, the show waiting
+            self._draw_screen_recording(width, height)      # the held take over the main window, the output waiting
             return
         if self.viewers.panels == [render.OUTPUT_VIEWER]:
-            self._draw_show(width, height)      # the output alone, as on a second screen
+            self._draw_output(width, height)      # the output alone, as on a second screen
         else:
             self._draw_panels(width, height)
         self._draw_screen_recording(width, height)
@@ -380,8 +380,8 @@ class LowFlowRender(Render):
             rect: Rect = self.subdivision.get_rect('panels', index)
             self._draw_fit(self.viewers.stacks[viewer], rect.x, height - rect.y - rect.height, rect.width, rect.height, True)
 
-    def _draw_show(self, width: int, height: int) -> None:
-        """The show: the output's monitors in order, each fit to `width` × `height` at its own shape."""
+    def _draw_output(self, width: int, height: int) -> None:
+        """The output: its monitors in order, each fit to `width` × `height` at its own shape."""
         clear_color()
 
         BlendState.set_blend_mode(BlendState.BlendMode.DISABLED)

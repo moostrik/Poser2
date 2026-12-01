@@ -69,12 +69,14 @@ Every monitor's settings start with its place: `viewers`, a switch per viewer, a
 - A viewer draws the monitors whose switch for it is on, by `z`, then the chain's order, then the monitor's number, so
   a former stage lies over a latter by its `z` (`Viewers`).
 - A viewer takes the shape of the lowest monitor in its stack.
-- Viewer 0 is the output: the show's window and the screen recording take it, its panel on or off. The only panel on,
-  it fills the window as the show does, without borders and at the show's blend.
+- Viewer 0 is the output: the output's window and the screen recording take it, its panel on or off. The only panel on,
+  it fills the window as it fills the output's, without borders and at its blend.
+- The show, the fluid's picture, is a monitor with one switch (`fluid.show`): on, it is in viewer 0 at `z` -1, under
+  every other monitor, whose `z` is 0 or higher.
 - A monitor in no viewer that is on, the output apart, is neither updated nor drawn, so the names of its textures are
   not filled in before it is shown.
-- The monitors are the stages' `monitor_0` and `monitor_1`, the perception's, the pose's, the fluid's picture (`fluid.show`) and the time
-  series.
+- The monitors are the stages' `monitor_0` and `monitor_1`, the perception's, the pose's, the time series and
+  the show.
 
 ## The pose monitor
 

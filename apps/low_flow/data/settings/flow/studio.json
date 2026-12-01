@@ -245,6 +245,7 @@
     "width": 1080,
     "height": 1920,
     "blend_mode": "ADD",
+    "show": true,
     "time": {
       "time_step": "MEASURED",
       "fixed_fps": 60.0,
@@ -328,13 +329,6 @@
       ],
       "file": "",
       "strength": 1.0
-    },
-    "show": {
-      "viewers": [
-        true,
-        false
-      ],
-      "z": 0
     },
     "monitor_0": {
       "viewers": [

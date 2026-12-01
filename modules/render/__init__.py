@@ -3,7 +3,7 @@ from .subdivision import    make_subdivision, best_grid, grid_cell_aspect_ratio,
 from .layer_base import     LayerBase, HasCaptureTime
 from .data_cache import     DataCache
 from .monitor_settings import MonitorSettings
-from .viewers import        Monitor, Viewers, ViewersSettings, OUTPUT_VIEWER
+from .viewers import        Monitor, PlacedMonitor, ShowMonitor, Viewers, ViewersSettings, OUTPUT_VIEWER
 
 # modules: the layers that draw a module's data
 from .modules.pose import       DataLayerSettings, ScalarFeatureSelect, LayerMode, AngleOffset, FEATURE_MAP, TRACK_COLOR_FEATURES, \

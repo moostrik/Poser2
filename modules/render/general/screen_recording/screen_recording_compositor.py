@@ -36,7 +36,7 @@ class ScreenRecordingInput:
 class ScreenRecordingCompositor(LayerBase):
     """The screen recording on the render tick: the recorder's tick, the capture made at the recorder's size, the
     finished frames handed to the recorder, and, when the recorder captures this tick, the sources drawn into the
-    screen frame, each fit (or filled) at its own shape and added on black as the show draws them, or the main window
+    screen frame, each fit (or filled) at its own shape and added on black as the output draws them, or the main window
     just drawn; while a marker of a held take is dragged, or the take plays, its frame over the main window. Owns the
     `ScreenCapture` and the `ScreenRecorder`; `snap` sets the size to the first source's, or the window's."""
 
@@ -57,7 +57,7 @@ class ScreenRecordingCompositor(LayerBase):
 
     @property
     def playing(self) -> bool:
-        """Whether the held take plays over the main window, as of the last `update`: the show waits while it does."""
+        """Whether the held take plays over the main window, as of the last `update`: the output waits while it does."""
         return self.recorder.playing
 
     def allocate(self, width: int | None = None, height: int | None = None, internal_format: int | None = None) -> None:

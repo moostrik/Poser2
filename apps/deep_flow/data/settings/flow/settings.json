@@ -264,6 +264,7 @@
     "height": 512,
     "depth": 64,
     "depth_ratio": 1.0,
+    "show": true,
     "time": {
       "time_step": "MEASURED",
       "fixed_fps": 60.0,
@@ -408,13 +409,6 @@
         "file": "",
         "strength": 1.0
       }
-    },
-    "show": {
-      "viewers": [
-        true,
-        false
-      ],
-      "z": 0
     },
     "monitor_0": {
       "viewers": [

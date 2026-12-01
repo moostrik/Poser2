@@ -10,7 +10,6 @@ from modules.gl import GpuTimer, BlendState, Texture
 from modules.settings import Field, Group
 from modules.flow import Fluid2D, Fluid2DSettings, HasPorts
 from ...general.lut_grade import LutGrade, LutSettings
-from ...monitor_settings import MonitorSettings
 from .fluid_layer import FluidLayer, FluidLayerSettings, FluidOutput, Injection
 from .monitor_2d_layer import Monitor2DLayerSettings
 
@@ -22,7 +21,7 @@ class Fluid2DLayerSettings(Fluid2DSettings, FluidLayerSettings):
     blend_mode: Field[BlendState.BlendMode] =    Field(BlendState.BlendMode.ADD, newline=True, description="How the fluid's picture is drawn over the layers before it")
     lut: Group[LutSettings] =               Group(LutSettings, description="The LUT the fluid's picture is drawn through")
 
-    show:      Group[MonitorSettings] = Group(MonitorSettings, last=True, defaults={"viewers": [True, False]}, description="The fluid's picture in the viewers")
+    show: Field[bool] = Field(True, description="The fluid's picture in viewer 0, the output, under every monitor")
     monitor_0: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, description="The fluid stage's first monitor")
     monitor_1: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, description="The fluid stage's second monitor")
 

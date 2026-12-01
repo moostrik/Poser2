@@ -10,7 +10,7 @@ the frames, holds the take and encodes it is `modules/video`'s ([VIDEO.md](../..
 `ScreenRecorder`. Each tick, right after the main window is drawn, the app hands it the layers to record with
 their shapes (`ScreenRecordingSource`), the window's size and the tick's time; deep_flow and low_flow hand it
 the layers of the output's viewer ([RENDER.md](../../RENDER.md#viewers)). It draws them into `ScreenCapture.frame`, each fit and centered at its
-own shape and blended the way the show draws them (additive on black), so a recording is the show. With
+own shape and blended the way the output draws them (additive on black), so a recording is the output. With
 `main_window` the window's back buffer is copied into the frame instead (`ScreenCapture.copy_window`), before
 the window is shown. A module cannot know an app's layer enum, so the app chooses the layers and the
 compositor takes them as layer objects.

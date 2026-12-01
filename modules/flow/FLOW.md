@@ -266,7 +266,7 @@ and another's by the cross-camera similarity times `similarity_scale`; deep_flow
 view's image, gives the bridge the color stage's color, made from the view's image and mask, and takes the mask
 from the view stage, its own layer (`apps/deep_flow/render/layers/view/`), every injection at full weight. Each of
 its stages (capture, view, color, motion, bridge, fluid) has two monitors, their settings last in the stage's panel (`<stage>.monitor_0`,
-`monitor_1`), the fluid's picture (`fluid.show`) one without a look; a view's depth is drawn in its colormap from its
+`monitor_1`), the fluid's picture a switch (`fluid.show`); a view's depth is drawn in its colormap from its
 near to its far. Which viewers show a monitor, and in what order, is in
 [RENDER.md](../render/RENDER.md#viewers).
 The perception monitors (`render.perception.monitor_0`, `monitor_1`) are simple ones, what the camera delivered: the perception
