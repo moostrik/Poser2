@@ -21,13 +21,10 @@ class PlayerAreaTest(unittest.TestCase):
     def test_the_stay_area_is_the_full_height(self) -> None:
         self.assert_rect(stay_area(GATES, 1.0).rect, 0.15, 0.0, 0.7, 1.0)
 
-    def test_the_enter_s_smallest_box_stands_on_the_image_s_bottom_in_its_center(self) -> None:
-        width: float = PLAYER_ASPECT * 0.5 / 1.24
-        self.assert_rect(enter_area(GATES, 1.24).box, 0.5 - width / 2, 0.5, width, 0.5)
-
-    def test_the_stay_s_smallest_box_is_centered(self) -> None:
-        width: float = PLAYER_ASPECT * 0.25 / 1.24
-        self.assert_rect(stay_area(GATES, 1.24).box, 0.5 - width / 2, 0.375, width, 0.25)
+    def test_each_smallest_box_is_in_the_image_s_center(self) -> None:
+        for area, height in ((enter_area, GATES.enter_height), (stay_area, GATES.stay_height)):
+            width: float = PLAYER_ASPECT * height / 1.24
+            self.assert_rect(area(GATES, 1.24).box, 0.5 - width / 2, 0.5 - height / 2, width, height)
 
     def test_a_smallest_box_is_0_4_of_its_height_wide_in_the_image_s_pixels(self) -> None:
         for area in (enter_area, stay_area):

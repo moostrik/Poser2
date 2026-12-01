@@ -22,21 +22,21 @@ class PlayerArea:
 
 
 def enter_area(gates: PlayerGates, aspect_ratio: float) -> PlayerArea:
-    """Where a track becomes a player, in an image of `aspect_ratio`; its smallest box stands on the image's bottom."""
+    """Where a track becomes a player, in an image of `aspect_ratio`."""
     return PlayerArea(Rect(0.5 - gates.enter_center, 1.0 - gates.enter_bottom, 2.0 * gates.enter_center, gates.enter_bottom),
-                      _centered_box(gates.enter_height, 1.0 - gates.enter_height, aspect_ratio))
+                      _centered_box(gates.enter_height, aspect_ratio))
 
 
 def stay_area(gates: PlayerGates, aspect_ratio: float) -> PlayerArea:
-    """Where a player stays one, in an image of `aspect_ratio`: at any height; its smallest box is centered."""
+    """Where a player stays one, in an image of `aspect_ratio`: at any height."""
     return PlayerArea(Rect(0.5 - gates.stay_center, 0.0, 2.0 * gates.stay_center, 1.0),
-                      _centered_box(gates.stay_height, 0.5 - gates.stay_height / 2.0, aspect_ratio))
+                      _centered_box(gates.stay_height, aspect_ratio))
 
 
-def _centered_box(height: float, top: float, aspect_ratio: float) -> Rect:
-    """A standing player's box across the image's center."""
+def _centered_box(height: float, aspect_ratio: float) -> Rect:
+    """A standing player's box in the image's center."""
     width: float = PLAYER_ASPECT * height / aspect_ratio
-    return Rect(0.5 - width / 2.0, top, width, height)
+    return Rect(0.5 - width / 2.0, 0.5 - height / 2.0, width, height)
 
 
 class PlayerAreasDraw(LayerBase):
