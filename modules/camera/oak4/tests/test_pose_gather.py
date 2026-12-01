@@ -8,9 +8,10 @@ from unittest.mock import MagicMock
 
 import numpy as np
 
-from modules.camera.oak4.pose_crop import CROP_FORMAT, CROPS, CROPS_FORMAT, POSE_FORMAT
+from modules.camera.oak4.pose_crop import CROP_FORMAT, CROPS, POSE_FORMAT
 from modules.camera.oak4.pose_gather import GATHER_SCRIPT, keypoints_in_frame, POSES, unpack_poses
 from modules.pose import NUM_KEYPOINTS
+from modules.utils import Rect
 
 POINTS: list[float] = [0.5, 0.25, 0.75] * NUM_KEYPOINTS
 IN_FRAME: list[float] = [0.5, 0.375, 0.75] * NUM_KEYPOINTS      # (200, 75) of 400x200, the crop 200x100 at (100, 50)
@@ -34,12 +35,12 @@ class KeypointsInFrameTest(unittest.TestCase):
 class GatherScriptTest(unittest.TestCase):
     """The Script run here, its messages faked: each frame's message, and the pose outputs it takes."""
 
-    def test_a_cut_frame_takes_an_output_a_crop_and_another_none(self) -> None:
-        def crops(cut: bool, *players: tuple) -> MagicMock:
-            packed = struct.pack(CROPS_FORMAT, cut) + b''.join(struct.pack(CROP_FORMAT, *player) for player in players)
+    def test_a_frame_takes_an_output_a_crop_and_one_without_players_none(self) -> None:
+        def crops(*players: tuple) -> MagicMock:
+            packed = b''.join(struct.pack(CROP_FORMAT, *player) for player in players)
             return MagicMock(**{'getData.return_value': packed})
         whole = (0.5, 0.5, 1.0, 1.0)
-        waiting = {CROPS: [crops(True, (0, 7, *whole), (1, 8, 0.5, 0.5, 0.5, 0.5)), crops(False, (0, 7, *whole)), crops(True)],
+        waiting = {CROPS: [crops((0, 7, *whole), (1, 8, 0.5, 0.5, 0.5, 0.5)), crops()],
                    POSES: [MagicMock(**{'getTensor.return_value': np.array(POINTS)}) for _ in range(3)]}
         sent: list[list] = []
         outputs = MagicMock()
@@ -48,21 +49,19 @@ class GatherScriptTest(unittest.TestCase):
         errors: list[str] = []
         exec(GATHER_SCRIPT, {'node': SimpleNamespace(inputs=inputs, outputs=outputs, error=errors.append), 'Buffer': MagicMock})
         self.assertEqual(errors, ['pop from empty list'])       # the frames ran out, and nothing else went wrong
-        self.assertEqual([[pose.track_id for pose in poses] for poses in sent], [[0, 1], [], []])
+        self.assertEqual([[pose.track_id for pose in poses] for poses in sent], [[0, 1], []])
         np.testing.assert_allclose(sent[0][1].keypoints[0], (0.5, 0.375, 0.75))
+        self.assertEqual(sent[0][1].box, Rect(0.25, 0.25, 0.5, 0.5))
         self.assertEqual(len(waiting[POSES]), 1)
 
 
 class UnpackPosesTest(unittest.TestCase):
-    def test_each_player_s_points(self) -> None:
-        poses = unpack_poses(struct.pack(POSE_FORMAT, 1, 7, True, *IN_FRAME) + struct.pack(POSE_FORMAT, 0, 2, True, *POINTS))
-        self.assertEqual([pose.track_id for pose in poses], [1, 0])
+    def test_each_player_s_points_and_box(self) -> None:
+        poses = unpack_poses(struct.pack(POSE_FORMAT, 1, 7, 0.5, 0.25, 0.5, 0.125, *IN_FRAME) + struct.pack(POSE_FORMAT, 0, 2, 0.5, 0.5, 1.0, 1.0, *POINTS))
+        self.assertEqual([(pose.track_id, pose.box) for pose in poses], [(1, Rect(0.25, 0.1875, 0.5, 0.125)), (0, Rect(0.0, 0.0, 1.0, 1.0))])
         self.assertEqual((poses[0].keypoints.shape, poses[0].keypoints.dtype), ((NUM_KEYPOINTS, 3), np.float32))
         np.testing.assert_allclose(poses[0].keypoints, [[0.5, 0.375, 0.75]] * NUM_KEYPOINTS)
         np.testing.assert_allclose(poses[1].keypoints, [[0.5, 0.25, 0.75]] * NUM_KEYPOINTS)
-
-    def test_a_frame_whose_crops_are_not_cut_has_no_poses(self) -> None:
-        self.assertEqual(unpack_poses(struct.pack(POSE_FORMAT, 1, 7, False, *POINTS)), [])
 
     def test_a_frame_without_players(self) -> None:
         self.assertEqual(unpack_poses(b''), [])

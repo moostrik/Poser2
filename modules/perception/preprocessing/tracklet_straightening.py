@@ -71,7 +71,7 @@ def straightened_message(message: Message, straightening: Straightening) -> Mess
         tracklets: list[CameraTracklet] = [replace(tracklet, roi=_straight_roi(tracklet.roi, straightening)) for tracklet in message.tracklets]
         return replace(message, tracklets=tracklets, straightened=True)
     if isinstance(message, CameraCrops):
-        crops = [crop if crop.box is None else replace(crop, box=_straight_roi(crop.box, straightening)) for crop in message.crops]
+        crops = [replace(crop, box=_straight_roi(crop.box, straightening)) for crop in message.crops]
         return replace(message, crops=crops, straightened=True)
     return replace(message, poses=[_straight_pose(pose, straightening) for pose in message.poses], straightened=True)
 
@@ -89,4 +89,4 @@ def _straight_pose(pose: CameraPose, straightening: Straightening) -> CameraPose
     if mirror:
         keypoints = mirror_keypoints(keypoints)
     assert keypoints is not None        # None only for None
-    return replace(pose, keypoints=keypoints)
+    return replace(pose, keypoints=keypoints, box=_straight_roi(pose.box, straightening))

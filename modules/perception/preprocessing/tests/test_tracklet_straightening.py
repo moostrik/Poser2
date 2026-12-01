@@ -23,11 +23,11 @@ def tracklets(timestamp: float, straight: bool = False) -> CameraTracklets:
 
 
 def crops(timestamp: float, straight: bool = False) -> CameraCrops:
-    return CameraCrops(0, timestamp, True, [CameraCrop(3, 7, BOX), CameraCrop(4, 8, None)], straightened=straight)
+    return CameraCrops(0, timestamp, [CameraCrop(3, 7, BOX)], straightened=straight)
 
 
 def poses(timestamp: float, straight: bool = False) -> CameraPoses:
-    return CameraPoses(0, timestamp, [CameraPose(3, POINTS)], straightened=straight)
+    return CameraPoses(0, timestamp, [CameraPose(3, POINTS, BOX)], straightened=straight)
 
 
 def frame(timestamp: float, reprojection: Reprojection | None = None, mirror: bool = False) -> CameraFrame:
@@ -69,9 +69,8 @@ class TrackletStraighteningTest(unittest.TestCase):
         for timestamp, x in ((1.0, 0.35), (2.0, 0.1)):
             straight = self.straightening.straightened(crops(timestamp))
             assert straight is not None
-            [crop, uncut] = straight.crops
-            assert crop.box is not None
-            self.assertEqual((crop.track_id, crop.device_id, uncut, straight.straightened), (3, 7, CameraCrop(4, 8, None), True))
+            [crop] = straight.crops
+            self.assertEqual((crop.track_id, crop.device_id, straight.straightened), (3, 7, True))
             self.assertAlmostEqual(crop.box.x, x)           # shifted to 0.35, its mirror there too
 
     def test_poses_are_straightened_first_then_mirrored_as_their_own_frame(self) -> None:
@@ -82,6 +81,7 @@ class TrackletStraighteningTest(unittest.TestCase):
             assert straight is not None
             self.assertEqual((straight.poses[0].track_id, straight.straightened), (3, True))
             np.testing.assert_array_almost_equal(straight.poses[0].keypoints, np.full((17, 3), (x, 0.5, 0.9)))
+            self.assertAlmostEqual(straight.poses[0].box.x, 0.35 if timestamp == 1.0 else 0.1)
 
     def test_a_marked_message_passes_as_it_is_whatever_its_frame(self) -> None:
         for noted in (False, True):
@@ -135,7 +135,7 @@ class StraightenedMessageTest(unittest.TestCase):
                                                       straightened=False))
                 h, w = oriented.shape
                 box = straightened_message(message(roi), (reprojection, mirror)).tracklets[0].roi
-                pose = straightened_message(CameraPoses(0, 0.0, [CameraPose(0, point)], straightened=False), (reprojection, mirror)).poses[0]
+                pose = straightened_message(CameraPoses(0, 0.0, [CameraPose(0, point, BOX)], straightened=False), (reprojection, mirror)).poses[0]
                 rows, columns = np.nonzero(oriented == 1)
                 self.assertAlmostEqual(box.x, columns.min() / w, msg=flags)
                 self.assertAlmostEqual(box.y, rows.min() / h, msg=flags)

@@ -48,8 +48,7 @@ class SlotJoin:
             return self._release()
 
     def put_crops(self, seq: int, timestamp: float, crops: list[CameraCrop]) -> list[Joined]:
-        """The crop list of frame `seq`, captured at `timestamp`, cut or not; the frames that go out after it, in
-        order."""
+        """The crop list of frame `seq`, captured at `timestamp`; the frames that go out after it, in order."""
         with self._lock:
             halves: _Halves | None = self._frame(seq, timestamp)
             if halves is None:

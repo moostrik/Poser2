@@ -26,7 +26,7 @@ class FakeCropStep:
 
 
 def crops(timestamp: float, *track_ids: int, straight: bool = True) -> CameraCrops:
-    return CameraCrops(0, timestamp, True, [CameraCrop(track_id, track_id + 7, BOX) for track_id in track_ids], straightened=straight)
+    return CameraCrops(0, timestamp, [CameraCrop(track_id, track_id + 7, BOX) for track_id in track_ids], straightened=straight)
 
 
 def snapshot(timestamp: float, image: object = 'image') -> tuple:
@@ -98,14 +98,6 @@ class CameraCropJoinTest(unittest.TestCase):
         missing = self.crop_step.heard[1][0]
         self.assertTrue(all(pose.timestamp == 2.0 and pose[BBox].valid_count == 0 for pose in missing.values()))
         self.assertEqual(self.join._drop_warning.total, 0)          # the camera counts it
-
-    def test_a_frame_the_camera_does_not_pose_goes_nowhere(self) -> None:
-        self.join.submit_crops(crops(1.0, 0))
-        self.join.submit_crops(CameraCrops(0, 2.0, False, [CameraCrop(0, 7, None)], straightened=True))
-        for timestamp in (1.0, 2.0, 3.0):
-            self.join.submit_snapshot(snapshot(timestamp))
-        self.join.submit_crops(crops(3.0, 0))
-        self.assertEqual(self.heard(), [(1.0, {0}, 'image'), (3.0, {0}, 'image')])
 
     def test_past_the_bound_the_oldest_image_goes_on_without_its_crops_which_then_come_too_late(self) -> None:
         self.join.submit_crops(crops(0.0, 0))

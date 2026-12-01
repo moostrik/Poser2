@@ -1,7 +1,6 @@
 """What a frame carries: the mirror the camera leaves to the host, and the reprojection, the tilt correction's through
 the rotation. Runs without a device. On a depthai 3 install (`.venv`)."""
 
-import struct
 import unittest
 from datetime import timedelta
 from unittest.mock import MagicMock
@@ -12,7 +11,6 @@ import numpy as np
 from modules.camera import CameraFrame, FrameType, Projection, ReprojectionPlacement
 from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
-from modules.camera.oak4.pose_crop import CROPS_FORMAT
 
 
 def on_device(depth: DepthSettings | None = None, **settings) -> Camera:
@@ -83,10 +81,9 @@ class FrameFlagsTest(unittest.TestCase):
             for add in (camera.add_tracklet_callback, camera.add_crops_callback, camera.add_poses_callback):
                 add(found.append)
             camera._emit_tracklets([], 1.0, 1.0)
-            message = MagicMock(**{'getData.return_value': struct.pack(CROPS_FORMAT, True), 'getSequenceNum.return_value': 0,
+            message = MagicMock(**{'getData.return_value': b'', 'getSequenceNum.return_value': 0,
                                    'getTimestamp.return_value': dai.Clock.now()})
             camera._crops_callback('', message)
-            message.getData.return_value = b''
             camera._poses_callback('', message)
             self.assertEqual([(type(each).__name__, each.straightened) for each in found],
                              [('CameraTracklets', straight), ('CameraCrops', straight), ('CameraPoses', straight)])

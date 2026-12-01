@@ -185,8 +185,8 @@ per-camera tracker's picker ([TRACKER.md](../../tracker/TRACKER.md#the-per-camer
 `max_players` slots, and picks from every tracklet message. Every tracklet still goes to the PC.
 
 Both chains run on the settings the PC's stages run on, the app's one set, passed to the camera's constructor: the person
-detector's `confidence` and `overlap`, the tracker's `enter` and `stay`, and the pose crop's `padding` and
-`interval`. A chain without the settings it needs is refused. `DetectorControl` and `PoseCropControl` send them at the open
+detector's `confidence` and `overlap`, the tracker's `enter` and `stay`, and the pose crop's `padding`.
+A chain without the settings it needs is refused. `DetectorControl` and `PoseCropControl` send them at the open
 and on each change, to inputs the nodes read without waiting; nobody is picked before they come. The thresholds judge the
 boxes in the frame as it is on the camera: straight at `CAMERA`, as the sensor took it at `PC`.
 
@@ -202,18 +202,18 @@ fed `20261130-170446_LowMeasure` at 50 fps, `CAMERA`, two tracks of one loss, no
 | 120, depthai's        | 120, 120      | 2.421, 2.420 s        |
 
 `TWO_MODELS` detects with `DETECTOR`'s YOLOv8n and tracks on its boxes. Beside them it cuts each player's crop as the PC's
-crop step does: the box times 1 + `padding`, filled out to 3:4 with picture, black past the frame, every `interval`-th
+crop step does: the box times 1 + `padding`, filled out to 3:4 with picture, black past the frame, in every
 frame (`add_pose_crop` in [pose_crop.py](pose_crop.py)). The box is the tracker's last one, so the pose does not wait for
 the frame's own detection: a new player gets its first pose a frame later. A player the tracker has lost is cut at the box
 around all the points of the last pose (`pose_box`), as MMPose's real-time pose tracker cuts each next crop, or without a
 pose of its own at the last box detected, until the tracker ends it. The crop `Script` takes those points of the gathered
 poses without leaving the camera. It lists the frame's crops
-with their players' slots and device ids, stamped and numbered as the frame, one list a frame, cut or not, which goes to the
+with their players' slots and device ids, stamped and numbered as the frame, one list a frame, which goes to the
 PC at once, ahead of the points (`CameraCrops`), and sends an `ImageManip` each crop's config; a second one
 takes the list and the pose model's output of each crop, as the model gives them in the order of the crops, puts their
 points into the frame and sends one message a frame (`add_pose_gather` in [pose_gather.py](pose_gather.py)): each player's slot,
-device id and 17 points, x, y and score. So the points leave the camera finished; the PC unpacks them (`unpack_poses`) and
-hands them on by slot, a message of their own (`CameraPoses`), one for every frame, empty for one not cut. The slots come on
+device id, crop and 17 points, x, y and score. So the points leave the camera finished; the PC unpacks them (`unpack_poses`) and
+hands them on by slot, a message of their own (`CameraPoses`), one for every frame, empty with nobody in it. The slots come on
 the tracklets from the crop list, as `track_id` (`SlotJoin`), which does not wait for the poses; a frame the Script skipped
 has no list, so its tracklets name no slots and its players are LOST for that frame. `crop_rectangle` and `keypoints_in_frame` are the Scripts' arithmetic; their source is in the
 Scripts, and their tests hold it against the PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased

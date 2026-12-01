@@ -96,12 +96,12 @@ in which box. Two joins bring them together.
 `CameraCropJoin` (`preprocessing/camera_crop_join.py`) takes the camera's pose crops, one message a frame, which come
 ahead of their points (`CameraCrops`), and the uploaded images. Each frame's crops go on to a crop step of its own as
 poses whose box is the camera's, straightened as their image unless marked straight already, which cuts the PC's pose crops there as they are: no
-padding and no interval of its own, as the camera's boxes have both.
+padding of its own, as the camera's boxes have it.
 
 - A frame's crops wait for the image of their capture, or for a later one, which says it never comes: then they go on
   with their image None, as the camera has posed them all the same.
 - An image whose crops never come, as a later frame's have, goes on with the players of the frame before, missing (NaN).
-  The camera counts it. A frame it does not pose, by the `interval`, makes no set.
+  The camera counts it.
 
 `CameraPoseJoin` (`pose/camera_pose_join.py`) takes the crop step's poses and the points the camera's pose model
 found in the same capture, the camera's own message of them (`CameraPoses`). Only the crop's box says where the points lie
@@ -112,7 +112,7 @@ in the crop, so they are put in that box, where the PC's pose model would put it
   Crops and poses not marked of a camera without frames yet go on empty, counted.
 - A frame's poses come later than its crops, so a pose waits for the
   message of its own capture, or for a later one, which says it never comes. The camera sends one for every frame, empty
-  for one it does not pose, and counts those that do not come. A set of several cameras goes on whole,
+  with nobody in it, and counts those that do not come. A set of several cameras goes on whole,
   once each of its cameras has its message or a later one; an empty set goes on in its place.
 - A pose goes on with the points of its slot, a lost player's too, normalized to its box, and with NaN points without
   a message, a pose of its slot in it or a box.

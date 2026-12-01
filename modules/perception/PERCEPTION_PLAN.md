@@ -6,13 +6,13 @@ the refactor's steps were checked in [TIMING.md](TIMING.md). **(deduction)** mar
 
 ## B. The camera's poses come complete
 
-Written 2026-12-01; waits for Matthias' go. Topics B and C are built in the order C1, B1, C2 with C3 as one step, C4.
+Written 2026-12-01; waits for Matthias' go. Built in the order B1, C2 with C3 as one step, C4.
 
-- **B1. No join makes a pose.** After C1. Problem **(seen)**: the camera sends a pose's box and its points in two
+- **B1. No join makes a pose.** Problem **(seen)**: the camera sends a pose's box and its points in two
   messages, and `CameraCropJoin` and `CameraPoseJoin` put them together on the PC, over the uploaded image and a crop on
   the GPU nobody reads. A replay takes neither: `RecordedPoses` puts the recorded poses on the players found through the
   crop step. To do:
-  - `CameraPoseProducer` (`pose/camera_pose_producer.py`) takes the camera's poses, each with its box (C1), makes pose
+  - `CameraPoseProducer` (`pose/camera_pose_producer.py`) takes the camera's poses, each with its box, makes pose
     frames of them and hands on the set, on its own thread. It matches nothing. A pose with box None or without points is
     a pose without points.
   - The camera hands a lost frame on as missing: it notes each frame's capture time (`_video_callback`), and at a poses
@@ -36,27 +36,14 @@ Written 2026-12-01; waits for Matthias' go. Topics B and C are built in the orde
   Check: tests of a lost message, two in a row, poses that stop, a message after a frame noted late, an empty message, a
   reopen, and in a replay a missing, an absent and an empty entry and a jump; `oak4/tests`; both apps' tests; pyright.
   Run, on his go, about 1 minute: deep_flow fed with the OAK4, beside `20261201-190435_DeepMeasurement` by `source_frame`:
-  the poses as far apart as two fed passes are, no pose crop cut on the GPU, the pose latency no higher than C1's run.
+  the poses as far apart as two fed passes are, no pose crop cut on the GPU, the pose latency no higher than before (median 19.7 ms, p95 22.9, 2026-12-01).
 
 ## C. The interval is the PC model's
 
-Written 2026-12-01; waits for Matthias' go. C1 comes before B1. Decided with Matthias: an interval is only for a model on the PC,
+Written 2026-12-01; waits for Matthias' go. After B. Decided with Matthias: an interval is only for a model on the PC,
 where the camera's rate is above what it can do; the camera poses every frame. Its default is 1; of the settings files,
 only low_flow's sets the pose's to 2, for the PC's poses.
 
-- **C1. The OAK4 poses every frame.** Problem **(seen: `pose_crop.py`)**: the crop Script counts turns
-  (`number % interval`) from `CropSettings.interval`, and sends a `cut` flag for the frames it skips. To do:
-  `CropSettings` loses the interval, `SETTINGS_FORMAT` its last value, the Script its `interval` and its turn;
-  `PoseCropControl` binds the padding. With it `cut`, then always true, goes: the head of the crop list (`CROPS_FORMAT`),
-  the flag of a gathered pose (`POSE_FORMAT`), `CameraCrops.cut` and the box None it stands for. In its place `POSE_FORMAT` takes the crop's box, normalized to the
-  frame, and `CameraPose` has it (`box`), for B1. Both Scripts, as the crop Script reads the poses too, and `unpack_poses`
-  change in one commit, as they share the format. Also `camera/tracklet.py`, `camera/source.py`, `oak4/camera.py`. `oak4/tests` (`test_control`, `test_pose_crop`,
-  `test_pose_gather`, `test_slot_join`, `test_drop_readings`, `test_frame_flags`) and the joins' tests follow; OAK4.md (the pose
-  crop's settings), CAMERA.md. It comes before B1: until then a frame not posed sends an empty message, which without
-  the joins resets the players **(seen: `FilterTracker`)**.
-
-  Check: those tests in `.venv-oak4`; pyright. Run, on his go, about 1 minute: deep_flow fed with the OAK4: a pose on every
-  frame of a picked player, no drop, the poses as the recording's, each box 3:4 in pixels, as the angles assume.
 - **C2. Each model on the PC has its own `interval` and `offset`.** Problem **(seen)**: a model runs every n frames, and
   the value sits on the crop where the model crops (`pose_crop.interval`, `segmentation_crop.interval`, with
   `crop_interval` above it in four apps) and on the model where it does not (`person_detector.interval`, the only one with
@@ -135,7 +122,7 @@ only low_flow's sets the pose's to 2, for the PC's poses.
 ## The rules it touches
 
 - `CLAUDE.md` Naming: name a concept after what it is in the domain, and use that one term everywhere it appears (C2)
-- `CLAUDE.md` Composition and wiring: "Fix a problem where it is made, not where it shows" (B1, C1, C2)
+- `CLAUDE.md` Composition and wiring: "Fix a problem where it is made, not where it shows" (B1, C2)
 - `CLAUDE.md` Data pipeline: "A stage hands on its items in capture order" (B1)
 - `CLAUDE.md` Data pipeline: "A stage treats a missing value the same whatever its cause" (B1)
 - `CLAUDE.md` Performance: "Avoid unnecessary copies" (B1)
@@ -144,12 +131,9 @@ only low_flow's sets the pose's to 2, for the PC's poses.
 - camera.md: "The camera's thread runs only the camera" (B1)
 - camera.md: "The parts of one capture carry one stamp" (B1)
 - `CLAUDE.md` Settings: "`BaseSettings` subclasses are pure data containers with no runtime side effects" (C2)
-- `CLAUDE.md` Settings: "A setting follows the quantity it controls, in a form that is easy to set (ms for a short time, degrees for an angle)" (C1)
-- `CLAUDE.md` Settings: "Settings connect the user and a component, not two components" (C1)
-- `CLAUDE.md` API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (B1, C1, C2)
-- `CLAUDE.md` API evolution: "Update all affected call sites in the same change" (B1, C1, C2)
+- `CLAUDE.md` API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (B1, C2)
+- `CLAUDE.md` API evolution: "Update all affected call sites in the same change" (B1, C2)
 - `CLAUDE.md` API evolution: "Keep settings files in sync with code changes" (C2, C3)
-- `CLAUDE.md` Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (B1, C1, C4)
-- camera.md: "The same setting has the same name on every camera" (C1)
-- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (B1, C1, C2 with C3, C4)
+- `CLAUDE.md` Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (B1, C4)
+- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (B1, C2 with C3, C4)
 - panels.md: "A settings class mirrors the code it configures: a group for each step, in the order the code runs them" (C3)

@@ -12,7 +12,7 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrops, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraCropsCallback, CameraFrameCallback, CameraPosesCallback, \
+from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrop, CameraCrops, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraCropsCallback, CameraFrameCallback, CameraPosesCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ModelChain, ClipFrame, ClipInfo, ClipSource
 from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report
 from ..oak_device import OakReadings, clock_offset, capture_time, read_lens_calibration, lens_report, \
@@ -633,16 +633,16 @@ class Camera(Thread):
         timestamp: float = capture_time(msg, self._clock_offset)
         self.crop_drops.add(self._crop_gaps.count(msg.getSequenceNum()))
         self.crop_drops.warn(arrival)
-        cut, crops = unpack_crops(bytes(msg.getData()))
+        crops: list[CameraCrop] = unpack_crops(bytes(msg.getData()))
         if self.running:
-            self._crops_callbacks(CameraCrops(self.cam_id, timestamp, cut, crops, straightened=self.models_straight))
+            self._crops_callbacks(CameraCrops(self.cam_id, timestamp, crops, straightened=self.models_straight))
         if self.slot_join is not None:
             for frame_time, joined in self.slot_join.put_crops(msg.getSequenceNum(), timestamp, crops):
                 self._emit_tracklets(joined, frame_time, arrival)
             self.tracklet_drops.warn(arrival)
 
     def _poses_callback(self, name: str, msg: dai.Buffer) -> None:
-        """The hand-over of one frame's poses (`add_pose_gather`): its players' points in the models' frame. They are
+        """The hand-over of one frame's poses (`add_pose_gather`): its players' points and crops in the models' frame. They are
         numbered as their frame, so a number skipped is a frame without poses."""
         self.pose_drops.add(self._pose_gaps.count(msg.getSequenceNum()))
         self.pose_drops.warn(time.perf_counter())
@@ -703,5 +703,5 @@ class Camera(Thread):
         self._crops_callbacks.add_callback(callback)
 
     def add_poses_callback(self, callback: CameraPosesCallback) -> None:
-        """Each frame's poses, empty for one whose crops are not cut."""
+        """Each frame's poses, empty with nobody in it."""
         self._poses_callbacks.add_callback(callback)

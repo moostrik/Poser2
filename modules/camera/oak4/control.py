@@ -96,7 +96,7 @@ class DepthControl:
 
 
 class PoseCropControl:
-    """Binds the tracker's thresholds and the pose crop's settings for as long as the device is open: every change sends
+    """Binds the tracker's thresholds and the pose crop's padding for as long as the device is open: every change sends
     all of them in one message to the crop Script, which picks the players and cuts their crops by them. The callbacks
     run on the panel's thread."""
 
@@ -106,7 +106,7 @@ class PoseCropControl:
         self.queue: dai.InputQueue = queue
         self._fields: list[tuple[BaseSettings | CropSettings, Field[Any]]] = [
             *((group, field) for group in (tracker.enter, tracker.stay) for field in group.fields.values()),
-            *((crop, crop.fields[name]) for name in ('padding', 'interval'))]
+            (crop, crop.fields['padding'])]
         for settings, field in self._fields:
             settings.bind(field, self._send)
         self._send()

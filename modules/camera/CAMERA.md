@@ -27,7 +27,7 @@ One job: hand an app a camera. That is three things.
   the recorder drop one without.
 - A camera that runs a pose model hands on three messages of a frame, each on its own: its tracklets, the boxes with
   their slots (`CameraTracklets`), its pose crops (`CameraCrops`), and its poses, the points of each slot
-  (`CameraPoses`), one for every frame, empty for one it does not pose.
+  (`CameraPoses`), one for every frame, empty with nobody in it.
 - Every output says which of two spaces it is in (`straightened`, required): the image as the sensor took it, through its
   lens correction, or the straight image, straightened and mirrored. The way between them, the `reprojection` and then the
   mirror, stays on the frame, found by the capture's stamp, so a straight frame carries neither (`CameraFrame` refuses
@@ -53,7 +53,7 @@ One job: hand an app a camera. That is three things.
   frames it has no time for; they show as `video_fps` against `tracker_fps`.
 - A camera that poses its players (the OAK4's two-model chain) also hands over each frame's pose crops, as it cuts them
   (`CameraCrops`, by `add_crops_callback`), ahead of their points: each player's slot and the crop's box, empty with
-  nobody in the frame, None for a frame it does not pose.
+  nobody in the frame. The poses carry the box too.
 - `connected` says whether the device is open now: a backend that keeps looking for its device (Vimba, both OAKs) is started
   without one and connects when it is there.
 - A backend's settings extend `CameraSettings` or `RigCameraSettings` with its device's fields, so the settings file keys

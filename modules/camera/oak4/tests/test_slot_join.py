@@ -15,8 +15,8 @@ def tracklet(id: int) -> CameraTracklet:
     return CameraTracklet(cam_id=0, id=id, status=TrackingStatus.TRACKED, roi=BOX, age=1, timestamp=0.0)
 
 
-def crop(device_id: int, slot: int = 0, cut: bool = True) -> CameraCrop:
-    return CameraCrop(slot, device_id, BOX if cut else None)
+def crop(device_id: int, slot: int = 0) -> CameraCrop:
+    return CameraCrop(slot, device_id, BOX)
 
 
 class SlotJoinTest(unittest.TestCase):
@@ -30,12 +30,6 @@ class SlotJoinTest(unittest.TestCase):
         self.assertEqual((timestamp, [t.id for t in joined]), (0.7, [2, 1, 9]))
         self.assertEqual([t.track_id for t in joined], [1, 0, None])    # 9 is nobody's
         self.assertEqual(join.frames, {})
-
-    def test_a_frame_whose_crops_are_not_cut_names_its_slots_and_counts_none(self) -> None:
-        join = SlotJoin(on_dropped=self.counts.append)
-        join.put_tracklets(1, 0.1, [tracklet(1)])
-        [(_, joined)] = join.put_crops(1, 0.1, [crop(1, cut=False)])
-        self.assertEqual(([t.track_id for t in joined], sum(self.counts)), ([0], 0))
 
     def test_crops_first(self) -> None:
         join = SlotJoin(on_dropped=self.counts.append)

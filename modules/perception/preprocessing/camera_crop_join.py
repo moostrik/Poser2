@@ -8,7 +8,6 @@ by capture time, and goes on to the crop step in the order of capture, the crops
 - a frame's crops with its image once that has come, or with the image None once a later one has, which says it never
   comes: the camera has posed them all the same;
 - an image whose crops never come, as a later frame's have: the players of the frame before, missing (their boxes NaN);
-- nothing for a frame the camera does not pose;
 - crops not marked straight of a camera without frames yet with nobody in them, counted.
 
 Past `WAITING` the oldest crops go on without their image and the oldest image without its crops, counted;
@@ -114,15 +113,13 @@ class CameraCropJoin:
         cam_crops: CameraCrops = camera.crops.popleft()
         cam_id, timestamp = cam_crops.cam_id, cam_crops.timestamp
         camera.last = timestamp
-        if not cam_crops.cut:
-            return
         straight: CameraCrops | None = self._straightening.straightened(cam_crops)
         if straight is None:                        # its camera has no frames yet
             self._count_dropped(timestamp)
             straight = emptied(cam_crops)
         camera.players = [each.track_id for each in straight.crops]
         poses: FrameDict = {each.track_id: Frame(each.track_id, cam_id, timestamp, {BBox: BBox.from_rect(each.box)})
-                            for each in straight.crops if each.box is not None}
+                            for each in straight.crops}
         self._crops.process(poses, snapshot or ({cam_id: None}, {cam_id: timestamp}, None))
 
     def _without_crops(self, cam_id: int, camera: _Camera) -> None:

@@ -11,7 +11,7 @@ from modules.pose import NUM_KEYPOINTS
 
 from .. import CameraPose
 from .models import KEYPOINTS_OUTPUT
-from .pose_crop import CROP_FORMAT, CROPS, CROPS_FORMAT, POSE_FORMAT
+from .pose_crop import CROP_FORMAT, CROPS, POSE_FORMAT, crop_box
 
 POSES: str = 'poses'                    # the Script's other input
 GATHERED: str = 'gathered'              # and its output
@@ -35,14 +35,10 @@ try:
     while True:
         crops = node.inputs['{CROPS}'].get()
         packed = b''
-        listed = bytes(crops.getData())
-        cut, = struct.unpack_from('{CROPS_FORMAT}', listed)
-        for slot, device_id, x, y, width, height in struct.iter_unpack('{CROP_FORMAT}', listed[{struct.calcsize(CROPS_FORMAT)}:]):
-            points = [0.0] * {NUM_KEYPOINTS * 3}
-            if cut:
-                points = node.inputs['{POSES}'].get().getTensor('{KEYPOINTS_OUTPUT}', True).ravel().tolist()
-                points = keypoints_in_frame(points, x, y, width, height)
-            packed += struct.pack('{POSE_FORMAT}', slot, device_id, cut, *points)
+        for slot, device_id, x, y, width, height in struct.iter_unpack('{CROP_FORMAT}', bytes(crops.getData())):
+            points = node.inputs['{POSES}'].get().getTensor('{KEYPOINTS_OUTPUT}', True).ravel().tolist()
+            points = keypoints_in_frame(points, x, y, width, height)
+            packed += struct.pack('{POSE_FORMAT}', slot, device_id, x, y, width, height, *points)
         gathered = Buffer()
         gathered.setData(packed)
         gathered.setTimestamp(crops.getTimestamp())
@@ -55,8 +51,7 @@ except Exception as e:
 
 
 def add_pose_gather(pipeline: dai.Pipeline, crops: dai.Node.Output, poses: dai.Node.Output) -> dai.Node.Output:
-    """One message a frame, stamped and numbered as it: its players' slots, ids and, where its crops are cut, points
-    (`unpack_poses`), as the pose model gives its outputs in the order of the crops."""
+    """One message a frame, stamped and numbered as it: its players' slots, ids, crops and points (`unpack_poses`), as the pose model gives its outputs in the order of the crops."""
     script: dai.node.Script = pipeline.create(dai.node.Script)
     script.setScript(GATHER_SCRIPT)
     for name, output in ((CROPS, crops), (POSES, poses)):       # none dropped without the other
@@ -66,6 +61,6 @@ def add_pose_gather(pipeline: dai.Pipeline, crops: dai.Node.Output, poses: dai.N
 
 
 def unpack_poses(data: bytes) -> list[CameraPose]:
-    """The poses of a frame's players, as the gather Script packed them; none of a frame whose crops are not cut."""
-    return [CameraPose(slot, np.array(points, np.float32).reshape(NUM_KEYPOINTS, 3))
-            for slot, _, cut, *points in struct.iter_unpack(POSE_FORMAT, data) if cut]
+    """The poses of a frame's players, as the gather Script packed them."""
+    return [CameraPose(slot, np.array(points, np.float32).reshape(NUM_KEYPOINTS, 3), crop_box(x, y, width, height))
+            for slot, _, x, y, width, height, *points in struct.iter_unpack(POSE_FORMAT, data)]

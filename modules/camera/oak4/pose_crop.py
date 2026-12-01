@@ -19,10 +19,9 @@ from modules.utils import Rect
 from .. import CameraCrop
 from .models import nn_frame_type
 
-CROPS_FORMAT: str = '<?'                # the head of a frame's list: whether its crops are cut
 CROP_FORMAT: str = '<ii4f'              # a player in the list: the slot, the device id, and the crop's center and size, normalized to the frame
-POSE_FORMAT: str = f'<ii?{NUM_KEYPOINTS * 3}f'  # a player's gathered pose: the slot, the device id, whether the crop was cut, and the points
-SETTINGS_FORMAT: str = '<8di'          # the picker's gates, the stay timeout (s), the crop's padding and the frames from one cut to the next
+POSE_FORMAT: str = f'{CROP_FORMAT}{NUM_KEYPOINTS * 3}f'     # a player's gathered pose: its crop as in the list, and the points
+SETTINGS_FORMAT: str = '<8d'           # the picker's gates, the stay timeout (s) and the crop's padding
 
 FRAMES: str = 'frame'                   # the Script's names
 TRACKLETS: str = 'tracklets'
@@ -38,9 +37,8 @@ POSES_WAITING: int = 4                  # gathered messages kept for the next fr
 
 class CropSettings(Protocol):
     """The pose crop's settings, the app's one set for the camera's crops and the PC's: the margin around the box (a
-    fraction of it) and the frames from one cut to the next."""
+    fraction of it)."""
     padding:  Field[float]
-    interval: Field[int]
 
     @property
     def fields(self) -> dict[str, Field]: ...
@@ -71,22 +69,24 @@ def crop_rectangle(x0, y0, x1, y1, frame_width, frame_height, crop_width, crop_h
 
 
 def pack_settings(tracker: PerCamTrackerSettings, crop: CropSettings) -> bytes:
-    """The picker's gates, the stay timeout and the crop's settings, as the crop Script takes them."""
-    return struct.pack(SETTINGS_FORMAT, *player_gates(tracker), tracker.stay.timeout, crop.padding, crop.interval)
+    """The picker's gates, the stay timeout and the crop's padding, as the crop Script takes them."""
+    return struct.pack(SETTINGS_FORMAT, *player_gates(tracker), tracker.stay.timeout, crop.padding)
 
 
-def unpack_crops(data: bytes) -> tuple[bool, list[CameraCrop]]:
-    """Whether a frame's crops are cut, and its players' crops as the crop Script packed them, without a box where they
-    are not."""
-    cut, = struct.unpack_from(CROPS_FORMAT, data)
-    return cut, [CameraCrop(slot, device_id, Rect(x - width / 2.0, y - height / 2.0, width, height) if cut else None)
-                 for slot, device_id, x, y, width, height in struct.iter_unpack(CROP_FORMAT, data[struct.calcsize(CROPS_FORMAT):])]
+def crop_box(x: float, y: float, width: float, height: float) -> Rect:
+    """The box of a crop's center and size."""
+    return Rect(x - width / 2.0, y - height / 2.0, width, height)
+
+
+def unpack_crops(data: bytes) -> list[CameraCrop]:
+    """A frame's players' crops as the crop Script packed them."""
+    return [CameraCrop(slot, device_id, crop_box(x, y, width, height))
+            for slot, device_id, x, y, width, height in struct.iter_unpack(CROP_FORMAT, data)]
 
 
 def crop_script(width: int, height: int, frame_type: dai.ImgFrame.Type, cam_id: int, max_players: int) -> str:
     """The Script's source: for each frame a list of the players held since the last tracklets, without a wait for that
-    frame's own, stamped and numbered as the frame; on every `interval`-th frame their crops, and for each the frame and
-    the config that cuts it. A player found in the last tracklets is cut at the box found; a lost one at the box around
+    frame's own, stamped and numbered as the frame, their crops, and for each the frame and the config that cuts it. A player found in the last tracklets is cut at the box found; a lost one at the box around
     the last pose's points, or without a pose at the last box found. It picks nobody before its first settings."""
     return f"""
 import struct
@@ -107,15 +107,13 @@ try:
     slots = player_slots({cam_id}, {max_players})
     stamps = {{}}       # each track's first stamp, by its device id
     gates = None
-    interval = 1
-    number = 0
     boxes = {{}}        # each held player by its slot: its device id, the last box found, and whether it is found now
     last_poses = {{}}   # each slot's last pose: its device id and its points
     while True:
         frame = node.inputs['{FRAMES}'].get()
         message = node.inputs['{SETTINGS}'].tryGet()
         if message is not None:
-            *gates, timeout, padding, interval = struct.unpack('{SETTINGS_FORMAT}', bytes(message.getData()))
+            *gates, timeout, padding = struct.unpack('{SETTINGS_FORMAT}', bytes(message.getData()))
         message = node.inputs['{TRACKLETS}'].tryGet()
         while message is not None:
             now = message.getTimestamp().total_seconds()
@@ -139,19 +137,13 @@ try:
             message = node.inputs['{TRACKLETS}'].tryGet()
         message = node.inputs['{LAST_POSES}'].tryGet()
         while message is not None:
-            for slot, device_id, posed, *points in struct.iter_unpack('{POSE_FORMAT}', bytes(message.getData())):
-                if posed:
-                    last_poses[slot] = device_id, list(zip(points[0::3], points[1::3], points[2::3]))
+            for slot, device_id, _, _, _, _, *points in struct.iter_unpack('{POSE_FORMAT}', bytes(message.getData())):
+                last_poses[slot] = device_id, list(zip(points[0::3], points[1::3], points[2::3]))
             message = node.inputs['{LAST_POSES}'].tryGet()
-        cut = number % interval == 0
-        number += 1
         frame_width, frame_height = frame.getWidth(), frame.getHeight()
-        packed = struct.pack('{CROPS_FORMAT}', cut)
+        packed = b''
         configs = []
         for slot, (device_id, box, found_now) in sorted(boxes.items()):
-            if not cut:
-                packed += struct.pack('{CROP_FORMAT}', slot, device_id, 0.0, 0.0, 0.0, 0.0)
-                continue
             posed_id, points = last_poses.get(slot, (None, None))
             if not found_now and posed_id == device_id:
                 box = pose_box(points) or box

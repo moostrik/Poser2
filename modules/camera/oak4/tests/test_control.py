@@ -67,7 +67,6 @@ class DepthControlTest(unittest.TestCase):
 class PcSettings(BaseSettings):
     """The PC's settings the chain reads, as an app's hold them."""
     padding:    Field[float] = Field(0.25)
-    interval:   Field[int]   = Field(1)
     confidence: Field[float] = Field(0.5)
     overlap:    Field[float] = Field(0.5)
 
@@ -80,14 +79,12 @@ class PoseCropControlTest(unittest.TestCase):
         tracker.enter.center = 0.45
         tracker.stay.timeout = 1.5
         crop.padding = 0.5
-        crop.interval = 2
         control.close()
         tracker.enter.delay = 0.2
         crop.padding = 0.1
         sent = [struct.unpack(SETTINGS_FORMAT, bytes(message.getData())) for message in queue.sent]
         self.assertEqual([(each[0], each[1], *each[6:]) for each in sent],
-                         [(0.06, 0.15, 2.0, 0.25, 1), (0.06, 0.45, 2.0, 0.25, 1), (0.06, 0.45, 1.5, 0.25, 1),
-                          (0.06, 0.45, 1.5, 0.5, 1), (0.06, 0.45, 1.5, 0.5, 2)])
+                         [(0.06, 0.15, 2.0, 0.25), (0.06, 0.45, 2.0, 0.25), (0.06, 0.45, 1.5, 0.25), (0.06, 0.45, 1.5, 0.5)])
 
 
 class DetectorControlTest(unittest.TestCase):
