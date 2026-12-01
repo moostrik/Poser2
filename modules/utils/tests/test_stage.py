@@ -38,7 +38,6 @@ class StageTest(unittest.TestCase):
     def test_a_full_key_drops_its_oldest_and_counts_it(self) -> None:
         gate, done = _Gate(), threading.Event()
         heard: list[str] = []
-        totals: list[int] = []
 
         def job(item: int) -> None:
             gate.hold()
@@ -46,12 +45,11 @@ class StageTest(unittest.TestCase):
             if item == 3:
                 done.set()
 
-        stage: Stage[int] = Stage('test', job=job, drop=lambda item: heard.append(f'dropped {item}'), size=1,
-                                  on_dropped=totals.append)
+        stage: Stage[int] = Stage('test', job=job, drop=lambda item: heard.append(f'dropped {item}'), size=1)
         with self.assertLogs('modules.utils.drop_warning', 'WARNING'):
             self._run(stage, [0, 1, 2, 3], gate, done)
         self.assertEqual(heard, ['job 0', 'dropped 1', 'dropped 2', 'job 3'])
-        self.assertEqual((stage.dropped, totals), (2, [1, 2]))
+        self.assertEqual(stage.dropped, 2)
 
     def test_each_key_has_its_own_room(self) -> None:
         gate, done = _Gate(), threading.Event()
@@ -120,7 +118,6 @@ class StageTest(unittest.TestCase):
     def test_a_job_that_raises_drops_its_item_in_place_and_counts_it(self) -> None:
         gate, done = _Gate(), threading.Event()
         heard: list[str] = []
-        totals: list[int] = []
 
         def job(item: int) -> None:
             gate.hold()
@@ -130,17 +127,15 @@ class StageTest(unittest.TestCase):
             if item == 2:
                 done.set()
 
-        stage: Stage[int] = Stage('test', job=job, drop=lambda item: heard.append(f'dropped {item}'), size=None,
-                                  on_dropped=totals.append)
+        stage: Stage[int] = Stage('test', job=job, drop=lambda item: heard.append(f'dropped {item}'), size=None)
         with self.assertLogs('modules.utils', 'ERROR'):
             self._run(stage, [0, 1, 2], gate, done)
         self.assertEqual(heard, ['job 0', 'dropped 1', 'job 2'])
-        self.assertEqual((stage.dropped, totals), (1, [1]))
+        self.assertEqual(stage.dropped, 1)
 
     def test_a_batch_that_raises_drops_each_of_its_items_in_place_and_counts_them(self) -> None:
         gate, done = _Gate(), threading.Event()
         heard: list[str] = []
-        totals: list[int] = []
 
         def batch(items: list[int]) -> None:
             gate.hold()
@@ -153,11 +148,11 @@ class StageTest(unittest.TestCase):
             if item == 4:
                 done.set()
 
-        stage: Stage[int] = Stage('test', batch=batch, drop=drop, size=2, on_dropped=totals.append)
+        stage: Stage[int] = Stage('test', batch=batch, drop=drop, size=2)
         with self.assertLogs('modules.utils', 'ERROR'):
             self._run(stage, [0, 1, 2, 3, 4], gate, done)
         self.assertEqual(heard, ['batch [0]', 'dropped 1', 'dropped 2', 'dropped 3', 'dropped 4'])
-        self.assertEqual((stage.dropped, totals), (4, [1, 2, 4]))
+        self.assertEqual(stage.dropped, 4)
 
     def test_a_drop_that_raises_does_not_stop_the_next(self) -> None:
         done = threading.Event()

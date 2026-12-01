@@ -369,7 +369,7 @@ class FailedPushTest(unittest.TestCase):
                     assert stages.pipeline.settle()
         finally:
             stages.pipeline.stop()
-        self.assertEqual(stages.pipeline.settings.dropped, 1 if fail and dropped is not None else 0)
+        self.assertEqual(sum(thread.dropped for thread in stages.pipeline._threads), 1 if fail and dropped is not None else 0)
         return out
 
     def test_a_failed_push_is_as_a_missing_one(self) -> None:

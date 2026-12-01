@@ -22,25 +22,6 @@ CAMERA_PLAN topic A is built (da7e2a03..6a3fde14): the tracker's settings are `e
 inference settings sit at `setup.inference`, the render's `camera` stage is `input`. C4 empties groups in that layout; no step
 here names a tracker setting.
 
-- **C4. The drop fields go.** Problem **(seen)**: each component has its own `dropped` or `dropped_*` beside the
-  tally, each with code that copies the count. To do:
-  - Fields out: `ModelWorker`s' (detectors, pose, segmentation), `Inference`, both uploaders, `CameraSync`, the crop and
-    pose joins, the inference frame join, `dropped_players` (crop, pose), the pose pipeline, Vimba's and the player's
-    `dropped_frames`, the recorder's, the screen recorder's, and the readings' five (`dropped_tracklets`, `_crops`,
-    `_poses`, `_depth`, `_clips`). With them `on_dropped`, `_count_dropped`, `ModelWorker`'s `_Dropped`, the own counts
-    nobody reads, and the board's `get_dropped_inference_frames`.
-  - A settings class that held nothing else goes with its group and its constructor argument: `BatchUploaderSettings`,
-    `CameraCropJoinSettings`, `CameraPoseJoinSettings`, `InferenceSettings` where an app uses it bare; `CameraSyncSettings`
-    keeps its `fps`, with no visible field.
-  - The screen recorder's count per take stays inside it: it is in the file's comment and the log line, as `dropped`.
-    The recorder's count per recording and the player's per play go: no reader but the panel is left.
-  - Tests and scripts that read a field read the warning's total or the tally (`cadence_probe`, `oak4_probe` with its
-    reads of the readings' fields, `pose_recording_probe`, `white_space_probe`; the tests of the readings' five in
-    `camera/oak4`, `camera/oakd` and `camera`).
-
-  Check: the tests of the packages it touches; no `dropped` or `dropped_*` field but `PanelSettings.dropped`; every
-  app's settings files load with no unknown key (deep_flow's and low_flow's `test_settings_files`; the others' in a
-  test of their own).
 - **C5. `CameraHealth` keeps the badge, its verdicts and its log line.** Built after C6, which makes the class it pins
   in. Problem **(seen)**: it copies seven numbers out of the readings (`video_fps_avg`, `video_low_fps`,
   `video_latency`, `video_latency_p99`, `depth_latency`, `depth_latency_p99`, `link`), so each is on the panel twice

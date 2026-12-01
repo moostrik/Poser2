@@ -120,7 +120,7 @@ class PersonDetectorTest(unittest.TestCase):
             self.detector.submit(uploaded(0, 448, 512, 1.0))
             self.assertTrue(wait_for(lambda: len(heard) == 1))
         self.detector._infer = infer
-        self.assertEqual((heard, len(self.detections), self.settings.dropped), ([(1.0, 0)], 1, 1))
+        self.assertEqual((heard, len(self.detections), self.detector._stage.dropped), ([(1.0, 0)], 1, 1))
 
     def test_the_threshold_is_read_at_use(self) -> None:
         self.settings.confidence = 0.1

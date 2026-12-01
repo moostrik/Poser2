@@ -20,8 +20,7 @@ class ProducerTypeTest(unittest.TestCase):
 
     def test_the_inference_s_groups_are_in_the_pipeline_s_order(self) -> None:
         self.assertEqual(list(Settings().setup.inference.children),
-                         ['person_detector', 'tracker', 'inference', 'pose_crop', 'pose', 'camera_crop_join',
-                          'camera_pose_join', 'inference_frame_join'])
+                         ['person_detector', 'tracker', 'pose_crop', 'pose', 'inference_frame_join'])
 
     def test_the_crop_s_interval_reaches_the_pose_pipeline(self) -> None:
         setup = Settings().setup

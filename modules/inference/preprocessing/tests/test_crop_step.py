@@ -190,7 +190,7 @@ class CropStepTest(unittest.TestCase):
         crops.process({0: self.pose, 1: other}, self.upload_two())
         frames, images = cut[0]
         self.assertEqual((set(frames), frames[1].timestamp, images[0].crop is None, images[1].crop), ({0, 1}, 1.0, False, None))
-        self.assertEqual(settings.dropped_players, 1)
+        self.assertEqual(crops._cut_warning.total, 1)
 
     def test_the_finished_crops_are_written_when_handed_on(self) -> None:
         crops = CropExtractor(crop_of())

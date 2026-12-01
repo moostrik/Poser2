@@ -48,7 +48,6 @@ class DropReadingsTest(unittest.TestCase):
         assert camera.slot_join is not None
         camera.slot_join.put_tracklets(1, 0.0, [])              # its crop list never comes
         camera.slot_join.put_crops(2, 1.0, [])
-        self.assertEqual(camera.readings.dropped_tracklets, 1)
         self.assertEqual((tally(), camera.tracklet_drops.total), ({'Camera 0': 1}, 1))
 
     def test_a_lost_pose_message_is_counted_and_the_tracklets_keep_their_slots(self) -> None:
@@ -73,7 +72,6 @@ class DropReadingsTest(unittest.TestCase):
         self.assertEqual([[t.track_id for t in each.tracklets] for each in tracklets], [[2]] * 3)
         self.assertEqual([[p.track_id for p in each.poses] for each in poses], [[2], []])
         self.assertEqual([each.timestamp for each in poses], [tracklets[0].timestamp, tracklets[2].timestamp])
-        self.assertEqual((camera.readings.dropped_poses, camera.readings.dropped_tracklets, camera.readings.dropped_crops), (1, 0, 0))
         self.assertEqual((tally(), camera.pose_drops.total), ({'Camera 0': 1}, 1))
 
     def test_a_frame_whose_crops_never_came_is_counted_and_one_not_cut_is_handed_on(self) -> None:
@@ -85,14 +83,13 @@ class DropReadingsTest(unittest.TestCase):
             message = MagicMock(**{'getData.return_value': struct.pack(CROPS_FORMAT, cut),
                                    'getSequenceNum.return_value': number, 'getTimestamp.return_value': dai.Clock.now()})
             camera._crops_callback('', message)
-        self.assertEqual(([each.cut for each in sent], camera.readings.dropped_crops), ([True, True, False], 1))
+        self.assertEqual([each.cut for each in sent], [True, True, False])
         self.assertEqual((tally(), camera.crop_drops.total), ({'Camera 0': 1}, 1))
 
     def test_with_the_detector_alone_a_frame_without_tracklets_is_counted(self) -> None:
         camera = Camera(Oak4CameraSettings(), model_chain=ModelChain.DETECTOR, detector=MagicMock())
         for number in (4, 5, 8):
             camera._tracker_callback('', message(number, b'', dai.Clock.now(), tracklets=[]))
-        self.assertEqual(camera.readings.dropped_tracklets, 2)
         self.assertEqual((tally(), camera.tracklet_drops.total), ({'Camera 0': 2}, 2))
 
     def test_a_depth_frame_before_the_lens_is_known_does_not_go_out(self) -> None:
@@ -112,48 +109,53 @@ class DropReadingsTest(unittest.TestCase):
 
 class DepthMatchTest(unittest.TestCase):
     def test_a_depth_for_every_frame_counts_none(self) -> None:
-        match = DepthMatch()
+        told: list[int] = []
+        match = DepthMatch(on_dropped=told.append)
         for i in range(10):
             match.video(i * FRAME)
             if i:
                 match.depth((i - 1) * FRAME)            # depth trails its frame by about one
         match.depth(9 * FRAME)
-        self.assertEqual(match.dropped, 0)
+        self.assertEqual(sum(told), 0)
 
     def test_a_depth_takes_its_video_frame_s_stamp(self) -> None:
-        match = DepthMatch()
+        told: list[int] = []
+        match = DepthMatch(on_dropped=told.append)
         match.video(1.0)
         self.assertEqual(match.depth(1.0 + 0.00011), 1.0)   # the depth's own stamp, 0.11 ms from its frame's
 
     def test_a_frame_without_depth_counts_once_a_later_depth_came(self) -> None:
-        match = DepthMatch()
+        told: list[int] = []
+        match = DepthMatch(on_dropped=told.append)
         match.video(0.0)                                # its depth never comes
         match.video(FRAME)
         self.assertEqual(match.depth(FRAME), FRAME)
-        self.assertEqual(match.dropped, 1)
+        self.assertEqual(sum(told), 1)
 
     def test_a_depth_whose_frame_never_came_is_counted(self) -> None:
-        match = DepthMatch()
+        told: list[int] = []
+        match = DepthMatch(on_dropped=told.append)
         self.assertIsNone(match.depth(1.0))
-        self.assertEqual(match.dropped, 1)
+        self.assertEqual(sum(told), 1)
 
     def test_a_frame_counts_once_newer_frames_came_without_any_depth(self) -> None:
         told: list[int] = []
         match = DepthMatch(on_dropped=told.append)
         for i in range(WAITING):
             match.video(i * FRAME)
-        self.assertEqual((match.dropped, told), (0, []))
+        self.assertEqual(told, [])
         match.video(WAITING * FRAME)
         match.video((WAITING + 1) * FRAME)
-        self.assertEqual((match.dropped, told), (2, [1, 1]))    # each increase
+        self.assertEqual(told, [1, 1])    # each increase
 
     def test_the_count_stays_over_a_close(self) -> None:
-        match = DepthMatch()
+        told: list[int] = []
+        match = DepthMatch(on_dropped=told.append)
         match.video(0.0)
         match.depth(FRAME)                              # frame 0 never had its depth, and this depth no frame
         match.video(2 * FRAME)
         match.clear()
-        self.assertEqual(match.dropped, 2)              # the frame waiting at the close does not count
+        self.assertEqual(sum(told), 2)              # the frame waiting at the close does not count
 
 
 if __name__ == '__main__':

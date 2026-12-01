@@ -73,7 +73,7 @@ from modules.recording import read_metadata  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
 from modules.settings import SettingsStore  # noqa: E402
 from modules.tracker import PerCamTracker, PerCamTrackerSettings, OcSortTracker  # noqa: E402
-from modules.utils import Broadcast, PerformanceTimer, Rect, Waker  # noqa: E402
+from modules.utils import DropWarning, Broadcast, PerformanceTimer, Rect, Waker  # noqa: E402
 from modules.video import Hardware, StreamReader  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -299,7 +299,7 @@ class PcChain:
         self.uploader = SerialUploader(setup.camera.uploader)
         self.poses = pose.PoseEstimator(poses.pose)
         self.crops = CropExtractor((poses.pose_crop, poses.pose.width, poses.pose.height))
-        self.inference = Inference(poses.inference, setup.max_players, self.crops, self.poses, self.detector)
+        self.inference = Inference(setup.max_players, self.crops, self.poses, self.detector)
         self._stages = (self.detector, self.poses, self.inference, self.tracker, self.uploader)
 
         camera.add_frame_callback(self.uploader.submit_frame)
@@ -357,9 +357,9 @@ class PcChain:
 
     def report(self, since: float) -> None:
         """Each stage's durations and arrivals of the frames sent from `since`."""
-        logger.info(f'RESULT PC: the pose model on one frame in {self._interval}; dropped: {self.uploader.settings.dropped} uploads, '
-                    f'{self.inference.settings.dropped} image sets, {self.poses.settings.dropped} pose sets, '
-                    f'{self.detector.settings.dropped} detections; no render and no segmentation beside it')
+        logger.info(f'RESULT PC: the pose model on one frame in {self._interval}; dropped: '
+                    f'{", ".join(f"{stage} {count.total}" for stage, count in DropWarning.counts(since).items()) or "none"}; '
+                    f'no render and no segmentation beside it')
         warps: list[float] = [before.elapsed_time(after) / 1000.0 for stamp, before, after in self._kernels if stamp >= since]
         logger.info(f'RESULT PC duration warp kernel on the GPU ({len(warps)}): {spread(warps)}')
         for name, samples in sorted(self._samples.items()):
@@ -646,8 +646,8 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_
                         f'{len(messages)} tracklet messages, {settings.readings.tracker_fps:.1f}/s, '
                         f'cpu {settings.readings.cpu:.0f} %, {settings.readings.temperature:.0f} C')
         time.sleep(0.5)                                 # what is on its way
-        dropped, dropped_crops = settings.readings.dropped_clips, settings.readings.dropped_crops
-        dropped_poses = settings.readings.dropped_poses
+        dropped, dropped_crops = camera.clip_drops.total, camera.crop_drops.total
+        dropped_poses = camera.pose_drops.total
     finally:
         clips.stop()
         if sensors is not None:
@@ -671,7 +671,7 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_
     logger.info(f'RESULT {model_chain.name} on {folder.name}, {placement.name}, link {link}, '
                 f'{span:.1f} s measured after {warm_up:.0f} s, cpu {sum(load) / len(load):.0f} %, highest {max(load):.0f} %')
     logger.info(f'RESULT sent {len(clips.sent)}, {(len(clips.sent) - warm) / span:.2f}/s; back {len(frames)}, '
-                f'{len(measured) / span:.2f}/s; dropped_clips {dropped}, dropped_crops {dropped_crops}, dropped_poses {dropped_poses}')
+                f'{len(measured) / span:.2f}/s; dropped: clips {dropped}, crops {dropped_crops}, poses {dropped_poses}')
     logger.info(f'RESULT messages {len(late) / span:.2f}/s, with boxes {len(boxed) / span:.2f}/s, with keypoints {len(pointed) / span:.2f}/s')
     logger.info(f'RESULT send to arrival: frames {spread([f.arrival - f.timestamp for f, _ in measured if f.arrival is not None])}; '
                 f'messages {spread([m.arrival - m.timestamp for m in late if m.arrival is not None])}')
@@ -690,7 +690,7 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_
     if nodes is not None:
         nodes.report()
     if camera.slot_join is not None:
-        logger.info(f'RESULT slot join: {camera.slot_join.joined} joined, {camera.slot_join.dropped} dropped')
+        logger.info(f'RESULT slot join: {camera.slot_join.joined} joined, {camera.tracklet_drops.total} dropped')
     off = [frame.timestamp - clips.sent[number][0] for frame, number in back
            if not clips.sent[number][0] - 0.001 <= frame.timestamp <= clips.sent[number][1] + 0.001]
     logger.info(f'RESULT stamps: {len(back) - len(off)} of {len(back)} frames stamped with their send'
@@ -849,7 +849,7 @@ def main(argv: list[str] | None = None) -> int:
         logger.info(f'{len(depths)} depth frames of {depths[-1].image.shape} {depths[-1].image.dtype}, {valid:.1f} % valid; '
                     f'{depth_fps:.1f} fps, worst gap {max(depth_gaps, default=0.0) * 1000:.1f} ms, '
                     f'latency mean {sum(settled_depth) / len(settled_depth):.1f} ms, max {max(settled_depth):.1f}')
-        logger.info(f'RESULT depth: dropped_depth {settings.readings.dropped_depth}, alignment {depths[-1].alignment}')
+        logger.info(f'RESULT depth: dropped {camera.depth_drops.total}, alignment {depths[-1].alignment}')
     gaps = [b.timestamp - a.timestamp for a, b in zip(frames, frames[1:])]
     settled = [frame for frame in frames if frame.timestamp >= first.timestamp + WARM_UP]
     if len(settled) > 1:
@@ -871,7 +871,7 @@ def main(argv: list[str] | None = None) -> int:
     elif not args.no_model:
         logger.info('no tracklet arrived: nobody in view, or the model did not run')
     if camera.slot_join is not None:
-        logger.info(f'two-model chain: {camera.slot_join.joined} frames joined, {camera.slot_join.dropped} without slots')
+        logger.info(f'two-model chain: {camera.slot_join.joined} frames joined, {camera.tracklet_drops.total} without slots')
     logger.info(f'lens: field {settings.readings.fov_factory:.1f} deg; '
                 f'tilt {settings.readings.tilt_measured:+.1f} roll {settings.readings.roll_measured:+.1f} deg')
     return 0

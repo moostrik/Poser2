@@ -40,7 +40,7 @@ from .settings import DepthSettings, Oak4CameraSettings
 logger = logging.getLogger(__name__)
 
 QUEUE_SIZE: int = 1         # the newest frame only: a frame the host did not take in time is dropped, not queued
-CLIP_QUEUE_SIZE: int = 1    # the host's clip queue; a send that finds it full drops the oldest (`dropped_clips`)
+CLIP_QUEUE_SIZE: int = 1    # the host's clip queue; a send that finds it full drops the oldest
 RETRY_INTERVAL: float = 1.0     # s between two tries to find and open the camera
 FRAME_TIMEOUT: float = 5.0      # s without a frame while open: the camera is opened again
 FIRST_FRAME_GRACE: float = 10.0 # s on top of the timeout for the first frame, while the models load
@@ -129,7 +129,7 @@ class Camera(Thread):
         self.clip_drops: DropWarning = DropWarning(stage, 'clips')
         self.depth_drops: DropWarning = DropWarning(stage, 'depth')
 
-        self.slot_join: SlotJoin | None = (SlotJoin(on_dropped=self._count_dropped_tracklets)
+        self.slot_join: SlotJoin | None = (SlotJoin(on_dropped=self.tracklet_drops.add)
                                            if self.model_chain == ModelChain.TWO_MODELS else None)
 
         # DEVICE — its pipeline and queues are made in `_open` and closed with it.
@@ -143,7 +143,7 @@ class Camera(Thread):
         self.detector_control: DetectorControl | None = None
         self.clip_input: ClipInput | None = None    # the open device's clip queue, with clips
         self.rates: CameraRates = CameraRates(settings.readings)
-        self.depth: DepthFrames = DepthFrames(settings.readings, self.rates, self.depth_drops, self.device_id, self._emit_depth)
+        self.depth: DepthFrames = DepthFrames(self.rates, self.depth_drops, self.device_id, self._emit_depth)
         self._warp_queue: dai.InputQueue | None = None          # the open device's color warp, live
         self._warped_by: Reprojection | None = None             # the reprojection it was last sent
         # The mirror of the color frames, or the recording's: left to the frame's flag, and the color warp's in the models'
@@ -569,9 +569,7 @@ class Camera(Thread):
         clip_input: ClipInput | None = self.clip_input
         sent: SentClip | None = None
         if clip_input is not None:
-            clips: int = clip_input.returned.count(msg.getSequenceNum())
-            readings.dropped_clips += clips
-            self.clip_drops.add(clips)
+            self.clip_drops.add(clip_input.returned.count(msg.getSequenceNum()))
             self.clip_drops.warn(arrival)
             sent = clip_input.take(msg.getSequenceNum())
         self.rates.add_video(arrival, timestamp)
@@ -596,7 +594,6 @@ class Camera(Thread):
             depth, missed = clip_input.take_depth(msg.getSequenceNum(), timestamp, sent)
             self._emit_clip_depth(depth)
             if missed and self.clip_info is not None and self.clip_info.depth:
-                readings.dropped_depth += 1
                 self.depth_drops.add()
                 self.depth_drops.warn(arrival)
 
@@ -621,7 +618,7 @@ class Camera(Thread):
         tracklets: list[CameraTracklet] = [camera_tracklet(t, self.cam_id, timestamp) for t in msg.tracklets]
         self.settings.readings.tracklets = len(tracklets)
         if self.slot_join is None:
-            self._count_dropped_tracklets(self._tracklet_gaps.count(msg.getSequenceNum()))
+            self.tracklet_drops.add(self._tracklet_gaps.count(msg.getSequenceNum()))
             self.tracklet_drops.warn(arrival)
             self._emit_tracklets(tracklets, timestamp, arrival)
             return
@@ -634,9 +631,7 @@ class Camera(Thread):
         numbered as their frame, so a number skipped is a frame whose crops were dropped."""
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
-        dropped: int = self._crop_gaps.count(msg.getSequenceNum())
-        self.settings.readings.dropped_crops += dropped
-        self.crop_drops.add(dropped)
+        self.crop_drops.add(self._crop_gaps.count(msg.getSequenceNum()))
         self.crop_drops.warn(arrival)
         cut, crops = unpack_crops(bytes(msg.getData()))
         if self.running:
@@ -649,18 +644,11 @@ class Camera(Thread):
     def _poses_callback(self, name: str, msg: dai.Buffer) -> None:
         """The hand-over of one frame's poses (`add_pose_gather`): its players' points in the models' frame. They are
         numbered as their frame, so a number skipped is a frame without poses."""
-        dropped: int = self._pose_gaps.count(msg.getSequenceNum())
-        self.settings.readings.dropped_poses += dropped
-        self.pose_drops.add(dropped)
+        self.pose_drops.add(self._pose_gaps.count(msg.getSequenceNum()))
         self.pose_drops.warn(time.perf_counter())
         if self.running:
             self._poses_callbacks(CameraPoses(self.cam_id, capture_time(msg, self._clock_offset), unpack_poses(bytes(msg.getData())),
                                               straightened=self.models_straight))
-
-    def _count_dropped_tracklets(self, count: int) -> None:
-        """Tracklet messages dropped; the join's come under its lock."""
-        self.settings.readings.dropped_tracklets += count
-        self.tracklet_drops.add(count)
 
     def _system_callback(self, name: str, msg: dai.SystemInformationRVC4) -> None:
         readings: RigCameraReadings = self.settings.readings

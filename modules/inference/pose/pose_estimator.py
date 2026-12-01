@@ -31,10 +31,10 @@ def _all_without_points(poses: FrameDict) -> FrameDict:
 class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], PoseSetCallbackMixin):
     """2D pose points (RTMPose) for the crops of a batch of poses, on its own thread.
 
-    A single-slot queue: a batch still waiting when a newer one comes is dropped and counted in `settings.dropped`,
+    A single-slot queue: a batch still waiting when a newer one comes is dropped and counted,
     and its poses go to the callbacks without points (NaN, score 0.0), from this thread in their place, as do the poses
     of a batch without crops (a set dropped before the model). A batch runs at most `max_batch` players; those past
-    it go on without points too, counted in `settings.dropped_players`. With the model off (`enabled`), every pose
+    it go on without points too, counted. With the model off (`enabled`), every pose
     goes on without points, whatever it carries, from the submitting thread.
     """
 
@@ -72,7 +72,6 @@ class PoseEstimator(ModelWorker[Batch, PoseEstimatorSettings], PoseSetCallbackMi
         max_batch: int = self.max_batch
         if len(images) > max_batch:             # the players past it go on without points, counted
             cut: int = len(images) - max_batch
-            self.settings.dropped_players += cut
             self._cut_warning.add(cut)
             track_ids, images = track_ids[:max_batch], images[:max_batch]
         for frame in poses.values():            # the warning paced by the poses' capture time

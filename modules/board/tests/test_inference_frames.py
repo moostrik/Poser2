@@ -38,7 +38,7 @@ class InferenceFrameStoreTest(unittest.TestCase):
         for t in range(KEPT + 2):
             self.board.set_inference_frame(inference_frame(float(t)))
         self.assertEqual([c.timestamp for c in self.board.take_inference_frames(0)], [float(t) for t in range(2, KEPT + 2)])
-        self.assertEqual(self.board.get_dropped_inference_frames(), 2)
+        self.assertEqual(self.board._inference_frames_warning.total, 2)
 
 
 if __name__ == '__main__':

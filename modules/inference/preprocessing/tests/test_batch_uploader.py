@@ -11,7 +11,7 @@ from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameTy
 from modules.inference.tests.wait import FailingStream, wait_for
 from modules.utils import Rect
 
-from .. import BatchUploader, BatchUploaderSettings, GpuImage, ImageSnapshot
+from .. import BatchUploader, GpuImage, ImageSnapshot
 from ..batch_uploader import WAITING
 
 
@@ -24,7 +24,7 @@ def _set(timestamp: float, cams: int = 4) -> dict[int, CameraFrame]:
 @unittest.skipUnless(torch.cuda.is_available(), 'needs CUDA')
 class BatchUploaderTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.uploader = BatchUploader(BatchUploaderSettings())
+        self.uploader = BatchUploader()
         self.images: list[GpuImage] = []
         self.snapshots: list[tuple[ImageSnapshot, str]] = []
         self.uploader.add_gpu_image_callback(self.images.append)
@@ -70,7 +70,7 @@ class BatchUploaderTest(unittest.TestCase):
         self.assertEqual(times, [-1.0] + [float(t) for t in range(WAITING + 2)])                    # in their place
         self.assertEqual([all(image is None for image in snapshot[0].values()) for snapshot, _ in self.snapshots],
                          [False, True, True] + [False] * WAITING)                                    # the dropped two
-        self.assertEqual(self.uploader.settings.dropped, 2)
+        self.assertEqual(self.uploader._stage.dropped, 2)
         self.assertTrue(all(len(snapshot[0]) == 4 for snapshot, _ in self.snapshots))      # never a set cut short
 
 
@@ -83,7 +83,7 @@ class BatchUploaderTest(unittest.TestCase):
             self.uploader.submit_set(_set(1.0, cams=2))
             self.assertTrue(self.uploader._stage.settle())
         self.assertEqual([snapshot for snapshot, _ in self.snapshots], [({0: None, 1: None}, {0: 1.0, 1: 1.001}, None)])
-        self.assertEqual(self.uploader.settings.dropped, 1)
+        self.assertEqual(self.uploader._stage.dropped, 1)
 
     def test_a_failed_wait_for_the_stream_sends_the_set_no_second_time(self) -> None:
         finished: list[GpuImage] = []
@@ -94,7 +94,7 @@ class BatchUploaderTest(unittest.TestCase):
             self.uploader.submit_set(_set(1.0, cams=2))
             self.assertTrue(self.uploader._stage.settle())
         self.assertEqual((len(self.snapshots), len(self.images), finished), (1, 2, []))
-        self.assertEqual(self.uploader.settings.dropped, 0)
+        self.assertEqual(self.uploader._stage.dropped, 0)
 
     def test_tracklets_are_straightened_as_their_frames_in_the_set(self) -> None:
         handed: list[CameraTracklets] = []
@@ -124,7 +124,6 @@ class BatchUploaderTest(unittest.TestCase):
             self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [tracklet], straightened=straight))
         self.assertTrue(self.uploader._stage.settle())
         self.assertEqual([(message.tracklets, message.straightened) for message in handed], [([], True), ([tracklet], True)])
-        self.assertEqual(self.uploader.settings.dropped, 1)
         self.assertEqual(self.uploader._early_warning.total, 1)
 
 

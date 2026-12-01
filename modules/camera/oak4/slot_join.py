@@ -22,17 +22,16 @@ class SlotJoin:
     """Puts each frame's slots on its tracklets, by the frame's sequence number and the player's device id, and hands the
     frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. Each stream is in
     capture order, so a half still missing once its stream brought a newer frame's never comes, nor does one older
-    than `keep` newer frames: the frame goes out with what it has, its tracklets without slots counted once in
-    `dropped`; a frame whose tracklets never came lost them upstream, goes out with nothing and is not counted. A half
-    that comes after its frame went out is turned away. The two halves come on two threads; the frames and the count
-    are kept under a lock, and `on_dropped` gets each increase of the count under it."""
+    than `keep` newer frames: the frame goes out with what it has, its tracklets without slots counted once
+    (`on_dropped`); a frame whose tracklets never came lost them upstream, goes out with nothing and is not counted. A half
+    that comes after its frame went out is turned away. The two halves come on two threads; the frames are kept
+    under a lock, and `on_dropped` gets each increase of the count under it."""
 
     def __init__(self, keep: int = 8, on_dropped: Callable[[int], None] | None = None) -> None:
         self.keep: int = keep
         self.on_dropped: Callable[[int], None] | None = on_dropped
         self._lock: Lock = Lock()
         self.frames: dict[int, _Halves] = {}
-        self.dropped: int = 0
         self.joined: int = 0
         self._newest_out: int = -1          # the newest frame number gone out; a half at or below it comes too late
         self._newest_tracklets: int = -1    # the newest frame number of each stream
@@ -78,7 +77,6 @@ class SlotJoin:
         return self.frames[seq]
 
     def _count_dropped(self, count: int) -> None:
-        self.dropped += count
         if self.on_dropped is not None:
             self.on_dropped(count)
 

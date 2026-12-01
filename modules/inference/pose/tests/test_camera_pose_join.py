@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 from modules.camera import CameraFrame, CameraPose, CameraPoses, FrameType
-from modules.inference import CameraPoseJoin, CameraPoseJoinSettings
+from modules.inference import CameraPoseJoin
 from modules.inference.pose.camera_pose_join import WAITING
 from modules.inference.preprocessing.crop import Image
 from modules.pose import BBox, Frame, FrameDict, Points2D, has_points
@@ -34,8 +34,7 @@ def cut(timestamp: float, *track_ids: int, cam_id: int = 0, cropped: bool = True
 
 class CameraPoseJoinTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.settings = CameraPoseJoinSettings()
-        self.join = CameraPoseJoin(self.settings)
+        self.join = CameraPoseJoin()
         self.out: list[FrameDict] = []
         self.timestamps: list[dict[int, float]] = []
 
@@ -84,7 +83,7 @@ class CameraPoseJoinTest(unittest.TestCase):
         self.join.submit_cam_poses(message(1.0, CameraPose(0, keypoints()), straight=False))
         self.join.submit(*cut(1.0, 0))
         self.assertEqual(self.points(), [False])
-        self.assertEqual(self.settings.dropped, 1)
+        self.assertEqual(self.join._drop_warning.total, 1)
 
     def test_a_pose_waits_for_its_own_capture_s_points(self) -> None:
         self.join.submit_cam_poses(message(0.9, CameraPose(0, keypoints(0.2))))
@@ -99,7 +98,7 @@ class CameraPoseJoinTest(unittest.TestCase):
         self.join.submit_cam_poses(message(1.02, CameraPose(0, keypoints())))
         self.assertEqual(self.points(), [False])
         self.assertTrue(np.isnan(self.out[0][0][Points2D].values).all())
-        self.assertEqual(self.settings.dropped, 0)                  # the camera counts it
+        self.assertEqual(self.join._drop_warning.total, 0)                  # the camera counts it
 
     def test_a_pose_takes_its_slot_s_also_without_its_image(self) -> None:
         self.join.submit(*cut(1.0, 1, cropped=False))
@@ -147,7 +146,7 @@ class CameraPoseJoinTest(unittest.TestCase):
             self.join.submit(*cut(float(n), 0))
         self.assertEqual(self.stamps(), [[0.0], [1.0]])
         self.assertEqual(self.points(), [False, False])
-        self.assertEqual(self.settings.dropped, 2)
+        self.assertEqual(self.join._drop_warning.total, 2)
 
 
 if __name__ == '__main__':

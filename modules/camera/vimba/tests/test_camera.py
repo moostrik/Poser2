@@ -119,7 +119,7 @@ class TestVimbaCam(unittest.TestCase):
         self.cam._frame_handler(self.camera, frame)
         self.assertEqual(self.camera.queued, [frame])
         self.assertEqual(self.frames, [])
-        self.assertEqual(self.cam.control._dropped, 1)
+        self.assertEqual(self.cam.control._drop_warning.total, 1)
 
     def test_no_frame_goes_out_while_stopped(self):
         self.cam.running = False

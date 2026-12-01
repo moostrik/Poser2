@@ -44,14 +44,14 @@ an empty set names its images too. What makes the crop step's poses into poses w
 adds its `submit` to the crop step's set callbacks; white_space and hd_trio have the pose model only. The tracker's callback latches each slot's newest tracklet (`set_tracklets`); an
 uploaded image set (`submit`, the uploader's snapshot callback) is queued for its own thread (`utils.Stage`), which
 makes a `Frame` per slot whose camera is in the set, and hands the frames and the set to the crop step. At most `WAITING` sets wait; beyond that
-the oldest is dropped, counted in `dropped`, and goes on in its place with every image None, so the models hand on
+the oldest is dropped, counted, and goes on in its place with every image None, so the models hand on
 their results (NaN points, masks and crops None) in capture order.
 
 - Its slots are `max_players`, keyed by the tracker's `track_id`; a key at or above it produces no pose and is
   logged. The per-camera tracker's apps hold `max_players` = its players per camera × `num_cams`.
 - Only the tracker ends a player: a slot goes on as long as the tracker hands it on. A player the detector dropped keeps
   being cropped at their last box, so a missed detection neither interrupts their pose nor resets the filters
-  downstream. With `InferenceSettings` (deep_flow, low_flow) that lasts until the tracker ends them, its `stay.timeout`
+  downstream. Without settings (deep_flow, low_flow) that lasts until the tracker ends them, its `stay.timeout`
   the one timeout, as on the camera. `BoxPredictionInferenceSettings` (white_space, hd_trio) judges freshness here too:
   past `detection_timeout` their box is NaN, so they are cut from
   nothing and go on with NaN points until then. It is not set below a few frames: a fresh
@@ -101,7 +101,7 @@ padding and no interval of its own, as the camera's boxes have both.
 - A frame's crops wait for the image of their capture, or for a later one, which says it never comes: then they go on
   with their image None, as the camera has posed them all the same.
 - An image whose crops never come, as a later frame's have, goes on with the players of the frame before, missing (NaN).
-  The camera counts it (`dropped_crops`). A frame it does not pose, by the `interval`, makes no set.
+  The camera counts it. A frame it does not pose, by the `interval`, makes no set.
 
 `CameraPoseJoin` (`pose/camera_pose_join.py`) takes the crop step's poses and the points the camera's pose model
 found in the same capture, the camera's own message of them (`CameraPoses`). Only the crop's box says where the points lie
@@ -109,10 +109,10 @@ in the crop, so they are put in that box, where the PC's pose model would put it
 
 - A pose's points are those of its slot, the pose's `track_id`, in the message of its capture, straightened as their frame,
   unless marked straight already, with a `TrackletStraightening` of its own, as `CameraCropJoin` straightens its crops.
-  Crops and poses not marked of a camera without frames yet go on empty, counted in the joins' `dropped`.
+  Crops and poses not marked of a camera without frames yet go on empty, counted.
 - A frame's poses come later than its crops, so a pose waits for the
   message of its own capture, or for a later one, which says it never comes. The camera sends one for every frame, empty
-  for one it does not pose, and counts those that do not come (`dropped_poses`). A set of several cameras goes on whole,
+  for one it does not pose, and counts those that do not come. A set of several cameras goes on whole,
   once each of its cameras has its message or a later one; an empty set goes on in its place.
 - A pose goes on with the points of its slot, a lost player's too, normalized to its box, and with NaN points without
   a message, a pose of its slot in it or a box.
@@ -120,8 +120,7 @@ in the crop, so they are put in that box, where the PC's pose model would put it
   `stay.timeout`, as it holds the player on the lost id and takes no new one until then.
 - The tracklet's box stays the tracker's, and the segmentation's crops are the inference stage's, at the tracker's box;
   in deep_flow, without a segmentation, its crop step has no crops and cuts nothing.
-- The submits queue for its own thread. Past 16 waiting sets the oldest goes on with the points that came, counted in
-  `dropped` (`CameraPoseJoinSettings`).
+- The submits queue for its own thread. Past 16 waiting sets the oldest goes on with the points that came, counted.
 - A replay plays them from the recording's poses track, as at `RECORDED`, on its recorded tracklets; a recording without
   that track gives NaN points.
 - low_flow and deep_flow take them with `pose_producer` `CAMERA`, low_flow to compare with the PC's model, deep_flow in
@@ -184,16 +183,16 @@ in any order unless they are synchronized so
 ### The model workers
 
 `ModelWorker` is a model on its own thread and stream, a stage of the data pipeline (`utils.Stage`). A worker queues
-an item under a key and returns: the newest item per key waits, and one it replaces is counted in the worker's
-`settings.dropped` and handed to its `_drop` in its place, as is each item of a run that fails, so what it hands on
+an item under a key and returns: the newest item per key waits, and one it replaces is counted
+and handed to its `_drop` in its place, as is each item of a run that fails, so what it hands on
 stays in capture order and a failed run goes on as missing. A run hands its results on last, once all are made. The pose
 estimator and the segmenter keep one key, the batch of players; the detectors one per camera, each
 camera's newest image. The thread loads its model on its stream, runs it once at its largest batch so no kernel is
 made while running, and then runs every waiting item; items that come meanwhile wait. Each worker keeps its model's
 own steps (the pose's ImageNet normalization and SimCC decode, the segmentation's recurrent states) and its callbacks.
 
-A player past a size's `max_players` (the crop step's `dropped_players`) or past the pose model's largest batch
-(the pose estimator's `dropped_players`) is counted, warned of at most once a second, and goes on without its crop or
+A player past a size's `max_players` in the crop step or past the pose model's largest batch
+is counted, warned of at most once a second, and goes on without its crop or
 points. With the pose model off (`enabled`) every pose goes on without points. A batch dropped or without crops goes on through the usual callbacks: the pose estimator's poses without points
 (NaN, score 0), the segmenter's players with their masks None, the person detector's image as an empty detection, the
 face detector's as a frame without faces. A
@@ -253,7 +252,7 @@ The model is held to these limits **(site fact)**:
 
 `SerialUploader` is the camera's one hand-off: each frame onto the GPU on its own, the moment it comes, so the
 color goes up at once to start the pose and no GPU work and no consumer runs on the camera's thread. `submit_frame` queues the frame and returns: two frames of a kind per
-camera wait, and a third drops the oldest, counted (`dropped`). Its own thread makes the corrected camera frame,
+camera wait, and a third drops the oldest, counted. Its own thread makes the corrected camera frame,
 which every user of the camera needs:
 
 - the color: `ImageUpload` copies it from a pinned staging buffer (`StagingRing`, `STAGING_COUNT` 3, reused once
@@ -269,7 +268,7 @@ which every user of the camera needs:
   on as a `GpuDepth`: one tensor (H, W, 2), meters and the confidence 0 to 1, the layout GL takes as RG32F. The
   nearest point brings its own confidence: the minimum is taken on its depth's float bits with 255 − the confidence
   in the lowest 8, so of two equally near the surer wins, and the depth keeps 15 bits, under 0.1 mm at 3 m against
-  a recording's 3 mm steps. A depth frame without a confidence is a fault: it is dropped, counted in `dropped`, logged
+  a recording's 3 mm steps. A depth frame without a confidence is a fault: it is dropped, counted, logged
   once and handed on with its depth None.
 
 `CameraSync` groups one moment's frames of several cameras into a set, cut in the middle of the largest gap between
@@ -305,7 +304,7 @@ where the crop step asked the models for the image (`expect`). An item is in whe
 taken as never coming once a later item of its stream came; a moment whose ask has not come waits for it. A stage
 that stopped holds a moment until `KEPT` (8) newer ones wait behind it, the one bound on a wait. The frames go out
 in the order of capture. Its submits queue the parts for its own thread (`utils.Stage`), at most 8 of a stream per
-camera (the oldest dropped, `dropped` on the panel, and a dropped result matched with NaN or None). The panel shows each
+camera (the oldest dropped, and a dropped result matched with NaN or None). The panel shows each
 item's latency, from its moment's capture to its arrival (`depth_latency`, `pose_latency`, `mask_latency`,
 `crop_latency`).
 

@@ -14,7 +14,6 @@ class PersonDetectorSettings(ModelWorkerSettings):
     overlap:     Field[float] = Field(0.5, min=0.0, max=1.0, step=0.05, description="Boxes overlapping more than this (IoU) are one person")
     interval:    Field[int]   = Field(1, min=1, max=8, description="Frames from one run to the next: 1 every frame, 2 every other")
     offset:      Field[int]   = Field(0, min=0, max=7, description="Frames the turn is shifted, to alternate with the pose")
-    dropped:     Field[int]   = Field(0, access=Field.READ, description="Images without a result: replaced by a newer one, or failed")
 
 
 class OptionalPersonDetectorSettings(PersonDetectorSettings):

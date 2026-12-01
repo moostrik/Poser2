@@ -75,7 +75,6 @@ class ScreenRecorderRecordSettings(BaseSettings):
     ram_reserve:  Field[float]               = Field(8.0, min=1.0, max=64.0, description="RAM left free for Windows and the app (GB)")
     state:        Field[ScreenRecorderState] = Field(ScreenRecorderState.IDLE, access=Field.READ, description="Idle, recording, held, encoding or error")
     recorded:     Field[float]               = Field(0.0, access=Field.READ, description="Seconds in the store (s)")
-    dropped:      Field[int]                 = Field(0, access=Field.READ, description="Frames of this take left out: no buffer free, or the queue full")
 
 
 class ScreenRecorderTakeSettings(BaseSettings):
@@ -594,10 +593,8 @@ class ScreenRecorder:
             return
         self._shown_at = timestamp
         with self._lock:
-            dropped = self._dropped
             first = self._first
             last = max(self._timestamps) if self._timestamps else None
-        self.settings.record.dropped = dropped
         if self._state == ScreenRecorderState.HELD:
             length = self._held_length()
             self.settings.record.recorded = round(length, 2)

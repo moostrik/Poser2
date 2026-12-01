@@ -109,7 +109,7 @@ class HDTrioMain:
                 cam = self.settings.setup.camera.cameras[i]
                 self.cameras.append(Camera(cam, i, color_sensor=cam.color_sensor, warp=cam.warp, detector=self.settings.setup.camera.person_detector))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
-        self.uploader = BatchUploader(self.settings.setup.camera.uploader)    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
+        self.uploader = BatchUploader()    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
         self.tracker = PerCamTracker(self.settings.setup.camera.tracker, num_cams, max_players=1)
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # INFERENCE — each uploaded set and the tracker's players, through the crop step (the pose model's crops and the
@@ -118,7 +118,7 @@ class HDTrioMain:
                                    (ps.segmentation_crop, ps.segmentation.width, ps.segmentation.height))
         self.pose_estimator = pose.PoseEstimator(ps.pose)
         self.crops.add_set_callback(self.pose_estimator.submit)
-        self.inference = Inference(ps.inference, max_players, self.crops, self.pose_estimator, self.person_detector)
+        self.inference = Inference(max_players, self.crops, self.pose_estimator, self.person_detector, ps.inference)
         # the image, the crops, their masks and their poses of one moment (its render reads it: HD_TRIO_PLAN topic B)
         self.inference_frame_join = InferenceFrameJoin(ps.inference_frame_join, (Crops, Masks, Poses))
 

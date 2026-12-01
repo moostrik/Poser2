@@ -9,7 +9,7 @@ import unittest
 
 import torch
 
-from modules.inference import CropExtractor, CropExtractorSettings, Inference, InferenceSettings
+from modules.inference import CropExtractor, CropExtractorSettings, Inference
 from modules.inference.person import PersonDetector, PersonDetectorSettings, Resolution
 from modules.inference.person.tests.test_person_detector import MODEL_FILE, uploaded, write_stub_model
 from modules.inference.pose.pose_set import PoseSetCallbackMixin
@@ -44,7 +44,7 @@ class ScheduleTest(unittest.TestCase):
         crops = CropExtractor((self.crop_settings, 192, 256))
         self.cut: list[float] = []
         crops.add_set_callback(lambda frames, images, timestamps: self.cut.append(timestamps[0]))
-        self.inference = Inference(InferenceSettings(), 1, crops, FakePoses(), self.detector)
+        self.inference = Inference(1, crops, FakePoses(), self.detector)
 
     def tearDown(self) -> None:
         self.detector.stop()

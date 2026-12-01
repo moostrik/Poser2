@@ -15,8 +15,8 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
-from modules.inference import CameraCropJoinSettings, CameraPoseJoinSettings, CropExtractorSettings, InferenceFrameJoinSettings, \
-    InferenceSettings, ModelType, PersonDetectorSettings, PoseEstimatorSettings, SerialUploaderSettings
+from modules.inference import CropExtractorSettings, InferenceFrameJoinSettings, \
+    ModelType, PersonDetectorSettings, PoseEstimatorSettings, SerialUploaderSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
 
@@ -137,11 +137,8 @@ class InferenceGroup(BaseSettings):
 
     person_detector     : Group[PersonDetectorSettings]     = Group(PersonDetectorSettings)   # the detector, on the PC or on the camera
     tracker             : Group[PerCamTrackerSettings]      = Group(PerCamTrackerSettings)
-    inference           : Group[InferenceSettings]          = Group(InferenceSettings)
     pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings, share=[max_players, crop_interval.as_('interval')])
     pose                : Group[PoseEstimatorSettings]      = Group(PoseEstimatorSettings, share=_batch_share)
-    camera_crop_join    : Group[CameraCropJoinSettings]     = Group(CameraCropJoinSettings)
-    camera_pose_join    : Group[CameraPoseJoinSettings]     = Group(CameraPoseJoinSettings)
     inference_frame_join: Group[InferenceFrameJoinSettings] = Group(InferenceFrameJoinSettings, share=[frequency.as_('fps')])
 
 

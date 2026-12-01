@@ -35,7 +35,7 @@ import numpy as np  # noqa: E402
 from modules.camera import CameraFrame, FrameType  # noqa: E402
 from modules.pose import FrameDict  # noqa: E402
 from modules.settings import BaseSettings, SettingsStore  # noqa: E402
-from modules.utils import Broadcast, PerformanceTimer, install_excepthooks, setup_logging  # noqa: E402
+from modules.utils import DropWarning, Broadcast, PerformanceTimer, install_excepthooks, setup_logging  # noqa: E402
 from apps.white_space.main import WhiteSpaceMain  # noqa: E402
 from apps.white_space.settings import Stage  # noqa: E402
 
@@ -196,11 +196,7 @@ def main() -> int:
                           poses_per_camera=dict(sorted(poses.items())), latency_ms={k: spread(v) for k, v in latency.items()},
                           tracker_updates=gaps(updates), light_ticks=gaps(ticks),
                           waits_ms={k: spread(v) for k, v in sorted(waits.items())},
-                          drops=dict(frame_sync=app.frame_sync.settings.dropped, tracklet_sync=app.tracklet_sync.settings.dropped,
-                                     uploader=app.uploader.settings.dropped, inference=settings.pose.inference.dropped,
-                                     pose_model=settings.pose.pose.dropped))
-            if args.record:
-                report['recorded'] = dict(dropped=recorder.dropped)
+                          drops={stage: count.total for stage, count in DropWarning.counts(ended).items()})
             out: Path = Path(args.out) / f'white_space_{args.label}.json'
             out.write_text(json.dumps(report, indent=2))
             print(json.dumps(report, indent=2), flush=True)

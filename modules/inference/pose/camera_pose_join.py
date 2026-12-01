@@ -5,7 +5,7 @@ It takes the crop step's poses with their crops (`submit`, a `crop.SetCallback`)
 image's capture, the camera's poses, a message a frame (`submit_cam_poses`), kept per camera by capture time, and the
 camera's frames (`note_frame`), which say how the points not marked straight are straightened as their image is. A pose
 goes on with the points of its slot in its own capture, normalized to its box; with NaN points where there are none: no
-box, no message, none of its slot in it, or, counted in `dropped`, no frame of its camera yet to straighten it by.
+box, no message, none of its slot in it, or, counted, no frame of its camera yet to straighten it by.
 
 A set goes on whole, in the order it came, once each of its cameras has its message or a later one, which says it never
 comes. An empty set goes on in its place. Past `WAITING` sets the oldest goes on with the points that came, counted in
@@ -19,7 +19,6 @@ import numpy as np
 
 from modules.camera import CameraFrame, CameraPoses, FrameType
 from modules.pose import BBox, Frame, FrameDict, Points2D, replace
-from modules.settings import BaseSettings, Field
 from modules.utils import CaptureStream, DropWarning, Rect, Stage
 
 from ..preprocessing import TrackletStraightening, crop
@@ -28,11 +27,6 @@ from .pose_set import PoseSetCallbackMixin
 
 WAITING: int = 16       # sets waiting for their cameras' messages
 KEPT: int = 32          # messages kept per camera: they come around their image's crops, a few frames apart
-
-
-class CameraPoseJoinSettings(BaseSettings):
-    """The join's monitor."""
-    dropped: Field[int] = Field(0, access=Field.READ, description="Pose sets handed on before their camera's poses or its first frame came")
 
 
 @dataclass(frozen=True)
@@ -50,9 +44,8 @@ class _PoseSet:
 class CameraPoseJoin(PoseSetCallbackMixin):
     """See the module docstring."""
 
-    def __init__(self, settings: CameraPoseJoinSettings) -> None:
+    def __init__(self) -> None:
         super().__init__()
-        self.settings: CameraPoseJoinSettings = settings
         self._straightening: TrackletStraightening = TrackletStraightening()
         # On the join's thread: each camera's messages by capture time, and the sets waiting, oldest first
         self._messages: dict[int, CaptureStream[CameraPoses]] = defaultdict(lambda: CaptureStream(KEPT))
@@ -103,7 +96,6 @@ class CameraPoseJoin(PoseSetCallbackMixin):
 
     def _hand_on(self, waiting: _PoseSet) -> None:
         if not self._ready(waiting):
-            self.settings.dropped += 1
             self._drop_warning.add()
         points: dict[int, np.ndarray] = {}      # by slot, in the image; a slot is one camera's
         for cam_id, timestamp in waiting.stamps.items():
@@ -112,7 +104,6 @@ class CameraPoseJoin(PoseSetCallbackMixin):
                 continue
             straight: CameraPoses | None = self._straightening.straightened(message)
             if straight is None:                # its camera has no frames yet: no points
-                self.settings.dropped += 1
                 self._drop_warning.add()
                 continue
             points.update((pose.track_id, pose.keypoints) for pose in straight.poses)

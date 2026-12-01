@@ -394,7 +394,7 @@ class FrameDomainThreadTest(unittest.TestCase):
                                     ('raw', 2.0, True), ('clean', 2.0, True),        # in its place, as NaN points
                                     ('raw', 3.0, False), ('clean', 3.0, False)])
         self.assertEqual([tag for tag, _, _ in self.log], ['raw', 'clean'] * 3)     # the steps ran on 2.0 too
-        self.assertEqual(self.pipeline.settings.dropped, 1)
+        self.assertEqual(sum(thread.dropped for thread in self.pipeline._threads), 1)
 
 
 class RefusalTest(unittest.TestCase):

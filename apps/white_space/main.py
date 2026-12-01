@@ -95,7 +95,7 @@ class WhiteSpaceMain:
                 cam = self.settings.setup.camera.cameras[i]
                 self.cameras.append(Camera(cam, i, warp=cam.warp, detector=self.settings.setup.camera.person_detector))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
-        self.uploader = BatchUploader(self.settings.setup.camera.uploader)    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
+        self.uploader = BatchUploader()    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
         self.tracker = PanoramicTracker(self.settings.setup.tracker, max_players, num_cams)
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # INFERENCE — each uploaded set and the tracker's players, through the crop step to the pose model
@@ -103,7 +103,7 @@ class WhiteSpaceMain:
         self.crops = CropExtractor((ps.pose_crop, ps.pose.width, ps.pose.height))
         self.pose_estimator = pose.PoseEstimator(ps.pose)
         self.crops.add_set_callback(self.pose_estimator.submit)
-        self.inference = Inference(ps.inference, max_players, self.crops, self.pose_estimator, self.person_detector)
+        self.inference = Inference(max_players, self.crops, self.pose_estimator, self.person_detector, ps.inference)
 
         # The camera's thread only hands its frames and tracklets over: the frames to the recorder and the frames'
         # sync, the tracklets to the uploader, which straightens them and hands them to the tracker, the board, the tracklets' sync, the recorder and the

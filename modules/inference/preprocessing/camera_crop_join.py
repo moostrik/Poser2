@@ -9,9 +9,9 @@ by capture time, and goes on to the crop step in the order of capture, the crops
   comes: the camera has posed them all the same;
 - an image whose crops never come, as a later frame's have: the players of the frame before, missing (their boxes NaN);
 - nothing for a frame the camera does not pose;
-- crops not marked straight of a camera without frames yet with nobody in them, counted in `dropped`.
+- crops not marked straight of a camera without frames yet with nobody in them, counted.
 
-Past `WAITING` the oldest crops go on without their image and the oldest image without its crops, counted in `dropped`;
+Past `WAITING` the oldest crops go on without their image and the oldest image without its crops, counted;
 what comes after its frame went on is let go. The submits queue for the join's own thread (`utils.Stage`), which does the
 rest.
 """
@@ -21,7 +21,6 @@ from dataclasses import dataclass, field
 
 from modules.camera import CameraCrops, CameraFrame, FrameType
 from modules.pose import BBox, Frame, FrameDict
-from modules.settings import BaseSettings, Field
 from modules.utils import DropWarning, Stage
 
 from .crop_extractor import CropExtractor
@@ -29,11 +28,6 @@ from .source import ImageSnapshot
 from .tracklet_straightening import TrackletStraightening, emptied
 
 WAITING: int = 8        # frames whose crops wait for their image, or whose image waits for its crops
-
-
-class CameraCropJoinSettings(BaseSettings):
-    """The join's monitor."""
-    dropped: Field[int] = Field(0, access=Field.READ, description="Frames handed on before the camera's crops, their image or its first frame came")
 
 
 @dataclass
@@ -49,8 +43,7 @@ class _Camera:
 class CameraCropJoin:
     """See the module docstring."""
 
-    def __init__(self, settings: CameraCropJoinSettings, crops: CropExtractor) -> None:
-        self.settings: CameraCropJoinSettings = settings
+    def __init__(self, crops: CropExtractor) -> None:
         self._crops: CropExtractor = crops
         self._straightening: TrackletStraightening = TrackletStraightening()
         self._cameras: dict[int, _Camera] = defaultdict(_Camera)        # on the join's thread
@@ -140,6 +133,5 @@ class CameraCropJoin:
             self._crops.process({track_id: Frame(track_id, cam_id, timestamp) for track_id in camera.players}, snapshot)
 
     def _count_dropped(self, timestamp: float) -> None:
-        self.settings.dropped += 1
         self._drop_warning.add()
         self._drop_warning.warn(timestamp)          # paced by the frames' capture time

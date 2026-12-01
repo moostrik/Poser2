@@ -34,12 +34,12 @@ class Stage(Generic[T]):
     its place: counted and handed to `drop`; a job therefore sends last, so nothing is sent twice. A `drop` that raises is
     logged, and the next item taken. The thread
     runs `setup` first (a model loaded on it); the items that come meanwhile wait, and a failing setup ends it. The
-    drops are counted (`dropped`, `on_dropped` with each new total) and warned of from the thread (`DropWarning`)."""
+    drops are counted (`dropped`) and warned of from the thread (`DropWarning`)."""
 
     def __init__(self, name: str, *, job: Callable[[T], None] | None = None,
                  batch: Callable[[list[T]], None] | None = None, drop: Callable[[T], None] | None = None,
                  key: Callable[[T], Hashable] | None = None, size: int | None = 1,
-                 on_dropped: Callable[[int], None] | None = None, setup: Callable[[], None] | None = None,
+                 setup: Callable[[], None] | None = None,
                  clock: Callable[[], float] = time.perf_counter) -> None:
         if (job is None) == (batch is None):
             raise ValueError(f"Stage {name}: give one of job and batch")
@@ -51,7 +51,6 @@ class Stage(Generic[T]):
         self._drop: Callable[[T], None] | None = drop
         self._key: Callable[[T], Hashable] | None = key
         self._size: int | None = size
-        self._on_dropped: Callable[[int], None] | None = on_dropped
         self._setup: Callable[[], None] | None = setup
         self._clock: Callable[[], float] = clock
         self._wake: Condition = Condition()
@@ -117,7 +116,6 @@ class Stage(Generic[T]):
     def submit(self, item: T) -> None:
         """The item queued for the thread; a full key drops its oldest. Before `start` an error, after `stop` let go."""
         key: Hashable = self._key(item) if self._key is not None else None
-        total: int | None = None
         with self._wake:
             if not self._running:
                 if self._stopped:
@@ -129,13 +127,10 @@ class Stage(Generic[T]):
                         entry.dropped = True
                         break
                 self._drop_warning.add()
-                total = self.dropped
             else:
                 self._waiting[key] = self._waiting.get(key, 0) + 1
             self._inbox.append(_Entry(item, key))
             self._wake.notify()
-            if total is not None and self._on_dropped is not None:
-                self._on_dropped(total)
 
     # ── The thread ─────────────────────────────────────────────────────
 
@@ -179,8 +174,6 @@ class Stage(Generic[T]):
             return
         with self._wake:
             self._drop_warning.add(len(kept))
-            if self._on_dropped is not None:
-                self._call(self._on_dropped, self.dropped)
         for item in kept:
             self._call(self._drop, item)
 

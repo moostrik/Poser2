@@ -65,7 +65,7 @@ The camera is a GigE camera on the PC's Ethernet adapter. Its `UserSet2` holds t
 16/15 to 1024x1280 with nothing cropped; the log line at open shows the region the set loaded. It sends BGR, 3.5 MB per frame
 (104 MB/s at 30 fps, the panel's `fps`, also written by `SensorControl`; `UserSet2` holds 20; `readings.video_fps` is the rate of the frames
 that arrive complete; one that lost network packets arrives `Incomplete`, with part of an older image still in its buffer,
-and is skipped and counted in `dropped_frames`). At every open `setup_camera` runs
+and is skipped and counted as a drop of `Vimba camera`). At every open `setup_camera` runs
 `GVSPAdjustPacketSize` (after loading `UserSet2`, which holds a packet size of its own), which takes the largest packet the path accepts (`GevSCPSPacketSize`, up to
 9973). For that the adapter's Jumbo Packet must be on (Device Manager → the Ethernet adapter →
 Advanced → Jumbo Packet → 9014 Bytes; it is off by default on a new PC or after a driver

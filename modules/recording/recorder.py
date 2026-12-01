@@ -67,8 +67,7 @@ class RecorderSettings(BaseSettings):
     output_path:        Field[str]              = Field("recordings", access=Field.INIT, description="Video recordings directory")
     name:               Field[str]              = Field("", widget=Widget.input, description="Recording name")
 
-    # ── Drops and the inbox ───────────────────────────────────────────
-    dropped:           Field[int]              = Field(0, access=Field.READ, description="Captures dropped: the writing fell behind, or a depth had no confidence")
+    # ── The inbox ───────────────────────────────────────────
     join_queued:        Field[int]              = Field(0, access=Field.READ, description="Items waiting in the join's inbox")
 
 
@@ -108,7 +107,6 @@ class Recorder(Thread):
         self.frames: dict[int, Queue[RecordedCapture]] = {}
         self._held_lock: Lock = Lock()
         self._queued_bytes: int = 0                     # what the queues here hold
-        self._dropped: int = 0                          # captures dropped whole, this recording
         self._drop_warning: DropWarning = DropWarning('Recorder captures')
         self._queue_warned: bool = False                # the join's inbox was warned of, this recording
         self._fault_logged: bool = False                # a depth without a confidence was logged, this recording
@@ -251,7 +249,6 @@ class Recorder(Thread):
                     break
         with self._held_lock:
             self._queued_bytes = 0
-            self._dropped = 0
             self._newest.clear()
         self._queue_warned = False
         self._fault_logged = False
@@ -360,13 +357,9 @@ class Recorder(Thread):
             self._on_stop()
 
     def _update_counts(self) -> None:
-        """The drops and the join's inbox, to the panel when they change; a warning, once a recording, when the inbox
+        """The drops warned of, and the join's inbox to the panel when it changes; a warning, once a recording, when the inbox
         holds more than a `KEPT` window of every camera's items."""
-        with self._held_lock:
-            dropped: int = self._dropped
         self._drop_warning.warn(time.perf_counter())
-        if self.settings.dropped != dropped:
-            self.settings.dropped = dropped
         queued: int = self.recording_join.queued
         if self.settings.join_queued != queued:
             self.settings.join_queued = queued
@@ -510,8 +503,6 @@ class Recorder(Thread):
         its depth has no confidence, and while what waits for the encoders, here and in the writers, holds more than
         `HELD`."""
         if capture.depth is not None and capture.depth.confidence is None:
-            with self._held_lock:
-                self._dropped += 1
             self._drop_warning.add()
             if not self._fault_logged:
                 self._fault_logged = True
@@ -520,7 +511,6 @@ class Recorder(Thread):
         writers: int = sum(w.queued_bytes for ws in self.recorders.values() for w in ws.values())
         with self._held_lock:
             if self._queued_bytes + writers + capture.nbytes > HELD:
-                self._dropped += 1
                 self._drop_warning.add()
                 return
             self._queued_bytes += capture.nbytes

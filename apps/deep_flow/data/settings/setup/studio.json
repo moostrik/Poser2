@@ -121,7 +121,6 @@
           "timeout": 2.0
         }
       },
-      "inference": {},
       "pose_crop": {
         "padding": 0.25
       },
@@ -129,8 +128,6 @@
         "enabled": true,
         "pose_model": "RTMPOSE_L"
       },
-      "camera_crop_join": {},
-      "camera_pose_join": {},
       "inference_frame_join": {}
     },
     "pose": {

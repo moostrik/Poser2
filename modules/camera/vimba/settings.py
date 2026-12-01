@@ -12,8 +12,6 @@ class VimbaCameraSettings(CameraSettings):
     mirror:         Field[bool]  = Field(False, description="Mirror the straight image left to right")
     fps:            Field[float] = Field(30.0, min=1.0, max=30.0, step=1.0, description="Frames per second asked of the camera; an exposure longer than a frame lowers it")
 
-    dropped_frames:    Field[int]   = Field(0, access=Field.READ, newline=True, description="Frames that arrived incomplete and were skipped, since the start")
-
     # exposure and gain: auto lengthens the exposure first (up to its max), then adds gain; under auto each holds what
     # the camera uses
     target_brightness: Field[int]   = Field(40, min=0, max=100, step=1, newline=True, description="Brightness that auto exposure and auto gain aim for (0-100)")

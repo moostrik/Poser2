@@ -119,7 +119,7 @@ Latency is the arrival minus the message's capture time (`capture_time`), on `pe
 
 ### Capture time
 
-Every frame and tracklet message is stamped with its moment of capture on `perf_counter` (`oak_device.capture_time`): its timestamp on depthai's clock plus one offset per device, `perf_counter` less `dai.Clock`, read at open. The message's timestamp is the end of the exposure. Tracklets carry their color frame's timestamp, so they get its capture time. Depth comes from the mono sensors, 0.11 ms off its color frame, so `DepthMatch` pairs it with its color frame within `CAPTURE_TOLERANCE` (2 ms, also the depth's `Sync` threshold) and it goes on with that frame's capture time; a depth with no color frame goes on with its own and counts in `dropped_depth`. Sequence numbers do not pair them: depth's skip while every frame arrives.
+Every frame and tracklet message is stamped with its moment of capture on `perf_counter` (`oak_device.capture_time`): its timestamp on depthai's clock plus one offset per device, `perf_counter` less `dai.Clock`, read at open. The message's timestamp is the end of the exposure. Tracklets carry their color frame's timestamp, so they get its capture time. Depth comes from the mono sensors, 0.11 ms off its color frame, so `DepthMatch` pairs it with its color frame within `CAPTURE_TOLERANCE` (2 ms, also the depth's `Sync` threshold) and it goes on with that frame's capture time; a depth with no color frame goes on with its own and counts as a drop of the camera's depth. Sequence numbers do not pair them: depth's skip while every frame arrives.
 
 Measured over 90 s, deep_flow's setup (P720 color NV12 at 60 fps, the detector, NEURAL_480, flood light 1.0), USB:
 
@@ -763,7 +763,7 @@ constructor, which follows from where the poses are made: in deep_flow and low_f
 per frame by `SlotJoin`, by device id.
 The join hands the frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. A frame
 whose crop list has not come while a newer frame's has, or within `keep` newer frames, goes out with its tracklets
-without slots and counts once in `dropped_tracklets` (with `DETECTOR`, without a join, that counts the numbers missing
+without slots and counts once as a drop of the camera's tracklets (with `DETECTOR`, without a join, that counts the numbers missing
 from the tracklet messages); one whose tracklets never came lost them upstream, goes out with
 nothing and is not counted; a
 half that comes after its frame went out is turned away. The two halves come on two queues' callback threads, and the
@@ -785,7 +785,7 @@ IMU, no Neural Depth and no IR control. low_flow and deep_flow do so in -sim wit
   depthai's own `setMockIsp` plays files itself, past our player.
 - Each frame is sent on the player's callback (`ClipInput`), so the camera gets the recording's own rate. The host's
   queue holds one frame and drops the oldest, so a slow chain never holds the player's thread. The frames are numbered
-  from 0 at each open; a gap in the numbers that come back counts in `dropped_clips`.
+  from 0 at each open; a gap in the numbers that come back counts as a drop of the camera's clips.
 - A frame is stamped with its send on depthai's clock, not with its recorded capture as the OAK-D's, which would add
   the recorded latency to every latency measured. Latencies compare among fed frames only.
 - A frame goes in as packed NV12, as the player hands it (`Player(nv12=True)`) and as the camera's own frame comes, so
@@ -801,8 +801,8 @@ IMU, no Neural Depth and no IR control. low_flow and deep_flow do so in -sim wit
   hands a frame's color and then its depth, so the depth waits under the number of the color sent last (`ClipInput`), not
   under its source frame, which comes again at a loop. When the color is back the depth goes out after it, with its stamp,
   its reprojection and its mirror, the recording's alignment (`ClipInfo`) and its confidence; one that comes later goes
-  out at once. A color that never comes back takes its depth along (`dropped_clips`); one back without a depth counts in
-  `dropped_depth` where the recording holds depth. `DepthFrames` and `DepthMatch` are the live depth's. Fed
+  out at once. A color that never comes back takes its depth along (a drop of its clips); one back without a depth
+  is a drop of its depth where the recording holds depth. `DepthFrames` and `DepthMatch` are the live depth's. Fed
   `20261130-170746_DeepMeasurement` and played on the PC from the same frame, the aligned depth is the same to the bit, 7
   frames compared; 712 of 712 frames on the board have their depth, 2026-12-01.
 - The first open waits for the recording's `ClipInfo`. A frame of another size than it names is warned of once and not

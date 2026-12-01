@@ -39,7 +39,7 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(self.recorder.frames[0].qsize(), 3)
         self.assertEqual([self.recorder.frames[0].get_nowait().video.timestamp for _ in range(3)], [0.0, 1.0, 2.0])
         self.recorder._update_counts()
-        self.assertEqual(self.recorder.settings.dropped, 2)
+        self.assertEqual(self.recorder._drop_warning.total, 2)
 
     def test_a_capture_whose_depth_has_no_confidence_is_dropped_whole_counted_and_logged_once(self) -> None:
         depth = depth_frame(1000, 0.0)
@@ -50,7 +50,7 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(self.recorder.frames[0].qsize(), 1)
         self.assertEqual(self.recorder.frames[0].get_nowait().video.timestamp, 1.0)
         self.recorder._update_counts()
-        self.assertEqual(self.recorder.settings.dropped, 2)
+        self.assertEqual(self.recorder._drop_warning.total, 2)
         self.assertEqual(len(logs.output), 1)
 
     def test_a_capture_left_from_the_last_recording_is_not_in_the_next(self) -> None:

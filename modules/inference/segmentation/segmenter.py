@@ -31,7 +31,7 @@ def _without_masks(poses: FrameDict) -> ImageDict:
 class Segmenter(ModelWorker[Batch, SegmenterSettings]):
     """Person masks (Robust Video Matting) for the crops of a batch of poses, on its own thread, kept on the GPU.
 
-    A single-slot queue: a batch still waiting when a newer one comes is dropped and counted in `settings.dropped`.
+    A single-slot queue: a batch still waiting when a newer one comes is dropped and counted.
     A dropped batch's poses go to the callbacks in its place with each player's mask None, as does a player whose crop
     is None (its image dropped); everything from this thread.
     """

@@ -506,7 +506,7 @@ class DroppedCaptureTest(unittest.TestCase):
                 time.sleep(0.003)
             rec.recording_join.settle()
             rec._update_counts()
-            counted.append(rec.settings.dropped)
+            counted.append(rec._drop_warning.total)
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             with self.assertLogs('modules.recording.recorder', 'ERROR'):

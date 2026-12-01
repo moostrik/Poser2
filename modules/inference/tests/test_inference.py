@@ -13,7 +13,7 @@ import numpy as np
 
 from modules.pose import Azimuth, BBox, BBoxAzimuth, Distance, Frame, FrameDict, Points2D
 from modules.camera import TrackingStatus
-from modules.inference import BoxPredictionInferenceSettings, Inference, InferenceSettings
+from modules.inference import BoxPredictionInferenceSettings, Inference
 from modules.inference.pose.pose_set import PoseSetCallbackMixin
 from modules.tracker import PanoramicAnnotation, Tracklet
 from modules.utils import Rect
@@ -94,7 +94,7 @@ class InferenceCase(unittest.TestCase):
         self.settings = BoxPredictionInferenceSettings()
         self.settings.detection_timeout = 1.0
         self.crops = FakeCrops()
-        self.inference = Inference(self.settings, 4, self.crops, FakePoses())
+        self.inference = Inference(4, self.crops, FakePoses(), settings=self.settings)
 
     def frames(self, timestamps: dict[int, float], inference: Inference | None = None) -> FrameDict:
         inference = inference or self.inference
@@ -138,10 +138,10 @@ class TestDetectionTimeout(InferenceCase):
 
 
 class TestWithoutDetectionTimeout(InferenceCase):
-    """With `InferenceSettings` the tracker's `stay.timeout` is the one timeout."""
+    """Without settings the tracker's `stay.timeout` is the one timeout."""
 
     def test_a_stale_box_is_still_cropped_until_the_tracker_ends_the_player(self) -> None:
-        inference = Inference(InferenceSettings(), 4, self.crops, FakePoses())
+        inference = Inference(4, self.crops, FakePoses())
         inference.set_tracklets({0: tracklet(0, 1.0), 1: tracklet(1, 10.0)})
         self.assertEqual(boxed(self.frames({0: 10.0}, inference)), {0, 1})
         inference.set_tracklets({1: tracklet(1, 10.0)})                     # the tracker ended player 0
@@ -218,7 +218,7 @@ class TestBoxPrediction(InferenceCase):
         self.assertAlmostEqual(box.x, 0.1 + 0.3 * 2.0, places=5)
 
     def test_settings_without_a_prediction_leave_the_trackers_box(self) -> None:
-        self.inference = Inference(InferenceSettings(), 4, self.crops, FakePoses())
+        self.inference = Inference(4, self.crops, FakePoses())
         self.walk(2.0)
         self.assertAlmostEqual(self.frames({0: 2.1})[0][BBox].to_rect().x, 0.1 + 0.3 * 2.0, places=5)
 
@@ -273,7 +273,7 @@ class TestThread(InferenceCase):
         self.assertEqual([(kind, round(t, 3)) for kind, t, _, _ in self.crops.heard],
                          [('cut', 10.0), ('none', 10.1), ('cut', 10.2), ('cut', 10.3)])
         self.assertEqual(set(self.crops.heard[1][3]), {0})  # the dropped set's frames, for the models' NaN results
-        self.assertEqual(self.settings.dropped, 1)
+        self.assertEqual(self.inference._stage.dropped, 1)
 
     def test_a_dropped_upload_goes_through_as_a_set_whose_image_is_none(self) -> None:
         self.inference.start()
@@ -282,7 +282,7 @@ class TestThread(InferenceCase):
             self.wait_for(count)                        # one at a time: none is dropped here
         self.assertEqual([(kind, round(t, 3), set(frames)) for kind, t, _, frames in self.crops.heard],
                          [('cut', 10.0, {0}), ('none', 10.1, {0}), ('cut', 10.2, {0})])
-        self.assertEqual(self.settings.dropped, 0)
+        self.assertEqual(self.inference._stage.dropped, 0)
 
     def test_a_failed_crop_step_hands_its_set_on_once_with_its_images_none_and_counts_it_once(self) -> None:
         process = self.crops.process
@@ -298,7 +298,7 @@ class TestThread(InferenceCase):
                 self.inference.submit(image_set(t))
                 self.assertTrue(self.inference._stage.settle())
         self.assertEqual([(kind, round(t, 3)) for kind, t, _, _ in self.crops.heard], [('cut', 10.0), ('none', 10.1), ('cut', 10.2)])
-        self.assertEqual((self.crops.indices, self.settings.dropped), ([0, 1, 2], 1))
+        self.assertEqual((self.crops.indices, self.inference._stage.dropped), ([0, 1, 2], 1))
 
     def test_a_detector_that_fails_sends_the_set_no_second_time(self) -> None:
         detector = FakeDetector(self.crops)
@@ -306,17 +306,17 @@ class TestThread(InferenceCase):
         def fail(_image) -> None:
             raise ValueError("fails")
         detector.submit = fail
-        self.inference = Inference(self.settings, 4, self.crops, FakePoses(), detector)
+        self.inference = Inference(4, self.crops, FakePoses(), detector, self.settings)
         self.inference.start()
         with self.assertLogs('modules.inference.inference', 'ERROR'):
             self.inference.submit(image_set(10.0))
             self.assertTrue(self.inference._stage.settle())
-        self.assertEqual((len(self.crops.heard), self.settings.dropped), (1, 0))
+        self.assertEqual((len(self.crops.heard), self.inference._stage.dropped), (1, 0))
 
     def test_the_detector_gets_each_image_after_the_crops_and_none_for_a_dropped_one(self) -> None:
         self.inference.stop()
         detector = FakeDetector(self.crops)
-        self.inference = Inference(self.settings, 4, self.crops, FakePoses(), detector)
+        self.inference = Inference(4, self.crops, FakePoses(), detector, self.settings)
         self.inference.set_tracklets({0: tracklet(0, 10.0)})
         self.crops.hold = threading.Event()
         self.inference.start()
@@ -337,7 +337,7 @@ class TestThread(InferenceCase):
 class TestPoseSets(InferenceCase):
     def test_the_producer_s_sets_go_on_with_their_captures_and_their_poses_to_the_pipeline(self) -> None:
         producer = FakePoses()
-        inference = Inference(self.settings, 4, self.crops, producer)
+        inference = Inference(4, self.crops, producer, settings=self.settings)
         heard: list[tuple] = []
         inference.add_pose_set_callback(lambda poses, timestamps: heard.append((poses, timestamps)))
         inference.add_frames_callback(heard.append)

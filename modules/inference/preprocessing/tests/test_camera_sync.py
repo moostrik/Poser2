@@ -162,7 +162,7 @@ class CameraSyncThreadTest(unittest.TestCase):
             self.sync.submit(frame(1, 1.01 + moment * 0.1))
             self.assertTrue(self.sync._stage.settle())
         self.assertEqual([[round(t, 2) for t in s] for s in sets[-4:]], [[1.2, 1.21], [1.31], [1.4, 1.41], [1.5, 1.51]])
-        self.assertEqual(self.sync.settings.dropped, 1)
+        self.assertEqual(self.sync._stage.dropped, 1)
 
     def test_beyond_sixteen_waiting_a_cameras_oldest_is_dropped_and_counted(self) -> None:
         release: threading.Event = threading.Event()
@@ -179,7 +179,7 @@ class CameraSyncThreadTest(unittest.TestCase):
             self.sync.submit(frame(0, 1.0 + i * 0.1))     # eighteen frames, sixteen kept
         release.set()
         self.wait_for(17)
-        self.assertEqual(self.sync.settings.dropped, 2)
+        self.assertEqual(self.sync._stage.dropped, 2)
         self.assertEqual(self.fired[1][0], 1.3)             # the frames at 1.1 and 1.2 were dropped
 
 

@@ -109,7 +109,7 @@ class HandOffTest(unittest.TestCase):
         images = [t for kind, t, _ in self.handed if kind == 'image']
         self.assertEqual(images, [-1.0] + [float(t) for t in range(2, QUEUED + 2)])     # the newest QUEUED
         self.assertIn(('depth', 0.5), [(kind, t) for kind, t, _ in self.handed])
-        self.assertEqual(self.uploader.settings.dropped, 2)
+        self.assertEqual(self.uploader._stage.dropped, 2)
         self.assertEqual([(timestamps[0], images[0] is None) for images, timestamps, _ in snapshots],      # in their place
                          [(-1.0, False), (0.0, True), (1.0, True)] + [(float(t), False) for t in range(2, QUEUED + 2)])
 
@@ -157,7 +157,7 @@ class HandOffTest(unittest.TestCase):
         for handed in (depths, finished):
             self.assertEqual([(d.timestamp, d.depth is None) for d in handed],
                              [(1.0, False), (2.0, True), (3.0, True), (4.0, False)])
-        self.assertEqual(self.uploader.settings.dropped, 2)
+        self.assertEqual(self.uploader._fault_warning.total, 2)
         self.assertEqual(len(logs.output), 1)
 
     def test_a_failed_item_goes_on_once_as_missing(self) -> None:
@@ -182,7 +182,7 @@ class HandOffTest(unittest.TestCase):
         self.assertEqual(snapshots, [({0: None}, {0: 1.0}, None)])
         self.assertEqual([(d.timestamp, d.depth) for d in depths], [(1.0, None)])
         self.assertEqual(messages, [CameraTracklets(0, 1.0, [], straightened=True)])
-        self.assertEqual(self.uploader.settings.dropped, 3)
+        self.assertEqual(self.uploader._stage.dropped, 3)
 
     def test_a_failed_wait_for_the_stream_sends_nothing_a_second_time(self) -> None:
         snapshots: list[ImageSnapshot] = []
@@ -200,7 +200,7 @@ class HandOffTest(unittest.TestCase):
         self.assertEqual([(kind, t) for kind, t, _ in self.handed], [('image', 1.0), ('depth', 1.0)])
         self.assertEqual((len(snapshots), finished), (1, []))
         self.assertEqual([(d.timestamp, d.depth) for d in finished_depths], [(1.0, None)])
-        self.assertEqual(self.uploader.settings.dropped, 0)
+        self.assertEqual(self.uploader._stage.dropped, 0)
 
     def test_tracklets_are_straightened_with_their_own_frame(self) -> None:
         handed: list[CameraTracklets] = []
@@ -270,7 +270,6 @@ class HandOffTest(unittest.TestCase):
             self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [tracklet], straightened=straight))
         self.assertTrue(self.uploader._stage.settle())
         self.assertEqual([(message.tracklets, message.straightened) for message in handed], [([], True), ([tracklet], True)])
-        self.assertEqual(self.uploader.settings.dropped, 1)
         self.assertEqual(self.uploader._early_warning.total, 1)
 
     def test_each_image_is_handed_on_as_a_snapshot_of_one(self) -> None:

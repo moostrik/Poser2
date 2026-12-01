@@ -41,7 +41,7 @@ from modules.camera import CameraFrame, FrameType  # noqa: E402
 from modules.pose import FrameDict  # noqa: E402
 from modules.settings import BaseSettings, SettingsStore  # noqa: E402
 from modules.render import Motion3DLayer, MotionInput  # noqa: E402
-from modules.utils import Broadcast, PerformanceTimer, install_excepthooks, setup_logging  # noqa: E402
+from modules.utils import DropWarning, Broadcast, PerformanceTimer, install_excepthooks, setup_logging  # noqa: E402
 from apps.deep_flow.main import DeepFlowMain  # noqa: E402
 from apps.deep_flow.settings import PoseProducerType, Settings, Stage  # noqa: E402
 
@@ -185,14 +185,7 @@ def main() -> int:
                           handover=gaps(handover), frames=gaps(frames), motion=gaps(motion), ticks=gaps(ticks),
                           camera_thread_ms=spread(camera_thread), latency_ms={k: spread(v) for k, v in latency.items()},
                           waits_ms={k: spread(v) for k, v in sorted(waits.items())}, uploads_ms={k: spread(v) for k, v in uploads.items()},
-                          drops=dict(uploader=app.uploader.settings.dropped, board=app.board.get_dropped_inference_frames(),
-                                     inference_frame_join=app.inference_frame_join.settings.dropped,
-                                     inference=app.settings.setup.inference.inference.dropped,
-                                     pose_model=app.settings.setup.inference.pose.dropped,
-                                     pose_pipeline=app.pipeline.settings.dropped))
-            if args.record:
-                recorder = settings.camera.recorder
-                report['recorded'] = dict(dropped=recorder.dropped)
+                          drops={stage: count.total for stage, count in DropWarning.counts(ended).items()})
             out: Path = Path(args.out) / f'cadence_{args.label}.json'
             out.write_text(json.dumps(report, indent=2))
             print(json.dumps(report, indent=2), flush=True)

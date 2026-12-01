@@ -30,7 +30,7 @@ Per thread, the callbacks in the order they are registered (`apps/deep_flow/main
 ### The uploader
 
 The camera's one hand-off, the `SerialUploader`: each frame onto the GPU on its own, the moment it comes, two
-frames of a kind per camera waiting at most (the oldest dropped, `dropped`). Its own thread makes the corrected
+frames of a kind per camera waiting at most (the oldest dropped). Its own thread makes the corrected
 camera frame, the color and the depth aligned onto it, as [INFERENCE.md](../inference/INFERENCE.md#the-upload)
 describes.
 
@@ -44,7 +44,7 @@ When an image is on the GPU, the uploader hands it to three others, each of whic
 - the inference frame join, which queues the image for its own thread;
 - the camera-interval time sample;
 - through the snapshot callback, inference, which queues exactly that image, two waiting at most (the oldest
-  dropped, `dropped` on the panel, and handed on with its image None). On its own thread `Inference` makes a pose per player
+  dropped and handed on with its image None). On its own thread `Inference` makes a pose per player
   from the tracker's newest boxes, each box predicted to the image's capture time, and hands them with the image to
   the crop step, `CropExtractor.process(frames, snapshot)`, which cuts the crops from exactly this image and not a
   newer one, at the pose model's input size, queued on the GPU and not waited for; it records a "crops ready" event and hands crops, poses and event to
@@ -106,8 +106,8 @@ the uploader would move the wait to the uploader, not shrink it.
 
 ### Counted
 
-Every drop is counted where it happens, in that stage's `dropped`, and the pinned bar's `Drops` counts them all
-(the board's inference frames only there, and in the log). The inference frame join and the motion show the rate of
+Every drop is counted where it happens, under its stage, and the pinned bar's `Drops` row shows each stage's
+([PANEL.md](../panel/PANEL.md#the-pinned-bar)). The inference frame join and the motion show the rate of
 the frames they hand on, the average and the 1% low. At start the uploader
 drops about ten frames of each kind in the first 0.3 s, while the panel is built **(site fact)**; none after.
 

@@ -2,7 +2,7 @@
 step to the models (INFERENCE.md).
 
 `submit` takes an uploader's image set (`ImageSnapshot`, its snapshot callback) for this stage's own thread
-(`utils.Stage`): at most `WAITING` wait, beyond that the oldest is dropped, counted in `dropped`, and goes on in its
+(`utils.Stage`): at most `WAITING` wait, beyond that the oldest is dropped, counted, and goes on in its
 place with its images None, as an uploader hands on an upload it dropped. The thread makes a Frame per player
 (`frames`): a player whose camera is in the set, with its box at that camera's capture time, until the tracker ends it. With
 `BoxPredictionInferenceSettings` the box is NaN once its last detection is past `detection_timeout`, so the player goes
@@ -56,12 +56,7 @@ class BoxPredictionSettings(FreshnessSettings):
                                             description="Acceleration the box filter expects (box sizes per second squared)")
 
 
-class InferenceSettings(BaseSettings):
-    """The inference stage's."""
-    dropped:           Field[int]   = Field(0, access=Field.READ, description="Image sets dropped: inference fell behind, or failed")
-
-
-class BoxPredictionInferenceSettings(InferenceSettings, BoxPredictionSettings):
+class BoxPredictionInferenceSettings(BoxPredictionSettings):
     """The stage's, with the freshness and the box prediction; its fields in the order of the bases: freshness, prediction, monitors."""
     nis:              Field[float] = Field(0.0, access=Field.READ, description="Mean normalized innovation squared of the boxes over the last second; 1.0 on a still player when jitter is set right")
 
@@ -86,12 +81,13 @@ class Detector(Protocol):
 class Inference:
     """The data pipeline's inference stage; see the module docstring."""
 
-    def __init__(self, settings: InferenceSettings, max_players: int, crops: CropStep, poses: PoseProducer,
-                 detector: Detector | None = None) -> None:
-        """`detector` is the host person detector, None where the cameras detect."""
+    def __init__(self, max_players: int, crops: CropStep, poses: PoseProducer, detector: Detector | None = None,
+                 settings: BoxPredictionInferenceSettings | None = None) -> None:
+        """`detector` is the host person detector, None where the cameras detect; `settings` the freshness and the box
+        prediction, None for neither."""
         if max_players <= 0:
             raise ValueError(f"Inference needs at least one player slot, got {max_players}")
-        self.settings: InferenceSettings = settings
+        self.settings: BoxPredictionInferenceSettings | None = settings
         self._max_players: int = max_players
         self._crops: CropStep = crops
         self._detector: Detector | None = detector
@@ -108,8 +104,7 @@ class Inference:
         self._frames_callbacks: Broadcast[[FrameDict]] = Broadcast(name='Inference poses')
         self._pose_set_callbacks: Broadcast[[FrameDict, dict[int, float]]] = Broadcast(name='Inference pose set')
         poses.add_pose_set_callback(self._on_pose_set)
-        self._stage: Stage[ImageSnapshot] = Stage('Inference', job=self._run, drop=self._dropped, size=WAITING,
-                                                  on_dropped=self._count_dropped)
+        self._stage: Stage[ImageSnapshot] = Stage('Inference', job=self._run, drop=self._dropped, size=WAITING)
 
     # ── The pose pipeline's frame source ──────────────────────────────
 
@@ -162,9 +157,6 @@ class Inference:
 
     # ── The thread ─────────────────────────────────────────────────────
 
-    def _count_dropped(self, total: int) -> None:
-        self.settings.dropped = total
-
     def _run(self, snapshot: ImageSnapshot) -> None:
         images, timestamps, ready = snapshot
         index: int = self._index
@@ -201,8 +193,7 @@ class Inference:
 
         frames: FrameDict = {}
         # Checked on every image, not when the tracker last published: a latched box goes stale between tracker ticks
-        settings: InferenceSettings = self.settings
-        detection_timeout: float = settings.detection_timeout if isinstance(settings, BoxPredictionInferenceSettings) else math.inf
+        detection_timeout: float = self.settings.detection_timeout if self.settings is not None else math.inf
         for track_id, tracklet in tracklets.items():
             if tracklet.cam_id not in timestamps or tracklet.cam_id not in sizes:
                 continue                    # its camera has no image in this set to crop it from
@@ -232,8 +223,8 @@ class Inference:
     def _box(self, track_id: int, tracklet: Tracklet[TrackerAnnotation | None], timestamp: float) -> Rect:
         """The player's box at `timestamp`: predicted by its filter with `box_prediction`, else the tracker's."""
         roi: Rect = tracklet.roi
-        settings: InferenceSettings = self.settings
-        if not isinstance(settings, BoxPredictionInferenceSettings) or not settings.box_prediction:
+        settings: BoxPredictionInferenceSettings | None = self.settings
+        if settings is None or not settings.box_prediction:
             self._filters.pop(track_id, None)
             return roi
         measured = np.array([roi.x, roi.y, roi.x + roi.width, roi.y + roi.height])

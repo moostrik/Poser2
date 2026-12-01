@@ -291,7 +291,7 @@ own would add a hop and a copy to every frame. A fed frame is stamped with its r
 on the play's clock), so the device's tracklets come back stamped with it through `capture_time` **(deduction: the
 tracker keeps its input frame's stamp, and depthai 2's clock reads the same counter as `perf_counter`)**; a frame
 without one is stamped at its send. Each fed frame is numbered from 0 at each open; a gap in the numbers of the video
-frames that come back is a clip frame the full host queue (`CLIP_QUEUE_SIZE`) let go, counted in `dropped_clips`.
+frames that come back is a clip frame the full host queue (`CLIP_QUEUE_SIZE`) let go, a drop of the camera's clips.
 A straight clip keeps the device's number: every OAK-D's first frame back is number 0 (white_space -sim,
 2026-11-24); for a raw clip a Warp sits between, which may renumber **(not checked)**. Only video frames are fed; depth would be another input beside it. A raw clip feeds the warp's
 input and must be the sensor's size; a straight one passes through and must be the delivered size, its derived height

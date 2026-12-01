@@ -101,7 +101,7 @@ class LowFlowMain:
             self.player.add_frame_callback(self.recorded_poses.set_clip_frame)
             self.player.add_jump_callback(self.recorded_poses.clear_waiting)
         elif producer_type == PoseProducerType.CAMERA:
-            self.camera_pose_join = CameraPoseJoin(inference.camera_pose_join)
+            self.camera_pose_join = CameraPoseJoin()
         self.pose_producer: pose.PoseEstimator | RecordedPoses | CameraPoseJoin = (
             self.recorded_poses or self.camera_pose_join or pose.PoseEstimator(inference.pose))
         # Each crop is cut at its model's input size: one antialiased resample from the camera frame
@@ -113,7 +113,7 @@ class LowFlowMain:
             as_cut.initialize()
             pose_crops = CropExtractor((as_cut, inference.pose.width, inference.pose.height))
             pose_crops.add_set_callback(self.camera_pose_join.submit)
-            self.camera_crop_join = CameraCropJoin(inference.camera_crop_join,pose_crops)
+            self.camera_crop_join = CameraCropJoin(pose_crops)
             for camera in self.cameras:
                 assert isinstance(camera, Camera)                   # one that picks its players
                 camera.add_crops_callback(self.camera_crop_join.submit_crops)
@@ -128,7 +128,7 @@ class LowFlowMain:
         # The segmentation, every frame, on its own crops
         self.segmenter = segmentation.Segmenter(inference.segmentation)
         self.crops.add_image_callback(self.segmenter.submit, inference.segmentation_crop)
-        self.inference = Inference(inference.inference,max_players, self.crops, self.pose_producer, self.person_detector)
+        self.inference = Inference(max_players, self.crops, self.pose_producer, self.person_detector)
         # the image and the mask of one moment, for the render; the poses are not in it: the render takes the
         # interpolated poses at its tick
         self.inference_frame_join = InferenceFrameJoin(inference.inference_frame_join,(Masks,))

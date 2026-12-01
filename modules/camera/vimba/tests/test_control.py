@@ -166,7 +166,7 @@ class TestSensorControl(unittest.TestCase):
         self.control.update(self.camera)
         self.control.rates.update(15 / 30.0)
         self.assertAlmostEqual(self.settings.readings.video_fps, 30.0, delta=0.5)
-        self.assertEqual(self.settings.dropped_frames, 3)
+        self.assertEqual(self.control._drop_warning.total, 3)
 
     def test_the_longest_gap_of_a_few_is_the_low_rate(self):
         for arrival in (0.0, 0.02, 0.12, 0.14):

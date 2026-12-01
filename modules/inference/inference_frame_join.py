@@ -11,7 +11,7 @@ stopped holds a moment until `KEPT` newer ones wait behind it, the one bound on 
 is left out of the frame. The frames go out in capture order, each camera's.
 
 The submits queue what they take for the join's own thread (`utils.Stage`): at most `KEPT` of a stream per camera, the
-oldest dropped beyond that and counted in `dropped`; a dropped result is matched in its place with its data None or
+oldest dropped beyond that and counted; a dropped result is matched in its place with its data None or
 NaN (`InferenceResult.dropped`), a dropped image leaves its moment out. An item before `start` is an error; one after
 `stop` is let go. Each frame's latency per item, from its capture to the item's arrival at the join, shows on the panel
 (`depth_latency`, `pose_latency`, `mask_latency`, `crop_latency`). An item whose counterpart never came is not
@@ -53,7 +53,6 @@ class InferenceFrameJoinSettings(BaseSettings):
     pose_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's poses, from its capture to the join (ms)")
     mask_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's masks, from its capture to the join (ms)")
     crop_latency:  Field[float] = Field(0.0, access=Field.READ, description="The last frame's crops, from its capture to the join (ms)")
-    dropped:       Field[int]   = Field(0, access=Field.READ, description="Items dropped: the join fell behind, or failed")
 
 
 LATENCIES: dict[type[InferenceResult], str] = {Depth: 'depth_latency', Poses: 'pose_latency', Masks: 'mask_latency',
@@ -100,7 +99,7 @@ class InferenceFrameJoin:
         self._latency_callbacks: Broadcast[[float, float]] = Broadcast(name="inference frame latency")
         self._callbacks: Broadcast[[InferenceFrame]] = Broadcast(name="inference frame")
         self._stage: Stage[_Item] = Stage('InferenceFrameJoin', job=self._take, drop=self._dropped,
-                                          key=lambda item: item.stream, size=KEPT, on_dropped=self._count_dropped)
+                                          key=lambda item: item.stream, size=KEPT)
 
     def add_frame_callback(self, callback: InferenceFrameCallback) -> None:
         self._callbacks.add_callback(callback)
@@ -153,9 +152,6 @@ class InferenceFrameJoin:
         self._stage.submit(_Item(_ItemKind.ASKED, cam_id, (timestamp, asked), time.perf_counter()))
 
     # ── Matching, on the join's thread ─────────────────────────────────
-
-    def _count_dropped(self, total: int) -> None:
-        self.settings.dropped = total
 
     def _dropped(self, item: _Item) -> None:
         """An item dropped in the inbox: a result goes on in its place with its data None or NaN; a dropped image leaves

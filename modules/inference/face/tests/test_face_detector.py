@@ -116,7 +116,7 @@ class FaceDetectorTest(unittest.TestCase):
         finally:
             faces.stop()
         self.assertEqual([(frame.cam_id, frame.timestamp, frame.faces) for frame in frames], [(0, 1.0, ()), (1, 2.0, ())])
-        self.assertEqual(faces.settings.dropped, 2)
+        self.assertEqual(faces._stage.dropped, 2)
 
     def test_a_newer_image_drops_one_waiting_which_goes_on_without_faces(self) -> None:
         faces = detector(ModelType.ONNX)
@@ -132,7 +132,7 @@ class FaceDetectorTest(unittest.TestCase):
         try:
             faces.submit(uploaded(self.image, 1.0))
             faces.submit(uploaded(self.image, 2.0))
-            self.assertEqual(faces.settings.dropped, 1)
+            self.assertEqual(faces._stage.dropped, 1)
             opened.set()
             end = time.perf_counter() + 30.0
             while len(frames) < 2 and time.perf_counter() < end:

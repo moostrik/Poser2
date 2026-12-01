@@ -101,7 +101,7 @@ class DeepFlowMain:
             self.player.add_frame_callback(self.recorded_poses.set_clip_frame)
             self.player.add_jump_callback(self.recorded_poses.clear_waiting)
         elif producer_type == PoseProducerType.CAMERA:
-            self.camera_pose_join = CameraPoseJoin(inference.camera_pose_join)
+            self.camera_pose_join = CameraPoseJoin()
         self.pose_producer: pose.PoseEstimator | RecordedPoses | CameraPoseJoin = (
             self.recorded_poses or self.camera_pose_join or pose.PoseEstimator(inference.pose))
         # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
@@ -112,7 +112,7 @@ class DeepFlowMain:
             as_cut.initialize()
             pose_crops = CropExtractor((as_cut, inference.pose.width, inference.pose.height))
             pose_crops.add_set_callback(self.camera_pose_join.submit)
-            self.camera_crop_join = CameraCropJoin(inference.camera_crop_join,pose_crops)
+            self.camera_crop_join = CameraCropJoin(pose_crops)
             for source in self.cameras:
                 assert isinstance(source, Camera)                   # one that picks its players
                 source.add_crops_callback(self.camera_crop_join.submit_crops)
@@ -124,7 +124,7 @@ class DeepFlowMain:
             self.crops = CropExtractor((inference.pose_crop, inference.pose.width, inference.pose.height),choice=self.recorded_poses)
             self.crops.add_set_callback(self.pose_producer.submit)
             self.pose_producer.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
-        self.inference = Inference(inference.inference,max_players, self.crops, self.pose_producer, self.person_detector)
+        self.inference = Inference(max_players, self.crops, self.pose_producer, self.person_detector)
         self.inference_frame_join = InferenceFrameJoin(inference.inference_frame_join,(Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
 
         # The camera's thread only hands its frames and tracklets over: the frames to the uploader and to the recorder

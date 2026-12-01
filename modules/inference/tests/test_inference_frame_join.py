@@ -123,7 +123,7 @@ class InferenceFrameJoinTest(unittest.TestCase):
         frames = self.handed()
         self.assertEqual([f.timestamp for f in frames], [1.0 + FRAME])
         self.assertEqual(frames[0][Depth].timestamp, 1.0 + FRAME)
-        self.assertEqual(self.settings.dropped, 0)
+        self.assertEqual(self.join._stage.dropped, 0)
 
     def test_an_image_whose_depth_never_came_goes_out_without_it(self) -> None:
         self.moment(1.0 - FRAME, False)                         # the camera's first frame
@@ -165,7 +165,7 @@ class InferenceFrameJoinTest(unittest.TestCase):
                 self.moment(t + 0.5, True)
                 self.join.submit(poses(t + 0.5), masks(t + 0.5))
                 self.assertEqual([f.timestamp for f in self.handed()][-2:], [t, t + 0.5])
-        self.assertEqual((len(self.frames), self.settings.dropped), (8, 4))
+        self.assertEqual((len(self.frames), self.join._stage.dropped), (8, 4))
 
     def test_cameras_are_matched_apart(self) -> None:
         self.moment(1.0, False, cam_id=1)

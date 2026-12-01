@@ -8,7 +8,7 @@ crossing's ``InterpolatorTracker`` as ``Pose interpolate``.
 
 The frame domain is one stage of the data pipeline (``utils.Stage``): a frame source's push (the poses of one capture
 time) is queued for its own thread, which runs the source's stage and the frame-domain stages that read it. Its slot
-holds one push: a newer one drops the waiting one, counted in ``settings.dropped`` as one whose steps failed, and the dropped push goes on in its place:
+holds one push: a newer one drops the waiting one, counted as one whose steps failed, and the dropped push goes on in its place:
 its players' poses with NaN points and score 0.0 run through the steps like any push and out through the
 same callbacks, in order. A moment dropped before the pipeline comes as such a push already. A push before ``start``
 is an error, one after ``stop`` is let go.
@@ -156,9 +156,6 @@ class PosePipeline:
             s.latency = round(last.latency.get_average(now))
             s.latency_p99 = round(last.latency.get_percentile_99(now))
 
-    def _count_dropped(self, _total: int) -> None:
-        self.settings.dropped = sum(thread.dropped for thread in self._threads)
-
     def _count(self, frames: FrameDict) -> None:
         """A set has run through the frame stages."""
         now: float = perf_counter()
@@ -250,7 +247,7 @@ class PosePipeline:
 
             def dropped(frames: FrameDict) -> None:
                 run({track_id: replace(frame, {Points2D: Points2D.create_dummy()}) for track_id, frame in frames.items()})
-            thread: Stage[FrameDict] = Stage(f'PosePipeline {name}', job=run, drop=dropped, size=1, on_dropped=self._count_dropped)
+            thread: Stage[FrameDict] = Stage(f'PosePipeline {name}', job=run, drop=dropped, size=1)
             self._threads.append(thread)
             frame_source.add_frames_callback(thread.submit)
         elif input_stage is not None and not crossing:

@@ -28,7 +28,7 @@ import OpenGL  # noqa: E402
 OpenGL.ERROR_CHECKING = False
 import numpy as np  # noqa: E402
 
-from modules.utils import setup_logging, install_excepthooks  # noqa: E402
+from modules.utils import DropWarning, setup_logging, install_excepthooks  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
 from modules.pose import BBox, FrameDict, Points2D  # noqa: E402
 from apps.deep_flow.main import DATA_PATH, DeepFlowMain  # noqa: E402
@@ -55,8 +55,7 @@ def record(app: DeepFlowMain, seconds: float) -> None:
     time.sleep(seconds)
     app.settings.setup.camera.stop = True
     time.sleep(3.0)                                         # the chunk merges
-    recorder = app.settings.setup.camera.recorder
-    print(f'recorder drops: {recorder.dropped}')
+    print(f'drops: { {stage: count.total for stage, count in DropWarning.counts(time.perf_counter()).items()} }')
     new = sorted(p for p in RECORDINGS.iterdir() if p.name not in before)
     for folder in new:
         for chunk in sorted(folder.glob('*.mkv')):

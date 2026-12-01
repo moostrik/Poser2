@@ -451,7 +451,7 @@ class StateTest(unittest.TestCase):
         with self.lock:
             self.lent += 1
         self.recorder.submit_screen_frame(ScreenFrame(np.zeros((2, 2), np.uint8), self.now, 0, self._give_back))
-        self.tick_until(lambda: self.settings.record.dropped == 1 and self.lent == 0)
+        self.tick_until(lambda: self.recorder._dropped == 1 and self.lent == 0)
 
     def test_exit_while_recording_writes_what_was_stored(self) -> None:
         ScreenRecorderRecordSettings.start.fire(self.settings.record)

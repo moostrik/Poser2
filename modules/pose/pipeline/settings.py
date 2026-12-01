@@ -18,4 +18,3 @@ class PosePipelineSettings(BaseSettings):
                                        description="Frame capture to the last frame stage's poses: average / 99th percentile (ms)")
     latency_p99:  Field[int]   = Field(0, access=Field.READ, joined=True,
                                        description="Frame capture to the last frame stage's poses, 99th percentile (ms)")
-    dropped:      Field[int]   = Field(0, access=Field.READ, description="Pose sets handed on as missing: the frame stages fell behind, or failed")

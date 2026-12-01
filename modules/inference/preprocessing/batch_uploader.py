@@ -3,7 +3,7 @@ synced first.
 
 `submit_set` takes the set the frames' `CameraSync` formed, each camera's color frame of one moment by `cam_id`, and
 returns: sets wait whole for this one's own thread (`utils.Stage`), at most `WAITING`; beyond that the oldest set is
-dropped whole and counted (`dropped`), so a frame never leaves its set, and its snapshot goes on in its place with each
+dropped whole and counted, so a frame never leaves its set, and its snapshot goes on in its place with each
 image None. The thread uploads a set with `ImageUpload`, as one stack when its frames
 share a size (one copy, one round of kernels), and hands on each image to the image callbacks (`GpuImage`) and the
 set to the snapshot callbacks (`ImageSnapshot`: the set's images, their capture times, the event recorded after
@@ -14,7 +14,7 @@ and hands each image on written, for the readers outside the package.
 The cameras' tracklets come here too (`submit_tracklets`): those marked straight pass, the others
 this thread straightens and mirrors as the frame they were found in, whose reprojection and mirror `submit_set`
 notes by capture time (`TrackletStraightening`), and hands on in the order they came; before their camera's first frame
-they go on empty, counted in `dropped`. No depth: it does not go through it."""
+they go on empty, counted. No depth: it does not go through it."""
 
 import logging
 import time
@@ -23,7 +23,6 @@ from collections.abc import Hashable
 import torch
 
 from modules.camera import CameraFrame, CameraTracklets, CameraTrackletCallback
-from modules.settings import BaseSettings, Field
 from modules.utils import Broadcast, DropWarning, PerformanceTimer, Stage
 
 from .image_upload import ImageUpload, straight_size
@@ -44,24 +43,16 @@ def _key(item: _Item) -> Hashable:
     return ('tracklets', value.cam_id) if isinstance(value, CameraTracklets) else 'sets'
 
 
-class BatchUploaderSettings(BaseSettings):
-    """The batch uploader's monitor."""
-    dropped: Field[int] = Field(0, access=Field.READ, description="Camera sets and tracklet messages dropped: the queue full, failed, or tracklets before a frame")
-
-
 class BatchUploader:
     """See the module docstring."""
 
-    def __init__(self, settings: BatchUploaderSettings) -> None:
-        self.settings: BatchUploaderSettings = settings
+    def __init__(self) -> None:
         self._image_upload: ImageUpload = ImageUpload()
         self._stream: torch.cuda.Stream = torch.cuda.Stream()
-        self._stage: Stage[_Item] = Stage('BatchUploader', job=self._run, drop=self._dropped, key=_key, size=WAITING,
-                                           on_dropped=self._count_dropped)
+        self._stage: Stage[_Item] = Stage('BatchUploader', job=self._run, drop=self._dropped, key=_key, size=WAITING)
         self._set_wait: PerformanceTimer = PerformanceTimer(name="Wait upload set")
         self._tracklet_wait: PerformanceTimer = PerformanceTimer(name="Wait upload tracklets")
         self._straightening: TrackletStraightening = TrackletStraightening()
-        self._early: int = 0        # tracklet messages that came before their camera's first frame, not straight
         self._early_warning: DropWarning = DropWarning('BatchUploader', 'tracklets before a frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name="BatchUploader tracklet")
         self._timer: PerformanceTimer = PerformanceTimer(name="GPU Set Upload", sample_count=200, report_interval=100,
@@ -103,18 +94,13 @@ class BatchUploader:
             self._tracklet_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
             straight: CameraTracklets | None = self._straightening.straightened(value)
             if straight is None:                        # its camera has no frames yet
-                self._early += 1
                 self._early_warning.add()
                 self._early_warning.warn(time.perf_counter())
-                self._count_dropped(self._stage.dropped)
                 straight = emptied(value)
             self._tracklet_callbacks(straight)
             return
         self._set_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
         self._upload(value)
-
-    def _count_dropped(self, total: int) -> None:
-        self.settings.dropped = total + self._early
 
     def _dropped(self, item: _Item) -> None:
         """A dropped set: its snapshot with each image None, in its place; a dropped tracklet message: an empty one,

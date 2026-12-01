@@ -7,7 +7,7 @@ from typing import cast
 import numpy as np
 
 from modules.camera import CameraCrop, CameraCrops, CameraFrame, FrameType
-from modules.inference import CameraCropJoin, CameraCropJoinSettings, CropExtractor
+from modules.inference import CameraCropJoin, CropExtractor
 from modules.inference.preprocessing.camera_crop_join import WAITING
 from modules.pose import BBox, FrameDict
 from modules.utils import Rect
@@ -35,9 +35,8 @@ def snapshot(timestamp: float, image: object = 'image') -> tuple:
 
 class CameraCropJoinTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.settings = CameraCropJoinSettings()
         self.crop_step = FakeCropStep()
-        self.join = CameraCropJoin(self.settings, cast(CropExtractor, self.crop_step))
+        self.join = CameraCropJoin(cast(CropExtractor, self.crop_step))
         self.join.start()
 
     def tearDown(self) -> None:
@@ -59,7 +58,7 @@ class CameraCropJoinTest(unittest.TestCase):
         self.join.submit_crops(crops(1.0, 0, straight=False))
         self.join.submit_snapshot(snapshot(1.0, 'a'))
         self.assertEqual(self.heard(), [(1.0, set(), 'a')])
-        self.assertEqual(self.settings.dropped, 1)
+        self.assertEqual(self.join._drop_warning.total, 1)
 
     def test_a_pose_has_the_camera_s_box_straightened_as_its_frame(self) -> None:
         self.join.note_frame(CameraFrame(0, FrameType.VIDEO, np.zeros((4, 4, 3), np.uint8), 1.0, mirror=True, straightened=False))
@@ -75,20 +74,20 @@ class CameraCropJoinTest(unittest.TestCase):
         self.join.submit_crops(crops(1.0, 0))
         self.join.submit_snapshot(snapshot(2.0))
         self.assertEqual(self.heard(), [(1.0, {0}, None)])
-        self.assertEqual(self.settings.dropped, 0)          # it was dropped before
+        self.assertEqual(self.join._drop_warning.total, 0)          # it was dropped before
 
     def test_past_the_bound_the_oldest_go_on_without_their_image_and_are_counted(self) -> None:
         for n in range(WAITING + 1):
             self.join.submit_crops(crops(float(n), 0))
         self.assertEqual(self.heard(), [(0.0, {0}, None)])
-        self.assertEqual(self.settings.dropped, 1)
+        self.assertEqual(self.join._drop_warning.total, 1)
 
     def test_an_image_before_the_first_crops_goes_nowhere(self) -> None:
         for n in range(WAITING + 3):
             self.join.submit_snapshot(snapshot(float(n)))
         self.join.submit_crops(crops(float(WAITING + 2), 0))
         self.assertEqual(self.heard(), [(float(WAITING + 2), {0}, 'image')])
-        self.assertEqual(self.settings.dropped, 0)
+        self.assertEqual(self.join._drop_warning.total, 0)
 
     def test_a_frame_whose_crops_never_come_goes_on_in_its_place_with_its_players_missing(self) -> None:
         self.join.submit_crops(crops(1.0, 0, 2))
@@ -98,7 +97,7 @@ class CameraCropJoinTest(unittest.TestCase):
         self.assertEqual(self.heard(), [(1.0, {0, 2}, 'image'), (2.0, {0, 2}, 'image'), (3.0, {0}, 'image')])
         missing = self.crop_step.heard[1][0]
         self.assertTrue(all(pose.timestamp == 2.0 and pose[BBox].valid_count == 0 for pose in missing.values()))
-        self.assertEqual(self.settings.dropped, 0)          # the camera counts it
+        self.assertEqual(self.join._drop_warning.total, 0)          # the camera counts it
 
     def test_a_frame_the_camera_does_not_pose_goes_nowhere(self) -> None:
         self.join.submit_crops(crops(1.0, 0))
@@ -115,7 +114,7 @@ class CameraCropJoinTest(unittest.TestCase):
         self.assertEqual([(t, players) for t, players, _ in self.heard()], [(0.0, {0}), (1.0, {0})])
         self.join.submit_crops(crops(1.0, 0))
         self.assertEqual(len(self.heard()), 2)
-        self.assertEqual(self.settings.dropped, 1)
+        self.assertEqual(self.join._drop_warning.total, 1)
 
 
 if __name__ == '__main__':

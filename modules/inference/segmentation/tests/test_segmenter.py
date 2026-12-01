@@ -82,7 +82,7 @@ class SegmenterTest(unittest.TestCase):
         finally:
             segmenter.stop()
 
-        self.assertEqual(settings.dropped, 1)
+        self.assertEqual(segmenter._stage.dropped, 1)
         self.assertEqual([ids for ids, _ in told], [[0], [1], [2]])     # the replaced one in its place
         self.assertEqual(empty, [[False], [True], [False]])                # its player's mask None
         self.assertTrue(all(name == 'Segmenter' for _, name in told))
@@ -108,7 +108,7 @@ class SegmenterTest(unittest.TestCase):
                 self.assertTrue(segmenter._stage.settle())
         finally:
             segmenter.stop()
-        self.assertEqual((len(told), told[0][0].mask, settings.dropped), (1, None, 1))
+        self.assertEqual((len(told), told[0][0].mask, segmenter._stage.dropped), (1, None, 1))
 
 
 class ModelFileTest(unittest.TestCase):

@@ -2,7 +2,7 @@
 rate its frames arrive at read back."""
 
 import logging
-from threading import Event, Lock
+from threading import Event
 from time import perf_counter
 from typing import Any, Callable
 
@@ -32,9 +32,7 @@ class SensorControl:
         self._measure_end: float | None = None  # set while the camera measures its white balance
         self._read_next: float = 0.0            # time of the next read of the actual values
         self.rates: CameraRates = CameraRates(settings.readings)     # the complete frames'
-        self._dropped: int = 0                  # incomplete frames skipped since the start
         self._drop_warning: DropWarning = DropWarning('Vimba camera', 'incomplete frames')
-        self._frames_lock: Lock = Lock()
 
         self.settings.bind(VimbaCameraSettings.measure_balance, self._on_measure_balance)
 
@@ -58,8 +56,6 @@ class SensorControl:
         if complete:
             self.rates.add_video(arrival, arrival)
             return
-        with self._frames_lock:
-            self._dropped += 1
         self._drop_warning.add()
 
     def update(self, camera: Any) -> None:
@@ -86,15 +82,13 @@ class SensorControl:
             self._sync(key, value, lambda v: self._set(camera, feature, v))
 
     def _read_actual(self, camera: Any) -> None:
-        """The dropped frames, and under auto the exposure, gain and white balance the camera uses now, into their fields."""
+        """Under auto the exposure, gain and white balance the camera uses now, into their fields; the dropped frames warned of."""
         now: float = perf_counter()
         if now < self._read_next:
             return
         self._read_next = now + READ_INTERVAL
         s: VimbaCameraSettings = self.settings
 
-        with self._frames_lock:
-            s.dropped_frames = self._dropped
         self._drop_warning.warn(now)
 
         if s.auto_exposure:

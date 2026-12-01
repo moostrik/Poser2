@@ -13,7 +13,7 @@ from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics, PoseRecorderSettings
-from modules.inference import BatchUploaderSettings, CameraSyncSettings, CropExtractorSettings, InferenceFrameJoinSettings, BoxPredictionInferenceSettings, ModelType, \
+from modules.inference import CameraSyncSettings, CropExtractorSettings, InferenceFrameJoinSettings, BoxPredictionInferenceSettings, ModelType, \
     OptionalPersonDetectorSettings, PoseEstimatorSettings, SegmenterSettings
 from modules.gl import BlendState
 from modules.window import WindowManagerSettings, WindowSettings
@@ -164,7 +164,6 @@ class OakGroup(BaseSettings):
     tracker      : Group[PerCamTrackerSettings]  = Group(PerCamTrackerSettings)
     frame_sync   : Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
-    uploader     : Group[BatchUploaderSettings]   = Group(BatchUploaderSettings)
 
     @property
     def cameras(self) -> list[HdTrioCameraSettings]:

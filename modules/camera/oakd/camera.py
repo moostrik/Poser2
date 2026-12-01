@@ -30,7 +30,7 @@ from .warp_mesh import frame_to_sensor
 
 logger = logging.getLogger(__name__)
 
-CLIP_QUEUE_SIZE: int = 1    # the host's clip queue; a send that finds it full drops the oldest (`dropped_clips`)
+CLIP_QUEUE_SIZE: int = 1    # the host's clip queue; a send that finds it full drops the oldest
 RETRY_INTERVAL: float = 1.0     # s between two tries to find and open the camera
 
 
@@ -405,9 +405,7 @@ class Camera(Thread):
         self.rates.add_video(arrival, timestamp)
         clip_input: ClipInput | None = self.clip_input
         if clip_input is not None:
-            clips: int = clip_input.returned.count(msg.getSequenceNum())
-            readings.dropped_clips += clips
-            self.clip_drops.add(clips)
+            self.clip_drops.add(clip_input.returned.count(msg.getSequenceNum()))
             self.clip_drops.warn(arrival)
         if self.control is not None:
             self.control.readback(msg)

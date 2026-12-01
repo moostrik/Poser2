@@ -170,7 +170,7 @@ The rules the recorder keeps, each with its reason:
 What a capture went without was lost upstream, where it is counted; the join writes the capture without it, a color
 frame whose depth never came with an empty depth (0, no depth; confidence 0) from the camera's last, so a depth
 chunk's frame `n` stays one capture; a depth whose color frame never came is not written. The captures the recorder
-drops, for its bound or for a depth that came without a confidence (a fault, logged once a recording), show as `dropped`. The join's inbox shows as `join_queued`, and is warned of once a recording past three items (frame, tracklets, poses) of
+drops, for its bound or for a depth that came without a confidence (a fault, logged once a recording), are the stage `Recorder captures`. The join's inbox shows as `join_queued`, and is warned of once a recording past three items (frame, tracklets, poses) of
 `KEPT` frames per camera: the join's thread is then a whole `KEPT` window behind, where captures leave without their
 items anyway **(deduction)**. An encoder
 that dies ends its writer and the recording; a recording that cannot start says why once and is given up. What a
@@ -210,7 +210,7 @@ a track: expected, and held by the chunk they play from. The rules it keeps, eac
 | The next chunk carries the clock on and plays as soon as it is loaded      | its readers hold each frame until its moment, so no camera's first frame is late |
 | A loop, a seek or another folder starts the clock anew, and is told        | the replay camera and `RecordedPoses` drop what waits (`add_jump_callback`)      |
 | Each camera's frames go out under its own lock, in chunk and frame order   | a camera never waits for another's; a frame older than one gone out is dropped   |
-| A dropped frame, unpaired or out of order, counts on the panel and warns   | `dropped_frames`, from where a folder's play starts, not a chunk's or a loop's   |
+| A dropped frame, unpaired or out of order, counts on the panel and warns   | the stage `Player frames`                                                        |
 | A camera plays the tracks its chunk has                                    | a color-only camera plays beside one with depth                                  |
 | A depth frame goes out with its confidence, None where the chunk has none  | the confidence rides on its depth, never paired with another frame's             |
 | The markers, a seek and a scrub are places on camera 0's frames            | the other cameras play the same recorded moment, found by time                   |

@@ -74,7 +74,7 @@ class PoseEstimatorTest(unittest.TestCase):
         finally:
             estimator.stop()
 
-        self.assertEqual(settings.dropped, 1)
+        self.assertEqual(estimator._stage.dropped, 1)
         self.assertEqual([ids for ids, _ in told], [[0], [1], [2]])     # the replaced one in its place
         self.assertEqual(captures, [{0: 1.0}, {0: 1.1}, {0: 1.2}])      # each with its own set's captures
         self.assertTrue(all(name == 'PoseEstimator' for _, name in told))
@@ -100,7 +100,7 @@ class PoseEstimatorTest(unittest.TestCase):
                 self.assertTrue(estimator._stage.settle())
         finally:
             estimator.stop()
-        self.assertEqual((len(told), told[0][1], settings.dropped), (1, {0: 1.0}, 1))
+        self.assertEqual((len(told), told[0][1], estimator._stage.dropped), (1, {0: 1.0}, 1))
         self.assertTrue(np.all(np.isnan(told[0][0][0][Points2D].values)))
 
     def test_a_player_past_the_largest_batch_is_counted_and_goes_on_without_points(self) -> None:
@@ -132,7 +132,7 @@ class PoseEstimatorTest(unittest.TestCase):
         finally:
             estimator.stop()
 
-        self.assertEqual(settings.dropped_players, 1)
+        self.assertEqual(estimator._cut_warning.total, 1)
         self.assertEqual(sorted(told[0]), [0, 1, 2])
         self.assertEqual(told[0][2].timestamp, 1.5)                              # at its capture time
         self.assertEqual([bool(np.all(np.isnan(told[0][i][Points2D].values))) for i in range(3)], [False, False, True])

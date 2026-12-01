@@ -6,7 +6,7 @@ phases of the live cameras (those with a message within `LIVE_FRAMES` frames). A
 camera's second message, comes; a camera that did not come is then left out. Every message is in one set.
 
 `submit` only queues a message, on the thread it comes on, for the sync's own thread (`utils.Stage`), at most
-`WAITING` per camera; beyond that the oldest is dropped, counted in `dropped`, and still
+`WAITING` per camera; beyond that the oldest is dropped, counted, and still
 takes its part in its round, which closes as it would have, without that camera. The thread decides the sets in the
 order the messages came and hands each, by `cam_id`, to the set callbacks. A submit before `start` is an error; one
 after `stop` is let go."""
@@ -33,7 +33,6 @@ SyncSetCallback = Callable[[dict[int, M]], None]
 
 class CameraSyncSettings(BaseSettings):
     fps:     Field[float] = Field(30.0, access=Field.INIT, visible=False)
-    dropped: Field[int]   = Field(0, access=Field.READ, description="Messages dropped: the sync fell behind, or failed")
 
 
 class CameraSync(Generic[M]):
@@ -56,8 +55,7 @@ class CameraSync(Generic[M]):
         self._callbacks: Broadcast[[dict[int, M]]] = Broadcast(name=self.name)
         self._wait: PerformanceTimer = PerformanceTimer(name=f"Wait camera sync {stream_name}".strip())
         self._stage: Stage[tuple[M, float]] = Stage(self.name, job=self._run, drop=self._dropped,
-                                                    key=lambda item: item[0].cam_id, size=WAITING,
-                                                    on_dropped=self._count_dropped)
+                                                    key=lambda item: item[0].cam_id, size=WAITING)
 
     # ── Lifecycle ─────────────────────────────────────────────────────
 
@@ -72,9 +70,6 @@ class CameraSync(Generic[M]):
         message, queued = item
         self._wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
         self._decide(message)
-
-    def _count_dropped(self, total: int) -> None:
-        self.settings.dropped = total
 
     def _dropped(self, item: tuple[M, float]) -> None:
         self._decide(item[0], dropped=True)

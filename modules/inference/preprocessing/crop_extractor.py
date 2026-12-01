@@ -22,7 +22,6 @@ class CropExtractorSettings(BaseSettings):
                                            description="Margin added around the box before cropping (fraction; RTMPose uses 0.25)")
     max_players:        Field[int]   = Field(4, min=1, max=16, access=Field.INIT)
     interval:         Field[int]   = Field(1, min=1, max=8, description="Frames from one cut to the next: 1 every frame, 2 every other")
-    dropped_players:  Field[int]   = Field(0, access=Field.READ, description="Players past max_players, handed on without a crop")
 
 
 class CutChoice(Protocol):
@@ -213,7 +212,6 @@ class CropExtractor:
                 image = current[cam_id]
                 past: bool = sum(1 for c in crops.values() if c.crop is not None) >= settings.max_players
                 if past:
-                    settings.dropped_players += 1
                     self._cut_warning.add()
                 if image is None or past or pose[BBox].valid_count < len(BBox.enum()):
                     cropped[track_id] = replace(pose, {}, timestamps.get(cam_id, pose.timestamp))

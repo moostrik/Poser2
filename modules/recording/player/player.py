@@ -57,7 +57,6 @@ class PlayerSettings(BaseSettings):
                                                         description="In and out markers, fractions of the length (0-1); kept per recording", access=Field.READWRITE)
     current_chunk:      Field[int]              = Field(0, access=Field.READ, description="Current chunk", newline=True)
     max_chunks:         Field[int]              = Field(0, access=Field.READ, description="Total chunks")
-    dropped_frames:     Field[int]              = Field(0, access=Field.READ, description="Frames dropped since the play started: unpaired or out of order")
 
 
 PASS: float = 0.01      # s the player's thread waits at most between passes: it looks whether its readers loaded or ended
@@ -199,7 +198,6 @@ class Player(Thread):
                     if message.prepare:
                         self._prepare_folder(message.value)
                     self.hand_over.take_dropped()
-                    self.settings.dropped_frames = 0
                     self.settings.held_tracks = self.held
                     self._set_load_folder(message.value)
                     self._set_load_chunk(-1)
@@ -426,14 +424,12 @@ class Player(Thread):
         return all(readers.stopped() for readers in self.closing)
 
     def _update_readouts(self) -> None:
-        """On the player's thread: the panel's playback readouts, and the frames dropped since the play started."""
+        """On the player's thread: the panel's playback readouts, and the frames dropped since the last pass."""
         shown: tuple[int, int] | None = self.hand_over.handed_over(0)
         if shown is not None:
             self.update_gui(*shown)
         dropped: int = self.hand_over.take_dropped()
-        if dropped:
-            self.settings.dropped_frames += dropped
-            self._drop_warning.add(dropped)
+        self._drop_warning.add(dropped)
         self._drop_warning.warn(perf_counter())
 
     def _reset_readouts(self) -> None:

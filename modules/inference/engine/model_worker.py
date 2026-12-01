@@ -1,7 +1,7 @@
 import logging
 from abc import ABC, abstractmethod
 from threading import Event
-from typing import Generic, Protocol, TypeVar, cast
+from typing import Generic, TypeVar
 
 import torch
 
@@ -14,12 +14,7 @@ logger = logging.getLogger(__name__)
 Item = TypeVar('Item')
 
 
-class _Dropped(Protocol):
-    """The monitor each worker's settings declare last, beside the base's fields, as read on an instance."""
-    dropped: int        # items without a result: replaced by a newer one, or failed
-
-
-Settings = TypeVar('Settings', bound=ModelWorkerSettings)       # with a `dropped` field
+Settings = TypeVar('Settings', bound=ModelWorkerSettings)
 
 
 class ModelWorker(ABC, Generic[Item, Settings]):
@@ -28,7 +23,7 @@ class ModelWorker(ABC, Generic[Item, Settings]):
 
     `_put` queues an item under a key: one key keeps a single slot (a batch of players), one per camera keeps each
     camera's newest image. A newer item drops the one still waiting under its key, and a run that raises drops its
-    items; they are counted in `settings.dropped`, and
+    items; they are counted, and
     the dropped one goes to `_drop` in its place, which hands on its result with its data None or NaN, so what the
     worker hands on stays in capture order. The
     thread sets the model up first (`_setup`, on its stream), then takes every waiting item and runs them
@@ -41,7 +36,7 @@ class ModelWorker(ABC, Generic[Item, Settings]):
         self._stream: torch.cuda.Stream | None = None      # made on the thread that runs the model, in `_prepare`
         self._ready: Event = Event()
         self._stage: Stage[tuple[int, Item]] = Stage(name, batch=self._run, drop=self._dropped, key=lambda entry: entry[0],
-                                                     size=1, on_dropped=self._count_dropped, setup=self._prepare)
+                                                     size=1, setup=self._prepare)
 
     @property
     def is_ready(self) -> bool:
@@ -58,9 +53,6 @@ class ModelWorker(ABC, Generic[Item, Settings]):
     def _put(self, key: int, item: Item) -> None:
         """An item to run; a newer one under `key` drops it."""
         self._stage.submit((key, item))
-
-    def _count_dropped(self, total: int) -> None:
-        cast(_Dropped, self.settings).dropped = total       # a Field reads as its value
 
     def _prepare(self) -> None:
         """The stream made and the model set up on it, on the worker's thread."""
