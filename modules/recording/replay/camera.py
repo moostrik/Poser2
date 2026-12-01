@@ -192,7 +192,7 @@ class Camera:
     # ── What waits for its moment ──────────────────────────────────────
 
     def _on_jump(self) -> None:
-        """The player starts somewhere that does not follow what played (a loop, a seek): what still waits
+        """The player starts somewhere that does not follow what played (a seek, another folder): what still waits
         belongs to the frames before it, and is dropped."""
         with self._lock:
             self._waiting.clear()

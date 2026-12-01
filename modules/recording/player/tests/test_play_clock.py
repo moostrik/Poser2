@@ -66,6 +66,44 @@ class PlayClockTest(unittest.TestCase):
         second.catch_up(0, 0, 100.14)          # due at 100.04, 0.1 s late
         self.assertAlmostEqual(first.capture(0, 1) or 0.0, 100.12)
 
+    def test_a_loop_starts_one_period_after_the_last_frame(self) -> None:
+        first = PlayClock({0: frames([10.0, 10.02]), 1: frames([10.01, 10.03])}, {0: 0, 1: 0})
+        first.start(100.0)
+        second = PlayClock({0: frames([10.04, 10.06])}, {0: 0})
+        second.carry_on(first, 200.0)
+        for n in range(2):
+            second.moment(0, n)                 # the last one captured at 100.06
+        second.catch_up(0, 1, 100.56)           # 0.5 s late: the last goes out at 100.56
+        loop = PlayClock({0: frames([10.0, 10.02]), 1: frames([10.01, 10.03])}, {0: 0, 1: 0})
+        loop.loop_on(second, 0.02, 200.0)
+        self.assertAlmostEqual(loop.moment(0, 0) or 0.0, 100.58)
+        self.assertAlmostEqual(loop.moment(1, 0) or 0.0, 100.59)
+
+    def test_a_loop_of_a_range_is_after_the_range_s_last_frame(self) -> None:
+        first = PlayClock({0: frames([10.0, 10.02, 10.04, 10.06])}, {0: 1})
+        first.start(100.0)
+        for n in (1, 2):
+            first.moment(0, n)
+        loop = PlayClock({0: frames([10.0, 10.02, 10.04, 10.06])}, {0: 1})
+        loop.loop_on(first, 0.02, 200.0)
+        self.assertAlmostEqual(loop.moment(0, 1) or 0.0, 100.04)
+
+    def test_a_loop_without_times_starts_one_period_after_the_last_frame_too(self) -> None:
+        first = PlayClock({}, {0: 0}, fps=20.0)
+        first.start(100.0)
+        for n in range(4):
+            first.moment(0, n)
+        loop = PlayClock({}, {0: 0}, fps=20.0)
+        loop.loop_on(first, 0.05, 200.0)
+        self.assertAlmostEqual(loop.moment(0, 0) or 0.0, 100.20)
+
+    def test_a_loop_after_a_play_without_a_frame_starts_now(self) -> None:
+        first = PlayClock({0: frames([10.0])}, {0: 0})
+        first.start(100.0)
+        loop = PlayClock({0: frames([10.0])}, {0: 0})
+        loop.loop_on(first, 0.02, 200.0)
+        self.assertAlmostEqual(loop.moment(0, 0) or 0.0, 200.0)
+
     def test_a_chunk_has_times_only_with_recorded_ones(self) -> None:
         self.assertTrue(PlayClock({0: frames([10.0])}, {0: 0}).has_times)
         self.assertFalse(PlayClock({}, {0: 0}, fps=20.0).has_times)

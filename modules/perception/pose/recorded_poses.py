@@ -94,7 +94,7 @@ class RecordedPoses(PoseSetCallbackMixin):
             self._recorded[clip.cam_id].add(clip.timestamp, clip.metadata)
 
     def clear_waiting(self) -> None:
-        """The player's jump callback (a loop, a seek): the poses still waiting, and the frames kept, belong to
+        """The player's jump callback (a seek, another folder): the poses still waiting, and the frames kept, belong to
         the frames before it, and are dropped."""
         with self._lock:
             for recorded in self._recorded.values():

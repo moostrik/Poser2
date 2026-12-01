@@ -209,7 +209,8 @@ a track: expected, and held by the chunk they play from. The rules it keeps, eac
 | A reader that falls behind moves the origin for all, as far as it is late  | one stall moves the clock once, and the cameras stay together                    |
 | A frame's wait follows the clock                                           | a catch-up while it waits moves its moment too, so the chunks keep their order   |
 | The next chunk carries the clock on and plays as soon as it is loaded      | its readers hold each frame until its moment, so no camera's first frame is late |
-| A loop, a seek or another folder starts the clock anew, and is told        | the replay camera and `RecordedPoses` drop what waits (`add_jump_callback`)      |
+| A loop carries the clock on, its first frame one period after the last     | nothing that waits is dropped, and the stamps run on as at a chunk change        |
+| A seek, a scrub or another folder starts the clock anew, and is told       | the replay camera and `RecordedPoses` drop what waits (`add_jump_callback`)      |
 | Each camera's frames go out under its own lock, in chunk and frame order   | a camera never waits for another's; a frame older than one gone out is dropped   |
 | A dropped frame, unpaired or out of order, counts on the panel and warns   | the stage `Player frames`                                                        |
 | A camera plays the tracks its chunk has                                    | a color-only camera plays beside one with depth                                  |

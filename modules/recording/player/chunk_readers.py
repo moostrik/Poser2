@@ -64,6 +64,7 @@ class ChunkReaders:
         self.folder: RecordingFolder = folder
         self._unplayed: set[Track] = {Track.TRACKLETS, Track.POSES} - set(tracks)      # left out of a frame's metadata
         tracks = image_tracks(tracks)
+        self._fps: float = decoding.fps
         self.chunk: int = chunk
         self.tracks: dict[int, set[Track]] = {}       # each camera's tracks: what its frames wait for
         self.metadata: dict[int, ChunkMetadata] = {}
@@ -143,6 +144,11 @@ class ChunkReaders:
         """The chunk's fixed info for a camera; None for a recording without it."""
         metadata: ChunkMetadata | None = self.metadata.get(cam_id)
         return metadata.info if metadata is not None else None
+
+    @property
+    def period(self) -> float:
+        """One frame period (s): at the recording's fps, at the decoding's for a clip without it."""
+        return 1.0 / next((m.info.fps for m in self.metadata.values() if m.info is not None and m.info.fps > 0.0), self._fps)
 
     def frame(self, cam_id: int, frame_id: int) -> FrameMetadata | None:
         """What the chunk keeps of a camera's frame; None for a recording without it."""

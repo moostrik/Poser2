@@ -239,7 +239,8 @@ class Player(Thread):
                 if state == State.PLAYING and self._follows() and self._finished_loading():
                     self._follow()
                 if state == State.PLAYING and self._finished_playing() and self._finished_loading():
-                    self._start(follows=True)
+                    self._start(follows=not self.seek_outside)
+                    self.seek_outside = False
                     self._load()
                 if self._retire() and state == State.PLAYING:
                     self._load()
@@ -304,7 +305,8 @@ class Player(Thread):
 
     def _start(self, loop: bool = True, follows: bool = False) -> None:
         """Play what is loaded. ``loop``: the loop callbacks may hear of it, at the in marker. ``follows``: it is
-        the chunk after the one that played: its clock carries the playing one's on, and no jump is told."""
+        what comes after the one that played, the next chunk or the loop's first: its clock carries the playing one's on,
+        and no jump is told."""
         before: ChunkReaders | None = self.playing
         if before is not None:
             before.stop()
@@ -316,10 +318,11 @@ class Player(Thread):
         self.playing = readers
         self._skipped.clear()
         runs_on: bool = follows and before is not None and readers is not None and readers.chunk == before.chunk + 1
+        loops: bool = follows and before is not None and readers is not None and readers.chunk <= before.chunk
         self._set_play_chunk(readers.chunk if readers is not None else -1)
         self.hand_over.start(readers)
 
-        if not runs_on:
+        if not runs_on and not loops:
             self._jump_callbacks()
 
         if readers is not None:
@@ -327,6 +330,9 @@ class Player(Thread):
             if runs_on:
                 assert before is not None
                 readers.clock.carry_on(before.clock, perf_counter())
+            elif loops:
+                assert before is not None
+                readers.clock.loop_on(before.clock, before.period, perf_counter())
             else:
                 readers.clock.start(perf_counter())     # last: a frame is due at its capture, the first one now
             readers.play()
@@ -356,7 +362,7 @@ class Player(Thread):
         time, whichever camera's chunk ends first. Chunks without recorded times have no moment to hold a frame to:
         the next one starts once the playing one has ended."""
         playing, loading = self.playing, self.loading
-        return (playing is not None and loading is not None and self.ending is None and not playing.finished()
+        return (playing is not None and loading is not None and self.ending is None and not self.seek_outside and not playing.finished()
                 and loading.folder is playing.folder and loading.chunk == playing.chunk + 1
                 and playing.clock.has_times and loading.clock.has_times)
 
@@ -426,6 +432,7 @@ class Player(Thread):
             self._load_chunk(frame, timeline.end_offset if chunk == timeline.end_chunk else None)
 
     def _stop(self) -> None:
+        self.seek_outside = False
         self._set_play_chunk(-1)
         self.hand_over.start(None)
         self.known = self.playing or self.loading or self.known
@@ -562,8 +569,8 @@ class Player(Thread):
         self._loop_callbacks.add_callback(callback)
 
     def add_jump_callback(self, callback: JumpCallback) -> None:
-        """Called on the player thread when playback starts somewhere that does not follow what played: a loop, a
-        seek, a scrub's frame, another folder. What waits for the frames before it is to be dropped: keep it short."""
+        """Called on the player thread when playback starts somewhere that does not follow what played: a seek,
+        a scrub's frame, another folder; not a loop. What waits for the frames before it is to be dropped: keep it short."""
         if self.running:
             logger.warning('Player: cannot add callback while it is running')
             return

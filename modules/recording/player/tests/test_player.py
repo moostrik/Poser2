@@ -5,6 +5,7 @@ played."""
 import tempfile
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable
 from unittest.mock import patch
@@ -12,12 +13,13 @@ from unittest.mock import patch
 import numpy as np
 
 from modules import video
-from modules.camera import ClipFrame, FrameType
+from modules.camera import CameraFrame, ClipFrame, FrameType, RigCameraReadings
 from modules.recording import Track, Player, PlayerSettings, Recorder, RecorderSettings, read_metadata
 from modules.recording.chunk import ChunkMetadata
 from modules.recording.player.play_clock import PlayClock
-from modules.recording.player.recording_folder import FolderProbe, RecordingFolder, Timeline
+from modules.recording.player.recording_folder import FolderProbe, RecordingFolder, Timeline, write_in_out
 from modules.recording.player.tests.test_frame_hand_over import FakeReaders
+from modules.recording.replay import Camera as ReplayCamera
 from modules.recording.tests.recordings import FPS, cam_frame, depth_frame, player, record
 
 
@@ -158,6 +160,7 @@ class MissingTracksTest(unittest.TestCase):
 class TwoChunksTest(unittest.TestCase):
     """One camera's recording of two chunks, played through the real decoders; each test has a player of its own."""
     COUNTS: tuple[int, int] = (90, 45)
+    LATENCY: float = 0.1        # s, longer than a loop takes: its last frames wait in a replay camera
     folder: tempfile.TemporaryDirectory
     recording: Path
 
@@ -178,7 +181,8 @@ class TwoChunksTest(unittest.TestCase):
                 RecorderSettings.split.fire(rec.settings)
                 wait_for(lambda: not rec.split_requested.is_set())
                 time.sleep(0.2)
-            rec.submit_frame(cam_frame(0, 40, 100.0 + i / FPS))
+            frame = cam_frame(0, 40, 100.0 + i / FPS)
+            rec.submit_frame(replace(frame, arrival=frame.timestamp + cls.LATENCY))
             time.sleep(0.003)
 
     def make_player(self) -> None:
@@ -251,6 +255,78 @@ class TwoChunksTest(unittest.TestCase):
             self.play(lambda: self.assertTrue(wait_for(lambda: len(self.out) >= len(self.whole()) + 100, 15.0)))
         self.assertEqual(self.out[:len(self.whole()) + 100], (self.whole() * 2)[:len(self.whole()) + 100])
         started.assert_not_called()
+
+    def replayed(self, body: Callable[[], None]) -> list[CameraFrame]:
+        """`body` while a replay camera plays the player's frames; those it sent."""
+        readings = RigCameraReadings()
+        readings.initialize()
+        camera = ReplayCamera(self.player, readings)
+        sent: list[CameraFrame] = []
+        camera.add_frame_callback(sent.append)
+        camera.start()
+        try:
+            self.play(body)
+            time.sleep(2 * self.LATENCY)
+        finally:
+            camera.stop()
+            camera.join(1.0)
+        return sent
+
+    def test_a_loop_s_first_frame_is_one_period_after_the_last_and_nothing_waiting_is_cleared(self) -> None:
+        for start in (0.0, 0.8):                # both chunks; the second alone
+            with self.subTest(start=start):
+                write_in_out(self.recording, [start, 1.0])
+                self.addCleanup(write_in_out, self.recording, [0.0, 1.0])
+                self.make_player()
+                stamps: list[float] = []
+                self.player.add_frame_callback(lambda clip: stamps.append(clip.timestamp or 0.0))
+                jumps: list[int] = []
+                self.player.add_jump_callback(lambda: jumps.append(len(self.out)))
+                loops: list[int] = []
+                self.player.add_loop_callback(lambda: loops.append(len(self.out)))
+                count: int = round(sum(self.COUNTS) * (1.0 - start))
+                gone: list[float] = []
+
+                def looped() -> None:
+                    self.assertTrue(wait_for(lambda: len(self.out) >= 2 * count + 20, 15.0))
+                    gone.extend(stamps)
+                    time.sleep(2 * self.LATENCY)
+
+                sent = self.replayed(looped)
+                self.assertEqual(jumps, [0])
+                self.assertGreaterEqual(len(loops), 3)
+                for at in (count, 2 * count):
+                    self.assertEqual(self.out[at], self.out[0])
+                    self.assertAlmostEqual(stamps[at] - stamps[at - 1], 1.0 / FPS, places=3)
+                self.assertEqual([t for t in gone if t not in {f.timestamp for f in sent}], [])
+
+    def test_a_seek_is_a_jump(self) -> None:
+        self.make_player()
+        jumps: list[int] = []
+        self.player.add_jump_callback(lambda: jumps.append(len(self.out)))
+
+        def seek() -> None:
+            self.assertTrue(wait_for(lambda: len(self.out) > 10, 10.0))
+            self.player.settings.seek = 0.5
+            self.assertTrue(wait_for(lambda: len(jumps) == 2 and len(self.out) > jumps[1], 10.0))
+
+        self.play(seek)
+        self.assertEqual(self.out[jumps[1]], (0, 68))
+
+    def test_a_press_outside_the_markers_is_a_jump_and_the_play_from_the_in_marker_after_it(self) -> None:
+        write_in_out(self.recording, [0.8, 1.0])
+        self.addCleanup(write_in_out, self.recording, [0.0, 1.0])
+        self.make_player()
+        jumps: list[int] = []
+        self.player.add_jump_callback(lambda: jumps.append(len(self.out)))
+
+        def press() -> None:
+            self.assertTrue(wait_for(lambda: len(self.out) > 3, 10.0))
+            self.player.settings.seek = 0.1
+            self.assertTrue(wait_for(lambda: len(jumps) == 3 and len(self.out) > jumps[2], 5.0))
+            self.assertEqual(self.out[jumps[2]][0], 1)
+
+        self.play(press)
 
     def test_a_chunk_whose_metadata_cannot_be_read_is_refused_and_skipped(self) -> None:
         self.make_player()

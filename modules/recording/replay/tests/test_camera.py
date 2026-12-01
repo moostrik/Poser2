@@ -203,7 +203,7 @@ class RecordedTrackletsTest(unittest.TestCase):
     def test_a_jump_drops_what_waits(self) -> None:
         now = time.perf_counter()
         self.player.push(1, np.zeros((4, 6, 3), dtype=np.uint8), captured=now, metadata=recorded(10.0, 0.2))
-        self.player.jump()                                                                                         # a loop
+        self.player.jump()                                                                                         # a seek
         self.player.push(1, np.zeros((4, 6, 3), dtype=np.uint8), captured=now + 0.01, metadata=recorded(2.0, 0.0))
         self.assertTrue(wait_for(lambda: self.messages))
         time.sleep(0.25)

@@ -21,7 +21,8 @@ class PlayClock:
     base, the earliest first frame's of the cameras (`capture`), and due then (`moment`); a frame lost live leaves its gap. A reader that falls behind moves the origin for every reader, as
     far as its frame is still behind (`catch_up`).
     The chunk after it in the recording carries its origin and base on (`carry_on`): the two clocks share the
-    origin, so the recorded time runs on across the two while both play. A camera without recorded times (an old
+    origin, so the recorded time runs on across the two while both play. The play after a loop starts one frame period
+    after the last frame of the play before it (`loop_on`). A camera without recorded times (an old
     clip) is paced on the same origin at `fps`: frame `n` captured, and due, at the origin plus `n` from its first
     over `fps`, so the cameras of such a recording come as a synced rig's do."""
 
@@ -35,6 +36,7 @@ class PlayClock:
                                if 0 <= firsts.get(c, 0) < len(cam_frames)]
         self._base: float | None = min(starts) if starts else None
         self._origin: _Origin | None = None
+        self._last: float | None = None     # the latest capture of the frames come up, from the origin, under its lock
         self._read: dict[tuple[int, int], float] = {}   # the origin each frame's moment was last read on, under its lock
 
     @property
@@ -52,6 +54,17 @@ class PlayClock:
             self.start(now)
             return
         self._origin, self._base = before._origin, before._base
+
+    def loop_on(self, before: 'PlayClock', period: float, now: float) -> None:
+        """Start one frame `period` after the last frame of `before`, the clock of the play that ended at the loop; at
+        `now` when it had none."""
+        origin: _Origin | None = before._origin
+        if origin is None:
+            self.start(now)
+            return
+        with origin.lock:
+            start: float = origin.origin + before._last + period if before._last is not None else now
+        self.start(start)
 
     def catch_up(self, cam_id: int, frame_id: int, now: float) -> float:
         """The frame found overdue at `now`: the origin moves as far as the frame is still behind, and its moment
@@ -88,7 +101,10 @@ class PlayClock:
             return None
         with origin.lock:
             self._read[(cam_id, frame_id)] = origin.origin
-            return self._capture(cam_id, frame_id, origin.origin)
+            capture: float | None = self._capture(cam_id, frame_id, origin.origin)
+            if capture is not None:
+                self._last = max(capture - origin.origin, self._last if self._last is not None else 0.0)
+            return capture
 
     def _capture(self, cam_id: int, frame_id: int, origin: float) -> float | None:
         if cam_id not in self._frames:

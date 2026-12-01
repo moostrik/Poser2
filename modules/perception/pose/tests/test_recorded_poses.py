@@ -138,7 +138,7 @@ class RecordedPosesTest(unittest.TestCase):
         captured = time.perf_counter()
         self.clip(captured, 10.0, {3: (BOX, POINTS)}, 0.2)
         self.node.submit({3: pose(3, captured)}, CROPS, {0: captured})
-        self.node.clear_waiting()                                   # the player's jump: a loop
+        self.node.clear_waiting()                                   # the player's jump: a seek
         self.clip(captured + 0.01, 2.0, {3: (BOX, POINTS)}, 0.0)
         self.node.submit({3: pose(3, captured + 0.01)}, CROPS, {0: captured + 0.01})
         self.assertTrue(wait_for(lambda: self.played))
