@@ -1,6 +1,6 @@
 from enum import IntEnum, auto
 
-from modules.settings import Field, Pinned
+from modules.settings import Field
 
 from ..engine import ScheduledWorkerSettings
 
@@ -36,10 +36,6 @@ class SegmenterSettings(ScheduledWorkerSettings):
     resolution:     Field[Resolution] = Field(Resolution.STANDARD, access=Field.INIT)
     enabled:        Field[bool]       = Field(True)
     reset_interval: Field[int]        = Field(60, min=1, access=Field.INIT)
-    latency:        Field[int]        = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Segmentation",
-                                              description="Frame capture to its masks, the worst camera: average / 99th percentile (ms)")
-    latency_p99:    Field[int]        = Field(0, access=Field.READ, joined=True,
-                                              description="Frame capture to its masks, the worst camera's 99th percentile (ms)")
 
     @property
     def width(self) -> int:

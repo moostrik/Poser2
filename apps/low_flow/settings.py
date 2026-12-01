@@ -6,7 +6,7 @@ Its root ``Settings`` holds ``setup`` and ``flow``; each root group's files are 
 
 from enum import IntEnum, auto
 
-from modules.settings import BaseSettings, Field, Group, Widget
+from modules.settings import Pinned, BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
 from modules.camera.oak4 import Oak4CameraSettings
@@ -130,9 +130,11 @@ class PcGroup(BaseSettings):
 
 
 class _PerceptionFrameJoinSettings(PerceptionFrameJoinSettings):
-    """The join, its own latency not in the latency row, where the mask's and the poses' stand."""
-    latency: Field[int] = Field(0, access=Field.READ, label="Perception frames",
-                                description="Frame capture to the perception frame, the worst camera: average / 99th percentile (ms)")
+    """The join, whose frames are the pictures with their mask: named after the mask in the panel."""
+    avg_fps: Field[int] = Field(0, access=Field.READ, label="Segmentations",
+                                description="Frames with or without their mask, the slowest camera: average / 1% low (fps)")
+    latency: Field[int] = Field(0, access=Field.READ, pinned=Pinned.LATENCY, label="Segmentations",
+                                description="Frame capture to the frame with its mask or without, the worst camera: average / 99th percentile (ms)")
 
 
 class PerceptionGroup(BaseSettings):

@@ -287,8 +287,8 @@ camera and its image's capture time; a dropped one holds NaN points, or None for
 A frame holds only items of its own moment: deep_flow joins `Depth`, low_flow `Masks`, hd_trio `Crops`, `Masks` and
 `Poses`; a reader that wants the newest poses, as deep_flow's render does, reads them from the board at its tick.
 
-The pose sets' latency is read here too (`submit_pose_set`), whoever makes them, and no frame waits for it; the masks' is
-read by the segmentation as it hands them on ([PANEL.md](../panel/PANEL.md#the-pinned-bar)).
+The pose sets' latency is read here too (`submit_pose_set`), whoever makes them, and no frame waits for it
+([PANEL.md](../panel/PANEL.md#the-pinned-bar)).
 
 A moment waits, with no timer, for each item it needs: its depth where the app has depth, and each model's result
 where the crop step asked the models for the image (`expect`). An item is in when it comes, whatever it holds, and
