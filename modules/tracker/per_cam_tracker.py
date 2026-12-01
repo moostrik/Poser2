@@ -5,10 +5,10 @@ from dataclasses import replace
 
 # Local application imports
 from modules.camera import CameraTracklets, TrackingStatus
-from modules.settings import BaseSettings, Field
+from modules.settings import BaseSettings, Field, Group
 from modules.utils import Broadcast, PerformanceTimer, Rect, Stage
 from .oc_sort_tracker import LOST_TIME
-from .player_picker import PlayerGates, expired_slots, pick_players, player_slots
+from .player_picker import PlayerGates, expired_slots, first_stamps, pick_players, player_slots
 from .tracklet import Tracklet, TrackletDict, TrackletDictCallback
 
 logger = logging.getLogger(__name__)
@@ -16,27 +16,38 @@ logger = logging.getLogger(__name__)
 type TrackValues = tuple[int, int, bool, bool, float, float, float, float]      # a track as the picker takes it
 
 
+class EnterSettings(BaseSettings):
+    """What a track needs to become a player."""
+    delay:  Field[float] = Field(0.06, min=0.0, max=0.5, step=0.01,
+                                 description="Time from a track's first detection until it can become a player (s)")
+    center: Field[float] = Field(0.15, min=0.0, max=1.0, step=0.05,
+                                 description="Largest offset of a new player's box center from the frame center (fraction of width)")
+    height: Field[float] = Field(0.5,  min=0.0, max=1.0, step=0.05,
+                                 description="Minimum box height of a new player (fraction of frame)")
+    bottom: Field[float] = Field(0.2,  min=0.0, max=1.0, step=0.05,
+                                 description="Largest gap from a new player's box bottom to the frame's bottom (fraction of frame)")
+
+
+class StaySettings(BaseSettings):
+    """What a player needs to stay one, looser than to become one."""
+    center:  Field[float] = Field(0.3,  min=0.0, max=1.0, step=0.05,
+                                  description="Largest offset of a tracked player's box center from the frame center (fraction of width)")
+    height:  Field[float] = Field(0.25, min=0.0, max=1.0, step=0.05,
+                                  description="Minimum box height of a tracked player (fraction of frame)")
+    timeout: Field[float] = Field(LOST_TIME, min=1.0, max=LOST_TIME, step=0.1,
+                                  description="Seconds a player is remembered after their last detection")
+
+
 class PerCamTrackerSettings(BaseSettings):
-    age_filter:               Field[int]   = Field(3,    min=0,   max=9,   step=1,
-                                                   description="Minimum device track age (matches) before a detection counts")
-    add_center_threshold:     Field[float] = Field(0.15, min=0.0, max=1.0, step=0.05,
-                                                   description="Largest offset of a new player's box center from the frame center (fraction of width)")
-    update_center_threshold:  Field[float] = Field(0.3,  min=0.0, max=1.0, step=0.05,
-                                                   description="Largest offset of a tracked player's box center from the frame center (fraction of width)")
-    lost_timeout:             Field[float] = Field(LOST_TIME,  min=1.0, max=LOST_TIME, step=0.1,
-                                                   description="Seconds a player is remembered after their last detection")
-    add_height_threshold:     Field[float] = Field(0.5,  min=0.0, max=1.0, step=0.05,
-                                                   description="Minimum box height of a new player (fraction of frame)")
-    update_height_threshold:  Field[float] = Field(0.25, min=0.0, max=1.0, step=0.05,
-                                                   description="Minimum box height of a tracked player (fraction of frame)")
-    add_bottom_threshold:     Field[float] = Field(0.2,  min=0.0, max=1.0, step=0.05,
-                                                   description="Largest gap from a new player's box bottom to the frame's bottom (fraction of frame)")
+    """The picker's gates, a hysteresis: strict to become a player, looser to stay one."""
+    enter: Group[EnterSettings] = Group(EnterSettings, description="What a track needs to become a player")
+    stay:  Group[StaySettings]  = Group(StaySettings, description="What a player needs to stay one")
 
 
 def player_gates(settings: PerCamTrackerSettings) -> PlayerGates:
-    """The picker's thresholds as the panel has them now."""
-    return PlayerGates(settings.age_filter, settings.add_center_threshold, settings.update_center_threshold,
-                       settings.add_height_threshold, settings.update_height_threshold, settings.add_bottom_threshold)
+    """The picker's gates as the panel has them now."""
+    enter, stay = settings.enter, settings.stay
+    return PlayerGates(enter.delay, enter.center, enter.height, enter.bottom, stay.center, stay.height)
 
 
 class PerCamTracker:
@@ -59,6 +70,8 @@ class PerCamTracker:
 
         # The players, keyed by track id; touched only on the tracker thread.
         self._tracklets: TrackletDict[None] = {}
+        # Each camera's tracks' first stamps, by device id; touched only on the tracker thread.
+        self._first_stamps: dict[int, dict[int, float]] = {}
 
     def start(self) -> None:
         self._stage.start()
@@ -99,13 +112,17 @@ class PerCamTracker:
         if self._camera_picks:
             picked, found = _named_players(slots, tracklets)
         else:
-            picked, found = pick_players(slots, [_track(t) for t in tracklets], player_gates(self.settings), tracklets[0].timestamp)
+            tracks: list[TrackValues] = [_track(t) for t in tracklets]
+            now: float = tracklets[0].timestamp
+            stamps: dict[int, float] = first_stamps(self._first_stamps.get(cam_id, {}), tracks, now)
+            self._first_stamps[cam_id] = stamps
+            picked, found = pick_players(slots, tracks, stamps, player_gates(self.settings), now)
         for track_id, held in slots.items():
             if track_id in found:
                 self._take(track_id, by_id[found[track_id][0]])
             elif held is not None and picked[track_id] is None:
                 self._set_status(track_id, TrackingStatus.REMOVED)
-            elif held is not None and held[0] in by_id:         # lost by the device, or outside the hold area
+            elif held is not None and held[0] in by_id:         # lost by the device, or outside the stay area
                 self._set_status(track_id, TrackingStatus.LOST)
 
     def _slots(self, cam_id: int) -> dict[int, tuple[int, float] | None]:
@@ -133,7 +150,7 @@ class PerCamTracker:
     def _update_and_notify(self, now: float) -> None:
         # retire expired tracklets
         slots = {track_id: (t.device_id, t.last_active) for track_id, t in self._tracklets.items()}
-        for track_id in expired_slots(slots, now, self.settings.lost_timeout):
+        for track_id in expired_slots(slots, now, self.settings.stay.timeout):
             self._set_status(track_id, TrackingStatus.REMOVED)
 
         # Notify callbacks

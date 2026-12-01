@@ -13,7 +13,7 @@ import depthai as dai
 
 from modules.pose import NUM_KEYPOINTS, pose_box
 from modules.settings import Field
-from modules.tracker import PerCamTrackerSettings, expired_slots, pick_players, player_gates, player_slots
+from modules.tracker import PerCamTrackerSettings, expired_slots, first_stamps, pick_players, player_gates, player_slots
 from modules.utils import Rect
 
 from .. import CameraCrop
@@ -22,7 +22,7 @@ from .models import nn_frame_type
 CROPS_FORMAT: str = '<?'                # the head of a frame's list: whether its crops are cut
 CROP_FORMAT: str = '<ii4f'              # a player in the list: the slot, the device id, and the crop's center and size, normalized to the frame
 POSE_FORMAT: str = f'<ii?{NUM_KEYPOINTS * 3}f'  # a player's gathered pose: the slot, the device id, whether the crop was cut, and the points
-SETTINGS_FORMAT: str = '<8di'          # the picker's gates, the lost timeout (s), the crop's padding and the frames from one cut to the next
+SETTINGS_FORMAT: str = '<8di'          # the picker's gates, the stay timeout (s), the crop's padding and the frames from one cut to the next
 
 FRAMES: str = 'frame'                   # the Script's names
 TRACKLETS: str = 'tracklets'
@@ -71,8 +71,8 @@ def crop_rectangle(x0, y0, x1, y1, frame_width, frame_height, crop_width, crop_h
 
 
 def pack_settings(tracker: PerCamTrackerSettings, crop: CropSettings) -> bytes:
-    """The picker's gates, the lost timeout and the crop's settings, as the crop Script takes them."""
-    return struct.pack(SETTINGS_FORMAT, *player_gates(tracker), tracker.lost_timeout, crop.padding, crop.interval)
+    """The picker's gates, the stay timeout and the crop's settings, as the crop Script takes them."""
+    return struct.pack(SETTINGS_FORMAT, *player_gates(tracker), tracker.stay.timeout, crop.padding, crop.interval)
 
 
 def unpack_crops(data: bytes) -> tuple[bool, list[CameraCrop]]:
@@ -97,12 +97,15 @@ import struct
 
 {inspect.getsource(player_slots)}
 
+{inspect.getsource(first_stamps)}
+
 {inspect.getsource(pick_players)}
 
 {inspect.getsource(expired_slots)}
 
 try:
     slots = player_slots({cam_id}, {max_players})
+    stamps = {{}}       # each track's first stamp, by its device id
     gates = None
     interval = 1
     number = 0
@@ -112,17 +115,18 @@ try:
         frame = node.inputs['{FRAMES}'].get()
         message = node.inputs['{SETTINGS}'].tryGet()
         if message is not None:
-            *gates, lost_timeout, padding, interval = struct.unpack('{SETTINGS_FORMAT}', bytes(message.getData()))
+            *gates, timeout, padding, interval = struct.unpack('{SETTINGS_FORMAT}', bytes(message.getData()))
         message = node.inputs['{TRACKLETS}'].tryGet()
         while message is not None:
+            now = message.getTimestamp().total_seconds()
+            tracks = [(t.id, t.age, t.status in (Tracklet.TrackingStatus.NEW, Tracklet.TrackingStatus.TRACKED),
+                       t.status == Tracklet.TrackingStatus.REMOVED, t.roi.x, t.roi.y, t.roi.width, t.roi.height)
+                      for t in message.tracklets]
+            stamps = first_stamps(stamps, tracks, now)
             if gates is not None:
-                now = message.getTimestamp().total_seconds()
                 detections = {{t.id: t.srcImgDetection for t in message.tracklets}}
-                tracks = [(t.id, t.age, t.status in (Tracklet.TrackingStatus.NEW, Tracklet.TrackingStatus.TRACKED),
-                           t.status == Tracklet.TrackingStatus.REMOVED, t.roi.x, t.roi.y, t.roi.width, t.roi.height)
-                          for t in message.tracklets]
-                slots, found = pick_players(slots, tracks, gates, now)
-                for slot in expired_slots(slots, now, lost_timeout):
+                slots, found = pick_players(slots, tracks, stamps, gates, now)
+                for slot in expired_slots(slots, now, timeout):
                     slots[slot] = None
                 for slot, held in slots.items():
                     if held is None:

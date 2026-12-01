@@ -15,26 +15,6 @@ names in two vocabularies and two units; the inference settings are spread over 
 decided with him in the thread (names, colors, A/B, the panel); the flow apps deep_flow and low_flow, and hd_trio
 for the tracker's names only.
 
-- **A1. The tracker's settings are `enter` and `stay`.** Problem **(seen)**: `PerCamTrackerSettings` names one
-  idea three ways (`add_`/`update_` in the fields, pick-up/hold on the monitor, `lost_timeout` for the time a player
-  keeps a slot), `age_filter` counts detector matches while `lost_timeout` counts seconds, and every name ends in
-  `_threshold`. The picker is a hysteresis: a strict gate to become a player, a looser one to stay one. To do:
-  - Two groups, `enter` (`delay` s, `center`, `height`, `bottom`) and `stay` (`center`, `height`, `timeout` s, at most
-    `LOST_TIME`); descriptions as today, units in them. No stay `bottom`: a jump lifts the box's bottom (Matthias).
-  - `enter.delay` is seconds, timed by stamps as `stay.timeout` is: the picker keeps each track's first stamp (the
-    frame it first appears in) and lets it enter once `now - first` reaches `delay`; the stamp goes when the track is
-    REMOVED. No rate is needed, and a skipped detector run does not shift it; the camera's Script keeps the same, beside
-    its slots. Old value 3 matches at 50/s is 0.06 s, the new default.
-  - `PlayerGates` and `pick_players`/`expired_slots` follow the names; the OAK4's settings message (`pose_crop.py`)
-    sends the same values; `player_gates` reads the groups.
-  - The monitor's areas are the enter and the stay area (`PlayerAreasDraw`, its docstring and colors' comment).
-  - `LOST_TIME`, the device tracker's own time to delete a track, keeps its name: LOST is the tracker's status.
-  - Settings files: deep_flow and low_flow `studio.json` and `camera.json`, hd_trio `studio.json` and `umu.json`,
-    values carried over (the delay converted at each file's fps). white_space's panoramic tracker is another tracker and stays.
-  - Tests (`test_per_cam_tracker`, `test_pose_crop`, `test_control`), [TRACKER.md](../tracker/TRACKER.md),
-    [OAK4.md](oak4/OAK4.md#pose-chains), white_space's `machine.py` comment.
-
-  Check: unit tests; each of the six settings files loads with no unknown key and the same gates as before.
 - **A2. The camera monitor draws what is asked, by player.** Problem **(seen)**: one switch, `areas`, draws the
   boxes, the areas and the RAW pose together; only RAW can be shown; the camera monitor is one layer, while every flow
   stage has a main and a debug monitor (`monitor_main`, `monitor_debug`) to compare; each area's smallest box is a line

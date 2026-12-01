@@ -7,8 +7,8 @@ from modules.tracker import PlayerGates
 from modules.utils import Color, Rect
 from ...layer_base import LayerBase
 
-PICK_UP: Color = Color(1.0, 1.0, 1.0)       # the colors of a new and of a tracked tracklet (`TrackletDraw`)
-HOLD: Color = Color(0.0, 1.0, 0.0)
+ENTER: Color = Color(1.0, 1.0, 1.0)         # the colors of a new and of a tracked tracklet (`TrackletDraw`)
+STAY: Color = Color(0.0, 1.0, 0.0)
 LINE_WIDTH: float = 0.004                   # a part of the image's height
 
 
@@ -20,19 +20,19 @@ class PlayerArea:
     top: float
 
 
-def pick_up_area(gates: PlayerGates) -> PlayerArea:
-    """Where a newcomer is picked up."""
-    return PlayerArea(Rect(0.5 - gates.add_center, 1.0 - gates.add_bottom, 2.0 * gates.add_center, gates.add_bottom),
-                      1.0 - gates.add_height)
+def enter_area(gates: PlayerGates) -> PlayerArea:
+    """Where a track becomes a player."""
+    return PlayerArea(Rect(0.5 - gates.enter_center, 1.0 - gates.enter_bottom, 2.0 * gates.enter_center, gates.enter_bottom),
+                      1.0 - gates.enter_height)
 
 
-def hold_area(gates: PlayerGates) -> PlayerArea:
-    """Where a player keeps their slot: at any height of the image."""
-    return PlayerArea(Rect(0.5 - gates.update_center, 0.0, 2.0 * gates.update_center, 1.0), 1.0 - gates.update_height)
+def stay_area(gates: PlayerGates) -> PlayerArea:
+    """Where a player stays one: at any height of the image."""
+    return PlayerArea(Rect(0.5 - gates.stay_center, 0.0, 2.0 * gates.stay_center, 1.0), 1.0 - gates.stay_height)
 
 
 class PlayerAreasDraw(LayerBase):
-    """The pick-up area in white and the hold area in green, each an outline and the line its smallest box reaches.
+    """The enter area in white and the stay area in green, each an outline and the line its smallest box reaches.
     `gates` and `aspect_ratio`, the image's, are inputs its owner sets."""
 
     def __init__(self) -> None:
@@ -57,7 +57,7 @@ class PlayerAreasDraw(LayerBase):
             return
         BlendState.push()
         BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)
-        for area, color in ((hold_area(self.gates), HOLD), (pick_up_area(self.gates), PICK_UP)):
+        for area, color in ((stay_area(self.gates), STAY), (enter_area(self.gates), ENTER)):
             if area.rect.width > 0.0 and area.rect.height > 0.0:
                 self._outline.use(area.rect, color, LINE_WIDTH / self.aspect_ratio / area.rect.width, LINE_WIDTH / area.rect.height)
             self._line.use(Rect(area.rect.x, area.top - LINE_WIDTH / 2, area.rect.width, LINE_WIDTH), color)

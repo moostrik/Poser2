@@ -185,7 +185,7 @@ per-camera tracker's picker ([TRACKER.md](../../tracker/TRACKER.md#the-per-camer
 `max_players` slots, and picks from every tracklet message. Every tracklet still goes to the PC.
 
 Both chains run on the settings the PC's stages run on, the app's one set, passed to the camera's constructor: the person
-detector's `confidence` and `overlap`, the tracker's thresholds and `lost_timeout`, and the pose crop's `padding` and
+detector's `confidence` and `overlap`, the tracker's `enter` and `stay`, and the pose crop's `padding` and
 `interval`. A chain without the settings it needs is refused. `DetectorControl` and `PoseCropControl` send them at the open
 and on each change, to inputs the nodes read without waiting; nobody is picked before they come. The thresholds judge the
 boxes in the frame as it is on the camera: straight at `CAMERA`, as the sensor took it at `PC`.

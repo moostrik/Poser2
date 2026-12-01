@@ -54,14 +54,15 @@ slots of a camera follow those of the camera before, so with one player a slot i
 | the message                                        | result                                               |
 |----------------------------------------------------|------------------------------------------------------|
 | holds the slot's player, REMOVED                   | the player is removed after this tick                |
-| holds the player, LOST or outside the hold area    | the player goes LOST, box and `last_active` kept     |
+| holds the player, LOST or outside the stay area    | the player goes LOST, box and `last_active` kept     |
 | holds the player                                   | the player's box is refreshed, `created_at` kept     |
-| the slot was free, a track is in the pick-up area  | the oldest such track (`device_age`) takes the slot  |
+| the slot was free, a track is in the enter area    | the oldest such track (`device_age`) takes the slot  |
 
-The pick-up area is `add_center_threshold`, `add_height_threshold` and `add_bottom_threshold`, with `age_filter`; the
-hold area is the looser `update_center_threshold` and `update_height_threshold`, so a player moving off center or
+The enter area is `enter.center`, `enter.height` and `enter.bottom`, with `enter.delay`, timed by stamps: a track enters
+that long after the frame it first appeared in (`first_stamps`, forgotten when it is REMOVED), so a skipped detector run
+does not shift it. The stay area is the looser `stay.center` and `stay.height`, so a player moving off center or
 crouching stays. Of two tracks equally old the one nearest the area's center is first, then the lowest device id. A
-player not detected for `lost_timeout` is removed, which in deep_flow and low_flow also ends their pose, as inference
+player not detected for `stay.timeout` is removed, which in deep_flow and low_flow also ends their pose, as inference
 has no timeout of its own there. Its range ends at `LOST_TIME`, as the device's or the OC-SORT tracker's REMOVED ends a
 player whatever it says. A person past `max_players` is ignored until a slot is free.
 
@@ -105,10 +106,10 @@ Constants not listed are the algorithm's own (the filter's noise) or have no eff
 (0), its maximum of 60 objects, and its BYTE round, which its detection threshold of 0 leaves without boxes.
 
 - A track is NEW until its third match and REMOVED at its first miss before that, then TRACKED, LOST, and REMOVED
-  `LOST_TIME` after its last match; a miss of a NEW track starts its pick-up again. A run without boxes, whether the
+  `LOST_TIME` after its last match; a miss of a NEW track starts its `enter.delay` again. A run without boxes, whether the
   detector found no one or its run was dropped (an empty `Detection`), is a miss.
 - `age` counts the track's matches, the birth the first, as the device counts them, and stands still while the track is
-  LOST, so the host tracker's `age_filter` reads it alike.
+  LOST, so a host tracker reads it alike.
 - Ids are the smallest free ones, as the device's `SMALLEST_ID`; one is free the run after its REMOVED.
 - Limits: the filter steps once a detector run and not by capture time, and counts in pixels of one frame size, whatever
   the app's detector; both are the OAK4's. The white_space and hd_trio cameras, the OAK-D, run another tracker

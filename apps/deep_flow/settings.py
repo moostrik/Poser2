@@ -233,7 +233,7 @@ class CameraMonitorSettings(BaseSettings):
     the tracker's areas and boxes and the raw pose over them."""
     show:     Field[CameraMonitorView] = Field(CameraMonitorView.BOTH, description="What is shown: the color, the depth or both")
     colormap: Field[Colormap]    = Field(Colormap.JET, description="The depth's colors, from the view's near to its far")
-    areas:    Field[bool]        = Field(True, description="The tracker's boxes and areas (pick-up white, hold green) and the raw pose over it")
+    areas:    Field[bool]        = Field(True, description="The tracker's boxes and areas (enter white, stay green) and the raw pose over it")
 
 
 class PoseFrame(IntEnum):

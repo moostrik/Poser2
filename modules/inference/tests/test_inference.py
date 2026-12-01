@@ -138,7 +138,7 @@ class TestDetectionTimeout(InferenceCase):
 
 
 class TestWithoutDetectionTimeout(InferenceCase):
-    """With `InferenceSettings` the tracker's `lost_timeout` is the one timeout."""
+    """With `InferenceSettings` the tracker's `stay.timeout` is the one timeout."""
 
     def test_a_stale_box_is_still_cropped_until_the_tracker_ends_the_player(self) -> None:
         inference = Inference(InferenceSettings(), 4, self.crops, FakePoses())

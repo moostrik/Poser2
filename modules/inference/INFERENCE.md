@@ -51,7 +51,7 @@ their results (NaN points, masks and crops None) in capture order.
   logged. The per-camera tracker's apps hold `max_players` = its players per camera × `num_cams`.
 - Only the tracker ends a player: a slot goes on as long as the tracker hands it on. A player the detector dropped keeps
   being cropped at their last box, so a missed detection neither interrupts their pose nor resets the filters
-  downstream. With `InferenceSettings` (deep_flow, low_flow) that lasts until the tracker ends them, its `lost_timeout`
+  downstream. With `InferenceSettings` (deep_flow, low_flow) that lasts until the tracker ends them, its `stay.timeout`
   the one timeout, as on the camera. `BoxPredictionInferenceSettings` (white_space, hd_trio) judges freshness here too:
   past `detection_timeout` their box is NaN, so they are cut from
   nothing and go on with NaN points until then. It is not set below a few frames: a fresh
@@ -79,7 +79,7 @@ their results (NaN points, masks and crops None) in capture order.
   crops, each image of a set that is due goes to it (a None image of a dropped set to none), on the same upload and in submission order
   behind the crop models. A set is due every `interval`-th time, shifted by `offset`, by the stage's one count of its
   sets, dropped ones included, which the crop step reads too. A set that is not due sends the detector and the tracker
-  nothing: no miss, and the track's `age` stands still, so `age_filter` counts detector runs. deep_flow alternates
+  nothing: no miss, and the track's `age`, which counts its matches, stands still. deep_flow alternates
   (`interval` 2, `offset` 1, the pose crop's `interval` 2): the pose runs on one frame and the detector on the next,
   and a pose's box is that of the frame before it, as when the detector runs on every frame. A recording made so holds
   tracklets on every other frame and poses on the ones between. The detector's boxes serve the images after this one, through the OC-SORT tracker
@@ -117,7 +117,7 @@ in the crop, so they are put in that box, where the PC's pose model would put it
 - A pose goes on with the points of its slot, a lost player's too, normalized to its box, and with NaN points without
   a message, a pose of its slot in it or a box.
 - After a lost id the player keeps the points of the crop around their last pose, up to the per-camera tracker's
-  `lost_timeout`, as it holds the player on the lost id and takes no new one until then.
+  `stay.timeout`, as it holds the player on the lost id and takes no new one until then.
 - The tracklet's box stays the tracker's, and the segmentation's crops are the inference stage's, at the tracker's box;
   in deep_flow, without a segmentation, its crop step has no crops and cuts nothing.
 - The submits queue for its own thread. Past 16 waiting sets the oldest goes on with the points that came, counted in

@@ -77,17 +77,17 @@ class PoseCropControlTest(unittest.TestCase):
         tracker, crop = PerCamTrackerSettings(), PcSettings()
         queue = FakeQueue()
         control = PoseCropControl(tracker, crop, queue)        # pyright: ignore[reportArgumentType]
-        tracker.add_center_threshold = 0.45
-        tracker.lost_timeout = 1.5
+        tracker.enter.center = 0.45
+        tracker.stay.timeout = 1.5
         crop.padding = 0.5
         crop.interval = 2
         control.close()
-        tracker.age_filter = 9
+        tracker.enter.delay = 0.2
         crop.padding = 0.1
         sent = [struct.unpack(SETTINGS_FORMAT, bytes(message.getData())) for message in queue.sent]
         self.assertEqual([(each[0], each[1], *each[6:]) for each in sent],
-                         [(3, 0.15, 2.0, 0.25, 1), (3, 0.45, 2.0, 0.25, 1), (3, 0.45, 1.5, 0.25, 1), (3, 0.45, 1.5, 0.5, 1),
-                          (3, 0.45, 1.5, 0.5, 2)])
+                         [(0.06, 0.15, 2.0, 0.25, 1), (0.06, 0.45, 2.0, 0.25, 1), (0.06, 0.45, 1.5, 0.25, 1),
+                          (0.06, 0.45, 1.5, 0.5, 1), (0.06, 0.45, 1.5, 0.5, 2)])
 
 
 class DetectorControlTest(unittest.TestCase):

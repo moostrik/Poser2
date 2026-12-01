@@ -91,6 +91,13 @@ class PoseCropSettings(BaseSettings):
     interval: Field[int]   = Field(1)
 
 
+def tracker_settings(delay: float = 0.0) -> PerCamTrackerSettings:
+    """The tracker's settings with which a track enters `delay` seconds after its first frame, by default in it."""
+    settings = PerCamTrackerSettings()
+    settings.enter.delay = delay
+    return settings
+
+
 def gates(tracker: PerCamTrackerSettings, crop: PoseCropSettings = PoseCropSettings()):
     data: bytes = pack_settings(tracker, crop)
     return SimpleNamespace(input=SETTINGS, getData=lambda: data)
@@ -153,14 +160,14 @@ class CropScriptTest(unittest.TestCase):
 
     def test_every_interval_th_frame_is_cut_and_the_others_list_their_players(self) -> None:
         found = tracklets(0.0, tracklet(1))
-        sent = self.lists([[gates(PerCamTrackerSettings(), PoseCropSettings(interval=2)), found], [], [], []])
+        sent = self.lists([[gates(tracker_settings(), PoseCropSettings(interval=2)), found], [], [], []])
         self.assertEqual([cut for cut, _ in sent], [True, False, True, False])
         self.assertEqual([[(slot, device_id) for slot, device_id, *_ in players] for _, players in sent], [[(0, 1)]] * 4)
         self.assertEqual(sent[1][1][0][2:], (0.0,) * 4)
 
     def test_a_changed_padding_changes_the_next_crop(self) -> None:
         found = tracklets(0.0, tracklet(1))
-        tracker = PerCamTrackerSettings()
+        tracker = tracker_settings()
         sent = self.lists([[gates(tracker), found], [gates(tracker, PoseCropSettings(padding=0.5))]])
         heights = [players[0][5] for _, players in sent]
         self.assertAlmostEqual(heights[0], 0.7 * 1.25, places=5)
@@ -168,19 +175,20 @@ class CropScriptTest(unittest.TestCase):
 
     def test_the_picked_players_of_the_last_tracklets_in_every_frame(self) -> None:
         found = tracklets(0.0, tracklet(1), tracklet(2, age=20), tracklet(3, x=0.0))
-        self.assertEqual(self.crops([[gates(PerCamTrackerSettings()), found], []]), [[(0, 2), (1, 1)]] * 2)
+        self.assertEqual(self.crops([[gates(tracker_settings()), found], []]), [[(0, 2), (1, 1)]] * 2)
 
     def test_nobody_before_the_gates(self) -> None:
         found = tracklets(0.0, tracklet(1))
-        self.assertEqual(self.crops([[found], [gates(PerCamTrackerSettings()), found]]), [[], [(0, 1)]])
+        self.assertEqual(self.crops([[found], [gates(tracker_settings()), found]]), [[], [(0, 1)]])
 
     def test_new_gates_hold_from_the_next_tracklets(self) -> None:
-        wide = PerCamTrackerSettings(add_center_threshold=0.4)
+        wide = tracker_settings()
+        wide.enter.center = 0.4
         off_center = tracklets(0.0, tracklet(1, x=0.0))
-        self.assertEqual(self.crops([[gates(PerCamTrackerSettings()), off_center], [gates(wide), off_center]]), [[], [(0, 1)]])
+        self.assertEqual(self.crops([[gates(tracker_settings()), off_center], [gates(wide), off_center]]), [[], [(0, 1)]])
 
     def test_a_lost_player_is_cropped_and_keeps_its_slot_until_the_timeout(self) -> None:
-        start = [gates(PerCamTrackerSettings()), tracklets(0.0, tracklet(1))]
+        start = [gates(tracker_settings()), tracklets(0.0, tracklet(1))]
         lost = [tracklets(1.0, tracklet(1, LOST), tracklet(2))]
         late = [tracklets(2.5, tracklet(1, LOST), tracklet(2))]
         after = [tracklets(2.6, tracklet(1, LOST), tracklet(2))]
@@ -188,7 +196,7 @@ class CropScriptTest(unittest.TestCase):
 
     def test_a_lost_player_is_cut_around_its_last_pose_and_a_found_one_at_its_box(self) -> None:
         points = [0.5, 0.4, 0.9, 0.6, 0.8, 0.5, -1.0, -1.0, 0.0] + [0.55, 0.5, 0.1] * (NUM_KEYPOINTS - 3)
-        found = [gates(PerCamTrackerSettings()), tracklets(0.0, tracklet(1)), gathered(0, 1, points)]
+        found = [gates(tracker_settings()), tracklets(0.0, tracklet(1)), gathered(0, 1, points)]
         lost = [tracklets(0.1, tracklet(1, LOST, x=0.0))]
         sent = self.lists([found, lost, [gathered(0, 1, None)], [tracklets(0.2, tracklet(1))]])
         x, y, _, height = zip(*[players[0][2:] for _, players in sent])
@@ -199,12 +207,18 @@ class CropScriptTest(unittest.TestCase):
     def test_a_lost_player_without_a_pose_of_its_own_is_cut_at_its_last_box(self) -> None:
         points = [0.1, 0.1, 0.9] * NUM_KEYPOINTS
         for poses in ([], [gathered(0, 7, points)], [gathered(0, 1, [-1.0, -1.0, 0.0] * NUM_KEYPOINTS)]):
-            sent = self.lists([[gates(PerCamTrackerSettings()), tracklets(0.0, tracklet(1)), *poses],
+            sent = self.lists([[gates(tracker_settings()), tracklets(0.0, tracklet(1)), *poses],
                                [tracklets(0.1, tracklet(1, LOST, x=0.0))]])
             np.testing.assert_allclose(sent[1][1][0][2:4], (0.5, 0.55), atol=1e-6)
 
+    def test_a_track_enters_the_delay_after_its_first_frame_seen_before_the_gates_or_after(self) -> None:
+        late = [gates(tracker_settings(0.05)), tracklets(0.04, tracklet(1), tracklet(2))]
+        self.assertEqual(self.crops([[tracklets(0.0, tracklet(1))], late, [tracklets(0.06, tracklet(1), tracklet(2))],
+                                     [tracklets(0.1, tracklet(1), tracklet(2))]]),
+                         [[], [], [(0, 1)], [(0, 1), (1, 2)]])
+
     def test_every_message_between_two_frames_is_seen(self) -> None:
-        start = [gates(PerCamTrackerSettings()), tracklets(0.0, tracklet(1))]
+        start = [gates(tracker_settings(0.05)), tracklets(0.0, tracklet(1)), tracklets(0.06, tracklet(1))]
         both = [tracklets(0.1, tracklet(1, REMOVED)), tracklets(0.2, tracklet(1, NEW, age=0))]    # its id has a new holder
         self.assertEqual(self.crops([start, both]), [[(0, 1)], []])
 

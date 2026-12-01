@@ -270,7 +270,7 @@ its stages (capture, view, color, motion, bridge, fluid) has two monitors, their
 the debug panel its debug monitor; a view's depth is drawn in its colormap from its near to its far. The render's
 `debug` switch shows both panels, or, off, the main panel alone, as a second screen shows it.
 The camera's monitor (`camera`) is a simple one, what the camera delivered: the inference frame's color, its depth or
-both, and over them the tracker's boxes, its pick-up and hold areas and the raw pose. The pose's monitor (`pose`) shows
+both, and over them the tracker's boxes, its enter and stay areas and the raw pose. The pose's monitor (`pose`) shows
 the pose after the pipeline, on the crop or on the view.
 
 ## Packages

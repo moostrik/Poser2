@@ -101,13 +101,17 @@
         "name": "DeepMeasurement"
       },
       "tracker": {
-        "age_filter": 3,
-        "add_center_threshold": 0.25,
-        "update_center_threshold": 0.35,
-        "lost_timeout": 2.0,
-        "add_height_threshold": 0.25,
-        "update_height_threshold": 0.2,
-        "add_bottom_threshold": 1.0
+        "enter": {
+          "delay": 0.06,
+          "center": 0.25,
+          "height": 0.25,
+          "bottom": 1.0
+        },
+        "stay": {
+          "center": 0.35,
+          "height": 0.2,
+          "timeout": 2.0
+        }
       }
     },
     "pose": {

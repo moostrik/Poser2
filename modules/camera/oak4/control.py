@@ -7,7 +7,7 @@ from typing import Any
 
 import depthai as dai
 
-from modules.settings import Field
+from modules.settings import BaseSettings, Field
 from modules.tracker import PerCamTrackerSettings
 
 from ..oak_device import ColorSensorControl, ColorSensorSettings, DetectorSettings, ToSensor
@@ -104,8 +104,8 @@ class PoseCropControl:
         self.tracker: PerCamTrackerSettings = tracker
         self.crop: CropSettings = crop
         self.queue: dai.InputQueue = queue
-        self._fields: list[tuple[PerCamTrackerSettings | CropSettings, Field[Any]]] = [
-            *((tracker, field) for field in tracker.fields.values()),
+        self._fields: list[tuple[BaseSettings | CropSettings, Field[Any]]] = [
+            *((group, field) for group in (tracker.enter, tracker.stay) for field in group.fields.values()),
             *((crop, crop.fields[name]) for name in ('padding', 'interval'))]
         for settings, field in self._fields:
             settings.bind(field, self._send)
