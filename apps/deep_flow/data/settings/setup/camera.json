@@ -3,6 +3,7 @@
   "setup": {
     "max_players": 1,
     "num_cams": 1,
+    "crop_interval": 1,
     "camera": {
       "keyframe_interval": 50,
       "color": true,
@@ -75,16 +76,6 @@
       "uploader": {
         "depth_kernels": true
       },
-      "person_detector": {
-        "model_type": "TRT",
-        "onnx_path": "data/models",
-        "engine_path": "apps/deep_flow/data/models",
-        "verbose": false,
-        "confidence": 0.5,
-        "overlap": 0.5,
-        "interval": 2,
-        "offset": 1
-      },
       "control": {},
       "recorder": {
         "temp_path": "temp",
@@ -99,6 +90,23 @@
         "enabled": true,
         "output_path": "recordings",
         "name": "DeepMeasurement"
+      }
+    },
+    "inference": {
+      "model_type": "TRT",
+      "onnx_path": "data/models",
+      "engine_path": "apps/deep_flow/data/models",
+      "verbose": false,
+      "pose_producer": "CAMERA",
+      "person_detector": {
+        "model_type": "TRT",
+        "onnx_path": "data/models",
+        "engine_path": "apps/deep_flow/data/models",
+        "verbose": false,
+        "confidence": 0.5,
+        "overlap": 0.5,
+        "interval": 2,
+        "offset": 1
       },
       "tracker": {
         "enter": {
@@ -112,27 +120,21 @@
           "height": 0.2,
           "timeout": 2.0
         }
-      }
-    },
-    "pose": {
-      "model_type": "TRT",
-      "onnx_path": "data/models",
-      "engine_path": "apps/deep_flow/data/models",
-      "verbose": false,
-      "output_frequency": 60.0,
-      "crop_interval": 1,
-      "pose_producer": "CAMERA",
+      },
+      "inference": {},
+      "pose_crop": {
+        "padding": 0.25
+      },
       "pose": {
         "enabled": true,
         "pose_model": "RTMPOSE_L"
       },
       "camera_crop_join": {},
       "camera_pose_join": {},
-      "inference": {},
-      "pose_crop": {
-        "padding": 0.25
-      },
-      "inference_frame_join": {},
+      "inference_frame_join": {}
+    },
+    "pose": {
+      "output_frequency": 60.0,
       "pose_pipeline": {},
       "angle_extractor": {
         "aspect_ratio": 0.75

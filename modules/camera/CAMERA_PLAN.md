@@ -15,20 +15,16 @@ names in two vocabularies and two units; the inference settings are spread over 
 decided with him in the thread (names, colors, A/B, the panel); the flow apps deep_flow and low_flow, and hd_trio
 for the tracker's names only.
 
-- **A3. The inference pipeline has its own panel.** Problem **(seen)**: the detector and the tracker sit in the camera
-  group, the crop, the pose model and the joins in the pose group, so the pipeline from image to raw pose is in two
-  panels and out of its order. To do, in deep_flow and low_flow: a root group `inference` in the pipeline's order,
-  `person_detector`, `tracker`, `inference`, `pose_crop`, `pose` (the model), `camera_crop_join`, `camera_pose_join`,
-  `inference_frame_join`; the pose group keeps the processing after the raw pose. The pose group's own fields that
-  configure inference move with it: `pose_producer`, `max_players`, `model_type`, the model paths, `verbose`,
-  `crop_interval`; `frequency`, which the frame join and the pose pipeline both take, goes to the root and is shared
-  into both. Shares and every `settings.` path follow; the settings files move their keys; the drop counts go as the
-  timings thread's drops cleanup says, whichever is built first.
+- **A2, the rename: the render's `camera` stage is `input`.** Not built: Matthias folded it in on 2026-12-01 and it waits
+  for his go. Problem: the flow chain's first stage is named after where its data comes from and not after its place;
+  input is the textbook name for a chain's first stage, pairs with output, and the bar's Input chip already names this
+  data's hand-on. To do:
+  - The `Layers` entry in deep_flow and low_flow, and the chain's layer.
+  - The shared monitor layer and its settings (`InputMonitorLayer`, `InputMonitorSettings`, or the equivalent names).
+  - The panel's label, the settings files' keys (`camera` in the flow files, the playlists' entries), and the documents
+    (FLOW.md, MONITOR.md, RENDER.md).
 
-  Check: both apps start in -sim with each producer, the panel in that order; the settings files load with no unknown
-  key; a saved file holds the same values as before. In the same runs, deep_flow on DeepMeasurement and low_flow on
-  LowMeasure, the camera monitor (A2, built): each switch draws what it says, and main and debug show different stages
-  side by side.
+  Check: unit tests; each settings file loads with no unknown key and the same values.
 
 ## Open
 

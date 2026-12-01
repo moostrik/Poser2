@@ -260,10 +260,10 @@ def app_setup(app: str, pose_model: PoseModel, interval: int | None):
     of its pose crop."""
     settings = import_module(f'apps.{app}.settings').Settings()
     SettingsStore(ROOT / f'apps/{app}/data/settings').load_startup(settings)
-    settings.setup.pose.pose.pose_model = pose_model
+    settings.setup.inference.pose.pose_model = pose_model
     settings.initialize()
     if interval is not None:
-        settings.setup.pose.pose_crop.interval = interval
+        settings.setup.inference.pose_crop.interval = interval
     return settings.setup
 
 
@@ -277,7 +277,8 @@ class ChainSettings(TypedDict):
 
 
 def chain_settings(setup) -> ChainSettings:
-    return ChainSettings(detector=setup.camera.person_detector, tracker=setup.camera.tracker, crop=setup.pose.pose_crop,
+    inference = setup.inference
+    return ChainSettings(detector=inference.person_detector, tracker=inference.tracker, crop=inference.pose_crop,
                          max_players=setup.max_players)
 
 
@@ -286,15 +287,15 @@ class PcChain:
     tracker, the crop and the pose model, without its other stages and its render. Each stage's samples and arrivals."""
 
     def __init__(self, camera: Camera, setup) -> None:
-        poses = setup.pose
+        poses = setup.inference
         configure_features(setup.max_players)
         self._samples: dict[str, list[tuple[float, float]]] = {}        # by timer: when it was added and its time (s)
         self._arrivals: dict[str, list[tuple[float, float]]] = {}       # by stage: the frame's stamp and its latency (s)
         self._kernels: list[tuple[float, torch.cuda.Event, torch.cuda.Event]] = []
         self._interval: int = poses.pose_crop.interval
-        self.detector = person.PersonDetector(setup.camera.person_detector, person.Resolution.R640X512)
+        self.detector = person.PersonDetector(poses.person_detector,person.Resolution.R640X512)
         self.oc_sort = OcSortTracker(0)
-        self.tracker = PerCamTracker(setup.camera.tracker, 1, setup.max_players)
+        self.tracker = PerCamTracker(poses.tracker,1, setup.max_players)
         self.uploader = SerialUploader(setup.camera.uploader)
         self.poses = pose.PoseEstimator(poses.pose)
         self.crops = CropExtractor((poses.pose_crop, poses.pose.width, poses.pose.height))
@@ -533,7 +534,7 @@ class PointsOnPc:
 
 def report_points(frames: list[tuple[CameraFrame, int]], outputs: ChainOutputs, setup) -> None:
     """The camera's points of `frames` against those of the same model on the PC, in % of the box's height."""
-    on_pc = PointsOnPc(setup.pose)
+    on_pc = PointsOnPc(setup.inference)
     off: list[float] = []
     compared: int = 0
     invalid: int = 0

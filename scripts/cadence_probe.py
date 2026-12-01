@@ -88,13 +88,13 @@ def main() -> int:
     def load_with_pc_poses(store: SettingsStore, root: BaseSettings) -> None:
         """The settings files, then the PC's poses: the producer is INIT, so set before the app builds."""
         load_startup(store, root)
-        cast(Settings, root).setup.pose.pose_producer = PoseProducerType.PC
+        cast(Settings, root).setup.inference.pose_producer = PoseProducerType.PC
 
     with patch.object(SettingsStore, 'load_startup', load_with_pc_poses):
         app = DeepFlowMain(simulation=True, interface=False)
     settings = app.settings.setup
     settings.camera.simulator.folder = args.folder
-    settings.pose.pose.enabled = True                       # the pose model in the app
+    settings.inference.pose.enabled = True                      # the pose model in the app
 
     on = threading.Event()
     handover: list[float] = []
@@ -187,8 +187,8 @@ def main() -> int:
                           waits_ms={k: spread(v) for k, v in sorted(waits.items())}, uploads_ms={k: spread(v) for k, v in uploads.items()},
                           drops=dict(uploader=app.uploader.settings.dropped, board=app.board.get_dropped_inference_frames(),
                                      inference_frame_join=app.inference_frame_join.settings.dropped,
-                                     inference=app.settings.setup.pose.inference.dropped,
-                                     pose_model=app.settings.setup.pose.pose.dropped,
+                                     inference=app.settings.setup.inference.inference.dropped,
+                                     pose_model=app.settings.setup.inference.pose.dropped,
                                      pose_pipeline=app.pipeline.settings.dropped))
             if args.record:
                 recorder = settings.camera.recorder

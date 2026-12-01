@@ -13,10 +13,20 @@ LOGGER: str = 'apps.low_flow.pose.producer_type'
 
 class ProducerTypeTest(unittest.TestCase):
     def test_the_setting_is_before_the_pose_model_s_and_the_pc_s_by_default(self) -> None:
-        pose = Settings().setup.pose
-        self.assertEqual(pose.pose_producer, PoseProducerType.PC)
-        names = list(pose.to_dict())
-        self.assertEqual(names.index('pose_producer') + 1, names.index('pose'))
+        inference = Settings().setup.inference
+        self.assertEqual(inference.pose_producer, PoseProducerType.PC)
+        names = list(inference.to_dict())
+        self.assertLess(names.index('pose_producer'), names.index('pose'))
+
+    def test_the_inference_s_groups_are_in_the_pipeline_s_order(self) -> None:
+        self.assertEqual(list(Settings().setup.inference.children),
+                         ['person_detector', 'tracker', 'inference', 'pose_crop', 'pose', 'camera_crop_join',
+                          'camera_pose_join', 'segmentation_crop', 'segmentation', 'inference_frame_join'])
+
+    def test_the_crop_s_interval_reaches_the_pose_pipeline(self) -> None:
+        setup = Settings().setup
+        setup.inference.pose_crop.interval = 2
+        self.assertEqual((setup.crop_interval, setup.pose.pose_pipeline.interval), (2, 2))
 
     def test_in_a_replay_the_setting_s_runs(self) -> None:
         with self.assertNoLogs(LOGGER):

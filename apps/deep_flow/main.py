@@ -45,7 +45,8 @@ class DeepFlowMain:
         self.settings.initialize()
         camera = self.settings.setup.camera
         replaying: bool = camera.sim_enabled and camera.replay      # a recording played on the PC, not fed to the OAK4
-        producer_type = running_producer_type(self.settings.setup.pose.pose_producer, replaying)
+        inference = self.settings.setup.inference
+        producer_type = running_producer_type(inference.pose_producer, replaying)
         self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
 
         max_players: int = self.settings.setup.max_players
@@ -67,7 +68,7 @@ class DeepFlowMain:
         self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of inference
         self.oc_sort_trackers: list[OcSortTracker] = []                     # its boxes into each camera's tracklets
         if host_detects(producer_type):
-            self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector, person.Resolution.R640X512)     # the OAK4's
+            self.person_detector = person.PersonDetector(inference.person_detector,person.Resolution.R640X512)     # the OAK4's
             self.oc_sort_trackers = [OcSortTracker(i) for i in range(num_cams)]
             for oc_sort_tracker in self.oc_sort_trackers:
                 self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
@@ -83,10 +84,10 @@ class DeepFlowMain:
             for i in range(num_cams):           # live, or in -sim fed the recordings, their depth beside
                 cam = self.settings.setup.camera.cameras[i]
                 self.cameras.append(Camera(cam, cam_id=i, depth=cam.depth, clips=self.player,
-                                           model_chain=model_chain(producer_type), pose_model=p.pose.pose_model,
-                                           detector=camera.person_detector, tracker=camera.tracker, crop=p.pose_crop, max_players=max_players,
+                                           model_chain=model_chain(producer_type), pose_model=inference.pose.pose_model,
+                                           detector=inference.person_detector, tracker=inference.tracker, crop=inference.pose_crop, max_players=max_players,
                                            reprojection_placement=reprojection_placement(producer_type)))
-        self.tracker = PerCamTracker(self.settings.setup.camera.tracker, num_cams, max_players,
+        self.tracker = PerCamTracker(inference.tracker, num_cams, max_players,
                                      camera_picks=camera_picks(producer_type, replaying))
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # INFERENCE — each uploaded image and the tracker's players, through the crop step to the pose model
@@ -99,18 +100,18 @@ class DeepFlowMain:
             self.player.add_frame_callback(self.recorded_poses.set_clip_frame)
             self.player.add_jump_callback(self.recorded_poses.clear_waiting)
         elif producer_type == PoseProducerType.CAMERA:
-            self.camera_pose_join = CameraPoseJoin(p.camera_pose_join)
+            self.camera_pose_join = CameraPoseJoin(inference.camera_pose_join)
         self.pose_producer: pose.PoseEstimator | RecordedPoses | CameraPoseJoin = (
-            self.recorded_poses or self.camera_pose_join or pose.PoseEstimator(p.pose))
+            self.recorded_poses or self.camera_pose_join or pose.PoseEstimator(inference.pose))
         # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
         self.camera_crop_join: CameraCropJoin | None = None
         if self.camera_pose_join is not None:
             # The camera cuts the pose crops: the PC's are at its boxes as they are, each frame it posed
             as_cut = CropExtractorSettings(padding=0.0, max_players=max_players, interval=1)
             as_cut.initialize()
-            pose_crops = CropExtractor((as_cut, p.pose.width, p.pose.height))
+            pose_crops = CropExtractor((as_cut, inference.pose.width, inference.pose.height))
             pose_crops.add_set_callback(self.camera_pose_join.submit)
-            self.camera_crop_join = CameraCropJoin(p.camera_crop_join, pose_crops)
+            self.camera_crop_join = CameraCropJoin(inference.camera_crop_join,pose_crops)
             for source in self.cameras:
                 assert isinstance(source, Camera)                   # one that picks its players
                 source.add_crops_callback(self.camera_crop_join.submit_crops)
@@ -119,11 +120,11 @@ class DeepFlowMain:
                 source.add_frame_callback(self.camera_pose_join.note_frame)
             self.crops = CropExtractor()                            # inference cuts none
         else:
-            self.crops = CropExtractor((p.pose_crop, p.pose.width, p.pose.height), choice=self.recorded_poses)
+            self.crops = CropExtractor((inference.pose_crop, inference.pose.width, inference.pose.height),choice=self.recorded_poses)
             self.crops.add_set_callback(self.pose_producer.submit)
             self.pose_producer.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
-        self.inference = Inference(p.inference, max_players, self.crops, self.pose_producer, self.person_detector)
-        self.inference_frame_join = InferenceFrameJoin(p.inference_frame_join, (Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
+        self.inference = Inference(inference.inference,max_players, self.crops, self.pose_producer, self.person_detector)
+        self.inference_frame_join = InferenceFrameJoin(inference.inference_frame_join,(Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
 
         # The camera's thread only hands its frames and tracklets over: the frames to the uploader and to the recorder
         # as they came, the tracklets to the uploader, which straightens them with their frame and hands them to the
@@ -184,7 +185,7 @@ class DeepFlowMain:
 
         # RENDER
         self.render = DeepFlowRender(self.board, self.settings.setup.render, self.settings.flow, self.settings.setup.windows, self.settings.setup.screen_recorder, f'{DATA_PATH}/screen_recordings',
-                                     self.settings.setup.camera.tracker, num_cams=len(self.cameras), max_players=max_players)
+                                     inference.tracker, num_cams=len(self.cameras), max_players=max_players)
         self.render.add_exit_callback(self.stop)
         for source in self.cameras:
             self.render.add_update_callback(source.update)
