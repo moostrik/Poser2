@@ -18,6 +18,10 @@ camera's readings group; pinned values stay in their groups too; one name, `drop
 
 The survey's counts, 113 fields and 12 groups with nothing else, are not counted again here.
 
+## Open
+
+- The Drops row's chain order: each app's `stages.py` list and `tests/test_stages.py` exist only to sort the chips in pipeline order; sorting by name or first drop would remove both. Parked (Matthias, 2026-12-01).
+
 ## Rules topic C touches
 
 - CLAUDE.md Concurrency: "A stage that drops an item shows the count to the user" (C1, C2, C3, C4)
