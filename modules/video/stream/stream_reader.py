@@ -166,6 +166,7 @@ class StreamReader:
                                      else self.frame_width * self.frame_height * self.channels)
 
         args: list[str] = ['-nostdin', *seek, *hwaccel_args(self.decoder), '-i', video_file, '-map', f'0:v:{self.stream}',
+                           '-fps_mode', 'passthrough',      # each frame once: a constant rate repeats the first after a seek
                            '-f', 'rawvideo', '-pix_fmt', pix_fmt, 'pipe:1']
         ffmpeg_process: subprocess.Popen | None = None
         frames_in: io.FileIO | None = None

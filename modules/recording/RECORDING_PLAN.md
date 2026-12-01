@@ -12,20 +12,6 @@ The recorder in the other apps is in their plans: [hd_trio's](../../apps/hd_trio
 Written 2026-12-01 at 4b3c3fe4, Matthias' go the same day. **(measured)** is from that day's probes: deep_flow `-sim` replay
 on `20261201-160724_DeepMeasurement`, two runs with a seek to 0.93 and a loop in each 10 to 12 s, and the player alone.
 
-- **A1. A seek hands out each frame once.** Problem: `StreamReader._load` seeks with `-ss` half a frame early and no
-  `-fps_mode` **(seen)**, and ffmpeg's constant-rate rawvideo output then repeats the first frame: a seek to 2899 gave 101
-  frames, the first twice, instead of 100 **(measured)**. `_play_frames` counts from `start_frame` **(seen)**, so every frame
-  after the first carries the next frame's number, and the last becomes 2999, past chunk 0's 0 to 2998. That one has no
-  metadata, readings or stamp, the tilt correction falls back to the bare lens, and the view shows 79.36° for one frame
-  (1 of 502; the file holds 2999 packets, 20 ms apart) **(measured)**. After every seek or in marker inside a chunk, each
-  image carries the next frame's tilt, poses, tracklets and stamp, 20 ms off, until the chunk ends **(deduction)**.
-
-  To do: `-fps_mode passthrough` in the reader's ffmpeg args; with it the same seek gave 100 frames, none twice
-  **(measured, color only)**.
-
-  Test: `test_stream_reader`: a seek into a recorded chunk gives each frame once, numbered as in the file, for color, depth
-  and confidence, and the same for an old clip. Run, `-sim`, on his go: the same seek at the chunk change, with no frame
-  without metadata and the view's field steady.
 - **A2. A frame's wait follows the clock.** Problem: a reader asks its frame's moment once and then waits it out
   (`StreamReader._play_frames`). The next chunk's readers take their first frame's moment as soon as they play, up to a
   minute ahead; a catch-up after that moves the origin, not their wait **(seen)**. Chunk 1's first frame then goes out
@@ -126,16 +112,16 @@ on `20261201-160724_DeepMeasurement`, two runs with a seek to 0.93 and a loop in
 
 - CLAUDE.md Time: "A thread that waits for a moment waits on a `utils.Waker`" (A2, A5)
 - CLAUDE.md Time: "Downstream of the camera, take time from the frame or the tick instead of reading a clock" (A5)
-- CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (A1 to A5, B1)
+- CLAUDE.md Composition and wiring: "Fix a problem where it is made, not where it shows" (A2, A3, A4, A5, B1)
 - CLAUDE.md Composition and wiring: "Clean up in an explicit stop or teardown, never in `__del__`" (A3, A4)
-- CLAUDE.md Data pipeline: "A stage hands on its items in capture order" (A1, A2, A5)
+- CLAUDE.md Data pipeline: "A stage hands on its items in capture order" (A2, A5)
 - CLAUDE.md Data pipeline: "A stage inside it has its own thread only when it blocks or would hold up the others" (A3)
 - CLAUDE.md Concurrency: "A stage that drops an item shows the count to the user" (A2)
 - CLAUDE.md Performance: "Prefer the design with the lower latency, measured in the context of the app" (A3, A5)
 - CLAUDE.md Error handling: "Log exceptions with context; never fail silently" (A4, B1)
 - CLAUDE.md API evolution: "Remove obsolete pathways instead of leaving parallel legacy ones" (B1)
 - CLAUDE.md API evolution: "Update all affected call sites in the same change" (A5)
-- CLAUDE.md Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (A1, A3, A5, B1)
-- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (A1 to A5, B1)
+- CLAUDE.md Running code: "Run a test of the app or a GPU harness only on the user's go, and only what the plan names" (A3, A5, B1)
+- CLAUDE.md Plans and commits: "A plan step that is checked by a run or a test is one commit" (A2, A3, A4, A5, B1)
 - camera.md: "Stamp a frame or tracklet message once, where the backend hands it over, with its moment of capture where the device reports one, else its arrival" (A5)
 - camera.md: "The parts of one capture carry one stamp" (A5)

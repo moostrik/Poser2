@@ -7,13 +7,14 @@ import sys
 import tempfile
 import time
 import unittest
+from typing import Callable
 from unittest import mock
 
 import numpy as np
 
 from modules import video
 from modules.video import StreamReader
-from modules.video.process import big_pipe
+from modules.video.process import big_pipe, run
 from modules.video.stream import stream_reader
 
 
@@ -220,6 +221,73 @@ class StreamReaderTest(unittest.TestCase):
         self.assertTrue(wait_for(lambda: not reader.is_playing()))
         reader.join()
         self.assertEqual(self.frames, [12, 13, 14])
+
+
+class SeekTest(unittest.TestCase):
+    """A seek hands out each frame once, numbered as in the file: each frame's picture holds its number in bits,
+    a column each."""
+    COUNT: int = 90
+    FIRST: int = 47         # no keyframe
+    BITS: int = 8
+
+    def setUp(self) -> None:
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(self.folder.cleanup)
+
+    def picture(self, number: int, shape: tuple[int, int], low: int, high: int) -> np.ndarray:
+        columns: np.ndarray = np.arange(shape[1]) * self.BITS // shape[1]
+        row: np.ndarray = np.where(number >> columns & 1, high, low)
+        return np.tile(row, (shape[0], 1)).astype(np.uint16 if high > 255 else np.uint8)
+
+    def number(self, picture: np.ndarray, middle: int) -> int:
+        row: np.ndarray = (picture[..., 0] if picture.ndim == 3 else picture)[picture.shape[0] // 2]
+        centers: list[int] = [(2 * bit + 1) * len(row) // (2 * self.BITS) for bit in range(self.BITS)]
+        return sum(1 << bit for bit, center in enumerate(centers) if row[center] > middle)
+
+    def check(self, path: str, stream: int, color: bool, depth: bool, decoder: video.Hardware) -> None:
+        """Each frame from `FIRST` on comes once, and is the one its number says."""
+        read: list[tuple[int, int]] = []
+        middle: int = 2000 if depth else 128
+        reader = StreamReader(0, 'stream', lambda _c, _t, frame, _chunk, number: read.append((number, self.number(frame, middle))),
+                              color, decoder, 1000.0, stream, depth)
+        reader.load(path, 0, self.FIRST)
+        self.assertTrue(wait_for(reader.is_loaded))
+        reader.play()
+        self.assertTrue(wait_for(lambda: not reader.is_playing(), 20.0))
+        reader.join()
+        self.assertEqual(read, [(number, number) for number in range(self.FIRST, self.COUNT)])
+
+    @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+    def test_a_recorded_chunk(self) -> None:
+        shape: tuple[int, int] = (304, 480)
+        pictures: list[Callable[[int], np.ndarray]] = [lambda i: np.stack([self.picture(i, shape, 30, 220)] * 3, axis=2),
+                                                       lambda i: self.picture(i, shape, 1000, 3000),
+                                                       lambda i: self.picture(i, shape, 30, 220)]
+        codecs = (video.ClipCodec.H264, video.ClipCodec.HEVC, video.ClipCodec.HEVC)
+        parts: list[str] = []
+        for s, (picture, codec) in enumerate(zip(pictures, codecs)):
+            parts.append(os.path.join(self.folder.name, f'{s}.mkv'))
+            writer = video.StreamWriter(codec, video.Hardware.iGPU, keyframe_interval=30, b_frames=s == 0)
+            writer.start(parts[-1], 50.0)
+            for i in range(self.COUNT):
+                writer.submit_frame(picture(i))
+            writer.stop()
+            self.assertFalse(writer.failed)
+        path: str = os.path.join(self.folder.name, '0_000.mkv')
+        run([*(arg for part in parts for arg in ('-i', part)), *(arg for s in range(3) for arg in ('-map', f'{s}:v:0')),
+             '-c', 'copy', path])
+        self.check(path, 0, True, False, video.Hardware.iGPU)
+        self.check(path, 1, False, True, video.Hardware.iGPU)
+        self.check(path, 2, False, False, video.Hardware.iGPU)
+
+    @unittest.skipUnless(video.available(), 'ffmpeg not on the PATH')
+    def test_an_old_clip(self) -> None:
+        path: str = os.path.join(self.folder.name, '0_C_000.mp4')
+        writer = video.ClipWriter(path, 30.0, video.h264_encode(video.Hardware.CPU))
+        for i in range(self.COUNT):
+            writer.add(np.stack([self.picture(i, (48, 64), 30, 220)] * 3, axis=2))
+        writer.close()
+        self.check(path, 0, True, False, video.Hardware.CPU)
 
 
 if __name__ == '__main__':
