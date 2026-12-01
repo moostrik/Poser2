@@ -732,8 +732,8 @@ The hand-over to the next GL draw, a time, an Nsight Systems capture of low_flow
 | the mask's copy's end, the next GL draw           | 1.66   | 3.12 |
 | the image's copy's end, the next GL draw          | 0.33   | 1.50 |
 
-- The view's time is the mask's hand-over; its drawing, crop and mask, is 0.014 ms
-- It is not the segmentation's work: with the model off and a made-up mask uploaded it is the same
+- The view's time is the mask's hand-over; without the upload the view takes 0.023 to 0.024 ms
+- It is not the segmentation's work: with the model off and a made-up mask uploaded the median is the same
 - Without the mask's upload the image's hand-over takes the time; a frame pays one wait, at the first hand-over GL
   needs **(deduction)**
 - The hand-over's time is GL's wait after the copy is done, not the copy **(deduction)**
