@@ -16,9 +16,7 @@ The viewers and each stage's two monitors are built in deep_flow and low_flow ([
 
 1. **A5 Check.** In both apps, by his eye: three viewers, two textures of one stage over each other, a former stage over a latter by `z`, viewer 0 alone as the output; the render's GPU time with monitors off the same as before.
 
-2. **A8 The frozen board.** Today `HeldBoard` in `modules/board` holds the render's reads while `freeze_frame` is on. Its name is a second word for freeze (`set_held`), and it sits in `modules/board`, whose files each hold a slice, though it is the render's own reader of the board: `main.py` already writes to the real `RenderBoard`, and only the renders make and read it. Fix: rename it `FrozenBoard` with `set_frozen` and move it to `modules/render`; its write methods stay, since the board protocols hold reads and writes together; the renders type it as the render's reader, not as the board. Its test moves with it.
-
-3. **A9 Viewers set from one place.** Today `num_viewers` is fixed at start (1 to 8), a monitor has a switch per viewer, its `z` is typed by hand so a monitor switched on can land under others, and the switches are spread over every stage's panel with no place that shows what a viewer holds. Fix:
+2. **A9 Viewers set from one place.** Today `num_viewers` is fixed at start (1 to 8), a monitor has a switch per viewer, its `z` is typed by hand so a monitor switched on can land under others, and the switches are spread over every stage's panel with no place that shows what a viewer holds. Fix:
    - The render root's `num_viewers` is a dropdown of 1 to 4 and changes live.
    - A monitor has `enabled`, a `viewer` dropdown of all four viewers and `z`, in place of its viewer switches: a monitor is in one viewer. A viewer above `num_viewers` is not drawn, so its monitors are neither updated nor drawn and keep their setting.
    - Switching a monitor on, or moving it to another viewer, puts it on top of that viewer's stack (one above its highest `z`), seen by the viewers comparing with the last tick (no bind); `z` can be changed from there and is saved.
@@ -38,6 +36,3 @@ Rules it touches:
 - Pose pipeline owns pose-derived values: the monitor draws, the view does not place the pose.
 - A layer more than one app uses sits in `shared/`: the one `PoseMonitorCompositor`.
 - Prefer to redraw a layer only when what it draws has changed.
-- Name a concept after what it is in the domain, one word for it everywhere: freeze (`FrozenBoard`), the show, the output.
-- board.md, each file holds one slice: the frozen board leaves `modules/board`.
-- board.md, app code type-hints the concrete `RenderBoard`: the frozen board is the render's reader, typed as such.

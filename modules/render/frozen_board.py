@@ -1,3 +1,5 @@
+"""The render's reader of the board, which freezes what it reads."""
+
 from __future__ import annotations
 
 import math
@@ -6,12 +8,7 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import Protocol, TYPE_CHECKING
 
-from .camera_tracklets import HasCameraTracklets
-from .frames import HasFrames
-from .perception_frames import HasPerceptionFrames
-from .time_series import HasTimeSeries
-from .tracklets import HasTracklets
-from .windows import HasWindows, WindowSource
+from modules.board import HasCameraTracklets, HasFrames, HasPerceptionFrames, HasTimeSeries, HasTracklets, HasWindows, WindowSource
 
 if TYPE_CHECKING:
     import numpy as np
@@ -21,13 +18,13 @@ if TYPE_CHECKING:
     from modules.tracker import Tracklet
 
 
-class HoldableBoard(HasFrames, HasWindows, HasCameraTracklets, HasTracklets[None], HasTimeSeries, HasPerceptionFrames, Protocol):
-    """The slices of a board that `HeldBoard` holds."""
+class FreezableBoard(HasFrames, HasWindows, HasCameraTracklets, HasTracklets[None], HasTimeSeries, HasPerceptionFrames, Protocol):
+    """The slices of a board that `FrozenBoard` reads."""
 
 
 @dataclass(frozen=True)
 class _Reads:
-    """What the board held at the moment it was held."""
+    """What the board held at the moment it was frozen."""
     frames: dict[int, dict[int, Frame]]
     windows: dict[tuple[int, int, type[BaseFeature]], FeatureWindow]
     camera_tracklets: dict[int, list[CameraTracklet] | None]
@@ -36,27 +33,27 @@ class _Reads:
     time_series: dict[IntEnum, tuple[np.ndarray, np.ndarray]]
 
 
-class HeldBoard:
-    """A board as the render reads it: `board`'s own values, or, while held, all the values there were when the hold
-    began, whichever the reader asks for. Writes go to `board`, held or not; perception frames that come in during a
-    hold are dropped. Read and held on the render's thread."""
+class FrozenBoard:
+    """The render's reader of the board: `board`'s own values, or, while frozen, all the values there were when the
+    freeze began, whichever are asked for. Writes go to `board`, frozen or not; perception frames that come in while
+    frozen are dropped. Read and frozen on the render's thread."""
 
-    def __init__(self, board: HoldableBoard, stages: Iterable[int], features: Iterable[type[BaseFeature]], num_cams: int) -> None:
-        """`stages`, `features` and `num_cams` are what a reader can ask for."""
-        self._board: HoldableBoard = board
+    def __init__(self, board: FreezableBoard, stages: Iterable[int], features: Iterable[type[BaseFeature]], num_cams: int) -> None:
+        """`stages`, `features` and `num_cams` are what the render can ask for."""
+        self._board: FreezableBoard = board
         self._stages: list[int] = list(stages)
         self._features: list[type[BaseFeature]] = list(features)
         self._num_cams: int = num_cams
         self._reads: _Reads | None = None
 
-    def set_held(self, held: bool) -> None:
-        """Hold the board's values of this moment, or let go of them."""
-        if held == (self._reads is not None):
+    def set_frozen(self, frozen: bool) -> None:
+        """Freeze the board's values of this moment, or go back to its own."""
+        if frozen == (self._reads is not None):
             return
-        self._reads = self._read_all() if held else None
+        self._reads = self._read_all() if frozen else None
 
     def _read_all(self) -> _Reads:
-        board: HoldableBoard = self._board
+        board: FreezableBoard = self._board
         frames: dict[int, dict[int, Frame]] = {stage: board.get_frames(stage) for stage in self._stages}
         windows: dict[tuple[int, int, type[BaseFeature]], FeatureWindow] = {}
         for stage, poses in frames.items():
@@ -102,7 +99,7 @@ class HeldBoard:
                                 for series, (timestamps, values) in reads.time_series.items()}
 
     def take_perception_frames(self, cam_id: int) -> list[PerceptionFrame]:
-        """The camera's frames since the last take; none while held, and those waiting are dropped."""
+        """The camera's frames since the last take; none while frozen, and those waiting are dropped."""
         frames: list[PerceptionFrame] = self._board.take_perception_frames(cam_id)
         return [] if self._reads is not None else frames
 

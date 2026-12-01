@@ -8,7 +8,6 @@ from OpenGL.GL import GL_RGBA16F, GL_RGBA, glViewport
 from modules.gl import GpuTimer, Shader, BlendState, clear_color, Texture, shaders
 from modules.window import Render
 from modules.video import ScreenRecorderSettings
-from modules.board import HeldBoard
 from modules.flow import Port, hold_tick
 from modules.perception import PerceptionFrame, Masks, segmentation
 from modules.pose import SCALAR_FEATURES
@@ -40,7 +39,7 @@ class LowFlowRender(Render):
         self.settings: RenderSettings = settings
         self.flow: FlowSettings = flow
 
-        self.board: HeldBoard = HeldBoard(board, Stage, SCALAR_FEATURES, num_cams)      # held while the frame is frozen
+        self.frozen_board: render.FrozenBoard = render.FrozenBoard(board, Stage, SCALAR_FEATURES, num_cams)     # what it reads the board through
 
         self.L: dict[ChainLayers, dict[int, render.LayerBase]] = {layer: {} for layer in ChainLayers}
 
@@ -98,7 +97,7 @@ class LowFlowRender(Render):
         monitors: list[render.Monitor] = []
         for number, look in enumerate((perception.monitor_0, perception.monitor_1)):
             monitors.append(render.PlacedMonitor(place=ChainLayers.perception_monitor, number=number, settings=look, layers={
-                i: render.PerceptionMonitorLayer(i, self.board, image(i), look, tracker) for i in cams}))
+                i: render.PerceptionMonitorLayer(i, self.frozen_board, image(i), look, tracker) for i in cams}))
         for place, stage, group in ((ChainLayers.view_monitor, render.FlowStage.VIEW, flow.view),
                                     (ChainLayers.color_monitor, render.FlowStage.COLOR, flow.color),
                                     (ChainLayers.motion_monitor, render.FlowStage.MOTION, flow.motion),
@@ -110,10 +109,10 @@ class LowFlowRender(Render):
             monitors.append(render.PlacedMonitor(place=ChainLayers.fluid_monitor, number=number, settings=fluid, layers={
                 i: render.Monitor2DLayer(render.FlowStage.FLUID, fluid) for i in cams}))
         time_series = self.settings.time_series
-        monitors.append(render.PlacedMonitor(place=ChainLayers.time_series, settings=time_series, layers={0: render.TimeSeriesLayer(self.board, time_series)}))     # the board's series, one for all cameras
+        monitors.append(render.PlacedMonitor(place=ChainLayers.time_series, settings=time_series, layers={0: render.TimeSeriesLayer(self.frozen_board, time_series)}))     # the board's series, one for all cameras
         for number, pose in enumerate((self.settings.pose.monitor_0, self.settings.pose.monitor_1)):
             monitors.append(render.PlacedMonitor(place=ChainLayers.pose_monitor, number=number, settings=pose, layers={
-                i: render.PoseMonitorCompositor(i, self.board, pose, self.settings.colors) for i in cams}))
+                i: render.PoseMonitorCompositor(i, self.frozen_board, pose, self.settings.colors) for i in cams}))
         return monitors
 
     def _monitor_layers(self) -> list[tuple[ChainLayers, render.LayerBase]]:
@@ -216,7 +215,7 @@ class LowFlowRender(Render):
                 for layer in self.L[layer_type].values():
                     cast(render.StageLayer, layer).reset()
 
-        self.board.set_held(self.settings.freeze_frame)
+        self.frozen_board.set_frozen(self.settings.freeze_frame)
         self.viewers.update()
         self._update_layout()
         self._follow_view_size()
@@ -254,17 +253,17 @@ class LowFlowRender(Render):
         """While the held take plays, the output waits: the camera frames are taken and dropped, and no layer works,
         so the fluid goes on where it stopped and the other windows keep its last picture."""
         for i in self.L[ChainLayers.view]:
-            self.board.take_perception_frames(i)
+            self.frozen_board.take_perception_frames(i)
 
     # ========== The flow's wiring ==========
 
     def _run_perception_frames(self) -> None:
         """Every frame since the last tick, each camera's in order, through the frame layers (`_run_perception_frame`).
         A tick without a frame runs none of them, so no stage works on a frame twice. With `freeze_frame` the
-        held board gives none and only the view and the color run, on the last frame, made again when one of their
+        frozen board gives none and only the view and the color run, on the last frame, made again when one of their
         settings changes."""
         for i in self.L[ChainLayers.view]:
-            frames: list[PerceptionFrame] = self.board.take_perception_frames(i)
+            frames: list[PerceptionFrame] = self.frozen_board.take_perception_frames(i)
             if self.settings.freeze_frame:
                 view = cast(ViewLayer, self.L[ChainLayers.view][i])
                 view.update()

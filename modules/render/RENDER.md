@@ -18,7 +18,7 @@ A layer that is not general and that one app uses sits in that app, in `apps/<ap
 `shared/` when a second app takes it.
 
 Beside the categories, the package's root holds what every layer uses: `LayerBase` and `HasCaptureTime`
-(`layer_base.py`), `DataCache`, `ColorSettings`, the window's layout (`subdivision.py`), and the viewers and what a
+(`layer_base.py`), `DataCache`, `ColorSettings`, the render's reader of the board (`frozen_board.py`), the window's layout (`subdivision.py`), and the viewers and what a
 monitor's settings hold first (`viewers.py`, `monitor_settings.py`).
 
 ## Packages
@@ -87,7 +87,7 @@ give it their view's. The lines are drawn again only when the pose, the window o
 
 ## Freeze frame
 
-deep_flow and low_flow read the board through a `HeldBoard` (`modules/board`). While `render.freeze_frame` is on, it
+deep_flow and low_flow read the board through a `FrozenBoard`. While `render.freeze_frame` is on, it
 gives what the board held when it was switched on: every stage's poses and windows, the tracklets, the players and the
 time series, and no new frame. So all the monitors show one moment, and a changed setting, another stage included,
 shows on it. The fluid runs on.
