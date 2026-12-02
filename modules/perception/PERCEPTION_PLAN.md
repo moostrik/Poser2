@@ -46,19 +46,9 @@ against, judged by eye in the app with the memory kept (Matthias); the reset goe
 
 ## D. RVM on the OAK4
 
-low_flow's mask runs on the PC's GPU beside the fluid, about 5 ms in the app against 2.3 alone **(seen, B3)**; on the
-camera it would come with the frame, as the camera route's poses do. No one has published RVM on RVC4 **(seen,
-research report)**, so a probe answers whether it fits: outside the repository, nothing in low_flow changes.
-
-D1. **The model on the NPU.** B1's graph at a fixed 600x800 crop (480x640 network, refiner, inputs `src` and
-    `r1i`..`r4i`, outputs `pha` and `r1o`..`r4o`), compiled for RVC4 with the local modelconverter, FP16 where RVC4 takes
-    it, else w8a16 calibrated on LowMeasure crops. Timed alone on the NPU, its memory fed back each frame, and its masks
-    against the PC engine's on the same 200 LowMeasure crops (mean and p99.9 difference).
-D2. **Beside the pose chain.** LowMeasure fed through the camera chain at interval 1 (YOLO, tracker, RTMPose-l) with RVM
-    on the pose's crop box, its memory looped on the device (Script node): the chain's pose and mask arrival, drops and
-    the camera's CPU against the chain alone.
-
-The numbers go into TIMING.md; whether low_flow takes the mask from the camera is planned then.
+Probed (TIMING.md, "RVM on the OAK4"): B1's graph runs on the NPU in FP16 with its memory looped on the device and
+mattes as the PC's, but at 61 ms a frame, 13 a second alone and 11 beside the pose chain, whose poses then arrive
+57 ms later. The question, Matthias's: whether low_flow's mask stays on the PC, as the probe gives no reason to move it.
 
 ## Owed
 
