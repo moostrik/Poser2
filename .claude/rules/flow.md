@@ -15,6 +15,7 @@ paths:
 - Name a value by its quantity (`velocity`, `acceleration`); the words "impulse", "body", "force" and "delta" name nothing on their own
 - Prefer the flow's textbook units: widths, widths/s, widths/s², seconds
 - A setting's default is the textbook value
+- A stage's ports follow its steps: each step's textures under its name, in the order the stage runs them, so a monitor shows the structure as well as the picture
 
 # Flow measurements
 
