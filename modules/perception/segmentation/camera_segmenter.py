@@ -106,6 +106,7 @@ class CameraSegmenter:
                     continue
                 if image.ready is not None:
                     self._stream.wait_event(image.ready)
+                image.crop.record_stream(self._stream)      # read here: not reused before this stream has run
                 if pose.cam_id not in uploaded:
                     uploaded[pose.cam_id] = torch.from_numpy(camera.image).to('cuda', non_blocking=True)
                 mask: torch.Tensor = self._mask(uploaded[pose.cam_id], track_id, image.crop, image.box)
