@@ -68,8 +68,7 @@ side in the main window, each a list of monitors in the Render tab: `render.view
 `ViewersSettings`, since `modules/render` cannot know an app's enum.
 
 - Being in a list is being drawn; the list's order is the stack, its first on top (`Viewers`).
-- A monitor is in one list at most; where a loaded file has it in more, `Viewers` keeps its first place and writes the
-  lists back without the others.
+- A monitor, the show included, can be in several lists; it is drawn in each and its layer is updated once a frame.
 - A viewer is used while its list holds a monitor, and viewer 0 always; the window is divided among the used viewers,
   so an empty one costs no screen.
 - Each monitor's settings are the render's, `render.monitors.<name>` (`motion_1`), so they save with the setup and no

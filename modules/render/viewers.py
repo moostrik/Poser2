@@ -43,8 +43,8 @@ class Monitor:
 
 class Viewers[M: IntEnum]:
     """The app's `monitors`, by their enum member, in the chain's order, in the lists of `settings`: `update` takes
-    each viewer's stack from its list. A monitor in more than one list stays in its first place, and the lists are
-    written back without the others."""
+    each viewer's stack from its list. A monitor can be in several lists: it is drawn in each, and is in `shown`
+    once."""
 
     def __init__(self, settings: ViewersSettings, monitors: Mapping[M, Monitor]) -> None:
         self.settings: ViewersSettings = settings
@@ -59,15 +59,8 @@ class Viewers[M: IntEnum]:
         placed: set[M] = set()
         self.stacks = []
         for viewer in Viewer:
-            names: list[M] = getattr(self.settings, viewer.list_name)
-            kept: list[M] = []
-            for name in names:
-                if name in placed or name not in self.monitors:
-                    continue
-                placed.add(name)
-                kept.append(name)
-            if kept != names:
-                setattr(self.settings, viewer.list_name, kept)
-            self.stacks.append([self.monitors[name] for name in reversed(kept)])
+            names: list[M] = [name for name in getattr(self.settings, viewer.list_name) if name in self.monitors]
+            placed.update(names)
+            self.stacks.append([self.monitors[name] for name in reversed(names)])
         self.panels = [viewer for viewer in Viewer if viewer == OUTPUT_VIEWER or self.stacks[viewer]]
         self.shown = [monitor for name, monitor in self.monitors.items() if name in placed]

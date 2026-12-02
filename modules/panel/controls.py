@@ -1179,31 +1179,21 @@ class Layers(NamedTuple):
 
 class LayerList(SortableList):
     """A list of an enum's members as layers, the top first, each row the card of the member's settings with arrows
-    that move it and a button that removes it; under them a dropdown of the members in none of the layer lists of its
-    settings, which adds one on top. A removed member keeps its settings. Without `layers` a row is its name alone."""
+    that move it and a button that removes it; under them a dropdown of the members not in the list, which adds one on
+    top. A member can be in several lists. A removed member keeps its settings. Without `layers` a row is its name
+    alone."""
     widget = Widget.layer_list
     with_checkboxes = False
 
     def __init__(self, settings: BaseSettings, name: str, field: Field, layers: Layers | None) -> None:
         self.layers: Layers | None = layers
-        self.lists: list[str] = [other for other, f in settings.fields.items() if f.widget is Widget.layer_list]
         self.card_controls: list[Control] = []      # the bound controls of the rows' cards
         self.rows: list[Enum] = []                  # the members the rows were built for
         super().__init__(settings, name, field)
 
-    def watched(self) -> list[Field]:
-        """Its own list and the other layer lists, which change what it can add."""
-        return [self.settings.fields[other] for other in self.lists]
-
-    def value(self) -> Any:
-        """Its own list, and every layer list, for what it can add."""
-        return getattr(self.settings, self.name), [getattr(self.settings, other) for other in self.lists]
-
-    def free(self, value: Any) -> list[Enum]:
-        """The members in no layer list, in the enum's order."""
-        _, lists = value
-        taken: set[Enum] = {member for members in lists for member in members}
-        return [member for member in self.members if member not in taken]
+    def free(self, value: list[Enum]) -> list[Enum]:
+        """The members not in the list *value*, in the enum's order."""
+        return [member for member in self.members if member not in value]
 
     def build(self) -> None:
         enum_type = _enum_type(self.field)
@@ -1214,7 +1204,7 @@ class LayerList(SortableList):
             self.add =ui.select({}, label=self.label, on_change=lambda e: self._add(e.value)).props(
                 "dense outlined" + self.lock()).classes("w-full")
             self.tooltip(self.add)
-        self._take(self.shown[0])
+        self._take(self.shown)
         self._rebuild()
         self._show_free(self.shown)
 
@@ -1258,7 +1248,7 @@ class LayerList(SortableList):
         self.order.insert(0, member)
         self._apply()
 
-    def _show_free(self, value: Any) -> None:
+    def _show_free(self, value: list[Enum]) -> None:
         """The members it can add in its dropdown, none of them picked."""
         self.add.set_options({member.name: member_label(member) for member in self.free(value)})
         self.add.set_value(None)
@@ -1269,9 +1259,8 @@ class LayerList(SortableList):
         self._show_free(self.shown)
 
     def show(self, value: Any) -> None:
-        own, _ = value
-        if own != self.rows:
-            self._take(own)
+        if value != self.rows:
+            self._take(value)
             self._rebuild()
         self._show_free(value)
 

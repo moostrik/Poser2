@@ -1,4 +1,4 @@
-"""The viewers' stacks: each list's order, a monitor in one list at most, the viewers used, and what is shown."""
+"""The viewers' stacks: each list's order, a monitor in several lists, the viewers used, and what is shown."""
 
 import unittest
 from enum import IntEnum
@@ -38,11 +38,13 @@ class StackTest(unittest.TestCase):
         viewers.update()
         self.assertEqual(viewers.stacks[0], [monitors[Shown.SHOW], monitors[Shown.MOTION_0]])
 
-    def test_a_monitor_in_two_lists_keeps_its_first_place(self) -> None:
-        settings = Lists(viewer_0=[Shown.SHOW, Shown.POSE], viewer_1=[Shown.POSE, Shown.MOTION_0, Shown.MOTION_0])
+    def test_a_monitor_in_two_lists_is_in_both_stacks_and_shown_once(self) -> None:
+        settings = Lists(viewer_0=[Shown.SHOW, Shown.POSE], viewer_1=[Shown.POSE, Shown.MOTION_0])
         viewers, monitors = make(settings)
-        self.assertEqual(viewers.stacks[1], [monitors[Shown.MOTION_0]])
-        self.assertEqual((settings.viewer_0, settings.viewer_1), ([Shown.SHOW, Shown.POSE], [Shown.MOTION_0]))
+        self.assertEqual(viewers.stacks[0], [monitors[Shown.POSE], monitors[Shown.SHOW]])
+        self.assertEqual(viewers.stacks[1], [monitors[Shown.MOTION_0], monitors[Shown.POSE]])
+        self.assertEqual(viewers.shown, [monitors[Shown.SHOW], monitors[Shown.MOTION_0], monitors[Shown.POSE]])
+        self.assertEqual((settings.viewer_0, settings.viewer_1), ([Shown.SHOW, Shown.POSE], [Shown.POSE, Shown.MOTION_0]))
 
 
 class UsedTest(unittest.TestCase):

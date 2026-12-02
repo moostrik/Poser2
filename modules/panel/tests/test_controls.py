@@ -201,7 +201,7 @@ class TestLayerList(unittest.TestCase):
         def build(control: Any) -> None:
             control.members = list(Shown)
             control.free_shown = []
-            control._take(control.shown[0])
+            control._take(control.shown)
             control._rebuild()
             control._show_free(control.shown)
 
@@ -218,11 +218,18 @@ class TestLayerList(unittest.TestCase):
         self.output = self.cls(viewers, "viewer_0", viewers.fields["viewer_0"], None)
         self.other = self.cls(viewers, "viewer_1", viewers.fields["viewer_1"], None)
 
-    def test_it_adds_one_in_no_list_on_top(self) -> None:
+    def test_it_adds_one_not_in_its_list_on_top(self) -> None:
         self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1, Shown.POSE])
         self.output._add("MOTION_1")
         self.assertEqual(self.root.viewers.viewer_0, [Shown.MOTION_1, Shown.SHOW])
-        self.assertEqual(self.other.free_shown[-1], [Shown.MOTION_0, Shown.POSE])
+        self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.POSE])
+
+    def test_a_member_can_be_in_two_lists(self) -> None:
+        self.assertEqual(self.other.free_shown[-1], list(Shown))
+        self.other._add("SHOW")
+        self.assertEqual((self.root.viewers.viewer_0, self.root.viewers.viewer_1), ([Shown.SHOW], [Shown.SHOW]))
+        self.assertEqual(self.other.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1, Shown.POSE])
+        self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1, Shown.POSE])
 
     def test_it_moves_and_removes_a_layer(self) -> None:
         self.output._add("POSE")
@@ -235,8 +242,7 @@ class TestLayerList(unittest.TestCase):
     def test_a_changed_list_rebuilds_the_rows(self) -> None:
         self.root.viewers.viewer_0 = [Shown.POSE, Shown.SHOW]
         self.assertEqual(self.output.rows, [Shown.POSE, Shown.SHOW])
-        self.root.viewers.viewer_1 = [Shown.MOTION_0]
-        self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_1])
+        self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1])
 
     def test_a_row_is_the_card_of_its_member_s_settings(self) -> None:
         built: list[tuple[str, BaseSettings]] = []
@@ -265,7 +271,7 @@ class TestLayerList(unittest.TestCase):
     def test_unbind_ends_it(self) -> None:
         shown = len(self.output.free_shown)
         self.output.unbind()
-        self.root.viewers.viewer_1 = [Shown.POSE]
+        self.root.viewers.viewer_0 = [Shown.POSE]
         self.assertEqual(len(self.output.free_shown), shown)
 
 
