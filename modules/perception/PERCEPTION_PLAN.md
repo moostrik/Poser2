@@ -4,11 +4,6 @@ What is not built in `modules/perception`, apart from the threads the app refact
 ([REFACTOR_PLAN.md](../../REFACTOR_PLAN.md)). What is built is in [PERCEPTION.md](PERCEPTION.md), its times and how
 the refactor's steps were checked in [TIMING.md](TIMING.md). **(deduction)** marks what is inferred.
 
-## G. Tidy what F built (scan, 2026-12-02, proposals)
-
-**The panel shows only the route's mask group.** `PcGroup` shows `segmentation` (RVM) and `camera_segmentation`
-   whichever route runs **(seen)**; the one not running is greyed out, as values that exist on one side only are.
-
 ## Owed
 
 - low_flow's camera route live on the OAK4, with a player.
