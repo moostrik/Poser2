@@ -124,6 +124,7 @@
           "interval": 1,
           "offset": 0,
           "enabled": true,
+          "reset_enabled": false,
           "reset_interval": 60
         }
       },

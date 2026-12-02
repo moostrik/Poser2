@@ -98,9 +98,9 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
             self._notify_callbacks(poses, _without_masks(poses))
             return
 
-        # Every player's memory cleared each `reset_interval` batches
+        # Every player's memory cleared each `reset_interval` batches, while `reset_enabled`
         self._batch_count += 1
-        if self._reset_interval > 0 and self._batch_count % self._reset_interval == 0:
+        if self.settings.reset_enabled and self._batch_count % self._reset_interval == 0:
             self._states.clear()
 
         start: float = time.perf_counter()

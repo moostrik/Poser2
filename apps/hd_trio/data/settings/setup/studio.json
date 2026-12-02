@@ -196,6 +196,7 @@
       },
       "segmentation": {
         "enabled": true,
+        "reset_enabled": false,
         "reset_interval": 240
       }
     },
