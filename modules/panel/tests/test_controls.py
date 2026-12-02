@@ -218,10 +218,10 @@ class TestLayerList(unittest.TestCase):
         self.output = self.cls(viewers, "viewer_0", viewers.fields["viewer_0"], None)
         self.other = self.cls(viewers, "viewer_1", viewers.fields["viewer_1"], None)
 
-    def test_it_adds_one_not_in_its_list_on_top(self) -> None:
+    def test_it_adds_one_not_in_its_list_at_the_end(self) -> None:
         self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1, Shown.POSE])
         self.output._add("MOTION_1")
-        self.assertEqual(self.root.viewers.viewer_0, [Shown.MOTION_1, Shown.SHOW])
+        self.assertEqual(self.root.viewers.viewer_0, [Shown.SHOW, Shown.MOTION_1])
         self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.POSE])
 
     def test_a_member_can_be_in_two_lists(self) -> None:
@@ -233,9 +233,9 @@ class TestLayerList(unittest.TestCase):
 
     def test_it_moves_and_removes_a_layer(self) -> None:
         self.output._add("POSE")
-        self.output._move(0, 1)
-        self.assertEqual(self.root.viewers.viewer_0, [Shown.SHOW, Shown.POSE])
-        self.output._remove(0)
+        self.output._move(1, -1)
+        self.assertEqual(self.root.viewers.viewer_0, [Shown.POSE, Shown.SHOW])
+        self.output._remove(1)
         self.assertEqual(self.root.viewers.viewer_0, [Shown.POSE])
         self.assertEqual(self.output.free_shown[-1], [Shown.SHOW, Shown.MOTION_0, Shown.MOTION_1])
 

@@ -183,9 +183,9 @@
       "freeze_frame": false,
       "viewers": {
         "viewer_0": [
-          "PERCEPTION_0",
+          "SHOW",
           "POSE_0",
-          "SHOW"
+          "PERCEPTION_0"
         ],
         "viewer_1": [
           "FLUID_1"

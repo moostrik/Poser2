@@ -1196,10 +1196,10 @@ class Layers(NamedTuple):
 
 
 class LayerList(SortableList):
-    """A list of an enum's members as layers under its title, the top first, each row the card of the member's
-    settings with arrows that move it and a button that removes it; at the title's right end a "+" button whose menu
-    holds the members not in the list, and adds one on top. A title "<name> · <note>" shows the note in grey. A member
-    can be in several lists. A removed member keeps its settings. A member without settings, or every member without
+    """A list of an enum's members as layers under its title, in draw order: the bottom first, each row the card of
+    the member's settings with arrows that move it and a button that removes it; at the title's right end a "+" button
+    whose menu holds the members not in the list, and adds one at the end, on top. A title "<name> · <note>" shows the
+    note in grey. A member can be in several lists. A removed member keeps its settings. A member without settings, or every member without
     `layers`, is the card's header alone."""
     widget = Widget.layer_list
     with_checkboxes = False
@@ -1267,15 +1267,15 @@ class LayerList(SortableList):
         self._apply()
 
     def _add(self, name: str | None) -> None:
-        """The member named *name* on top."""
+        """The member named *name* at the end, on top."""
         member: Enum | None = next((member for member in self.members if member.name == name), None)
         if member is None or member in self.order:
             return
-        self.order.insert(0, member)
+        self.order.append(member)
         self._apply()
 
     def _pick(self, name: str) -> None:
-        """The member named *name* picked in the menu: the menu closes, the member goes on top."""
+        """The member named *name* picked in the menu: the menu closes, the member goes at the end, on top."""
         self.menu.close()
         self._add(name)
 

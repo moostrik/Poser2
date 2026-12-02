@@ -67,13 +67,13 @@ side in the main window, each a list of monitors in the Render tab: `render.view
 `viewer_3`. Each app names its monitors in an `IntEnum`, `Monitor`, and types the four lists on it in its own
 `ViewersSettings`, since `modules/render` cannot know an app's enum.
 
-- Being in a list is being drawn; the list's order is the stack, its first on top (`Viewers`).
+- Being in a list is being drawn; the list's order is the draw order, its first at the bottom (`Viewers`).
 - A monitor, the show included, can be in several lists; it is drawn in each and its layer is updated once a frame.
 - A viewer is used while its list holds a monitor, and viewer 0 always; the window is divided among the used viewers,
   so an empty one costs no screen.
 - Each monitor's settings are the render's, `render.monitors.<name>` (`motion_1`), so they save with the setup and no
   flow, perception or pose file touches a screen. The stages, the perception and the pose hold only what they compute.
-- The Render tab shows each list's monitors as rows, the top first, each opening into its monitor's card
+- The Render tab shows each list's monitors as rows, the bottom first, each opening into its monitor's card
   ([PANEL.md](../panel/PANEL.md#the-layer-lists)).
 - A viewer takes the shape of the lowest monitor in its stack.
 - Viewer 0 is the output: the output's window and the screen recording take it. Used alone, it fills the window as it

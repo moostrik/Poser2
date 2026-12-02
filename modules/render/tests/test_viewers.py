@@ -27,29 +27,29 @@ def make(settings: Lists) -> tuple[Viewers[Shown], dict[Shown, Monitor]]:
 
 
 class StackTest(unittest.TestCase):
-    def test_a_list_s_first_is_the_top_of_its_stack(self) -> None:
+    def test_a_list_s_first_is_the_bottom_of_its_stack(self) -> None:
         viewers, monitors = make(Lists(viewer_0=[Shown.MOTION_1, Shown.SHOW, Shown.POSE]))
-        self.assertEqual(viewers.stacks[0], [monitors[Shown.POSE], monitors[Shown.SHOW], monitors[Shown.MOTION_1]])
+        self.assertEqual(viewers.stacks[0], [monitors[Shown.MOTION_1], monitors[Shown.SHOW], monitors[Shown.POSE]])
 
     def test_a_changed_list_changes_the_stack(self) -> None:
         settings = Lists()
         viewers, monitors = make(settings)
         settings.viewer_0 = [Shown.MOTION_0, Shown.SHOW]
         viewers.update()
-        self.assertEqual(viewers.stacks[0], [monitors[Shown.SHOW], monitors[Shown.MOTION_0]])
+        self.assertEqual(viewers.stacks[0], [monitors[Shown.MOTION_0], monitors[Shown.SHOW]])
 
     def test_a_monitor_in_two_lists_is_in_both_stacks_and_shown_once(self) -> None:
         settings = Lists(viewer_0=[Shown.SHOW, Shown.POSE], viewer_1=[Shown.POSE, Shown.MOTION_0])
         viewers, monitors = make(settings)
-        self.assertEqual(viewers.stacks[0], [monitors[Shown.POSE], monitors[Shown.SHOW]])
-        self.assertEqual(viewers.stacks[1], [monitors[Shown.MOTION_0], monitors[Shown.POSE]])
+        self.assertEqual(viewers.stacks[0], [monitors[Shown.SHOW], monitors[Shown.POSE]])
+        self.assertEqual(viewers.stacks[1], [monitors[Shown.POSE], monitors[Shown.MOTION_0]])
         self.assertEqual(viewers.shown, [monitors[Shown.SHOW], monitors[Shown.MOTION_0], monitors[Shown.POSE]])
         self.assertEqual((settings.viewer_0, settings.viewer_1), ([Shown.SHOW, Shown.POSE], [Shown.POSE, Shown.MOTION_0]))
 
     def test_a_monitor_twice_in_one_list_is_in_its_stack_once_at_its_first_place(self) -> None:
         settings = Lists(viewer_0=[Shown.POSE, Shown.SHOW, Shown.POSE])
         viewers, monitors = make(settings)
-        self.assertEqual(viewers.stacks[0], [monitors[Shown.SHOW], monitors[Shown.POSE]])
+        self.assertEqual(viewers.stacks[0], [monitors[Shown.POSE], monitors[Shown.SHOW]])
         self.assertEqual(settings.viewer_0, [Shown.POSE, Shown.SHOW, Shown.POSE])
 
 

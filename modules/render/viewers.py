@@ -1,4 +1,4 @@
-"""The viewers and what each shows: the monitors in its list, a layer stack with the list's first on top."""
+"""The viewers and what each shows: the monitors in its list, a layer stack with the list's first at the bottom."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -30,8 +30,8 @@ OUTPUT_VIEWER: Viewer = Viewer.VIEWER_0     # the output's viewer: what the othe
 
 
 class ViewersSettings(BaseSettings):
-    """The viewers side by side in the main window, each a list of monitors, the top layer first: `viewer_0`, the
-    output, to `viewer_3`. An app declares the four lists, typed on its enum of monitors (`Widget.layer_list`)."""
+    """The viewers side by side in the main window, each a list of monitors in draw order, the bottom layer first:
+    `viewer_0`, the output, to `viewer_3`. An app declares the four lists, typed on its enum of monitors (`Widget.layer_list`)."""
 
 
 @dataclass(frozen=True, eq=False, kw_only=True)
@@ -61,6 +61,6 @@ class Viewers[M: IntEnum]:
         for viewer in Viewer:
             names: list[M] = list(dict.fromkeys(name for name in getattr(self.settings, viewer.list_name) if name in self.monitors))
             placed.update(names)
-            self.stacks.append([self.monitors[name] for name in reversed(names)])
+            self.stacks.append([self.monitors[name] for name in names])
         self.panels = [viewer for viewer in Viewer if viewer == OUTPUT_VIEWER or self.stacks[viewer]]
         self.shown = [monitor for name, monitor in self.monitors.items() if name in placed]

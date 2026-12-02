@@ -202,10 +202,10 @@
       "freeze_frame": false,
       "viewers": {
         "viewer_0": [
-          "POSE_0",
-          "POSE_1",
+          "SHOW",
           "PERCEPTION_0",
-          "SHOW"
+          "POSE_1",
+          "POSE_0"
         ],
         "viewer_1": [
           "FLUID_1"
