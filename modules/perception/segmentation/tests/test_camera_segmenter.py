@@ -72,7 +72,7 @@ class InboxTest(unittest.TestCase):
 
     @unittest.skipUnless(torch.cuda.is_available(), 'a CUDA device')
     def test_a_dropped_batch_goes_on_in_its_place_without_masks(self) -> None:
-        segmenter = CameraSegmenter(CameraSegmenterSettings(), (90, 120))
+        segmenter = CameraSegmenter(CameraSegmenterSettings(), (90, 120), (200, 160))
         segmenter._stream = torch.cuda.Stream()
         out: list[tuple[float, object]] = []
         segmenter.add_segmentation_callback(lambda poses, images: out.append((poses[0].timestamp, images[0].mask)))

@@ -89,11 +89,13 @@ class MaskGraph:
 
 
 class CameraSegmenter:
-    """See the module docstring. `crop_size` (width, height) is its crops' size."""
+    """See the module docstring. `crop_size` (width, height) is its crops' size, `mask_size` (width, height) the
+    camera's masks'; its graph is captured at both in its thread's setup, so the first masks do not wait for it."""
 
-    def __init__(self, settings: CameraSegmenterSettings, crop_size: tuple[int, int]) -> None:
+    def __init__(self, settings: CameraSegmenterSettings, crop_size: tuple[int, int], mask_size: tuple[int, int]) -> None:
         self.settings: CameraSegmenterSettings = settings
         self.crop_size: tuple[int, int] = crop_size
+        self.mask_size: tuple[int, int] = mask_size
         self._missing: DropWarning = DropWarning('CameraSegmenter', 'masks missing')
         self._join: MaskJoin = MaskJoin(on_missing=self._missing.add)
         self._stream: torch.cuda.Stream | None = None       # made on the thread
@@ -125,6 +127,9 @@ class CameraSegmenter:
 
     def _setup(self) -> None:
         self._stream = torch.cuda.Stream()
+        (mask_width, mask_height), (crop_width, crop_height) = self.mask_size, self.crop_size
+        self._graph = MaskGraph((mask_height, mask_width), (3, crop_height, crop_width), self.settings.radius,
+                                self.settings.epsilon, self._stream)
 
     def _run(self, item: Item) -> None:
         joined: list[Joined] = self._join.put_masks(item) if isinstance(item, CameraMasks) else self._join.put_batch(*item)

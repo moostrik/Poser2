@@ -9,7 +9,7 @@ import time
 from functools import partial
 
 from modules.camera import CameraSource, CameraHealth, CameraTracklets, TiltCorrection
-from modules.camera.oak4 import Camera, delivered_size
+from modules.camera.oak4 import Camera, DETECTOR_SIZE, delivered_size
 from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
@@ -103,7 +103,8 @@ class LowFlowMain:
         rows: int = max(delivered_size(cam.color, cam.resolution, cam.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
         self.segmenter: segmentation.MaskProducer
         if camera_masks(producer_type, replaying):
-            camera_segmenter = segmentation.CameraSegmenter(perception.pc.camera_segmentation, segmentation.crop_size(rows))
+            camera_segmenter = segmentation.CameraSegmenter(perception.pc.camera_segmentation, segmentation.crop_size(rows),
+                                                            DETECTOR_SIZE)
             for camera in self.cameras:
                 assert isinstance(camera, Camera)       # the OAK4's, live or fed
                 camera.add_masks_callback(camera_segmenter.submit_masks)

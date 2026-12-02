@@ -25,6 +25,7 @@ DETECTOR_ARCHIVES: dict[DetectorModel, str] = {
     DetectorModel.YOLOV8N:     'yolov8n_coco_640x512_rvc4.tar.xz',      # compiled through HubAI: the zoo has no 5:4 size
     DetectorModel.YOLO26N_SEG: 'yolo26n_seg_coco_640x512_rvc4.tar.xz',  # w8a16, compiled in the local modelconverter (OAK4.md)
 }
+DETECTOR_SIZE: tuple[int, int] = (640, 512)     # (width, height): every detector archive's input, and its masks'
 RTMPOSE_ARCHIVES: dict[PoseModel, str] = {      # compiled by `scripts/oak4_compile.py`
     PoseModel.RTMPOSE_L: 'rtmpose_l_384x288_rvc4.tar.xz',
     PoseModel.RTMPOSE_M: 'rtmpose_m_256x192_rvc4.tar.xz',
