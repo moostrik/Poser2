@@ -567,3 +567,71 @@ by eye, all players: half hidden behind another, near the camera, far off, or an
 |----------------------------------|----------------------------------|----------------------------------|
 | YOLO26n-seg w8a16, NMS on the PC | 220, 211                         | 89, 89                           |
 | YOLO26n-seg FP16, NMS on the PC  | 211, 204                         | 84, 84                           |
+
+## low_flow's mask from the camera: the build
+
+Steps F2 and F3 of [PERCEPTION_PLAN.md](PERCEPTION_PLAN.md) in the app, 2026-12-02: low_flow `-sim` with `replay` off,
+the OAK4 fed `20261201-210819_LowMeasure` at 50 fps by the Player, the settings file's values but the recorder off and the
+window not full screen, 30 s after 10 s, by a probe outside the repository (`F:\_scratch\seg_oak4\f4\run.py`, not
+committed). Three routes: `CAMERA` (YOLO26n-seg w8a16, its masks through `CameraSegmenter`), today's `CAMERA` as before
+F (YOLOv8n on the camera, RVM on the PC), and `PC` (the PC's YOLO, its pose model on every other frame, RVM). The
+arrivals are from the send of a fed frame to the hand-over: the camera's masks (`add_masks_callback`), the players'
+masks after the filter or RVM (the segmentation callback), and the poses with points (perception's pose set). The masks'
+step is its thread's time per batch, the upload of the camera's mask, the filter and the wait for the GPU **(seen)**:
+
+| Route, run    | Camera's mask median / p95 ms | Mask median / p95 ms | Poses median / p95 ms | Frames with a mask / poses | Camera CPU mean / highest | Mask step median / p95 ms |
+|---------------|-------------------------------|----------------------|-----------------------|----------------------------|---------------------------|---------------------------|
+| `CAMERA`, 1   | 34.1 / 37.5                   | 35.9 / 44.3          | 19.0 / 25.3           | 916 / 1126                 | 31 / 36 %                 | 1.1 / 5.0                 |
+| `CAMERA`, 2   | 29.0 / 35.0                   | 31.9 / 38.6          | 26.2 / 27.4           | 893 / 1104                 | 27 / 37 %                 | 1.1 / 3.6                 |
+| `CAMERA`, 3   | 34.1 / 38.1                   | 36.0 / 45.4          | 18.7 / 22.5           | 940 / 1150                 | 29 / 35 %                 | 1.1 / 5.8                 |
+| Today's, 1    |                               | 18.8 / 25.1          | 19.4 / 22.4           | 1097 / 1117                | 21 / 24 %                 | 4.8 / 10.0 (RVM)          |
+| Today's, 2    |                               | 18.8 / 25.0          | 21.2 / 26.2           | 1124 / 1141                | 20 / 25 %                 | 4.9 / 10.7 (RVM)          |
+| `PC`, 1       |                               | 23.0 / 30.2          | 23.6 / 29.4           | 1293 / 647                 | 5 / 7 %                   | 8.7 / 13.9 (RVM)          |
+| `PC`, 2       |                               | 23.0 / 29.1          | 23.8 / 28.1           | 1288 / 645                 | 5 / 9 %                   | 8.8 / 14.2 (RVM)          |
+
+Dropped in the runs, by stage **(seen)**:
+
+| Route, run  | Dropped                                                                                   |
+|-------------|-------------------------------------------------------------------------------------------|
+| `CAMERA`, 1 | SerialUploader 6, board perception frames 6                                               |
+| `CAMERA`, 2 | SerialUploader 8, Perception 3, board perception frames 8                                 |
+| `CAMERA`, 3 | SerialUploader 6, Perception 1, board perception frames 1                                 |
+| Today's, 1  | Segmenter 19, SerialUploader 8, board perception frames 9                                 |
+| Today's, 2  | Segmenter 16, SerialUploader 9, board perception frames 5, five others 1 each             |
+| `PC`, 1     | Segmenter 4, PersonDetector 2, SerialUploader 1, PoseEstimator 1                          |
+| `PC`, 2     | Segmenter 7, SerialUploader 4, PersonDetector 2, PoseEstimator 1                          |
+
+- The players' masks come 13 to 17 ms after RVM's on today's chain at the median **(seen)**: the camera's mask waits on
+  the camera for the suppression and the tracker, and goes over USB at 640x512 **(deduction)**; its filter adds 2 to 3 ms
+- The poses arrive as on today's chain: 19 to 26 ms against 19 to 21 at the median **(seen)**
+- The camera's CPU rises from 20 to 21 % to 27 to 31 % at the mean **(seen)**, as in the probe
+- No mask went missing: `CameraSegmenter` counted none in any run **(seen)**. Run 3 counted the players the tracker found
+  and the camera picked, frame by frame: 946, each in its frame's mask **(seen)**. The frames with poses and no mask are
+  of a player the tracker had lost, posed around the last pose **(deduction)**; RVM masks those too
+- `CameraSegmenter` drops nothing, as RVM's `Segmenter` does (16 to 19 a run), its step taking 1.1 ms against 4.8
+  **(seen)**
+- Its filter launched kernel by kernel took 6.2 to 7.2 ms a batch at the median in the app, its masks 37.5 to 43.1 ms
+  after the send, in three runs of the same setup (not in the table), where alone it takes 0.7 ms ("Boxes and masks on
+  the OAK4"); captured as one CUDA graph (`MaskGraph`), 1.1 ms. Its many small kernels waited on the other threads
+  between them, which a graph launches at once **(deduction)**. The graph's GPU time in the app is 0.9 to 1.0 ms at the
+  median, 2.5 to 5.0 at the p95, beside the render's work **(seen)**
+
+`CAMERA` once on white_space's `20260924-161443_3_person_long`, camera 0, from chunk 032, 992x800, 1831 frames, as
+"The tracker's ids with YOLO26n's boxes" fed it, at 50 fps, `max_players` 3, the rest as above, the whole feed **(seen)**:
+
+| Measure                                     | Value                     |
+|---------------------------------------------|---------------------------|
+| Tracklet messages of 1831 frames            | 1831                      |
+| Tracks made                                 | 13                        |
+| Frames with two tracks on one player        | 0                         |
+| Players found and picked / in their mask    | 1741 / 1741               |
+| Camera's mask median / p95 ms               | 21.5 / 28.1               |
+| Mask median / p95 ms                        | 25.9 / 35.6               |
+| Poses median / p95 ms                       | 23.8 / 30.6               |
+| Camera CPU mean / highest                   | 26 / 43 %                 |
+| Mask step median / p95 ms                   | 1.6 / 7.5                 |
+| Dropped: uploader, board, Perception        | 21, 6, 1                  |
+
+- With the suppression on the camera no frame holds two tracks on one player, and the feed makes 13 tracks, against 33
+  with YOLOv8n and 20 to 22 with the suppression on the PC in the probe **(seen)**; tracks here count a track's start,
+  the probe's its births, the same thing **(deduction)**

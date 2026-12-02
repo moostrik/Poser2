@@ -125,6 +125,10 @@ straightened, and who picks the players.
 
 ## The camera's masks
 
+All perception on the camera lets low_flow run on a simpler PC **(site fact)**; its `PC` route keeps the PC detector and
+RVM as the testing ground for hd_trio's PC pipeline, and deep_flow, which needs no mask, keeps YOLOv8n, whose boxes come
+13 ms sooner ([TIMING.md](TIMING.md#boxes-and-masks-on-the-oak4)).
+
 With the camera's poses, live or fed, low_flow's masks are the camera's too: its YOLO26n-seg finds each frame's mask,
 each pixel the slot of the player it shows, at the detector's 640x512 ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)),
 and RVM is not loaded. A recording holds no masks, so a replay runs RVM. The camera's mask is coarse, its edge 4 px off
@@ -137,7 +141,9 @@ the tracker on the camera, so a batch waits for them and the newer ones wait beh
 never come goes on with them None, counted, once a newer mask of its camera came or four batches wait. Each player's
 mask is cut at its crop's box from the mask of slots and brought to the crop's size bilinearly, then filtered by the
 fast guided filter (He and Sun 2015, `segmentation/guided_filter.py`), the color crop its guide, its coefficients at
-1/4 of the size (`radius`, `epsilon`), which moves the mask's edge onto the picture's. A player the camera's mask does not
+1/4 of the size (`radius`, `epsilon`), which moves the mask's edge onto the picture's. These steps run as one CUDA
+graph (`MaskGraph`), captured again when a size or a setting changes: launched kernel by kernel from Python they took 6
+to 7 ms in the app, as one graph 1 ms ([TIMING.md](TIMING.md#lowflows-mask-from-the-camera-the-build)). A player the camera's mask does not
 hold (lost to the tracker, or not picked) goes on with its mask None, as a dropped RVM batch hands it on.
 
 ## From the frame to the model
