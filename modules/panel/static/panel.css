@@ -84,6 +84,10 @@ html { overflow-y: scroll; }
     transform-origin: top left;
 }
 
+/* A readout, a light (a Quasar badge) or a pinned latency (a label): one size, the page's text; they differ only
+   in color. */
+.poser-readout { font-size: 14px; line-height: 1.5; font-weight: normal; min-height: 0; padding: 4px 8px; border-radius: 4px; }
+
 /* An inactive group: the code it configures does not run in this app. */
 .poser-inactive { opacity: 0.4; }
 

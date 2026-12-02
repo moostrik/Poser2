@@ -301,13 +301,13 @@ class Status(Control):
     def build(self) -> None:
         if self._values:
             room: int = len(self.label) + 1 + VALUE_DIGITS
-            with ui.badge().classes("text-weight-bold px-2 py-1 justify-center").style(
+            with ui.badge().classes("poser-readout justify-center").style(
                     f"min-width: calc({room}ch + 16px); font-variant-numeric: tabular-nums") as badge:
                 self.text = ui.label()
             self.badge = self.tooltip(badge)
             self.show(self.shown)
             return
-        with ui.badge().classes("text-weight-bold px-2 py-1").style("display: inline-grid") as badge:
+        with ui.badge().classes("poser-readout").style("display: inline-grid") as badge:
             self.ok_text = ui.label(f"{self.label} OK").classes("text-center").style("grid-area: 1 / 1")
             self.warning_text = ui.label(f"{self.label} WARNING").classes("text-center").style("grid-area: 1 / 1")
         self.badge = self.tooltip(badge)
@@ -1419,7 +1419,7 @@ class PinnedReadout(Control):
 
     def build(self) -> None:
         self.unit = f" {self.field.unit}" if self.field.unit else ""
-        self.chip = self.tooltip(ui.label(self._text(self.shown)).classes("bg-grey-8 rounded px-2 py-1"))
+        self.chip = self.tooltip(ui.label(self._text(self.shown)).classes("poser-readout bg-grey-8"))
 
     def _text(self, value: Any) -> str:
         shown: Any = round(value, 0) if isinstance(value, float) and self.field.unit == "ms" else value
