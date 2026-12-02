@@ -2,7 +2,8 @@
 masks*): each crop batch of the segmentation's crops (`submit`, the crop step's image callback) is joined with the
 camera's masks of its images (`submit_masks`, a camera's masks callback, `MaskJoin`), and each player's mask is cut
 at the crop's box, brought to the crop's size and its edge moved onto the picture's by a guided filter, the color
-crop its guide; on its own thread and CUDA stream (`utils.Stage`). A player whose camera's masks are missing, or who
+crop its guide; on its own thread and CUDA stream (`utils.Stage`), its kernels captured as one CUDA graph
+(`MaskGraph`). A player whose camera's masks are missing, or who
 is not found in them, goes on with its mask None, as RVM's `Segmenter` hands on a dropped batch."""
 
 import logging
@@ -30,9 +31,52 @@ Item = tuple[FrameDict, crop.CropImageDict] | CameraMasks
 
 def box_theta(box: Rect) -> torch.Tensor:
     """The affine map from a crop's coordinates to the image's, both from -1 to 1 (`F.affine_grid`), of a crop cut at
-    `box`, uv on the image."""
-    return torch.tensor([[box.width, 0.0, 2.0 * box.x + box.width - 1.0],
-                         [0.0, box.height, 2.0 * box.y + box.height - 1.0]], dtype=torch.float32)
+    `box`, uv on the image: (1, 2, 3)."""
+    return torch.tensor([[[box.width, 0.0, 2.0 * box.x + box.width - 1.0],
+                          [0.0, box.height, 2.0 * box.y + box.height - 1.0]]], dtype=torch.float32)
+
+
+def player_mask(slots: torch.Tensor, track_id: torch.Tensor, theta: torch.Tensor, picture: torch.Tensor, radius: int,
+                epsilon: float) -> torch.Tensor:
+    """The mask (H, W) float16 in [0, 1] of the player `track_id` (a 0-d tensor) at the crop `picture` (3, H, W), cut at
+    `theta` (`box_theta`) from the camera's mask of `slots`, brought up bilinearly, and filtered with the crop as its
+    guide."""
+    height, width = picture.shape[1:]
+    player: torch.Tensor = (slots == track_id).to(torch.float32)[None, None]
+    grid: torch.Tensor = F.affine_grid(theta, [1, 1, height, width], align_corners=False)
+    mask: torch.Tensor = F.grid_sample(player, grid, mode='bilinear', padding_mode='zeros', align_corners=False)
+    filtered: torch.Tensor = guided_filter(picture[None].to(torch.float32), mask, radius, epsilon, FILTER_SCALE)
+    return filtered[0, 0].clamp(0.0, 1.0).to(torch.float16)
+
+
+class MaskGraph:
+    """`player_mask` captured as a CUDA graph on `stream` for one size of the camera's mask and of the crop, one radius
+    and one epsilon: its inputs are copied into its buffers and it runs as one launch, where its kernels launched one by
+    one wait on the other threads between them (TIMING.md)."""
+
+    def __init__(self, slots_shape: tuple[int, ...], picture_shape: tuple[int, ...], radius: int, epsilon: float,
+                 stream: torch.cuda.Stream) -> None:
+        self.key: tuple = (slots_shape, picture_shape, radius, epsilon)
+        with torch.cuda.stream(stream):
+            self._slots: torch.Tensor = torch.zeros(slots_shape, dtype=torch.uint8, device='cuda')
+            self._track_id: torch.Tensor = torch.zeros((), dtype=torch.uint8, device='cuda')
+            self._theta: torch.Tensor = box_theta(Rect(0.0, 0.0, 1.0, 1.0)).cuda()
+            self._picture: torch.Tensor = torch.zeros(picture_shape, dtype=torch.float16, device='cuda')
+            for _ in range(3):              # its kernels chosen before the capture
+                player_mask(self._slots, self._track_id, self._theta, self._picture, radius, epsilon)
+        stream.synchronize()
+        self._graph: torch.cuda.CUDAGraph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(self._graph, stream=stream, capture_error_mode='thread_local'):     # the other threads go on
+            self._mask: torch.Tensor = player_mask(self._slots, self._track_id, self._theta, self._picture, radius, epsilon)
+
+    def run(self, slots: torch.Tensor, track_id: int, theta: torch.Tensor, picture: torch.Tensor) -> torch.Tensor:
+        """The player's mask, a tensor of its own, on the current stream (the capture's)."""
+        self._slots.copy_(slots)
+        self._track_id.fill_(track_id)
+        self._theta.copy_(theta, non_blocking=True)
+        self._picture.copy_(picture)
+        self._graph.replay()
+        return self._mask.clone()
 
 
 class CameraSegmenter:
@@ -44,6 +88,7 @@ class CameraSegmenter:
         self._missing: DropWarning = DropWarning('CameraSegmenter', 'masks missing')
         self._join: MaskJoin = MaskJoin(on_missing=self._missing.add)
         self._stream: torch.cuda.Stream | None = None       # made on the thread
+        self._graph: MaskGraph | None = None                # captured on the thread for the sizes and settings in use
         self._callbacks: Broadcast[[FrameDict, ImageDict]] = Broadcast(name="Camera segmentation mask")
         self._timer = PerformanceTimer(name="Camera segmentation", sample_count=1000, report_interval=100, color='cyan', omit_init=25)
         self._stage: Stage[Item] = Stage('CameraSegmenter', job=self._run, drop=self._dropped, size=None, setup=self._setup)
@@ -109,7 +154,7 @@ class CameraSegmenter:
                 image.crop.record_stream(self._stream)      # read here: not reused before this stream has run
                 if pose.cam_id not in uploaded:
                     uploaded[pose.cam_id] = torch.from_numpy(camera.image).to('cuda', non_blocking=True)
-                mask: torch.Tensor = self._mask(uploaded[pose.cam_id], track_id, image.crop, image.box)
+                mask: torch.Tensor = self._mask(uploaded[pose.cam_id], track_id, image.crop, box_theta(image.box))
                 results[track_id] = Image(mask=mask, foreground=image.crop * mask, timestamp=pose.timestamp,
                                           box=image.box)
             written: torch.cuda.Event = torch.cuda.Event()
@@ -119,16 +164,13 @@ class CameraSegmenter:
             if result.mask is not None:
                 results[track_id] = Image(result.mask, result.foreground, result.timestamp, written, result.box)
 
-    def _mask(self, slots: torch.Tensor, track_id: int, picture: torch.Tensor, box: Rect) -> torch.Tensor:
-        """The player's mask (H, W) float16 in [0, 1] at the crop `picture` (3, H, W), cut at `box` from the camera's mask
-        of slots, brought up bilinearly, and filtered with the crop as its guide."""
-        height, width = picture.shape[1:]
-        player: torch.Tensor = (slots == track_id).to(torch.float32)[None, None]
-        grid: torch.Tensor = F.affine_grid(box_theta(box)[None].to(player.device), [1, 1, height, width], align_corners=False)
-        mask: torch.Tensor = F.grid_sample(player, grid, mode='bilinear', padding_mode='zeros', align_corners=False)
-        filtered: torch.Tensor = guided_filter(picture[None].to(torch.float32), mask, self.settings.radius,
-                                               self.settings.epsilon, FILTER_SCALE)
-        return filtered[0, 0].clamp_(0.0, 1.0).to(torch.float16)
+    def _mask(self, slots: torch.Tensor, track_id: int, picture: torch.Tensor, theta: torch.Tensor) -> torch.Tensor:
+        """The player's mask (`player_mask`) through the graph, captured anew when a size or a setting changed."""
+        assert self._stream is not None
+        radius, epsilon = self.settings.radius, self.settings.epsilon
+        if self._graph is None or self._graph.key != (tuple(slots.shape), tuple(picture.shape), radius, epsilon):
+            self._graph = MaskGraph(tuple(slots.shape), tuple(picture.shape), radius, epsilon, self._stream)
+        return self._graph.run(slots, track_id, theta, picture)
 
 
 def _without_masks(poses: FrameDict) -> ImageDict:

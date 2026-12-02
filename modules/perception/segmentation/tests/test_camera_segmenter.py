@@ -7,7 +7,8 @@ import numpy as np
 import torch
 
 from modules.camera import CameraMasks, NO_SLOT
-from modules.perception import crop, segmentation
+from modules.perception import crop
+from modules.perception.segmentation.camera_segmenter import box_theta, MaskGraph, player_mask
 from modules.perception.segmentation.guided_filter import guided_filter
 from modules.perception.segmentation.mask_join import MaskJoin
 from modules.pose import Frame
@@ -67,22 +68,38 @@ class PlayerMaskTest(unittest.TestCase):
         slots = torch.full((160, 200), NO_SLOT, dtype=torch.uint8)
         slots[:, 100:] = 1              # player 1 on the right half
         slots[:, :40] = 2               # another on the left edge
-        segmenter = segmentation.CameraSegmenter(segmentation.CameraSegmenterSettings(), (120, 160))
         picture = torch.zeros((3, 160, 120))
         picture[:, :, 60:] = 1.0
-        mask = segmenter._mask(slots, 1, picture, Rect(0.25, 0.0, 0.5, 1.0)).float()   # the middle half
+        mask = player_mask(slots, torch.tensor(1, dtype=torch.uint8), box_theta(Rect(0.25, 0.0, 0.5, 1.0)), picture, 8, 1e-3).float()
         self.assertEqual(tuple(mask.shape), (160, 120))
         self.assertGreater(mask[:, 64:].mean().item(), 0.95)
         self.assertLess(mask[:, :56].mean().item(), 0.05)
 
     def test_a_box_beyond_the_image_is_empty_there(self) -> None:
         slots = torch.full((160, 200), 1, dtype=torch.uint8)
-        segmenter = segmentation.CameraSegmenter(segmentation.CameraSegmenterSettings(), (80, 160))
         picture = torch.zeros((3, 160, 80))
         picture[:, :, :40] = 1.0
-        mask = segmenter._mask(slots, 1, picture, Rect(0.75, 0.0, 0.5, 1.0)).float()
+        mask = player_mask(slots, torch.tensor(1, dtype=torch.uint8), box_theta(Rect(0.75, 0.0, 0.5, 1.0)), picture, 8, 1e-3).float()
         self.assertGreater(mask[:, :36].mean().item(), 0.95)
         self.assertLess(mask[:, 44:].mean().item(), 0.05)
+
+
+class MaskGraphTest(unittest.TestCase):
+    @unittest.skipUnless(torch.cuda.is_available(), 'a CUDA device')
+    def test_the_graph_gives_the_eager_mask_for_each_input(self) -> None:
+        stream = torch.cuda.Stream()
+        slots = torch.full((160, 200), NO_SLOT, dtype=torch.uint8, device='cuda')
+        slots[:, 100:] = 1
+        slots[:, :40] = 2
+        picture = torch.rand((3, 160, 120), device='cuda').half()
+        graph = MaskGraph((160, 200), (3, 160, 120), 8, 1e-3, stream)
+        for track_id, box in ((1, Rect(0.25, 0.0, 0.5, 1.0)), (2, Rect(0.0, 0.1, 0.4, 0.8))):
+            with torch.cuda.stream(stream):
+                out = graph.run(slots, track_id, box_theta(box).cuda(), picture)
+                eager = player_mask(slots, torch.tensor(track_id, dtype=torch.uint8, device='cuda'), box_theta(box).cuda(),
+                                    picture, 8, 1e-3)
+            stream.synchronize()
+            torch.testing.assert_close(out, eager)
 
 
 class GuidedFilterTest(unittest.TestCase):
