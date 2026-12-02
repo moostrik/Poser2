@@ -9,7 +9,7 @@ import time
 from functools import partial
 
 from modules.camera import CameraSource, CameraHealth, CameraTracklets, TiltCorrection
-from modules.camera.oak4 import Camera
+from modules.camera.oak4 import Camera, delivered_size
 from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
@@ -96,9 +96,10 @@ class LowFlowMain:
         if producer_type == PoseProducerType.CAMERA or plays_poses(producer_type, replaying):
             self.camera_pose_producer = CameraPoseProducer(max_players)
         # Each crop is cut at its model's input size: one antialiased resample from the camera frame
-        # The segmentation, on its own crops
-        self.segmenter = segmentation.Segmenter(perception.pc.segmentation)
-        segmentation_crop = (perception.pc.segmentation_crop, perception.pc.segmentation.width, perception.pc.segmentation.height, self.segmenter)
+        # The segmentation, on its own crops, at the cameras' delivered rows: the largest a player can be
+        rows: int = max(delivered_size(cam.color, cam.resolution, cam.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
+        self.segmenter = segmentation.Segmenter(perception.pc.segmentation, segmentation.crop_size(rows))
+        segmentation_crop = (perception.pc.segmentation_crop, *self.segmenter.crop_size, self.segmenter)
         self.pose_producer: pose.PoseEstimator | CameraPoseProducer
         if self.camera_pose_producer is not None:
             for camera in self.cameras:

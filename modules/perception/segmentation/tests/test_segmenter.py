@@ -46,7 +46,7 @@ class SegmenterTest(unittest.TestCase):
     def test_a_batch_replaced_while_the_model_runs_is_counted_and_goes_on_with_its_masks_none(self) -> None:
         settings = segmentation.SegmenterSettings(model_type=ModelType.ONNX, reset_interval=2)
         settings.initialize()
-        segmenter = segmentation.Segmenter(settings)
+        segmenter = segmentation.Segmenter(settings, (6, 8))
         runner = FakeModel()
         states = States()
         segmenter._setup = lambda: None
@@ -93,7 +93,7 @@ class SegmenterTest(unittest.TestCase):
     def test_a_failed_run_is_counted_and_goes_on_once_with_its_masks_none(self) -> None:
         settings = segmentation.SegmenterSettings(model_type=ModelType.ONNX)
         settings.initialize()
-        segmenter = segmentation.Segmenter(settings)
+        segmenter = segmentation.Segmenter(settings, (6, 8))
 
         def fail(images, track_ids, ready) -> tuple[torch.Tensor, torch.Tensor, torch.cuda.Event]:
             raise ValueError("fails")
@@ -112,13 +112,18 @@ class SegmenterTest(unittest.TestCase):
 
 
 class ModelFileTest(unittest.TestCase):
-    def test_the_resolution_and_the_runtime_pick_the_file_each_in_its_own_folder(self) -> None:
-        settings = segmentation.SegmenterSettings(resolution=segmentation.Resolution.HIGH, onnx_path='onnx_folder',
-                                                  engine_path='engine_folder')
-        self.assertEqual((settings.width, settings.height), (288, 384))
-        self.assertEqual(settings.model_file(settings.model), 'engine_folder/rvm_mobilenetv3_384x288_fp16.trt')
+    def test_the_runtime_picks_the_file_each_in_its_own_folder(self) -> None:
+        settings = segmentation.SegmenterSettings(onnx_path='onnx_folder', engine_path='engine_folder')
+        self.assertEqual(settings.model_file(segmentation.MODEL), 'engine_folder/rvm_mobilenetv3_640x480_fp16.trt')
         settings.model_type = ModelType.ONNX
-        self.assertEqual(settings.model_file(settings.model), 'onnx_folder/rvm_mobilenetv3_384x288_fp16.onnx')
+        self.assertEqual(settings.model_file(segmentation.MODEL), 'onnx_folder/rvm_mobilenetv3_640x480_fp16.onnx')
+
+
+class CropSizeTest(unittest.TestCase):
+    def test_the_crop_is_the_sources_rows_at_three_to_four(self) -> None:
+        self.assertEqual(segmentation.crop_size(800), (600, 800))
+        self.assertEqual(segmentation.crop_size(720), (540, 720))
+        self.assertEqual(segmentation.crop_size(1072), (804, 1072))
 
 
 if __name__ == '__main__':

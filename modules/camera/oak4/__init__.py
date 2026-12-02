@@ -7,6 +7,7 @@ from .. import require_backend
 require_backend('oak4')
 
 from .camera import     Camera
+from .pipeline import   delivered_size
 from .device import     CameraLink, get_device_list
 from .models import KEYPOINTS_OUTPUT, RTMPOSE_ARCHIVES
 from .sensor import     DepthModel

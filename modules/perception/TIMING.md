@@ -161,6 +161,29 @@ The engines alone, interleaved in rounds of 200 runs on the same crops, the stat
 
 One crop does not fill the GPU: the time follows the layers launched more than the pixels **(deduction)**.
 
+In low_flow, `-sim` on `20261201-210819_LowMeasure`, its settings file, 40 s from 10 s after the first perception
+frame, its `Segmentation` timer, mean / p99 ms; alone, `scripts/model_benchmark.py --app low_flow --models
+segmentation`, 1000 runs after 100 on seeded crops, the same timer; 2026-12-02 **(seen)**:
+
+| Engine                                 | Crop     | In the app, run 1 | In the app, run 2 | Alone, run 1 | Alone, run 2 |
+|----------------------------------------|----------|-------------------|-------------------|--------------|--------------|
+| Dynamic (180 layers), refiner          | 600x800  | 5.40 / 17.81      | 5.32 / 15.66      | 2.35 / 4.57  | 2.30 / 3.99  |
+| Fixed 600x800 (180 layers), refiner    | 600x800  | 5.56 / 17.94      | 5.34 / 17.58      | 2.35 / 4.61  | 2.31 / 4.14  |
+| `ULTRA`, no refiner                    | 384x512  | 4.87 / 14.37      | 5.05 / 15.86      | 2.44 / 5.36  |              |
+| `EXTREME`, no refiner                  | 768x1024 | 6.28 / 17.68      |                   |              |              |
+
+- Each run had a mask on 1770 to 1779 of its about 2000 frames, the rest without a player, and dropped 3 to 9 batches
+  in the segmenter (`ULTRA` 4 and 3, the dynamic engine 6 and 7, the fixed 8 and 9) **(seen)**
+- The dynamic engine is as fast as the fixed one, alone and in the app: a run's spread is larger than their difference
+  **(seen)**. Against `ULTRA` the mask at 600x800 costs about 0.4 ms in the app **(seen)**
+
+hd_trio `-sim` on `intro_1` (its settings file, `studio`: three OAK-Ds at P720 square, crops 540x720), the PC person
+detector on as the recording holds no tracklets, its own engine (batch 3, 207 layers, within PyTorch FP16 as above),
+two runs of 40 s from 10 s after the first perception frame, 2026-12-02 **(seen)**: of the frames with a player, 1838
+of 1839 and 1836 of 1837 had their mask, a player a camera; the segmenter dropped 2 and 1 batches; `Segmentation`
+12.60 / 34.81 and 13.24 / 33.89 ms over 923 batches, the pose 12.66 / 29.67 and the detector 14.98 / 39.70 in the
+second.
+
 ## The pose models
 
 Idle GPU, TensorRT, 300 crops of three photos, each model at its input size (`h2_fp16.py`, `h3_models.py`, not

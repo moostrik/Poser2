@@ -195,7 +195,6 @@
         "padding": 0.1
       },
       "segmentation": {
-        "resolution": "EXTREME",
         "enabled": true,
         "reset_interval": 240
       }

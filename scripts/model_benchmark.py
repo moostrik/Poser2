@@ -5,7 +5,8 @@
     python scripts/model_benchmark.py --app hd_trio --models person
 
 Loads the app's startup settings file for the models it enables, their resolutions and its batch size
-(the players), feeds the same seeded crops (or `--image`) at the model's size one batch at a time,
+(the players), feeds the same seeded crops (or `--image`) at the model's size (the segmentation's at
+`--segmentation-rows` by 3:4, as the app cuts them from its camera's rows) one batch at a time,
 and times every batch: the worker's own process time and the latency from submit to callback. The
 detectors (`person`, `face`, named with `--models`) take one uploaded camera image a run, `--detector-image`
 (the face test's photo by default). Writes
@@ -132,7 +133,7 @@ def model_settings(app_group: BaseSettings, model_type: ModelType) -> BaseSettin
     Its model files are the app's: the ONNX files in the repo's `data/models`, the engines in the app's model folder.
     """
     copy = type(app_group)()
-    for name in ('max_players', 'resolution', 'onnx_path', 'engine_path'):
+    for name in ('max_players', 'onnx_path', 'engine_path'):
         if hasattr(app_group, name):
             setattr(copy, name, getattr(app_group, name))
     copy.model_type = model_type
@@ -166,14 +167,14 @@ def gpu_used_mb() -> float:
 
 
 def run_model(name: str, worker_class: Callable[..., Any], add_callback: Callable, read_output: Callable, settings: BaseSettings,
-              model: BaseSettings, crop_w: int, crop_h: int, warmup: int, iterations: int, image: Path | None,
+              model: str, crop_w: int, crop_h: int, warmup: int, iterations: int, image: Path | None,
               seed: int) -> tuple[dict[str, np.ndarray], float, dict[str, dict[str, float]]]:
     """Time one model; returns the last batch's outputs, the GPU memory its worker took (MB) and the timers' stats
     (the worker's own and the latency).
 
     The stats are read here, while the timers live: the session holds them weakly.
     """
-    label = f"{name} {settings.model_type.name} {model.model} b{settings.max_players}"
+    label = f"{name} {settings.model_type.name} {model} b{settings.max_players}"
     latency_timer = PerformanceTimer(name=f"{label} latency")
 
     memory_before = gpu_used_mb()
@@ -192,7 +193,7 @@ def run_model(name: str, worker_class: Callable[..., Any], add_callback: Callabl
         deadline = time.perf_counter() + READY_TIMEOUT
         while not worker.is_ready:
             if time.perf_counter() > deadline:
-                raise RuntimeError(f"{label}: model not ready ({settings.model_file(model.model)})")
+                raise RuntimeError(f"{label}: model not ready ({settings.model_file(model)})")
             time.sleep(0.05)
         memory_mb = gpu_used_mb() - memory_before
 
@@ -305,6 +306,7 @@ def main() -> None:
     parser.add_argument('--image', type=Path, default=None, help='a photo to crop from instead of seeded noise')
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--models', nargs='*', default=None, help='the models to run, enabled or not (pose, segmentation, person, face); default the enabled crop models')
+    parser.add_argument('--segmentation-rows', type=int, default=800, help="the camera's rows the segmentation's crops are cut at (default 800, low_flow's)")
     parser.add_argument('--person-resolution', default='R640X512', choices=[r.name for r in perception.person.Resolution],
                         help="the person detector's input size")
     parser.add_argument('--detector-image', type=Path, default=DETECTOR_IMAGE, help='the photo the detectors run on')
@@ -323,11 +325,18 @@ def main() -> None:
                 or (args.models is not None and name not in args.models):
             continue
         settings = model_settings(groups[-1], model_type)
-        model: Any = groups[0] if len(groups) > 1 else settings             # the model's choice, with its size
-        logger.info("%s: %s, batch %d, crop %dx%d", name, model.model, settings.max_players, model.width, model.height)
-        crop_worker: Callable[..., Any] = partial(worker_class, model) if len(groups) > 1 else worker_class
-        model_outputs, memory_mb, model_stats = run_model(name, crop_worker, add_callback, read_output, settings, model,
-                                                          model.width, model.height,
+        crop_worker: Callable[..., Any]
+        if name == 'segmentation':
+            model_name: str = segmentation.MODEL
+            crop_w, crop_h = segmentation.crop_size(args.segmentation_rows)
+            crop_worker = partial(worker_class, crop_size=(crop_w, crop_h))
+        else:
+            model: Any = groups[0]          # the model's choice, with its size
+            model_name, crop_w, crop_h = model.model, model.width, model.height
+            crop_worker = partial(worker_class, model)
+        logger.info("%s: %s, batch %d, crop %dx%d", name, model_name, settings.max_players, crop_w, crop_h)
+        model_outputs, memory_mb, model_stats = run_model(name, crop_worker, add_callback, read_output, settings, model_name,
+                                                          crop_w, crop_h,
                                                           args.warmup, args.iterations, args.image, args.seed)
         stats.update(model_stats)
         memory[name] = memory_mb

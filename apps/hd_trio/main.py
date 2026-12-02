@@ -4,7 +4,7 @@ import logging
 import time
 from functools import partial
 
-from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, ModelChain
+from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, ModelChain, frame_size
 from modules.camera.oakd import Camera, WarpSettings
 from modules.recording import ChunkTimer, ChunkTimerSettings, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
@@ -115,9 +115,11 @@ class HDTrioMain:
         # segmentation's, in one pass, from the same images and boxes) to the models
         pc = self.settings.setup.pc
         self.pose_estimator = pose.PoseEstimator(ps.pose, pc.pose)
-        self.segmenter = segmentation.Segmenter(pc.segmentation)
+        # The segmentation's crops at the cameras' delivered rows: the largest a player can be
+        rows: int = max(frame_size(cam.resolution, cam.square, cam.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
+        self.segmenter = segmentation.Segmenter(pc.segmentation, segmentation.crop_size(rows))
         self.crops = CropExtractor((ps.pose_crop, ps.pose.width, ps.pose.height, self.pose_estimator),
-                                   (pc.segmentation_crop, pc.segmentation.width, pc.segmentation.height, self.segmenter))
+                                   (pc.segmentation_crop, *self.segmenter.crop_size, self.segmenter))
         self.crops.add_set_callback(self.pose_estimator.submit)
         self.perception = Perception(max_players, self.crops, self.pose_estimator, self.person_detector, ps.perception)
         # the image, the crops, their masks and their poses of one moment (its render reads it: HD_TRIO_PLAN topic B)

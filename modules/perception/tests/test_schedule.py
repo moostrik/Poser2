@@ -96,7 +96,7 @@ class ScheduleTest(unittest.TestCase):
 
     def test_each_model_takes_its_turns_by_its_own_interval_and_offset(self) -> None:
         for worker in (PoseEstimator(PoseModelSettings(), PoseEstimatorSettings(interval=3, offset=1)),
-                       Segmenter(SegmenterSettings(interval=3, offset=1)),
+                       Segmenter(SegmenterSettings(interval=3, offset=1), (6, 8)),
                        PersonDetector(PersonDetectorThresholdSettings(), PersonDetectorSettings(interval=3, offset=1), Resolution.R512X448)):
             self.assertEqual([index for index in range(7) if worker.is_due(index)], [2, 5])
 

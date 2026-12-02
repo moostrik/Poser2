@@ -123,7 +123,6 @@
         "segmentation": {
           "interval": 1,
           "offset": 0,
-          "resolution": "EXTREME",
           "enabled": true,
           "reset_interval": 60
         }

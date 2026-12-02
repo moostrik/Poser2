@@ -142,7 +142,9 @@ in any order unless they are synchronized so
   as dropped, as the crop step's do.
 - The crop step takes the frames with the snapshot they are for, from the perception stage, and cuts from exactly
   those images at each size it was made with (the pose model's, and where a segmentation runs, its own), from one box
-  per player. A size's padding is one value for both axes: the crop is grown to the output's aspect, which
+  per player. The segmentation's size is the cameras' delivered rows at 3:4 (`segmentation.crop_size`), which the app
+  passes the segmenter and the crop step: the largest player is cut at the camera's own resolution, never upscaled,
+  and one size for every player keeps a frame's crops one batch. A size's padding is one value for both axes: the crop is grown to the output's aspect, which
   recomputes one axis from the other, so only one padding counts, the height for a narrow (standing) box, the width
   for a wide one (arms out, crouching); RTMPose was trained on boxes padded by 0.25, scale-jittered around that. A
   crop larger than the output is scaled down antialiased: plain bilinear would sample only a 2x2 neighborhood of each
@@ -201,12 +203,17 @@ at and cuts the outputs back.
 |---------------------|------------------------|-------------------------|------------|------------------------|
 | RTMPose-l           | `PoseEstimator`        | 288x384                 | FP16 (1)   | players, up to 8       |
 | RTMPose-m           | `PoseEstimator`        | 192x256                 | FP16       | players, up to 8       |
-| RVM MobileNetV3     | `Segmenter`            | 192x256 to 768x1024     | FP16       | players, up to 4       |
+| RVM MobileNetV3     | `Segmenter`            | the crop's (2)          | FP16       | players, up to 4       |
 | YOLOv8n             | `PersonDetector`       | 480x384 to 640x512      | the file's | one image per camera   |
 | SCRFD 10G, 2d106det | `FaceDetector`         | 640x640, 192x192        | the file's | an image, its faces    |
 
 (1) The pose runs FP16 in every app, with its head's two ScaleNorms, its input and its output in FP32: half the time
 of FP32, 97% of its points within one SimCC bin of FP32's ([TIMING.md](TIMING.md#the-pose-models)).
+(2) RVM takes the crop at its size and gives the matte at it: its graph resizes the crop to the network's 480x640,
+the largest RVM gives for full-body shots **(site fact: its README)**, and its refiner (a deep guided filter) brings the
+matte back to the crop's size, guided by the full crop. Only the matte is an output; the segmenter makes the foreground
+from it. The engine's one optimization profile spans crops from 384x512 to 1080x1440
+([TIMING.md](TIMING.md#the-mask-at-the-crops-size)).
 
 ### The models and their files
 
@@ -214,8 +221,9 @@ The models' ONNX files sit in `data/models`, in LFS; an engine is built from one
 per app at its batch, as an engine runs only on the TensorRT version and the GPU that built it. TensorRT 11 builds
 strongly typed: each layer's precision is its ONNX file's, so an FP16 engine is built from an FP16 ONNX file
 (`tools/models/export_rtm_onnx_to_trt.py`). A file's name says `_fp16` when it is FP16 and nothing when it is FP32,
-its engine's the same, and the workers log the file they load: the pose's and RVM's (`rvm_mobilenetv3_<size>_fp16`)
-are FP16. LFS therefore keeps what an engine is built from and the original it was
+its engine's the same, and the workers log the file they load: the pose's and RVM's (`rvm_mobilenetv3_640x480_fp16`,
+named after its network's size) are FP16. RVM's is exported by `tools/models/export_rvm_to_onnx.py`, which needs
+torchvision, not one of the venvs' libraries: it runs only when the model is exported again. LFS therefore keeps what an engine is built from and the original it was
 made from: each pose model's FP32 original (`rtmpose-l_384x288.onnx`, `rtmpose-m_256x192.onnx`) and the FP16 file the
 pose runs (`rtmpose-l_384x288_fp16.onnx`, `rtmpose-m_256x192_fp16.onnx`), made once by
 `uv run --with onnxconverter-common python tools/models/convert_onnx_to_fp16.py --fp32-norms --keep-io-types`. Its

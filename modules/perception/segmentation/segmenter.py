@@ -16,10 +16,18 @@ from .settings import SegmenterSettings
 
 logger = logging.getLogger(__name__)
 
+MODEL: str = "rvm_mobilenetv3_640x480_fp16"     # the network at 480x640; its refiner brings the matte to the crop's size
+CROP_ASPECT: float = 3 / 4                      # a crop's width over its height
 STATE_INPUTS: tuple[str, ...] = ('r1i', 'r2i', 'r3i', 'r4i')
 STATE_OUTPUTS: tuple[str, ...] = ('r1o', 'r2o', 'r3o', 'r4o')
 
 Batch: TypeAlias = tuple[FrameDict, list[int], list[torch.Tensor], list[Rect | None], torch.cuda.Event | None]     # poses, ids, crops, their boxes, their event
+
+
+def crop_size(rows: int) -> tuple[int, int]:
+    """The segmentation's crop (width, height) for a source of `rows` rows: its full height at 3:4, the largest a
+    player can fill."""
+    return round(rows * CROP_ASPECT), rows
 
 
 def _without_masks(poses: FrameDict) -> ImageDict:
@@ -32,15 +40,16 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
 
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted.
     A dropped batch's poses go to the callbacks in its place with each player's mask None, as does a player whose crop
-    is None (its image dropped); everything from this thread.
+    is None (its image dropped); everything from this thread. `crop_size` (width, height) is its crops' size, which it
+    is warmed up at.
     """
 
-    def __init__(self, settings: SegmenterSettings) -> None:
+    def __init__(self, settings: SegmenterSettings, crop_size: tuple[int, int]) -> None:
         super().__init__(settings, "Segmenter")
 
         self.max_batch: int = min(settings.max_players, 4)
-        self._crop_size: tuple[int, int] = (settings.width, settings.height)
-        self._engine: Engine = make_engine(settings.model_type, settings.model_file(settings.model),
+        self.crop_size: tuple[int, int] = crop_size
+        self._engine: Engine = make_engine(settings.model_type, settings.model_file(MODEL),
                                            self.max_batch if settings.model_type is ModelType.ONNX else None)
         self._states: dict[int, RecurrentState] = {}    # per track id: each player's memory of the earlier frames
         self._zero_states: list[torch.Tensor] = []      # (1, C, h, w) per recurrent input at the network's size, for a new player
@@ -112,7 +121,7 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
     def _setup(self) -> None:
         assert self._stream is not None
         self._engine.setup(self._stream)
-        width, height = self._crop_size
+        width, height = self.crop_size
         dtype: torch.dtype = self._engine.dtype('src')
         with torch.cuda.stream(self._stream):
             self._zero_states = [torch.zeros((1, *self._engine.shape(name)[1:]), dtype=dtype, device='cuda') for name in STATE_INPUTS]
@@ -120,7 +129,7 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
         self._infer([warm_up] * self.max_batch, list(range(self.max_batch)), None)
         self._stream.synchronize()
         self._states.clear()
-        logger.info(f"Segmentation: {self.settings.resolution.name} model ready: {width}x{height} {os.path.basename(self._engine.model_file)}")
+        logger.info(f"Segmentation: model ready: crops {width}x{height} {os.path.basename(self._engine.model_file)}")
 
     def _infer(self, images: list[torch.Tensor], track_ids: list[int],
                ready: torch.cuda.Event | None) -> tuple[torch.Tensor, torch.Tensor, torch.cuda.Event]:
