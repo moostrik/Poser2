@@ -25,9 +25,8 @@ class SettingsLink(Protocol):
 
 
 def file_controls(link: SettingsLink, store: SettingsStore, part: str, *, compact: bool = False) -> None:
-    """For part *part*: the star that marks its startup file, the dropdown, labelled by the part, that
-    loads a file when picked, and the reload, save, save-as and delete buttons, in the caller's row; *compact* makes
-    them small, for the tab bar."""
+    """For part *part*: the star that marks its startup file, the dropdown that loads a file when picked, and the
+    reload, save, save-as and delete buttons, in the caller's row; *compact* makes them small, for the tab bar."""
     label = generate_label(part)
     button_props = "dense flat size=sm" if compact else "dense flat"
     dropdown_width = "min-w-[140px]" if compact else "min-w-[180px]"
@@ -55,11 +54,9 @@ def file_controls(link: SettingsLink, store: SettingsStore, part: str, *, compac
 
     show_star(initial)
 
-    if compact:     # no title and no outline: the open tab's name says what the files are for
-        dropdown = ui.select(options=names, value=initial).props("dense borderless options-dense hide-bottom-space").classes(
-            f"poser-compact-select {dropdown_width}").tooltip(f"{label} file")
-    else:
-        dropdown = ui.select(options=names, value=initial, label=label).props("dense outlined").classes(dropdown_width)
+    # No title and no outline: where it sits (the header, the open tab) says what the files are for
+    dropdown = ui.select(options=names, value=initial).props("dense borderless options-dense hide-bottom-space").classes(
+        f"poser-file-select {dropdown_width}" + (" poser-file-select-compact" if compact else "")).tooltip(f"{label} file")
 
     def refresh_dropdown() -> None:
         dropdown.set_options(store.scan(part))
