@@ -1,5 +1,5 @@
 """DropWarning: a drop count's warning. Drops are added on any thread, and go into one tally of the process at once:
-per stage, the drops of the last `TALLY_WINDOW` and since the start of the run (`DropWarning.counts`). The owner's
+the drops of every stage of the last `TALLY_WINDOW` (`DropWarning.recent`) and what they say (`DropWarning.verdict`). The owner's
 thread warns of them at most once in `WARN_INTERVAL`, with the count since the last warning, so a burst of drops is
 one line."""
 
@@ -8,7 +8,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from threading import Lock
-from typing import ClassVar, NamedTuple
+from typing import ClassVar
 
 from .verdict import START_TIME, Verdict
 
@@ -18,18 +18,11 @@ WARN_INTERVAL: float = 1.0      # s: the shortest time between two warnings of o
 TALLY_WINDOW: float = 10.0      # s: how long a drop counts as recent in the tally
 
 
-class DropCount(NamedTuple):
-    """A stage's drops in the tally: those of the last `TALLY_WINDOW`, and those since the start of the run."""
-    recent: int
-    total: int
-
-
 class DropWarning:
     """See the module docstring. `stage` is the stage the drops are counted under; it and `reason`, when there is one,
     begin the line: `<stage> <reason>: <n> dropped`. `clock` stamps a drop in the tally."""
 
-    _recent: ClassVar[deque[tuple[float, str, int]]] = deque()      # (dropped at, stage, count), every DropWarning's, the last `TALLY_WINDOW`
-    _totals: ClassVar[dict[str, int]] = {}                          # per stage that dropped, since the start of the run
+    _recent: ClassVar[deque[tuple[float, int]]] = deque()           # (dropped at, count), every DropWarning's, the last `TALLY_WINDOW`
     _first_picture: ClassVar[float | None] = None                   # when the app first showed one (perf_counter)
     _tally_lock: ClassVar[Lock] = Lock()
 
@@ -58,8 +51,7 @@ class DropWarning:
         with DropWarning._tally_lock:
             now: float = self._clock()
             DropWarning._forget(now)
-            DropWarning._recent.append((now, self.stage, count))
-            DropWarning._totals[self.stage] = DropWarning._totals.get(self.stage, 0) + count
+            DropWarning._recent.append((now, count))
 
     def warn(self, now: float) -> None:
         """The drops since the last warning, logged when `WARN_INTERVAL` has passed since it; `now` in seconds, from
@@ -75,20 +67,11 @@ class DropWarning:
     # ── The tally ──────────────────────────────────────────────────────
 
     @classmethod
-    def counts(cls, now: float) -> dict[str, DropCount]:
-        """Per stage that dropped, its drops of the last `TALLY_WINDOW` up to `now` (perf_counter) and since the start
-        of the run."""
-        with cls._tally_lock:
-            cls._forget(now)
-            recent: dict[str, int] = {}
-            for _, stage, count in cls._recent:
-                recent[stage] = recent.get(stage, 0) + count
-            return {stage: DropCount(recent.get(stage, 0), total) for stage, total in cls._totals.items()}
-
-    @classmethod
     def recent(cls, now: float) -> int:
         """The drops of every stage in the last `TALLY_WINDOW` up to `now` (perf_counter)."""
-        return sum(count.recent for count in cls.counts(now).values())
+        with cls._tally_lock:
+            cls._forget(now)
+            return sum(count for _, count in cls._recent)
 
     @classmethod
     def set_first_picture(cls, now: float) -> None:
@@ -106,7 +89,7 @@ class DropWarning:
             if cls._first_picture is None or now - cls._first_picture < START_TIME:
                 return Verdict.GREY
             cls._forget(now)
-            seconds: set[int] = {int(now - dropped_at) for dropped_at, _, _ in cls._recent}
+            seconds: set[int] = {int(now - dropped_at) for dropped_at, _ in cls._recent}
         if not seconds:
             return Verdict.GREEN
         return Verdict.RED if len(seconds) >= TALLY_WINDOW else Verdict.AMBER
@@ -117,7 +100,6 @@ class DropWarning:
         with cls._tally_lock:
             cls._first_picture = None
             cls._recent.clear()
-            cls._totals.clear()
 
     @classmethod
     def _forget(cls, now: float) -> None:

@@ -176,7 +176,7 @@ class TestJournalWriter(unittest.TestCase):
             journal._capturing = True                             # without its writer, so nothing is taken
             for _ in range(1026):
                 journal.submit_observations([])
-            self.assertEqual(DropWarning.counts(0.0)['TrackerJournal'].total, 2)
+            self.assertEqual(journal._drop_warning.total, 2)
             self.assertEqual(journal._dropped, 2)
             journal._capturing = False
 

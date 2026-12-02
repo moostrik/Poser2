@@ -73,10 +73,12 @@ from modules.recording import read_metadata  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
 from modules.settings import Group, SettingsStore  # noqa: E402
 from modules.tracker import PerCamTracker, PerCamTrackerSettings, OcSortTracker  # noqa: E402
-from modules.utils import Broadcast, DropWarning, PerformanceTimer, Rect, Waker  # noqa: E402
+from modules.utils import Broadcast, PerformanceTimer, Rect, Waker  # noqa: E402
+from scripts.drop_tally import DropTally  # noqa: E402
 from modules.video import Hardware, StreamReader  # noqa: E402
 
 logger = logging.getLogger(__name__)
+DROPS: DropTally = DropTally()      # the run's drops, per stage
 
 WARM_UP: float = 3.0            # s before the measured stretch, while the models load, unless `--warm-up` says another
 RECENT: int = 20                # frames back whose image is kept, for the one drawn
@@ -375,7 +377,7 @@ class PcChain:
     def report(self, since: float) -> None:
         """Each stage's durations and arrivals of the frames sent from `since`."""
         logger.info(f'RESULT PC: the pose model on one frame in {self._interval}; dropped: '
-                    f'{", ".join(f"{stage} {count.total}" for stage, count in DropWarning.counts(since).items()) or "none"}; '
+                    f'{", ".join(f"{stage} {count}" for stage, count in DROPS.counts.items()) or "none"}; '
                     f'no render and no segmentation beside it')
         warps: list[float] = [before.elapsed_time(after) / 1000.0 for stamp, before, after in self._kernels if stamp >= since]
         logger.info(f'RESULT PC duration warp kernel on the GPU ({len(warps)}): {spread(warps)}')
@@ -788,6 +790,7 @@ def main(argv: list[str] | None = None) -> int:
                         help='the pose model of --two-models, and the one on the PC')
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
+    DROPS.attach()
 
     devices: list[str] = get_device_list(verbose=True)
     if not devices:

@@ -35,7 +35,8 @@ import numpy as np  # noqa: E402
 from modules.camera import CameraFrame, FrameType  # noqa: E402
 from modules.pose import FrameDict  # noqa: E402
 from modules.settings import BaseSettings, SettingsStore  # noqa: E402
-from modules.utils import Broadcast, DropWarning, PerformanceTimer, install_excepthooks, setup_logging  # noqa: E402
+from modules.utils import Broadcast, PerformanceTimer, install_excepthooks, setup_logging  # noqa: E402
+from scripts.drop_tally import DropTally  # noqa: E402
 from apps.white_space.main import WhiteSpaceMain  # noqa: E402
 from apps.white_space.settings import Stage  # noqa: E402
 
@@ -77,6 +78,8 @@ def main() -> int:
     args = parser.parse_args()
 
     setup_logging(verbose=False, name='white_space')
+    drops = DropTally()             # the run's drops, per stage
+    drops.attach()
     install_excepthooks()
     load_startup = SettingsStore.load_startup
 
@@ -195,7 +198,7 @@ def main() -> int:
                           poses_per_camera=dict(sorted(poses.items())), latency_ms={k: spread(v) for k, v in latency.items()},
                           tracker_updates=gaps(updates), light_ticks=gaps(ticks),
                           waits_ms={k: spread(v) for k, v in sorted(waits.items())},
-                          drops={stage: count.total for stage, count in DropWarning.counts(ended).items()})
+                          drops=dict(drops.counts))
             out: Path = Path(args.out) / f'white_space_{args.label}.json'
             out.write_text(json.dumps(report, indent=2))
             print(json.dumps(report, indent=2), flush=True)

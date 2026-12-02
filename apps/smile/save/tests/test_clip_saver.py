@@ -69,7 +69,7 @@ class TestClipSaverDrops(unittest.TestCase):
             saver.available = True
             for _ in range(3):
                 saver.submit_frame(np.zeros((2, 2, 3), np.uint8))
-            self.assertEqual(DropWarning.counts(0.0)['ClipSaver'].total, 2)
+            self.assertEqual(saver._drop_warning.total, 2)
             saver.stop()
 
 

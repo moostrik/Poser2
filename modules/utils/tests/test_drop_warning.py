@@ -1,9 +1,9 @@
 """DropWarning: drops added between two warnings are one line with their sum, at most once a second; the tally counts
-them per stage when they happen, the last 10 s and since the start."""
+them when they happen, the last 10 s."""
 
 import unittest
 
-from modules.utils import DropCount, DropWarning, Verdict
+from modules.utils import DropWarning, Verdict
 
 
 class DropWarningTest(unittest.TestCase):
@@ -36,7 +36,7 @@ class DropWarningTest(unittest.TestCase):
             warning.warn(100.0)
             warning.add(0)
             warning.warn(102.0)
-        self.assertEqual(DropWarning.counts(100.0), {})
+        self.assertEqual(DropWarning.recent(100.0), 0)
 
     def test_the_reason_is_in_the_line_alone(self) -> None:
         one, other = self.warning('Crop', 'past max_players'), self.warning('Crop')
@@ -45,24 +45,21 @@ class DropWarningTest(unittest.TestCase):
             one.warn(100.0)
         self.assertIn('Crop past max_players: 2 dropped', logs.output[0])
         other.add()
-        self.assertEqual(DropWarning.counts(100.0), {'Crop': DropCount(3, 3)})
+        self.assertEqual(DropWarning.recent(100.0), 3)
         self.assertEqual((one.total, other.total), (2, 1))
 
-    def test_the_tally_counts_each_stage_over_10_s_and_since_the_start(self) -> None:
+    def test_the_tally_counts_every_stage_over_10_s(self) -> None:
         one, other = self.warning('one'), self.warning('other')
         one.add(3)
         self.now = 105.0
         other.add(2)
-        self.assertEqual(DropWarning.counts(105.0), {'one': DropCount(3, 3), 'other': DropCount(2, 2)})
         self.assertEqual(DropWarning.recent(105.0), 5)
-        self.assertEqual(DropWarning.counts(110.0), {'one': DropCount(0, 3), 'other': DropCount(2, 2)})
         self.assertEqual(DropWarning.recent(110.0), 2)
         self.assertEqual(DropWarning.recent(115.0), 0)
-        self.assertEqual(DropWarning.counts(115.0), {'one': DropCount(0, 3), 'other': DropCount(0, 2)})
 
     def test_a_drop_that_is_never_warned_of_counts(self) -> None:
         self.warning('one').add()
-        self.assertEqual(DropWarning.counts(100.0), {'one': DropCount(1, 1)})
+        self.assertEqual(DropWarning.recent(100.0), 1)
 
     def test_old_drops_are_let_go_as_new_ones_come(self) -> None:
         warning = self.warning('one')
@@ -70,7 +67,7 @@ class DropWarningTest(unittest.TestCase):
             self.now += 1.0
             warning.add()
         self.assertEqual(len(DropWarning._recent), 10)
-        self.assertEqual(DropWarning.counts(self.now), {'one': DropCount(10, 100)})
+        self.assertEqual((DropWarning.recent(self.now), warning.total), (10, 100))
 
     def test_the_verdict_is_grey_until_10_s_after_the_first_picture(self) -> None:
         self.assertEqual(DropWarning.verdict(100.0), Verdict.GREY)
