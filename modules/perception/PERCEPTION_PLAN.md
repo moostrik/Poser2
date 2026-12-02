@@ -40,21 +40,9 @@ numbers in TIMING.md, "The mask at the crop's size"). Two questions are Matthias
 
 ## C. The mask's memory per player
 
-RVM carries each player's memory from frame to frame and needs about 15 frames to settle after it starts from zero
-(RVM's paper, not checked here).
-
-C1. **The reset as a switch.** Today `reset_interval` wipes every player's memory each 60 batches in low_flow (1.2 s)
-    and 240 in hd_trio, and cannot be turned off (`min=1`) **(seen)**; it was put in against artifacts (Matthias). A
-    `reset_enabled` switch beside the interval, off in both apps' settings files, so the artifacts can be judged with
-    the memory kept, and the reset turned back on if they return.
-C2. **The memory follows the player, not the id.** Today the memory is keyed by `track_id` alone and rebuilt each batch
-    from the batch's players (`Segmenter._infer`) **(seen)**: a player whose image dropped for one frame starts again
-    from zero, and a new player who takes an id with no batch between inherits the last player's memory. The crop
-    hands on its tracklet's birth (`created_at`, as `Perception` keeps its filters); the segmenter keeps each player's
-    birth with the memory, starts from zero when the birth differs, keeps a player's memory through a dropped image,
-    and lets go of ids no longer among the poses. Unit tests: a new birth starts from zero, a dropped image keeps it.
-C3. **The check.** low_flow `-sim` on `20261201-210819_LowMeasure`, reset off: a mask on every frame with a player and the
-    `Segmentation` timer as at B3; the artifacts seen in the app (his eye).
+Built: each player's memory kept with its birth, the reset a switch, off in low_flow's and hd_trio's settings files
+(PERCEPTION.md, the runs in TIMING.md, "The mask at the crop's size"). Owed: the artifacts the reset was put in
+against, judged by eye in the app with the memory kept (Matthias); the reset goes back on if they return.
 
 ## D. RVM on the OAK4
 
@@ -76,3 +64,9 @@ The numbers go into TIMING.md; whether low_flow takes the mask from the camera i
 
 - low_flow's camera route live on the OAK4, with a player.
 - deep_flow's replay: its poses' way is new, and the plan's runs had none of it.
+
+## Rules it touches
+
+- CLAUDE.md, Settings: a setting follows the quantity it controls (the reset's switch beside its interval)
+- CLAUDE.md, Data pipeline: a stage treats a missing value the same whatever its cause (a dropped image keeps the memory)
+- CLAUDE.md, Performance: prefer the design with the lower latency, measured in the context of the app (D)

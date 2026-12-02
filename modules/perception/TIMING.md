@@ -177,6 +177,19 @@ segmentation`, 1000 runs after 100 on seeded crops, the same timer; 2026-12-02 *
 - The dynamic engine is as fast as the fixed one, alone and in the app: a run's spread is larger than their difference
   **(seen)**. Against `ULTRA` the mask at 600x800 costs about 0.4 ms in the app **(seen)**
 
+With each player's memory kept (`reset_enabled` off, the memory following the player's birth), the same low_flow runs
+with the dynamic engine at 600x800, 2026-12-02 **(seen)**:
+
+| Run | Frames with a player | With its mask | Segmenter drops | Starts from zero | `Segmentation` mean / p99 ms |
+|-----|----------------------|---------------|-----------------|------------------|------------------------------|
+| 1   | 1775                 | 1763          | 13              | 2                | 6.04 / 24.93                 |
+| 2   | 1779                 | 1772          | 8               | 2                | 5.25 / 13.72                 |
+
+- A frame with a player lacks its mask only where the segmenter dropped its batch **(seen)**
+- Both runs start the player from zero at the same two moments (17.6 and 27.2 s in), where the recording gives the
+  slot a new player or none **(deduction)**; the reset at 60 batches cleared it about 30 times in 40 s
+- The means are within the spread of the runs above; run 1's p99 and drops are above it, run 2's within **(seen)**
+
 hd_trio `-sim` on `intro_1` (its settings file, `studio`: three OAK-Ds at P720 square, crops 540x720), the PC person
 detector on as the recording holds no tracklets, its own engine (batch 3, 207 layers, within PyTorch FP16 as above),
 two runs of 40 s from 10 s after the first perception frame, 2026-12-02 **(seen)**: of the frames with a player, 1838
