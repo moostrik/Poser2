@@ -37,17 +37,6 @@ back to the crop's size guided by the full picture. One model takes any crop siz
 (Matthias, 2026-12-01). The crop size is the largest a player's crop can be: each crop is still its box and padding
 resampled to it (`CropExtractor._cut`) **(seen)**.
 
-B1. **The export.** Today `tools/models/export_rvm_to_onnx.py` exports at ratio 1, where RVM skips its refiner, and the
-    segmenter resizes crops to the model's size itself (`needs_resize` in `Segmenter._infer`) and sizes its zero states
-    by the crop (`_setup`) **(seen)**. It becomes: the graph resizes the crop to the network's size (480x640, the
-    script's default argument; a smaller one is one export away, no app setting), runs the network and the refiner, and
-    gives `pha` at the crop's size, without `fgr`, which the segmenter doesn't read **(seen)**; the crop's height and
-    width are dynamic, the network's and the recurrent states' fixed. The segmenter's own resize goes and its zero
-    states take the network's size. The engine (`export_rvm_onnx_to_trt.py`, `makemodels.bat`) gets one optimization
-    profile from 384x512 to 1080x1440, its optimum at low_flow's 600x800; for B3 only, a fixed 600x800 engine of the same
-    graph. Checked against RVM's PyTorch on crops of `20261201-210819_LowMeasure`: the same mask within FP16, the
-    refiner on its own too, as its variances are differences of near numbers where FP16 is weakest **(deduction)**; if it
-    is off, the refiner stays FP32.
 B2. **The settings.** Today the segmentation's size is a fixed list (`Resolution`, `RESOLUTION_DIMS`, `_MODELS`) whose
     largest upscales, and one number is both the crop's and the network's. The crop's size becomes the camera's
     delivered rows by 3:4 (low_flow: oak4 `delivered_size` from its camera settings, 600x800; hd_trio: its OAK-D mode's

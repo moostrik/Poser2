@@ -119,6 +119,48 @@ model's size. In the app: low_flow `-sim` on `20261112-125832_measure_v2`, 20 s,
 
 In the app the timer holds the wait for its crops and for the GPU the pose and the render share **(deduction)**.
 
+## The mask at the crop's size
+
+RVM exported with its refiner (`tools/models/export_rvm_to_onnx.py`): the crop in at its size, the network at 480x640,
+the matte out at the crop's size. Against RVM's own PyTorch forward in FP32 at `downsample_ratio` 0.8, on 200
+consecutive crops of `20261201-210819_LowMeasure` at 600x800 (one player), the recurrent states carried, the matte's
+difference in [0, 1], 2026-12-02 (`check.py`, not committed) **(seen)**:
+
+| What                              | Max    | p99.9  | Mean     | Pixels off > 1/255 |
+|-----------------------------------|--------|--------|----------|--------------------|
+| The export's graph, PyTorch FP32  | 0      | 0      | 0        | 0                  |
+| RVM PyTorch FP16                  | 0.1162 | 0.0313 | 0.000245 | 1.51%              |
+| Engine, 180 layers (dynamic)      | 0.0834 | 0.0262 | 0.000237 | 1.68%              |
+| Engine, 180 layers (fixed)        | 0.0890 | 0.0264 | 0.000238 | 1.67%              |
+| Engine, 256 to 271 layers         | 0.1719 | 0.0657 | 0.000415 | 2.06%              |
+| The refiner alone, FP16 vs FP32   | 0.0061 | 0.0009 | 0.000010 | 0                  |
+
+The old engines the same way, against RVM PyTorch FP32 at ratio 1 at their size: `ULTRA` 0.000190 mean (PyTorch FP16
+0.000136), `EXTREME` 0.000386 (0.000322) **(seen)**.
+
+- The refiner in FP16 adds nothing that shows: it stays FP16 **(seen)**
+- A build at optimization level 5 comes out with about 180 layers or about 260, from the same graph and settings: of
+  two builds each, the 384x512 to 1080x1440 profile gave 181 and 180, the fixed 600x800 256 and 180, a 480x640 to
+  864x1152 profile 266 and 271, level 3 259 **(seen)**. The 180-layer builds are the faster (below) and the closer to
+  PyTorch (above) **(seen)**; which one a build lands on is TensorRT's timing of its tactics **(deduction)**, so a new
+  engine is checked by its layer count
+
+The engines alone, interleaved in rounds of 200 runs on the same crops, the states carried, 2000 runs each, GPU time
+(CUDA events) mean / p50 / p99 ms, idle GPU, batch 1 (`engine_bench.py`, not committed) **(seen)**:
+
+| Engine                                   | Layers | Run 1               | Run 2               |
+|------------------------------------------|--------|---------------------|---------------------|
+| Dynamic 384x512 to 1080x1440, level 5    | 181    | 2.16 / 2.09 / 3.56  | 2.15 / 2.09 / 3.32  |
+| Dynamic, again                           | 180    | 2.17 / 2.10 / 3.41  |                     |
+| Fixed 600x800, level 5                   | 256    | 2.69 / 2.62 / 4.16  | 2.73 / 2.62 / 4.26  |
+| Fixed 600x800, again                     | 180    | 2.24 / 2.11 / 4.70  |                     |
+| Dynamic 480x640 to 864x1152, level 5     | 266    | 2.68 / 2.61 / 4.10  | 2.73 / 2.62 / 4.50  |
+| Dynamic 384x512 to 1080x1440, level 3    | 259    | 2.83 / 2.72 / 5.19  | 2.81 / 2.71 / 4.44  |
+| `ULTRA` 384x512, no refiner              | 227    | 2.30 / 2.23 / 3.54  | 2.30 / 2.22 / 3.69  |
+| `EXTREME` 768x1024, no refiner           | 218    | 2.78 / 2.71 / 4.05  | 2.79 / 2.72 / 4.12  |
+
+One crop does not fill the GPU: the time follows the layers launched more than the pixels **(deduction)**.
+
 ## The pose models
 
 Idle GPU, TensorRT, 300 crops of three photos, each model at its input size (`h2_fp16.py`, `h3_models.py`, not

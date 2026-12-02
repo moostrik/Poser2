@@ -16,7 +16,6 @@ from .settings import SegmenterSettings
 
 logger = logging.getLogger(__name__)
 
-RECURRENT_CHANNELS: tuple[tuple[int, int], ...] = ((16, 2), (20, 4), (40, 8), (64, 16))     # (channels, downscale) of r1..r4
 STATE_INPUTS: tuple[str, ...] = ('r1i', 'r2i', 'r3i', 'r4i')
 STATE_OUTPUTS: tuple[str, ...] = ('r1o', 'r2o', 'r3o', 'r4o')
 
@@ -40,11 +39,11 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
         super().__init__(settings, "Segmenter")
 
         self.max_batch: int = min(settings.max_players, 4)
-        self._model_size: tuple[int, int] = (settings.width, settings.height)
+        self._crop_size: tuple[int, int] = (settings.width, settings.height)
         self._engine: Engine = make_engine(settings.model_type, settings.model_file(settings.model),
                                            self.max_batch if settings.model_type is ModelType.ONNX else None)
         self._states: dict[int, RecurrentState] = {}    # per track id: each player's memory of the earlier frames
-        self._zero_states: list[torch.Tensor] = []      # (1, C, h, w) per recurrent input, for a new player
+        self._zero_states: list[torch.Tensor] = []      # (1, C, h, w) per recurrent input at the network's size, for a new player
         self._reset_interval: int = settings.reset_interval
         self._batch_count: int = 0
 
@@ -113,10 +112,10 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
     def _setup(self) -> None:
         assert self._stream is not None
         self._engine.setup(self._stream)
-        width, height = self._model_size
+        width, height = self._crop_size
         dtype: torch.dtype = self._engine.dtype('src')
         with torch.cuda.stream(self._stream):
-            self._zero_states = [torch.zeros((1, c, height // s, width // s), dtype=dtype, device='cuda') for c, s in RECURRENT_CHANNELS]
+            self._zero_states = [torch.zeros((1, *self._engine.shape(name)[1:]), dtype=dtype, device='cuda') for name in STATE_INPUTS]
             warm_up = torch.zeros((3, height, width), dtype=torch.float32, device='cuda')
         self._infer([warm_up] * self.max_batch, list(range(self.max_batch)), None)
         self._stream.synchronize()
@@ -127,19 +126,14 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
                ready: torch.cuda.Event | None) -> tuple[torch.Tensor, torch.Tensor, torch.cuda.Event]:
         """The alpha matte (N, h, w) and the foreground (N, 3, h, w), the crops multiplied by it, for the crops (3, h, w)
         RGB in [0, 1] of the players `track_ids`, read once `ready` is recorded; and the event recorded after they are
-        written. Each player's recurrent state goes in with its crop and comes out for its next."""
+        written. The model takes the crops at their size and gives the matte at it. Each player's recurrent state goes
+        in with its crop and comes out for its next."""
         assert self._stream is not None
-        width, height = self._model_size
         src_dtype: torch.dtype = self._engine.dtype('src')
         with torch.cuda.stream(self._stream):
             if ready is not None:
                 self._stream.wait_event(ready)      # the crops are written on the crop stream
-            original: torch.Tensor = torch.stack(images, dim=0).to(src_dtype)
-            crop_h, crop_w = original.shape[2], original.shape[3]
-            needs_resize: bool = crop_h != height or crop_w != width
-            src: torch.Tensor = original
-            if needs_resize:
-                src = torch.nn.functional.interpolate(original, size=(height, width), mode='bilinear', align_corners=False)
+            src: torch.Tensor = torch.stack(images, dim=0).to(src_dtype)
             inputs: dict[str, torch.Tensor] = {'src': src}
             for k, name in enumerate(STATE_INPUTS):
                 sources = [self._states[t].tensors()[k] if t in self._states else self._zero_states[k] for t in track_ids]
@@ -147,9 +141,7 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
             outputs: dict[str, torch.Tensor] = self._engine.run(inputs)
             self._states = {t: RecurrentState(*(outputs[name][i:i + 1] for name in STATE_OUTPUTS)) for i, t in enumerate(track_ids)}
             mask: torch.Tensor = outputs['pha'].squeeze(1)
-            if needs_resize:
-                mask = torch.nn.functional.interpolate(mask.unsqueeze(1), size=(crop_h, crop_w), mode='bilinear', align_corners=False).squeeze(1)
-            foreground: torch.Tensor = original * mask.unsqueeze(1)
+            foreground: torch.Tensor = src * mask.unsqueeze(1)
             written: torch.cuda.Event = torch.cuda.Event()
             written.record(self._stream)
         self._stream.synchronize()              # handed on written: its readers are outside the package

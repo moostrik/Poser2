@@ -23,6 +23,10 @@ class Engine(ABC):
         """The torch type of an input or output."""
 
     @abstractmethod
+    def shape(self, name: str) -> tuple[int, ...]:
+        """The shape of an input or output as the model fixes it, -1 where it is dynamic."""
+
+    @abstractmethod
     def run(self, inputs: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         """The outputs by name, on the GPU, for the inputs by name (on the GPU, in their types, written on the stream
         or waited for on it), queued on the stream: a reader on the CPU synchronizes it first."""

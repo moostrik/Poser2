@@ -38,6 +38,9 @@ class TrtEngine(Engine):
     def dtype(self, name: str) -> torch.dtype:
         return torch.from_numpy(np.empty(0, dtype=trt.nptype(self._engine.get_tensor_dtype(name)))).dtype
 
+    def shape(self, name: str) -> tuple[int, ...]:
+        return tuple(self._engine.get_tensor_shape(name))
+
     def run(self, inputs: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         outputs: dict[str, torch.Tensor] = {}
         with torch.cuda.stream(self._stream):

@@ -24,6 +24,7 @@ class OnnxEngine(Engine):
         self.max_batch: int | None = max_batch
         self._session: ort.InferenceSession | None = None
         self._types: dict[str, str] = {}
+        self._shapes: dict[str, tuple[int, ...]] = {}
         self._stream: torch.cuda.Stream
 
     def setup(self, stream: torch.cuda.Stream) -> None:
@@ -49,9 +50,14 @@ class OnnxEngine(Engine):
         self.input_names = [i.name for i in self._session.get_inputs()]
         self.output_names = [o.name for o in self._session.get_outputs()]
         self._types = {i.name: i.type for i in self._session.get_inputs()} | {o.name: o.type for o in self._session.get_outputs()}
+        self._shapes = {v.name: tuple(d if isinstance(d, int) else -1 for d in v.shape)
+                        for v in [*self._session.get_inputs(), *self._session.get_outputs()]}
 
     def dtype(self, name: str) -> torch.dtype:
         return TYPES[self._types[name]][1]
+
+    def shape(self, name: str) -> tuple[int, ...]:
+        return self._shapes[name]
 
     def run(self, inputs: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         assert self._session is not None
