@@ -97,8 +97,9 @@ frame, the capture and the preview are render's: [SCREEN_RECORDING.md](../render
 
 ### What gets recorded
 
-The recorder's settings are the group `screen_recorder` at the root of an app's settings, so it has a tab
-of its own on the panel (deep_flow and low_flow). It holds four groups, in the order the recorder uses them:
+The recorder's settings are the group `render.recorder` of an app's setup, a card in the panel's Render tab
+(deep_flow and low_flow): it records the output, which the render draws. It holds four groups, in the order the
+recorder uses them:
 
 | Group     | Fields                                                 | Readouts                 |
 |-----------|--------------------------------------------------------|--------------------------|

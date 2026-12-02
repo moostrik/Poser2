@@ -246,11 +246,13 @@ class ViewportsSettings(render.ViewportsSettings):
 
 
 class RenderSettings(BaseSettings):
-    """The render: the freeze, the viewports, the colors and the monitors, whose cards open in the viewports' lists."""
+    """The render: the freeze, the viewports, the colors, the monitors, whose cards open in the viewports' lists, and the
+    recorder of the output."""
     freeze_frame: Field[bool]                    = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
     viewports: Group[ViewportsSettings]          = Group(ViewportsSettings, description="The viewports in the main window, each a list of its monitors, the bottom layer first")
     colors : Group[render.ColorSettings]         = Group(render.ColorSettings)
     monitors: Group[MonitorsSettings]            = Group(MonitorsSettings, layers=True)
+    recorder: Group[ScreenRecorderSettings]      = Group(ScreenRecorderSettings, description="The screen recorder: records the output")
 
 
 class DeepFlowWindowManagerSettings(WindowManagerSettings):
@@ -286,7 +288,6 @@ class SetupSettings(BaseSettings):
     flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps], files=True)      # the chain, in files of its own
     render: Group[RenderSettings] = Group(RenderSettings)
     window : Group[DeepFlowWindowManagerSettings] = Group(DeepFlowWindowManagerSettings)
-    screen_recorder: Group[ScreenRecorderSettings] = Group(ScreenRecorderSettings)
     inout : Group[InOutGroup]     = Group(InOutGroup)
     panel : Group[PanelSettings]  = Group(PanelSettings)
 

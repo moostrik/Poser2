@@ -192,7 +192,7 @@ class LowFlowMain:
         self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
 
         # RENDER
-        self.render = LowFlowRender(self.board, self.settings.setup.render, self.settings.setup.flow, self.settings.setup.window, self.settings.setup.screen_recorder, f'{DATA_PATH}/screen_recordings',
+        self.render = LowFlowRender(self.board, self.settings.setup.render, self.settings.setup.flow, self.settings.setup.window, self.settings.setup.render.recorder, f'{DATA_PATH}/screen_recordings',
                                             perception.tracker, num_cams=len(self.cameras), max_players=max_players)
         self.render.add_exit_callback(self.stop)
         for camera in self.cameras:

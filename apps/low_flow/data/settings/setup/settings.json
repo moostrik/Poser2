@@ -463,6 +463,30 @@
             "angle_offset": "NONE"
           }
         }
+      },
+      "recorder": {
+        "frame": {
+          "main_window": false,
+          "size": "UHD",
+          "portrait": true,
+          "width": 2160,
+          "height": 3840,
+          "fill": false
+        },
+        "quality": {
+          "chroma": "YUV444",
+          "bit_depth": "BIT_8",
+          "frame_step": 1
+        },
+        "record": {
+          "look_back": false,
+          "duration": 0.0,
+          "ram_reserve": 8.0
+        },
+        "take": {
+          "name": "Harry",
+          "quality": 18
+        }
       }
     },
     "window": {
@@ -480,30 +504,6 @@
         "y": 128,
         "width": 1918,
         "height": 2080
-      }
-    },
-    "screen_recorder": {
-      "frame": {
-        "main_window": false,
-        "size": "UHD",
-        "portrait": true,
-        "width": 2160,
-        "height": 3840,
-        "fill": false
-      },
-      "quality": {
-        "chroma": "YUV444",
-        "bit_depth": "BIT_8",
-        "frame_step": 1
-      },
-      "record": {
-        "look_back": false,
-        "duration": 0.0,
-        "ram_reserve": 8.0
-      },
-      "take": {
-        "name": "Harry",
-        "quality": 18
       }
     },
     "inout": {

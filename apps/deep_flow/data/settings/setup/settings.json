@@ -467,6 +467,30 @@
             "angle_offset": "NONE"
           }
         }
+      },
+      "recorder": {
+        "frame": {
+          "main_window": false,
+          "size": "UHD",
+          "portrait": true,
+          "width": 2160,
+          "height": 3840,
+          "fill": false
+        },
+        "quality": {
+          "chroma": "YUV444",
+          "bit_depth": "BIT_8",
+          "frame_step": 1
+        },
+        "record": {
+          "look_back": false,
+          "duration": 0.0,
+          "ram_reserve": 8.0
+        },
+        "take": {
+          "name": "",
+          "quality": 18
+        }
       }
     },
     "window": {
@@ -493,30 +517,6 @@
         "y": 100,
         "width": 1920,
         "height": 1080
-      }
-    },
-    "screen_recorder": {
-      "frame": {
-        "main_window": false,
-        "size": "UHD",
-        "portrait": true,
-        "width": 2160,
-        "height": 3840,
-        "fill": false
-      },
-      "quality": {
-        "chroma": "YUV444",
-        "bit_depth": "BIT_8",
-        "frame_step": 1
-      },
-      "record": {
-        "look_back": false,
-        "duration": 0.0,
-        "ram_reserve": 8.0
-      },
-      "take": {
-        "name": "",
-        "quality": 18
       }
     },
     "inout": {
