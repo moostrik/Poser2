@@ -259,12 +259,10 @@ def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, detector_arc
     network.input.setBlocking(True)             # each crop has its pose
     poses: dai.Node.Output = add_pose_gather(pipeline, crop.crops, network.out)
     poses.link(crop.last_poses)
-    if nms is None:
-        return ModelChainOutputs(tracklets, detection.detectionParser.inputConfig, crops=crop.crops, poses=poses,
-                                 crop_settings=crop.settings)
     return ModelChainOutputs(tracklets, detection.detectionParser.inputConfig, crops=crop.crops, poses=poses,
-                             crop_settings=crop.settings, masks=add_player_masks(pipeline, nms.grouped, tracklets, crop.crops),
-                             nms_settings=nms.settings)
+                             crop_settings=crop.settings,
+                             masks=add_player_masks(pipeline, nms.grouped, tracklets, crop.crops) if nms is not None else None,
+                             nms_settings=nms.settings if nms is not None else None)
 
 
 def add_depth(pipeline: dai.Pipeline, fps: float, model: DepthModel) -> tuple[dai.Node.Output, dai.Node.Input]:
