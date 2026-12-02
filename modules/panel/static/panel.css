@@ -31,6 +31,11 @@ html { overflow-y: scroll; }
 .q-select.q-field--dense.q-field--float .q-field__label { max-width: none; overflow: visible; }
 .q-select.q-field--dense .q-field__append { padding-top: 10px; }
 
+/* The layer lists, two by two; the lists on one line are as high as the highest, their add dropdowns at its foot. */
+.poser-layer-list { flex: 1 1 calc(50% - 1rem); min-width: 20rem; align-self: stretch; display: flex; flex-direction: column; }
+.poser-layer-list > .poser-layer-list-body { flex: 1 1 auto; }
+.poser-layer-list-rows { flex: 1 1 auto; }
+
 /* The timeline: the range's blue fills `--played` of the way from the in handle to the out handle. */
 .poser-timeline .q-slider__selection { background: linear-gradient(to right, currentColor var(--played), transparent var(--played)); }
 

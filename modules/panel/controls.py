@@ -1209,9 +1209,9 @@ class LayerList(SortableList):
         enum_type = _enum_type(self.field)
         assert enum_type is not None    # control_class sends any other field to Fallback
         self.members = list(enum_type)
-        with ui.column().classes("w-full gap-1"):
-            self.container = ui.column().classes("w-full gap-1")
-            self.add = ui.select({}, label=self.label, on_change=lambda e: self._add(e.value)).props(
+        with ui.column().classes("w-full gap-1 poser-layer-list-body"):
+            self.container = ui.column().classes("w-full gap-1 poser-layer-list-rows")
+            self.add =ui.select({}, label=self.label, on_change=lambda e: self._add(e.value)).props(
                 "dense outlined" + self.lock()).classes("w-full")
             self.tooltip(self.add)
         self._take(self.shown[0])
@@ -1446,5 +1446,5 @@ def build_entry(settings: BaseSettings, name: str, field: Field, layers: Layers 
         return InitField(settings, name, field)
     with ui.element("div").classes(css) as entry:
         if widget is Widget.layer_list:
-            entry.style("flex: 1 1 calc(50% - 1rem); min-width: 20rem")     # two by two
+            entry.classes("poser-layer-list")
         return build_control(settings, name, field, layers)
