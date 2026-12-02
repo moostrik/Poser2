@@ -46,7 +46,8 @@ class FakeCrops:
         self.hold: threading.Event | None = None
         self.held: threading.Event = threading.Event()
 
-    def process(self, frames: FrameDict, snapshot: tuple, lost: Mapping[int, float], index: int) -> None:
+    def process(self, frames: FrameDict, snapshot: tuple, lost: Mapping[int, float], index: int,
+                births: Mapping[int, float] | None = None) -> None:
         self.indices.append(index)
         self.lost = dict(lost)
         if self.hold is not None and not self.held.is_set():
@@ -287,10 +288,11 @@ class TestThread(PerceptionCase):
     def test_a_failed_crop_step_hands_its_set_on_once_with_its_images_none_and_counts_it_once(self) -> None:
         process = self.crops.process
 
-        def failing(frames: FrameDict, snapshot: tuple, lost: Mapping[int, float], index: int) -> None:
+        def failing(frames: FrameDict, snapshot: tuple, lost: Mapping[int, float], index: int,
+                    births: Mapping[int, float] | None = None) -> None:
             if snapshot[1][0] == 10.1 and snapshot[0][0] is not None:
                 raise ValueError("fails")
-            process(frames, snapshot, lost, index)
+            process(frames, snapshot, lost, index, births)
         self.crops.process = failing
         self.perception.start()
         with self.assertLogs('modules.utils.stage', 'ERROR'):

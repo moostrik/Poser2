@@ -1,6 +1,7 @@
 """The segmenter's queue on its own thread, with a fake model: a batch replaced while the model runs is
 counted and reaches no callback; the batches it ran reach the callbacks from its thread; every player's memory is
-cleared each `reset_interval` batches."""
+cleared each `reset_interval` batches while `reset_enabled`, kept with its birth through a dropped image, and let go
+with its id."""
 
 import threading
 import unittest
@@ -9,6 +10,7 @@ import torch
 
 from modules.perception import ModelType, crop, segmentation
 from modules.pose import BBox, Frame
+from modules.perception.segmentation.recurrent_state import RecurrentState
 from modules.utils import Rect
 
 
@@ -27,7 +29,7 @@ class FakeModel:
         self.running = threading.Event()
         self.release = threading.Event()
 
-    def infer(self, images: list[torch.Tensor], track_ids: list[int],
+    def infer(self, images: list[torch.Tensor], track_ids: list[int], births: list[float | None],
               ready: torch.cuda.Event | None) -> tuple[torch.Tensor, torch.Tensor, torch.cuda.Event]:
         self.running.set()
         self.release.wait(2.0)
@@ -95,7 +97,7 @@ class SegmenterTest(unittest.TestCase):
         settings.initialize()
         segmenter = segmentation.Segmenter(settings, (6, 8))
 
-        def fail(images, track_ids, ready) -> tuple[torch.Tensor, torch.Tensor, torch.cuda.Event]:
+        def fail(images, track_ids, births, ready) -> tuple[torch.Tensor, torch.Tensor, torch.cuda.Event]:
             raise ValueError("fails")
         segmenter._setup = lambda: None
         segmenter._infer = fail
@@ -109,6 +111,61 @@ class SegmenterTest(unittest.TestCase):
         finally:
             segmenter.stop()
         self.assertEqual((len(told), told[0][0].mask, segmenter._stage.dropped), (1, None, 1))
+
+
+class MemoryTest(unittest.TestCase):
+    """Each player's memory, run on the segmenter's thread's step (`_process`) with a model that keeps it."""
+
+    def setUp(self) -> None:
+        self.settings = segmentation.SegmenterSettings(model_type=ModelType.ONNX, reset_interval=1, max_players=2)
+        self.settings.initialize()
+        self.settings.reset_enabled = False
+        self.segmenter = segmentation.Segmenter(self.settings, (6, 8))
+        self.segmenter._infer = self.infer
+        self.segmenter._put = lambda key, item: self.segmenter._process({key: item})     # run at once, on this thread
+        self.remembered: list[dict[int, float | None]] = []     # per run: the births of the memories it went on from
+
+    def infer(self, images: list[torch.Tensor], track_ids: list[int], births: list[float | None],
+              ready: torch.cuda.Event | None) -> tuple[torch.Tensor, torch.Tensor, torch.cuda.Event]:
+        states = self.segmenter._states
+        self.remembered.append({t: states[t].created_at for t in track_ids if t in states})
+        for t, birth in zip(track_ids, births):
+            states[t] = RecurrentState(birth, *(torch.zeros(1) for _ in range(4)))
+        n = len(images)
+        return torch.zeros((n, 1, 1)), torch.zeros((n, 3, 1, 1)), WRITTEN
+
+    def run_batch(self, crops: dict[int, float | None], players: set[int] | None = None) -> None:
+        """One batch: a crop per player in `crops` born at its value, None for a dropped image; `players` the poses,
+        those of `crops` by default."""
+        ids: set[int] = set(crops) if players is None else players
+        poses = {t: Frame(track_id=t, cam_id=0, timestamp=1.0) for t in ids}
+        images = {t: crop.Image(crop=torch.zeros(1) if birth is not None else None, created_at=birth) for t, birth in crops.items()}
+        self.segmenter.submit(poses, images)
+
+    def test_a_new_birth_on_the_id_starts_from_zero(self) -> None:
+        self.run_batch({0: 1.0})
+        self.run_batch({0: 1.0})
+        self.run_batch({0: 2.0})
+        self.assertEqual(self.remembered, [{}, {0: 1.0}, {}])
+
+    def test_a_dropped_image_keeps_the_memory(self) -> None:
+        self.run_batch({0: 1.0})
+        self.run_batch({0: None})        # its image dropped
+        self.run_batch({0: 1.0})
+        self.assertEqual(self.remembered, [{}, {0: 1.0}])
+
+    def test_an_id_no_longer_among_the_poses_lets_it_go(self) -> None:
+        self.run_batch({0: 1.0, 1: 1.0})
+        self.run_batch({1: 1.0})
+        self.run_batch({0: 1.0, 1: 1.0})
+        self.assertEqual(self.remembered, [{}, {1: 1.0}, {1: 1.0}])
+
+    def test_the_reset_clears_it_only_when_enabled(self) -> None:
+        self.run_batch({0: 1.0})
+        self.run_batch({0: 1.0})
+        self.settings.reset_enabled = True
+        self.run_batch({0: 1.0})
+        self.assertEqual(self.remembered, [{}, {0: 1.0}, {}])
 
 
 class ModelFileTest(unittest.TestCase):

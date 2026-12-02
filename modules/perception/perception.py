@@ -69,7 +69,8 @@ class PoseProducer(Protocol):
 
 class CropStep(Protocol):
     """The crop step that hands the frames to the models (`CropExtractor`)."""
-    def process(self, frames: FrameDict, snapshot: ImageSnapshot, lost: Mapping[int, float], index: int) -> None: ...
+    def process(self, frames: FrameDict, snapshot: ImageSnapshot, lost: Mapping[int, float], index: int,
+                births: Mapping[int, float]) -> None: ...
 
 
 class Detector(Protocol):
@@ -165,11 +166,12 @@ class Perception:
                 self._sizes[cam_id] = (int(image.shape[2]), int(image.shape[1]))
         with self._lock:
             tracklets: dict[int, Tracklet[TrackerAnnotation | None]] = dict(self._tracklets)
-        lost: dict[int, float] = {track_id: tracklet.created_at for track_id, tracklet in tracklets.items() if tracklet.is_lost}
+        births: dict[int, float] = {track_id: tracklet.created_at for track_id, tracklet in tracklets.items()}
+        lost: dict[int, float] = {track_id: births[track_id] for track_id, tracklet in tracklets.items() if tracklet.is_lost}
         detected: list[GpuImage] = []
         if self._detector is not None and ready is not None and self._detector.is_due(index):
             detected = [GpuImage(cam_id, timestamps[cam_id], image, ready) for cam_id, image in images.items() if image is not None]
-        self._crops.process(self.frames(timestamps, self._sizes, tracklets), snapshot, lost, index)
+        self._crops.process(self.frames(timestamps, self._sizes, tracklets), snapshot, lost, index, births)
         self._index += 1        # counted once: a set whose crop step failed comes again, dropped
         for gpu_image in detected:
             try:

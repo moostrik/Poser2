@@ -20,10 +20,12 @@ class Image:
                    already written.
         box:       The window the crop was cut at, uv on the camera image (rows down); None for a crop not cut
                    by the crop step.
+        created_at: The birth of the crop's player (its tracklet's `created_at`); None when not given.
     """
     crop: torch.Tensor | None
     ready: torch.cuda.Event | None = None
     box: Rect | None = None
+    created_at: float | None = None
 
 
 CropImageDict: TypeAlias = dict[int, Image]

@@ -21,7 +21,7 @@ CROP_ASPECT: float = 3 / 4                      # a crop's width over its height
 STATE_INPUTS: tuple[str, ...] = ('r1i', 'r2i', 'r3i', 'r4i')
 STATE_OUTPUTS: tuple[str, ...] = ('r1o', 'r2o', 'r3o', 'r4o')
 
-Batch: TypeAlias = tuple[FrameDict, list[int], list[torch.Tensor], list[Rect | None], torch.cuda.Event | None]     # poses, ids, crops, their boxes, their event
+Batch: TypeAlias = tuple[FrameDict, list[int], list[float | None], list[torch.Tensor], list[Rect | None], torch.cuda.Event | None]     # poses, ids, their births, crops, their boxes, their event
 
 
 def crop_size(rows: int) -> tuple[int, int]:
@@ -42,6 +42,9 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
     A dropped batch's poses go to the callbacks in its place with each player's mask None, as does a player whose crop
     is None (its image dropped); everything from this thread. `crop_size` (width, height) is its crops' size, which it
     is warmed up at.
+
+    Each player's memory is kept with the player's birth (its crop's `created_at`): a crop of another birth on the id
+    starts from zero, a player without a crop keeps it, and an id no longer among a batch's poses lets it go.
     """
 
     def __init__(self, settings: SegmenterSettings, crop_size: tuple[int, int]) -> None:
@@ -66,6 +69,7 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
             return
 
         track_ids: list[int] = []
+        births: list[float | None] = []
         images: list[torch.Tensor] = []
         boxes: list[Rect | None] = []
         ready: torch.cuda.Event | None = None      # the crops' event, one for the batch
@@ -73,6 +77,7 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
             image: torch.Tensor | None = crops[track_id].crop if track_id in crops else None
             if image is not None:                   # None: its image was dropped
                 track_ids.append(track_id)
+                births.append(crops[track_id].created_at)
                 images.append(image)
                 boxes.append(crops[track_id].box)
                 ready = crops[track_id].ready
@@ -80,8 +85,8 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
         max_batch: int = self.max_batch
         if len(images) > max_batch:
             logger.warning(f"Segmentation: batch size {len(images)} exceeds max {max_batch}, only the first {max_batch} run")
-            track_ids, images, boxes = track_ids[:max_batch], images[:max_batch], boxes[:max_batch]
-        self._put(0, (poses, track_ids, images, boxes, ready))
+            track_ids, births, images, boxes = track_ids[:max_batch], births[:max_batch], images[:max_batch], boxes[:max_batch]
+        self._put(0, (poses, track_ids, births, images, boxes, ready))
 
     def add_segmentation_callback(self, callback: ImageCallback) -> None:
         self._callbacks.add_callback(callback)
@@ -93,7 +98,8 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
         self._callbacks(poses, images)
 
     def _process(self, items: dict[int, Batch]) -> None:
-        poses, track_ids, images, boxes, ready = items[0]
+        poses, track_ids, births, images, boxes, ready = items[0]
+        self._keep_states(poses, track_ids, births)
         if not images:      # no players, or their images dropped: each player's mask None
             self._notify_callbacks(poses, _without_masks(poses))
             return
@@ -104,7 +110,7 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
             self._states.clear()
 
         start: float = time.perf_counter()
-        masks, foregrounds, written = self._infer(images, track_ids, ready)
+        masks, foregrounds, written = self._infer(images, track_ids, births, ready)
         self._process_timer.add_time((time.perf_counter() - start) * 1000.0, report=self.settings.verbose)
 
         results: ImageDict = _without_masks(poses)      # a player without a crop (its image dropped) stays None
@@ -113,6 +119,16 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
                 results[track_id] = Image(mask=masks[i], foreground=foregrounds[i], timestamp=poses[track_id].timestamp,
                                            ready=written, box=boxes[i])
         self._notify_callbacks(poses, results)
+
+    def _keep_states(self, poses: FrameDict, track_ids: list[int], births: list[float | None]) -> None:
+        """The memories this batch goes on from: an id no longer among the poses lets its memory go, a crop of another
+        birth than its id's memory starts from zero; a player without a crop keeps its memory."""
+        for track_id in [t for t in self._states if t not in poses]:
+            del self._states[track_id]
+        for track_id, birth in zip(track_ids, births):
+            state: RecurrentState | None = self._states.get(track_id)
+            if state is not None and state.created_at != birth:
+                del self._states[track_id]
 
     def _drop(self, key: int, item: Batch) -> None:
         """A dropped batch: each of its players' mask None."""
@@ -126,17 +142,17 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
         with torch.cuda.stream(self._stream):
             self._zero_states = [torch.zeros((1, *self._engine.shape(name)[1:]), dtype=dtype, device='cuda') for name in STATE_INPUTS]
             warm_up = torch.zeros((3, height, width), dtype=torch.float32, device='cuda')
-        self._infer([warm_up] * self.max_batch, list(range(self.max_batch)), None)
+        self._infer([warm_up] * self.max_batch, list(range(self.max_batch)), [None] * self.max_batch, None)
         self._stream.synchronize()
         self._states.clear()
         logger.info(f"Segmentation: model ready: crops {width}x{height} {os.path.basename(self._engine.model_file)}")
 
-    def _infer(self, images: list[torch.Tensor], track_ids: list[int],
+    def _infer(self, images: list[torch.Tensor], track_ids: list[int], births: list[float | None],
                ready: torch.cuda.Event | None) -> tuple[torch.Tensor, torch.Tensor, torch.cuda.Event]:
         """The alpha matte (N, h, w) and the foreground (N, 3, h, w), the crops multiplied by it, for the crops (3, h, w)
-        RGB in [0, 1] of the players `track_ids`, read once `ready` is recorded; and the event recorded after they are
-        written. The model takes the crops at their size and gives the matte at it. Each player's recurrent state goes
-        in with its crop and comes out for its next."""
+        RGB in [0, 1] of the players `track_ids`, born at `births`, read once `ready` is recorded; and the event
+        recorded after they are written. The model takes the crops at their size and gives the matte at it. Each
+        player's recurrent state goes in with its crop and comes out for its next, kept with its birth."""
         assert self._stream is not None
         src_dtype: torch.dtype = self._engine.dtype('src')
         with torch.cuda.stream(self._stream):
@@ -148,7 +164,8 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
                 sources = [self._states[t].tensors()[k] if t in self._states else self._zero_states[k] for t in track_ids]
                 inputs[name] = torch.cat(sources, dim=0)
             outputs: dict[str, torch.Tensor] = self._engine.run(inputs)
-            self._states = {t: RecurrentState(*(outputs[name][i:i + 1] for name in STATE_OUTPUTS)) for i, t in enumerate(track_ids)}
+            for i, t in enumerate(track_ids):
+                self._states[t] = RecurrentState(births[i], *(outputs[name][i:i + 1] for name in STATE_OUTPUTS))
             mask: torch.Tensor = outputs['pha'].squeeze(1)
             foreground: torch.Tensor = src * mask.unsqueeze(1)
             written: torch.cuda.Event = torch.cuda.Event()

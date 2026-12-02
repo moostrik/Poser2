@@ -51,6 +51,14 @@ class CropStepTest(unittest.TestCase):
         self.assertEqual(cut[0][0][0].timestamp, 1.0)            # stamped with the given image's capture time
         self.assertIn(0, cut[0][1])
 
+    def test_the_crop_carries_its_player_s_birth(self) -> None:
+        crops = CropExtractor(crop_of())
+        cut: list = []
+        crops.add_image_callback(lambda frames, images: cut.append(images))
+        crops.process({0: self.pose}, self.upload_two(), births={0: 0.5})
+        crops.process({0: self.pose}, ({0: None}, {0: 2.5}, None), births={0: 0.5})     # an upload dropped before
+        self.assertEqual([images[0].created_at for images in cut], [0.5, 0.5])
+
     def test_every_size_is_cut_from_the_same_images_and_region(self) -> None:
         pose_crop, segmentation_crop = crop_of(192, 256), crop_of(768, 1024)
         crops = CropExtractor(pose_crop, segmentation_crop)
