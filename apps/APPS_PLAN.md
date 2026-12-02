@@ -10,7 +10,8 @@ What is to be built across the apps' settings trees: the setup's tabs in the ord
    `main.py` hands the group straight to the render, as it does the recorder (`render.recorder`). The group is small
    (the loop's readouts, v-sync, the fps limit, each window's monitor, fullscreen and place) and is set together with
    the render's viewports, which sit in those windows. Fix: each app's `RenderSettings` gets
-   `window: Group(<App>WindowManagerSettings)`; `SetupSettings` loses it; every use reads `settings.setup.render.window`.
+   `window: Group(<App>WindowManagerSettings)` as its last group (after `recorder` in deep_flow and low_flow);
+   `SetupSettings` loses it; every use reads `settings.setup.render.window`.
    - Settings classes: `RenderSettings` in `apps/deep_flow/settings.py`, `apps/low_flow/settings.py`,
      `apps/hd_trio/settings.py`, `apps/white_space/settings.py` (`pinned=False` stays on the group) and
      `apps/smile/render/settings.py` (its `SmileWindowManagerSettings` is already declared above it; `apps/smile/settings.py`
