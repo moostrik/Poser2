@@ -10,7 +10,6 @@ from modules.flow import CompositeSettings, Fluid3D, Fluid3DSettings, HasPorts
 from modules.settings import Field, Group
 from ...general.lut_grade import LutGrade, LutSettings
 from .fluid_layer import FluidLayer, FluidLayerSettings, FluidOutput, Injection
-from .monitor_3d_layer import Monitor3DLayerSettings
 
 
 class Fluid3DCompositeSettings(CompositeSettings):
@@ -24,10 +23,6 @@ class Fluid3DLayerSettings(Fluid3DSettings, FluidLayerSettings):
     """Configuration for Fluid3DLayer: the stage's settings and its fluid's own, one panel, the stage's
     first; the fluid's width, height and depth are the stage's working size."""
     composite: Group[Fluid3DCompositeSettings] = Group(Fluid3DCompositeSettings, description="The density marched into the picture: its glow, opacity, fog, tint, faint-dye fade and light, the blend and the LUT")
-
-    show: Field[bool] = Field(True, newline=True, description="The fluid's picture in viewer 0, the output, under every monitor")
-    monitor_0: Group[Monitor3DLayerSettings] = Group(Monitor3DLayerSettings, last=True, description="The fluid stage's first monitor")
-    monitor_1: Group[Monitor3DLayerSettings] = Group(Monitor3DLayerSettings, last=True, description="The fluid stage's second monitor")
 
 
 class Fluid3DLayer(FluidLayer):

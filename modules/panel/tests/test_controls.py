@@ -7,7 +7,7 @@ from typing import Any
 from modules.settings import BaseSettings, Field, Group, Widget, mirror
 from modules.utils import Color, Point2f, Rect
 
-from ..controls import (CONTROLS, Checklist, Control, Fallback, PinnedReadout, Order, Playlist, SortableList, SwitchList, ViewerStacks, access_css_class,
+from ..controls import (CONTROLS, Checklist, Control, Fallback, LayerList, Layers, PinnedReadout, Order, Playlist, SortableList, SwitchList, access_css_class,
                         control_class, format_readout, format_time, generate_label)
 from ..page import cam_ids
 
@@ -173,101 +173,117 @@ class TestSwitchList(unittest.TestCase):
         self.assertEqual(self.shown(), [True, False, True])
 
 
-class Place(Enum):
-    LEFT = 0
-    RIGHT = 1
+class Shown(Enum):
+    SHOW = 0
+    MOTION_0 = 1
+    MOTION_1 = 2
+    POSE = 3
 
 
-class Count(Enum):
-    ONE = 1
-    TWO = 2
+class Look(BaseSettings):
+    scale = Field(1.0)
 
 
-class StackMonitor(BaseSettings):
-    enabled = Field(False)
-    viewer = Field(Place.LEFT)
-    z = Field(0, min=0)
+class ViewerLists(BaseSettings):
+    viewer_0 = Field([Shown.SHOW], widget=Widget.layer_list)
+    viewer_1 = Field([], element=Shown, widget=Widget.layer_list)
 
 
-class Stage(BaseSettings):
-    show = Field(True)
-    monitor_0 = Group(StackMonitor)
-    monitor_1 = Group(StackMonitor)
+class LayerRoot(BaseSettings):
+    viewers = Group(ViewerLists)
+    monitors = Group(Look, layers=True)
 
 
-class Stacks(BaseSettings):
-    num_viewers = Field(Count.TWO)
-    monitors = Field(["stage.monitor_0", "stage.show", "stage.monitor_1", "other.monitor_0"], access=Field.READ)
-    enabled = Field([True, True], widget=Widget.viewer_stacks, options=monitors, count=num_viewers)
-
-
-class Root(BaseSettings):
-    viewers = Group(Stacks)
-    stage = Group(Stage)
-    other = Group(Stage)
-
-
-class TestViewerStacks(unittest.TestCase):
-    """The monitors each viewer lists and the fields a row writes; no element is drawn."""
+class TestLayerList(unittest.TestCase):
+    """The order a list writes, what it can add and the rows it builds; no element is drawn."""
 
     def setUp(self) -> None:
         def build(control: Any) -> None:
-            control.layouts = [control.stacks(control.shown)]
+            control.members = list(Shown)
+            control.free_shown = []
+            control._take(control.shown[0])
+            control._rebuild()
+            control._show_free(control.shown)
 
-        def show(control: Any, value: Any) -> None:
-            control.layouts.append(control.stacks(value))
+        def rebuild(control: Any) -> None:
+            control.rows = list(control.order)
 
-        self.root = Root()
+        def show_free(control: Any, value: Any) -> None:
+            control.free_shown.append(control.free(value))
+
+        self.cls: Any = type("Bare", (LayerList,), {"widget": None, "build": build, "_rebuild": rebuild, "_show_free": show_free})
+        self.root = LayerRoot()
         self.root.initialize()
-        cls: Any = type("Bare", (ViewerStacks,), {"widget": None, "build": build, "show": show})
         viewers = self.root.viewers
-        self.control = cls(viewers, "enabled", viewers.fields["enabled"], self.root)
+        self.output = self.cls(viewers, "viewer_0", viewers.fields["viewer_0"], None)
+        self.other = self.cls(viewers, "viewer_1", viewers.fields["viewer_1"], None)
 
-    def names(self) -> list[list[str]]:
-        return [[self.control.rows[index].label for index in stack] for stack in self.control.layouts[-1]]
+    def test_it_adds_one_in_no_list_on_top(self) -> None:
+        self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1, Shown.POSE])
+        self.output._add("MOTION_1")
+        self.assertEqual(self.root.viewers.viewer_0, [Shown.MOTION_1, Shown.SHOW])
+        self.assertEqual(self.other.free_shown[-1], [Shown.MOTION_0, Shown.POSE])
 
-    def test_the_show_is_the_lowest_of_viewer_0(self) -> None:
-        self.assertEqual(self.names(), [["Other Monitor 0", "Monitor 1", "Stage Monitor 0", "Show"], []])
+    def test_it_moves_and_removes_a_layer(self) -> None:
+        self.output._add("POSE")
+        self.output._move(0, 1)
+        self.assertEqual(self.root.viewers.viewer_0, [Shown.SHOW, Shown.POSE])
+        self.output._remove(0)
+        self.assertEqual(self.root.viewers.viewer_0, [Shown.POSE])
+        self.assertEqual(self.output.free_shown[-1], [Shown.SHOW, Shown.MOTION_0, Shown.MOTION_1])
 
-    def test_the_monitors_that_are_on_come_first_by_their_z(self) -> None:
-        for monitor, z in ((self.root.stage.monitor_0, 2), (self.root.stage.monitor_1, 1)):
-            monitor.enabled = True
-            monitor.z = z
-        self.assertEqual(self.names()[0], ["Stage Monitor 0", "Monitor 1", "Other Monitor 0", "Show"])
+    def test_a_changed_list_rebuilds_the_rows(self) -> None:
+        self.root.viewers.viewer_0 = [Shown.POSE, Shown.SHOW]
+        self.assertEqual(self.output.rows, [Shown.POSE, Shown.SHOW])
+        self.root.viewers.viewer_1 = [Shown.MOTION_0]
+        self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_1])
 
-    def test_a_monitor_moves_with_its_own_field(self) -> None:
-        self.root.other.monitor_0.viewer = Place.RIGHT
-        self.assertEqual(self.names()[1], ["Other Monitor 0"])
+    def test_a_row_is_the_card_of_its_member_s_settings(self) -> None:
+        built: list[tuple[str, BaseSettings]] = []
 
-    def test_only_the_counted_viewers_are_listed(self) -> None:
-        self.root.viewers.num_viewers = Count.ONE
-        self.assertEqual(len(self.names()), 1)
+        def build_card(name: str, settings: BaseSettings, header: Any, controls: list) -> None:
+            built.append((name, settings))
 
-    def test_a_row_writes_the_monitor_s_own_fields(self) -> None:
-        self.control._commit_row(0, "enabled", True)
-        self.assertTrue(self.root.stage.monitor_0.enabled)
-        self.control._commit_z(0, 3.0)
-        self.assertEqual(self.root.stage.monitor_0.z, 3)
-        self.control._commit_z(0, -2.0)
-        self.assertEqual(self.root.stage.monitor_0.z, 0)
-        self.control._commit_row(1, "show", False)
-        self.assertFalse(self.root.stage.show)
-        self.control._commit_viewer(1, False)
-        self.assertEqual(self.root.viewers.enabled, [True, False])
+        rows: Any = type("Rows", (LayerList,), {"widget": None, "build": lambda control: None})
+        control = rows.__new__(rows)
+        monitors = LayerMonitors()
+        control.layers = Layers(monitors, build_card)
+        control.order = [Shown.SHOW]
+        control.card_controls = []
+        control.container = Slot()
+        control._rebuild()
+        self.assertEqual(built, [("show", monitors.show)])
 
     def test_it_works_on_the_mirror(self) -> None:
         copy = mirror.build_mirror(mirror.describe(self.root))
         viewers = copy.children["viewers"]
-        viewers.monitors = self.root.viewers.monitors
-        control = type(self.control)(viewers, "enabled", viewers.fields["enabled"], copy)
-        self.assertEqual([row.label for row in control.rows], ["Stage Monitor 0", "Show", "Monitor 1", "Other Monitor 0"])
+        mirror.apply(copy, mirror.values(self.root))
+        control = self.cls(viewers, "viewer_0", viewers.fields["viewer_0"], None)
+        self.assertEqual([member.name for member in control.rows], ["SHOW"])
+        self.assertTrue(getattr(type(copy), "monitors").layers)
 
     def test_unbind_ends_it(self) -> None:
-        layouts = len(self.control.layouts)
-        self.control.unbind()
-        self.root.other.monitor_0.z = 4
-        self.root.viewers.enabled = [False, False]
-        self.assertEqual(len(self.control.layouts), layouts)
+        shown = len(self.output.free_shown)
+        self.output.unbind()
+        self.root.viewers.viewer_1 = [Shown.POSE]
+        self.assertEqual(len(self.output.free_shown), shown)
+
+
+class LayerMonitors(BaseSettings):
+    show = Group(Look)
+
+
+class Slot:
+    """A stand-in for a NiceGUI container: cleared, and entered by the rows."""
+
+    def clear(self) -> None:
+        pass
+
+    def __enter__(self) -> "Slot":
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        pass
 
 
 class CamReadings(BaseSettings):

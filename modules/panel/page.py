@@ -19,7 +19,7 @@ from nicegui import ui
 from modules.utils import LogRingBuffer
 from modules.settings import SETUP, BaseSettings, Field, Access, Group, SettingsStore, Widget
 
-from .controls import DEPTH_BG, ActionButton, Control, PinnedReadout, access_css_class, build_control, build_entry, generate_label
+from .controls import DEPTH_BG, ActionButton, Control, Layers, PinnedReadout, access_css_class, build_control, build_entry, generate_label
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .file_controls import SettingsLink, file_controls
 from .state import PanelState
@@ -102,14 +102,19 @@ def tab_entries(root: BaseSettings) -> list[TabEntry]:
 # -- cards -------------------------------------------------------------------------------
 
 def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
-         depth: int, expansions: list[ui.expansion], path: str, root: BaseSettings) -> None:
+         depth: int, expansions: list[ui.expansion], path: str, layers: Layers | None = None) -> None:
     """The controls of one settings instance, in declaration order in one wrapping row, then a
-    card per child with visible content.
+    card per child with visible content but a child of layers (`Group(layers=True)`).
 
     A field's `newline` is a full-width break that carries the field's access class, so it hides
     with the field. *controls* collects the bound controls, to unbind when the client is gone,
-    *expansions* the cards, for the expand/collapse-all buttons; *root* the tree's root.
+    *expansions* the cards, for the expand/collapse-all buttons; *layers* what the layer lists show
+    in their rows, its own child of layers or else its card's.
     """
+    for name, child in settings.children.items():
+        group = getattr(type(settings), name, None)
+        if isinstance(group, Group) and group.layers:
+            layers = Layers(child, partial(_layer_card, state=state, depth=depth + 1, path=state.card_key(path, name)))
     with ui.row().classes("w-full gap-4 flex-wrap items-center content-start"):
         for name, field in settings.fields.items():
             if not field.visible:
@@ -119,33 +124,40 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
             if field.row_label is not None:
                 # The row's title: a fixed width, so the controls of successive rows line up.
                 ui.label(field.row_label).classes(f"{access_css_class(field)} w-24 font-bold")
-            control = build_entry(settings, name, field, root)
+            control = build_entry(settings, name, field, layers)
             if control.bound:
                 controls.append(control)
 
     for name, child in settings.children.items():
-        if has_visible_content(child):
+        group = getattr(type(settings), name, None)
+        if has_visible_content(child) and not (isinstance(group, Group) and group.layers):
             _child_card(settings, name, child, controls, state, depth=depth, expansions=expansions, path=path,
-                        root=root)
+                        layers=layers)
 
 
 def _child_card(owner: BaseSettings, name: str, child: BaseSettings, controls: list[Control], state: PanelState, *,
-                depth: int, expansions: list[ui.expansion], path: str, root: BaseSettings) -> None:
+                depth: int, expansions: list[ui.expansion], path: str, layers: Layers | None) -> None:
     """The card of *owner*'s child *name*, with its group's description and tint."""
     group = getattr(type(owner), name, None)
     description: str = group.description if isinstance(group, Group) else ""
     tint: str = group.tint if isinstance(group, Group) else ""
     card(name, child, controls, state, depth=depth, expansions=expansions, path=path, description=description,
-         tint=tint, root=root)
+         tint=tint, layers=layers)
+
+
+def _layer_card(name: str, settings: BaseSettings, header: Callable[[], None], controls: list[Control], *,
+                state: PanelState, depth: int, path: str) -> None:
+    """A layer's card, a row of a layer list: `header` builds the rest of its header (`controls.CardBuilder`)."""
+    card(name, settings, controls, state, depth=depth, expansions=[], path=path, header=header)
 
 
 def card(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
-         depth: int, expansions: list[ui.expansion], path: str, root: BaseSettings, description: str = "",
-         tint: str = "") -> None:
+         depth: int, expansions: list[ui.expansion], path: str, description: str = "", tint: str = "",
+         layers: Layers | None = None, header: Callable[[], None] | None = None) -> None:
     """One settings instance as a collapsible card: a header with its name, its group's
-    `description` as the name's tooltip, and, when it has children, an expand/collapse-all button;
-    its body inside, on its depth's grey or its group's `tint`, greyed and locked when it is inactive. The state
-    remembers whether it is open.
+    `description` as the name's tooltip, what `header` builds, and, when it has children, an expand/collapse-all
+    button; its body inside, on its depth's grey or its group's `tint`, greyed and locked when it is inactive. The
+    state remembers whether it is open.
     """
     key = state.card_key(path, name)
     access_class = ACCESS_CLASS.get(content_access_types(settings), "")
@@ -179,6 +191,8 @@ def card(name: str, settings: BaseSettings, controls: list[Control], state: Pane
             title = ui.label(generate_label(name).upper()).classes("flex-1")
             if description:
                 title.tooltip(description)
+            if header is not None:
+                header()
             if settings.children:
                 button = ui.button(icon="unfold_more", on_click=toggle_children).props(
                     "dense flat round size=xs"
@@ -186,7 +200,7 @@ def card(name: str, settings: BaseSettings, controls: list[Control], state: Pane
                 button.on("click.stop", lambda: None)   # the click does not toggle the card itself
 
     with exp:
-        body(settings, controls, state, depth=depth + 1, expansions=children, path=key, root=root)
+        body(settings, controls, state, depth=depth + 1, expansions=children, path=key, layers=layers)
     expansions.extend(children)
 
 
@@ -319,22 +333,21 @@ def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -
         if inputs or actions:
             with ui.row().classes("w-full gap-4 flex-wrap items-end"):
                 for settings, name, field in inputs:
-                    control = build_control(settings, name, field, root)
+                    control = build_control(settings, name, field)
                     if control.bound:
                         controls.append(control)
                 for settings, name, field in actions:
                     ActionButton(settings, name, field)
         if readouts:
-            _readout_row(readouts, controls, ids, root)
+            _readout_row(readouts, controls, ids)
 
 
-def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list[Control], ids: dict[int, str],
-                 root: BaseSettings) -> None:
+def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list[Control], ids: dict[int, str]) -> None:
     """A row of the pinned bar: each read-only field's status badge or chip, a camera's with its id (`cam_ids`)."""
     with ui.row().classes("w-full gap-3 flex-wrap items-center"):
         for settings, name, field in readouts:
             if field.widget is Widget.status:
-                controls.append(build_control(settings, name, field, root))
+                controls.append(build_control(settings, name, field))
             else:
                 controls.append(PinnedReadout(settings, name, field, ids.get(id(settings))))
 
@@ -378,7 +391,7 @@ class TabBar:
             ui.button(icon="unfold_more", on_click=self.toggle_all).props("dense flat size=sm").tooltip("Expand / Collapse All")
         self.show_toggles()
 
-    def panels_for(self, entries: list[TabEntry], controls: list[Control], root: BaseSettings) -> None:
+    def panels_for(self, entries: list[TabEntry], controls: list[Control]) -> None:
         """The tab panels, one per entry, each holding its settings' body with the tab's hidden
         types applied; the active tab's panel is shown."""
         with ui.tab_panels(self.tabs, value=self.tab_of[self.active]).classes("w-full bg-grey-10 rounded ").style("padding-bottom: 320px;"):
@@ -388,7 +401,7 @@ class TabBar:
                         if self.state.hidden(name, toggle.key, toggle.default):
                             panel.classes(add=toggle.css)
                     expansions: list[ui.expansion] = []
-                    body(settings, controls, self.state, depth=0, expansions=expansions, path=name, root=root)
+                    body(settings, controls, self.state, depth=0, expansions=expansions, path=name)
                 self.panels[name] = panel
                 self.expansions[name] = expansions
 
@@ -471,5 +484,5 @@ def build_page(root: BaseSettings, state: PanelState, *, title: str, port: int,
     toggle_log.append(toggle)
 
     if entries:
-        tab_bar.panels_for(entries, controls, root)
+        tab_bar.panels_for(entries, controls)
     return len(controls)

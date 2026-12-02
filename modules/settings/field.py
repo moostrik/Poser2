@@ -54,7 +54,7 @@ class Access(Enum):
 
 class Field(Generic[T]):
     """One value of a settings class: its type, from the default, its coerced writes and its callbacks; every
-    keyword but `default`, `access` and `saved` is a panel hint (SETTINGS.md, Fields)."""
+    keyword but `default`, `access`, `saved` and `element` is a panel hint (SETTINGS.md, Fields)."""
 
     # Convenience aliases so callers write Field.READ instead of Access.READ
     READ = Access.READ
@@ -80,20 +80,20 @@ class Field(Generic[T]):
         newline: bool = False,
         widget: Widget = Widget.default,
         color: str = "primary",  # UI color hint (e.g. 'primary', 'red', '#00f')
-        options: Field | None = None,  # the Field a control reads beside its own (text_select, path_select, timeline, status, viewer_stacks)
+        options: Field | None = None,  # the Field a control reads beside its own (text_select, path_select, timeline, status)
         drag: Field | None = None,     # the Field a control writes while dragged (timeline)
         seek: Field | None = None,     # the Field a control writes when pressed beside a handle (timeline)
-        count: Field | None = None,    # the Field with how many of the list's items are shown (viewer_stacks)
         saved: bool = True,            # False: left out of to_dict, so a settings file does not hold it
+        element: type | None = None,   # a list's element type, for a default that is empty
     ) -> None:
         # Infer type from default value
         if isinstance(default, list):
-            if not default:
+            if not default and element is None:
                 raise ValueError(
-                    "List defaults must contain at least one element "
-                    "so the element type can be inferred."
+                    "An empty list default needs `element`, "
+                    "since the element type cannot be inferred."
                 )
-            elem_type = type(default[0])
+            elem_type = element if element is not None else type(default[0])
             type_ = cast(type[T], list[elem_type])
         elif isinstance(default, bool):
             # bool check must come before int (bool is a subclass of int)
@@ -121,7 +121,6 @@ class Field(Generic[T]):
         self.options: Field | None = options
         self.drag: Field | None = drag
         self.seek: Field | None = seek
-        self.count: Field | None = count
         self.saved: bool = saved
         # Validate widget ↔ type compatibility
         if widget is not Widget.default and not widget.accepts(type_):

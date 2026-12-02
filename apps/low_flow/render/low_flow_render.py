@@ -16,7 +16,7 @@ from modules import render
 from modules.utils import Color, Rect, Point2f, fit
 
 from ..board import RenderBoard
-from ..settings import FlowSettings, PerceptionMonitorGroup, RenderSettings, Stage, WindowsSettings
+from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, Stage, WindowsSettings
 from .layers import ViewInput, ViewOutput, ViewLayer
 from .chain import ChainLayers, Size, TICK_LAYERS, PERCEPTION_FRAME_LAYERS, MONITORS, size_of, layers_of, shape_of
 
@@ -54,7 +54,7 @@ class LowFlowRender(Render):
             self.L[ChainLayers.fluid][i] =                       render.Fluid2DLayer(flow.fluid)
 
         # What the viewers show: the monitors, each stage's two, beside the chain's layers
-        self.viewers: render.Viewers = render.Viewers(settings.viewers, self._make_monitors(tracker))
+        self.viewers: render.Viewers[Monitor] = render.Viewers(settings.viewers, self._make_monitors(tracker))
 
         # The viewers' panels, in the grid that shows what they hold largest
         self._window_size: tuple[int, int]                  # window 0's, from allocate on
@@ -85,39 +85,39 @@ class LowFlowRender(Render):
         # The screen recording: the output's viewer, or the main window
         self.screen_recording: render.ScreenRecordingCompositor = render.ScreenRecordingCompositor(recorder_settings, screen_recordings)
 
-    def _make_monitors(self, tracker: PerCamTrackerSettings) -> list[render.Monitor]:
-        """What the viewers can show, in the chain's order: each stage's two monitors, the show, the timings."""
+    def _make_monitors(self, tracker: PerCamTrackerSettings) -> dict[Monitor, render.Monitor]:
+        """What the viewers can show, by its name, in the chain's order: the perception's monitors, each stage's two,
+        the show, the timings and the pose's."""
         flow: FlowSettings = self.flow
-        perception: PerceptionMonitorGroup = self.settings.perception
+        looks: MonitorsSettings = self.settings.monitors
         cams: range = range(self.num_cams)
 
         def image(i: int) -> render.PerceptionImageLayer:
             return cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i])
 
-        monitors: list[render.Monitor] = []
-        for number, look in enumerate((perception.monitor_0, perception.monitor_1)):
-            monitors.append(render.PlacedMonitor(place=ChainLayers.perception_monitor, number=number, settings=look, layers={
-                i: render.PerceptionMonitorLayer(i, self.frozen_board, image(i), look, tracker) for i in cams}))
-        for place, stage, group in ((ChainLayers.view_monitor, render.FlowStage.VIEW, flow.view),
-                                    (ChainLayers.color_monitor, render.FlowStage.COLOR, flow.color),
-                                    (ChainLayers.motion_monitor, render.FlowStage.MOTION, flow.motion),
-                                    (ChainLayers.bridge_monitor, render.FlowStage.BRIDGE, flow.bridge)):
-            for number, flat in enumerate((group.monitor_0, group.monitor_1)):
-                monitors.append(render.PlacedMonitor(place=place, number=number, settings=flat, layers={i: render.Monitor2DLayer(stage, flat) for i in cams}))
-        monitors.append(render.ShowMonitor(place=ChainLayers.fluid, settings=flow.fluid, layers=self.L[ChainLayers.fluid]))
-        for number, fluid in enumerate((flow.fluid.monitor_0, flow.fluid.monitor_1)):
-            monitors.append(render.PlacedMonitor(place=ChainLayers.fluid_monitor, number=number, settings=fluid, layers={
-                i: render.Monitor2DLayer(render.FlowStage.FLUID, fluid) for i in cams}))
-        time_series = self.settings.time_series
-        monitors.append(render.PlacedMonitor(place=ChainLayers.time_series, settings=time_series, layers={0: render.TimeSeriesLayer(self.frozen_board, time_series)}))     # the board's series, one for all cameras
-        for number, pose in enumerate((self.settings.pose.monitor_0, self.settings.pose.monitor_1)):
-            monitors.append(render.PlacedMonitor(place=ChainLayers.pose_monitor, number=number, settings=pose, layers={
-                i: render.PoseMonitorCompositor(i, self.frozen_board, pose, self.settings.colors) for i in cams}))
+        monitors: dict[Monitor, render.Monitor] = {}
+        for name, look in ((Monitor.PERCEPTION_0, looks.perception_0), (Monitor.PERCEPTION_1, looks.perception_1)):
+            monitors[name] = render.Monitor(place=ChainLayers.perception_monitor, layers={
+                i: render.PerceptionMonitorLayer(i, self.frozen_board, image(i), look, tracker) for i in cams})
+        for place, stage, pair in ((ChainLayers.view_monitor, render.FlowStage.VIEW, ((Monitor.VIEW_0, looks.view_0), (Monitor.VIEW_1, looks.view_1))),
+                                   (ChainLayers.color_monitor, render.FlowStage.COLOR, ((Monitor.COLOR_0, looks.color_0), (Monitor.COLOR_1, looks.color_1))),
+                                   (ChainLayers.motion_monitor, render.FlowStage.MOTION, ((Monitor.MOTION_0, looks.motion_0), (Monitor.MOTION_1, looks.motion_1))),
+                                   (ChainLayers.bridge_monitor, render.FlowStage.BRIDGE, ((Monitor.BRIDGE_0, looks.bridge_0), (Monitor.BRIDGE_1, looks.bridge_1)))):
+            for name, flat in pair:
+                monitors[name] = render.Monitor(place=place, layers={i: render.Monitor2DLayer(stage, flat) for i in cams})
+        monitors[Monitor.SHOW] = render.Monitor(place=ChainLayers.fluid, layers=self.L[ChainLayers.fluid])
+        for name, fluid in ((Monitor.FLUID_0, looks.fluid_0), (Monitor.FLUID_1, looks.fluid_1)):
+            monitors[name] = render.Monitor(place=ChainLayers.fluid_monitor, layers={
+                i: render.Monitor2DLayer(render.FlowStage.FLUID, fluid) for i in cams})
+        monitors[Monitor.TIME_SERIES] = render.Monitor(place=ChainLayers.time_series, layers={0: render.TimeSeriesLayer(self.frozen_board, looks.time_series)})     # the board's series, one for all cameras
+        for name, pose in ((Monitor.POSE_0, looks.pose_0), (Monitor.POSE_1, looks.pose_1)):
+            monitors[name] = render.Monitor(place=ChainLayers.pose_monitor, layers={
+                i: render.PoseMonitorCompositor(i, self.frozen_board, pose, self.settings.colors) for i in cams})
         return monitors
 
     def _monitor_layers(self) -> list[tuple[ChainLayers, render.LayerBase]]:
         """The monitors' own layers with their places; the show's layer is the chain's."""
-        return [(ChainLayers(monitor.place), layer) for monitor in self.viewers.monitors if monitor.place not in TICK_LAYERS
+        return [(ChainLayers(monitor.place), layer) for monitor in self.viewers.monitors.values() if monitor.place not in TICK_LAYERS
                 for layer in monitor.layers.values()]
 
     def _make_layout(self) -> render.Subdivision:

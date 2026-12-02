@@ -8,7 +8,7 @@ tree; the store saves and loads it.
 ## Fields
 
 A `Field` is a descriptor declared on a `BaseSettings` subclass. Its type is inferred from its default; a list's
-from its first element, so a list default holds at least one. A write is coerced to that type: an int becomes a
+from its first element, or from `element` when the default is empty. A write is coerced to that type: an int becomes a
 float, an enum is made from its name or value, a tuple or list builds a value object (`Color(r, g, b)`), a dict one
 with `from_dict`; anything else raises `TypeError`. A bool never passes for an int or a float.
 
@@ -16,9 +16,9 @@ A write that changes the value fires the field's callbacks, a `utils.Broadcast` 
 lock, a failing callback is logged and the others still run. A list is handed out as a copy, so a change in place fires nothing;
 the whole list is written again.
 
-Every keyword but `default`, `access` and `saved` is a panel hint (`min`, `max`, `step`, `description`, `label`,
-`unit`, `row_label`, `width`, `visible`, `pinned`, `newline`, `widget`, `color`, `options`,
-`drag`, `seek`, `count`): the
+Every keyword but `default`, `access`, `saved` and `element` is a panel hint (`min`, `max`, `step`, `description`,
+`label`, `unit`, `row_label`, `width`, `visible`, `pinned`, `newline`, `widget`, `color`, `options`,
+`drag`, `seek`): the
 descriptor neither clamps nor checks against them. `widget` picks the control; `Widget.resolve` picks one from the
 type when it is `Widget.default`, and a widget that cannot show the type is refused at declaration.
 `saved=False` leaves the field out of the files. `pinned` (`Pinned.MAIN`) puts the field in the panel's pinned bar
@@ -51,8 +51,9 @@ write any field. `INIT` is enforced: after `initialize()` a write raises `Attrib
 
 A `Group(SettingsClass)` declared on a class makes a child instance of it, reached as an attribute, which cannot be
 replaced. Its keywords are panel hints but `defaults`, `share` and `files`: `last` puts it after the other children (a
-subclass's included), `description` is its panel text, `tint` its panel's color, and `pinned=False` keeps what it pins
-out of the pinned bar. `files=True` gives a tab its own settings files ([The store](#the-store)).
+subclass's included), `description` is its panel text, `tint` its panel's color, `pinned=False` keeps what it pins
+out of the pinned bar, and `layers=True` makes its children the layers of the layer lists beside it
+([PANEL.md, The layer lists](../panel/PANEL.md#the-layer-lists)). `files=True` gives a tab its own settings files ([The store](#the-store)).
 
 `defaults` gives the child's own fields their starting values in this place in place of the class defaults; the
 field's `default`, which the panel shows, stays the class's.

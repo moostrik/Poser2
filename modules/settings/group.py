@@ -36,6 +36,10 @@ class Group(Generic[T]):
     pinned : bool, optional
         False keeps what the child and its children pin out of the pinned
         bar. A GUI hint.
+    layers : bool, optional
+        Its children are the layers of the layer lists (``Widget.layer_list``)
+        in its siblings: it has no card of its own, and each child's card
+        opens in its row of a list. A GUI hint.
     defaults : mapping of field name to value, optional
         The child's own fields' starting values in this place, in place of
         their class defaults (a shared field takes the parent's value). The
@@ -52,6 +56,7 @@ class Group(Generic[T]):
         tint: str = "",
         files: bool = False,
         pinned: bool = True,
+        layers: bool = False,
         defaults: Mapping[str, Any] | None = None,
     ):
         self.settings_type = settings_type
@@ -60,6 +65,7 @@ class Group(Generic[T]):
         self.tint: str = tint
         self.files: bool = files
         self.pinned: bool = pinned
+        self.layers: bool = layers
         self.defaults: dict[str, Any] = dict(defaults) if defaults else {}
         self._share_refs: list[Field | FieldAlias] = list(share) if share else []
         self.share_map: dict[str, str] = {}  # parent_name → child_name

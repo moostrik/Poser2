@@ -264,6 +264,14 @@ class TestListSetting(unittest.TestCase):
         with self.assertRaises(ValueError):
             Field([])
 
+    def test_empty_list_default_takes_its_element(self):
+        class EmptySettings(BaseSettings):
+            ids = Field([], element=int)
+        s = EmptySettings()
+        self.assertEqual(s.ids, [])
+        s.ids = [1.0, 2]
+        self.assertEqual(s.ids, [1, 2])
+
     def test_reject_bool_in_int_list(self):
         """M2: bool should not pass as int in list elements."""
         s = ListSettings()

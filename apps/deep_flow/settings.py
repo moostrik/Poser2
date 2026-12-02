@@ -177,9 +177,6 @@ class ViewLayerSettings(render.StageLayerSettings):
     crop:        Group[ViewCropSettings]      = Group(ViewCropSettings)
     mask:        Group[ViewMaskSettings]      = Group(ViewMaskSettings, description="The player's mask: the crop's depth, its edge guided onto the image's")
 
-    monitor_0:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, last=True, description="The view stage's first monitor")
-    monitor_1:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, last=True, description="The view stage's second monitor")
-
 
 class PerceptionMonitorPose(IntEnum):
     """The pose stage the perception monitor draws, or off."""
@@ -194,42 +191,66 @@ class _PerceptionMonitorSettings(render.PerceptionMonitorSettings):
     pose: Field[PerceptionMonitorPose] = Field(PerceptionMonitorPose.RAW, description="The pose stage drawn, or off")
 
 
-class PerceptionMonitorGroup(BaseSettings):
-    """The perception frame's two monitors, what the camera delivered."""
-    monitor_0: Group[_PerceptionMonitorSettings] = Group(_PerceptionMonitorSettings, description="The perception's first monitor")
-    monitor_1: Group[_PerceptionMonitorSettings] = Group(_PerceptionMonitorSettings, description="The perception's second monitor")
-
-
 class _PoseMonitorSettings(render.PoseMonitorSettings):
     stage: Field[Stage] = Field(Stage.LERP, description="The pose stage drawn")
     data:  Group[_DataLayerSettings] = Group(_DataLayerSettings, share=[stage], description="The features over the pose")
 
 
-class PoseMonitorGroup(BaseSettings):
-    """The pose's two monitors, the pose after the pipeline."""
-    monitor_0: Group[_PoseMonitorSettings] = Group(_PoseMonitorSettings, description="The pose's first monitor")
-    monitor_1: Group[_PoseMonitorSettings] = Group(_PoseMonitorSettings, defaults={'enabled': True, 'viewer': render.Viewer.VIEWER_1}, description="The pose's second monitor")
+class Monitor(IntEnum):
+    """The monitors, in the chain's order: the perception's, each flow stage's two, the show (the fluid's picture), the
+    timings and the pose's. Each one's settings are `MonitorsSettings`' group of its name in lower case; the show has none."""
+    PERCEPTION_0 =  0
+    PERCEPTION_1 =  auto()
+    VIEW_0 =        auto()
+    VIEW_1 =        auto()
+    COLOR_0 =       auto()
+    COLOR_1 =       auto()
+    MOTION_0 =      auto()
+    MOTION_1 =      auto()
+    BRIDGE_0 =      auto()
+    BRIDGE_1 =      auto()
+    SHOW =          auto()
+    FLUID_0 =       auto()
+    FLUID_1 =       auto()
+    TIME_SERIES =   auto()
+    POSE_0 =        auto()
+    POSE_1 =        auto()
 
 
-# Every monitor's settings by their path and the show's switch, in the chain's order, for the viewer panel
-MONITORS: list[str] = [
-    *(f"{stage}.monitor_{number}" for stage in ("setup.render.perception", "setup.flow.view", "setup.flow.color", "setup.flow.motion", "setup.flow.bridge")
-      for number in range(2)),
-    "setup.flow.fluid.show", "setup.flow.fluid.monitor_0", "setup.flow.fluid.monitor_1",
-    "setup.render.time_series",
-    "setup.render.pose.monitor_0", "setup.render.pose.monitor_1",
-]
+class MonitorsSettings(BaseSettings):
+    """Each monitor's settings, named after it (`Monitor`), in the chain's order."""
+    perception_0: Group[_PerceptionMonitorSettings]    = Group(_PerceptionMonitorSettings, description="The perception's first monitor, what the camera delivered")
+    perception_1: Group[_PerceptionMonitorSettings]    = Group(_PerceptionMonitorSettings, description="The perception's second monitor, what the camera delivered")
+    view_0:       Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The view stage's first monitor")
+    view_1:       Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The view stage's second monitor")
+    color_0:      Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The color stage's first monitor")
+    color_1:      Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The color stage's second monitor")
+    motion_0:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The motion stage's first monitor")
+    motion_1:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The motion stage's second monitor")
+    bridge_0:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The bridge stage's first monitor")
+    bridge_1:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The bridge stage's second monitor")
+    fluid_0:      Group[render.Monitor3DLayerSettings] = Group(render.Monitor3DLayerSettings, description="The fluid stage's first monitor")
+    fluid_1:      Group[render.Monitor3DLayerSettings] = Group(render.Monitor3DLayerSettings, description="The fluid stage's second monitor")
+    time_series:  Group[render.TimeSeriesLayerSettings] = Group(render.TimeSeriesLayerSettings, description="The timings over time")
+    pose_0:       Group[_PoseMonitorSettings]          = Group(_PoseMonitorSettings, description="The pose's first monitor, the pose after the pipeline")
+    pose_1:       Group[_PoseMonitorSettings]          = Group(_PoseMonitorSettings, description="The pose's second monitor, the pose after the pipeline")
+
+
+class ViewersSettings(render.ViewersSettings):
+    """The viewers side by side in the main window, each a list of its monitors, the top layer first; viewer 0 is the
+    output."""
+    viewer_0: Field[list[Monitor]] = Field([Monitor.SHOW], widget=Widget.layer_list, description="The output's monitors, the top layer first")
+    viewer_1: Field[list[Monitor]] = Field([Monitor.POSE_1], widget=Widget.layer_list, description="Viewer 1's monitors, the top layer first")
+    viewer_2: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewer 2's monitors, the top layer first")
+    viewer_3: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewer 3's monitors, the top layer first")
 
 
 class RenderSettings(BaseSettings):
-    """The render's viewers and its monitors beside the flow: the perception, the pose and the timings."""
+    """The render: the freeze, the viewers, the colors and the monitors, whose cards open in the viewers' lists."""
     freeze_frame: Field[bool]                    = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
-    viewers: Group[render.ViewersSettings]       = Group(render.ViewersSettings, defaults={'monitors': MONITORS}, description="The viewers in the main window and their monitors, from top to bottom")
-    perception: Group[PerceptionMonitorGroup]    = Group(PerceptionMonitorGroup)
-    pose   : Group[PoseMonitorGroup]             = Group(PoseMonitorGroup)
-    # the display
-    time_series: Group[render.TimeSeriesLayerSettings] = Group(render.TimeSeriesLayerSettings)
+    viewers: Group[ViewersSettings]              = Group(ViewersSettings, description="The viewers in the main window, each a list of its monitors, the top layer first")
     colors : Group[render.ColorSettings]         = Group(render.ColorSettings)
+    monitors: Group[MonitorsSettings]            = Group(MonitorsSettings, layers=True)
 
 
 class WindowsSettings(WindowManagerSettings):

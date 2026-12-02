@@ -15,7 +15,7 @@ from typing import Any, Callable, ClassVar, NamedTuple, TypeVar, cast, get_args
 
 from nicegui import ui
 
-from modules.settings import BaseSettings, Field, Access, Widget, mirror
+from modules.settings import BaseSettings, Field, Access, Widget
 from modules.utils import Color, Point2f, Rect, Verdict
 
 from .knob import Knob, CHANGE_THROTTLE
@@ -1165,145 +1165,132 @@ class SwitchList(Control):
             switch.set_value(on)
 
 
-class StackRow(NamedTuple):
-    """A monitor in the viewers' stacks: its name, its settings and their field that switches it on, and whether they
-    place it (`viewer`, `z`); one that they do not is the lowest of viewer 0."""
-    label: str
+CardBuilder = Callable[[str, BaseSettings, Callable[[], None], list[Control]], None]
+"""The page's card of a settings instance, built in the current slot: its name, the instance, what builds the rest of
+its header, and the list that collects its bound controls."""
+
+
+class Layers(NamedTuple):
+    """What a layer list shows in its rows: the group of the layers' settings, a child per enum member, named after it
+    in lower case, and the page's card builder."""
     settings: BaseSettings
-    switch: str
-    placed: bool
+    build_card: CardBuilder
 
 
-def stack_rows(root: BaseSettings, paths: list[str]) -> list[StackRow]:
-    """The monitors of `paths`, each a settings instance's path from `root`, or a switch's, which its settings do not
-    place. A monitor is named after the last level of its path, after the last two where another ends the same."""
-    ends: list[str] = [path.rpartition(".")[2] for path in paths]
-    rows: list[StackRow] = []
-    for path, end in zip(paths, ends):
-        above: str = path.rpartition(".")[0]
-        label: str = generate_label(end)
-        if ends.count(end) > 1:
-            label = f"{generate_label(above.rpartition('.')[2])} {label}"
-        owner: BaseSettings = mirror.find(root, above)
-        placed: bool = end in owner.children
-        rows.append(StackRow(label, owner.children[end], "enabled", True) if placed else StackRow(label, owner, end, False))
-    return rows
+class LayerList(SortableList):
+    """A list of an enum's members as layers, the top first, each row the card of the member's settings with arrows
+    that move it and a button that removes it; under them a dropdown of the members in none of the layer lists of its
+    settings, which adds one on top. A removed member keeps its settings. Without `layers` a row is its name alone."""
+    widget = Widget.layer_list
+    with_checkboxes = False
 
-
-class ViewerStacks(Control):
-    """A switch per viewer and under it the monitors in it, from top to bottom, then those that are off, each with its
-    switch and its z: the monitors' own fields, found from `root` by the paths in the field's `options`. A monitor's
-    place is its z, then its place in the paths, as the viewers stack them; `count` names the field with how many
-    viewers are shown."""
-    widget = Widget.viewer_stacks
-
-    def __init__(self, settings: BaseSettings, name: str, field: Field, root: BaseSettings) -> None:
-        assert field.options is not None and field.count is not None
-        self.count_field: Field = field.count
-        self.rows: list[StackRow] = stack_rows(root, getattr(settings, field.options.name))
+    def __init__(self, settings: BaseSettings, name: str, field: Field, layers: Layers | None) -> None:
+        self.layers: Layers | None = layers
+        self.lists: list[str] = [other for other, f in settings.fields.items() if f.widget is Widget.layer_list]
+        self.card_controls: list[Control] = []      # the bound controls of the rows' cards
+        self.rows: list[Enum] = []                  # the members the rows were built for
         super().__init__(settings, name, field)
-        self._row_fields: list[tuple[BaseSettings, Field]] = [
-            (row.settings, row.settings.fields[name])
-            for row in self.rows for name in ((row.switch, "viewer", "z") if row.placed else (row.switch,))]
-        for row_settings, row_field in self._row_fields:
-            row_settings.bind(row_field, self._changed)
+
+    def watched(self) -> list[Field]:
+        """Its own list and the other layer lists, which change what it can add."""
+        return [self.settings.fields[other] for other in self.lists]
+
+    def value(self) -> Any:
+        """Its own list, and every layer list, for what it can add."""
+        return getattr(self.settings, self.name), [getattr(self.settings, other) for other in self.lists]
+
+    def free(self, value: Any) -> list[Enum]:
+        """The members in no layer list, in the enum's order."""
+        _, lists = value
+        taken: set[Enum] = {member for members in lists for member in members}
+        return [member for member in self.members if member not in taken]
+
+    def build(self) -> None:
+        enum_type = _enum_type(self.field)
+        assert enum_type is not None    # control_class sends any other field to Fallback
+        self.members = list(enum_type)
+        with ui.column().classes("w-full gap-1"):
+            self.container = ui.column().classes("w-full gap-1")
+            self.add = ui.select({}, label=self.label, on_change=lambda e: self._add(e.value)).props(
+                "dense outlined" + self.lock()).classes("w-full")
+            self.tooltip(self.add)
+        self._take(self.shown[0])
+        self._rebuild()
+        self._show_free(self.shown)
+
+    def _rebuild(self) -> None:
+        """A row per member of the list, its card when it has settings among the layers."""
+        unbind_all(self.card_controls)
+        self.container.clear()
+        self.rows = list(self.order)
+        with self.container:
+            for index, member in enumerate(self.order):
+                key: str = member.name.lower()
+                if self.layers is not None and key in self.layers.settings.children:
+                    self.layers.build_card(key, self.layers.settings.children[key],
+                                           lambda index=index: self._buttons(index), self.card_controls)
+                    continue
+                with ui.row().classes("w-full items-center gap-1 px-2 rounded"):
+                    ui.label(member_label(member)).classes("flex-1")
+                    self._buttons(index)
+
+    def _buttons(self, index: int) -> None:
+        """A row's arrows and its remove button; a click on one does not unfold the card."""
+        if self.locked:
+            return
+        for icon, on_click, disabled in (("arrow_upward", lambda: self._move(index, -1), index == 0),
+                                         ("arrow_downward", lambda: self._move(index, 1), index == len(self.order) - 1),
+                                         ("close", lambda: self._remove(index), False)):
+            button = ui.button(icon=icon, on_click=on_click).props("dense flat round size=xs")
+            button.on("click.stop", lambda: None)
+            if disabled:
+                button.props("disable")
+
+    def _remove(self, index: int) -> None:
+        del self.order[index]
+        self._apply()
+
+    def _add(self, name: str | None) -> None:
+        """The member named *name* on top."""
+        member: Enum | None = next((member for member in self.members if member.name == name), None)
+        if member is None or member in self.order:
+            return
+        self.order.insert(0, member)
+        self._apply()
+
+    def _show_free(self, value: Any) -> None:
+        """The members it can add in its dropdown, none of them picked."""
+        self.add.set_options({member.name: member_label(member) for member in self.free(value)})
+        self.add.set_value(None)
+
+    def commit(self, value: Any) -> None:
+        self.write(value)
+        self._rebuild()
+        self._show_free(self.shown)
+
+    def show(self, value: Any) -> None:
+        own, _ = value
+        if own != self.rows:
+            self._take(own)
+            self._rebuild()
+        self._show_free(value)
 
     def unbind(self) -> None:
         super().unbind()
-        for row_settings, row_field in self._row_fields:
-            row_settings.unbind(row_field, self._changed)
-        self._row_fields = []
+        unbind_all(self.card_controls)
 
-    def watched(self) -> list[Field]:
-        return [self.field, self.count_field]
 
-    def value(self) -> Any:
-        """The viewers' switches, how many viewers are shown, and each monitor's switch, viewer and z."""
-        monitors: list[tuple[bool, int, int]] = [
-            (getattr(row.settings, row.switch), getattr(row.settings, "viewer").value if row.placed else 0,
-             getattr(row.settings, "z") if row.placed else -1) for row in self.rows]
-        return super().value(), getattr(self.settings, self.count_field.name).value, monitors
+def member_label(member: Enum) -> str:
+    """A member's text: its label, else its name."""
+    label = getattr(member, "label", None)
+    return label if isinstance(label, str) else generate_label(member.name.lower())
 
-    def stacks(self, value: Any) -> list[list[int]]:
-        """Each shown viewer's rows, from top to bottom."""
-        _, count, monitors = value
 
-        def order(index: int) -> tuple[bool, bool, int, int]:
-            on, _, z = monitors[index]
-            return self.rows[index].placed, on, z, index
-
-        return [sorted((index for index, (_, viewer, _) in enumerate(monitors) if viewer == shown), key=order, reverse=True)
-                for shown in range(count)]
-
-    def build(self) -> None:
-        self.container = ui.row().classes("w-full gap-4 flex-wrap items-start")
-        self.layout: list[list[int]] = self.stacks(self.shown)
-        self._rebuild(self.shown)
-
-    def _rebuild(self, value: Any) -> None:
-        switches, _, monitors = value
-        self.viewer_switches: list[ui.switch] = []
-        self.row_switches: dict[int, ui.switch] = {}
-        self.numbers: dict[int, ui.number] = {}
-        self.container.clear()
-        with self.container:
-            for viewer, stack in enumerate(self.layout):
-                with ui.column().classes("w-72 max-w-full gap-1"):
-                    switch = self.tooltip(ui.switch(f"Viewer {viewer}", value=switches[viewer]).props("dense"))
-                    switch.on_value_change(lambda e, viewer=viewer: self._commit_viewer(viewer, bool(e.value)))
-                    self.viewer_switches.append(switch)
-                    with ui.column().classes("w-full gap-0 border rounded p-1"):
-                        for index in stack:
-                            self._row(index, *monitors[index])
-
-    def _row(self, index: int, on: bool, _viewer: int, z: int) -> None:
-        row: StackRow = self.rows[index]
-        with ui.row().classes("w-full items-center justify-between gap-2 px-2 py-0.5 rounded flex-nowrap"):
-            switch = ui.switch(row.label, value=on).props("dense")
-            _attach_tooltip(switch, row.settings.fields[row.switch].description)
-            switch.on_value_change(lambda e: self._commit_row(index, row.switch, bool(e.value)))
-            self.row_switches[index] = switch
-            if row.placed:
-                field: Field = row.settings.fields["z"]
-                number = ui.number(value=z, min=field.min, step=1, format="%.0f").props(
-                    "dense borderless hide-bottom-space").classes("w-16")
-                _attach_tooltip(number, field.description)
-                _commit_typed(number, lambda val: self._commit_z(index, val))
-                self.numbers[index] = number
-
-    def _commit_viewer(self, viewer: int, on: bool) -> None:
-        switches: list[bool] = list(getattr(self.settings, self.name))
-        switches[viewer] = on
-        self.commit(switches)
-
-    def _commit_z(self, index: int, val: float | None) -> None:
-        minimum = self.rows[index].settings.fields["z"].min
-        if val is not None:
-            self._commit_row(index, "z", int(val if minimum is None else max(minimum, val)))
-
-    def _commit_row(self, index: int, name: str, value: Any) -> None:
-        """Write a monitor's field and show what the fields hold after it."""
-        self._writing = True
-        try:
-            setattr(self.rows[index].settings, name, value)
-        finally:
-            self._writing = False
-        self.shown = self.value()
-        self.show(self.shown)
-
-    def show(self, value: Any) -> None:
-        layout: list[list[int]] = self.stacks(value)
-        if layout != self.layout:
-            self.layout = layout
-            self._rebuild(value)
-            return
-        switches, _, monitors = value
-        for switch, on in zip(self.viewer_switches, switches):
-            switch.set_value(on)
-        for index, switch in self.row_switches.items():
-            switch.set_value(monitors[index][0])
-        for index, number in self.numbers.items():
-            number.set_value(monitors[index][2])
+def unbind_all(controls: list[Control]) -> None:
+    """End the bind of each of *controls*, and empty the list."""
+    for control in controls:
+        control.unbind()
+    controls.clear()
 
 
 class Point2fControl(Control):
@@ -1435,26 +1422,29 @@ def control_class(field: Field) -> type[Control]:
     return cls
 
 
-def build_control(settings: BaseSettings, name: str, field: Field, root: BaseSettings) -> Control:
-    """Build the control of one field in the current slot; `root` is the tree it is in."""
+def build_control(settings: BaseSettings, name: str, field: Field, layers: Layers | None = None) -> Control:
+    """Build the control of one field in the current slot; `layers` are what a layer list shows in its rows."""
     cls = control_class(field)
-    if issubclass(cls, ViewerStacks):
-        return cls(settings, name, field, root)
+    if issubclass(cls, LayerList):
+        return cls(settings, name, field, layers)
     return cls(settings, name, field)
 
 
-def build_entry(settings: BaseSettings, name: str, field: Field, root: BaseSettings) -> Control:
+def build_entry(settings: BaseSettings, name: str, field: Field, layers: Layers | None = None) -> Control:
     """Build one visible field of a card: the control in a div carrying its access and wiring classes."""
     css = access_css_class(field)
     wiring = _wiring_css_class(settings, name)
     if wiring:
         css = f"{css} {wiring}"
-    if Widget.resolve(field) in (Widget.textarea, Widget.timeline, Widget.viewer_stacks):
+    widget: Widget = Widget.resolve(field)
+    if widget in (Widget.textarea, Widget.timeline):
         css = f"{css} w-full"   # takes a whole row of its card
     if field.widget == Widget.button:
         with ui.element("div").classes(css):
             return ActionButton(settings, name, field)
     if field.access is Access.INIT:
         return InitField(settings, name, field)
-    with ui.element("div").classes(css):
-        return build_control(settings, name, field, root)
+    with ui.element("div").classes(css) as entry:
+        if widget is Widget.layer_list:
+            entry.style("flex: 1 1 calc(50% - 1rem); min-width: 20rem")     # two by two
+        return build_control(settings, name, field, layers)

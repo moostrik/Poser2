@@ -91,13 +91,22 @@ off and the show goes on; red, it does not. With `options` it shows the value of
 - Prefer CSS (parent-class toggling, cascading selectors) over client-side JavaScript for show/hide and styling;
   `ui.run_javascript` only when no CSS or NiceGUI API does it.
 
-### The viewers' stacks
+### The layer lists
 
-`ViewerStacks` (`Widget.viewer_stacks`) is the one control that shows the fields of other settings: the monitors',
-wherever they sit in the tree. Its field is the viewers' switches, `options` names the list of the monitors' paths from
-the root, and `count` the number of viewers shown. It binds the monitors' own fields and writes to them, so a monitor's
-card and the stacks always show the same value. A path to a switch instead of a monitor's settings (the show's) is a
-monitor without a place of its own, the lowest of viewer 0.
+`LayerList` (`Widget.layer_list`) is a list of an enum's members as layers, the top first, the textbook layer list
+(OBS's sources, After Effects' layers); the flow apps' viewers are four of them
+([RENDER.md](../render/RENDER.md#viewers)). It builds on `SortableList`'s order logic.
+
+- A row is its member's card, with arrows that move it and a button that removes it in the card's header; a removed
+  member keeps its settings.
+- The cards are the children of the group beside the list's settings declared `Group(..., layers=True)`, one per
+  member, named after it in lower case. That group has no card of its own. A member without a child is a row with
+  its name alone (the show).
+- The page passes its card builder in (`Layers`), so the controls import nothing of the page; the list unbinds its
+  cards' controls when it builds its rows again.
+- Under the rows a dropdown offers the members in none of the layer lists of its settings; an added member goes on
+  top. An empty list is one line, its dropdown.
+- The lists of one settings instance sit two by two.
 
 ## The window
 

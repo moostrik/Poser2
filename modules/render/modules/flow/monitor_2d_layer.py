@@ -17,7 +17,6 @@ from modules.gl import Colormap, Fbo, Texture, BlendState
 from modules.flow import Visualizer, Strip, ALL_CHANNELS, Legend, LegendKind, DrawnSize, Port, TextureKind, REFERENCE_STEP, ZPositionView
 from modules.settings import Field, BaseSettings, Group, Widget
 from ...layer_base import LayerBase
-from ...monitor_settings import MonitorSettings
 from .shaders import DepthColormap, DepthDrawMode
 
 
@@ -73,8 +72,8 @@ class Monitor2DAdvancedSettings(BaseSettings):
     legend: Field[bool] =           Field(True, description="The overlay: titles, log axes and the color key")
 
 
-class Monitor2DLayerSettings(MonitorSettings):
-    """Configuration for Monitor2DLayer: the viewer it is in, what it shows of its stage, and in `advanced` how."""
+class Monitor2DLayerSettings(BaseSettings):
+    """Configuration for Monitor2DLayer: what it shows of its stage, and in `advanced` how."""
     names: Field[list[str]] =       Field([""], access=Field.READ, visible=False, description="The stage's textures, in the order the data runs")
     texture: Field[str] =           Field("output.velocity", widget=Widget.path_select, options=names, description="The texture shown, picked a step at a time")
     view: Field[MonitorView] =      Field(MonitorView.COLORMAP, description="How the port is drawn: by its kind, glyphs, raw, histogram or strip")

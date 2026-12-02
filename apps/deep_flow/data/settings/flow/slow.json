@@ -12,36 +12,6 @@
     "mask": {
       "guided_radius": 3.0,
       "edge_contrast": 0.03
-    },
-    "monitor_0": {
-      "enabled": false,
-      "viewer": "VIEWER_0",
-      "z": 0,
-      "texture": "depth.filled",
-      "view": "COLORMAP",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 1.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true
-      }
-    },
-    "monitor_1": {
-      "enabled": false,
-      "viewer": "VIEWER_0",
-      "z": 0,
-      "texture": "depth.filled",
-      "view": "IMAGE",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 1.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true
-      }
     }
   },
   "color": {
@@ -56,37 +26,7 @@
     "luma_matte": 0.0,
     "use_mask": true,
     "erode": 0,
-    "feather": 4.0,
-    "monitor_0": {
-      "enabled": false,
-      "viewer": "VIEWER_0",
-      "z": 0,
-      "texture": "output.velocity",
-      "view": "COLORMAP",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 1.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true
-      }
-    },
-    "monitor_1": {
-      "enabled": false,
-      "viewer": "VIEWER_0",
-      "z": 0,
-      "texture": "output.velocity",
-      "view": "COLORMAP",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 1.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true
-      }
-    }
+    "feather": 4.0
   },
   "motion": {
     "guard": true,
@@ -112,36 +52,6 @@
       "halving_speed": 0.5,
       "dead_zone": 0.05,
       "threshold": 0.5
-    },
-    "monitor_0": {
-      "enabled": false,
-      "viewer": "VIEWER_0",
-      "z": 0,
-      "texture": "output.velocity",
-      "view": "IMAGE",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 58.9,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_16",
-        "colormap": "JET",
-        "legend": true
-      }
-    },
-    "monitor_1": {
-      "enabled": false,
-      "viewer": "VIEWER_0",
-      "z": 0,
-      "texture": "output.velocity",
-      "view": "IMAGE",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 100.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true
-      }
     }
   },
   "bridge": {
@@ -208,36 +118,6 @@
       "stop": 1.0,
       "wake": 0.0,
       "mask": 0.0866
-    },
-    "monitor_0": {
-      "enabled": false,
-      "viewer": "VIEWER_0",
-      "z": 0,
-      "texture": "output.density",
-      "view": "COLORMAP",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 1.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true
-      }
-    },
-    "monitor_1": {
-      "enabled": false,
-      "viewer": "VIEWER_0",
-      "z": 0,
-      "texture": "density.amount",
-      "view": "IMAGE",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 1.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true
-      }
     }
   },
   "fluid": {
@@ -248,7 +128,6 @@
     "height": 512,
     "depth": 64,
     "depth_ratio": 1.0,
-    "show": true,
     "time": {
       "time_step": "MEASURED",
       "fixed_fps": 60.0,
@@ -392,56 +271,6 @@
         ],
         "file": "Vibrance.cube",
         "strength": 1.0
-      }
-    },
-    "monitor_0": {
-      "enabled": false,
-      "viewer": "VIEWER_0",
-      "z": 0,
-      "texture": "output.density",
-      "view": "COLORMAP",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 1.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true,
-        "opacity": 6.0,
-        "depth_fade": 0.0,
-        "slice": false,
-        "slice_position": 0.6015625,
-        "slice_focus": 0.5,
-        "orbit": {
-          "yaw": 0.0,
-          "pitch": 0.0,
-          "zoom": 0.6450280089106346
-        }
-      }
-    },
-    "monitor_1": {
-      "enabled": true,
-      "viewer": "VIEWER_1",
-      "z": 0,
-      "texture": "density",
-      "view": "IMAGE",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 2.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true,
-        "opacity": 3.0,
-        "depth_fade": 0.0,
-        "slice": true,
-        "slice_position": 0.5703125,
-        "slice_focus": 0.36,
-        "orbit": {
-          "yaw": 52.59975975870282,
-          "pitch": 4.846153846153827,
-          "zoom": 0.5808784171697464
-        }
       }
     }
   }

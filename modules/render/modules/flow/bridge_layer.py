@@ -15,8 +15,7 @@ from typing import Annotated
 
 from modules.gl import Texture, BlendState
 from modules.flow import TextureKind
-from modules.settings import Field, Group
-from .monitor_2d_layer import Monitor2DLayerSettings
+from modules.settings import Field
 from .stage_layer import StageLayer, StageLayerSettings, StageOutput
 
 
@@ -62,9 +61,6 @@ class BridgeLayerSettings(StageLayerSettings):
     """What the 2D and the 3D bridge layer share; each adds its bridges' groups."""
     width: Field[int] =     Field(2160, min=32, max=4096, step=32, description="Width the bridge writes its outputs at")
     height: Field[int] =    Field(3840, min=32, max=4096, step=32, description="Height the bridge writes its outputs at")
-
-    monitor_0: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, description="The bridge stage's first monitor")
-    monitor_1: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, description="The bridge stage's second monitor")
 
 
 class BridgeLayer(StageLayer[BridgeInput, BridgeOutput]):

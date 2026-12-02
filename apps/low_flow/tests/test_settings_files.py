@@ -1,11 +1,10 @@
-"""low_flow's settings files load into its settings: no unknown key, no value refused; the viewer panel lists every
-monitor."""
+"""low_flow's settings files load into its settings: no unknown key, no value refused; every monitor has its settings
+in the render, and no flow stage holds one."""
 
 import unittest
 from pathlib import Path
 
-from apps.low_flow.settings import Settings
-from modules.render import MonitorSettings
+from apps.low_flow.settings import Monitor, Settings
 from modules.settings import BaseSettings, Field, Group, SettingsStore, mirror
 
 STORE: SettingsStore = SettingsStore(Path(__file__).resolve().parents[1] / 'data' / 'settings')
@@ -21,16 +20,15 @@ class SettingsFilesTest(unittest.TestCase):
                     settings = Settings()
                     self.assertTrue(STORE.load(settings, group, name))
 
-    def test_every_stage_has_two_monitors(self) -> None:
-        settings = Settings()
-        for stage in (*settings.setup.flow.children.values(), settings.setup.render.pose):
-            self.assertTrue({'monitor_0', 'monitor_1'} <= set(stage.children))
+    def test_every_monitor_but_the_show_has_its_settings_in_the_render(self) -> None:
+        monitors = Settings().setup.render.monitors
+        self.assertEqual(list(monitors.children), [name.name.lower() for name in Monitor if name != Monitor.SHOW])
 
-    def test_the_viewer_panel_lists_every_monitor(self) -> None:
-        settings = Settings()
-        monitors = [path for path, child in mirror.walk(settings) if isinstance(child, MonitorSettings)]
-        self.assertCountEqual(settings.setup.render.viewers.monitors, [*monitors, 'setup.flow.fluid.show'])
-        self.assertIn('show', settings.setup.flow.fluid.fields)
+    def test_no_flow_stage_holds_a_monitor_or_the_show(self) -> None:
+        for path, stage in mirror.walk(Settings().setup.flow):
+            with self.subTest(path=path):
+                self.assertFalse([name for name in stage.children if name.startswith('monitor_')])
+                self.assertNotIn('show', stage.fields)
 
     def test_the_pinned_readouts(self) -> None:
         def pinned(settings: BaseSettings) -> list[str]:

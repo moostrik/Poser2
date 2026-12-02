@@ -19,8 +19,7 @@ A layer that is not general and that one app uses sits in that app, in `apps/<ap
 
 Beside the categories, the package's root holds what every layer uses: `LayerBase` and `HasCaptureTime`
 (`layer_base.py`), `DataCache`, `ColorSettings`, the render's reader of the board (`frozen_board.py`), the window's
-layout (`subdivision.py`), and the viewers and what a monitor's settings hold first (`viewers.py`,
-`monitor_settings.py`).
+layout (`subdivision.py`), and the viewers (`viewers.py`).
 
 ## Packages
 
@@ -63,26 +62,26 @@ varies*). The layout's reasons:
 
 ## Viewers
 
-A viewer is where you look; a monitor is a layer that a viewer shows. deep_flow and low_flow have
-`render.viewers.num_viewers` viewers, 1 to 4, changed live, side by side in the main window, each with its switch in
-`enabled`. Every monitor's settings start with its place: `enabled`, `viewer` and `z` (`MonitorSettings`).
+A viewer is where you look; a monitor is a layer that a viewer shows. deep_flow and low_flow have four viewers, side by
+side in the main window, each a list of monitors in the Render tab: `render.viewers.viewer_0`, the output, to
+`viewer_3`. Each app names its monitors in an `IntEnum`, `Monitor`, and types the four lists on it in its own
+`ViewersSettings`, since `modules/render` cannot know an app's enum.
 
-- A viewer draws its monitors that are on, by `z`, then the chain's order, then the monitor's number, so a former stage
-  lies over a latter by its `z` (`Viewers`).
-- A monitor switched on, or moved to another viewer, goes on top of that viewer's stack: one above its highest `z`. The
-  viewers compare with their last update; where a `z` changed as well, a settings file was loaded and its values stand.
-- A viewer above `num_viewers` is not drawn; its monitors keep their settings.
-- The panel of `render.viewers` shows each viewer's switch and its monitors from top to bottom, with their own `enabled`
-  and `z` ([PANEL.md](../panel/PANEL.md#the-viewers-stacks)); the app's `MONITORS` lists them.
+- Being in a list is being drawn; the list's order is the stack, its first on top (`Viewers`).
+- A monitor is in one list at most; where a loaded file has it in more, `Viewers` keeps its first place and writes the
+  lists back without the others.
+- A viewer is used while its list holds a monitor, and viewer 0 always; the window is divided among the used viewers,
+  so an empty one costs no screen.
+- Each monitor's settings are the render's, `render.monitors.<name>` (`motion_1`), so they save with the setup and no
+  flow, perception or pose file touches a screen. The stages, the perception and the pose hold only what they compute.
+- The Render tab shows each list's monitors as rows, the top first, each opening into its monitor's card
+  ([PANEL.md](../panel/PANEL.md#the-layer-lists)).
 - A viewer takes the shape of the lowest monitor in its stack.
-- Viewer 0 is the output: the output's window and the screen recording take it, its panel on or off. The only panel on,
-  it fills the window as it fills the output's, without borders and at its blend.
-- The show, the fluid's picture, is a monitor with one switch (`fluid.show`): on, it is in viewer 0 at `z` -1, under
-  every other monitor, whose `z` is 0 or higher.
-- A monitor in no viewer that is on, the output apart, is neither updated nor drawn, so the names of its textures are
-  not filled in before it is shown.
-- The monitors are the stages' `monitor_0` and `monitor_1`, the perception's, the pose's, the time series and
-  the show.
+- Viewer 0 is the output: the output's window and the screen recording take it. Used alone, it fills the window as it
+  fills the output's, without borders and at its blend.
+- The show, the fluid's picture, is a monitor like the others (`Monitor.SHOW`), with no settings of its own.
+- A monitor in no list is neither updated nor drawn, so the names of its textures are not filled in before it is shown.
+- The monitors are each flow stage's two, the perception's two, the pose's two, the time series and the show.
 
 ## The pose monitor
 

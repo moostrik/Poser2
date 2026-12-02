@@ -6,11 +6,10 @@ from typing import Protocol
 from modules.board import HasFrames, HasWindows
 from modules.gl import Fbo, Texture, clear_color
 from modules.pose import FrameDict
-from modules.settings import Field, Group
+from modules.settings import BaseSettings, Field, Group
 from modules.utils import Color, Rect
 from ..color_settings import ColorSettings
 from ..layer_base import LayerBase
-from ..monitor_settings import MonitorSettings
 from ..modules.pose import DataLayerSettings, FeatureFrameLayer, FeatureWindowLayer, PoseLineLayer, PoseLineLayerSettings
 
 
@@ -30,8 +29,8 @@ class PoseMonitorLineSettings(PoseLineLayerSettings):
     line_smooth: Field[float] = Field(0.0, min=0.0, max=5.0, description="Line edge softness (pixels)")
 
 
-class PoseMonitorSettings(MonitorSettings):
-    """The pose monitor: the viewer it is in, the pose stage it draws and the features over it, how each is drawn in
+class PoseMonitorSettings(BaseSettings):
+    """The pose monitor: the pose stage it draws and the features over it, how each is drawn in
     its group. An app names its stages in `stage`."""
     stage:    Field[int]          = Field(0, description="The pose stage drawn")
     features: Field[PoseFeatures] = Field(PoseFeatures.NONE, description="The features drawn over the pose")

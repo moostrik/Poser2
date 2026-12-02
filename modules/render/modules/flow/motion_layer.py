@@ -18,9 +18,8 @@ from typing import Annotated
 
 from modules.gl import Texture, BlendState
 from modules.flow import DepthView, TextureKind
-from modules.settings import Field, Group
+from modules.settings import Field
 from modules.utils import FPS, Latency
-from .monitor_2d_layer import Monitor2DLayerSettings
 from .stage_layer import StageLayer, StageLayerSettings, StageOutput
 
 MAX_FRAME_INTERVAL: float = 0.5    # s: a longer gap between two captures is a pause or a loop, not a frame's
@@ -77,9 +76,6 @@ class MotionLayerSettings(StageLayerSettings):
     fps: Field[float] =                     Field(30.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate the capture gaps are held around")
     avg_fps: Field[int] =                   Field(0, access=Field.READ, label="Motion", newline=True, description="Frames measured, average (fps)")
     latency: Field[float] =                 Field(float('nan'), access=Field.READ, label="Motion", description="Frame capture to its motion, average (ms)")
-
-    monitor_0: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, description="The motion stage's first monitor")
-    monitor_1: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, description="The motion stage's second monitor")
 
 
 class MotionLayer(StageLayer[MotionInput, MotionOutput]):
