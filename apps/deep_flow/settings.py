@@ -275,7 +275,7 @@ class FlowSettings(BaseSettings):
 # ---------------------------------------------------------------------------
 
 class SetupSettings(BaseSettings):
-    """The machine and the site: the camera, the perception, the pose, the render, the flow, the windows and the links."""
+    """The machine and the site: the camera, the perception, the pose, the flow, the render, the windows and the links."""
     max_players:        Field[int]   = Field(1, access=Field.INIT, visible=False)
     num_cams:           Field[int]   = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     input_fps:          Field[float] = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
@@ -283,8 +283,8 @@ class SetupSettings(BaseSettings):
     camera   : Group[Oak4Group]      = Group(Oak4Group, share=[num_cams, input_fps.as_('fps')])
     perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players])
     pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('frequency')])
-    render: Group[RenderSettings] = Group(RenderSettings)
     flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps], files=True)      # the chain, in files of its own
+    render: Group[RenderSettings] = Group(RenderSettings)
     windows: Group[WindowsSettings] = Group(WindowsSettings)
     screen_recorder: Group[ScreenRecorderSettings] = Group(ScreenRecorderSettings)
     inout : Group[InOutGroup]     = Group(InOutGroup)

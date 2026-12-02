@@ -4,13 +4,6 @@ What is to be built across the apps' settings trees: the setup's tabs in the ord
 
 ## A. The setup's tabs
 
-1. **A1 Flow before render.** Problem, seen in code: in deep_flow and low_flow `SetupSettings` declares `render` before
-   `flow`, so the Flow tab comes after Render, while the flow makes the picture that the render's viewports show (the
-   order of use: camera, perception, pose, flow, render, window). The declaration order sets the tab order. Fix: swap
-   the two lines in `apps/deep_flow/settings.py` and `apps/low_flow/settings.py`, and the setup docstrings' order. The
-   settings files load in any order. Tests: `python -m unittest discover -s apps/deep_flow/tests -t .`, the same for
-   low_flow.
-
 2. **A2 `windows` becomes `window`.** Problem, seen in code: the group is named `windows` in every app, while a group
    that holds several of one thing is named after its package in the singular (`camera` holds `cam_0` …,
    `modules/camera`; this one is `modules/window`). Fix: `setup.windows` becomes `setup.window` in every app; the
@@ -49,7 +42,6 @@ What is to be built across the apps' settings trees: the setup's tabs in the ord
 Each step is one commit; the user checks the tabs in the app.
 
 Rules it touches:
-- `.claude/rules/panels.md`, an app's root may order its groups by use: A1
 - CLAUDE.md Naming, one word everywhere, renamed in the same change: A2
 - glossary.md, a settings class is named after the class it configures: A2 (`<App>WindowManagerSettings`)
 - CLAUDE.md Naming, qualify a name where two meet: A3 (`render.recorder` beside `camera.recorder`)
