@@ -158,6 +158,8 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
         with torch.cuda.stream(self._stream):
             if ready is not None:
                 self._stream.wait_event(ready)      # the crops are written on the crop stream
+            for image in images:
+                image.record_stream(self._stream)   # read here: not reused before this stream has run
             src: torch.Tensor = torch.stack(images, dim=0).to(src_dtype)
             inputs: dict[str, torch.Tensor] = {'src': src}
             for k, name in enumerate(STATE_INPUTS):
