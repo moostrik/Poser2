@@ -18,10 +18,11 @@ that jumps between frames would show more **(deduction)**.
    The first probe measured one player and single frames, not what decides the build: how far the mask's edge moves from frame
    to frame against RVM's on `20261201-210819_LowMeasure`, the frames where a limb is missing against RVM, and whether
    the device tracker's ids hold with YOLO26n-seg's boxes on `3_person_long` against YOLOv8n's (id switches, players
-   lost). F stops after the probe: Matthias judges its numbers, and steps 2 to 4 wait for his own go.
+   lost). Done: TIMING.md, "low_flow's mask from the camera: the probe". Steps 2 to 4 wait for Matthias's own go.
 2. **The camera.** YOLO26n-seg becomes an option of the camera's model chain beside YOLOv8n, compiled with the local
    modelconverter, its archive beside `PERSON_DETECTOR_ARCHIVE`. With it, each player's mask goes to the PC once, at
-   640x512, beside the boxes and poses, with no PC step mid-chain.
+   640x512, beside the boxes and poses, with no PC step mid-chain. The device's parser runs no NMS on YOLO26 output,
+   so duplicate boxes start a second track on one player **(seen, the probe)**: NMS runs on the camera, before the tracker.
 3. **low_flow's camera route.** The mask comes through a guided filter on the PC's GPU, the color crop its guide, to the
    crop's size, in RVM's place; the camera setups no longer run RVM. The PC route is unchanged.
 4. **The check.** low_flow `-sim` on `20261201-210819_LowMeasure`, once by each route, for Matthias to compare in the
@@ -32,3 +33,8 @@ that jumps between frames would show more **(deduction)**.
 - low_flow's camera route live on the OAK4, with a player.
 - deep_flow's replay: its poses' way is new, and the plan's runs had none of it.
 - The mask's edges at ratio 0.8 and the artifacts with the reset off, judged by eye in low_flow (Matthias).
+
+## Open
+
+- A better people finder than YOLOv8n on the camera: YOLO26n finds and keeps players better but brings poses 3 to 4 ms
+  later (TIMING.md); YOLO26n without its mask head first (Matthias, 2026-12-02).
