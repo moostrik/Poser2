@@ -17,13 +17,12 @@ lock, a failing callback is logged and the others still run. A list is handed ou
 the whole list is written again.
 
 Every keyword but `default`, `access` and `saved` is a panel hint (`min`, `max`, `step`, `description`, `label`,
-`unit`, `row_label`, `width`, `visible`, `pinned`, `joined`, `newline`, `widget`, `color`, `options`,
+`unit`, `row_label`, `width`, `visible`, `pinned`, `newline`, `widget`, `color`, `options`,
 `drag`, `seek`, `count`): the
 descriptor neither clamps nor checks against them. `widget` picks the control; `Widget.resolve` picks one from the
 type when it is `Widget.default`, and a widget that cannot show the type is refused at declaration.
 `saved=False` leaves the field out of the files. `pinned` (`Pinned.MAIN`) puts the field in the panel's pinned bar
-too; `joined` puts its value after a `/` in the readout of the field before it
-([PANEL.md, The pinned bar](../panel/PANEL.md#the-pinned-bar)).
+too ([PANEL.md, The pinned bar](../panel/PANEL.md#the-pinned-bar)).
 
 A new widget is a member of `Widget` with the types it shows in `_TYPES` (`modules/settings/widget.py`), a control
 registered for it in the panel (`modules/panel/controls.py`), and, when it should be the pick for a type, a case in

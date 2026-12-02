@@ -69,7 +69,7 @@ pipeline, is to the pipeline's last frame stage, before the prediction and the i
 its group.
 
 A light (`Widget.status`) shows its label in the color of its `Verdict`: grey, it cannot judge yet; green; amber, something is
-off and the show goes on; red, it does not. With `options` it shows the value of the field it names, with the fields joined to that one.
+off and the show goes on; red, it does not. With `options` it shows the value of the field it names.
 
 ## The controls
 

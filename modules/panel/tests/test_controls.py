@@ -272,7 +272,6 @@ class TestViewerStacks(unittest.TestCase):
 
 class CamReadings(BaseSettings):
     latency = Field(0.0, access=Field.READ, label="Video", unit="ms")
-    latency_p99 = Field(0.0, access=Field.READ, joined=True, unit="ms")
     temperature = Field(0.0, access=Field.READ, unit="°C")
 
 
@@ -302,17 +301,16 @@ class TestPinnedReadout(unittest.TestCase):
         return control._text(control.value())
 
     def test_milliseconds_are_whole_and_another_unit_is_not(self) -> None:
-        readings = CamReadings(latency=12.4, latency_p99=17.6, temperature=51.26)
-        self.assertEqual(self.text(readings, "latency", None), "Video 12/18 ms")
+        readings = CamReadings(latency=12.4, temperature=51.26)
+        self.assertEqual(self.text(readings, "latency", None), "Video 12 ms")
         self.assertEqual(self.text(readings, "temperature", None), "Temperature 51.3 °C")
 
     def test_with_several_cameras_the_label_has_the_id(self) -> None:
         root = TwoCameras()
         root.cam_1.readings.latency = 12.0
-        root.cam_1.readings.latency_p99 = 18.0
         ids = cam_ids(root)
-        self.assertEqual(self.text(root.cam_0.readings, "latency", ids.get(id(root.cam_0.readings))), "Video 0 0/0 ms")
-        self.assertEqual(self.text(root.cam_1.readings, "latency", ids.get(id(root.cam_1.readings))), "Video 1 12/18 ms")
+        self.assertEqual(self.text(root.cam_0.readings, "latency", ids.get(id(root.cam_0.readings))), "Video 0 0 ms")
+        self.assertEqual(self.text(root.cam_1.readings, "latency", ids.get(id(root.cam_1.readings))), "Video 1 12 ms")
 
     def test_with_one_camera_the_label_has_no_id(self) -> None:
         self.assertEqual(cam_ids(OneCamera()), {})

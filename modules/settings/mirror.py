@@ -31,7 +31,7 @@ _ELEMENT_KINDS = ("bool", "int", "float", "str", "enum")
 
 # The Field parameters carried as they are, and the ones that name another field of the same instance; `pinned`
 # goes by its member's name.
-_HINTS = ("min", "max", "step", "description", "label", "unit", "row_label", "width", "visible", "joined",
+_HINTS = ("min", "max", "step", "description", "label", "unit", "row_label", "width", "visible",
           "newline", "color", "saved")
 _REFERENCES = ("options", "drag", "seek", "count")
 

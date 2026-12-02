@@ -326,7 +326,7 @@ def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -
     def collect(settings: BaseSettings, path: str) -> None:
         for name, field in settings.fields.items():
             # a button is in `fields` too; it goes to the actions only
-            if field.pinned is not None and not field.joined and field.widget is not Widget.button:
+            if field.pinned is not None and field.widget is not Widget.button:
                 fields.append((settings, name, field))
         for name, field in settings.actions.items():
             if field.pinned is not None:

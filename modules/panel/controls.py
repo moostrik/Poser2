@@ -21,7 +21,7 @@ from modules.utils import Color, Point2f, Rect, Verdict
 from .knob import Knob, CHANGE_THROTTLE
 
 SLIDER_WIDTH: int = 48      # Tailwind width step of a slider without a `width` hint
-VALUE_DIGITS: int = 3       # the room a status badge keeps for each value it shows
+VALUE_DIGITS: int = 3       # the room a status badge keeps for its value
 
 # A light's color by its verdict's name: the panel's own enum is made from the description
 VERDICT_COLORS: dict[str, str] = {Verdict.GREY.name: "grey-8", Verdict.GREEN.name: "positive", Verdict.AMBER.name: "warning",
@@ -71,21 +71,6 @@ def format_readout(value: Any) -> str:
     if isinstance(value, float):
         return f"{value:.1f}"
     return str(value)
-
-
-def joined_fields(settings: BaseSettings, field: Field) -> list[Field]:
-    """The field and the `joined` ones right after it: one readout, their values with a '/' between."""
-    fields: list[Field] = list(settings.fields.values())
-    start: int = fields.index(field)
-    end: int = start + 1
-    while end < len(fields) and fields[end].joined:
-        end += 1
-    return fields[start:end]
-
-
-def joined_text(values: list[Any]) -> str:
-    """The values of `joined_fields` as a readout shows them."""
-    return "/".join(format_readout(value) for value in values)
 
 
 def _wiring_css_class(settings: BaseSettings, name: str) -> str:
@@ -292,7 +277,7 @@ class Switch(Control):
 
 class Status(Control):
     """Read-only light: one badge carrying the field's label in its verdict's color (`Verdict`), with OK when green, else
-    WARNING; with ``options`` naming the field of its value, the label and that value, with the fields joined to it.
+    WARNING; with ``options`` naming the field of its value, the label and that value.
 
     Both texts sit in the same grid cell and only one is visible, so the badge is always as wide as
     the longer one and does not jump in size when the value flips. A value's badge has room for the
@@ -301,7 +286,7 @@ class Status(Control):
     widget = Widget.status
 
     def __init__(self, settings: BaseSettings, name: str, field: Field) -> None:
-        self._values: list[Field] = joined_fields(settings, field.options) if field.options is not None else []
+        self._values: list[Field] = [field.options] if field.options is not None else []
         super().__init__(settings, name, field)
 
     def watched(self) -> list[Field]:
@@ -313,7 +298,7 @@ class Status(Control):
 
     def build(self) -> None:
         if self._values:
-            room: int = len(self.label) + 1 + VALUE_DIGITS * len(self._values) + len(self._values) - 1
+            room: int = len(self.label) + 1 + VALUE_DIGITS
             with ui.badge().classes("text-weight-bold px-2 py-1 justify-center").style(
                     f"min-width: calc({room}ch + 16px); font-variant-numeric: tabular-nums") as badge:
                 self.text = ui.label()
@@ -329,7 +314,7 @@ class Status(Control):
     def show(self, value: Any) -> None:
         verdict, values = value
         if self._values:
-            self.text.set_text(f"{self.label} {joined_text(values)}")
+            self.text.set_text(f"{self.label} {format_readout(values[0])}")
         else:
             ok: bool = verdict.name in (Verdict.GREEN.name, Verdict.GREY.name)
             shown, hidden = (self.ok_text, self.warning_text) if ok else (self.warning_text, self.ok_text)
@@ -1415,11 +1400,10 @@ class InitField(Control):
 
 
 class PinnedReadout(Control):
-    """A read-only pinned field as one compact chip, "<Label> <value> <unit>", always bound; with the fields joined to
-    it, "<Label> <value>/<value>"; with `cam_id`, "<Label> <cam_id> <value>". Milliseconds are whole."""
+    """A read-only pinned field as one compact chip, "<Label> <value> <unit>", always bound; with `cam_id`,
+    "<Label> <cam_id> <value>". Milliseconds are whole."""
 
     def __init__(self, settings: BaseSettings, name: str, field: Field, cam_id: str | None = None) -> None:
-        self._joined: list[Field] = joined_fields(settings, field)
         self._cam_id: str | None = cam_id
         super().__init__(settings, name, field)
 
@@ -1427,16 +1411,10 @@ class PinnedReadout(Control):
         self.unit = f" {self.field.unit}" if self.field.unit else ""
         self.chip = self.tooltip(ui.label(self._text(self.shown)).classes("bg-grey-8 rounded px-2 py-1"))
 
-    def watched(self) -> list[Field]:
-        return self._joined
-
-    def value(self) -> Any:
-        return [getattr(self.settings, field.name) for field in self._joined]
-
-    def _text(self, values: list[Any]) -> str:
-        shown: list[Any] = [round(value) if isinstance(value, float) and self.field.unit == "ms" else value for value in values]
+    def _text(self, value: Any) -> str:
+        shown: Any = round(value) if isinstance(value, float) and self.field.unit == "ms" else value
         label: str = self.label if self._cam_id is None else f"{self.label} {self._cam_id}"
-        return f"{label} {joined_text(shown)}{self.unit}"
+        return f"{label} {format_readout(shown)}{self.unit}"
 
     def show(self, value: Any) -> None:
         self.chip.set_text(self._text(value))
