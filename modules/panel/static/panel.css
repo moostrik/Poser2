@@ -2,6 +2,8 @@
    the log drawer. The class names are those the page and the controls set. */
 
 html { overflow-y: scroll; }
+/* The sticky header starts at the top of the window, so it never slides before it sticks. */
+.nicegui-content { padding-top: 0; }
 #popup.nicegui-error-popup { display: none !important; }
 
 /* The three toggles of a tab hide the fields of an access type, and a card that holds only hidden

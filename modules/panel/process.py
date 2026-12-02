@@ -218,7 +218,7 @@ def main() -> None:
             ui.add_body_html(f"<script>{SELF_CLOSE_SCRIPT}</script>")
         ui.dark_mode(True)   # the panel is dark; the client's preference is not asked
         ui.add_head_html('<style>* { transition-duration: 0s !important; animation-duration: 0s !important; }</style>')
-        with ui.column().classes("w-full max-w-3xl mx-auto p-4"):
+        with ui.column().classes("w-full max-w-3xl mx-auto px-4 pb-4"):     # no top padding: the header starts at the top
             controls = build_page(root, state, title=title, port=port, on_exit=link.exit, log_buffer=log_buffer,
                                   link=link, store=store)
         # The page is built on the event loop, which holds the app's values and every other client's
