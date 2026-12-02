@@ -325,3 +325,55 @@ Each app `-sim` on `20261112-125832_measure_v2`, 60 s after 3 s of play, its set
 - deep_flow's pose latency and render update fall at p95 by 11 and 5 ms; whether that is the change or a run's
   spread is not known from one run **(deduction)**
 
+
+## RVM on the OAK4
+
+A probe outside the repository (`F:\_scratch\rvm_oak4`, not committed), 2026-12-02: B1's graph exported in FP32 at a
+fixed 600x800 crop, batch 1, with a division by 255 in front so it takes the crop's bytes, compiled for RVC4 in
+Luxonis's modelconverter image (SNPE 2.41.0); the OAK4 on USB, depthai 3.12.2, the network on the pose network's
+clock profile (`sustained_high_performance`). Each player's memory loops on the device: a `Script` takes the network's
+output, sends `r1o`..`r4o` back as `r1i`..`r4i` (NHWC, as the archive takes them) and the matte to the host.
+
+The model alone, the 200 LowMeasure crops of "The mask at the crop's size" sent one at a time, each matte against the
+PC's dynamic engine on the same crops in order, its memory carried; the node's time is depthai's pipeline debugging,
+its main loop less its waits and sends **(seen)**:
+
+| Archive                                | Network node ms | Round trip mean / p99 ms | Matte off the PC's, mean / p99.9 / max | Pixels across 0.5 |
+|----------------------------------------|-----------------|--------------------------|----------------------------------------|-------------------|
+| FP16, the whole graph                  | 61.1            | 96.1 / 119.0             | 0.0003 / 0.031 / 0.127                 | 0.035 %           |
+| w8a16, the whole graph, default clocks | 62.4            | 92.8 / 106.5             | 0.21 / 0.996 / 1.0                     | 18.9 %            |
+| FP16, the network alone at 480x640     | 29.1            | 38.0                     |                                        |                   |
+| FP16, the whole graph, no state io     | 61.8            | 75.9                     |                                        |                   |
+
+- FP16 is as close to the FP32 graph (ONNX Runtime) as the PC's FP16 engine is: 0.0002 / 0.019 and 0.0002 / 0.025,
+  mean / p99.9 **(seen)**; the memory looped on the device holds over the 200 frames
+- The network takes half the time; the resize of the crop to 480x640 and the refiner at 600x800 the other half
+  (61.8 against 29.1 ms) **(seen)**. The state io costs nothing measurable (61.1 against 61.8) **(seen)**
+- w8a16 (8-bit weights, 16-bit activations, calibrated on 40 of the crops with their states, each state's input and
+  output sharing one encoding in [-1, 1] so the loop passes their raw values) is barely faster than FP16 on the same
+  clocks (62.4 against 66.2 ms) and its mattes are wrong **(seen)**: quantizing is not where the time goes
+  **(deduction)**, and its accuracy was not pursued. The clock profile takes FP16 from 66.2 to 61.1 ms **(seen)**
+- Fed at 50 fps (400 crops) with the memory looped, FP16 hands on 13.1 mattes a second, 131 ms after the send at the
+  median, 155 at p99; its period, 77 ms, is the network's 60 and about 17 for the loop **(deduction)**
+
+Beside the pose chain: `scripts/oak4_probe.py` feeding `20261201-210819_LowMeasure` at 50 fps, `TWO_MODELS`
+(YOLOv8n, the tracker, RTMPose-l w8a16) on every frame, `CAMERA`, 30 s after 10 s, two runs each. With RVM the crop
+`Script` also cuts the first player's crop at 600x800 on the pose crop's box for a second `ImageManip`, whose inputs
+keep the newest only, so RVM never holds the chain up; RVM FP16 runs on it, its memory looped as above **(seen)**:
+
+| Measure                            | Alone, run 1 | Alone, run 2 | With RVM, run 1 | With RVM, run 2 |
+|------------------------------------|--------------|--------------|-----------------|-----------------|
+| Frames back of 2000                | 2000         | 1999         | 2000            | 2000            |
+| Messages a second                  | 50.00        | 49.97        | 49.03           | 49.23           |
+| Messages joined of 2000            | 2000         | 1999         | 1962            | 1968            |
+| Clips, crops, poses dropped        | 0            | 1            | 0               | 0               |
+| YOLO boxes arrival median / p95 ms | 21.4 / 34.3  | 23.4 / 37.0  | 67.0 / 96.3     | 66.9 / 94.4     |
+| Pose arrival median / p95 ms       | 20.7 / 34.0  | 23.6 / 37.9  | 80.4 / 114.8    | 81.6 / 114.8    |
+| Mattes a second                    |              |              | 10.97           | 11.00           |
+| Matte arrival median / p95 ms      |              |              | 142.6 / 161.9   | 142.0 / 164.1   |
+| Camera CPU mean / highest          | 23 / 29 %    | 24 / 28 %    | 40 / 45 %       | 40 / 45 %       |
+
+- RVM shares the NPU with the chain: the poses arrive 57 ms later at the median, and 32 to 38 frames a run lose their
+  message (crop list and poses) **(seen)**; the chain's models wait behind RVM's 60 ms runs **(deduction)**
+- RVM hands on a matte for one frame in 4.5, 142 ms after its capture **(seen)**
+- The arrivals are from the send of a fed frame, as the chain's figures in [OAK4.md](../camera/oak4/OAK4.md) are
