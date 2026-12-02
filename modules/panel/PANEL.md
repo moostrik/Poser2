@@ -72,6 +72,12 @@ its group.
 A light (`Widget.status`) shows its label in the color of its `Verdict`: grey, it cannot judge yet; green; amber, something is
 off and the show goes on; red, it does not. With `options` it shows the value of the field it names.
 
+## The tabs
+
+The panel's state file keeps the active tab and each tab's toggles. Each tab also keeps its scroll position, in the
+browser's memory for as long as the page is open (`panel.keepTabScroll` in `static/panel.js`): a click on another tab
+remembers the position on the active one, and the page scrolls back to the clicked tab's once its panel is drawn.
+
 ## The controls
 
 `controls.py` holds one `Control` class per `Widget`. Their layout follows these principles:

@@ -89,6 +89,28 @@ window.panel = (function () {
     }, 100);
   }
 
+  // Each tab keeps its scroll position: a click on another tab remembers where the page was on
+  // the active one, and once the clicked tab's panel is drawn (the server switches the panels, and
+  // the old one leaves after its slide) the page scrolls back to where it was on that tab.
+  function keepTabScroll() {
+    const positions = {};   // the page's scroll position on each tab, by the tab's element id
+    document.addEventListener("click", function (e) {
+      const tab = e.target instanceof Element && e.target.closest(".q-tab");
+      const active = document.querySelector(".q-tab--active");
+      if (!tab || !active || tab === active) return;
+      positions[active.id] = window.scrollY;
+      const target = positions[tab.id] || 0;
+      const old = document.querySelector(".q-tab-panel");
+      const observer = new MutationObserver(function () {
+        const shown = Array.from(document.querySelectorAll(".q-tab-panel")).some(function (p) { return p !== old; });
+        if (shown) window.scrollTo(0, target);
+        if (shown && !(old && old.isConnected)) observer.disconnect();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      setTimeout(function () { observer.disconnect(); }, 2000);
+    }, true);
+  }
+
   function element(id) {
     return document.getElementById("c" + id);
   }
@@ -131,6 +153,7 @@ window.panel = (function () {
     installShutdownOverlay: installShutdownOverlay,
     installShiftStep: installShiftStep,
     watchPinnedFrame: watchPinnedFrame,
+    keepTabScroll: keepTabScroll,
     dragHandle: dragHandle,
     reportScroll: reportScroll,
     scrollToBottom: scrollToBottom,

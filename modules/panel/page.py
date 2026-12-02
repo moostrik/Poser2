@@ -390,6 +390,7 @@ class TabBar:
             ui.element("div").classes("flex-1")
             ui.button(icon="unfold_more", on_click=self.toggle_all).props("dense flat size=sm").tooltip("Expand / Collapse All")
         self.show_toggles()
+        ui.add_head_html("<script>panel.keepTabScroll();</script>")   # each tab keeps its scroll position
 
     def panels_for(self, entries: list[TabEntry], controls: list[Control]) -> None:
         """The tab panels, one per entry, each holding its settings' body with the tab's hidden
