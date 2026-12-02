@@ -639,7 +639,7 @@ Dropped in the runs, by stage **(seen)**:
 
 ## A faster people finder on the camera: the probe
 
-Step H1 of [PERCEPTION_PLAN.md](PERCEPTION_PLAN.md), outside the repository (`F:\_scratch\yolo26_det`, not committed),
+The probe before the switch, outside the repository (`F:\_scratch\yolo26_det`, not committed),
 2026-12-02: YOLO26n detection (Ultralytics' COCO weights, the one-to-one head, the `output_yolo26` output alone) exported
 and compiled as YOLO26n-seg was in "Boxes and masks on the OAK4", 640x512, FP16 and w8a16, the networks on
 `sustained_high_performance`. Its parser runs no NMS, so in the chain and the tracker's feed the repository's suppression
@@ -714,3 +714,40 @@ The players one model finds and the other does not, per frame, boxes matched by 
   near the camera or an arm raised; of the 8 only YOLOv8n has, 4 are players YOLO26n misses (one in the shadow at the
   edge, one with an arm raised, two standing in full view), 4 a narrow box on a dark shape beside a player, which the
   eye cannot decide **(seen, by eye)**
+
+## YOLO26n on the camera beside the depth
+
+The switch checked, 2026-12-02: deep_flow's chain as deep_flow runs it (`TWO_MODELS`,
+`CAMERA`, RTMPose-l, `P800`, flood light 1.0, the color sensor and the IMU on, Neural Depth at `NEURAL_480` beside it),
+fed `20261201-190435_DeepMeasurement` at 50 fps by `scripts/oak4_probe.py` (`--live-sensor --live-depth`), 20 s after
+10 s, USB. YOLO26n is the chain as built (w8a16, the suppression on the camera); YOLOv8n the chain before it, its archive
+and no suppression `Script`, patched in memory by a probe outside the repository. The runs alternate in one half hour;
+YOLO26n's run 0 was the first after low_flow had run on the camera. Arrivals are from the send, median / p95 ms; every
+run has all 1500 frames back, all 1000 depth frames by their stamps, a pose for each of its 1000 frames with the player,
+and no drop. Tracks are the device tracker's births over the whole feed **(seen)**:
+
+| Detector, run | Frame       | Boxes       | Poses       | Depth       | Camera CPU mean / highest | Tracks |
+|---------------|-------------|-------------|-------------|-------------|---------------------------|--------|
+| YOLOv8n, 1    | 15.7 / 35.2 | 28.0 / 44.1 | 28.6 / 47.6 | 38.0 / 52.3 | 50 / 55 %                 | 3      |
+| YOLOv8n, 2    | 14.4 / 30.7 | 25.2 / 42.2 | 27.1 / 42.2 | 36.2 / 50.8 | 52 / 57 %                 | 3      |
+| YOLO26n, 0    | 22.7 / 47.1 | 37.3 / 64.6 | 33.5 / 58.6 | 41.4 / 60.5 | 56 / 62 %                 | 2      |
+| YOLO26n, 1    | 15.5 / 35.5 | 32.5 / 54.0 | 28.6 / 48.7 | 41.0 / 56.6 | 59 / 62 %                 | 2      |
+| YOLO26n, 2    | 14.7 / 38.2 | 30.8 / 56.3 | 27.0 / 51.7 | 36.1 / 53.1 | 61 / 64 %                 | 2      |
+
+- The poses come as with YOLOv8n at the median, 27.0 to 28.6 ms in runs 1 and 2, their p95 1 to 10 ms later **(seen)**
+- The boxes come 3 to 6 ms later, as alone on the NPU **(seen)**
+- The depth comes at 36.1 to 41.0 ms against 36.2 to 38.0, within the spread its phase to the feed gives ("Beside Neural
+  Depth" in [OAK4.md](../camera/oak4/OAK4.md#beside-neural-depth)) **(deduction)**
+- The camera's CPU rises 7 to 9 points at the mean, to 59 to 61 % **(seen)**
+- Run 0 is later in every stage; its cause is not known **(seen)**
+- Every stage is later than in OAK4.md's runs of 2026-12-01 on `20261130-170746_DeepMeasurement` (poses 24.6, depth
+  32.7, CPU 53 %) for both detectors; another recording and hour **(seen)**
+
+low_flow `-sim` by the PC route, as in "low_flow's mask from the camera: the build" (`PC`, the OAK4 fed
+`20261201-210819_LowMeasure`, 30 s after 10 s), the PC's YOLO26n at 640x512 (TensorRT, FP16), against that section's
+`PC` run 1 with YOLOv8n **(seen)**:
+
+| PC detector | Mask median / p95 ms | Poses median / p95 ms | Frames with a mask / poses | Camera CPU mean / highest | Dropped                                   |
+|-------------|----------------------|-----------------------|----------------------------|---------------------------|-------------------------------------------|
+| YOLOv8n     | 23.0 / 30.2          | 23.6 / 29.4           | 1293 / 647                 | 5 / 7 %                   | Segmenter 4, PersonDetector 2, 2 others 1 |
+| YOLO26n     | 23.0 / 29.1          | 23.3 / 29.0           | 1321 / 662                 | 7 / 8 %                   | Segmenter 2, PersonDetector 2             |
