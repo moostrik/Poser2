@@ -304,6 +304,7 @@ class TestPinnedReadout(unittest.TestCase):
         readings = CamReadings(latency=12.4, temperature=51.26)
         self.assertEqual(self.text(readings, "latency", None), "Video 12 ms")
         self.assertEqual(self.text(readings, "temperature", None), "Temperature 51.3 °C")
+        self.assertEqual(self.text(CamReadings(latency=float('nan')), "latency", None), "Video – ms")
 
     def test_with_several_cameras_the_label_has_the_id(self) -> None:
         root = TwoCameras()
@@ -347,6 +348,8 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual(format_readout(True), "on")
         self.assertEqual(format_readout(Mode.B), "B")
         self.assertEqual(format_readout(1.26), "1.3")
+        self.assertEqual(format_readout(31.0), "31")                 # a whole float, as a latency in whole ms
+        self.assertEqual(format_readout(float('nan')), "–")          # no value
         self.assertEqual(format_readout(7), "7")
         self.assertEqual(format_readout(Color(1.0, 0.0, 0.0)), str(Color(1.0, 0.0, 0.0)))
         self.assertEqual(format_readout(Point2f(1.0, 2.0)), str(Point2f(1.0, 2.0)))

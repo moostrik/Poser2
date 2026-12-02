@@ -63,13 +63,15 @@ def access_css_class(field: Field) -> str:
 
 
 def format_readout(value: Any) -> str:
-    """A read-only value as short text for a pinned chip."""
+    """A read-only value as short text for a pinned chip: a dash for NaN, a whole float without its decimal."""
     if isinstance(value, bool):
         return "on" if value else "off"
     if isinstance(value, Enum):
         return value.name
     if isinstance(value, float):
-        return f"{value:.1f}"
+        if math.isnan(value):
+            return "–"
+        return f"{value:.0f}" if value.is_integer() else f"{value:.1f}"
     return str(value)
 
 
@@ -1412,7 +1414,7 @@ class PinnedReadout(Control):
         self.chip = self.tooltip(ui.label(self._text(self.shown)).classes("bg-grey-8 rounded px-2 py-1"))
 
     def _text(self, value: Any) -> str:
-        shown: Any = round(value) if isinstance(value, float) and self.field.unit == "ms" else value
+        shown: Any = round(value, 0) if isinstance(value, float) and self.field.unit == "ms" else value
         label: str = self.label if self._cam_id is None else f"{self.label} {self._cam_id}"
         return f"{label} {format_readout(shown)}{self.unit}"
 

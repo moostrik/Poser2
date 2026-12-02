@@ -8,7 +8,7 @@ from .settings import CameraReadings, DepthReadings, RigCameraReadings
 class CameraRates:
     """The rate and the latency records of one camera's streams. A backend adds each item as it arrives, with its
     capture time, on the thread it comes on; `update`, on the app's tick, writes them into the readings that have them, so a stream
-    that stopped falls to 0 there."""
+    that stopped falls to 0 there and its latency to NaN."""
 
     def __init__(self, readings: CameraReadings) -> None:
         self.readings: CameraReadings = readings
@@ -45,7 +45,7 @@ class CameraRates:
             readings.depth_latency = round(self._depth_latency.get_average(now), 1)
 
     def reset(self) -> None:
-        """The camera closed: the records start again, the readings are 0, and no frame has an age."""
+        """The camera closed: the records start again, the rates are 0, and no frame has an age or a latency."""
         for record in (self._video, self._tracker, self._depth, self._video_latency, self._tracker_latency, self._depth_latency):
             record.reset()
         self.update(0.0)

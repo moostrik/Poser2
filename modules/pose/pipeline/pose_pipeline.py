@@ -150,7 +150,7 @@ class PosePipeline:
         s.pose_fps = round(self._pose_rate.get_rate_average(now))
         last: _Stage | None = next((stage for stage in reversed(self._stages.values()) if stage.spec.domain == Domain.FRAME), None)
         if last is not None:
-            s.latency = round(last.latency.get_average(now))
+            s.latency = round(last.latency.get_average(now), 0)
 
     def _count(self, frames: FrameDict) -> None:
         """A set has run through the frame stages."""

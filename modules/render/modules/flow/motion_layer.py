@@ -76,7 +76,7 @@ class MotionLayerSettings(StageLayerSettings):
     height: Field[int] =                    Field(288, min=32, max=4096, step=32, description="Optical flow processing height")
     fps: Field[float] =                     Field(30.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate the capture gaps are held around")
     avg_fps: Field[int] =                   Field(0, access=Field.READ, label="Motion", newline=True, description="Frames measured, average (fps)")
-    latency: Field[int] =                   Field(0, access=Field.READ, label="Motion", description="Frame capture to its motion, average (ms)")
+    latency: Field[float] =                 Field(float('nan'), access=Field.READ, label="Motion", description="Frame capture to its motion, average (ms)")
 
     monitor_0: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, description="The motion stage's first monitor")
     monitor_1: Group[Monitor2DLayerSettings] = Group(Monitor2DLayerSettings, last=True, description="The motion stage's second monitor")
@@ -172,7 +172,7 @@ class MotionLayer(StageLayer[MotionInput, MotionOutput]):
         """The rate and the latency at the tick `now`, into the monitors; on every tick, one without a frame too."""
         s = self.settings
         s.avg_fps = round(self._rate.get_rate_average(now))
-        s.latency = round(self._latency.get_average(now))
+        s.latency = round(self._latency.get_average(now), 0)
 
     def draw(self) -> None:
         """A stage draws nothing; a monitor draws its textures."""

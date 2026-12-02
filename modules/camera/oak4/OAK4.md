@@ -53,7 +53,7 @@ The camera's `readings` show its own `cpu`, `memory` and `temperature` on the li
 
 ### When the camera is not found
 
-The camera keeps trying by itself, so a reopen right after closing the app needs no action. A problem is logged once, and `delivers frames again` marks its end. While the camera is closed its rates and latencies read 0.
+The camera keeps trying by itself, so a reopen right after closing the app needs no action. A problem is logged once, and `delivers frames again` marks its end. While the camera is closed its rates read 0 and its latencies NaN.
 
 | Situation                              | What the camera does               |
 |----------------------------------------|------------------------------------|

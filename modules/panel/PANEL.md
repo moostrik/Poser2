@@ -62,8 +62,9 @@ first swap or light frame, and without a target. `Drops` is what all stages
 dropped over the last 10 s: green without any, amber with one, red with one in each of those seconds, grey until 10 s after
 the first picture (white_space: the first light frame); the log names the stage ([UTILS.md](../utils/UTILS.md#stage)).
 
-Each way to the show has one latency, the average of 10 s from the capture (`utils.Latency`), in ms; in -sim it counts
-from the playback. An app names the render's, to the swap that first shows the image, after what the image carries:
+Each way to the show has one latency, the average of 10 s from the capture (`utils.Latency`), in whole ms; in -sim it
+counts from the playback. With no item in those 10 s, as `Poses` without a player, it has no value (NaN) and the chip
+shows a dash. An app names the render's, to the swap that first shows the image, after what the image carries:
 `RGB-D` in deep_flow, `Segmentations` in low_flow and hd_trio, `Image` in smile. `Poses`, in every app with a pose
 pipeline, is to the pipeline's last frame stage, before the prediction and the interpolation. A step's own latency is in
 its group.

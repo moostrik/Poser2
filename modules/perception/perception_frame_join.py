@@ -20,6 +20,7 @@ counted: that was lost upstream, where it is counted.
 from __future__ import annotations
 
 import logging
+import math
 import time
 from collections import defaultdict
 from dataclasses import dataclass
@@ -40,7 +41,7 @@ KEPT: int = 8       # moments of each stream kept and queued per camera: depth t
 class PerceptionFrameJoinSettings(BaseSettings):
     """Configuration for PerceptionFrameJoin: its monitors."""
     avg_fps:       Field[int]   = Field(0, access=Field.READ, label="Perception frames", description="Perception frames, the slowest camera's average (fps)")
-    latency:       Field[int]   = Field(0, access=Field.READ, label="Perception frames",
+    latency:       Field[float] = Field(float('nan'), access=Field.READ, label="Perception frames",
                                         description="Frame capture to the perception frame, the worst camera's average (ms)")
 
 
@@ -105,12 +106,12 @@ class PerceptionFrameJoin:
         self._stage.settle()
 
     def update(self, now: float) -> None:
-        """The rate of the frames at `now`, the slowest camera's, and their latency, the worst camera's, into the
-        monitors, on the app's tick."""
+        """The rate of the frames at `now`, the slowest camera's, and their latency, the worst camera's of those that
+        had frames (NaN with none), into the monitors, on the app's tick."""
         rates: list[FPS] = list(self._rates.values())
         self.settings.avg_fps = round(min((rate.get_rate_average(now) for rate in rates), default=0.0))
-        latencies: list[Latency] = list(self._latencies.values())
-        self.settings.latency = round(max((latency.get_average(now) for latency in latencies), default=0.0))
+        averages: list[float] = [latency.get_average(now) for latency in self._latencies.values()]
+        self.settings.latency = round(max((a for a in averages if not math.isnan(a)), default=float('nan')), 0)
 
     # ── Inputs: each queues and returns ────────────────────────────────
 

@@ -7,7 +7,7 @@ from .recent_values import RecentValues
 
 class Latency:
     """The latencies of one hand-on over the last seconds, in ms: their average. Read at a
-    given moment (`now`, perf_counter); 0 where no item came."""
+    given moment (`now`, perf_counter); NaN where no item came."""
 
     def __init__(self) -> None:
         self._latencies: RecentValues = RecentValues()
@@ -23,7 +23,7 @@ class Latency:
     def get_average(self, now: float) -> float:
         with self._lock:
             _, latencies = self._latencies.recent(now)
-            return float(latencies.mean()) if len(latencies) else 0.0
+            return float(latencies.mean()) if len(latencies) else float('nan')
 
     def reset(self) -> None:
         with self._lock:
