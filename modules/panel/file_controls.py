@@ -55,7 +55,11 @@ def file_controls(link: SettingsLink, store: SettingsStore, part: str, *, compac
 
     show_star(initial)
 
-    dropdown = ui.select(options=names, value=initial, label=label).props("dense outlined").classes(dropdown_width)
+    if compact:     # no title and no outline: the open tab's name says what the files are for
+        dropdown = ui.select(options=names, value=initial).props("dense borderless options-dense hide-bottom-space").classes(
+            f"poser-compact-select {dropdown_width}").tooltip(f"{label} file")
+    else:
+        dropdown = ui.select(options=names, value=initial, label=label).props("dense outlined").classes(dropdown_width)
 
     def refresh_dropdown() -> None:
         dropdown.set_options(store.scan(part))
