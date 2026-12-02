@@ -487,23 +487,23 @@
           "name": "Harry",
           "quality": 18
         }
-      }
-    },
-    "window": {
-      "title": "Poser",
-      "v_sync": true,
-      "v_sync_window": "window_0",
-      "fps_limit": 0,
-      "fullscreen_mouse": false,
-      "gl_debug": false,
-      "window_0": {
-        "enabled": true,
-        "monitor": "M1",
-        "fullscreen": true,
-        "x": 130,
-        "y": 128,
-        "width": 1918,
-        "height": 2080
+      },
+      "window": {
+        "title": "Poser",
+        "v_sync": true,
+        "v_sync_window": "window_0",
+        "fps_limit": 0,
+        "fullscreen_mouse": false,
+        "gl_debug": false,
+        "window_0": {
+          "enabled": true,
+          "monitor": "M1",
+          "fullscreen": true,
+          "x": 130,
+          "y": 128,
+          "width": 1918,
+          "height": 2080
+        }
       }
     },
     "inout": {

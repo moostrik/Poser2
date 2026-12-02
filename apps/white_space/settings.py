@@ -372,6 +372,11 @@ class BeamLightSimSettings(BaseSettings):
     flash_seconds: Field[float] = Field(1.0, min=0.0, max=5.0, step=0.05, description="Flash marker: seconds a flash stays drawn, fading out; 0 = off")
 
 
+class WhiteSpaceWindowManagerSettings(WindowManagerSettings):
+    """The render's window"""
+    window_0: Group[WindowSettings]        = Group(WindowSettings)
+
+
 class RenderSettings(BaseSettings):
     layout:      Field[Layout]     = Field(Layout.CAMERA, widget=Widget.select,
                                            description="CAMERA: the cameras' rows; POSE: the three longest-present poses, large")
@@ -391,15 +396,12 @@ class RenderSettings(BaseSettings):
     # actually delivers; it moves nothing, the warp has already levelled the frame.
     panorama:    Group[render.PanoramaCompositorSettings] = Group(render.PanoramaCompositorSettings, share=[view_tilt])
     colors:      Group[render.ColorSettings] = Group(render.ColorSettings)
+    window:      Group[WhiteSpaceWindowManagerSettings] = Group(WhiteSpaceWindowManagerSettings, pinned=False)      # the output is the light's frames
 
 
 # ---------------------------------------------------------------------------
 #  Root settings
 # ---------------------------------------------------------------------------
-
-class WhiteSpaceWindowManagerSettings(WindowManagerSettings):
-    """The render's window"""
-    window_0: Group[WindowSettings]        = Group(WindowSettings)
 
 
 class SetupSettings(BaseSettings):
@@ -418,7 +420,6 @@ class SetupSettings(BaseSettings):
     # In panel order: what you look at, what you capture, the wires out, the sensors, what is made of
     # them, and what the show does with it.
     render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams, view_tilt])
-    window : Group[WhiteSpaceWindowManagerSettings] = Group(WhiteSpaceWindowManagerSettings, pinned=False)      # the output is the light's frames
     session: Group[SessionGroup]    = Group(SessionGroup, share=[num_cams, input_fps.as_('fps')])
     inout  : Group[InOutGroup]      = Group(InOutGroup, share=[max_players, light_resolution.as_('resolution')])
     camera : Group[OakGroup]        = Group(OakGroup, share=[num_cams, input_fps.as_('fps'), fov, view_tilt, frame_height, resolution])

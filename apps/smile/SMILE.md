@@ -185,7 +185,7 @@ a generation that fails shows the capture as its result and nothing of the previ
 `render.show_camera` draws the raw camera on top and starts
 no new sequence while it is on (`Sequencer.blocked`). Shaders are
 `.frag` files named after their `.py`, beside it, and hot-reload while running.
-The two **walls** of the sphere are windows 1 and 2 of the same `WindowManager` (`window.window_1` is wall 0, screens
+The two **walls** of the sphere are windows 1 and 2 of the same `WindowManager` (`render.window.window_1` is wall 0, screens
 1-24, `window_2` wall 1; each with its own monitor and `fullscreen`, forced on by `-fs` like window 0; a window whose
 monitor is missing waits small on the primary one, and moves back when it is plugged in). `SmileRender.walls` are two
 `WallCompositor`s (`render/layers/wall_compositor.py`, no window of their own) composited in `update()` after the main

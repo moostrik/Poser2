@@ -61,3 +61,4 @@ class RenderSettings(BaseSettings):
     credit_scroll_gap: Field[int] = Field(CREDIT_SCROLL_GAP, min=0, max=2048, step=16, label="Gap (px)", description="The wall between two neighboring screens, as pixels the letters cross unseen")
     credit_scroll_reverse: Field[bool] = Field(False, label="Reverse", description="The words go the other way round the sphere")
     credit_scroll_last: Field[str] = Field('', access=Field.READ, label="Going round", description="Which word goes round which row now")
+    window: Group[SmileWindowManagerSettings] = Group(SmileWindowManagerSettings)

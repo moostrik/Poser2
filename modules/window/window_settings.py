@@ -15,7 +15,7 @@ class WindowSettings(BaseSettings):
 
 
 class WindowManagerSettings(BaseSettings):
-    """The window loop and its windows: an app's `window` group subclasses it and declares its windows as
+    """The window loop and its windows: an app's `render.window` group subclasses it and declares its windows as
     `window_0`, `window_1`, … (`Group(WindowSettings)`), their number fixed at start."""
     avg_fps:           Field[int]  = Field(60, access=Field.READ, label="Render", description="Render rate, average (fps)")
     target_fps:        Field[int]  = Field(0, access=Field.READ, description="The render rate aimed at: the display's with v-sync, else fps_limit (fps)")

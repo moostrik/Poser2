@@ -491,32 +491,32 @@
           "name": "",
           "quality": 18
         }
-      }
-    },
-    "window": {
-      "title": "Poser",
-      "v_sync": true,
-      "v_sync_window": "window_0",
-      "fps_limit": 0,
-      "fullscreen_mouse": false,
-      "gl_debug": false,
-      "window_0": {
-        "enabled": true,
-        "monitor": "M1",
-        "fullscreen": true,
-        "x": 479,
-        "y": 887,
-        "width": 1277,
-        "height": 1385
       },
-      "window_1": {
-        "enabled": false,
-        "monitor": "M0",
-        "fullscreen": false,
-        "x": 100,
-        "y": 100,
-        "width": 1920,
-        "height": 1080
+      "window": {
+        "title": "Poser",
+        "v_sync": true,
+        "v_sync_window": "window_0",
+        "fps_limit": 0,
+        "fullscreen_mouse": false,
+        "gl_debug": false,
+        "window_0": {
+          "enabled": true,
+          "monitor": "M1",
+          "fullscreen": true,
+          "x": 479,
+          "y": 887,
+          "width": 1277,
+          "height": 1385
+        },
+        "window_1": {
+          "enabled": false,
+          "monitor": "M0",
+          "fullscreen": false,
+          "x": 100,
+          "y": 100,
+          "width": 1920,
+          "height": 1080
+        }
       }
     },
     "inout": {

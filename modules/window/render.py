@@ -11,7 +11,7 @@ class Render(ABC):
     """A renderer: its update once a frame, its draw in each shown window, on the main thread's window loop."""
 
     def __init__(self, window: WindowManagerSettings) -> None:
-        """`window` an app's `window` group: the window loop's settings and its windows."""
+        """`window` an app's `render.window` group: the window loop's settings and its windows."""
         self.window_manager: WindowManager = WindowManager(self, window)
         self._drawn: float = float('-inf')          # the capture time of the newest image drawn
         self._swapped: float = float('-inf')        # that of the newest one swapped

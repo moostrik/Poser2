@@ -82,7 +82,7 @@ class SmileMain():
             self.settings.setup.panel.browser = False  # launcher override; the settings file cannot turn it back on
         if fullscreen:
             # the installation's start: borderless (exclusive fullscreen minimizes when a wall gets focus), the walls too
-            for window in self.settings.setup.window.windows:
+            for window in self.settings.setup.render.window.windows:
                 window.fullscreen = True
         self.settings.initialize()
         self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
@@ -92,7 +92,7 @@ class SmileMain():
         self.grin_player: GrinPlayer = GrinPlayer(self.settings.setup.sequence.grin)
         # what the app's threads make for the render, read at its tick
         self.board: RenderBoard = RenderBoard()
-        self.render: SmileRender = SmileRender(self.board, self.settings.setup.render, self.settings.setup.window, self.settings.setup.walls,
+        self.render: SmileRender = SmileRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.settings.setup.walls,
                                                self.sequencer, self.grin_player, self.width, self.height)
         # the clip player of the sphere's walls: one pool for the 48 cells of the render's two walls
         self.clip_player: Player = Player(self.settings.setup.walls, list(self.render.walls),
@@ -186,10 +186,10 @@ class SmileMain():
         self.render.add_exit_callback(self.stop)
         self.render.add_update_callback(self.camera.update)
         self.sequencer.add_message_callback(self.sequence_callback)
-        if any(window.enabled for window in self.settings.setup.window.windows[1:]):
+        if any(window.enabled for window in self.settings.setup.render.window.windows[1:]):
             self.clip_player.start()
         else:
-            logger.info('No wall window shown in the settings file (window.window_1, window_2): the clip player stays off')
+            logger.info('No wall window shown in the settings file (render.window.window_1, window_2): the clip player stays off')
 
         self.is_running = True
 

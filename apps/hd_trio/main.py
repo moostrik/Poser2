@@ -196,9 +196,9 @@ class HDTrioMain:
         self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
 
         # RENDER
-        self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.window, self.settings.setup.camera.cameras,
+        self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.settings.setup.camera.cameras,
                                    data_path=DATA_PATH)
-        self.settings.setup.window.bind(WindowManagerSettings.avg_fps, self._on_render_fps)
+        self.settings.setup.render.window.bind(WindowManagerSettings.avg_fps, self._on_render_fps)
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
@@ -314,7 +314,7 @@ class HDTrioMain:
 
         self.panel_server.stop()
         self.settings.setup.render.intro_sequence.unbind(IntroSequenceSettings.arm_record, self._on_arm_record)
-        self.settings.setup.window.unbind(WindowManagerSettings.avg_fps, self._on_render_fps)
+        self.settings.setup.render.window.unbind(WindowManagerSettings.avg_fps, self._on_render_fps)
         self.sequencer.stop()
 
         self.render.stop()

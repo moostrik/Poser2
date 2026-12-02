@@ -501,6 +501,15 @@ class IntroSequenceSettings(BaseSettings):
     pose:              Group[render.ViewPoseLayerSettings]  = Group(render.ViewPoseLayerSettings)
 
 
+class HdTrioWindowManagerSettings(WindowManagerSettings):
+    """The render's windows: window 0 the operator's, windows 1-3 the cameras'"""
+    latency: Field[float] = Field(float('nan'), access=Field.READ, pinned=Pinned.MAIN, label="Segmentations", description="Capture of an image to the swap that first shows it with its mask, average (ms)")
+    window_0: Group[WindowSettings]        = Group(WindowSettings)
+    window_1: Group[WindowSettings]        = Group(WindowSettings)
+    window_2: Group[WindowSettings]        = Group(WindowSettings)
+    window_3: Group[WindowSettings]        = Group(WindowSettings)
+
+
 class RenderSettings(BaseSettings):
     stage:       Field[Stage] = Field(Stage.LERP, description="Pipeline stage for flow/fluid/color layers")
     similarity_scale: Field[float] = Field(1.0, min=0.0, max=1.0, description="Cross-camera response for fluid and color mask (driven per show state)", access=Field.READWRITE)
@@ -517,23 +526,16 @@ class RenderSettings(BaseSettings):
     bridge : Group[Bridge2DLayerSettings]     = Group(Bridge2DLayerSettings)
     fluid  : Group[Fluid2DLayerSettings]      = Group(Fluid2DLayerSettings)
     colors : Group[render.ColorSettings]      = Group(render.ColorSettings)
+    window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)
 
 
 # ---------------------------------------------------------------------------
 #  Root settings
 # ---------------------------------------------------------------------------
 
-class HdTrioWindowManagerSettings(WindowManagerSettings):
-    """The render's windows: window 0 the operator's, windows 1-3 the cameras'"""
-    latency: Field[float] = Field(float('nan'), access=Field.READ, pinned=Pinned.MAIN, label="Segmentations", description="Capture of an image to the swap that first shows it with its mask, average (ms)")
-    window_0: Group[WindowSettings]        = Group(WindowSettings)
-    window_1: Group[WindowSettings]        = Group(WindowSettings)
-    window_2: Group[WindowSettings]        = Group(WindowSettings)
-    window_3: Group[WindowSettings]        = Group(WindowSettings)
-
 
 class SetupSettings(BaseSettings):
-    """The machine and the site: the cameras, the pose, the render, the windows and the links."""
+    """The machine and the site: the cameras, the pose, the render with its windows and the links."""
     max_players: Field[int]   = Field(3, access=Field.INIT)
     num_cams   : Field[int]   = Field(3, access=Field.INIT, description="Number of cameras")
     input_fps  : Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT)
@@ -544,7 +546,6 @@ class SetupSettings(BaseSettings):
     pc     : Group[PcGroup]      = Group(PcGroup, share=[max_players], description="What only the PC runs by")
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[max_players, input_fps.as_('frequency'), render_fps.as_('output_frequency')])
     render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams, input_fps])
-    window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)
     panel : Group[PanelSettings] = Group(PanelSettings)
     session: Group[SessionGroup] = Group(SessionGroup, share=[num_cams, input_fps.as_('fps')])
 

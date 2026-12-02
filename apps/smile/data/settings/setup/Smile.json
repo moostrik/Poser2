@@ -289,41 +289,41 @@
       "credit_scroll_speed_2": 0.91,
       "credit_scroll_size": 512,
       "credit_scroll_gap": 256,
-      "credit_scroll_reverse": false
-    },
-    "window": {
-      "title": "SMILE",
-      "v_sync": true,
-      "v_sync_window": "window_0",
-      "fps_limit": 0,
-      "fullscreen_mouse": false,
-      "gl_debug": false,
-      "window_0": {
-        "enabled": true,
-        "monitor": "M0",
-        "fullscreen": false,
-        "x": 1708,
-        "y": 31,
-        "width": 851,
-        "height": 1360
-      },
-      "window_1": {
-        "enabled": true,
-        "monitor": "M1",
-        "fullscreen": true,
-        "x": 100,
-        "y": 100,
-        "width": 1080,
-        "height": 1920
-      },
-      "window_2": {
-        "enabled": true,
-        "monitor": "M2",
-        "fullscreen": true,
-        "x": 100,
-        "y": 100,
-        "width": 1920,
-        "height": 1080
+      "credit_scroll_reverse": false,
+      "window": {
+        "title": "SMILE",
+        "v_sync": true,
+        "v_sync_window": "window_0",
+        "fps_limit": 0,
+        "fullscreen_mouse": false,
+        "gl_debug": false,
+        "window_0": {
+          "enabled": true,
+          "monitor": "M0",
+          "fullscreen": false,
+          "x": 1708,
+          "y": 31,
+          "width": 851,
+          "height": 1360
+        },
+        "window_1": {
+          "enabled": true,
+          "monitor": "M1",
+          "fullscreen": true,
+          "x": 100,
+          "y": 100,
+          "width": 1080,
+          "height": 1920
+        },
+        "window_2": {
+          "enabled": true,
+          "monitor": "M2",
+          "fullscreen": true,
+          "x": 100,
+          "y": 100,
+          "width": 1920,
+          "height": 1080
+        }
       }
     },
     "audio": {

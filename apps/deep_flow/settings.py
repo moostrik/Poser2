@@ -245,21 +245,22 @@ class ViewportsSettings(render.ViewportsSettings):
     viewport_3: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 3's monitors, the bottom layer first")
 
 
-class RenderSettings(BaseSettings):
-    """The render: the freeze, the viewports, the colors, the monitors, whose cards open in the viewports' lists, and the
-    recorder of the output."""
-    freeze_frame: Field[bool]                    = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
-    viewports: Group[ViewportsSettings]          = Group(ViewportsSettings, description="The viewports in the main window, each a list of its monitors, the bottom layer first")
-    colors : Group[render.ColorSettings]         = Group(render.ColorSettings)
-    monitors: Group[MonitorsSettings]            = Group(MonitorsSettings, layers=True)
-    recorder: Group[ScreenRecorderSettings]      = Group(ScreenRecorderSettings, description="The screen recorder: records the output")
-
-
 class DeepFlowWindowManagerSettings(WindowManagerSettings):
     """The render's windows: window 0 the operator's, window 1 the output's"""
     latency: Field[float] = Field(float('nan'), access=Field.READ, pinned=Pinned.MAIN, label="RGB-D", description="Capture of an image and its depth to the swap that first shows them, average (ms)")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
     window_1: Group[WindowSettings]        = Group(WindowSettings, defaults={'enabled': False})     # the output's, off
+
+
+class RenderSettings(BaseSettings):
+    """The render: the freeze, the viewports, the colors, the monitors, whose cards open in the viewports' lists, the
+    recorder of the output and the window."""
+    freeze_frame: Field[bool]                    = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
+    viewports: Group[ViewportsSettings]          = Group(ViewportsSettings, description="The viewports in the main window, each a list of its monitors, the bottom layer first")
+    colors : Group[render.ColorSettings]         = Group(render.ColorSettings)
+    monitors: Group[MonitorsSettings]            = Group(MonitorsSettings, layers=True)
+    recorder: Group[ScreenRecorderSettings]      = Group(ScreenRecorderSettings, description="The screen recorder: records the output")
+    window  : Group[DeepFlowWindowManagerSettings] = Group(DeepFlowWindowManagerSettings)
 
 
 class FlowSettings(BaseSettings):
@@ -277,7 +278,7 @@ class FlowSettings(BaseSettings):
 # ---------------------------------------------------------------------------
 
 class SetupSettings(BaseSettings):
-    """The machine and the site: the camera, the perception, the pose, the flow, the render, the windows and the links."""
+    """The machine and the site: the camera, the perception, the pose, the flow, the render with its windows and the links."""
     max_players:        Field[int]   = Field(1, access=Field.INIT, visible=False)
     num_cams:           Field[int]   = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     input_fps:          Field[float] = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
@@ -287,7 +288,6 @@ class SetupSettings(BaseSettings):
     pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('frequency')])
     flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps], files=True)      # the chain, in files of its own
     render: Group[RenderSettings] = Group(RenderSettings)
-    window : Group[DeepFlowWindowManagerSettings] = Group(DeepFlowWindowManagerSettings)
     inout : Group[InOutGroup]     = Group(InOutGroup)
     panel : Group[PanelSettings]  = Group(PanelSettings)
 

@@ -640,48 +640,48 @@
           "b": 0.5,
           "a": 1.0
         }
-      }
-    },
-    "window": {
-      "title": "Poser",
-      "v_sync": false,
-      "v_sync_window": "window_0",
-      "fullscreen_mouse": false,
-      "window_0": {
-        "enabled": true,
-        "monitor": "M0",
-        "fullscreen": false,
-        "x": 101,
-        "y": 31,
-        "width": 1080,
-        "height": 1000
       },
-      "window_1": {
-        "enabled": true,
-        "monitor": "M3",
-        "fullscreen": true,
-        "x": 100,
-        "y": 100,
-        "width": 960,
-        "height": 540
-      },
-      "window_2": {
-        "enabled": true,
-        "monitor": "M2",
-        "fullscreen": true,
-        "x": 100,
-        "y": 100,
-        "width": 1920,
-        "height": 1080
-      },
-      "window_3": {
-        "enabled": true,
-        "monitor": "M1",
-        "fullscreen": true,
-        "x": 100,
-        "y": 100,
-        "width": 1080,
-        "height": 1920
+      "window": {
+        "title": "Poser",
+        "v_sync": false,
+        "v_sync_window": "window_0",
+        "fullscreen_mouse": false,
+        "window_0": {
+          "enabled": true,
+          "monitor": "M0",
+          "fullscreen": false,
+          "x": 101,
+          "y": 31,
+          "width": 1080,
+          "height": 1000
+        },
+        "window_1": {
+          "enabled": true,
+          "monitor": "M3",
+          "fullscreen": true,
+          "x": 100,
+          "y": 100,
+          "width": 960,
+          "height": 540
+        },
+        "window_2": {
+          "enabled": true,
+          "monitor": "M2",
+          "fullscreen": true,
+          "x": 100,
+          "y": 100,
+          "width": 1920,
+          "height": 1080
+        },
+        "window_3": {
+          "enabled": true,
+          "monitor": "M1",
+          "fullscreen": true,
+          "x": 100,
+          "y": 100,
+          "width": 1080,
+          "height": 1920
+        }
       }
     },
     "panel": {

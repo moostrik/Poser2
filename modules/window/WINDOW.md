@@ -12,8 +12,8 @@ GLFW's should-close and an empty event, and from another thread waits up to 2 s 
 is Cinder's: one update and a draw per window each frame, a context per window, the monitors as objects.
 
 There is one kind of window (`Window`, `window.py`), set by its own `WindowSettings`: `enabled`, its `monitor`,
-`fullscreen`, and its windowed place on that monitor (`x`, `y`, `width`, `height`). An app's `window` tab
-subclasses `WindowManagerSettings`: the loop's fields at the top of its panel, the frame
+`fullscreen`, and its windowed place on that monitor (`x`, `y`, `width`, `height`). An app's `render.window` group, a card
+in its Render tab, subclasses `WindowManagerSettings`: the loop's fields at the top of its card, the frame
 rates first (the average and the target: the display's refresh rate with v-sync, else `fps_limit`), then
 the windows it declares, `window_0`, `window_1`, …, their number fixed at start. `v_sync_window` names one of the shown
 windows (`shown_windows`, kept by the loop); a name the app does not declare falls back to `window_0`, logged.
