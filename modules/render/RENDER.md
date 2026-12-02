@@ -19,7 +19,7 @@ A layer that is not general and that one app uses sits in that app, in `apps/<ap
 
 Beside the categories, the package's root holds what every layer uses: `LayerBase` and `HasCaptureTime`
 (`layer_base.py`), `DataCache`, `ColorSettings`, the render's reader of the board (`frozen_board.py`), the window's
-layout (`subdivision.py`), and the viewers (`viewers.py`).
+layout (`subdivision.py`), and the viewports (`viewports.py`).
 
 ## Packages
 
@@ -60,23 +60,23 @@ varies*). The layout's reasons:
 - The labels are drawn last, so nothing lies over text; the seams are drawn under the grid, so the lattice reads over a
   band.
 
-## Viewers
+## Viewports
 
-A viewer is where you look; a monitor is a layer that a viewer shows. deep_flow and low_flow have four viewers, side by
-side in the main window, each a list of monitors in the Render tab: `render.viewers.viewer_0`, the output, to
-`viewer_3`. Each app names its monitors in an `IntEnum`, `Monitor`, and types the four lists on it in its own
-`ViewersSettings`, since `modules/render` cannot know an app's enum.
+A viewport is where you look; a monitor is a layer that a viewport shows. deep_flow and low_flow have four viewports,
+side by side in the main window, each a list of monitors in the Render tab: `render.viewports.viewport_0`, the output,
+to `viewport_3`. Each app names its monitors in an `IntEnum`, `Monitor`, and types the four lists on it in its own
+`ViewportsSettings`, since `modules/render` cannot know an app's enum.
 
-- Being in a list is being drawn; the list's order is the draw order, its first at the bottom (`Viewers`).
+- Being in a list is being drawn; the list's order is the draw order, its first at the bottom (`Viewports`).
 - A monitor, the show included, can be in several lists; it is drawn in each and its layer is updated once a frame.
-- A viewer is used while its list holds a monitor, and viewer 0 always; the window is divided among the used viewers,
-  so an empty one costs no screen.
+- A viewport is used while its list holds a monitor, and viewport 0 always; the window is divided among the used
+  viewports, so an empty one costs no screen.
 - Each monitor's settings are the render's, `render.monitors.<name>` (`motion_1`), so they save with the setup and no
   flow, perception or pose file touches a screen. The stages, the perception and the pose hold only what they compute.
 - The Render tab shows each list's monitors as rows, the bottom first, each opening into its monitor's card
   ([PANEL.md](../panel/PANEL.md#the-layer-lists)).
-- A viewer takes the shape of the lowest monitor in its stack.
-- Viewer 0 is the output: the output's window and the screen recording take it. Used alone, it fills the window as it
+- A viewport takes the shape of the lowest monitor in its stack.
+- Viewport 0 is the output: the output's window and the screen recording take it. Used alone, it fills the window as it
   fills the output's, without borders and at its blend.
 - The show, the fluid's picture, is a monitor like the others (`Monitor.SHOW`), with no settings of its own.
 - A monitor in no list is neither updated nor drawn, so the names of its textures are not filled in before it is shown.

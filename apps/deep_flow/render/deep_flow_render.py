@@ -54,10 +54,10 @@ class DeepFlowRender(Render):
             self.L[ChainLayers.bridge][i] =                      render.Bridge3DLayer(       flow.bridge)
             self.L[ChainLayers.fluid][i] =                       render.Fluid3DLayer(        flow.fluid)
 
-        # What the viewers show: the monitors, each stage's two, beside the chain's layers
-        self.viewers: render.Viewers[Monitor] = render.Viewers(settings.viewers, self._make_monitors(tracker))
+        # What the viewports show: the monitors, each stage's two, beside the chain's layers
+        self.viewports: render.Viewports[Monitor] = render.Viewports(settings.viewports, self._make_monitors(tracker))
 
-        # The viewers' panels, in the grid that shows what they hold largest
+        # The viewports' panels, in the grid that shows what they hold largest
         self._window_size: tuple[int, int]                  # window 0's, from allocate on
         self._panel_aspect_ratios: list[float] = self._read_panel_aspect_ratios()
         self.subdivision: render.Subdivision                # made in allocate, at window 0's size
@@ -90,11 +90,11 @@ class DeepFlowRender(Render):
         self.input.add_mouse_move_callback(self._on_mouse_move)
         self.input.add_mouse_scroll_callback(self._on_mouse_scroll)
 
-        # The screen recording: the output's viewer, or the main window
+        # The screen recording: the output's viewport, or the main window
         self.screen_recording: render.ScreenRecordingCompositor = render.ScreenRecordingCompositor(recorder_settings, screen_recordings)
 
     def _make_monitors(self, tracker: PerCamTrackerSettings) -> dict[Monitor, render.Monitor]:
-        """What the viewers can show, by its name, in the chain's order: the perception's monitors, each stage's two,
+        """What the viewports can show, by its name, in the chain's order: the perception's monitors, each stage's two,
         the show, the timings and the pose's."""
         flow: FlowSettings = self.flow
         looks: MonitorsSettings = self.settings.monitors
@@ -128,7 +128,7 @@ class DeepFlowRender(Render):
 
     def _monitor_layers(self) -> list[tuple[ChainLayers, render.LayerBase]]:
         """The monitors' own layers with their places; the show's layer is the chain's."""
-        return [(ChainLayers(monitor.place), layer) for monitor in self.viewers.monitors.values() if monitor.place not in TICK_LAYERS
+        return [(ChainLayers(monitor.place), layer) for monitor in self.viewports.monitors.values() if monitor.place not in TICK_LAYERS
                 for layer in monitor.layers.values()]
 
     def _make_layout(self) -> render.Subdivision:
@@ -140,10 +140,10 @@ class DeepFlowRender(Render):
         return render.make_subdivision([panels], width, height, True)
 
     def _read_panel_aspect_ratios(self) -> list[float]:
-        """The shape of each viewer's panel, the shape of its lowest monitor; the output's where there is none."""
+        """The shape of each viewport's panel, the shape of its lowest monitor; the output's where there is none."""
         aspect_ratios: list[float] = []
-        for viewer in self.viewers.panels:
-            stack: list[render.Monitor] = self.viewers.stacks[viewer]
+        for viewport in self.viewports.panels:
+            stack: list[render.Monitor] = self.viewports.stacks[viewport]
             width, height = self._monitor_size(stack[0]) if stack else (OUTPUT_WIDTH, OUTPUT_HEIGHT)
             aspect_ratios.append(width / height)
         return aspect_ratios or [OUTPUT_WIDTH / OUTPUT_HEIGHT]
@@ -219,7 +219,7 @@ class DeepFlowRender(Render):
 
     def _volume_monitors(self) -> list[render.Monitor3DLayer]:
         """The monitors with a 3D view, the ones the mouse moves."""
-        return [monitor for monitor in self._flow_monitors(list(self.viewers.monitors.values())) if isinstance(monitor, render.Monitor3DLayer)]
+        return [monitor for monitor in self._flow_monitors(list(self.viewports.monitors.values())) if isinstance(monitor, render.Monitor3DLayer)]
 
     def _on_mouse_button(self, window: int, x: float, y: float, button: MouseButton, pressed: bool) -> None:
         """A press in window 0 starts a drag; a middle click that did not move resets the views."""
@@ -262,7 +262,7 @@ class DeepFlowRender(Render):
                     cast(render.StageLayer, layer).reset()
 
         self.frozen_board.set_frozen(self.settings.freeze_frame)
-        self.viewers.update()
+        self.viewports.update()
         self._update_layout()
         self._follow_view_size()
 
@@ -290,7 +290,7 @@ class DeepFlowRender(Render):
                 layer.update()
         self._wire_monitors()
         self._wire_pose_monitors()
-        for monitor in self.viewers.shown:
+        for monitor in self.viewports.shown:
             if monitor.place not in TICK_LAYERS:
                 for layer in monitor.layers.values():
                     layer.update()
@@ -377,7 +377,7 @@ class DeepFlowRender(Render):
 
     def _wire_monitors(self) -> None:
         """The shown flow monitors' input, every stage's ports; each monitor shows its own stage's."""
-        monitors: list[render.Monitor2DLayer] = self._flow_monitors(self.viewers.shown)
+        monitors: list[render.Monitor2DLayer] = self._flow_monitors(self.viewports.shown)
         if not monitors:
             return
         for i, _motion in self.L[ChainLayers.motion].items():
@@ -395,7 +395,7 @@ class DeepFlowRender(Render):
 
     def _wire_pose_monitors(self) -> None:
         """The shown pose monitors' window, the view's."""
-        for monitor in self.viewers.shown:
+        for monitor in self.viewports.shown:
             if monitor.place != ChainLayers.pose_monitor:
                 continue
             for i, layer in monitor.layers.items():
@@ -410,7 +410,7 @@ class DeepFlowRender(Render):
         if self.screen_recording.playing:
             self._draw_screen_recording(width, height)      # the held take over the main window, the output waiting
             return
-        if self.viewers.panels == [render.OUTPUT_VIEWER]:
+        if self.viewports.panels == [render.OUTPUT_VIEWPORT]:
             self._draw_output(width, height)      # the output alone, as on a second screen
         else:
             self._draw_panels(width, height)
@@ -419,19 +419,19 @@ class DeepFlowRender(Render):
     def _draw_screen_recording(self, width: int, height: int) -> None:
         """The screen recording's tick, right after the main window is drawn: the output's monitors at their shapes."""
         sources: list[render.ScreenRecordingSource] = [render.ScreenRecordingSource(monitor.layers[0], *self._monitor_size(monitor))
-                                                       for monitor in self.viewers.stacks[render.OUTPUT_VIEWER]]
+                                                       for monitor in self.viewports.stacks[render.OUTPUT_VIEWPORT]]
         self.screen_recording.set_input(render.ScreenRecordingInput(sources, width, height, self.frame_timestamp))
         self.screen_recording.update()
 
     def _draw_panels(self, width: int, height: int) -> None:
-        """Each viewer's panel, side by side or stacked."""
+        """Each viewport's panel, side by side or stacked."""
         clear_color()
 
         BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)
 
-        for index, viewer in enumerate(self.viewers.panels):
+        for index, viewport in enumerate(self.viewports.panels):
             rect: Rect = self.subdivision.get_rect('panels', index)
-            self._draw_fit(self.viewers.stacks[viewer], rect.x, height - rect.y - rect.height, rect.width, rect.height, True)
+            self._draw_fit(self.viewports.stacks[viewport], rect.x, height - rect.y - rect.height, rect.width, rect.height, True)
 
     def _draw_output(self, width: int, height: int) -> None:
         """The output: its monitors in order, each fit to `width` × `height` at its own shape."""
@@ -441,12 +441,12 @@ class DeepFlowRender(Render):
         BlendState.push()
         BlendState.set_blend_mode(BlendState.BlendMode.ADD)
 
-        self._draw_fit(self.viewers.stacks[render.OUTPUT_VIEWER], 0, 0, width, height)
+        self._draw_fit(self.viewports.stacks[render.OUTPUT_VIEWPORT], 0, 0, width, height)
 
         BlendState.pop()
 
     def _draw_fit(self, stack: list[render.Monitor], x: float, y: float, width: float, height: float, border: bool = False) -> None:
-        """Draw each monitor of a viewer's stack into a GL rect (origin bottom left) at its own shape, centered; with
+        """Draw each monitor of a viewport's stack into a GL rect (origin bottom left) at its own shape, centered; with
         `border`, a border around each."""
         if width <= 0 or height <= 0:
             return

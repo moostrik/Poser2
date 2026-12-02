@@ -93,7 +93,7 @@ those and a depth image on the same view. Every combination is a wiring, not a c
 | 2D flow, 3D flow     | a system: a motion layer and a bridge layer per camera, a fluid layer per show output                                                                                                                               | `Motion2DLayer` + `Bridge2DLayer` + `Fluid2DLayer`; `…3D…`                                    |
 | 2D camera, 3D camera | an image and a mask; those and a depth image on the same view                                                                                                                                                       | `MotionInput` without / with `depth`                                                          |
 | port                 | a stage's named texture with its kind (image, velocity, acceleration, scalar, z position) and the channels that hold its values; its input and output fields declare theirs, every component its own ([MONITOR.md](MONITOR.md)) | `Port`, `TextureKind`, `HasPorts`, `ports_of`, in `modules/flow`                              |
-| monitor              | a layer that shows one port of its stage, picked on the panel, drawn only while a viewer shows it; its views in [MONITOR.md](MONITOR.md)                                                                            | `Monitor2DLayer`, `Monitor3DLayer`, `render.monitors.<stage>_0`, `<stage>_1`                              |
+| monitor              | a layer that shows one port of its stage, picked on the panel, drawn only while a viewport shows it; its views in [MONITOR.md](MONITOR.md)                                                                          | `Monitor2DLayer`, `Monitor3DLayer`, `render.monitors.<stage>_0`, `<stage>_1`                              |
 
 "bridge" is ofxFlowTools' word (`ftVelocityBridge`, `ftDensityBridge`, `ftTemperatureBridge`);
 it says where the stage sits; the table says what it does.
@@ -267,8 +267,8 @@ view's image, gives the bridge the color stage's color, made from the view's ima
 from the view stage, its own layer (`apps/deep_flow/render/layers/view/`), every injection at full weight. Each of
 its stages (capture, view, color, motion, bridge, fluid) has two monitors, their settings the render's
 (`render.monitors.<stage>_0`, `<stage>_1`), the fluid's picture the show, a monitor of its own; a view's depth is drawn
-in its colormap from its near to its far. Which viewers show a monitor, and in what order, is in
-[RENDER.md](../render/RENDER.md#viewers).
+in its colormap from its near to its far. Which viewports show a monitor, and in what order, is in
+[RENDER.md](../render/RENDER.md#viewports).
 The perception monitors (`render.monitors.perception_0`, `perception_1`) are simple ones, what the camera delivered: the perception
 frame's color, its depth or both, and over them, each with its switch, the tracker's boxes (a player green, a lost player
 red, no player grey), its enter (white) and stay (dashed white) areas with their smallest boxes, and a stage's pose. The pose's monitors (`render.monitors.pose_0`, `pose_1`)

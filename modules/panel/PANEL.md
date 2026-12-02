@@ -100,7 +100,7 @@ remembers the position on the active one, and the page scrolls back to the click
 ### The layer lists
 
 `LayerList` (`Widget.layer_list`) is a list of an enum's members as layers in draw order, the bottom first, the
-textbook layer list (OBS's sources, After Effects' layers); the flow apps' viewers are four of them ([RENDER.md](../render/RENDER.md#viewers)). It builds on `SortableList`'s order logic.
+textbook layer list (OBS's sources, After Effects' layers); the flow apps' viewports are four of them ([RENDER.md](../render/RENDER.md#viewports)). It builds on `SortableList`'s order logic.
 
 - A row is its member's card, with arrows that move it and a button that removes it in the card's header; a removed
   member keeps its settings.
@@ -111,7 +111,7 @@ textbook layer list (OBS's sources, After Effects' layers); the flow apps' viewe
 - The page passes its card builder in (`Layers`), so the controls import nothing of the page; the list unbinds its
   cards' controls when it builds its rows again.
 - The list's title sits on top, inside its box; a label "<name> · <note>" shows the note in grey (the output's
-  viewer).
+  viewport).
 - At the title's right end a flat round "+" button ("Add a monitor") opens a menu of the members not in that list, so
   a member can be in several lists; an added member goes at the end, on top. It is greyed out when every member is in
   the list. Nothing moves when it is used. An empty list is its title row.

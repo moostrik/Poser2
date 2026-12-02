@@ -181,17 +181,17 @@
     },
     "render": {
       "freeze_frame": false,
-      "viewers": {
-        "viewer_0": [
+      "viewports": {
+        "viewport_0": [
           "SHOW",
           "POSE_0",
           "PERCEPTION_0"
         ],
-        "viewer_1": [
+        "viewport_1": [
           "FLUID_1"
         ],
-        "viewer_2": [],
-        "viewer_3": []
+        "viewport_2": [],
+        "viewport_3": []
       },
       "colors": {
         "player_0": {

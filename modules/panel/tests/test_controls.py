@@ -133,7 +133,7 @@ class TestSortableList(unittest.TestCase):
 
 
 class Switches(BaseSettings):
-    viewers = Field([True, False])
+    viewports = Field([True, False])
 
 
 class FakeSwitch:
@@ -157,19 +157,19 @@ class TestSwitchList(unittest.TestCase):
         self.settings = Switches()
         self.settings.initialize()
         cls: Any = type("Bare", (SwitchList,), {"widget": None, "_rebuild": rebuild, "build": build})
-        self.control = cls(self.settings, "viewers", self.settings.fields["viewers"])
+        self.control = cls(self.settings, "viewports", self.settings.fields["viewports"])
 
     def shown(self) -> list[bool]:
         return [switch.on for switch in self.control.switches]
 
     def test_a_switch_writes_its_item(self) -> None:
         self.control._commit_item(1, True)
-        self.assertEqual(self.settings.viewers, [True, True])
+        self.assertEqual(self.settings.viewports, [True, True])
 
     def test_a_value_of_another_length_rebuilds_the_switches(self) -> None:
-        self.settings.viewers = [False, True]
+        self.settings.viewports = [False, True]
         self.assertEqual(self.shown(), [False, True])
-        self.settings.viewers = [True, False, True]
+        self.settings.viewports = [True, False, True]
         self.assertEqual(self.shown(), [True, False, True])
 
 
@@ -184,13 +184,13 @@ class Look(BaseSettings):
     scale = Field(1.0)
 
 
-class ViewerLists(BaseSettings):
-    viewer_0 = Field([Shown.SHOW], widget=Widget.layer_list)
-    viewer_1 = Field([], element=Shown, widget=Widget.layer_list)
+class ViewportLists(BaseSettings):
+    viewport_0 = Field([Shown.SHOW], widget=Widget.layer_list)
+    viewport_1 = Field([], element=Shown, widget=Widget.layer_list)
 
 
 class LayerRoot(BaseSettings):
-    viewers = Group(ViewerLists)
+    viewports = Group(ViewportLists)
     monitors = Group(Look, layers=True)
 
 
@@ -214,33 +214,33 @@ class TestLayerList(unittest.TestCase):
         self.cls: Any = type("Bare", (LayerList,), {"widget": None, "build": build, "_rebuild": rebuild, "_show_free": show_free})
         self.root = LayerRoot()
         self.root.initialize()
-        viewers = self.root.viewers
-        self.output = self.cls(viewers, "viewer_0", viewers.fields["viewer_0"], None)
-        self.other = self.cls(viewers, "viewer_1", viewers.fields["viewer_1"], None)
+        viewports = self.root.viewports
+        self.output = self.cls(viewports, "viewport_0", viewports.fields["viewport_0"], None)
+        self.other = self.cls(viewports, "viewport_1", viewports.fields["viewport_1"], None)
 
     def test_it_adds_one_not_in_its_list_at_the_end(self) -> None:
         self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1, Shown.POSE])
         self.output._add("MOTION_1")
-        self.assertEqual(self.root.viewers.viewer_0, [Shown.SHOW, Shown.MOTION_1])
+        self.assertEqual(self.root.viewports.viewport_0, [Shown.SHOW, Shown.MOTION_1])
         self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.POSE])
 
     def test_a_member_can_be_in_two_lists(self) -> None:
         self.assertEqual(self.other.free_shown[-1], list(Shown))
         self.other._add("SHOW")
-        self.assertEqual((self.root.viewers.viewer_0, self.root.viewers.viewer_1), ([Shown.SHOW], [Shown.SHOW]))
+        self.assertEqual((self.root.viewports.viewport_0, self.root.viewports.viewport_1), ([Shown.SHOW], [Shown.SHOW]))
         self.assertEqual(self.other.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1, Shown.POSE])
         self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1, Shown.POSE])
 
     def test_it_moves_and_removes_a_layer(self) -> None:
         self.output._add("POSE")
         self.output._move(1, -1)
-        self.assertEqual(self.root.viewers.viewer_0, [Shown.POSE, Shown.SHOW])
+        self.assertEqual(self.root.viewports.viewport_0, [Shown.POSE, Shown.SHOW])
         self.output._remove(1)
-        self.assertEqual(self.root.viewers.viewer_0, [Shown.POSE])
+        self.assertEqual(self.root.viewports.viewport_0, [Shown.POSE])
         self.assertEqual(self.output.free_shown[-1], [Shown.SHOW, Shown.MOTION_0, Shown.MOTION_1])
 
     def test_a_changed_list_rebuilds_the_rows(self) -> None:
-        self.root.viewers.viewer_0 = [Shown.POSE, Shown.SHOW]
+        self.root.viewports.viewport_0 = [Shown.POSE, Shown.SHOW]
         self.assertEqual(self.output.rows, [Shown.POSE, Shown.SHOW])
         self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1])
 
@@ -263,16 +263,16 @@ class TestLayerList(unittest.TestCase):
 
     def test_it_works_on_the_mirror(self) -> None:
         copy = mirror.build_mirror(mirror.describe(self.root))
-        viewers = copy.children["viewers"]
+        viewports = copy.children["viewports"]
         mirror.apply(copy, mirror.values(self.root))
-        control = self.cls(viewers, "viewer_0", viewers.fields["viewer_0"], None)
+        control = self.cls(viewports, "viewport_0", viewports.fields["viewport_0"], None)
         self.assertEqual([member.name for member in control.rows], ["SHOW"])
         self.assertTrue(getattr(type(copy), "monitors").layers)
 
     def test_unbind_ends_it(self) -> None:
         shown = len(self.output.free_shown)
         self.output.unbind()
-        self.root.viewers.viewer_0 = [Shown.POSE]
+        self.root.viewports.viewport_0 = [Shown.POSE]
         self.assertEqual(len(self.output.free_shown), shown)
 
 

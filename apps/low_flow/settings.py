@@ -248,19 +248,19 @@ class MonitorsSettings(BaseSettings):
     pose_1:       Group[_PoseMonitorSettings]          = Group(_PoseMonitorSettings, description="The pose's second monitor, the pose after the pipeline")
 
 
-class ViewersSettings(render.ViewersSettings):
-    """The viewers side by side in the main window, each a list of its monitors, the bottom layer first; viewer 0 is the
+class ViewportsSettings(render.ViewportsSettings):
+    """The viewports side by side in the main window, each a list of its monitors, the bottom layer first; viewport 0 is the
     output."""
-    viewer_0: Field[list[Monitor]] = Field([Monitor.SHOW], widget=Widget.layer_list, label="Viewer 0 · output", description="The output's monitors, the bottom layer first")
-    viewer_1: Field[list[Monitor]] = Field([Monitor.POSE_1], widget=Widget.layer_list, description="Viewer 1's monitors, the bottom layer first")
-    viewer_2: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewer 2's monitors, the bottom layer first")
-    viewer_3: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewer 3's monitors, the bottom layer first")
+    viewport_0: Field[list[Monitor]] = Field([Monitor.SHOW], widget=Widget.layer_list, label="Viewport 0 · output", description="The output's monitors, the bottom layer first")
+    viewport_1: Field[list[Monitor]] = Field([Monitor.POSE_1], widget=Widget.layer_list, description="Viewport 1's monitors, the bottom layer first")
+    viewport_2: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 2's monitors, the bottom layer first")
+    viewport_3: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 3's monitors, the bottom layer first")
 
 
 class RenderSettings(BaseSettings):
-    """The render: the freeze, the viewers, the colors and the monitors, whose cards open in the viewers' lists."""
+    """The render: the freeze, the viewports, the colors and the monitors, whose cards open in the viewports' lists."""
     freeze_frame: Field[bool]                    = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
-    viewers: Group[ViewersSettings]              = Group(ViewersSettings, description="The viewers in the main window, each a list of its monitors, the bottom layer first")
+    viewports: Group[ViewportsSettings]          = Group(ViewportsSettings, description="The viewports in the main window, each a list of its monitors, the bottom layer first")
     colors : Group[render.ColorSettings]         = Group(render.ColorSettings)
     monitors: Group[MonitorsSettings]            = Group(MonitorsSettings, layers=True)
 

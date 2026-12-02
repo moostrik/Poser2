@@ -1,4 +1,4 @@
-"""deep_flow's chain: every layer the renderer runs, in the order it runs, with its size, its shape in a viewer and
+"""deep_flow's chain: every layer the renderer runs, in the order it runs, with its size, its shape in a viewport and
 when it runs."""
 
 from dataclasses import dataclass
@@ -42,8 +42,8 @@ class Size(IntEnum):
 
 @dataclass(frozen=True)
 class ChainLayer:
-    """A layer of the chain: its size, the layer whose texture is its shape in a viewer (None: the output's), whether
-    it runs every tick (else only while a viewer shows it), and whether once per frame."""
+    """A layer of the chain: its size, the layer whose texture is its shape in a viewport (None: the output's), whether
+    it runs every tick (else only while a viewport shows it), and whether once per frame."""
     layer: ChainLayers
     size: Size = Size.OUTPUT
     shape: ChainLayers | None = None
@@ -88,5 +88,5 @@ def layers_of(size: Size) -> list[ChainLayers]:
 
 
 def shape_of(layer: ChainLayers) -> ChainLayers | None:
-    """The layer whose texture is `layer`'s shape in a viewer; None for the output's."""
+    """The layer whose texture is `layer`'s shape in a viewport; None for the output's."""
     return LAYERS[layer].shape if layer in LAYERS else None
