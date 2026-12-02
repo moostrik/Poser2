@@ -21,7 +21,7 @@ class WindowManagerSettings(BaseSettings):
     target_fps:        Field[int]  = Field(0, access=Field.READ, description="The render rate aimed at: the display's with v-sync, else fps_limit (fps)")
     output:            Field[Verdict] = Field(Verdict.GREY, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps,
                                            description="Render rate, average (fps); amber and red by its lows against the target")
-    latency:           Field[int]  = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Render", unit="ms", description="Image capture to the swap that first shows it, average (ms)")
+    latency:           Field[int]  = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="Render", description="Image capture to the swap that first shows it, average (ms)")
     monitors:          Field[str]  = Field("", access=Field.READ, description="The connected monitors: id, name, resolution")
     title:             Field[str]  = Field("Poser", access=Field.INIT, visible=False)
     shown_windows:     Field[list[str]] = Field(["window_0"], access=Field.READ, visible=False, description="The shown windows, by name")

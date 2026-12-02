@@ -234,7 +234,7 @@ class RenderSettings(BaseSettings):
 
 class WindowsSettings(WindowManagerSettings):
     """The render's windows: window 0 the operator's, window 1 the output's"""
-    latency: Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="RGB-D", unit="ms", description="Capture of an image and its depth to the swap that first shows them, average (ms)")
+    latency: Field[int] = Field(0, access=Field.READ, pinned=Pinned.MAIN, label="RGB-D", description="Capture of an image and its depth to the swap that first shows them, average (ms)")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
     window_1: Group[WindowSettings]        = Group(WindowSettings, defaults={'enabled': False})     # the output's, off
 
