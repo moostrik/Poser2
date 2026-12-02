@@ -6,17 +6,8 @@ the refactor's steps were checked in [TIMING.md](TIMING.md). **(deduction)** mar
 
 ## G. Tidy what F built (scan, 2026-12-02, proposals)
 
-1. **One protocol for the two segmenters.** low_flow holds `Segmenter | CameraSegmenter` and a second field
-   `segmentation_settings` of either settings class only to read `enabled` (`apps/low_flow/main.py`) **(seen)**. A
-   `Protocol` in `segmentation` for what both offer (`start`, `stop`, `submit`, `add_segmentation_callback`,
-   `settings.enabled`) removes both unions (CLAUDE.md Types: Protocol or ABC as appropriate).
-2. **The panel shows only the route's mask group.** `PcGroup` shows `segmentation` (RVM) and `camera_segmentation`
+**The panel shows only the route's mask group.** `PcGroup` shows `segmentation` (RVM) and `camera_segmentation`
    whichever route runs **(seen)**; the one not running is greyed out, as values that exist on one side only are.
-3. **`CameraSegmenter`'s inbox is bounded.** Its `Stage` runs with `size=None`, an unbounded inbox shared by crop
-   batches and masks **(seen)**; if the GPU stalls it grows without end **(deduction)**. Keyed by item kind (masks per
-   camera, batches), each with a bound and the drop counted, as the other stages.
-4. **`add_pose_chain` returns once.** Two `ModelChainOutputs` returns differ only in `masks` and `nms_settings`
-   (`modules/camera/oak4/pipeline.py`) **(seen)**; one return with those None without the suppression.
 
 ## Owed
 
