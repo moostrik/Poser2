@@ -377,3 +377,106 @@ keep the newest only, so RVM never holds the chain up; RVM FP16 runs on it, its 
   message (crop list and poses) **(seen)**; the chain's models wait behind RVM's 60 ms runs **(deduction)**
 - RVM hands on a matte for one frame in 4.5, 142 ms after its capture **(seen)**
 - The arrivals are from the send of a fed frame, as the chain's figures in [OAK4.md](../camera/oak4/OAK4.md) are
+
+
+## Boxes and masks on the OAK4
+
+A probe outside the repository (`F:\_scratch\seg_oak4`, not committed), 2026-12-02: instance-segmentation models in
+place of the camera's YOLOv8n, each at 640x512, compiled for RVC4 in Luxonis's modelconverter image (SNPE 2.41.0), FP16
+and w8a16 (8-bit weights, 16-bit activations, calibrated on 40 LowMeasure frames); the OAK4 on USB, depthai 3.12.2,
+the networks on the pose network's clock profile (`sustained_high_performance`).
+
+- YOLO26n-seg and YOLO26s-seg (Ultralytics' COCO weights, AGPL-3.0), exported with the one-to-one (NMS-free) head and
+  the outputs of Luxonis's tools-cli (`output_yolo26`, `output_masks`, `protos_output`), so the device's
+  `DetectionParser` decodes them: its `ImgDetections` carry the boxes, which the device's tracker takes as YOLOv8n's,
+  and a mask, an index map (each pixel its detection's number, 255 none) at the input's 640x512, 320 KB a frame
+- RTMDet-Ins tiny (OpenMMLab's COCO weights, Apache 2.0), exported without its NMS and its per-instance dynamic
+  convolution, which `DetectionParser` does not run: its raw outputs (3.4 MB a frame) are decoded on the PC as mmdet's
+  `RTMDetInsHead` does, so it is timed alone and not in the chain
+
+The models alone, 400 LowMeasure frames (from 400 after the in marker: the player in view, arms moving) sent one at a
+time and stretched on the device as the chain's `add_detector` does; the node times are depthai's pipeline debugging,
+a node's main loop less its waits and sends **(seen)**:
+
+| Archive                          | Network ms | Parser ms | Round trip mean / p99 ms | Frames with the player of 400 |
+|----------------------------------|------------|-----------|--------------------------|-------------------------------|
+| YOLOv8n (today's, through HubAI) | 1.70       | 0.30      | 15.9 / 23.2              | 400                           |
+| YOLO26n-seg FP16                 | 5.90       | 2.28      | 24.0 / 29.7              | 400                           |
+| YOLO26n-seg w8a16                | 6.55       | 1.59      | 23.9 / 27.8              | 400                           |
+| YOLO26s-seg FP16                 | 8.74       | 2.29      | 26.7 / 29.8              | 399                           |
+| YOLO26s-seg w8a16                | 8.01       | 1.12      | 24.8 / 30.4              | 400                           |
+| RTMDet-Ins tiny FP16             | 10.85      | on the PC | 39.6 / 43.4              | 400                           |
+| RTMDet-Ins tiny w8a16            | 9.52       | on the PC | 36.8 / 41.0              | 98                            |
+
+- The segmentation models cost 4 to 7 ms more on the NPU than YOLOv8n, and their parser, which builds the mask, 1 to 2
+  ms more **(seen)**
+- w8a16 is no faster than FP16 for YOLO26n and 0.7 ms faster for YOLO26s **(seen)**
+- RTMDet-Ins w8a16 finds the player in 98 frames of 400: its scores do not hold the quantization **(seen)**; not pursued
+- The round trip holds the 2.4 MB frame's send over USB, about 8 ms (the `XLinkIn` node) **(seen)**
+
+In the chain: `scripts/oak4_probe.py` feeding `20261201-210819_LowMeasure` at 50 fps, `TWO_MODELS` (the detector,
+the tracker, RTMPose-l w8a16) on every frame, `CAMERA`, 30 s after 10 s, two runs each, today's chain alike in the
+same hour; the detector's `ImgDetections` also go to the host, where each one's arrival is its mask's **(seen)**:
+
+| Detector, run        | Clips, crops, poses dropped | Boxes median / p95 ms | Mask median / p95 ms | Poses median / p95 ms | Camera CPU mean / highest |
+|----------------------|-----------------------------|-----------------------|----------------------|-----------------------|---------------------------|
+| YOLOv8n, 1           | 0                           | 16.5 / 30.0           |                      | 20.9 / 33.6           | 22 / 24 %                 |
+| YOLOv8n, 2           | 0                           | 17.3 / 33.7           |                      | 21.7 / 37.5           | 22 / 25 %                 |
+| YOLO26n-seg FP16, 1  | 0                           | 29.2 / 47.0           | 28.1 / 45.4          | 24.7 / 39.4           | 30 / 38 %                 |
+| YOLO26n-seg FP16, 2  | 16                          | 29.8 / 45.5           | 28.5 / 43.8          | 24.8 / 37.6           | 28 / 34 %                 |
+| YOLO26n-seg w8a16, 1 | 0                           | 30.3 / 45.3           | 28.8 / 43.2          | 24.1 / 36.2           | 29 / 34 %                 |
+| YOLO26n-seg w8a16, 2 | 0                           | 30.7 / 48.7           | 28.9 / 46.9          | 24.7 / 41.8           | 29 / 32 %                 |
+| YOLO26s-seg FP16, 1  | 0                           | 33.7 / 47.7           | 32.4 / 46.8          | 21.6 / 36.3           | 32 / 38 %                 |
+| YOLO26s-seg FP16, 2  | 0                           | 32.9 / 46.8           | 31.7 / 45.6          | 20.7 / 35.8           | 30 / 34 %                 |
+| YOLO26s-seg w8a16, 1 | 0                           | 32.8 / 47.1           | 31.8 / 45.7          | 25.8 / 41.7           | 32 / 37 %                 |
+| YOLO26s-seg w8a16, 2 | 0                           | 34.8 / 48.1           | 33.5 / 46.9          | 24.4 / 41.9           | 34 / 39 %                 |
+
+- Every frame's mask arrives, 50 a second, 12 to 17 ms after today's boxes at the median **(seen)**
+- The poses arrive at most 4 ms later than today's at the median **(seen)**; the tracker, the crops and the pose model
+  run while the mask goes over USB **(deduction)**
+- The camera's CPU rises from 22 % to 28 to 34 % **(seen)**: the parser's mask **(deduction)**
+- One run of ten dropped 16 frames in one burst **(seen)**
+- The arrivals are from the send of a fed frame, as in "RVM on the OAK4"
+
+The masks against the PC's RVM: low_flow's dynamic engine on a fixed 600x800 crop of the same 400 frames (their full
+height, centered on the player's mean box), in order, its memory carried; each model's mask of its most confident
+person brought to the frame's size (nearest) and cut alike. Against RVM's matte over 0.5: the IoU, the edge distance
+(from each mask's edge to the other's, both ways averaged, in the crop's pixels), the band (the pixels within 8 px of
+RVM's edge) and the share of it where the two disagree, and the band error, the mean |mask - RVM's matte| in the band.
+The boxes against YOLOv8n's on the same frames, the most confident person's **(seen)**:
+
+| Model                 | IoU mean / lowest | Edge px mean / p95 | Band disagrees | Band error | Box IoU with YOLOv8n mean / lowest | Player missed |
+|-----------------------|-------------------|--------------------|----------------|------------|------------------------------------|---------------|
+| YOLO26n-seg FP16      | 0.891 / 0.715     | 3.96 / 9.25        | 18.9 %         | 0.182      | 0.956 / 0.789                      | 0             |
+| YOLO26n-seg w8a16     | 0.885 / 0.716     | 4.20 / 8.50        | 19.9 %         | 0.191      | 0.951 / 0.787                      | 0             |
+| YOLO26s-seg FP16      | 0.893 / 0.795     | 3.95 / 9.76        | 19.0 %         | 0.183      | 0.961 / 0.729                      | 1             |
+| YOLO26s-seg w8a16     | 0.894 / 0.791     | 3.92 / 9.64        | 18.8 %         | 0.181      | 0.957 / 0.725                      | 0             |
+| RTMDet-Ins tiny FP16  | 0.923 / 0.728     | 2.70 / 8.39        | 12.2 %         | 0.136      | 0.954 / 0.784                      | 0             |
+| RTMDet-Ins tiny w8a16 | 0.865 / 0.663     | 7.32 / 15.28       | 22.9 %         | 0.239      | 0.847 / 0.573                      | 302           |
+
+- YOLO26s's masks are no closer to RVM's than YOLO26n's on average; its lowest IoU is higher (0.79 against 0.72)
+  **(seen)**
+- RTMDet-Ins FP16 is the closest to RVM, its edge 1.3 px nearer **(seen)**; its mask features are at 1/8 against
+  YOLO26's prototypes at 1/4, so its per-instance convolution, not the resolution, gives the better edge **(deduction)**
+- The boxes agree with YOLOv8n's at 0.95 to 0.96 IoU **(seen)**
+
+The mask's edge on the PC: He's guided filter, the color crop its guide (eps 0.001), on the mask brought to the crop's
+size (bilinear), held against RVM as above; its GPU time on the 4090 on one crop, 300 runs after 50, as a captured
+CUDA graph and eager (its kernels launched from Python) **(seen)**:
+
+| Mask, filter                     | IoU mean / lowest | Edge px mean / p95 | Band disagrees | Band error | GPU ms graph / eager |
+|----------------------------------|-------------------|--------------------|----------------|------------|----------------------|
+| YOLO26n-seg FP16, none           | 0.891 / 0.715     | 3.96 / 9.25        | 18.9 %         | 0.182      |                      |
+| YOLO26n-seg FP16, radius 4       | 0.904 / 0.723     | 3.61 / 9.20        | 16.1 %         | 0.174      |                      |
+| YOLO26n-seg FP16, radius 8       | 0.912 / 0.729     | 3.34 / 8.93        | 14.3 %         | 0.184      | 0.83 / 1.08          |
+| YOLO26n-seg FP16, radius 16      | 0.917 / 0.729     | 3.15 / 8.70        | 13.3 %         | 0.208      |                      |
+| YOLO26n-seg FP16, radius 8, 1/4  | 0.914 / 0.731     | 3.28 / 8.85        | 13.9 %         | 0.187      | 0.12 / 0.70          |
+| YOLO26s-seg FP16, radius 8       | 0.915 / 0.817     | 3.31 / 9.07        | 14.3 %         | 0.184      |                      |
+| RTMDet-Ins tiny FP16, none       | 0.923 / 0.728     | 2.70 / 8.39        | 12.2 %         | 0.136      |                      |
+| RTMDet-Ins tiny FP16, radius 8   | 0.934 / 0.734     | 2.60 / 8.50        | 9.9 %          | 0.155      |                      |
+
+- The filter moves the binary edge onto the picture's: at radius 8 the band's disagreement falls from 18.9 to 14.3 %
+  and the edge comes 0.6 px nearer **(seen)**; its soft edge is no nearer RVM's matte (band error 0.18 either way)
+  **(seen)**: the filter's alpha spreads over its radius, RVM's over the hair and the motion blur **(deduction)**
+- The fast guided filter (its coefficients at 1/4, radius 2, brought up bilinearly) holds the same and takes 0.12 ms
+  on the GPU; eager, its kernel launches take 0.7 ms **(seen)**
