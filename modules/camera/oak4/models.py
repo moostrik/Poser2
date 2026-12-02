@@ -13,17 +13,17 @@ logger = logging.getLogger(__name__)
 
 
 class DetectorModel(IntEnum):
-    """The chain's person detector."""
-    YOLOV8N =       0       # boxes
-    YOLO26N_SEG =   1       # boxes and each one's mask, in the two-model chain only; its parser runs no NMS
+    """The chain's person detector; each one's parser runs no NMS, the suppression runs on the camera (`nms`)."""
+    YOLO26N =       0       # boxes
+    YOLO26N_SEG =   1       # boxes and each one's mask, in the two-model chain only
 
 
 # The chains' archives in `data/models`: DETECTOR the detector, TWO_MODELS the detector and RTMPose (`PoseModel`) on
-# each player's crop.
+# each player's crop. Both w8a16, compiled in the local modelconverter (OAK4.md).
 
 DETECTOR_ARCHIVES: dict[DetectorModel, str] = {
-    DetectorModel.YOLOV8N:     'yolov8n_coco_640x512_rvc4.tar.xz',      # compiled through HubAI: the zoo has no 5:4 size
-    DetectorModel.YOLO26N_SEG: 'yolo26n_seg_coco_640x512_rvc4.tar.xz',  # w8a16, compiled in the local modelconverter (OAK4.md)
+    DetectorModel.YOLO26N:     'yolo26n_coco_640x512_rvc4.tar.xz',
+    DetectorModel.YOLO26N_SEG: 'yolo26n_seg_coco_640x512_rvc4.tar.xz',
 }
 DETECTOR_SIZE: tuple[int, int] = (640, 512)     # (width, height): every detector archive's input, and its masks'
 RTMPOSE_ARCHIVES: dict[PoseModel, str] = {      # compiled by `scripts/oak4_compile.py`
@@ -36,7 +36,7 @@ TRACKER_TYPE: dai.TrackerType = dai.TrackerType.SHORT_TERM_IMAGELESS    # this c
 
 
 def model_archives(chain: ModelChain, pose_model: PoseModel,
-                   detector_model: DetectorModel = DetectorModel.YOLOV8N) -> tuple[str | None, str | None]:
+                   detector_model: DetectorModel = DetectorModel.YOLO26N) -> tuple[str | None, str | None]:
     """The (pose, detector) archive names of a chain, the two-model chain's pose model `pose_model`, its detector
     `detector_model`."""
     if chain == ModelChain.DETECTOR:

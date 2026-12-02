@@ -126,8 +126,9 @@ straightened, and who picks the players.
 ## The camera's masks
 
 All perception on the camera lets low_flow run on a simpler PC **(site fact)**; its `PC` route keeps the PC detector and
-RVM as the testing ground for hd_trio's PC pipeline, and deep_flow, which needs no mask, keeps YOLOv8n, whose boxes come
-13 ms sooner ([TIMING.md](TIMING.md#boxes-and-masks-on-the-oak4)).
+RVM as the testing ground for hd_trio's PC pipeline, and deep_flow, which needs no mask, runs YOLO26n without its mask
+head, whose boxes come 2 to 4 ms sooner than YOLO26n-seg's and whose poses no later than YOLOv8n's
+([TIMING.md](TIMING.md#a-faster-people-finder-on-the-camera-the-probe)).
 
 With the camera's poses, live or fed, low_flow's masks are the camera's too: its YOLO26n-seg finds each frame's mask,
 each pixel the slot of the player it shows, at the detector's 640x512 ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)),

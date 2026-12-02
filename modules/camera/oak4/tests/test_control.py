@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from modules.camera.oak4.control import DepthControl, DetectorControl, Oak4SensorControl, PoseCropControl
+from modules.camera.oak4.nms import SETTINGS_FORMAT as NMS_FORMAT
 from modules.camera.oak4.pose_crop import SETTINGS_FORMAT
 from modules.camera.oak4.sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM, DepthModel
 from modules.camera.oak4.settings import DepthSettings, Oak4CameraSettings
@@ -91,13 +92,15 @@ class DetectorControlTest(unittest.TestCase):
     def test_both_thresholds_go_out_at_the_open_and_on_each_change_until_closed(self) -> None:
         settings = PcSettings()
         queue = FakeQueue()
-        control = DetectorControl(settings, queue)      # pyright: ignore[reportArgumentType]
+        nms = FakeQueue()
+        control = DetectorControl(settings, queue, nms)     # pyright: ignore[reportArgumentType]
         settings.confidence = 0.25
         settings.overlap = 0.75
         control.close()
         settings.confidence = 0.1
         self.assertEqual([(message.getConfidenceThreshold(), message.getIouThreshold()) for message in queue.sent],
                          [(0.5, 0.5), (0.25, 0.5), (0.25, 0.75)])
+        self.assertEqual([struct.unpack(NMS_FORMAT, bytes(message.getData()))[0] for message in nms.sent], [0.5, 0.5, 0.75])
 
 
 class Oak4SensorControlTest(unittest.TestCase):

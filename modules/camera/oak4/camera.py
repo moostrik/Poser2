@@ -58,7 +58,7 @@ class Camera(Thread):
     def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth: DepthSettings | None = None,
                  warp: WarpSettings | None = None, clips: ClipSource | None = None,
                  model_chain: ModelChain = ModelChain.OFF, pose_model: PoseModel = PoseModel.RTMPOSE_L,
-                 detector_model: DetectorModel = DetectorModel.YOLOV8N, detector: DetectorSettings | None = None, tracker: PerCamTrackerSettings | None = None,
+                 detector_model: DetectorModel = DetectorModel.YOLO26N, detector: DetectorSettings | None = None, tracker: PerCamTrackerSettings | None = None,
                  crop: CropSettings | None = None, max_players: int = 1,
                  reprojection_placement: ReprojectionPlacement = ReprojectionPlacement.PC) -> None:
         """`depth`: the app's depth group, which the camera delivers depth for, its own or with `clips` the recording's;
@@ -484,7 +484,7 @@ class Camera(Thread):
         tracklets.addCallback(self._tracker_callback)
         self.queues.append(tracklets)
         self.detector_control = DetectorControl(self.detector, chain.detector_config.createInputQueue(),
-                                                chain.nms_settings.createInputQueue() if chain.nms_settings is not None else None)
+                                                chain.nms_settings.createInputQueue())
         if chain.crops is not None:
             self._crop_gaps = SequenceGaps(f'cam {self.cam_id} crops')
             crops: dai.MessageQueue = chain.crops.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)

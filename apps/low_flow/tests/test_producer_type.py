@@ -70,7 +70,7 @@ class PipelineTest(unittest.TestCase):
                   if camera_masks(producer, replaying)]
         self.assertEqual(masked, [(PoseProducerType.CAMERA, False)])
         self.assertEqual([detector_model(producer) for producer in PoseProducerType],
-                         [DetectorModel.YOLOV8N, DetectorModel.YOLOV8N, DetectorModel.YOLO26N_SEG])
+                         [DetectorModel.YOLO26N, DetectorModel.YOLO26N, DetectorModel.YOLO26N_SEG])
 
 
 if __name__ == '__main__':

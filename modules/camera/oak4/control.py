@@ -128,13 +128,13 @@ class PoseCropControl:
 
 class DetectorControl:
     """Binds the detector's thresholds for as long as the device is open: every change sends both in one message, which
-    is what the detection parser takes, and the overlap to the suppression where one runs (`nms`). The callbacks run on
-    the panel's thread."""
+    is what the detection parser takes, and the overlap to the suppression (`nms`). The callbacks run on the panel's
+    thread."""
 
-    def __init__(self, settings: DetectorSettings, queue: dai.InputQueue, nms: dai.InputQueue | None = None) -> None:
+    def __init__(self, settings: DetectorSettings, queue: dai.InputQueue, nms: dai.InputQueue) -> None:
         self.settings: DetectorSettings = settings
         self.queue: dai.InputQueue = queue
-        self.nms: dai.InputQueue | None = nms
+        self.nms: dai.InputQueue = nms
         self._fields: list[Field[Any]] = [settings.fields[name] for name in ('confidence', 'overlap')]
         for field in self._fields:
             self.settings.bind(field, self._send)
@@ -151,9 +151,8 @@ class DetectorControl:
         message.setIouThreshold(self.settings.overlap)
         try:
             self.queue.send(message)
-            if self.nms is not None:
-                overlap = dai.Buffer()
-                overlap.setData(pack_overlap(self.settings.overlap))
-                self.nms.send(overlap)
+            overlap = dai.Buffer()
+            overlap.setData(pack_overlap(self.settings.overlap))
+            self.nms.send(overlap)
         except Exception as exc:                    # a closing device; the next open applies again
             logger.warning(f'detector thresholds not sent: {exc}')

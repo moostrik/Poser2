@@ -11,7 +11,7 @@ Every number assumes this configuration unless its table says otherwise:
 | Software | OS 1.45.0, depthai 3.11; runs OS 1.49.1, depthai 3.12.2 |
 | Link     | USB, reading 5 Gbps                                     |
 | Frame    | `P720`, 60 fps, 896x720 NV12, undistorted               |
-| Boxes    | model chain `DETECTOR`: yolov8n, 640x512                |
+| Boxes    | model chain `DETECTOR`: yolo26n, 640x512                |
 | Depth    | `depth_model` `NEURAL_480`, 480x300, aligned on the GPU |
 | PC       | i7-13700K with UHD 770, RTX 4090                        |
 
@@ -19,7 +19,7 @@ Every number assumes this configuration unless its table says otherwise:
 
 ### First setup
 
-1. Build the venv with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)). The model archives come with git LFS: the person detectors, YOLOv8n compiled through HubAI and YOLO26n-seg in Luxonis's modelconverter image ([TIMING.md](../../perception/TIMING.md#boxes-and-masks-on-the-oak4)), and `TWO_MODELS`' pose models, compiled by [oak4_compile.py](../../../scripts/oak4_compile.py) ([models.py](models.py), `DETECTOR_ARCHIVES` and `RTMPOSE_ARCHIVES`).
+1. Build the venv with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)). The model archives come with git LFS: the person detectors, YOLO26n and YOLO26n-seg, compiled in Luxonis's modelconverter image ([TIMING.md](../../perception/TIMING.md#boxes-and-masks-on-the-oak4), [the probe](../../perception/TIMING.md#a-faster-people-finder-on-the-camera-the-probe)), and `TWO_MODELS`' pose models, compiled by [oak4_compile.py](../../../scripts/oak4_compile.py) ([models.py](models.py), `DETECTOR_ARCHIVES` and `RTMPOSE_ARCHIVES`).
 2. Update the camera to Luxonis OS 1.49.1 with `oakctl device update -d usb:<location> -y`, after `oakctl self-update --skip-usbd` in an Administrator terminal (the USB internet sharing service is not needed). depthai 3.12 fixes a new session taken before the old one has exited only from OS 1.47.0, and on 1.25.3 depthai could not start a session over USB. The `--info` form of the update command needs `-y`, or it waits on a prompt. From 1.47.0 a camera that used a fallback MAC gets a new one, so its Ethernet address can change.
 3. Connect USB. A camera on USB and Ethernet at once is listed twice under one id, so `link` picks the route; when that route is missing, the camera opens on the other with a warning.
 
@@ -202,7 +202,7 @@ fed `20261130-170446_LowMeasure` at 50 fps, `CAMERA`, two tracks of one loss, no
 | 100, as set           | 100, 100      | 2.020, 2.020 s        |
 | 120, depthai's        | 120, 120      | 2.421, 2.420 s        |
 
-`TWO_MODELS` detects with `DETECTOR`'s YOLOv8n and tracks on its boxes. Beside them it cuts each player's crop as the PC's
+`TWO_MODELS` detects with `DETECTOR`'s YOLO26n and tracks on its boxes. Beside them it cuts each player's crop as the PC's
 crop step does: the box times 1 + `padding`, filled out to 3:4 with picture, black past the frame, in every
 frame (`add_pose_crop` in [pose_crop.py](pose_crop.py)). The box is the tracker's last one, so the pose does not wait for
 the frame's own detection: a new player gets its first pose a frame later. A player the tracker has lost is cut at the box
@@ -222,12 +222,12 @@ has no list, so its tracklets name no slots and its players are LOST for that fr
 Scripts, and their tests hold it against the PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
 **(deduction)**.
 
-`TWO_MODELS` detects with YOLOv8n or, by `detector_model` YOLO26N_SEG, with YOLO26n-seg, whose parser also gives the
-frame's mask, each pixel the index of its detection, at the detector's 640x512. Its one-to-one head is meant to need no
-non-maximum suppression, and the parser runs none: two boxes on one player start a second track
-([TIMING.md](../../perception/TIMING.md#the-trackers-ids-with-yolo26ns-boxes)). So a `Script` runs it before the tracker
-(`add_nms` in [nms.py](nms.py)), at the detector's `overlap`, and labels each detection of the parser's message with
-the one it is kept as. A second `Script` after the tracker takes that message, the frame's tracklets and the newest crop
+Both chains detect with YOLO26n, and `TWO_MODELS` by `detector_model` YOLO26N_SEG with YOLO26n-seg, whose parser also
+gives the frame's mask, each pixel the index of its detection, at the detector's 640x512. Their one-to-one head is meant
+to need no non-maximum suppression, and the parser runs none: two boxes on one player start a second track
+([TIMING.md](../../perception/TIMING.md#the-trackers-ids-with-yolo26ns-boxes)). So in both chains a `Script` runs it
+before the tracker (`add_nms` in [nms.py](nms.py)), at the detector's `overlap`, and labels each detection of the
+parser's message with the one it is kept as. With YOLO26n-seg a second `Script` after the tracker takes that message, the frame's tracklets and the newest crop
 list up to the frame, and labels each detection with the slot of the player it is: the kept detection the tracker found
 a picked player as, and those kept as it (`add_player_masks` in [player_masks.py](player_masks.py)). The message, its
 mask untouched, goes to the PC once, one a frame the detector ran on; the PC makes the mask of slots of it and hands it

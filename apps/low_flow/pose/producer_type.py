@@ -32,7 +32,7 @@ def camera_masks(producer: PoseProducerType, replaying: bool) -> bool:
 
 def detector_model(producer: PoseProducerType) -> DetectorModel:
     """The camera's detector: the segmentation model where its poses are taken, whose masks come with them."""
-    return DetectorModel.YOLO26N_SEG if producer == PoseProducerType.CAMERA else DetectorModel.YOLOV8N
+    return DetectorModel.YOLO26N_SEG if producer == PoseProducerType.CAMERA else DetectorModel.YOLO26N
 
 
 def reprojection_placement(producer: PoseProducerType) -> ReprojectionPlacement:

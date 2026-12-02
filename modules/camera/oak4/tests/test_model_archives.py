@@ -22,8 +22,9 @@ class ModelArchivesTest(unittest.TestCase):
 
     def test_the_segmentation_detector_runs_in_the_two_model_chain_only(self) -> None:
         require_detector(ModelChain.TWO_MODELS, DetectorModel.YOLO26N_SEG)
+        require_detector(ModelChain.TWO_MODELS, DetectorModel.YOLO26N)
         for chain in (ModelChain.OFF, ModelChain.DETECTOR):
-            require_detector(chain, DetectorModel.YOLOV8N)
+            require_detector(chain, DetectorModel.YOLO26N)
             with self.assertRaisesRegex(ValueError, 'YOLO26N_SEG runs in model_chain TWO_MODELS only'):
                 require_detector(chain, DetectorModel.YOLO26N_SEG)
 

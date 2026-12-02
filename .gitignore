@@ -6,7 +6,7 @@ logs/*
 *.trt
 data/models/archive/
 data/models/*.tar.xz
-!data/models/yolov8n_coco_640x512_rvc4.tar.xz
+!data/models/yolo26n_coco_640x512_rvc4.tar.xz
 !data/models/rtmpose_l_384x288_rvc4.tar.xz
 !data/models/rtmpose_m_256x192_rvc4.tar.xz
 apps/**/data/diagnosis/*
