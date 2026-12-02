@@ -19,7 +19,7 @@ from modules.utils import Broadcast, PerformanceTimer, Rect
 
 from ..engine import Engine, ScheduledWorker, make_engine
 from ..preprocessing import GpuImage
-from .decode import PERSON_ROWS, normalize, person_boxes
+from .decode import BoxLayout, PERSON_ROWS, box_layout, normalize, person_boxes
 from .detection import Detection, DetectionCallback
 from .resolution import Resolution
 from .settings import PersonDetectorSettings, PersonDetectorThresholdSettings
@@ -34,6 +34,7 @@ class PersonDetector(ScheduledWorker[GpuImage, PersonDetectorSettings]):
         self.resolution: Resolution = resolution
         self.width: int = resolution.width
         self.height: int = resolution.height
+        self.layout: BoxLayout = box_layout(resolution.model)
         self._engine: Engine = make_engine(settings.model_type, settings.model_file(resolution.model))
 
         self._callbacks: Broadcast[[Detection]] = Broadcast(name="detection")
@@ -70,7 +71,7 @@ class PersonDetector(ScheduledWorker[GpuImage, PersonDetectorSettings]):
         overlap: float = self.thresholds.overlap
         detections: list[Detection] = []
         for i, cam_id in enumerate(cam_ids):
-            boxes, scores = person_boxes(output[i], confidence, overlap)
+            boxes, scores = person_boxes(output[i], confidence, overlap, self.layout)
             rects: np.ndarray = normalize(boxes, self.width, self.height)
             detections.append(Detection(cam_id=cam_id, timestamp=items[cam_id].timestamp, boxes=[Rect(*map(float, r)) for r in rects],
                                         scores=[float(s) for s in scores]))

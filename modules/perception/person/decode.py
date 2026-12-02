@@ -1,9 +1,11 @@
-"""From the YOLOv8 output to person boxes: pure numpy, so it is tested without a model or a GPU.
+"""From the YOLO output to person boxes: pure numpy, so it is tested without a model or a GPU.
 
-The exported model gives one row per candidate, (4 + classes) x candidates: center x, center y,
-width and height in input pixels, then a score per COCO class with the sigmoid applied. Person is
-class 0.
+The exported model gives one row per candidate, (4 + classes) x candidates: the box in input pixels, then a score per
+COCO class with the sigmoid applied. Person is class 0. The box is the model's layout (`BoxLayout`): YOLOv8's center x,
+center y, width and height, YOLO26's one-to-one head's x0, y0, x1, y1 (`tools/models/export_yolo_to_onnx.py`).
 """
+
+from enum import IntEnum
 
 import numpy as np
 
@@ -11,16 +13,31 @@ PERSON: int = 0
 PERSON_ROWS: int = 4 + PERSON + 1      # the rows the detector reads back: the box and the person's score
 
 
-def person_boxes(output: np.ndarray, confidence: float, overlap: float) -> tuple[np.ndarray, np.ndarray]:
-    """The person boxes of one image's output, (4 + classes, N), after the score threshold and the
-    non-maximum suppression: boxes (M, 4) as x0, y0, x1, y1 in input pixels, scores (M,), both
-    sorted by score, highest first."""
+class BoxLayout(IntEnum):
+    """How a model's output gives a box."""
+    CENTER = 0          # center x, center y, width, height: YOLOv8
+    CORNERS = 1         # x0, y0, x1, y1: YOLO26
+
+
+def box_layout(model: str) -> BoxLayout:
+    """The box layout of the model named `model` (`Resolution.model`)."""
+    return BoxLayout.CORNERS if model.startswith('yolo26') else BoxLayout.CENTER
+
+
+def person_boxes(output: np.ndarray, confidence: float, overlap: float,
+                 layout: BoxLayout = BoxLayout.CENTER) -> tuple[np.ndarray, np.ndarray]:
+    """The person boxes of one image's output, (4 + classes, N), its boxes in `layout`, after the score threshold and
+    the non-maximum suppression: boxes (M, 4) as x0, y0, x1, y1 in input pixels, scores (M,), both sorted by score,
+    highest first."""
     scores: np.ndarray = output[4 + PERSON]
     keep: np.ndarray = scores >= confidence
     if not keep.any():
         return np.empty((0, 4), dtype=np.float32), np.empty((0,), dtype=np.float32)
-    cx, cy, w, h = output[0, keep], output[1, keep], output[2, keep], output[3, keep]
-    boxes: np.ndarray = np.stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], axis=1).astype(np.float32)
+    a, b, c, d = output[0, keep], output[1, keep], output[2, keep], output[3, keep]
+    if layout == BoxLayout.CORNERS:
+        boxes: np.ndarray = np.stack([a, b, c, d], axis=1).astype(np.float32)
+    else:
+        boxes = np.stack([a - c / 2, b - d / 2, a + c / 2, b + d / 2], axis=1).astype(np.float32)
     scores = scores[keep].astype(np.float32)
     order: np.ndarray = nms(boxes, scores, overlap)
     return boxes[order], scores[order]

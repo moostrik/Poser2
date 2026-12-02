@@ -1,11 +1,11 @@
-"""Convert a YOLOv8 person detector ONNX model to a TensorRT engine, one per input size.
+"""Convert a YOLO person detector ONNX model to a TensorRT engine, one per input size.
 
 The size comes from the file's `imgsz` metadata, since ultralytics exports the height and width as
 symbols. TensorRT builds strongly typed, so the engine's precision is the model's: FP32 as exported,
 or FP16 with `--fp16`, which converts the model's insides first and keeps its input and output FP32.
 
 Usage (from the repo root):
-    python tools/models/export_yolo_onnx_to_trt.py --onnx data/models/yolov8n_coco_640x512.onnx --output apps/low_flow/data/models/yolov8n_coco_640x512.trt --opt-batch 1 --max-batch 1 --fp16
+    python tools/models/export_yolo_onnx_to_trt.py --onnx data/models/yolo26n_coco_640x512.onnx --output apps/low_flow/data/models/yolo26n_coco_640x512.trt --opt-batch 1 --max-batch 1 --fp16
 """
 import argparse
 import json

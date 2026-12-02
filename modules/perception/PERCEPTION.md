@@ -28,7 +28,7 @@ models share; each model has its package; the perception frame and its join, whi
 | `CameraPoseProducer`                 | `pose/camera_pose_producer.py`                      | its own        | the poses a camera makes, live or recorded, as pose sets           |
 | `Segmenter`                          | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
 | `CameraSegmenter`                    | `segmentation/camera_segmenter.py`                  | its own        | the camera's masks, each player's at its crop, filtered            |
-| `PersonDetector`                     | `person/`                                           | its own        | YOLOv8n, the players' boxes on the PC (the PC detector, perception's last model) |
+| `PersonDetector`                     | `person/`                                           | its own        | the camera's YOLO, the players' boxes on the PC (the PC detector, perception's last model) |
 | `FaceDetector`                       | `face/`                                             | its own        | SCRFD and the 106 landmarks, the faces (smile)                     |
 | `ModelWorker`                        | `engine/model_worker.py`                            | its stage's    | the four workers' base, a `utils.Stage`                            |
 | `Engine` (`OnnxEngine`, `TrtEngine`) | `engine/`                                           | the worker's   | a model file run on GPU tensors, ONNX Runtime or TensorRT          |
@@ -233,7 +233,8 @@ at and cuts the outputs back.
 | RTMPose-l           | `PoseEstimator`        | 288x384                 | FP16 (1)   | players, up to 8       |
 | RTMPose-m           | `PoseEstimator`        | 192x256                 | FP16       | players, up to 8       |
 | RVM MobileNetV3     | `Segmenter`            | the crop's (2)          | FP16       | players, up to 4       |
-| YOLOv8n             | `PersonDetector`       | 480x384 to 640x512      | the file's | one image per camera   |
+| YOLOv8n             | `PersonDetector`       | 512x448 (3)             | the file's | one image per camera   |
+| YOLO26n             | `PersonDetector`       | 480x384 to 640x512 (3)  | the file's | one image per camera   |
 | SCRFD 10G, 2d106det | `FaceDetector`         | 640x640, 192x192        | the file's | an image, its faces    |
 
 (1) The pose runs FP16 in every app, with its head's two ScaleNorms, its input and its output in FP32: half the time
@@ -243,6 +244,10 @@ the largest RVM gives for full-body shots **(site fact: its README)**, and its r
 matte back to the crop's size, guided by the full crop. Only the matte is an output; the segmenter makes the foreground
 from it. The engine's one optimization profile spans crops from 384x512 to 1080x1440
 ([TIMING.md](TIMING.md#the-mask-at-the-crops-size)).
+(3) The PC detector runs the camera's model, so the PC's tracker sees the boxes the camera's would: YOLOv8n at the
+OAK-D's size (hd_trio, white_space), YOLO26n at the OAK4's (low_flow), by `Resolution.model`. YOLO26n is
+exported with the camera's one-to-one head (`tools/models/export_yolo_to_onnx.py`), its boxes as corners, and
+`person/decode.py` reads each model's box layout by its name; the suppression runs on both.
 
 ### The models and their files
 

@@ -20,8 +20,9 @@ class Resolution(IntEnum):
 
     @property
     def model(self) -> str:
-        """The model's name at this size; its file is `PersonDetectorSettings.model_file(model)`."""
-        return f"yolov8n_coco_{self.width}x{self.height}"
+        """The model's name at this size, the camera's model: YOLOv8n at the OAK-D's size, YOLO26n at the OAK4's; its
+        file is `PersonDetectorSettings.model_file(model)`."""
+        return f"{'yolov8n' if self == Resolution.R512X448 else 'yolo26n'}_coco_{self.width}x{self.height}"
 
 
 RESOLUTION_DIMS: dict[Resolution, tuple[int, int]] = {  # (width, height)

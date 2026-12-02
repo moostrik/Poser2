@@ -1,11 +1,11 @@
-"""Tests for the YOLOv8 output decoding: the person class, the score threshold, the suppression
-of overlapping boxes and the normalization to the frame."""
+"""Tests for the YOLO output decoding: the person class, the score threshold, each model's box layout, the
+suppression of overlapping boxes and the normalization to the frame."""
 
 import unittest
 
 import numpy as np
 
-from modules.perception.person import person_boxes, nms, normalize
+from modules.perception.person import BoxLayout, box_layout, person_boxes, nms, normalize
 
 
 def output(candidates: list[tuple[float, float, float, float, float, float]], classes: int = 80) -> np.ndarray:
@@ -32,6 +32,17 @@ class PersonBoxesTest(unittest.TestCase):
         self.assertEqual(len(boxes), 2)
         np.testing.assert_allclose(scores, (0.9, 0.6), rtol=1e-5)      # by score, the duplicate gone
         np.testing.assert_allclose(boxes[0], (82, 61, 122, 141))
+
+    def test_yolo26_s_boxes_are_corners(self) -> None:
+        out = output([(80, 60, 120, 140, 0.9, 0.0), (82, 61, 122, 141, 0.7, 0.0), (300, 100, 340, 180, 0.3, 0.0)])
+        boxes, scores = person_boxes(out, confidence=0.5, overlap=0.5, layout=BoxLayout.CORNERS)
+        self.assertEqual(len(boxes), 1)                                     # the duplicate gone, the third under the threshold
+        np.testing.assert_allclose(boxes[0], (80, 60, 120, 140))
+        self.assertAlmostEqual(float(scores[0]), 0.9, places=5)
+
+    def test_the_layout_is_read_by_the_model_s_name(self) -> None:
+        self.assertEqual(box_layout('yolov8n_coco_512x448'), BoxLayout.CENTER)
+        self.assertEqual(box_layout('yolo26n_coco_640x512'), BoxLayout.CORNERS)
 
     def test_nothing_gives_empty_arrays(self) -> None:
         boxes, scores = person_boxes(output([(100, 100, 40, 80, 0.1, 0.0)]), confidence=0.5, overlap=0.5)
