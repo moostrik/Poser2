@@ -480,3 +480,90 @@ CUDA graph and eager (its kernels launched from Python) **(seen)**:
   **(seen)**: the filter's alpha spreads over its radius, RVM's over the hair and the motion blur **(deduction)**
 - The fast guided filter (its coefficients at 1/4, radius 2, brought up bilinearly) holds the same and takes 0.12 ms
   on the GPU; eager, its kernel launches take 0.7 ms **(seen)**
+
+## low_flow's mask from the camera: the probe
+
+Step F1 of [PERCEPTION_PLAN.md](PERCEPTION_PLAN.md), outside the repository (`F:\_scratch\seg_oak4\f1`, not committed),
+2026-12-02: YOLO26n-seg FP16 and w8a16 as compiled for "Boxes and masks on the OAK4", against the PC's RVM and the
+camera's YOLOv8n. Each recording is fed to the OAK4 in order at 50 fps, as the chain's `add_detector` and `add_tracker`
+build the detector and the tracker (confidence 0.5, overlap 0.5, the network's input not blocking, the tracker's
+lifespan 2 s in frames). The network drops up to 2.2 % of the frames at 50 fps, with either model **(seen)**.
+
+### The mask's edge from frame to frame
+
+All 1734 frames of `20261201-210819_LowMeasure`, in E's fixed 600x800 crop; RVM is low_flow's engine on the same
+crops in order, its memory carried. A frame has the player when RVM's mask covers at least 0.5 % of the crop and the
+model's box lies in it: 1058 frames (w8a16), 1080 (FP16). Over each pair of consecutive frames that both have the
+player and a mask: the edge distance between the two masks (both ways averaged, crop px) and the share of the pixels
+within 8 px of either edge that flip. Guided is E's filter, radius 8 at 1/4 size, the color crop its guide **(seen)**:
+
+| Mask, pairs               | Edge px mean / p95 / p99 | Flip mean / p95 |
+|---------------------------|--------------------------|-----------------|
+| YOLO26n-seg w8a16, 1014   | 2.09 / 5.36 / 7.39       | 11.4 / 22.8 %   |
+| YOLO26n-seg w8a16, guided | 1.90 / 4.96 / 6.92       | 10.7 / 22.0 %   |
+| RVM, the same pairs       | 1.30 / 3.87 / 4.51       | 7.8 / 18.7 %    |
+| YOLO26n-seg FP16, 1049    | 2.11 / 5.42 / 7.40       | 11.4 / 23.0 %   |
+| YOLO26n-seg FP16, guided  | 1.91 / 4.98 / 7.21       | 10.7 / 22.1 %   |
+| RVM, the same pairs       | 1.31 / 3.89 / 4.57       | 7.9 / 18.8 %    |
+
+- YOLO26n's edge moves 0.8 px more a frame than RVM's at the mean and 1.5 px more at the p95; the guided filter takes
+  0.2 px of it away at the mean and 0.4 px at the p95 **(seen)**
+- The pairs hold the player's own motion, the same for both masks; the difference is the masks' **(deduction)**
+- In 3 frames of the 1058 the whole player is missing from YOLO26n's mask for one frame, mid-scene (146, 812, 1195
+  w8a16; 319, 351, 1195 FP16); 17 more are the player leaving the crop **(seen)**
+- FP16 and w8a16 do not differ **(seen)**
+
+### Limbs missing from the mask
+
+The same frames: the parts of RVM's mask that YOLO26n's raw mask lacks, opened by 5 px so the edge's slivers go; a
+frame misses a limb when one part is at least 2 % (or 5 %) of RVM's mask. The frames at 5 % grouped into events
+(flagged frames at most 3 apart) and each judged by eye on its worst frame (`F:\_scratch\seg_oak4\f1\worst\`):
+
+| Mask              | Frames, part >= 2 % | Frames, part >= 5 % | Events at 5 % |
+|-------------------|---------------------|---------------------|---------------|
+| YOLO26n-seg w8a16 | 226                 | 58                  | 10            |
+| w8a16, guided     | 196                 | 57                  |               |
+| YOLO26n-seg FP16  | 225                 | 66                  |               |
+| FP16, guided      | 205                 | 65                  |               |
+
+- Of the 10 events, 3 are a body part YOLO26n's mask lacks (12 frames): both forearms held out (395 to 403), an arm
+  swinging (736, 737), the back of a player turning (1404 to 1410), each 9 to 11 % of the mask **(seen, by eye)**
+- The other 7 (46 frames) are RVM's matte reaching onto the black couch or the floor beside the black clothes, where
+  YOLO26n's mask is right **(seen, by eye)**; the counts against RVM hold both **(seen)**
+
+### The tracker's ids with YOLO26n's boxes
+
+`20260924-161443_3_person_long`, camera 0, from chunk 032, scaled to 992x800, 1831 frames, two or three players, as
+camera topic I fed it; the recording's 23 fps fed at 50, so a fed frame holds 2.2 times the motion of a live one.
+Per run: tracks made (births; ids are reused), re-ids (a birth on a player who had a track within the last 2 s: the
+player lost and given a new id), doubles (frames where two tracks sit on one player, IoU at least 0.7, and the
+longest stretch), jumps (a tracked box leaving its last box for another player's), and the LOST stretches (median and
+longest in frames; 100 is the lifespan, the player gone) **(seen)**:
+
+| Boxes, run                          | Frames back | Tracks | Re-ids | Doubles, longest | Jumps | Lost stretches, median / longest |
+|-------------------------------------|-------------|--------|--------|------------------|-------|----------------------------------|
+| YOLOv8n, 1                          | 1831        | 33     | 21     | 0                | 0     | 98, 1 / 100                      |
+| YOLOv8n, 2                          | 1827        | 33     | 21     | 0                | 0     | 98, 1 / 100                      |
+| YOLO26n-seg w8a16, 1                | 1791        | 41     | 24     | 480, 156         | 0     | 170, 2 / 111                     |
+| YOLO26n-seg w8a16, 2                | 1817        | 39     | 23     | 547, 272         | 0     | 179, 2 / 105                     |
+| YOLO26n-seg FP16, 1                 | 1830        | 32     | 14     | 28, 20           | 0     | 82, 1 / 100                      |
+| YOLO26n-seg FP16, 2                 | 1813        | 32     | 14     | 28, 20           | 0     | 81, 1 / 105                      |
+| YOLO26n-seg w8a16, 1, NMS on the PC | 1791        | 22     | 11     | 0                | 0     | 67, 1 / 105                      |
+| YOLO26n-seg w8a16, 2, NMS on the PC | 1817        | 22     | 12     | 0                | 0     | 68, 1 / 105                      |
+| YOLO26n-seg FP16, 1, NMS on the PC  | 1830        | 20     | 7      | 0                | 0     | 74, 1 / 100                      |
+
+- The device's `DetectionParser` runs no NMS on YOLO26n's output (its archive's subtype `yolo26`, the one-to-one
+  head): 10 to 16 frames a run hold two boxes on one player, overlapping 0.78 to 0.99 **(seen)**; each births a second
+  track, which the tracker keeps beside the first, the two taking the player's box in turns, up to 5 s **(seen)**
+- With NMS at the app's overlap 0.5 on the PC, the device's tracker fed the boxes from the PC (the same tracker
+  settings; fed YOLOv8n's boxes or YOLO26n's without NMS, it gives the chain's numbers exactly), YOLO26n makes 20 to
+  22 tracks against YOLOv8n's 33, 7 to 12 re-ids against 21, and no doubles **(seen)**
+- No run has a jump **(seen)**
+
+The players each model finds and the other does not, per frame, boxes matched by IoU at least 0.3; 16 of them judged
+by eye, all players: half hidden behind another, near the camera, far off, or an arm raised **(seen)**:
+
+| Boxes                            | Players only YOLO26n has, frames | Players only YOLOv8n has, frames |
+|----------------------------------|----------------------------------|----------------------------------|
+| YOLO26n-seg w8a16, NMS on the PC | 220, 211                         | 89, 89                           |
+| YOLO26n-seg FP16, NMS on the PC  | 211, 204                         | 84, 84                           |
