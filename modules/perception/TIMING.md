@@ -434,7 +434,8 @@ same hour; the detector's `ImgDetections` also go to the host, where each one's 
 - Every frame's mask arrives, 50 a second, 12 to 17 ms after today's boxes at the median **(seen)**
 - The poses arrive at most 4 ms later than today's at the median **(seen)**; the tracker, the crops and the pose model
   run while the mask goes over USB **(deduction)**
-- The camera's CPU rises from 22 % to 28 to 34 % **(seen)**: the parser's mask **(deduction)**
+- The camera's CPU rises from 22 % to 28 to 34 % **(seen)**; YOLO26n without its mask raises it nearly as much ("A
+  faster people finder on the camera: the probe"), so the mask is not what costs it **(deduction)**
 - One run of ten dropped 16 frames in one burst **(seen)**
 - The arrivals are from the send of a fed frame, as in "RVM on the OAK4"
 
@@ -635,3 +636,81 @@ Dropped in the runs, by stage **(seen)**:
 - With the suppression on the camera no frame holds two tracks on one player, and the feed makes 13 tracks, against 33
   with YOLOv8n and 20 to 22 with the suppression on the PC in the probe **(seen)**; tracks here count a track's start,
   the probe's its births, the same thing **(deduction)**
+
+## A faster people finder on the camera: the probe
+
+Step H1 of [PERCEPTION_PLAN.md](PERCEPTION_PLAN.md), outside the repository (`F:\_scratch\yolo26_det`, not committed),
+2026-12-02: YOLO26n detection (Ultralytics' COCO weights, the one-to-one head, the `output_yolo26` output alone) exported
+and compiled as YOLO26n-seg was in "Boxes and masks on the OAK4", 640x512, FP16 and w8a16, the networks on
+`sustained_high_performance`. Its parser runs no NMS, so in the chain and the tracker's feed the repository's suppression
+(`add_nms`, overlap 0.5) runs on the camera between the parser and the tracker, as `add_pose_chain` puts it. Every row
+of a table was measured in the same hour.
+
+Alone on the NPU, as in "Boxes and masks on the OAK4": 400 LowMeasure frames sent one at a time **(seen)**:
+
+| Archive           | Network ms | Parser ms | Round trip mean / p99 ms | Frames with the player of 400 |
+|-------------------|------------|-----------|--------------------------|-------------------------------|
+| YOLOv8n           | 1.66       | 0.31      | 15.0 / 20.7              | 400                           |
+| YOLO26n FP16      | 5.13       | 0.32      | 19.3 / 24.4              | 399                           |
+| YOLO26n w8a16     | 5.76       | 0.28      | 19.7 / 24.6              | 400                           |
+| YOLO26n-seg FP16  | 6.54       | 1.66      | 24.4 / 30.9              | 400                           |
+| YOLO26n-seg w8a16 | 5.94       | 1.62      | 23.8 / 27.2              | 400                           |
+
+- Without its mask head YOLO26n's network is 0.2 to 1.4 ms faster and its parser 1.3 ms; the network stays 3.5 to 4
+  ms slower than YOLOv8n's, its round trip 4.3 to 4.7 ms longer **(seen)**
+
+In the chain, as in "Boxes and masks on the OAK4": `TWO_MODELS` fed `20261201-210819_LowMeasure` at 50 fps, interval 1,
+30 s after 10 s, YOLOv8n's chain as it is; "no NMS" leaves the suppression out, to time it. Frames with a player are
+those the tracker found and the camera picked **(seen)**:
+
+| Detector, run          | Dropped | Boxes median / p95 ms | Poses median / p95 ms | Frames with a player | Camera CPU mean / highest |
+|------------------------|---------|-----------------------|-----------------------|----------------------|---------------------------|
+| YOLOv8n, 1             | 0       | 16.9 / 34.1           | 21.3 / 36.9           | 1108                 | 20 / 24 %                 |
+| YOLOv8n, 2             | 0       | 24.6 / 36.2           | 21.3 / 35.1           | 1108                 | 23 / 27 %                 |
+| YOLOv8n, 3             | 0       | 16.2 / 32.8           | 20.6 / 35.0           | 1108                 | 19 / 23 %                 |
+| YOLOv8n, 4             | 0       | 25.1 / 34.2           | 23.7 / 33.5           | 1108                 | 23 / 27 %                 |
+| YOLO26n FP16, 1        | 0       | 27.2 / 36.6           | 21.1 / 33.2           | 1083                 | 26 / 30 %                 |
+| YOLO26n FP16, 2        | 0       | 27.1 / 41.1           | 21.3 / 34.8           | 1083                 | 26 / 30 %                 |
+| YOLO26n w8a16, 1       | 0       | 26.8 / 38.4           | 20.6 / 32.6           | 1093                 | 30 / 34 %                 |
+| YOLO26n w8a16, 2       | 1       | 26.7 / 40.8           | 20.7 / 36.0           | 1092                 | 28 / 32 %                 |
+| YOLO26n FP16, no NMS 1 | 0       | 26.5 / 38.1           | 20.8 / 33.7           | 1083                 | 27 / 31 %                 |
+| YOLO26n FP16, no NMS 2 | 0       | 26.9 / 36.6           | 21.0 / 32.8           | 1083                 | 26 / 32 %                 |
+
+- YOLO26n's boxes come at 27 ms at the median in all six runs; YOLOv8n's at 16 to 17 ms in two runs and at 25 in the
+  other two **(seen)**, a difference between runs whose cause is not known; read alike on the host straight off the
+  parser (or the suppression) they are 15.5 to 21.9 ms against 25.6 to 26.6 **(seen)**
+- YOLO26n-seg's boxes came at 29 to 31 ms in the same chain, another hour ("Boxes and masks on the OAK4") **(seen)**
+- The suppression on the camera costs at most 0.5 ms at the median **(seen)**
+- The poses arrive as with YOLOv8n, 20.6 to 21.3 ms against 20.6 to 23.7 **(seen)**
+- The camera's CPU rises from 19 to 23 % to 26 to 30 % at the mean, without a mask **(seen)**
+- YOLO26n's chain finds the player in 1083 to 1093 frames, YOLOv8n's in 1108 **(seen)**
+
+Through the device's tracker, as in "The tracker's ids with YOLO26n's boxes": `3_person_long`, camera 0, 1831 frames at
+50 fps; YOLO26n-seg's rows are F1's, the suppression on the PC **(seen)**:
+
+| Boxes, run                         | Frames back | Tracks | Re-ids | Doubles, longest | Jumps | Lost stretches, median / longest |
+|------------------------------------|-------------|--------|--------|------------------|-------|----------------------------------|
+| YOLOv8n                            | 1827        | 32     | 20     | 0                | 0     | 98, 1 / 100                      |
+| YOLO26n FP16, 1                    | 1798        | 18     | 7      | 0                | 0     | 45, 1 / 106                      |
+| YOLO26n FP16, 2                    | 1831        | 18     | 7      | 0                | 0     | 45, 1 / 100                      |
+| YOLO26n w8a16, 1                   | 1831        | 18     | 7      | 0                | 0     | 55, 1 / 100                      |
+| YOLO26n w8a16, 2                   | 1831        | 18     | 7      | 0                | 0     | 55, 1 / 100                      |
+| YOLO26n-seg w8a16, NMS on the PC   | 1791        | 22     | 11     | 0                | 0     | 67, 1 / 105                      |
+| YOLO26n-seg FP16, NMS on the PC    | 1830        | 20     | 7      | 0                | 0     | 74, 1 / 100                      |
+
+The players one model finds and the other does not, per frame, boxes matched by IoU at least 0.3 (boxes, frames)
+**(seen)**:
+
+| YOLO26n, against             | Players only YOLO26n has | Players only the other has |
+|------------------------------|--------------------------|----------------------------|
+| FP16, YOLOv8n                | 239, 233                 | 42, 42                     |
+| w8a16, YOLOv8n               | 237, 230                 | 50, 50                     |
+| FP16, YOLO26n-seg FP16       | 108, 107                 | 39, 39                     |
+| w8a16, YOLO26n-seg w8a16     | 97, 97                   | 46, 46                     |
+
+- YOLO26n makes 18 tracks and 7 re-ids against YOLOv8n's 32 and 20, and holds no doubles with the suppression on the
+  camera **(seen)**
+- 16 of the frames against YOLOv8n judged by eye (FP16): the 8 only YOLO26n has are all players, far off, half hidden,
+  near the camera or an arm raised; of the 8 only YOLOv8n has, 4 are players YOLO26n misses (one in the shadow at the
+  edge, one with an arm raised, two standing in full view), 4 a narrow box on a dark shape beside a player, which the
+  eye cannot decide **(seen, by eye)**
