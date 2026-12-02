@@ -38,6 +38,40 @@ numbers in TIMING.md, "The mask at the crop's size"). Two questions are Matthias
 - Whether the refiner's edges hold at ratio 0.8, as it was trained at 0.25 **(deduction)**: by eye in low_flow, the
   view's mask.
 
+## C. The mask's memory per player
+
+RVM carries each player's memory from frame to frame and needs about 15 frames to settle after it starts from zero
+(RVM's paper, not checked here).
+
+C1. **The reset as a switch.** Today `reset_interval` wipes every player's memory each 60 batches in low_flow (1.2 s)
+    and 240 in hd_trio, and cannot be turned off (`min=1`) **(seen)**; it was put in against artifacts (Matthias). A
+    `reset_enabled` switch beside the interval, off in both apps' settings files, so the artifacts can be judged with
+    the memory kept, and the reset turned back on if they return.
+C2. **The memory follows the player, not the id.** Today the memory is keyed by `track_id` alone and rebuilt each batch
+    from the batch's players (`Segmenter._infer`) **(seen)**: a player whose image dropped for one frame starts again
+    from zero, and a new player who takes an id with no batch between inherits the last player's memory. The crop
+    hands on its tracklet's birth (`created_at`, as `Perception` keeps its filters); the segmenter keeps each player's
+    birth with the memory, starts from zero when the birth differs, keeps a player's memory through a dropped image,
+    and lets go of ids no longer among the poses. Unit tests: a new birth starts from zero, a dropped image keeps it.
+C3. **The check.** low_flow `-sim` on `20261201-210819_LowMeasure`, reset off: a mask on every frame with a player and the
+    `Segmentation` timer as at B3; the artifacts seen in the app (his eye).
+
+## D. RVM on the OAK4
+
+low_flow's mask runs on the PC's GPU beside the fluid, about 5 ms in the app against 2.3 alone **(seen, B3)**; on the
+camera it would come with the frame, as the camera route's poses do. No one has published RVM on RVC4 **(seen,
+research report)**, so a probe answers whether it fits: outside the repository, nothing in low_flow changes.
+
+D1. **The model on the NPU.** B1's graph at a fixed 600x800 crop (480x640 network, refiner, inputs `src` and
+    `r1i`..`r4i`, outputs `pha` and `r1o`..`r4o`), compiled for RVC4 with the local modelconverter, FP16 where RVC4 takes
+    it, else w8a16 calibrated on LowMeasure crops. Timed alone on the NPU, its memory fed back each frame, and its masks
+    against the PC engine's on the same 200 LowMeasure crops (mean and p99.9 difference).
+D2. **Beside the pose chain.** LowMeasure fed through the camera chain at interval 1 (YOLO, tracker, RTMPose-l) with RVM
+    on the pose's crop box, its memory looped on the device (Script node): the chain's pose and mask arrival, drops and
+    the camera's CPU against the chain alone.
+
+The numbers go into TIMING.md; whether low_flow takes the mask from the camera is planned then.
+
 ## Owed
 
 - low_flow's camera route live on the OAK4, with a player.
