@@ -4,59 +4,30 @@ What is not built in `modules/perception`, apart from the threads the app refact
 ([REFACTOR_PLAN.md](../../REFACTOR_PLAN.md)). What is built is in [PERCEPTION.md](PERCEPTION.md), its times and how
 the refactor's steps were checked in [TIMING.md](TIMING.md). **(deduction)** marks what is inferred.
 
-## A. low_flow's 1% low
+## E. Boxes and masks from one model on the OAK4
 
-**Parked** (Matthias, 2026-12-01). The probe waits, not yet run, at `F:\_scratch\low_flow_gaps\gaps_probe.py`.
-The bursts in today's logs (5 to 19 drops within about 1 s) were all in -sim replays; none has run live yet.
+The goal is all perception on the camera, so low_flow can run on an older PC (GeForce 1660 Super) that holds the 2D
+fluid but likely not RVM (Matthias, 2026-12-02; **(deduction)** for the 1660). RVM on the OAK4 takes 61 ms a frame
+**(seen, TIMING.md)**. The camera's detector today is YOLOv8n at 640x512 (`PERSON_DETECTOR_ARCHIVE`, compiled through
+HubAI), whose boxes go from its `DetectionNetwork` to the device's `ObjectTracker` (`add_detector`, `add_tracker` in
+[pipeline.py](../camera/oak4/pipeline.py)). An instance-segmentation model in its place gives each player's box and mask
+from one network, so the mask costs little beside the detector **(deduction)**. A basic mask is better than none
+(Matthias).
 
-low_flow's perception frames (the picture with its mask) average a full 50 fps, but their 1% low is about 30: one gap
-in a hundred is 27 to 31 ms instead of 20. The poses alone, which never wait for a mask, already sit at 37 to 38; the
-mask takes off another 2 to 8. The old code gives the same **(seen, seven replays, 2026-12-01)**. Where the late gaps
-come from is not known. Each step runs low_flow `-sim` on `20261201-210819_LowMeasure`, 40 s after 15 s of play, at
-least two runs of each setup, as drops come in bursts in some runs and not in others of the same code **(seen)**.
+1. **The probe**, outside the repository (`F:\_scratch\seg_oak4\`): YOLO26-seg, nano and small, compiled for RVC4 with
+   the local modelconverter at 640x512, FP16 and w8a16; RTMDet-Ins tiny as the Apache-licensed alternative. Each alone
+   on the NPU, then in place of YOLOv8n in `TWO_MODELS` at interval 1 (the tracker, RTMPose-l) on
+   `20261201-210819_LowMeasure` fed at 50 fps: pose arrival, mask arrival, drops, camera CPU, against today's chain
+   (TIMING.md's seen numbers where they exist). The masks against the PC's RVM on the same frames: IoU and the edge
+   band; the person boxes against YOLOv8n's.
+2. **The mask's edge on the PC.** The mask comes up once, at the model's mask size; a guided filter on the PC's GPU,
+   the full picture as its guide, brings it to the crop's size. Checked in the same runs against RVM; its GPU time on
+   the 4090 (the 1660 is not here).
 
-1. **Where the late gaps enter.** Today only the chain's end is measured, so a late gap can't be put on a stage. A probe
-   (not committed) stamps each frame on `perf_counter` at every hand-on: the replay camera's frame, the upload
-   finished, the crops cut, the mask's start and end, the join's frame, and the render's tick. For each point it gives
-   the average, the 1% low, and for each late gap at the end the stage where the time was added. The same with the
-   fluid off, to see whether the render's GPU work is what delays the chain. The replay's own 1% low says whether the
-   replay adds gaps that a live camera would not.
-2. **What the mask model adds.** Alone it takes 2.75 / 4.38 ms (mean / p99) at `EXTREME` (768x1024), in the app 7.96 / 12.73
-   **(seen, TIMING.md)**: the rest is waiting for the GPU **(deduction)**. Its `Segmentation` timer's spread in the
-   step 1 runs, then the same runs at `ULTRA` (384x512, 1.64 / 2.79 ms alone), show what a smaller input does to the 1% low.
-
-The numbers go into TIMING.md. The fix follows from what steps 1 and 2 show and is planned then.
-
-## B. The mask at the source's own size
-
-Built: RVM takes the crop at the cameras' rows by 3:4 and its refiner gives the matte at it (PERCEPTION.md, the
-numbers in TIMING.md, "The mask at the crop's size"). Two questions are Matthias's:
-
-- The dynamic engine or a fixed one per crop size: the two measured as fast in low_flow, alone and in the app. The
-  fixed 600x800 engine is kept on disk for the choice (`apps/low_flow/data/models/rvm_mobilenetv3_640x480_fp16_600x800.trt`,
-  built by hand, in no `makemodels.bat` line).
-- Whether the refiner's edges hold at ratio 0.8, as it was trained at 0.25 **(deduction)**: by eye in low_flow, the
-  view's mask.
-
-## C. The mask's memory per player
-
-Built: each player's memory kept with its birth, the reset a switch, off in low_flow's and hd_trio's settings files
-(PERCEPTION.md, the runs in TIMING.md, "The mask at the crop's size"). Owed: the artifacts the reset was put in
-against, judged by eye in the app with the memory kept (Matthias); the reset goes back on if they return.
-
-## D. RVM on the OAK4
-
-Probed (TIMING.md, "RVM on the OAK4"): B1's graph runs on the NPU in FP16 with its memory looped on the device and
-mattes as the PC's, but at 61 ms a frame, 13 a second alone and 11 beside the pose chain, whose poses then arrive
-57 ms later. The question, Matthias's: whether low_flow's mask stays on the PC, as the probe gives no reason to move it.
+The numbers go into TIMING.md. Whether the camera's detector and low_flow's mask change is planned then.
 
 ## Owed
 
 - low_flow's camera route live on the OAK4, with a player.
 - deep_flow's replay: its poses' way is new, and the plan's runs had none of it.
-
-## Rules it touches
-
-- CLAUDE.md, Settings: a setting follows the quantity it controls (the reset's switch beside its interval)
-- CLAUDE.md, Data pipeline: a stage treats a missing value the same whatever its cause (a dropped image keeps the memory)
-- CLAUDE.md, Performance: prefer the design with the lower latency, measured in the context of the app (D)
+- The mask's edges at ratio 0.8 and the artifacts with the reset off, judged by eye in low_flow (Matthias).
