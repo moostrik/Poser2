@@ -19,10 +19,6 @@ that jumps between frames would show more **(deduction)**.
    to frame against RVM's on `20261201-210819_LowMeasure`, the frames where a limb is missing against RVM, and whether
    the device tracker's ids hold with YOLO26n-seg's boxes on `3_person_long` against YOLOv8n's (id switches, players
    lost). Done: TIMING.md, "low_flow's mask from the camera: the probe". Steps 2 to 4 wait for Matthias's own go.
-2. **The camera.** YOLO26n-seg becomes an option of the camera's model chain beside YOLOv8n, compiled with the local
-   modelconverter, its archive beside `PERSON_DETECTOR_ARCHIVE`. With it, each player's mask goes to the PC once, at
-   640x512, beside the boxes and poses, with no PC step mid-chain. The device's parser runs no NMS on YOLO26 output,
-   so duplicate boxes start a second track on one player **(seen, the probe)**: NMS runs on the camera, before the tracker.
 3. **low_flow's camera route.** The mask comes through a guided filter on the PC's GPU, the color crop its guide, to the
    crop's size, in RVM's place; the camera setups no longer run RVM. The PC route is unchanged.
 4. **The check.** low_flow `-sim` on `20261201-210819_LowMeasure`, once by each route, for Matthias to compare in the

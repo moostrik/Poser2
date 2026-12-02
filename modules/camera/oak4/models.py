@@ -1,6 +1,7 @@
 """The models on the OAK4 and its tracker: which chain runs, and their archives."""
 
 import logging
+from enum import IntEnum
 
 import depthai as dai
 
@@ -10,10 +11,20 @@ from .. import ModelChain
 
 logger = logging.getLogger(__name__)
 
-# The chains' archives in `data/models`: DETECTOR YOLOv8n, TWO_MODELS DETECTOR's YOLOv8n and RTMPose (`PoseModel`) on
+
+class DetectorModel(IntEnum):
+    """The chain's person detector."""
+    YOLOV8N =       0       # boxes
+    YOLO26N_SEG =   1       # boxes and each one's mask, in the two-model chain only; its parser runs no NMS
+
+
+# The chains' archives in `data/models`: DETECTOR the detector, TWO_MODELS the detector and RTMPose (`PoseModel`) on
 # each player's crop.
 
-PERSON_DETECTOR_ARCHIVE: str = 'yolov8n_coco_640x512_rvc4.tar.xz'     # compiled through HubAI: the zoo has no 5:4 size
+DETECTOR_ARCHIVES: dict[DetectorModel, str] = {
+    DetectorModel.YOLOV8N:     'yolov8n_coco_640x512_rvc4.tar.xz',      # compiled through HubAI: the zoo has no 5:4 size
+    DetectorModel.YOLO26N_SEG: 'yolo26n_seg_coco_640x512_rvc4.tar.xz',  # w8a16, compiled in the local modelconverter (OAK4.md)
+}
 RTMPOSE_ARCHIVES: dict[PoseModel, str] = {      # compiled by `scripts/oak4_compile.py`
     PoseModel.RTMPOSE_L: 'rtmpose_l_384x288_rvc4.tar.xz',
     PoseModel.RTMPOSE_M: 'rtmpose_m_256x192_rvc4.tar.xz',
@@ -23,13 +34,22 @@ KEYPOINTS_OUTPUT: str = 'keypoints'     # RTMPose's in its archives, (1, 17, 3):
 TRACKER_TYPE: dai.TrackerType = dai.TrackerType.SHORT_TERM_IMAGELESS    # this chip has no ZERO_TERM_IMAGELESS, the `oakd` backend's type
 
 
-def model_archives(chain: ModelChain, pose_model: PoseModel) -> tuple[str | None, str | None]:
-    """The (pose, detector) archive names of a chain, the two-model chain's pose model `pose_model`."""
+def model_archives(chain: ModelChain, pose_model: PoseModel,
+                   detector_model: DetectorModel = DetectorModel.YOLOV8N) -> tuple[str | None, str | None]:
+    """The (pose, detector) archive names of a chain, the two-model chain's pose model `pose_model`, its detector
+    `detector_model`."""
     if chain == ModelChain.DETECTOR:
-        return None, PERSON_DETECTOR_ARCHIVE
+        return None, DETECTOR_ARCHIVES[detector_model]
     if chain == ModelChain.TWO_MODELS:
-        return RTMPOSE_ARCHIVES[pose_model], PERSON_DETECTOR_ARCHIVE
+        return RTMPOSE_ARCHIVES[pose_model], DETECTOR_ARCHIVES[detector_model]
     return None, None
+
+
+def require_detector(chain: ModelChain, detector_model: DetectorModel) -> None:
+    """Refuses a detector the chain does not run: YOLO26N_SEG's masks are the picked players', which only the two-model
+    chain picks."""
+    if detector_model == DetectorModel.YOLO26N_SEG and chain != ModelChain.TWO_MODELS:
+        raise ValueError(f'the OAK4: detector_model YOLO26N_SEG runs in model_chain TWO_MODELS only, not {chain.name}')
 
 
 def nn_frame_type(archive: dai.NNArchive) -> dai.ImgFrame.Type:

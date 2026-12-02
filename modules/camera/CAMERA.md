@@ -28,6 +28,8 @@ One job: hand an app a camera. That is three things.
 - A camera that runs a pose model hands on two messages of a frame, each on its own: its tracklets, the boxes with
   their slots (`CameraTracklets`), and its poses, each slot's points and the box of its crop (`CameraPoses`), one for
   every frame, empty with nobody in it, in the straight image. A frame whose poses were lost is handed on as missing.
+  One whose detector finds masks hands on a third, the frame's mask with each pixel the slot of the player it shows
+  (`CameraMasks`), one for each frame the detector ran on.
 - Every output says which of two spaces it is in (`straightened`, required): the image as the sensor took it, through its
   lens correction, or the straight image, straightened and mirrored. The way between them, the `reprojection` and then the
   mirror, stays on the frame, found by the capture's stamp, so a straight frame carries neither (`CameraFrame` refuses
@@ -476,7 +478,8 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | `source.py`          | `CameraSource`, `ClipSource`, `ClipFrame`, `ClipInfo` and their callbacks                    |
 | `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `SourceFrame`, `DepthAlignment`,                |
 |                      | `straight_image`, `straight_corners`, `bgr_frame`                                            |
-| `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `CameraCrop`, `CameraPose`, `CameraPoses`, `TrackingStatus` |
+| `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `CameraCrop`, `CameraMasks`, `NO_SLOT`, `CameraPose`,   |
+|                      | `CameraPoses`, `TrackingStatus`                                                              |
 | `settings.py`        | `CameraSettings`, `RigCameraSettings` and their readings, `Rotation`, `Projection`,          |
 |                      | `ReprojectionPlacement`, `require_placement`, `ModelChain`, `require_model_chain`            |
 | `camera_rates.py`    | `CameraRates`                                                                                |

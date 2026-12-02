@@ -19,7 +19,7 @@ Every number assumes this configuration unless its table says otherwise:
 
 ### First setup
 
-1. Build the venv with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)). The model archives come with git LFS: the person detector, compiled through HubAI, and `TWO_MODELS`' pose models, compiled by [oak4_compile.py](../../../scripts/oak4_compile.py) ([models.py](models.py), `PERSON_DETECTOR_ARCHIVE` and `RTMPOSE_ARCHIVES`).
+1. Build the venv with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)). The model archives come with git LFS: the person detectors, YOLOv8n compiled through HubAI and YOLO26n-seg in Luxonis's modelconverter image ([TIMING.md](../../perception/TIMING.md#boxes-and-masks-on-the-oak4)), and `TWO_MODELS`' pose models, compiled by [oak4_compile.py](../../../scripts/oak4_compile.py) ([models.py](models.py), `DETECTOR_ARCHIVES` and `RTMPOSE_ARCHIVES`).
 2. Update the camera to Luxonis OS 1.49.1 with `oakctl device update -d usb:<location> -y`, after `oakctl self-update --skip-usbd` in an Administrator terminal (the USB internet sharing service is not needed). depthai 3.12 fixes a new session taken before the old one has exited only from OS 1.47.0, and on 1.25.3 depthai could not start a session over USB. The `--info` form of the update command needs `-y`, or it waits on a prompt. From 1.47.0 a camera that used a fallback MAC gets a new one, so its Ethernet address can change.
 3. Connect USB. A camera on USB and Ethernet at once is listed twice under one id, so `link` picks the route; when that route is missing, the camera opens on the other with a warning.
 
@@ -221,6 +221,19 @@ the tracklets from the crop list, as `track_id` (`SlotJoin`), which does not wai
 has no list, so its tracklets name no slots and its players are LOST for that frame. `crop_rectangle` and `keypoints_in_frame` are the Scripts' arithmetic; their source is in the
 Scripts, and their tests hold it against the PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
 **(deduction)**.
+
+`TWO_MODELS` detects with YOLOv8n or, by `detector_model` YOLO26N_SEG, with YOLO26n-seg, whose parser also gives the
+frame's mask, each pixel the index of its detection, at the detector's 640x512. Its one-to-one head is meant to need no
+non-maximum suppression, and the parser runs none: two boxes on one player start a second track
+([TIMING.md](../../perception/TIMING.md#the-trackers-ids-with-yolo26ns-boxes)). So a `Script` runs it before the tracker
+(`add_nms` in [nms.py](nms.py)), at the detector's `overlap`, and labels each detection of the parser's message with
+the one it is kept as. A second `Script` after the tracker takes that message, the frame's tracklets and the newest crop
+list up to the frame, and labels each detection with the slot of the player it is: the kept detection the tracker found
+a picked player as, and those kept as it (`add_player_masks` in [player_masks.py](player_masks.py)). The message, its
+mask untouched, goes to the PC once, one a frame the detector ran on; the PC makes the mask of slots of it and hands it
+on (`CameraMasks`, `add_masks_callback`), in the straight image as the tracklets. A player the tracker has lost is in no
+mask. The detector is refused outside `TWO_MODELS`, which alone picks players. Its times are in
+[TIMING.md](../../perception/TIMING.md#lowflows-mask-from-the-camera-the-build).
 
 The picks on the camera against the same picker run on the PC over the same tracklets. low_flow fed at 50 fps, `CAMERA`,
 RTMPose-l, `max_players` 3, the thresholds widened to the whole width and a tenth of the height, white_space's
