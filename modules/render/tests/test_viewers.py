@@ -46,6 +46,12 @@ class StackTest(unittest.TestCase):
         self.assertEqual(viewers.shown, [monitors[Shown.SHOW], monitors[Shown.MOTION_0], monitors[Shown.POSE]])
         self.assertEqual((settings.viewer_0, settings.viewer_1), ([Shown.SHOW, Shown.POSE], [Shown.POSE, Shown.MOTION_0]))
 
+    def test_a_monitor_twice_in_one_list_is_in_its_stack_once_at_its_first_place(self) -> None:
+        settings = Lists(viewer_0=[Shown.POSE, Shown.SHOW, Shown.POSE])
+        viewers, monitors = make(settings)
+        self.assertEqual(viewers.stacks[0], [monitors[Shown.SHOW], monitors[Shown.POSE]])
+        self.assertEqual(settings.viewer_0, [Shown.POSE, Shown.SHOW, Shown.POSE])
+
 
 class UsedTest(unittest.TestCase):
     def test_a_viewer_is_used_while_its_list_holds_a_monitor_and_viewer_0_always(self) -> None:
