@@ -101,10 +101,8 @@ class LowFlowMain:
         # The segmentation, on its own crops, at the cameras' delivered rows: the largest a player can be; RVM, or with
         # the camera's poses the camera's masks, filtered on the PC
         rows: int = max(delivered_size(cam.color, cam.resolution, cam.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
-        self.segmenter: segmentation.Segmenter | segmentation.CameraSegmenter
-        self.segmentation_settings: segmentation.SegmenterSettings | segmentation.CameraSegmenterSettings
+        self.segmenter: segmentation.MaskProducer
         if camera_masks(producer_type, replaying):
-            self.segmentation_settings = perception.pc.camera_segmentation
             camera_segmenter = segmentation.CameraSegmenter(perception.pc.camera_segmentation, segmentation.crop_size(rows))
             for camera in self.cameras:
                 assert isinstance(camera, Camera)       # the OAK4's, live or fed
@@ -112,9 +110,9 @@ class LowFlowMain:
             self.segmenter = camera_segmenter
             segmentation_crop = (perception.pc.segmentation_crop, *camera_segmenter.crop_size, None)
         else:
-            self.segmentation_settings = perception.pc.segmentation
-            self.segmenter = segmentation.Segmenter(perception.pc.segmentation, segmentation.crop_size(rows))
-            segmentation_crop = (perception.pc.segmentation_crop, *self.segmenter.crop_size, self.segmenter)
+            rvm = segmentation.Segmenter(perception.pc.segmentation, segmentation.crop_size(rows))
+            self.segmenter = rvm
+            segmentation_crop = (perception.pc.segmentation_crop, *rvm.crop_size, rvm)
         self.pose_producer: pose.PoseEstimator | CameraPoseProducer
         if self.camera_pose_producer is not None:
             for camera in self.cameras:
@@ -243,7 +241,7 @@ class LowFlowMain:
     def _on_masks_asked(self, timestamp: float, cam_id: int, asked: FrameDict | None) -> None:
         """An image's segmentation crops, on perception's thread: the perception frame join hears whether masks
         come for the image, so a frame without a player does not wait."""
-        self.perception_frame_join.expect(cam_id, timestamp, bool(asked) and self.segmentation_settings.enabled)
+        self.perception_frame_join.expect(cam_id, timestamp, bool(asked) and self.segmenter.settings.enabled)
 
     def _on_masks(self, poses: FrameDict, masks: segmentation.ImageDict) -> None:
         """The segmentation's masks, on its thread, to the perception frame join, one result a camera."""
