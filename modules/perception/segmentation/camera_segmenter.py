@@ -3,11 +3,14 @@ masks*): each crop batch of the segmentation's crops (`submit`, the crop step's 
 camera's masks of its images (`submit_masks`, a camera's masks callback, `MaskJoin`), and each player's mask is cut
 at the crop's box, brought to the crop's size and its edge moved onto the picture's by a guided filter, the color
 crop its guide; on its own thread and CUDA stream (`utils.Stage`), its kernels captured as one CUDA graph
-(`MaskGraph`). A player whose camera's masks are missing, or who
-is not found in them, goes on with its mask None, as RVM's `Segmenter` hands on a dropped batch."""
+(`MaskGraph`). Its inbox holds at most `WAITING` crop batches and `WAITING` masks of each camera; beyond that the
+oldest is dropped and counted, a dropped batch joined as one without crops, so it goes on in its place. A player
+whose camera's masks are missing, or who is not found in them, goes on with its mask None, as RVM's `Segmenter`
+hands on a dropped batch."""
 
 import logging
 import time
+from collections.abc import Hashable
 
 import torch
 import torch.nn.functional as F
@@ -25,8 +28,14 @@ from .mask_join import Joined, MaskJoin
 logger = logging.getLogger(__name__)
 
 FILTER_SCALE: int = 4           # the guided filter's coefficients at 1/4 of the crop's size (TIMING.md)
+WAITING: int = 2                # crop batches, and masks per camera, waiting for the thread; beyond that the oldest is dropped and counted
 
 Item = tuple[FrameDict, crop.CropImageDict] | CameraMasks
+
+
+def item_key(item: Item) -> Hashable:
+    """An item's room in the inbox: a camera's masks each camera's own, the crop batches one."""
+    return item.cam_id if isinstance(item, CameraMasks) else 'batches'
 
 
 def box_theta(box: Rect) -> torch.Tensor:
@@ -91,7 +100,8 @@ class CameraSegmenter:
         self._graph: MaskGraph | None = None                # captured on the thread for the sizes and settings in use
         self._callbacks: Broadcast[[FrameDict, ImageDict]] = Broadcast(name="Camera segmentation mask")
         self._timer = PerformanceTimer(name="Camera segmentation", sample_count=1000, report_interval=100, color='cyan', omit_init=25)
-        self._stage: Stage[Item] = Stage('CameraSegmenter', job=self._run, drop=self._dropped, size=None, setup=self._setup)
+        self._stage: Stage[Item] = Stage('CameraSegmenter', job=self._run, drop=self._dropped, key=item_key,
+                                             size=WAITING, setup=self._setup)
 
     def start(self) -> None:
         self._stage.start()
@@ -122,9 +132,10 @@ class CameraSegmenter:
             self._hand_on(poses, crops, masks)
 
     def _dropped(self, item: Item) -> None:
-        """An item that failed: a batch goes on with its masks None; masks are let go."""
+        """An item dropped or failed: a batch is joined without its crops, so it goes on in its place with its masks
+        None; masks are let go."""
         if not isinstance(item, CameraMasks):
-            self._callbacks(item[0], _without_masks(item[0]))
+            self._run((item[0], {}))
 
     def _hand_on(self, poses: FrameDict, crops: crop.CropImageDict, masks: dict[int, CameraMasks | None]) -> None:
         results: ImageDict = _without_masks(poses)

@@ -8,7 +8,8 @@ import torch
 
 from modules.camera import CameraMasks, NO_SLOT
 from modules.perception import crop
-from modules.perception.segmentation.camera_segmenter import box_theta, MaskGraph, player_mask
+from modules.perception.segmentation import CameraSegmenter, CameraSegmenterSettings
+from modules.perception.segmentation.camera_segmenter import box_theta, item_key, MaskGraph, player_mask
 from modules.perception.segmentation.guided_filter import guided_filter
 from modules.perception.segmentation.mask_join import MaskJoin
 from modules.pose import Frame
@@ -60,6 +61,27 @@ class MaskJoinTest(unittest.TestCase):
 
     def test_a_batch_without_players_goes_at_once(self) -> None:
         self.assertEqual(len(self.join.put_batch({}, {})), 1)
+
+
+class InboxTest(unittest.TestCase):
+    def test_masks_wait_per_camera_and_batches_together(self) -> None:
+        self.assertEqual(item_key(masks(1.0, cam_id=0)), item_key(masks(2.0, cam_id=0)))
+        self.assertNotEqual(item_key(masks(1.0, cam_id=0)), item_key(masks(1.0, cam_id=1)))
+        self.assertNotEqual(item_key(masks(1.0, cam_id=0)), item_key(batch(1.0)))
+        self.assertEqual(item_key(batch(1.0)), item_key(batch(2.0)))
+
+    @unittest.skipUnless(torch.cuda.is_available(), 'a CUDA device')
+    def test_a_dropped_batch_goes_on_in_its_place_without_masks(self) -> None:
+        segmenter = CameraSegmenter(CameraSegmenterSettings(), (90, 120))
+        segmenter._stream = torch.cuda.Stream()
+        out: list[tuple[float, object]] = []
+        segmenter.add_segmentation_callback(lambda poses, images: out.append((poses[0].timestamp, images[0].mask)))
+        segmenter._run(batch(1.0))
+        segmenter._dropped(batch(2.0))
+        segmenter._run(masks(1.0))
+        self.assertEqual([timestamp for timestamp, _ in out], [1.0])
+        segmenter._run(masks(2.0))
+        self.assertEqual(out, [(1.0, None), (2.0, None)])
 
 
 class PlayerMaskTest(unittest.TestCase):

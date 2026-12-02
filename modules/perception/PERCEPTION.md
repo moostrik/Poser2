@@ -138,7 +138,9 @@ RVM's in the crop on average, and moves more from frame to frame ([TIMING.md](TI
 masks (`CameraMasks`), and puts each batch together with the masks of its images by camera and capture time
 (`MaskJoin`, `segmentation/mask_join.py`). The masks come later than the image, after the detector, the suppression and
 the tracker on the camera, so a batch waits for them and the newer ones wait behind it, in order; a batch whose masks
-never come goes on with them None, counted, once a newer mask of its camera came or four batches wait. Each player's
+never come goes on with them None, counted, once a newer mask of its camera came or four batches wait. Its thread's
+inbox holds two crop batches and two masks of each camera; beyond that the oldest is dropped and counted, a dropped
+batch joined without its crops, so it goes on in its place with its masks None. Each player's
 mask is cut at its crop's box from the mask of slots and brought to the crop's size bilinearly, then filtered by the
 fast guided filter (He and Sun 2015, `segmentation/guided_filter.py`), the color crop its guide, its coefficients at
 1/4 of the size (`radius`, `epsilon`), which moves the mask's edge onto the picture's. These steps run as one CUDA
