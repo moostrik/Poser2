@@ -39,7 +39,7 @@ html { overflow-y: scroll; }
 .poser-file-select-compact.q-field--dense .q-field__marginal { height: 22px; min-height: 22px; padding-top: 0; padding-bottom: 0; }
 .poser-file-select-compact .q-field__native { font-size: 13px; line-height: 22px; }
 
-/* The layer lists, two by two; the lists on one line are as high as the highest, their add buttons at its foot.
+/* The layer lists, two by two; the lists on one line are as high as the highest.
    Each list sits in the inner box, so each viewer is visibly grouped. */
 .poser-layer-list { flex: 1 1 calc(50% - 1rem); min-width: 20rem; align-self: stretch; display: flex; flex-direction: column;
   box-sizing: border-box; padding: 8px; background: #181818; border: 1px solid #3a3a3a; border-radius: 6px; }

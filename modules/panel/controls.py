@@ -1197,10 +1197,10 @@ class Layers(NamedTuple):
 
 class LayerList(SortableList):
     """A list of an enum's members as layers under its title, the top first, each row the card of the member's
-    settings with arrows that move it and a button that removes it; under them an add button whose menu holds the
-    members not in the list, and adds one on top. A title "<name> · <note>" shows the note in grey. A member can be in
-    several lists. A removed member keeps its settings. A member without settings, or every member without `layers`,
-    is the card's header alone."""
+    settings with arrows that move it and a button that removes it; at the title's right end a "+" button whose menu
+    holds the members not in the list, and adds one on top. A title "<name> · <note>" shows the note in grey. A member
+    can be in several lists. A removed member keeps its settings. A member without settings, or every member without
+    `layers`, is the card's header alone."""
     widget = Widget.layer_list
     with_checkboxes = False
 
@@ -1220,14 +1220,17 @@ class LayerList(SortableList):
         self.members = list(enum_type)
         with ui.column().classes("w-full gap-1 poser-layer-list-body"):
             name, _, note = self.label.partition(" · ")
-            with ui.row().classes("items-baseline gap-1 poser-layer-list-title"):
-                self.tooltip(ui.label(name))
-                if note:
-                    ui.label(f"· {note}").classes("text-grey-6")
+            with ui.row().classes("w-full items-center no-wrap gap-1 poser-layer-list-title"):
+                with ui.row().classes("items-baseline gap-1"):
+                    self.tooltip(ui.label(name))
+                    if note:
+                        ui.label(f"· {note}").classes("text-grey-6")
+                ui.space()
+                with ui.button(icon="add").props("flat dense round size=sm" + self.lock(readonly=False)).classes(
+                        "poser-layer-list-add") as self.add:
+                    ui.tooltip("Add a monitor")
+                    self.menu = ui.menu()
             self.container = ui.column().classes("w-full gap-1 poser-layer-list-rows")
-            with ui.button("add", icon="add").props("flat dense no-caps size=sm" + self.lock(readonly=False)).classes(
-                    "self-start poser-layer-list-add") as self.add:
-                self.menu = ui.menu()
         self._take(self.shown)
         self._rebuild()
         self._show_free(self.shown)
