@@ -17,7 +17,7 @@ from typing import Callable, NamedTuple
 from nicegui import ui
 
 from modules.utils import LogRingBuffer
-from modules.settings import BaseSettings, Field, Access, Group, SettingsStore, Widget
+from modules.settings import SETUP, BaseSettings, Field, Access, Group, SettingsStore, Widget
 
 from .controls import DEPTH_BG, ActionButton, Control, PinnedReadout, access_css_class, build_control, build_entry, generate_label
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
@@ -218,10 +218,9 @@ def _js(value: str) -> str:
     return json.dumps(value).replace("</", "<\\/")
 
 
-def header(parts: list[str], link: SettingsLink, store: SettingsStore, *, title: str, port: int, on_exit: Callable[[], None] | None,
+def header(link: SettingsLink, store: SettingsStore, *, title: str, port: int, on_exit: Callable[[], None] | None,
            toggle_log: list[Callable[[], None]]) -> None:
-    """The title, the log and connection buttons, the file controls of each part in *parts* (the setup and each tab
-    with files), a row each, and the exit button.
+    """The title, the log and connection buttons, the setup's file controls and the exit button.
 
     *toggle_log* is filled by the caller once the log drawer exists, since the drawer is built
     outside the header.
@@ -258,10 +257,8 @@ def header(parts: list[str], link: SettingsLink, store: SettingsStore, *, title:
 
         connection.on("click", add_ip_links)
 
-        with ui.column().classes("flex-1 items-center gap-1"):
-            for part in parts:
-                with ui.row().classes("items-center gap-1 flex-nowrap justify-center"):
-                    file_controls(link, store, part)
+        with ui.row().classes("flex-1 items-center gap-1 flex-nowrap justify-center"):
+            file_controls(link, store, SETUP)
 
         if on_exit:
             async def do_exit() -> None:
@@ -346,9 +343,12 @@ def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list
 
 class TabBar:
     """The tabs of one client and their toolbar: the three toggles and expand/collapse-all act on
-    the active tab. The state remembers the active tab and each tab's toggles."""
+    the active tab, and in the middle sit the file controls of the active tab when it has files of its own. The state
+    remembers the active tab and each tab's toggles."""
 
-    def __init__(self, entries: list[TabEntry], state: PanelState) -> None:
+    def __init__(self, entries: list[TabEntry], state: PanelState, link: SettingsLink, store: SettingsStore,
+                 files: dict[str, str]) -> None:
+        """*files* is each tab with files of its own, by its path: its part's name."""
         self.state = state
         self.active = state.active_tab([entry.path for entry in entries])
         self.panels: dict[str, ui.tab_panel] = {}
@@ -356,6 +356,7 @@ class TabBar:
         self.all_open: dict[str, bool] = {}
         self.tab_of: dict[str, ui.tab] = {}
         self.buttons: dict[HideToggle, ui.button] = {}
+        self.file_rows: dict[str, ui.row] = {}
 
         with ui.tabs().classes("w-full bg-[#121212] rounded").props("dense active-color=primary no-indicator") as self.tabs:
             for entry in entries:
@@ -368,6 +369,11 @@ class TabBar:
                 self.buttons[toggle] = ui.button(icon=toggle.icon, on_click=partial(self.toggle, toggle)).props(
                     "dense flat size=sm"
                 ).tooltip(toggle.tooltip)
+            ui.element("div").classes("flex-1")
+            for path, part in files.items():
+                with ui.row().classes("items-center gap-1 flex-nowrap") as row:
+                    file_controls(link, store, part, compact=True)
+                self.file_rows[path] = row
             ui.element("div").classes("flex-1")
             ui.button(icon="unfold_more", on_click=self.toggle_all).props("dense flat size=sm").tooltip("Expand / Collapse All")
         self.show_toggles()
@@ -393,7 +399,9 @@ class TabBar:
         self.show_toggles()
 
     def show_toggles(self) -> None:
-        """The toggle buttons as the active tab has them: grey when hiding."""
+        """The toggle buttons as the active tab has them: grey when hiding; the active tab's file controls alone."""
+        for path, row in self.file_rows.items():
+            row.set_visibility(path == self.active)
         for toggle, button in self.buttons.items():
             if self.state.hidden(self.active, toggle.key, toggle.default):
                 button.classes(add="text-grey-7")
@@ -450,10 +458,11 @@ def build_page(root: BaseSettings, state: PanelState, *, title: str, port: int,
     toggle_log: list[Callable[[], None]] = []
 
     with ui.column().classes("w-full sticky top-0 z-50 bg-[#121212] text-white gap-2 px-3 pt-3 pb-2"):
-        header(SettingsStore.parts(root), link, store, title=title, port=port, on_exit=on_exit, toggle_log=toggle_log)
+        header(link, store, title=title, port=port, on_exit=on_exit, toggle_log=toggle_log)
         pinned_bar(root, controls, state)
         if entries:
-            tab_bar = TabBar(entries, state)
+            files = {f"{SETUP}.{tab}": tab for tab in SettingsStore.tabs(root)}
+            tab_bar = TabBar(entries, state, link, store, files)
         else:
             ui.label("No settings registered.")
 

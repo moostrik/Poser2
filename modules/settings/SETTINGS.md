@@ -108,7 +108,8 @@ not named in `.startup.json` starts on the store's default name (`studio`; deep_
 its defaults, and the panel's Save then writes the file. It raises `ValueError` for `files` on a group that is no
 child of the setup. A name is refused when it is empty, holds a path separator or starts with a dot.
 
-The panel shows the file controls of each part (`modules/panel/file_controls.py`).
+The panel shows each part's file controls (`modules/panel/file_controls.py`): the setup's in the header, a tab's
+smaller in the middle of the tab bar while that tab is selected.
 
 ## The mirror
 

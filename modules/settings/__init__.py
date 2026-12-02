@@ -5,5 +5,5 @@ from .widget import Widget
 from .pinned import Pinned
 from .base_settings import BaseSettings
 from .group import Group
-from .store import SettingsStore
+from .store import SettingsStore, SETUP
 from . import mirror
