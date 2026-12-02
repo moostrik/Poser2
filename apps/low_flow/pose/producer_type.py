@@ -4,6 +4,7 @@ camera and on the PC for them."""
 import logging
 
 from modules.camera import ModelChain, ReprojectionPlacement
+from modules.camera.oak4 import DetectorModel
 
 from ..settings import PoseProducerType
 
@@ -22,6 +23,16 @@ def running_producer_type(saved: PoseProducerType, replaying: bool) -> PoseProdu
 def model_chain(producer: PoseProducerType) -> ModelChain:
     """The models on the camera, live and fed: the detector and the pose model where its poses are taken, else none."""
     return ModelChain.TWO_MODELS if producer == PoseProducerType.CAMERA else ModelChain.OFF
+
+
+def camera_masks(producer: PoseProducerType, replaying: bool) -> bool:
+    """Whether the players' masks are the camera's, with its poses; a recording holds none, so a replay's are RVM's."""
+    return producer == PoseProducerType.CAMERA and not replaying
+
+
+def detector_model(producer: PoseProducerType) -> DetectorModel:
+    """The camera's detector: the segmentation model where its poses are taken, whose masks come with them."""
+    return DetectorModel.YOLO26N_SEG if producer == PoseProducerType.CAMERA else DetectorModel.YOLOV8N
 
 
 def reprojection_placement(producer: PoseProducerType) -> ReprojectionPlacement:

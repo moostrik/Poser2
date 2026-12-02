@@ -5,7 +5,7 @@ from .preprocessing import (crop, source, GpuDepth, GpuImage, ImageSnapshot, Ima
                             DepthAligner, depth_meters, CameraSync, CameraSyncSettings, SyncMessage, SyncSetCallback)
 from .pose import CameraPoseProducer, PoseEstimatorSettings, PoseModelSettings, PoseSetCallback
 from .person import OptionalPersonDetectorSettings, PersonDetectorSettings, PersonDetectorThresholdSettings
-from .segmentation import SegmenterSettings
+from .segmentation import CameraSegmenterSettings, SegmenterSettings
 from .perception_frame import Crops, Depth, PerceptionFrame, PerceptionFrameCallback, PerceptionResult, Masks, Poses
 from .perception_frame_join import PerceptionFrameJoin, PerceptionFrameJoinSettings
 from .perception import BoxPredictionPerceptionSettings, Perception, PoseProducer

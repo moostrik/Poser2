@@ -15,7 +15,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
-from modules.perception import CropExtractorSettings, PerceptionFrameJoinSettings, ModelType, PersonDetectorSettings, \
+from modules.perception import CameraSegmenterSettings, CropExtractorSettings, PerceptionFrameJoinSettings, ModelType, PersonDetectorSettings, \
     PersonDetectorThresholdSettings, PoseEstimatorSettings, PoseModelSettings, SegmenterSettings, SerialUploaderSettings
 from modules.gl import Colormap
 from modules.window import WindowManagerSettings, WindowSettings
@@ -112,8 +112,8 @@ class PoseProducerType(IntEnum):
 
 
 class PcGroup(BaseSettings):
-    """The perception's stages on the PC, in the order they run: their models, their turns and the mask. The camera is
-    given none of it."""
+    """The perception's stages on the PC, in the order they run: their models, their turns and the mask, RVM's or the
+    camera's filtered. The camera is given none of it."""
     max_players:        Field[int]                  = Field(1, min=1, max=16, access=Field.INIT, visible=False)
     model_type:         Field[ModelType]            = Field(ModelType.TRT, access=Field.INIT, description="Runtime the models run on")
     onnx_path:          Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
@@ -127,6 +127,7 @@ class PcGroup(BaseSettings):
     pose                : Group[PoseEstimatorSettings]      = Group(PoseEstimatorSettings, share=_batch_share, description="The PC's pose model")
     segmentation_crop   : Group[CropExtractorSettings]      = Group(CropExtractorSettings, share=[max_players], description="The mask's crop")
     segmentation        : Group[SegmenterSettings]          = Group(SegmenterSettings, share=_batch_share, description="The mask")
+    camera_segmentation : Group[CameraSegmenterSettings]    = Group(CameraSegmenterSettings, description="The camera's mask, filtered")
 
 
 class PerceptionGroup(BaseSettings):

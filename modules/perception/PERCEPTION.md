@@ -8,7 +8,7 @@ every app uses them together, and the crop step and the detectors read the uploa
 on is in [INPUT_THREADS.md](../flow/INPUT_THREADS.md). **(deduction)** marks what is inferred.
 
 No code in the package is one app's: the face model is smile's alone, the segmentation hd_trio's and low_flow's,
-`CameraPoseProducer` deep_flow's and low_flow's, but each is general code with one user, as the camera's backends are.
+`CameraSegmenter` low_flow's, `CameraPoseProducer` deep_flow's and low_flow's, but each is general code with one user, as the camera's backends are.
 
 ## The parts
 
@@ -27,6 +27,7 @@ models share; each model has its package; the perception frame and its join, whi
 | `PoseEstimator`                      | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
 | `CameraPoseProducer`                 | `pose/camera_pose_producer.py`                      | its own        | the poses a camera makes, live or recorded, as pose sets           |
 | `Segmenter`                          | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
+| `CameraSegmenter`                    | `segmentation/camera_segmenter.py`                  | its own        | the camera's masks, each player's at its crop, filtered            |
 | `PersonDetector`                     | `person/`                                           | its own        | YOLOv8n, the players' boxes on the PC (the PC detector, perception's last model) |
 | `FaceDetector`                       | `face/`                                             | its own        | SCRFD and the 106 landmarks, the faces (smile)                     |
 | `ModelWorker`                        | `engine/model_worker.py`                            | its stage's    | the four workers' base, a `utils.Stage`                            |
@@ -116,11 +117,28 @@ low_flow's `pose_producer` is the one choice of where its poses are made; all th
 (its `pose/producer_type.py`): the camera's model chain, the PC detector, where the models' frames are
 straightened, and who picks the players.
 
-| `pose_producer` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                       |
-|-----------------|-----------------------------------------------------------------|-----------------------------------------------|
-| `PC`            | no chain, the PC detector and the PC's model                    | the same on the replayed video                |
-| `CAMERA`        | `TWO_MODELS`, the camera's poses                                | the recorded poses and tracklets              |
-| `RECORDED`      | as `PC`, with one warning                                       | the recorded poses, the PC detector's players |
+| `pose_producer` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                            |
+|-----------------|-----------------------------------------------------------------|----------------------------------------------------|
+| `PC`            | no chain, the PC detector and the PC's model, RVM               | the same on the replayed video                     |
+| `CAMERA`        | `TWO_MODELS` with YOLO26n-seg, the camera's poses and masks     | the recorded poses and tracklets, RVM              |
+| `RECORDED`      | as `PC`, with one warning                                       | the recorded poses, the PC detector's players, RVM |
+
+## The camera's masks
+
+With the camera's poses, live or fed, low_flow's masks are the camera's too: its YOLO26n-seg finds each frame's mask,
+each pixel the slot of the player it shows, at the detector's 640x512 ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)),
+and RVM is not loaded. A recording holds no masks, so a replay runs RVM. The camera's mask is coarse, its edge 4 px off
+RVM's in the crop on average, and moves more from frame to frame ([TIMING.md](TIMING.md#lowflows-mask-from-the-camera-the-probe)).
+
+`CameraSegmenter` (`segmentation/camera_segmenter.py`) takes the segmentation's crops, as RVM does, and the camera's
+masks (`CameraMasks`), and puts each batch together with the masks of its images by camera and capture time
+(`MaskJoin`, `segmentation/mask_join.py`). The masks come later than the image, after the detector, the suppression and
+the tracker on the camera, so a batch waits for them and the newer ones wait behind it, in order; a batch whose masks
+never come goes on with them None, counted, once a newer mask of its camera came or four batches wait. Each player's
+mask is cut at its crop's box from the mask of slots and brought to the crop's size bilinearly, then filtered by the
+fast guided filter (He and Sun 2015, `segmentation/guided_filter.py`), the color crop its guide, its coefficients at
+1/4 of the size (`radius`, `epsilon`), which moves the mask's edge onto the picture's. A player the camera's mask does not
+hold (lost to the tracker, or not picked) goes on with its mask None, as a dropped RVM batch hands it on.
 
 ## From the frame to the model
 

@@ -126,6 +126,11 @@
           "enabled": true,
           "reset_enabled": false,
           "reset_interval": 60
+        },
+        "camera_segmentation": {
+          "enabled": true,
+          "radius": 8,
+          "epsilon": 0.001
         }
       },
       "perception_frame_join": {}
