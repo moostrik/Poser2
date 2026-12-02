@@ -1165,9 +1165,27 @@ class SwitchList(Control):
             switch.set_value(on)
 
 
-CardBuilder = Callable[[str, BaseSettings, Callable[[], None], list[Control]], None]
+def card_row(label: str, header: Callable[[], None], *, open: bool = False, description: str = "",
+             foldable: bool = True) -> ui.expansion:
+    """A card's row, built in the current slot: its label, `description` as the label's tooltip, then what `header`
+    builds, and the fold arrow. A row that is not foldable keeps the arrow's place but shows no arrow and does not
+    open."""
+    exp = ui.expansion(label, value=open).props("duration=0 dense dense-toggle")
+    if not foldable:
+        exp.props("expand-icon-toggle").classes("poser-no-fold")
+    with exp.add_slot("header"):
+        with ui.row().classes("w-full items-center gap-1"):
+            title = ui.label(label.upper()).classes("flex-1")
+            if description:
+                title.tooltip(description)
+            header()
+    return exp
+
+
+CardBuilder = Callable[[str, BaseSettings | None, Callable[[], None], list[Control]], None]
 """The page's card of a settings instance, built in the current slot: its name, the instance, what builds the rest of
-its header, and the list that collects its bound controls."""
+its header, and the list that collects its bound controls. Without an instance it is the header alone
+(`card_row`, not foldable)."""
 
 
 class Layers(NamedTuple):
@@ -1180,8 +1198,8 @@ class Layers(NamedTuple):
 class LayerList(SortableList):
     """A list of an enum's members as layers, the top first, each row the card of the member's settings with arrows
     that move it and a button that removes it; under them a dropdown of the members not in the list, which adds one on
-    top. A member can be in several lists. A removed member keeps its settings. Without `layers` a row is its name
-    alone."""
+    top. A member can be in several lists. A removed member keeps its settings. A member without settings, or every
+    member without `layers`, is the card's header alone."""
     widget = Widget.layer_list
     with_checkboxes = False
 
@@ -1209,20 +1227,19 @@ class LayerList(SortableList):
         self._show_free(self.shown)
 
     def _rebuild(self) -> None:
-        """A row per member of the list, its card when it has settings among the layers."""
+        """A row per member of the list, the card of its settings among the layers; one without settings is the
+        card's header alone."""
         unbind_all(self.card_controls)
         self.container.clear()
         self.rows = list(self.order)
         with self.container:
             for index, member in enumerate(self.order):
-                key: str = member.name.lower()
-                if self.layers is not None and key in self.layers.settings.children:
-                    self.layers.build_card(key, self.layers.settings.children[key],
-                                           lambda index=index: self._buttons(index), self.card_controls)
+                buttons: Callable[[], None] = lambda index=index: self._buttons(index)
+                if self.layers is None:
+                    card_row(member_label(member), buttons, foldable=False).classes("w-full rounded")
                     continue
-                with ui.row().classes("w-full items-center gap-1 px-2 rounded"):
-                    ui.label(member_label(member)).classes("flex-1")
-                    self._buttons(index)
+                key: str = member.name.lower()
+                self.layers.build_card(key, self.layers.settings.children.get(key), buttons, self.card_controls)
 
     def _buttons(self, index: int) -> None:
         """A row's arrows and its remove button; a click on one does not unfold the card."""

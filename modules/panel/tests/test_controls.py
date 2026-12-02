@@ -245,20 +245,21 @@ class TestLayerList(unittest.TestCase):
         self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1])
 
     def test_a_row_is_the_card_of_its_member_s_settings(self) -> None:
-        built: list[tuple[str, BaseSettings]] = []
+        built: list[tuple[str, BaseSettings | None]] = []
 
-        def build_card(name: str, settings: BaseSettings, header: Any, controls: list) -> None:
+        def build_card(name: str, settings: BaseSettings | None, header: Any, controls: list) -> None:
             built.append((name, settings))
 
         rows: Any = type("Rows", (LayerList,), {"widget": None, "build": lambda control: None})
         control = rows.__new__(rows)
         monitors = LayerMonitors()
         control.layers = Layers(monitors, build_card)
-        control.order = [Shown.SHOW]
+        control.order = [Shown.SHOW, Shown.POSE]
         control.card_controls = []
         control.container = Slot()
         control._rebuild()
-        self.assertEqual(built, [("show", monitors.show)])
+        # A member without settings is built by the same card builder, as its header alone
+        self.assertEqual(built, [("show", monitors.show), ("pose", None)])
 
     def test_it_works_on_the_mirror(self) -> None:
         copy = mirror.build_mirror(mirror.describe(self.root))

@@ -46,6 +46,9 @@ html { overflow-y: scroll; }
 .poser-layer-list > .poser-layer-list-body { flex: 1 1 auto; }
 .poser-layer-list-rows { flex: 1 1 auto; }
 
+/* A card row that does not fold (`card_row`): the fold arrow keeps its place, unseen and not clickable. */
+.poser-no-fold .q-item__section--side.q-focusable { visibility: hidden; }
+
 /* The timeline: the range's blue fills `--played` of the way from the in handle to the out handle. */
 .poser-timeline .q-slider__selection { background: linear-gradient(to right, currentColor var(--played), transparent var(--played)); }
 

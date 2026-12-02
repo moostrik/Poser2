@@ -106,8 +106,9 @@ remembers the position on the active one, and the page scrolls back to the click
 - A row is its member's card, with arrows that move it and a button that removes it in the card's header; a removed
   member keeps its settings.
 - The cards are the children of the group beside the list's settings declared `Group(..., layers=True)`, one per
-  member, named after it in lower case. That group has no card of its own. A member without a child is a row with
-  its name alone (the show).
+  member, named after it in lower case. That group has no card of its own. A member without a child (the show) is
+  the card's header alone (`card_row`, not foldable): the same row, its fold arrow's place kept empty, so every
+  row's name and buttons line up.
 - The page passes its card builder in (`Layers`), so the controls import nothing of the page; the list unbinds its
   cards' controls when it builds its rows again.
 - Under the rows a dropdown offers the members not in that list, so a member can be in several lists; an added

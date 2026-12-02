@@ -19,7 +19,7 @@ from nicegui import ui
 from modules.utils import LogRingBuffer
 from modules.settings import SETUP, BaseSettings, Field, Access, Group, SettingsStore, Widget
 
-from .controls import DEPTH_BG, ActionButton, Control, Layers, PinnedReadout, access_css_class, build_control, build_entry, generate_label
+from .controls import DEPTH_BG, ActionButton, Control, Layers, PinnedReadout, access_css_class, build_control, build_entry, card_row, generate_label
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .file_controls import SettingsLink, file_controls
 from .state import PanelState
@@ -145,10 +145,19 @@ def _child_card(owner: BaseSettings, name: str, child: BaseSettings, controls: l
          tint=tint, layers=layers)
 
 
-def _layer_card(name: str, settings: BaseSettings, header: Callable[[], None], controls: list[Control], *,
+def _layer_card(name: str, settings: BaseSettings | None, header: Callable[[], None], controls: list[Control], *,
                 state: PanelState, depth: int, path: str) -> None:
-    """A layer's card, a row of a layer list: `header` builds the rest of its header (`controls.CardBuilder`)."""
+    """A layer's card, a row of a layer list: `header` builds the rest of its header; a layer without settings is
+    the header alone, on the card's grey (`controls.CardBuilder`)."""
+    if settings is None:
+        card_row(generate_label(name), header, foldable=False).classes(f"w-full rounded {_depth_bg(depth)}")
+        return
     card(name, settings, controls, state, depth=depth, expansions=[], path=path, header=header)
+
+
+def _depth_bg(depth: int) -> str:
+    """The grey of a card at *depth*."""
+    return DEPTH_BG[min(depth, len(DEPTH_BG) - 1)]
 
 
 def card(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
@@ -161,17 +170,7 @@ def card(name: str, settings: BaseSettings, controls: list[Control], state: Pane
     """
     key = state.card_key(path, name)
     access_class = ACCESS_CLASS.get(content_access_types(settings), "")
-    bg = "" if tint else DEPTH_BG[min(depth, len(DEPTH_BG) - 1)]
-    exp = ui.expansion(generate_label(name), value=state.card_open(key)).props(
-        "duration=0 dense dense-toggle"
-    ).classes(f"w-full rounded {bg}" + (f" {access_class}" if access_class else "")
-              + (" poser-inactive" if settings.inactive else ""))
-    if tint:
-        exp.style(f"background-color: {tint}")
-    exp.on("show", lambda: state.set_card_open(key, True))
-    exp.on("hide", lambda: state.set_card_open(key, False))
-    expansions.append(exp)
-
+    bg = "" if tint else _depth_bg(depth)
     children: list[ui.expansion] = []
     all_open = [False]
 
@@ -186,18 +185,23 @@ def card(name: str, settings: BaseSettings, controls: list[Control], state: Pane
                 child.close()
             exp.close()
 
-    with exp.add_slot("header"):
-        with ui.row().classes("w-full items-center gap-1"):
-            title = ui.label(generate_label(name).upper()).classes("flex-1")
-            if description:
-                title.tooltip(description)
-            if header is not None:
-                header()
-            if settings.children:
-                button = ui.button(icon="unfold_more", on_click=toggle_children).props(
-                    "dense flat round size=xs"
-                ).tooltip("Expand / Collapse All")
-                button.on("click.stop", lambda: None)   # the click does not toggle the card itself
+    def rest_of_header() -> None:
+        if header is not None:
+            header()
+        if settings.children:
+            button = ui.button(icon="unfold_more", on_click=toggle_children).props(
+                "dense flat round size=xs"
+            ).tooltip("Expand / Collapse All")
+            button.on("click.stop", lambda: None)   # the click does not toggle the card itself
+
+    exp = card_row(generate_label(name), rest_of_header, open=state.card_open(key), description=description).classes(
+        f"w-full rounded {bg}" + (f" {access_class}" if access_class else "")
+        + (" poser-inactive" if settings.inactive else ""))
+    if tint:
+        exp.style(f"background-color: {tint}")
+    exp.on("show", lambda: state.set_card_open(key, True))
+    exp.on("hide", lambda: state.set_card_open(key, False))
+    expansions.append(exp)
 
     with exp:
         body(settings, controls, state, depth=depth + 1, expansions=children, path=key, layers=layers)
