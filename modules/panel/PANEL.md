@@ -111,8 +111,10 @@ remembers the position on the active one, and the page scrolls back to the click
   row's name and buttons line up.
 - The page passes its card builder in (`Layers`), so the controls import nothing of the page; the list unbinds its
   cards' controls when it builds its rows again.
-- Under the rows a dropdown offers the members not in that list, so a member can be in several lists; an added
-  member goes on top. An empty list is one line, its dropdown.
+- The list's title sits on top, inside its box; a label "<name> · <note>" shows the note in grey (the output's
+  viewer).
+- Under the rows a flat "add" button opens a menu of the members not in that list, so a member can be in several
+  lists; an added member goes on top. Nothing moves when it is used. An empty list is its title and the button.
 - The lists of one settings instance sit two by two.
 
 ## The window

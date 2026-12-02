@@ -1196,10 +1196,11 @@ class Layers(NamedTuple):
 
 
 class LayerList(SortableList):
-    """A list of an enum's members as layers, the top first, each row the card of the member's settings with arrows
-    that move it and a button that removes it; under them a dropdown of the members not in the list, which adds one on
-    top. A member can be in several lists. A removed member keeps its settings. A member without settings, or every
-    member without `layers`, is the card's header alone."""
+    """A list of an enum's members as layers under its title, the top first, each row the card of the member's
+    settings with arrows that move it and a button that removes it; under them an add button whose menu holds the
+    members not in the list, and adds one on top. A title "<name> · <note>" shows the note in grey. A member can be in
+    several lists. A removed member keeps its settings. A member without settings, or every member without `layers`,
+    is the card's header alone."""
     widget = Widget.layer_list
     with_checkboxes = False
 
@@ -1218,10 +1219,15 @@ class LayerList(SortableList):
         assert enum_type is not None    # control_class sends any other field to Fallback
         self.members = list(enum_type)
         with ui.column().classes("w-full gap-1 poser-layer-list-body"):
+            name, _, note = self.label.partition(" · ")
+            with ui.row().classes("items-baseline gap-1 poser-layer-list-title"):
+                self.tooltip(ui.label(name))
+                if note:
+                    ui.label(f"· {note}").classes("text-grey-6")
             self.container = ui.column().classes("w-full gap-1 poser-layer-list-rows")
-            self.add =ui.select({}, label=self.label, on_change=lambda e: self._add(e.value)).props(
-                "dense outlined" + self.lock()).classes("w-full")
-            self.tooltip(self.add)
+            with ui.button("add", icon="add").props("flat dense no-caps size=sm" + self.lock(readonly=False)).classes(
+                    "self-start poser-layer-list-add") as self.add:
+                self.menu = ui.menu()
         self._take(self.shown)
         self._rebuild()
         self._show_free(self.shown)
@@ -1265,10 +1271,19 @@ class LayerList(SortableList):
         self.order.insert(0, member)
         self._apply()
 
+    def _pick(self, name: str) -> None:
+        """The member named *name* picked in the menu: the menu closes, the member goes on top."""
+        self.menu.close()
+        self._add(name)
+
     def _show_free(self, value: list[Enum]) -> None:
-        """The members it can add in its dropdown, none of them picked."""
-        self.add.set_options({member.name: member_label(member) for member in self.free(value)})
-        self.add.set_value(None)
+        """The members it can add in the add button's menu; with none the button is off."""
+        free: list[Enum] = self.free(value)
+        self.menu.clear()
+        with self.menu:
+            for member in free:
+                ui.menu_item(member_label(member), on_click=lambda _, name=member.name: self._pick(name)).props("dense")
+        self.add.set_enabled(bool(free) and not self.locked)
 
     def commit(self, value: Any) -> None:
         self.write(value)

@@ -239,7 +239,7 @@ class MonitorsSettings(BaseSettings):
 class ViewersSettings(render.ViewersSettings):
     """The viewers side by side in the main window, each a list of its monitors, the top layer first; viewer 0 is the
     output."""
-    viewer_0: Field[list[Monitor]] = Field([Monitor.SHOW], widget=Widget.layer_list, description="The output's monitors, the top layer first")
+    viewer_0: Field[list[Monitor]] = Field([Monitor.SHOW], widget=Widget.layer_list, label="Viewer 0 · output", description="The output's monitors, the top layer first")
     viewer_1: Field[list[Monitor]] = Field([Monitor.POSE_1], widget=Widget.layer_list, description="Viewer 1's monitors, the top layer first")
     viewer_2: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewer 2's monitors, the top layer first")
     viewer_3: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewer 3's monitors, the top layer first")
