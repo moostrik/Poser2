@@ -291,7 +291,7 @@
       "credit_scroll_gap": 256,
       "credit_scroll_reverse": false
     },
-    "windows": {
+    "window": {
       "title": "SMILE",
       "v_sync": true,
       "v_sync_window": "window_0",

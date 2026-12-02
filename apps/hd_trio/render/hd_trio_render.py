@@ -16,7 +16,7 @@ from modules import render
 from modules.utils import Rect, Point2f, Color
 
 from ..board import RenderBoard
-from ..settings import Layers, RenderSettings, ShowState, WindowsSettings
+from ..settings import Layers, RenderSettings, ShowState, HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro_sequence import IntroSequencePlayer, SequenceDataProxy, FixedColorProxy
 from .layers import CenterGeometry, CenterCamLayer, CenterMaskLayer, CenterForegroundLayer, SourceSpace, Motion2DLayer, Bridge2DLayer, \
@@ -61,9 +61,9 @@ BORDER_WIDTH: float = 2.0       # px
 
 
 class HDTrioRender(Render):
-    def __init__(self, board: RenderBoard, settings: RenderSettings, windows: WindowsSettings,
+    def __init__(self, board: RenderBoard, settings: RenderSettings, window: HdTrioWindowManagerSettings,
                  cameras: Sequence[RigCameraSettings], data_path: str = "") -> None:
-        super().__init__(windows)
+        super().__init__(window)
         self.max_players: int = settings.max_players
         self.num_cams: int = settings.num_cams
         self.settings: RenderSettings = settings

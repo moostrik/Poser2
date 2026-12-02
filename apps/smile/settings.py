@@ -2,7 +2,7 @@
 
 from modules.settings import BaseSettings, Group
 from modules.panel import PanelSettings
-from .render import RenderSettings, WindowsSettings
+from .render import RenderSettings, SmileWindowManagerSettings
 from .sequence import SequencerSettings
 from .comfy import GeneratorSettings
 from .cam import CameraSettings
@@ -18,7 +18,7 @@ class SetupSettings(BaseSettings):
     generator: Group[GeneratorSettings] = Group(GeneratorSettings)
     sequence:  Group[SequencerSettings] = Group(SequencerSettings)
     render:    Group[RenderSettings]    = Group(RenderSettings)
-    windows:   Group[WindowsSettings]   = Group(WindowsSettings)
+    window:    Group[SmileWindowManagerSettings]   = Group(SmileWindowManagerSettings)
     audio:     Group[AudioSettings]     = Group(AudioSettings)
     walls:     Group[WallsSettings]     = Group(WallsSettings)
     artnet:    Group[ArtNetSenderSettings]    = Group(ArtNetSenderSettings)

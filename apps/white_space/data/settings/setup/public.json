@@ -146,7 +146,7 @@
         }
       }
     },
-    "windows": {
+    "window": {
       "title": "Poser",
       "v_sync": true,
       "v_sync_window": "window_0",

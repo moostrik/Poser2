@@ -253,7 +253,7 @@ class RenderSettings(BaseSettings):
     monitors: Group[MonitorsSettings]            = Group(MonitorsSettings, layers=True)
 
 
-class WindowsSettings(WindowManagerSettings):
+class DeepFlowWindowManagerSettings(WindowManagerSettings):
     """The render's windows: window 0 the operator's, window 1 the output's"""
     latency: Field[float] = Field(float('nan'), access=Field.READ, pinned=Pinned.MAIN, label="RGB-D", description="Capture of an image and its depth to the swap that first shows them, average (ms)")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
@@ -285,7 +285,7 @@ class SetupSettings(BaseSettings):
     pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('frequency')])
     flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps], files=True)      # the chain, in files of its own
     render: Group[RenderSettings] = Group(RenderSettings)
-    windows: Group[WindowsSettings] = Group(WindowsSettings)
+    window : Group[DeepFlowWindowManagerSettings] = Group(DeepFlowWindowManagerSettings)
     screen_recorder: Group[ScreenRecorderSettings] = Group(ScreenRecorderSettings)
     inout : Group[InOutGroup]     = Group(InOutGroup)
     panel : Group[PanelSettings]  = Group(PanelSettings)

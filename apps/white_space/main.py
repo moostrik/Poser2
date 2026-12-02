@@ -199,7 +199,7 @@ class WhiteSpaceMain:
         self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
 
         # RENDER
-        self.render = WhiteSpaceRender(self.board, self.settings.setup.render, self.settings.setup.windows, self.settings.setup.tracker,
+        self.render = WhiteSpaceRender(self.board, self.settings.setup.render, self.settings.setup.window, self.settings.setup.tracker,
                                        self.settings.setup.camera.cameras, ps.angle_extractor)
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)

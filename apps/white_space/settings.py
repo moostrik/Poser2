@@ -397,7 +397,7 @@ class RenderSettings(BaseSettings):
 #  Root settings
 # ---------------------------------------------------------------------------
 
-class WindowsSettings(WindowManagerSettings):
+class WhiteSpaceWindowManagerSettings(WindowManagerSettings):
     """The render's window"""
     window_0: Group[WindowSettings]        = Group(WindowSettings)
 
@@ -418,7 +418,7 @@ class SetupSettings(BaseSettings):
     # In panel order: what you look at, what you capture, the wires out, the sensors, what is made of
     # them, and what the show does with it.
     render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams, view_tilt])
-    windows: Group[WindowsSettings] = Group(WindowsSettings, pinned=False)      # the output is the light's frames
+    window : Group[WhiteSpaceWindowManagerSettings] = Group(WhiteSpaceWindowManagerSettings, pinned=False)      # the output is the light's frames
     session: Group[SessionGroup]    = Group(SessionGroup, share=[num_cams, input_fps.as_('fps')])
     inout  : Group[InOutGroup]      = Group(InOutGroup, share=[max_players, light_resolution.as_('resolution')])
     camera : Group[OakGroup]        = Group(OakGroup, share=[num_cams, input_fps.as_('fps'), fov, view_tilt, frame_height, resolution])

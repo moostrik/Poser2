@@ -16,7 +16,7 @@ from modules import render
 from modules.utils import Color, Rect, Point2f, fit
 
 from ..board import RenderBoard
-from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, Stage, WindowsSettings
+from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, Stage, DeepFlowWindowManagerSettings
 from .layers import ViewInput, ViewOutput, ViewLayer
 from .chain import ChainLayers, Size, TICK_LAYERS, PERCEPTION_FRAME_LAYERS, MONITORS, size_of, layers_of, shape_of
 
@@ -29,11 +29,11 @@ BORDER_WIDTH: float = 2.0       # px
 
 
 class DeepFlowRender(Render):
-    def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, windows: WindowsSettings, recorder_settings: ScreenRecorderSettings, screen_recordings: str,
+    def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, window: DeepFlowWindowManagerSettings, recorder_settings: ScreenRecorderSettings, screen_recordings: str,
                  tracker: PerCamTrackerSettings, num_cams: int = 1, max_players: int = 1) -> None:
         """`flow` is the flow chain's settings; `recorder_settings` the screen recorder's, `screen_recordings` the folder its recordings go to;
         `tracker` the tracker's, whose areas the perception monitor shows."""
-        super().__init__(windows)
+        super().__init__(window)
         self.max_players: int = max_players
         self.num_cams: int = num_cams
         self.settings: RenderSettings = settings

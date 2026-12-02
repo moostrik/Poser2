@@ -16,7 +16,7 @@ from .inputs import Inputs
 from .layers import (BloomLayer, CameraLayer, CreditLayer, CreditView, DiffusionLayer, FlashLayer, RevealLayer,
                      StatusLayer, WallCompositor, caption_shown, copy, fade_step, new_line_due)
 from ..sequence import GrinPlayer, SequenceType, Sequencer
-from .settings import RenderSettings, WindowsSettings
+from .settings import RenderSettings, SmileWindowManagerSettings
 from .stages import STAGES, Layers, Stage
 
 # 32 bit: the trail (0.995) adds steps too small for half floats
@@ -34,11 +34,11 @@ class SmileRender(Render):
     the capture, the generator's images, the status line and warm-up, and the online cell.
     Keys: Enter starts a sequence; F fullscreen, Esc quit (the window manager)."""
 
-    def __init__(self, board: RenderBoard, settings: RenderSettings, windows: WindowsSettings, walls_settings: WallsSettings,
+    def __init__(self, board: RenderBoard, settings: RenderSettings, window: SmileWindowManagerSettings, walls_settings: WallsSettings,
                  sequencer: Sequencer, grin_player: GrinPlayer, width: int, height: int) -> None:
-        super().__init__(windows)
+        super().__init__(window)
         self.board: RenderBoard = board
-        self.windows: WindowsSettings = windows
+        self.window: SmileWindowManagerSettings = window
         self.settings: RenderSettings = settings
         self.sequencer: Sequencer = sequencer
         self.grin_player: GrinPlayer = grin_player
@@ -162,7 +162,7 @@ class SmileRender(Render):
     def _update_walls(self, online: OnlineCell | None) -> None:
         """The walls after the main screen, so the online cell shows this frame; only the walls that have a
         window shown are composited."""
-        windows = self.windows.windows
+        windows = self.window.windows
         for index, wall in enumerate(self.walls):
             if online is not None and online.wall == index:
                 wall.set_online(online.cell, online.mode, self._cell_view if online.mode == OnlineCellMode.SCREEN else None,

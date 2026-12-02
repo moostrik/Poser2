@@ -265,7 +265,7 @@ class RenderSettings(BaseSettings):
     monitors: Group[MonitorsSettings]            = Group(MonitorsSettings, layers=True)
 
 
-class WindowsSettings(WindowManagerSettings):
+class LowFlowWindowManagerSettings(WindowManagerSettings):
     """The render's window"""
     latency: Field[float] = Field(float('nan'), access=Field.READ, pinned=Pinned.MAIN, label="Segmentations", description="Capture of an image to the swap that first shows it with its mask, average (ms)")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
@@ -296,7 +296,7 @@ class SetupSettings(BaseSettings):
     pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('frequency')])
     flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps], files=True)      # the chain, in files of its own
     render: Group[RenderSettings] = Group(RenderSettings)
-    windows: Group[WindowsSettings] = Group(WindowsSettings)
+    window : Group[LowFlowWindowManagerSettings] = Group(LowFlowWindowManagerSettings)
     screen_recorder: Group[ScreenRecorderSettings] = Group(ScreenRecorderSettings)
     inout : Group[InOutGroup]     = Group(InOutGroup)
     panel : Group[PanelSettings]  = Group(PanelSettings)

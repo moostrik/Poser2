@@ -523,7 +523,7 @@ class RenderSettings(BaseSettings):
 #  Root settings
 # ---------------------------------------------------------------------------
 
-class WindowsSettings(WindowManagerSettings):
+class HdTrioWindowManagerSettings(WindowManagerSettings):
     """The render's windows: window 0 the operator's, windows 1-3 the cameras'"""
     latency: Field[float] = Field(float('nan'), access=Field.READ, pinned=Pinned.MAIN, label="Segmentations", description="Capture of an image to the swap that first shows it with its mask, average (ms)")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
@@ -544,7 +544,7 @@ class SetupSettings(BaseSettings):
     pc     : Group[PcGroup]      = Group(PcGroup, share=[max_players], description="What only the PC runs by")
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[max_players, input_fps.as_('frequency'), render_fps.as_('output_frequency')])
     render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams, input_fps])
-    windows: Group[WindowsSettings] = Group(WindowsSettings)
+    window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)
     panel : Group[PanelSettings] = Group(PanelSettings)
     session: Group[SessionGroup] = Group(SessionGroup, share=[num_cams, input_fps.as_('fps')])
 

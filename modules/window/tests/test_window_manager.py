@@ -20,7 +20,7 @@ DISCONNECTED: int = 0x00040002
 
 
 class _Windows(WindowManagerSettings):
-    """An app's windows group: the loop's fields and two windows."""
+    """An app's window group: the loop's fields and two windows."""
     window_0: Group[WindowSettings] = Group(WindowSettings)
     window_1: Group[WindowSettings] = Group(WindowSettings)
 

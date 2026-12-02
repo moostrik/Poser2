@@ -642,7 +642,7 @@
         }
       }
     },
-    "windows": {
+    "window": {
       "title": "Poser",
       "v_sync": false,
       "v_sync_window": "window_0",

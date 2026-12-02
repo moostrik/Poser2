@@ -27,7 +27,7 @@ class WindowManager:
     _MIN_VISIBLE_SHARE = 0.5    # share of a window that must be on the monitors at start, else the default placement
 
     def __init__(self, renderer: Render, settings: WindowManagerSettings) -> None:
-        """`settings` an app's `windows` group: the loop's fields and its declared windows."""
+        """`settings` an app's `window` group: the loop's fields and its declared windows."""
         self.renderer = renderer
         self.settings: WindowManagerSettings = settings
         self.window_settings: list[WindowSettings] = settings.windows      # fixed at start: every window is made
