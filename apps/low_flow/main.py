@@ -110,10 +110,12 @@ class LowFlowMain:
                 camera.add_masks_callback(camera_segmenter.submit_masks)
             self.segmenter = camera_segmenter
             segmentation_crop = (perception.pc.segmentation_crop, *camera_segmenter.crop_size, None)
+            perception.pc.segmentation.set_inactive()           # RVM is not loaded
         else:
             rvm = segmentation.Segmenter(perception.pc.segmentation, segmentation.crop_size(rows))
             self.segmenter = rvm
             segmentation_crop = (perception.pc.segmentation_crop, *rvm.crop_size, rvm)
+            perception.pc.camera_segmentation.set_inactive()
         self.pose_producer: pose.PoseEstimator | CameraPoseProducer
         if self.camera_pose_producer is not None:
             for camera in self.cameras:

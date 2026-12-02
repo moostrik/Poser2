@@ -65,6 +65,9 @@ parent's name, and left out of the child's dict.
 
 A subclass lists its base's fields and groups first; a name it declares again keeps the base's place.
 
+`set_inactive()` marks an instance and its children `inactive`: the code it configures does not run in this app (one
+route of two). The app marks it at startup; it is not saved, and the panel shows it greyed and not editable.
+
 ## Serialization and `initialize()`
 
 `to_dict()` gives the tree as plain values: each field by `Field.encode` (an enum by its name, a value object as its
@@ -110,8 +113,8 @@ cards in its tab (the flow apps' `flow`, the chain, after `setup.render.percepti
 ## The mirror
 
 The panel runs in its own process and never imports an app's settings classes, which pull in the app's whole stack.
-`mirror.describe(root)` gives the tree as plain values (instances, fields, hints, labels, wiring, each enum by its
-members); `mirror.build_mirror` makes a tree of the same shape from it. `mirror.values` and `mirror.apply` carry the
+`mirror.describe(root)` gives the tree as plain values (instances, fields, hints, labels, wiring, which instances are
+inactive, each enum by its members); `mirror.build_mirror` makes a tree of the same shape from it. `mirror.values` and `mirror.apply` carry the
 values, encoded as the files hold them and coerced by `Field.set` on arrival; `mirror.ValueDiff` gives the values
 changed since the last send. A field is addressed by its instance's path, the child names from the root joined by
 dots ("" for the root), and its name (`mirror.walk`, `mirror.find`).

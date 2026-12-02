@@ -66,6 +66,9 @@ html { overflow-y: scroll; }
     transform-origin: top left;
 }
 
+/* An inactive group: the code it configures does not run in this app. */
+.poser-inactive { opacity: 0.4; }
+
 /* The log drawer. */
 .log-drawer { font-family: 'Roboto Mono', monospace; font-size: 13px; }
 .log-drawer .log-line {

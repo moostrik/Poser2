@@ -174,14 +174,16 @@ def card(name: str, settings: BaseSettings, controls: list[Control], state: Pane
          tint: str = "") -> None:
     """One settings instance as a collapsible card: a header with its name, its group's
     `description` as the name's tooltip, and, when it has children, an expand/collapse-all button;
-    its body inside, on its depth's grey or its group's `tint`. The state remembers whether it is open.
+    its body inside, on its depth's grey or its group's `tint`, greyed and locked when it is inactive. The state
+    remembers whether it is open.
     """
     key = state.card_key(path, name)
     access_class = ACCESS_CLASS.get(content_access_types(settings), "")
     bg = "" if tint else DEPTH_BG[min(depth, len(DEPTH_BG) - 1)]
     exp = ui.expansion(generate_label(name), value=state.card_open(key)).props(
         "duration=0 dense dense-toggle"
-    ).classes(f"w-full rounded {bg}" + (f" {access_class}" if access_class else ""))
+    ).classes(f"w-full rounded {bg}" + (f" {access_class}" if access_class else "")
+              + (" poser-inactive" if settings.inactive else ""))
     if tint:
         exp.style(f"background-color: {tint}")
     exp.on("show", lambda: state.set_card_open(key, True))

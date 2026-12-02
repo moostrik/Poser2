@@ -153,7 +153,7 @@ class Control:
         self.field = field
         self.label = field.label if field.label is not None else generate_label(name)
         self.description = self._wiring_tooltip(field.description)
-        self.locked = field.access is Access.READ
+        self.locked = field.access is Access.READ or settings.inactive
         self.bound = self.binds()
         self.shown = self.value()
         self._writing = False

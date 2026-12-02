@@ -208,5 +208,27 @@ class TestFieldOrder(unittest.TestCase):
         self.assertEqual(list(_OrderChild().children), ['inner'])
 
 
+class TestInactive(unittest.TestCase):
+    def test_active_by_default(self):
+        self.assertFalse(OuterSettings().inactive)
+
+    def test_marks_its_children_and_not_its_parent(self):
+        outer = OuterSettings()
+        outer.inner.set_inactive()
+        self.assertTrue(outer.inner.inactive)
+        self.assertFalse(outer.inactive)
+        outer.set_inactive()
+        self.assertTrue(outer.inner.inactive)
+        outer.set_inactive(False)
+        self.assertFalse(outer.inner.inactive)
+
+    def test_not_saved(self):
+        outer = OuterSettings()
+        before = outer.to_dict()
+        outer.set_inactive()
+        self.assertEqual(outer.to_dict(), before)
+        self.assertEqual(outer, OuterSettings())
+
+
 if __name__ == "__main__":
     unittest.main()

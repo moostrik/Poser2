@@ -46,6 +46,7 @@ class BaseSettings:
         object.__setattr__(self, "_callbacks", {})
         object.__setattr__(self, "_locks", {})
         object.__setattr__(self, "_children", {})
+        object.__setattr__(self, "_inactive", False)
 
         group_names: dict[str, Group] = {}
         for attr_name, attr_value in type(self)._descriptors.items():
@@ -127,6 +128,17 @@ class BaseSettings:
     def children(self) -> dict[str, 'BaseSettings']:
         """Read-only view of all child instances, keyed by name."""
         return dict(self._children)
+
+    @property
+    def inactive(self) -> bool:
+        """Whether the code it configures does not run in this app; set by the app at startup, not saved."""
+        return self._inactive
+
+    def set_inactive(self, inactive: bool = True) -> None:
+        """Marks it and its children inactive, or active again."""
+        object.__setattr__(self, "_inactive", inactive)
+        for child in self._children.values():
+            child.set_inactive(inactive)
 
     def is_shared(self, name: str) -> bool:
         """Return True if *name* is shared from the parent into this instance."""

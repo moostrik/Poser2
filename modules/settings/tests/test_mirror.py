@@ -123,6 +123,13 @@ class TestDescribe(unittest.TestCase):
             return value is None or type(value) in (bool, int, float, str)
         self.assertTrue(plain(description))
 
+    def test_an_inactive_group_is_inactive_in_the_mirror(self):
+        tree = Probe()
+        tree.child.set_inactive()
+        copy = mirror.build_mirror(mirror.describe(tree))
+        self.assertFalse(copy.inactive)
+        self.assertTrue(copy.children["child"].inactive)
+
 
 class TestValues(unittest.TestCase):
     def test_the_tree_values_reach_the_mirror(self):

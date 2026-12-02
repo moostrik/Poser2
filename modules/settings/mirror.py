@@ -146,6 +146,7 @@ def _group_hints(settings: BaseSettings, name: str) -> dict[str, Any]:
 def _describe_settings(settings: BaseSettings, enums: dict[str, Any]) -> dict[str, Any]:
     return {
         "type": type(settings).__name__,
+        "inactive": settings.inactive,
         "fields": [_describe_field(settings, name, field, enums) for name, field in settings.fields.items()],
         "children": [[name, _describe_settings(child, enums), _group_hints(settings, name)]
                      for name, child in settings.children.items()],
@@ -211,10 +212,21 @@ def _make_class(description: dict[str, Any], enums: dict[str, type[Enum]]) -> ty
 
 
 def build_mirror(description: dict[str, Any]) -> BaseSettings:
-    """A tree made from ``describe()``: its instances, fields, hints, labels and wiring, at the fields'
-    defaults; ``apply`` gives it the values. Not initialized, so every field takes what it is sent."""
+    """A tree made from ``describe()``: its instances, fields, hints, labels, wiring and which are inactive, at the
+    fields' defaults; ``apply`` gives it the values. Not initialized, so every field takes what it is sent."""
     enums = {key: _make_enum(enum) for key, enum in description["enums"].items()}
-    return _make_class(description["root"], enums)()
+    root: BaseSettings = _make_class(description["root"], enums)()
+    _mark_inactive(root, description["root"])
+    return root
+
+
+def _mark_inactive(settings: BaseSettings, description: dict[str, Any]) -> None:
+    """Each instance of a tree inactive where its description says so."""
+    if description["inactive"]:
+        settings.set_inactive()
+        return
+    for name, child, _ in description["children"]:
+        _mark_inactive(settings.children[name], child)
 
 
 # -- values ------------------------------------------------------------------------------
