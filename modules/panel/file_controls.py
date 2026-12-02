@@ -1,4 +1,4 @@
-"""The settings file controls of the header, a row for each root group: the startup star, the file dropdown and
+"""The settings file controls of the header, a row for each part (the setup and each tab with files): the startup star, the file dropdown and
 its buttons."""
 
 from __future__ import annotations
@@ -16,20 +16,20 @@ logger = logging.getLogger(__name__)
 
 
 class SettingsLink(Protocol):
-    """Where a root group's file is loaded into and saved from: the app's settings tree, in the app's process.
+    """Where a part's file is loaded into and saved from: the app's settings tree, in the app's process.
     The files themselves (the list, the startup star, a delete) are the panel's `SettingsStore`."""
 
-    def load(self, group: str, name: str) -> bool: ...
+    def load(self, part: str, name: str) -> bool: ...
 
-    def save(self, group: str, name: str) -> bool: ...
+    def save(self, part: str, name: str) -> bool: ...
 
 
-def file_controls(link: SettingsLink, store: SettingsStore, group: str) -> None:
-    """For root group *group*: the star that marks its startup file, the dropdown, labelled by the group, that
+def file_controls(link: SettingsLink, store: SettingsStore, part: str) -> None:
+    """For part *part*: the star that marks its startup file, the dropdown, labelled by the part, that
     loads a file when picked, and the reload, save, save-as and delete buttons, in the caller's row."""
-    label = generate_label(group)
-    names = store.scan(group)
-    startup = store.startup(group)
+    label = generate_label(part)
+    names = store.scan(part)
+    startup = store.startup(part)
     initial = startup if startup in names else (names[0] if names else None)
 
     def set_startup() -> None:
@@ -37,7 +37,7 @@ def file_controls(link: SettingsLink, store: SettingsStore, group: str) -> None:
         if not name:
             ui.notify(f"Select a {label} file first", type="warning")
             return
-        store.set_startup(group, name)
+        store.set_startup(part, name)
         show_star(name)
         ui.notify(f"{label} '{name}' will load on next startup", type="positive")
 
@@ -45,7 +45,7 @@ def file_controls(link: SettingsLink, store: SettingsStore, group: str) -> None:
 
     def show_star(selected: str | None) -> None:
         """The star lit when the selected file is the startup one, grey and outlined otherwise."""
-        if selected and selected == store.startup(group):
+        if selected and selected == store.startup(part):
             star.props("color=warning", remove="outline")
         else:
             star.props("color=grey outline")
@@ -55,20 +55,20 @@ def file_controls(link: SettingsLink, store: SettingsStore, group: str) -> None:
     dropdown = ui.select(options=names, value=initial, label=label).props("dense outlined").classes("min-w-[180px]")
 
     def refresh_dropdown() -> None:
-        dropdown.set_options(store.scan(group))
+        dropdown.set_options(store.scan(part))
 
     def on_change(e) -> None:
         name = e.value
         show_star(name)
         if not name:
             return
-        if store.path(group, name).exists():
+        if store.path(part, name).exists():
             notify_load(name)
 
     dropdown.on_value_change(on_change)
 
     def notify_load(name: str) -> None:
-        if link.load(group, name):
+        if link.load(part, name):
             ui.notify(f"Loaded {label} '{name}'", type="positive")
         else:
             ui.notify(f"{label} '{name}' could not be loaded", type="negative")
@@ -78,7 +78,7 @@ def file_controls(link: SettingsLink, store: SettingsStore, group: str) -> None:
         if not name:
             ui.notify(f"Select a {label} file first", type="warning")
             return
-        if store.path(group, name).exists():
+        if store.path(part, name).exists():
             notify_load(name)
         else:
             ui.notify(f"{label} '{name}' not found", type="negative")
@@ -88,7 +88,7 @@ def file_controls(link: SettingsLink, store: SettingsStore, group: str) -> None:
         if not name:
             ui.notify(f"Select a {label} file to overwrite, or use Save As", type="warning")
             return
-        if link.save(group, name):
+        if link.save(part, name):
             ui.notify(f"Saved {label} '{name}'", type="positive")
         else:
             ui.notify(f"{label} '{name}' could not be saved", type="negative")
@@ -111,7 +111,7 @@ def file_controls(link: SettingsLink, store: SettingsStore, group: str) -> None:
                     except ValueError:
                         ui.notify("Invalid name — no slashes or leading dots", type="negative")
                         return
-                    if not link.save(group, name):
+                    if not link.save(part, name):
                         ui.notify(f"{label} '{name}' could not be saved", type="negative")
                         return
                     refresh_dropdown()
@@ -137,7 +137,7 @@ def file_controls(link: SettingsLink, store: SettingsStore, group: str) -> None:
                 ui.button("Cancel", on_click=dialog.close).props("flat")
 
                 def confirm() -> None:
-                    store.delete(group, name)
+                    store.delete(part, name)
                     refresh_dropdown()
                     dropdown.set_value(None)
                     ui.notify(f"Deleted {label} '{name}'", type="info")

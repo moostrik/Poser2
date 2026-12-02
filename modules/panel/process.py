@@ -89,24 +89,24 @@ class AppLink:
 
     # -- the page's requests ------------------------------------------------------
 
-    def load(self, group: str, name: str) -> bool:
-        return self._request("load", group, name)
+    def load(self, part: str, name: str) -> bool:
+        return self._request("load", part, name)
 
-    def save(self, group: str, name: str) -> bool:
-        return self._request("save", group, name)
+    def save(self, part: str, name: str) -> bool:
+        return self._request("save", part, name)
 
     def exit(self) -> None:
         self.send(("exit",))
 
-    def _request(self, kind: str, group: str, name: str) -> bool:
+    def _request(self, kind: str, part: str, name: str) -> bool:
         with self._request_lock:
             self._next_request += 1
             request = self._next_request
         event, answer = threading.Event(), [False]
         self._replies[request] = (event, answer)
-        self.send((kind, request, group, name))
+        self.send((kind, request, part, name))
         if not event.wait(REPLY_TIMEOUT):
-            logger.warning("%s of %s file '%s': no answer from the app in %.0f s", kind, group, name, REPLY_TIMEOUT)
+            logger.warning("%s of %s file '%s': no answer from the app in %.0f s", kind, part, name, REPLY_TIMEOUT)
         self._replies.pop(request, None)
         return answer[0]
 

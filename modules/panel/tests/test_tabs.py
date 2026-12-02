@@ -1,11 +1,10 @@
-"""The panel's tabs: the children of each root group; a root group placed after a card has no tabs, its children
-follow that card."""
+"""The panel's tabs: the children of the setup, a tab with files among them; the mirror keeps which have files."""
 
 import unittest
 
-from modules.settings import BaseSettings, Field, Group, mirror
+from modules.settings import BaseSettings, Field, Group, SettingsStore, mirror
 
-from ..page import TabEntry, placements, tab_entries
+from ..page import TabEntry, tab_entries
 
 
 class Camera(BaseSettings):
@@ -24,50 +23,35 @@ class View(BaseSettings):
     width: Field[int] = Field(448)
 
 
-class Setup(BaseSettings):
-    camera: Group[Camera] = Group(Camera)
-    pose: Group[Pose] = Group(Pose)
-    panel: Group[Hidden] = Group(Hidden)
-
-
 class Flow(BaseSettings):
     view: Group[View] = Group(View)
 
 
-class Rooted(BaseSettings):
-    input_fps: Field[float] = Field(60.0)
-    setup: Group[Setup] = Group(Setup)
-    flow: Group[Flow] = Group(Flow)
+class Setup(BaseSettings):
+    camera: Group[Camera] = Group(Camera)
+    pose: Group[Pose] = Group(Pose)
+    flow: Group[Flow] = Group(Flow, files=True)
+    panel: Group[Hidden] = Group(Hidden)
 
 
-class Placed(BaseSettings):
+class Root(BaseSettings):
     setup: Group[Setup] = Group(Setup)
-    flow: Group[Flow] = Group(Flow, after="setup.camera")
 
 
 class TestTabs(unittest.TestCase):
 
-    def test_a_tab_per_child_of_a_root_group(self):
-        root = Rooted()
+    def test_a_tab_per_child_of_the_setup_with_visible_content(self):
+        root = Root()
         self.assertEqual(tab_entries(root), [
             TabEntry("setup.camera", root.setup.camera),
             TabEntry("setup.pose", root.setup.pose),
-            TabEntry("flow.view", root.flow.view),
+            TabEntry("setup.flow", root.setup.flow),
         ])
 
-    def test_a_placed_root_group_has_no_tabs_and_follows_its_card(self):
-        root = Placed()
-        self.assertEqual(tab_entries(root), [
-            TabEntry("setup.camera", root.setup.camera),
-            TabEntry("setup.pose", root.setup.pose),
-        ])
-        self.assertEqual(placements(root), {"setup.camera": [(root.flow, "view")]})
-
-    def test_the_mirror_keeps_the_placement(self):
-        copy = mirror.build_mirror(mirror.describe(Placed()))
-        self.assertEqual([entry.path for entry in tab_entries(copy)], ["setup.camera", "setup.pose"])
-        self.assertEqual({card: [name for _, name in cards] for card, cards in placements(copy).items()},
-                         {"setup.camera": ["view"]})
+    def test_the_mirror_keeps_the_tabs_and_which_have_files(self):
+        copy = mirror.build_mirror(mirror.describe(Root()))
+        self.assertEqual([entry.path for entry in tab_entries(copy)], ["setup.camera", "setup.pose", "setup.flow"])
+        self.assertEqual(SettingsStore.parts(copy), ["setup", "flow"])
 
 
 if __name__ == "__main__":

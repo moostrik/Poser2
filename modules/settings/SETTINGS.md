@@ -50,9 +50,9 @@ write any field. `INIT` is enforced: after `initialize()` a write raises `Attrib
 ## Groups and sharing
 
 A `Group(SettingsClass)` declared on a class makes a child instance of it, reached as an attribute, which cannot be
-replaced. Its keywords are panel hints but `defaults` and `share`: `last` puts it after the other children (a
+replaced. Its keywords are panel hints but `defaults`, `share` and `files`: `last` puts it after the other children (a
 subclass's included), `description` is its panel text, `tint` its panel's color, and `pinned=False` keeps what it pins
-out of the pinned bar.
+out of the pinned bar. `files=True` gives a tab its own settings files ([The store](#the-store)).
 
 `defaults` gives the child's own fields their starting values in this place in place of the class defaults; the
 field's `default`, which the panel shows, stays the class's.
@@ -83,32 +83,32 @@ another value.
 An app builds its tree, loads its startup files, sets what its launcher decides (`sim_enabled`), then calls
 `initialize()`, which locks the `INIT` fields of the whole tree. Every app's files depend on what these three do.
 
-## The store and its root groups
+## The store
 
-An app's root holds root groups: `setup`, the machine and the site (cameras, windows, panel, links, the pose model,
-what the operator screen shows), and in the flow apps `flow`, the flow chain. A value the flow needs too
-(`input_fps`) stays a root field shared into both.
+An app's root holds `setup`, and the panel shows a tab for each of its children. A tab declared
+`Group(..., files=True)` has settings files of its own, apart from the setup's: in the flow apps `flow`, the flow chain,
+so a look is chosen apart from the machine and the site. Setup and tabs are independent: the setup's file names no
+tab file.
 
-`SettingsStore`, made from the app's settings folder, keeps each root group's named files in its own folder:
+`SettingsStore`, made from the app's settings folder, keeps each part's named files in its own folder:
 
 ```
 apps/<app>/data/settings/
-    .startup.json          the startup file of each root group, {"setup": "settings", "flow": "mattijs"}
-    setup/<name>.json      the root's own fields beside "setup"
-    flow/<name>.json       the flow group itself
+    .startup.json          the startup file of each part, {"setup": "settings", "flow": "mattijs"}
+    setup/<name>.json      the root without the tabs with files
+    flow/<name>.json       the flow tab itself
 ```
 
-`save(root, group, name)` writes a group from `root.to_dict()`, atomically (a temporary file, then a replace); the
-setup's file is the root's dict without the other root groups, so a root field keeps its key beside `setup`.
-`load(root, group, name)` loads a file through `update_from_dict`, so loading one root group leaves every other field
-as it was. A root group not named in `.startup.json` starts on the store's default name (`studio`; deep_flow's `settings`, smile's `Smile`).
-`load_startup(root)` loads the setup first, then the other root groups; a root group without its file is logged and
-starts on its defaults, and the panel's Save then writes the file. A name is refused when it is
-empty, holds a path separator or starts with a dot.
+`save(root, part, name)` writes a part from `root.to_dict()`, atomically (a temporary file, then a replace): a tab's
+file is its dict, the setup's the root's dict without the tabs with files. `load(root, part, name)` loads a file
+through `update_from_dict`, a tab's wrapped as `{"setup": {tab: data}}`, so loading one part leaves every other field
+as it was. A shared field is in its parent's file only, so a tab's file holds nothing the setup shares into it. A part
+not named in `.startup.json` starts on the store's default name (`studio`; deep_flow's `settings`, smile's `Smile`).
+`load_startup(root)` loads the setup first, then each tab with files; a part without its file is logged and starts on
+its defaults, and the panel's Save then writes the file. It raises `ValueError` for `files` on a group that is no
+child of the setup. A name is refused when it is empty, holds a path separator or starts with a dot.
 
-The panel shows a row for each root group (`modules/panel/file_controls.py`) and a tab for each child of a root
-group; a root group declared with `Group(..., after="<card path>")` has no tabs: its children follow that card as
-cards in its tab (the flow apps' `flow`, the chain, after `setup.render.perception` in the render panel).
+The panel shows the file controls of each part (`modules/panel/file_controls.py`).
 
 ## The mirror
 

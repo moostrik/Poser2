@@ -1,8 +1,8 @@
 {
-  "input_fps": 50.0,
   "setup": {
     "max_players": 1,
     "num_cams": 1,
+    "input_fps": 50.0,
     "camera": {
       "keyframe_interval": 50,
       "color": true,

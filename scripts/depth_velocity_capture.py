@@ -166,7 +166,7 @@ def main() -> int:
             head = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True, cwd=root).stdout.strip()
             (out_dir / 'capture.json').write_text(json.dumps(dict(
                 recording=args.recording, commit=head, date=time.strftime('%Y-%m-%d %H:%M'), seconds=args.seconds,
-                set=args.set, view=app.settings.flow.view.to_dict()), default=str))
+                set=args.set, view=app.settings.setup.flow.view.to_dict()), default=str))
             print(f'{len(calls)} frames to {out_dir}', flush=True)
         finally:
             app.stop()                            # whatever happened, the app does not keep running

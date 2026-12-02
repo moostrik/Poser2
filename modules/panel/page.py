@@ -92,50 +92,23 @@ class TabEntry(NamedTuple):
     settings: BaseSettings
 
 
-Placements = dict[str, list[tuple[BaseSettings, str]]]     # a card's path → the cards that follow it: their owner, name
-
-
-class Tree(NamedTuple):
-    """The whole tree a card is built from: its root, and the cards that follow a card."""
-    root: BaseSettings
-    placed: Placements
-
-
-def _after(root: BaseSettings, group: str) -> str:
-    """The card a root group's children follow (`Group.after`), or "" for a tab per child."""
-    descriptor = getattr(type(root), group, None)
-    return descriptor.after if isinstance(descriptor, Group) else ""
-
-
 def tab_entries(root: BaseSettings) -> list[TabEntry]:
-    """The tabs: the children of each root group, in order; only those with visible content. A root group
-    whose children follow a card (`Group.after`) has no tabs."""
+    """The tabs: the children of the root's children (the setup's), in order; only those with visible content."""
     return [TabEntry(f"{group}.{name}", child)
-            for group, groups in root.children.items() if not _after(root, group)
+            for group, groups in root.children.items()
             for name, child in groups.children.items() if has_visible_content(child)]
-
-
-def placements(root: BaseSettings) -> Placements:
-    """The children of each root group that follow a card (`Group.after`), by that card's path."""
-    placed: Placements = {}
-    for group, groups in root.children.items():
-        after = _after(root, group)
-        if after:
-            placed.setdefault(after, []).extend(
-                (groups, name) for name, child in groups.children.items() if has_visible_content(child))
-    return placed
 
 
 # -- cards -------------------------------------------------------------------------------
 
 def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
-         depth: int, expansions: list[ui.expansion], path: str, tree: Tree) -> None:
+         depth: int, expansions: list[ui.expansion], path: str, root: BaseSettings) -> None:
     """The controls of one settings instance, in declaration order in one wrapping row, then a
     card per child with visible content.
 
     A field's `newline` is a full-width break that carries the field's access class, so it hides
     with the field. *controls* collects the bound controls, to unbind when the client is gone,
-    *expansions* the cards, for the expand/collapse-all buttons; *tree* the whole tree.
+    *expansions* the cards, for the expand/collapse-all buttons; *root* the tree's root.
     """
     with ui.row().classes("w-full gap-4 flex-wrap items-center content-start"):
         for name, field in settings.fields.items():
@@ -146,31 +119,28 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
             if field.row_label is not None:
                 # The row's title: a fixed width, so the controls of successive rows line up.
                 ui.label(field.row_label).classes(f"{access_css_class(field)} w-24 font-bold")
-            control = build_entry(settings, name, field, tree.root)
+            control = build_entry(settings, name, field, root)
             if control.bound:
                 controls.append(control)
 
     for name, child in settings.children.items():
         if has_visible_content(child):
             _child_card(settings, name, child, controls, state, depth=depth, expansions=expansions, path=path,
-                        tree=tree)
-            for owner, placed_name in tree.placed.get(state.card_key(path, name), []):
-                _child_card(owner, placed_name, owner.children[placed_name], controls, state, depth=depth,
-                            expansions=expansions, path=path, tree=tree)
+                        root=root)
 
 
 def _child_card(owner: BaseSettings, name: str, child: BaseSettings, controls: list[Control], state: PanelState, *,
-                depth: int, expansions: list[ui.expansion], path: str, tree: Tree) -> None:
+                depth: int, expansions: list[ui.expansion], path: str, root: BaseSettings) -> None:
     """The card of *owner*'s child *name*, with its group's description and tint."""
     group = getattr(type(owner), name, None)
     description: str = group.description if isinstance(group, Group) else ""
     tint: str = group.tint if isinstance(group, Group) else ""
     card(name, child, controls, state, depth=depth, expansions=expansions, path=path, description=description,
-         tint=tint, tree=tree)
+         tint=tint, root=root)
 
 
 def card(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
-         depth: int, expansions: list[ui.expansion], path: str, tree: Tree, description: str = "",
+         depth: int, expansions: list[ui.expansion], path: str, root: BaseSettings, description: str = "",
          tint: str = "") -> None:
     """One settings instance as a collapsible card: a header with its name, its group's
     `description` as the name's tooltip, and, when it has children, an expand/collapse-all button;
@@ -216,7 +186,7 @@ def card(name: str, settings: BaseSettings, controls: list[Control], state: Pane
                 button.on("click.stop", lambda: None)   # the click does not toggle the card itself
 
     with exp:
-        body(settings, controls, state, depth=depth + 1, expansions=children, path=key, tree=tree)
+        body(settings, controls, state, depth=depth + 1, expansions=children, path=key, root=root)
     expansions.extend(children)
 
 
@@ -248,10 +218,10 @@ def _js(value: str) -> str:
     return json.dumps(value).replace("</", "<\\/")
 
 
-def header(groups: list[str], link: SettingsLink, store: SettingsStore, *, title: str, port: int, on_exit: Callable[[], None] | None,
+def header(parts: list[str], link: SettingsLink, store: SettingsStore, *, title: str, port: int, on_exit: Callable[[], None] | None,
            toggle_log: list[Callable[[], None]]) -> None:
-    """The title, the log and connection buttons, the file controls of each root group in *groups*, a row each,
-    and the exit button.
+    """The title, the log and connection buttons, the file controls of each part in *parts* (the setup and each tab
+    with files), a row each, and the exit button.
 
     *toggle_log* is filled by the caller once the log drawer exists, since the drawer is built
     outside the header.
@@ -289,9 +259,9 @@ def header(groups: list[str], link: SettingsLink, store: SettingsStore, *, title
         connection.on("click", add_ip_links)
 
         with ui.column().classes("flex-1 items-center gap-1"):
-            for group in groups:
+            for part in parts:
                 with ui.row().classes("items-center gap-1 flex-nowrap justify-center"):
-                    file_controls(link, store, group)
+                    file_controls(link, store, part)
 
         if on_exit:
             async def do_exit() -> None:
@@ -323,8 +293,6 @@ def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -
     fields: list[tuple[BaseSettings, str, Field]] = []
     actions: list[tuple[BaseSettings, str, Field]] = []
 
-    placed: Placements = placements(root)
-
     def collect(settings: BaseSettings, path: str) -> None:
         for name, field in settings.fields.items():
             # a button is in `fields` too; it goes to the actions only
@@ -336,10 +304,8 @@ def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -
         for name, child in settings.children.items():
             card: str = state.card_key(path, name)
             group = getattr(type(settings), name, None)
-            if (not isinstance(group, Group) or group.pinned) and not _after(root, card):
+            if not isinstance(group, Group) or group.pinned:
                 collect(child, card)
-            for owner, placed_name in placed.get(card, []):
-                collect(owner.children[placed_name], card)
 
     collect(root, "")
     if not fields and not actions:
@@ -406,7 +372,7 @@ class TabBar:
             ui.button(icon="unfold_more", on_click=self.toggle_all).props("dense flat size=sm").tooltip("Expand / Collapse All")
         self.show_toggles()
 
-    def panels_for(self, entries: list[TabEntry], controls: list[Control], tree: Tree) -> None:
+    def panels_for(self, entries: list[TabEntry], controls: list[Control], root: BaseSettings) -> None:
         """The tab panels, one per entry, each holding its settings' body with the tab's hidden
         types applied; the active tab's panel is shown."""
         with ui.tab_panels(self.tabs, value=self.tab_of[self.active]).classes("w-full bg-grey-10 rounded ").style("padding-bottom: 320px;"):
@@ -416,7 +382,7 @@ class TabBar:
                         if self.state.hidden(name, toggle.key, toggle.default):
                             panel.classes(add=toggle.css)
                     expansions: list[ui.expansion] = []
-                    body(settings, controls, self.state, depth=0, expansions=expansions, path=name, tree=tree)
+                    body(settings, controls, self.state, depth=0, expansions=expansions, path=name, root=root)
                 self.panels[name] = panel
                 self.expansions[name] = expansions
 
@@ -484,7 +450,7 @@ def build_page(root: BaseSettings, state: PanelState, *, title: str, port: int,
     toggle_log: list[Callable[[], None]] = []
 
     with ui.column().classes("w-full sticky top-0 z-50 bg-[#121212] text-white gap-2 px-3 pt-3 pb-2"):
-        header(list(root.children), link, store, title=title, port=port, on_exit=on_exit, toggle_log=toggle_log)
+        header(SettingsStore.parts(root), link, store, title=title, port=port, on_exit=on_exit, toggle_log=toggle_log)
         pinned_bar(root, controls, state)
         if entries:
             tab_bar = TabBar(entries, state)
@@ -496,5 +462,5 @@ def build_page(root: BaseSettings, state: PanelState, *, title: str, port: int,
     toggle_log.append(toggle)
 
     if entries:
-        tab_bar.panels_for(entries, controls, Tree(root, placements(root)))
+        tab_bar.panels_for(entries, controls, root)
     return len(controls)

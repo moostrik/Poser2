@@ -1,4 +1,5 @@
-"""The settings store: each root group saved and loaded on its own, the startup files, names and bad files."""
+"""The settings store: the setup and each tab with files saved and loaded on their own, the startup files, names and
+bad files."""
 
 import json
 import tempfile
@@ -14,12 +15,6 @@ class Camera(BaseSettings):
     fps: Field[float] = Field(30.0, access=Field.INIT)
 
 
-class Setup(BaseSettings):
-    num_cams: Field[int] = Field(1)
-    input_fps: Field[float] = Field(30.0, access=Field.INIT)
-    camera: Group[Camera] = Group(Camera, share=[input_fps.as_('fps')])
-
-
 class Motion(BaseSettings):
     gain: Field[float] = Field(1.0)
     fps: Field[float] = Field(30.0, access=Field.INIT)
@@ -30,10 +25,35 @@ class Flow(BaseSettings):
     motion: Group[Motion] = Group(Motion, share=[input_fps.as_('fps')])
 
 
-class Root(BaseSettings):
+class Setup(BaseSettings):
+    num_cams: Field[int] = Field(1)
     input_fps: Field[float] = Field(30.0, access=Field.INIT)
-    setup: Group[Setup] = Group(Setup, share=[input_fps])
-    flow: Group[Flow] = Group(Flow, share=[input_fps])
+    camera: Group[Camera] = Group(Camera, share=[input_fps.as_('fps')])
+    flow: Group[Flow] = Group(Flow, share=[input_fps], files=True)
+
+
+class Root(BaseSettings):
+    version: Field[int] = Field(1)
+    setup: Group[Setup] = Group(Setup)
+
+
+class Deep(BaseSettings):
+    flow: Group[Flow] = Group(Flow, files=True)
+
+
+class WrongSetup(BaseSettings):
+    camera: Group[Deep] = Group(Deep)
+
+
+class Nested(BaseSettings):
+    """`files` below a tab."""
+    setup: Group[WrongSetup] = Group(WrongSetup)
+
+
+class Beside(BaseSettings):
+    """`files` beside the setup."""
+    setup: Group[Setup] = Group(Setup)
+    flow: Group[Flow] = Group(Flow, files=True)
 
 
 class StoreTest(unittest.TestCase):
@@ -48,46 +68,60 @@ class StoreTest(unittest.TestCase):
 
 class TestFiles(StoreTest):
 
-    def test_the_setup_file_holds_the_root_fields_beside_setup(self) -> None:
-        root = Root(input_fps=60.0)
+    def test_the_tabs_with_files(self) -> None:
+        self.assertEqual(SettingsStore.tabs(Root()), ['flow'])
+        self.assertEqual(SettingsStore.parts(Root()), ['setup', 'flow'])
+
+    def test_the_setup_file_holds_the_root_without_the_tabs_with_files(self) -> None:
+        root = Root(version=2)
+        root.setup.input_fps = 60.0
         root.setup.camera.exposure = 3000
         self.store.save(root, 'setup', 'studio')
         data = self.read('setup', 'studio')
-        self.assertEqual(list(data), ['input_fps', 'setup'])
-        self.assertEqual(data['input_fps'], 60.0)
+        self.assertEqual(list(data), ['version', 'setup'])
+        self.assertEqual(data['setup']['input_fps'], 60.0)
         self.assertEqual(data['setup']['camera']['exposure'], 3000)
-        self.assertNotIn('input_fps', data['setup'])            # shared down: its parent's
+        self.assertNotIn('fps', data['setup']['camera'])        # shared down: its parent's
+        self.assertNotIn('flow', data['setup'])
 
-    def test_another_root_groups_file_holds_that_group(self) -> None:
+    def test_a_tabs_file_holds_that_tab(self) -> None:
         root = Root()
-        root.flow.motion.gain = 2.0
+        root.setup.flow.motion.gain = 2.0
         self.store.save(root, 'flow', 'calm')
         self.assertEqual(self.read('flow', 'calm'), {'motion': {'gain': 2.0}})
 
-    def test_each_root_group_round_trips(self) -> None:
-        root = Root(input_fps=60.0)
+    def test_each_part_round_trips(self) -> None:
+        root = Root()
+        root.setup.input_fps = 60.0
         root.setup.camera.exposure = 3000
-        root.flow.motion.gain = 2.0
+        root.setup.flow.motion.gain = 2.0
         self.store.save(root, 'setup', 'studio')
         self.store.save(root, 'flow', 'calm')
         other = Root()
         self.assertTrue(self.store.load(other, 'setup', 'studio'))
         self.assertTrue(self.store.load(other, 'flow', 'calm'))
         self.assertEqual(other.to_dict(), root.to_dict())
-        self.assertEqual(other.flow.motion.fps, 60.0)            # the root's field shared into the flow
+        self.assertEqual(other.setup.flow.motion.fps, 60.0)      # the setup's field shared into the flow
 
-    def test_loading_one_root_group_leaves_the_others_as_they_were(self) -> None:
-        root = Root(input_fps=60.0)
-        root.flow.motion.gain = 2.0
+    def test_loading_one_part_leaves_the_other_as_it_was(self) -> None:
+        root = Root()
+        root.setup.flow.motion.gain = 2.0
         self.store.save(root, 'flow', 'calm')
-        other = Root(input_fps=50.0)
+        other = Root()
+        other.setup.input_fps = 50.0
         other.setup.camera.exposure = 4000
         other.setup.num_cams = 2
         before = other.to_dict()
         self.store.load(other, 'flow', 'calm')
         after = other.to_dict()
-        self.assertEqual(after['flow'], {'motion': {'gain': 2.0}})
-        self.assertEqual({k: v for k, v in after.items() if k != 'flow'}, {k: v for k, v in before.items() if k != 'flow'})
+        self.assertEqual(after['setup'].pop('flow'), {'motion': {'gain': 2.0}})
+        before['setup'].pop('flow')
+        self.assertEqual(after, before)
+        self.assertEqual(other.setup.flow.motion.fps, 50.0)      # a tab's file holds no shared field
+        other.setup.flow.motion.gain = 3.0
+        self.store.save(root, 'setup', 'studio')
+        self.store.load(other, 'setup', 'studio')
+        self.assertEqual(other.setup.flow.motion.gain, 3.0)      # nor does the setup's file hold the tab
 
     def test_loading_fires_callbacks(self) -> None:
         root = Root()
@@ -170,10 +204,11 @@ class TestStartup(StoreTest):
         with self.assertRaises(ValueError):
             self.store.set_startup('flow', '../etc/passwd')
 
-    def test_load_startup_loads_the_setup_then_the_others(self) -> None:
-        root = Root(input_fps=60.0)
+    def test_load_startup_loads_the_setup_then_the_tabs(self) -> None:
+        root = Root()
+        root.setup.input_fps = 60.0
         root.setup.camera.exposure = 3000
-        root.flow.motion.gain = 2.0
+        root.setup.flow.motion.gain = 2.0
         self.store.save(root, 'setup', 'studio')
         self.store.save(root, 'flow', 'calm')
         self.store.set_startup('flow', 'calm')
@@ -190,7 +225,7 @@ class TestStartup(StoreTest):
         self.store.save(root, 'setup', self.store.startup('setup'))       # the panel's Save writes the file
         self.assertTrue(self.store.path('setup', 'studio').exists())
 
-    def test_without_another_root_groups_file_its_defaults_stay(self) -> None:
+    def test_without_a_tabs_file_its_defaults_stay(self) -> None:
         root = Root()
         root.setup.camera.exposure = 3000
         self.store.save(root, 'setup', 'studio')
@@ -198,7 +233,12 @@ class TestStartup(StoreTest):
         with self.assertLogs('modules.settings.store', 'WARNING'):
             self.store.load_startup(other)
         self.assertEqual(other.setup.camera.exposure, 3000)
-        self.assertEqual(other.flow.motion.gain, 1.0)
+        self.assertEqual(other.setup.flow.motion.gain, 1.0)
+
+    def test_files_on_a_group_that_is_no_child_of_the_setup_is_refused(self) -> None:
+        for tree in (Nested(), Beside()):
+            with self.subTest(tree=type(tree).__name__), self.assertRaises(ValueError):
+                self.store.load_startup(tree)
 
 
 if __name__ == '__main__':

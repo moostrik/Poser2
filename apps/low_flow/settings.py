@@ -225,9 +225,9 @@ class PoseMonitorGroup(BaseSettings):
 
 # Every monitor's settings by their path and the show's switch, in the chain's order, for the viewer panel
 MONITORS: list[str] = [
-    *(f"{stage}.monitor_{number}" for stage in ("setup.render.perception", "flow.view", "flow.color", "flow.motion", "flow.bridge")
+    *(f"{stage}.monitor_{number}" for stage in ("setup.render.perception", "setup.flow.view", "setup.flow.color", "setup.flow.motion", "setup.flow.bridge")
       for number in range(2)),
-    "flow.fluid.show", "flow.fluid.monitor_0", "flow.fluid.monitor_1",
+    "setup.flow.fluid.show", "setup.flow.fluid.monitor_0", "setup.flow.fluid.monitor_1",
     "setup.render.time_series",
     "setup.render.pose.monitor_0", "setup.render.pose.monitor_1",
 ]
@@ -250,26 +250,6 @@ class WindowsSettings(WindowManagerSettings):
     window_0: Group[WindowSettings]        = Group(WindowSettings)
 
 
-# ---------------------------------------------------------------------------
-#  Root groups
-# ---------------------------------------------------------------------------
-
-class SetupSettings(BaseSettings):
-    """The machine and the site: the camera, the perception, the pose, the render, the window and the links."""
-    max_players:        Field[int]   = Field(1, access=Field.INIT, visible=False)
-    num_cams:           Field[int]   = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
-    input_fps:          Field[float] = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
-
-    camera   : Group[Oak4Group]      = Group(Oak4Group, share=[num_cams, input_fps.as_('fps')])
-    perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players])
-    pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('frequency')])
-    render: Group[RenderSettings] = Group(RenderSettings)
-    windows: Group[WindowsSettings] = Group(WindowsSettings)
-    screen_recorder: Group[ScreenRecorderSettings] = Group(ScreenRecorderSettings)
-    inout : Group[InOutGroup]     = Group(InOutGroup)
-    panel : Group[PanelSettings]  = Group(PanelSettings)
-
-
 class FlowSettings(BaseSettings):
     """The flow chain, in its order: the view, the color, the motion, the bridge and the fluid."""
     input_fps: Field[float]                      = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
@@ -284,8 +264,22 @@ class FlowSettings(BaseSettings):
 #  Root settings
 # ---------------------------------------------------------------------------
 
-class Settings(BaseSettings):
-    input_fps: Field[float] = Field(60.0, min=1.0, max=120.0, access=Field.INIT)
+class SetupSettings(BaseSettings):
+    """The machine and the site: the camera, the perception, the pose, the render, the flow, the window and the links."""
+    max_players:        Field[int]   = Field(1, access=Field.INIT, visible=False)
+    num_cams:           Field[int]   = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
+    input_fps:          Field[float] = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
 
-    setup: Group[SetupSettings] = Group(SetupSettings, share=[input_fps])
-    flow : Group[FlowSettings]  = Group(FlowSettings, share=[input_fps], after="setup.render.perception")     # the chain, in the render panel
+    camera   : Group[Oak4Group]      = Group(Oak4Group, share=[num_cams, input_fps.as_('fps')])
+    perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players])
+    pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('frequency')])
+    render: Group[RenderSettings] = Group(RenderSettings)
+    flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps], files=True)      # the chain, in files of its own
+    windows: Group[WindowsSettings] = Group(WindowsSettings)
+    screen_recorder: Group[ScreenRecorderSettings] = Group(ScreenRecorderSettings)
+    inout : Group[InOutGroup]     = Group(InOutGroup)
+    panel : Group[PanelSettings]  = Group(PanelSettings)
+
+
+class Settings(BaseSettings):
+    setup: Group[SetupSettings] = Group(SetupSettings)

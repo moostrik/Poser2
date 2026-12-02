@@ -30,9 +30,9 @@ class Group(Generic[T]):
     tint : str, optional
         The child's panel's background, a CSS color, in place of its depth's
         grey; empty for the grey. A GUI hint.
-    after : str, optional
-        For a root group: the card (its dotted path from the root) its children
-        follow as cards, in that card's tab; empty for a tab per child. A GUI hint.
+    files : bool, optional
+        For a child of the setup, a tab: it has settings files of its own, and
+        the setup's file leaves it out (SETTINGS.md, The store).
     pinned : bool, optional
         False keeps what the child and its children pin out of the pinned
         bar. A GUI hint.
@@ -50,7 +50,7 @@ class Group(Generic[T]):
         last: bool = False,
         description: str = "",
         tint: str = "",
-        after: str = "",
+        files: bool = False,
         pinned: bool = True,
         defaults: Mapping[str, Any] | None = None,
     ):
@@ -58,7 +58,7 @@ class Group(Generic[T]):
         self.last: bool = last
         self.description: str = description
         self.tint: str = tint
-        self.after: str = after
+        self.files: bool = files
         self.pinned: bool = pinned
         self.defaults: dict[str, Any] = dict(defaults) if defaults else {}
         self._share_refs: list[Field | FieldAlias] = list(share) if share else []

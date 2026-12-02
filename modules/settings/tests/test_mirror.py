@@ -123,6 +123,13 @@ class TestDescribe(unittest.TestCase):
             return value is None or type(value) in (bool, int, float, str)
         self.assertTrue(plain(description))
 
+    def test_the_group_hints(self):
+        class Tree(BaseSettings):
+            child = Group(Child, description="The child", tint="#123456", files=True, pinned=False)
+        copy = mirror.build_mirror(mirror.describe(Tree()))
+        group = getattr(type(copy), "child")
+        self.assertEqual((group.description, group.tint, group.files, group.pinned), ("The child", "#123456", True, False))
+
     def test_an_inactive_group_is_inactive_in_the_mirror(self):
         tree = Probe()
         tree.child.set_inactive()

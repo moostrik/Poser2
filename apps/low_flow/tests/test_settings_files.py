@@ -23,14 +23,14 @@ class SettingsFilesTest(unittest.TestCase):
 
     def test_every_stage_has_two_monitors(self) -> None:
         settings = Settings()
-        for stage in (*settings.flow.children.values(), settings.setup.render.pose):
+        for stage in (*settings.setup.flow.children.values(), settings.setup.render.pose):
             self.assertTrue({'monitor_0', 'monitor_1'} <= set(stage.children))
 
     def test_the_viewer_panel_lists_every_monitor(self) -> None:
         settings = Settings()
         monitors = [path for path, child in mirror.walk(settings) if isinstance(child, MonitorSettings)]
-        self.assertCountEqual(settings.setup.render.viewers.monitors, [*monitors, 'flow.fluid.show'])
-        self.assertIn('show', settings.flow.fluid.fields)
+        self.assertCountEqual(settings.setup.render.viewers.monitors, [*monitors, 'setup.flow.fluid.show'])
+        self.assertIn('show', settings.setup.flow.fluid.fields)
 
     def test_the_pinned_readouts(self) -> None:
         def pinned(settings: BaseSettings) -> list[str]:

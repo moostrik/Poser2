@@ -135,7 +135,7 @@ def _describe_field(settings: BaseSettings, name: str, field: Field, enums: dict
     }
 
 
-_GROUP_HINTS = ("description", "tint", "after", "pinned")      # the Group parameters carried as they are
+_GROUP_HINTS = ("description", "tint", "files", "pinned")      # the Group parameters carried as they are
 
 
 def _group_hints(settings: BaseSettings, name: str) -> dict[str, Any]:

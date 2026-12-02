@@ -8,7 +8,7 @@ What the link carries, as tuples of plain values:
 
     app → panel   ("init", description, values, config, log entries), ("values", changes),
                   ("log", entries), ("reply", request, ok), ("stop",)
-    panel → app   ("set", path, name, value), ("fire", path, name), ("load" | "save", request, root group, file name),
+    panel → app   ("set", path, name, value), ("fire", path, name), ("load" | "save", request, part, file name),
                   ("exit",), ("log", record)
 """
 
@@ -207,8 +207,8 @@ class PanelServer:
             except KeyError:
                 logger.warning("Panel: no action %s.%s", path, name)
         elif kind in ("load", "save"):
-            _, request, group, name = message
-            self._send(("reply", request, self._file(kind, group, name)))
+            _, request, part, name = message
+            self._send(("reply", request, self._file(kind, part, name)))
         elif kind == "exit":
             if self.on_exit is not None:
                 self.on_exit()
@@ -218,16 +218,16 @@ class PanelServer:
         else:
             logger.warning("Panel: unknown message %r", kind)
 
-    def _file(self, kind: str, group: str, name: str) -> bool:
-        """Load or save root group *group*'s file *name* on the tree; whether it worked."""
+    def _file(self, kind: str, part: str, name: str) -> bool:
+        """Load or save part *part*'s file *name* on the tree (the setup or a tab with files); whether it worked."""
         try:
-            if group not in self.root.children:
-                raise ValueError(f"no root group '{group}'")
+            if part not in self.store.parts(self.root):
+                raise ValueError(f"no settings files for '{part}'")
             self.store.validate_name(name)
             if kind == "load":
-                return self.store.load(self.root, group, name)
-            self.store.save(self.root, group, name)
+                return self.store.load(self.root, part, name)
+            self.store.save(self.root, part, name)
             return True
         except (OSError, ValueError):
-            logger.warning("Panel: %s of %s file '%s' failed", kind, group, name, exc_info=True)
+            logger.warning("Panel: %s of %s file '%s' failed", kind, part, name, exc_info=True)
             return False
