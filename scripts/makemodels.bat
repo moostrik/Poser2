@@ -59,10 +59,10 @@ call :build "python tools\models\export_rvm_onnx_to_trt.py --onnx data\models\rv
 
 call :build "python tools\models\export_yolo_onnx_to_trt.py --onnx data\models\yolo26n_coco_480x384.onnx --output apps\low_flow\data\models\yolo26n_coco_480x384.trt --opt-batch 1 --max-batch 1"
 call :build "python tools\models\export_yolo_onnx_to_trt.py --onnx data\models\yolo26n_coco_512x416.onnx --output apps\low_flow\data\models\yolo26n_coco_512x416.trt --opt-batch 1 --max-batch 1"
-call :build "python tools\models\export_yolo_onnx_to_trt.py --onnx data\models\yolo26n_coco_640x512.onnx --output apps\low_flow\data\models\yolo26n_coco_640x512.trt --opt-batch 1 --max-batch 1 --fp16"
+call :build "python tools\models\export_yolo_onnx_to_trt.py --onnx data\models\yolo26n_coco_640x512_fp16.onnx --output apps\low_flow\data\models\yolo26n_coco_640x512_fp16.trt --opt-batch 1 --max-batch 1"
 call :build "python tools\models\export_yolo_onnx_to_trt.py --onnx data\models\yolo26n_seg_coco_480x384.onnx --output apps\low_flow\data\models\yolo26n_seg_coco_480x384.trt --opt-batch 1 --max-batch 1"
 call :build "python tools\models\export_yolo_onnx_to_trt.py --onnx data\models\yolo26n_seg_coco_512x416.onnx --output apps\low_flow\data\models\yolo26n_seg_coco_512x416.trt --opt-batch 1 --max-batch 1"
-call :build "python tools\models\export_yolo_onnx_to_trt.py --onnx data\models\yolo26n_seg_coco_640x512.onnx --output apps\low_flow\data\models\yolo26n_seg_coco_640x512.trt --opt-batch 1 --max-batch 1 --fp16"
+call :build "python tools\models\export_yolo_onnx_to_trt.py --onnx data\models\yolo26n_seg_coco_640x512_fp16.onnx --output apps\low_flow\data\models\yolo26n_seg_coco_640x512_fp16.trt --opt-batch 1 --max-batch 1"
 exit /b 0
 
 :section_smile

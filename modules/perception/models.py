@@ -76,8 +76,8 @@ class FaceDetectorModel(IntEnum):
 
 PERSON_DETECTOR_CARDS: dict[PersonDetectorModel, PersonDetectorCard] = {
     PersonDetectorModel.YOLOV8N: PersonDetectorCard('yolov8n_coco_512x448', 512, 448, BoxLayout.CENTER),
-    PersonDetectorModel.YOLO26N: PersonDetectorCard('yolo26n_coco_640x512', 640, 512, BoxLayout.CORNERS),
-    PersonDetectorModel.YOLO26N_SEG: PersonDetectorCard('yolo26n_seg_coco_640x512', 640, 512, BoxLayout.CORNERS, masks=True),
+    PersonDetectorModel.YOLO26N: PersonDetectorCard('yolo26n_coco_640x512_fp16', 640, 512, BoxLayout.CORNERS),
+    PersonDetectorModel.YOLO26N_SEG: PersonDetectorCard('yolo26n_seg_coco_640x512_fp16', 640, 512, BoxLayout.CORNERS, masks=True),
 }
 
 # Each runs in FP16 with its head's norms in FP32, made from its FP32 original by `tools/models/convert_onnx_to_fp16.py`

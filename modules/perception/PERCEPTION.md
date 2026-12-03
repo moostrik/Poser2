@@ -261,7 +261,7 @@ per app at its batch, as an engine runs only on the TensorRT version and the GPU
 strongly typed: each layer's precision is its ONNX file's, so an FP16 engine is built from an FP16 ONNX file
 (`tools/models/export_rtm_onnx_to_trt.py`). A file's name says `_fp16` when it is FP16 and nothing when it is FP32,
 its engine's the same, and the models log the file they load: the pose's and RVM's (`rvm_mobilenetv3_640x480_fp16`,
-named after its network's size) are FP16. RVM's is exported by `tools/models/export_rvm_to_onnx.py`, which needs
+named after its network's size) are FP16, and so are low_flow's detectors at 640x512 (`yolo26n_coco_640x512_fp16`, `yolo26n_seg_coco_640x512_fp16`, made by onnxruntime's converter, `tools/models/export_yolo_onnx_to_trt.py`). RVM's is exported by `tools/models/export_rvm_to_onnx.py`, which needs
 torchvision, not one of the venvs' libraries: it runs only when the model is exported again. LFS therefore keeps what an engine is built from and the original it was
 made from: each pose model's FP32 original (`rtmpose-l_384x288.onnx`, `rtmpose-m_256x192.onnx`) and the FP16 file the
 pose runs (`rtmpose-l_384x288_fp16.onnx`, `rtmpose-m_256x192_fp16.onnx`), made once by

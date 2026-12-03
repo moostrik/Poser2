@@ -151,14 +151,14 @@ class ModelFileTest(unittest.TestCase):
         settings = ScheduledRunnerSettings(runtime=Runtime.ONNX, onnx_path='onnx_folder', engine_path='engine_folder')
         card = PersonDetectorModel.YOLO26N.card
         self.assertEqual((card.width, card.height), (640, 512))
-        self.assertEqual(settings.model_file(card.name), 'onnx_folder/yolo26n_coco_640x512.onnx')
+        self.assertEqual(settings.model_file(card.name), 'onnx_folder/yolo26n_coco_640x512_fp16.onnx')
         settings.runtime = Runtime.TRT
-        self.assertEqual(settings.model_file(card.name), 'engine_folder/yolo26n_coco_640x512.trt')
+        self.assertEqual(settings.model_file(card.name), 'engine_folder/yolo26n_coco_640x512_fp16.trt')
 
     def test_yolov8n_is_the_oak_d_s_with_centers_and_yolo26n_and_its_seg_the_oak4_s_with_corners(self) -> None:
         self.assertEqual([(m.card.name, m.card.layout, m.card.masks) for m in PersonDetectorModel],
-                         [('yolov8n_coco_512x448', BoxLayout.CENTER, False), ('yolo26n_coco_640x512', BoxLayout.CORNERS, False),
-                          ('yolo26n_seg_coco_640x512', BoxLayout.CORNERS, True)])
+                         [('yolov8n_coco_512x448', BoxLayout.CENTER, False), ('yolo26n_coco_640x512_fp16', BoxLayout.CORNERS, False),
+                          ('yolo26n_seg_coco_640x512_fp16', BoxLayout.CORNERS, True)])
 
 
 class MissingModelTest(unittest.TestCase):
