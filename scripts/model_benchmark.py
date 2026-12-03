@@ -133,7 +133,7 @@ def model_settings(app_group: BaseSettings, model_type: ModelType) -> BaseSettin
     Its model files are the app's: the ONNX files in the repo's `data/models`, the engines in the app's model folder.
     """
     copy = type(app_group)()
-    for name in ('max_players', 'onnx_path', 'engine_path'):
+    for name in ('onnx_path', 'engine_path'):
         if hasattr(app_group, name):
             setattr(copy, name, getattr(app_group, name))
     copy.model_type = model_type
@@ -167,18 +167,18 @@ def gpu_used_mb() -> float:
 
 
 def run_model(name: str, worker_class: Callable[..., Any], add_callback: Callable, read_output: Callable, settings: BaseSettings,
-              model: str, crop_w: int, crop_h: int, warmup: int, iterations: int, image: Path | None,
+              max_players: int, model: str, crop_w: int, crop_h: int, warmup: int, iterations: int, image: Path | None,
               seed: int) -> tuple[dict[str, np.ndarray], float, dict[str, dict[str, float]]]:
     """Time one model; returns the last batch's outputs, the GPU memory its worker took (MB) and the timers' stats
     (the worker's own and the latency).
 
     The stats are read here, while the timers live: the session holds them weakly.
     """
-    label = f"{name} {settings.model_type.name} {model} b{settings.max_players}"
+    label = f"{name} {settings.model_type.name} {model} b{max_players}"
     latency_timer = PerformanceTimer(name=f"{label} latency")
 
     memory_before = gpu_used_mb()
-    worker = worker_class(settings)
+    worker = worker_class(settings, max_players)
     result: dict[str, Any] = {}
     done = Event()
 
@@ -197,7 +197,7 @@ def run_model(name: str, worker_class: Callable[..., Any], add_callback: Callabl
             time.sleep(0.05)
         memory_mb = gpu_used_mb() - memory_before
 
-        poses, crops = make_batch(settings.max_players, crop_w, crop_h, image, seed)
+        poses, crops = make_batch(max_players, crop_w, crop_h, image, seed)
         timestamps: list[dict[int, float]] = [{0: 0.0}] if name == 'pose' else []      # a pose set names its images
         for i in range(warmup + iterations):
             done.clear()
@@ -325,6 +325,7 @@ def main() -> None:
                 or (args.models is not None and name not in args.models):
             continue
         settings = model_settings(groups[-1], model_type)
+        max_players: int = app_settings.max_players      # the batch: the app's players
         crop_worker: Callable[..., Any]
         if name == 'segmentation':
             model_name: str = segmentation.MODEL
@@ -334,8 +335,8 @@ def main() -> None:
             model: Any = groups[0]          # the model's choice, with its size
             model_name, crop_w, crop_h = model.model, model.width, model.height
             crop_worker = partial(worker_class, model)
-        logger.info("%s: %s, batch %d, crop %dx%d", name, model_name, settings.max_players, crop_w, crop_h)
-        model_outputs, memory_mb, model_stats = run_model(name, crop_worker, add_callback, read_output, settings, model_name,
+        logger.info("%s: %s, batch %d, crop %dx%d", name, model_name, max_players, crop_w, crop_h)
+        model_outputs, memory_mb, model_stats = run_model(name, crop_worker, add_callback, read_output, settings, max_players, model_name,
                                                           crop_w, crop_h,
                                                           args.warmup, args.iterations, args.image, args.seed)
         stats.update(model_stats)

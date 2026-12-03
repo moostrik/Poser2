@@ -79,15 +79,12 @@ class DebugLayer(IntEnum):
 
 
 class BeamLayersSettings(BaseSettings):
-    """Per-layer composition settings — the beam-mode block of the pool.
-    `spin_down_seconds` is a hidden relay (from the root) into wind_down — the spin-down
-    slider's visible home is the states panel, next to spin_up."""
-    spin_down_seconds: Field[float] = Field(10.0, min=1.0, max=60.0, step=0.5, visible=False, description="S9–S11 wall fade (s), hidden relay from states into wind_down")
+    """Per-layer composition settings — the beam-mode block of the pool."""
     beam_blue_sound:    Group[BeamBlueSoundSettings]    = Group(BeamBlueSoundSettings)
     beam_playhead:      Group[BeamPlayheadSettings]     = Group(BeamPlayheadSettings)
     beam_flash:         Group[BeamFlashSettings]        = Group(BeamFlashSettings)
-    beam_wind_down:     Group[BeamWindDownSettings]     = Group(BeamWindDownSettings, share=[spin_down_seconds.as_('spin_down_seconds')])
-    beam_sync_wind_down: Group[BeamWindDownSettings]    = Group(BeamWindDownSettings, share=[spin_down_seconds.as_('spin_down_seconds')])
+    beam_wind_down:     Group[BeamWindDownSettings]     = Group(BeamWindDownSettings)
+    beam_sync_wind_down: Group[BeamWindDownSettings]    = Group(BeamWindDownSettings)
     beam_test:          Group[BeamTestSettings]         = Group(BeamTestSettings)
 
 
@@ -114,13 +111,9 @@ class LightSettings(BaseSettings):
     """Settings for the LED light system (conductor thread + layers + compositor)."""
 
     # Construction / wiring (INIT — requires restart to take effect)
-    max_players:      Field[int]   = Field(3,    min=1,   max=16,   access=Field.INIT, description="Players tracked at most (shared from the root)")
-    num_cams:      Field[int]   = Field(1,    min=1,   max=16,   access=Field.INIT, description="Number of cameras")
     light_rate:       Field[float] = Field(32.0, min=1,   max=120,  description="Light tick rate (fps, shared from the root)")
     light_resolution: Field[int]   = Field(3600, min=256, max=4000, access=Field.INIT, description="Projection resolution (pixels per turn)")
     fov: Field[float] = Field(110.0, access=Field.INIT, description="Camera horizontal FOV (°), relay from root; set on the camera panel")
-    spin_down_seconds: Field[float] = Field(10.0, min=1.0, max=60.0, step=0.5, visible=False, description="S9–S11 wall fade (s), hidden relay from states into wind_down")
-
     brightness:     Field[float] = Field(1.0, min=0.0, max=1.0, step=0.01, description="Main brightness of the composite (gamma and floor: light sender)", newline=True, pinned=Pinned.MAIN)
 
     # Debug override — a first-class select ABOVE the state machine: choosing a layer IS
@@ -135,10 +128,10 @@ class LightSettings(BaseSettings):
     output:      Field[Verdict] = Field(Verdict.GREY, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps,
                                       description="Light frame rate, average (fps); amber and red by its lows against light_rate")
 
-    clock:        Group[ClockSettings]        = Group(ClockSettings, share=[light_rate])
-    motor:        Group[MotorSettings]        = Group(MotorSettings, share=[motor_simulate.as_('simulate'), light_rate])
+    clock:        Group[ClockSettings]        = Group(ClockSettings)
+    motor:        Group[MotorSettings]        = Group(MotorSettings, share=[motor_simulate.as_('simulate')])
     playhead:     Group[PlayheadSettings]     = Group(PlayheadSettings)
 
     # The per-layer composition settings pool, grouped by mode (mirrors layers/beam|projection/).
-    beam_layers:       Group[BeamLayersSettings]       = Group(BeamLayersSettings, share=[spin_down_seconds.as_('spin_down_seconds')])
+    beam_layers:       Group[BeamLayersSettings]       = Group(BeamLayersSettings)
     projection_layers: Group[ProjectionLayersSettings] = Group(ProjectionLayersSettings, share=[fov.as_('fov')])

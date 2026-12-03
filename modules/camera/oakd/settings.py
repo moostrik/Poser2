@@ -30,10 +30,5 @@ class OakCameraSettings(OakDeviceSettings):
                                          description="Where the frame is straightened: CAMERA, its warp; PC, the uploader")
     model_chain:    Field[ModelChain] = Field(ModelChain.DETECTOR, access=Field.INIT, description="Models on the camera: none, or a detector")
 
-    # Two values arrive shared from the camera group and are relayed one level further into their groups, so the
-    # panel shows them with the rest of their controls. Invisible here: they are plumbing, not a second copy to set.
-    auto_exposure:  Field[bool]  = Field(True, visible=False, description="Relayed to sensor.auto_exposure")
-    flood_light:    Field[float] = Field(0.0, min=0.0, max=1.0, visible=False, description="Relayed to ir_lights.flood_light")
-
-    sensor:       Group[OakSensorSettings]   = Group(OakSensorSettings, share=[auto_exposure])
-    ir_lights:    Group[IrLightSettings]     = Group(IrLightSettings, share=[flood_light])
+    sensor:       Group[OakSensorSettings]   = Group(OakSensorSettings)
+    ir_lights:    Group[IrLightSettings]     = Group(IrLightSettings)

@@ -45,7 +45,8 @@ def _debug_motor_mode(selection: DebugLayer, layers: dict[LayerId, BaseLayer]) -
 class Conductor(Thread):
     """Runs the light loop at a fixed rate (light_rate Hz); see the module docstring."""
 
-    def __init__(self, settings: LightSettings, instrument: PoseInstrumentSettings, board: RenderBoard, pose_stage: int) -> None:
+    def __init__(self, settings: LightSettings, max_players: int, num_cams: int, instrument: PoseInstrumentSettings, board: RenderBoard,
+                 pose_stage: int) -> None:
         super().__init__(daemon=True, name="LightConductor")
 
         self._stop_event = Event()
@@ -57,7 +58,6 @@ class Conductor(Thread):
         self._clock                 = Clock(settings.clock)
 
         resolution: int             = settings.light_resolution
-        max_players: int            = settings.max_players
 
         # The unified layer pool — one instance per LayerId, each reading its own settings
         # group (beam_layers / projection_layers, mirroring the folder taxonomy); each layer's
@@ -74,7 +74,7 @@ class Conductor(Thread):
             LayerId.projection_playhead: ProjectionPlayhead (resolution, HI.projection_playhead, instrument.playhead, instrument.mask, board, pose_stage),
             LayerId.flood:               Flood              (resolution, HI.flood,               board),
             LayerId.test_player_lines:   TestPlayerLines    (resolution, HI.test_player_lines,   board, pose_stage),
-            LayerId.test_calibration:    TestCalibration    (resolution, HI.test_calibration,    settings.num_cams, board),
+            LayerId.test_calibration:    TestCalibration    (resolution, HI.test_calibration,    num_cams, board),
             LayerId.test_fill:           TestFill           (resolution, HI.test_fill,           board),
             LayerId.test_pulse:          TestPulse          (resolution, HI.test_pulse,          board),
             LayerId.test_chase:          TestChase          (resolution, HI.test_chase,          board),

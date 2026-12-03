@@ -22,7 +22,8 @@ class RegimeSwitchTest(unittest.TestCase):
 
     def setUp(self) -> None:
         settings = Settings().setup
-        self.conductor = Conductor(settings.light, settings.pose_instrument, board=RenderBoard(), pose_stage=int(Stage.LERP))
+        self.conductor = Conductor(settings.light, settings.max_players, settings.num_cams, settings.pose_instrument, board=RenderBoard(),
+                                   pose_stage=int(Stage.LERP))
         self.frames: list[LightFrame] = []
         self.conductor.add_light_frame_callback(self.frames.append)
         self.time: float = 0.0
@@ -76,7 +77,8 @@ class OutputTest(unittest.TestCase):
         DropWarning.clear()
         self.addCleanup(DropWarning.clear)
         self.settings = Settings().setup
-        self.conductor = Conductor(self.settings.light, self.settings.pose_instrument, board=RenderBoard(), pose_stage=int(Stage.LERP))
+        self.conductor = Conductor(self.settings.light, self.settings.max_players, self.settings.num_cams, self.settings.pose_instrument,
+                                   board=RenderBoard(), pose_stage=int(Stage.LERP))
 
     def run_from(self, start: float, seconds: float, rate: float) -> float:
         for index in range(round(seconds * rate)):

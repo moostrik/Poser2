@@ -93,8 +93,6 @@ class WhiteSpaceCameraSettings(OakCameraSettings):
 
 class OakGroup(BaseSettings):
     fov               : Field[float]           = Field(127.0, access=Field.INIT, description="Camera horizontal FOV (°), quoted for the full sensor width")
-    num_cams       : Field[int]             = Field(4, access=Field.INIT, visible=False, description="Number of cameras")
-    fps               : Field[float]           = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera frame rate")
     model_chain       : Field[ModelChain]      = Field(ModelChain.DETECTOR, access=Field.INIT, description="Models on the cameras: OFF, or DETECTOR (YOLO and its tracker, on the devices)")
     color             : Field[bool]            = Field(False, access=Field.INIT, description="Color camera (False = mono)")
     square            : Field[bool]            = Field(True, access=Field.INIT, description="Use square aspect ratio")
@@ -109,18 +107,18 @@ class OakGroup(BaseSettings):
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
-    _cam_share: list = [fps, color, square, model_chain, resolution, model_path, flood_light, fov, view_tilt,
-                        frame_height, auto_exposure]
+    _cam_share: list = [color, square, model_chain, resolution, model_path, flood_light.as_('ir_lights.flood_light'), fov,
+                        view_tilt, frame_height, auto_exposure.as_('sensor.auto_exposure')]
 
     cam_0     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     cam_1     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     cam_2     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     cam_3     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]   = Group(CameraHealthSettings)
-    simulator : Group[PlayerSettings]         = Group(PlayerSettings, share=[fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
+    simulator : Group[PlayerSettings]         = Group(PlayerSettings, defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
     person_detector  : Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The person detector's thresholds, the camera's and the PC's")
-    frame_sync: Group[CameraSyncSettings]         = Group(CameraSyncSettings, share=[fps])
-    tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
+    frame_sync: Group[CameraSyncSettings]         = Group(CameraSyncSettings)
+    tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings)
 
     @property
     def cameras(self) -> list[WhiteSpaceCameraSettings]:
@@ -141,7 +139,6 @@ class InOutGroup(BaseSettings):
     """Sender/receiver per domain: the light sender feeds the fixture and its receiver
     hears the fall sensor (plain UDP); the sound sender feeds Max and its receiver hears
     /WS/idle/blue/left and /right (real OSC)."""
-    max_players:     Field[int] = Field(8,   access=Field.INIT, visible=False)
     resolution:      Field[int] = Field(3600, access=Field.INIT, visible=False)
     osc_light_sender  : Group[OscLightSenderSettings]   = Group(OscLightSenderSettings, share=[resolution])
     udp_light_receiver: Group[UdpLightReceiverSettings] = Group(UdpLightReceiverSettings)
@@ -159,54 +156,39 @@ class BboxFeature(BaseSettings):
 
 
 class PointFeature(BaseSettings):
-    frequency       : Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency: Field[float] = Field(32.0)
-
     confidence      : Group[nodes.DualConfidenceFilterSettings] = Group(nodes.DualConfidenceFilterSettings)
     sticky          : Group[nodes.StickyFillerSettings]      = Group(nodes.StickyFillerSettings)
 
 
     smoother         : Group[nodes.EuroSmootherSettings]      = Group(nodes.EuroSmootherSettings)
     prediction       : Group[nodes.PredictorSettings]         = Group(nodes.PredictorSettings)
-    interpolator     : Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
+    interpolator     : Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings)
 
 
 class AngleFeature(BaseSettings):
-    frequency       : Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency: Field[float] = Field(32.0)
-
     smoother    : Group[nodes.EuroSmootherSettings]      = Group(nodes.EuroSmootherSettings)
     prediction  : Group[nodes.PredictorSettings]         = Group(nodes.PredictorSettings)
-    interpolator: Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
+    interpolator: Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings)
     rate_limiter: Group[nodes.RateLimiterSettings]       = Group(nodes.RateLimiterSettings)
     sticky      : Group[nodes.StickyFillerSettings]      = Group(nodes.StickyFillerSettings)
 
 
 class AzimuthFeature(BaseSettings):
-    frequency       : Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency: Field[float] = Field(32.0)
-
     smoother    : Group[nodes.EuroSmootherSettings]      = Group(nodes.EuroSmootherSettings)
     prediction  : Group[nodes.PredictorSettings]         = Group(nodes.PredictorSettings)
-    interpolator: Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
+    interpolator: Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings)
 
 
 class DistanceFeature(BaseSettings):
-    frequency       : Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency: Field[float] = Field(32.0)
-
     smoother    : Group[nodes.EuroSmootherSettings]      = Group(nodes.EuroSmootherSettings)
-    interpolator: Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
+    interpolator: Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings)
 
 
 class VelocityFeature(BaseSettings):
-    frequency       : Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency: Field[float] = Field(32.0)
-
     extractor   : Group[nodes.AngleVelocityExtractorSettings] = Group(nodes.AngleVelocityExtractorSettings)
     smoother    : Group[nodes.EuroSmootherSettings]      = Group(nodes.EuroSmootherSettings)
     prediction  : Group[nodes.PredictorSettings]         = Group(nodes.PredictorSettings)
-    interpolator: Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
+    interpolator: Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings)
     sticky      : Group[nodes.StickyFillerSettings]      = Group(nodes.StickyFillerSettings)
 
 
@@ -216,10 +198,6 @@ class MotionFeature(BaseSettings):
 
 
 class SimilarityFeature(BaseSettings):
-    frequency       : Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency: Field[float] = Field(32.0)
-    max_players     : Field[int]   = Field(3, min=1, max=16, access=Field.INIT, description="Players tracked at most, the similarity row's width (shared from root)")
-
     # In pipeline order, group steps on the SMOOTH poses: the posture similarity (distance in degrees →
     # 0..1) stamped on the poses, a present pair's gap held, the pair weighted by the arm deviation out of
     # neutral; then smoothed.
@@ -229,7 +207,7 @@ class SimilarityFeature(BaseSettings):
     smoother             : Group[nodes.EuroSmootherSettings]          = Group(nodes.EuroSmootherSettings)
     # LERP: interpolated to the output rate (the motion gate has no settings), then the group sync: the group's
     # level by its mode and the gate on it, with hysteresis, written to the LERP group record for the show.
-    interpolator         : Group[nodes.ChaseInterpolatorSettings]     = Group(nodes.ChaseInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
+    interpolator         : Group[nodes.ChaseInterpolatorSettings]     = Group(nodes.ChaseInterpolatorSettings)
     group_sync           : Group[nodes.GroupSyncSettings]             = Group(nodes.GroupSyncSettings)
 
 
@@ -239,7 +217,6 @@ class SimilarityFeature(BaseSettings):
 
 class PcGroup(BaseSettings):
     """What only the PC runs by: its models' runtime and files, and each model's run, in the order they run."""
-    max_players      : Field[int]       = Field(3, min=1, max=16, access=Field.INIT, visible=False)
     model_type       : Field[ModelType] = Field(ModelType.TRT, access=Field.INIT, description="Runtime the models run on")
     onnx_path        : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     engine_path      : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
@@ -252,12 +229,6 @@ class PcGroup(BaseSettings):
 
 
 class PoseGroup(BaseSettings):
-    max_players      : Field[int]       = Field(3, min=1, max=16, access=Field.INIT, description="Players tracked at most (shared from root max_players)")
-    frequency        : Field[float]     = Field(30.0, access=Field.INIT)
-    output_frequency : Field[float]     = Field(32.0, min=1.0, max=120.0, description="LERP tick rate (fps, shared from the root light_rate)")
-
-    _feature_share: list = [frequency, output_frequency]
-
     pose            : Group[PoseModelSettings]               = Group(PoseModelSettings, description="The pose model")
     perception      : Group[BoxPredictionPerceptionSettings] = Group(BoxPredictionPerceptionSettings)
     pose_crop       : Group[CropExtractorSettings]           = Group(CropExtractorSettings)
@@ -268,14 +239,14 @@ class PoseGroup(BaseSettings):
     arm_deviation_extractor: Group[nodes.ArmDeviationExtractorSettings] = Group(nodes.ArmDeviationExtractorSettings)
     arm_travel_extractor: Group[nodes.ArmTravelExtractorSettings] = Group(nodes.ArmTravelExtractorSettings)
     torso_tilt_extractor: Group[nodes.TorsoTiltExtractorSettings] = Group(nodes.TorsoTiltExtractorSettings)
-    bbox            : Group[BboxFeature]                     = Group(BboxFeature, share=_feature_share)
-    point           : Group[PointFeature]                    = Group(PointFeature, share=_feature_share)
-    angle           : Group[AngleFeature]                    = Group(AngleFeature, share=_feature_share)
-    azimuth         : Group[AzimuthFeature]                  = Group(AzimuthFeature, share=_feature_share)
-    distance        : Group[DistanceFeature]                 = Group(DistanceFeature, share=_feature_share)
-    velocity       : Group[VelocityFeature]                 = Group(VelocityFeature, share=_feature_share)
+    bbox            : Group[BboxFeature]                     = Group(BboxFeature)
+    point           : Group[PointFeature]                    = Group(PointFeature)
+    angle           : Group[AngleFeature]                    = Group(AngleFeature)
+    azimuth         : Group[AzimuthFeature]                  = Group(AzimuthFeature)
+    distance        : Group[DistanceFeature]                 = Group(DistanceFeature)
+    velocity       : Group[VelocityFeature]                 = Group(VelocityFeature)
     motion          : Group[MotionFeature]                   = Group(MotionFeature)
-    similarity      : Group[SimilarityFeature]               = Group(SimilarityFeature, share=[frequency, output_frequency, max_players])
+    similarity      : Group[SimilarityFeature]               = Group(SimilarityFeature)
     # LERP: the hit sync records the hit poses and writes the streak of alike ones to the group record (pose/hit_sync.py).
     hit_sync        : Group[HitSyncSettings]                 = Group(HitSyncSettings)
     window_raw      : Group[window.WindowNodeSettings]       = Group(window.WindowNodeSettings)
@@ -293,9 +264,6 @@ class SessionGroup(BaseSettings):
     """App session group — composes ChunkTimerSettings with app-specific recorders.
     Recording is decoupled from the show: it works stand-alone and during session mode,
     and nothing here touches the state machine."""
-    num_cams:   Field[int]   = Field(4, access=Field.INIT, description="Number of cameras")
-    fps:           Field[float] = Field(30.0, access=Field.INIT, description="Camera frame rate")
-
     start:         Field[bool]  = Field(False, widget=Widget.button, description="Start recording")
     stop:          Field[bool]  = Field(False, widget=Widget.button, description="Stop recording")
     output_path:   Field[str]   = Field("recordings", access=Field.INIT, description="Recordings output directory")
@@ -308,7 +276,7 @@ class SessionGroup(BaseSettings):
 
     osc:      Group[OscReceiverSettings]    = Group(OscReceiverSettings)
     control:  Group[ChunkTimerSettings]     = Group(ChunkTimerSettings, share=_session_share)
-    video:    Group[RecorderSettings]       = Group(RecorderSettings, share=_recorder_share + [fps])
+    video:    Group[RecorderSettings]       = Group(RecorderSettings, share=_recorder_share)
     # The tracker diagnosis journal runs for the whole app run while enabled, so it deliberately
     # does not share the session start/stop buttons.
     journal:  Group[TrackerJournalSettings] = Group(TrackerJournalSettings)
@@ -384,8 +352,6 @@ class RenderSettings(BaseSettings):
                                            description="Which camera row to show: the delivered frames, the 360° strip, or both")
     azimuth_overlay: Field[bool] = Field(True, description="Eye (solid) and bbox (faint) azimuth lines over the projection row")
     pose_figures:    Field[bool] = Field(True, description="Each pose as a figure over the projection row, at its azimuth")
-    num_cams:    Field[int]  = Field(4, access=Field.INIT, visible=False, description="Number of cameras")
-    max_players: Field[int]  = Field(4, access=Field.INIT, visible=False, description="Players tracked at most (shared from the root): the pose row's columns")
     view_tilt:   Field[float] = Field(0.0, access=Field.INIT, visible=False, description="Where the straight images look (°), shared from the root — relayed to the panorama layer")
     preview:     Group[PreviewGroup]        = Group(PreviewGroup)
     data_time:   Group[_MotionTimeDrawSettings] = Group(_MotionTimeDrawSettings)
@@ -419,17 +385,24 @@ class SetupSettings(BaseSettings):
 
     # In panel order: what you look at, what you capture, the wires out, the sensors, what is made of
     # them, and what the show does with it.
-    render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams, view_tilt])
-    session: Group[SessionGroup]    = Group(SessionGroup, share=[num_cams, input_fps.as_('fps')])
-    inout  : Group[InOutGroup]      = Group(InOutGroup, share=[max_players, light_resolution.as_('resolution')])
-    camera : Group[OakGroup]        = Group(OakGroup, share=[num_cams, input_fps.as_('fps'), fov, view_tilt, frame_height, resolution])
+    render : Group[RenderSettings]  = Group(RenderSettings, share=[view_tilt])
+    session: Group[SessionGroup]    = Group(SessionGroup, share=[input_fps.as_('video.fps')])
+    inout  : Group[InOutGroup]      = Group(InOutGroup, share=[light_resolution.as_('resolution')])
+    camera : Group[OakGroup]        = Group(OakGroup, share=[input_fps.as_('cam_0.fps'), input_fps.as_('cam_1.fps'), input_fps.as_('cam_2.fps'), input_fps.as_('cam_3.fps'),
+                                                             input_fps.as_('simulator.fps'), input_fps.as_('frame_sync.fps'),
+                                                             input_fps.as_('tracklet_sync.fps'), fov, view_tilt, frame_height, resolution])
     # Its own group, not under `camera`: the tracker fuses the cameras' output, as `pose` does, and
     # nothing in it is a camera setting. The frame's shape is shared in straight from the root.
     tracker: Group[PanoramicTrackerSettings] = Group(PanoramicTrackerSettings, share=[fov, resolution, view_tilt, frame_height])
-    pc     : Group[PcGroup]         = Group(PcGroup, share=[max_players], description="What only the PC runs by")
+    pc     : Group[PcGroup]         = Group(PcGroup, description="What only the PC runs by")
     # The LERP stage is ticked by the light conductor, so its interpolators step at the light rate.
-    pose   : Group[PoseGroup]       = Group(PoseGroup, share=[max_players, input_fps.as_('frequency'), light_rate.as_('output_frequency')])
-    light  : Group[LightSettings]   = Group(LightSettings, share=[max_players, num_cams, light_rate, light_resolution.as_('light_resolution'), fov, spin_down_seconds])
+    pose   : Group[PoseGroup]       = Group(PoseGroup, share=[input_fps.as_('bbox.frequency'), light_rate.as_('bbox.output_frequency'),
+                                                              input_fps.as_('point.interpolator.input_frequency'), input_fps.as_('angle.interpolator.input_frequency'), input_fps.as_('azimuth.interpolator.input_frequency'), input_fps.as_('distance.interpolator.input_frequency'), input_fps.as_('velocity.interpolator.input_frequency'), input_fps.as_('similarity.interpolator.input_frequency'),
+                                                              light_rate.as_('point.interpolator.output_frequency'), light_rate.as_('angle.interpolator.output_frequency'), light_rate.as_('azimuth.interpolator.output_frequency'), light_rate.as_('distance.interpolator.output_frequency'), light_rate.as_('velocity.interpolator.output_frequency'), light_rate.as_('similarity.interpolator.output_frequency')])
+    light  : Group[LightSettings]   = Group(LightSettings, share=[light_rate, light_rate.as_('clock.light_rate'), light_rate.as_('motor.light_rate'),
+                                                                  light_resolution.as_('light_resolution'), fov,
+                                                                  spin_down_seconds.as_('beam_layers.beam_wind_down.spin_down_seconds'),
+                                                                  spin_down_seconds.as_('beam_layers.beam_sync_wind_down.spin_down_seconds')])
     # The pose instrument's values: its own root group, not a layer group (POSE_INSTRUMENT.md, Settings).
     pose_instrument: Group[PoseInstrumentSettings] = Group(PoseInstrumentSettings)
     states : Group[StateMachineSettings] = Group(StateMachineSettings, share=[spin_down_seconds])

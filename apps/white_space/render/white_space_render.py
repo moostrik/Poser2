@@ -46,10 +46,10 @@ class WhiteSpaceRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, window: WhiteSpaceWindowManagerSettings,
                  tracker: PanoramicTrackerSettings,
                  cameras: Sequence[RigCameraSettings],
-                 angle_extractor: nodes.AngleExtractorSettings) -> None:
+                 angle_extractor: nodes.AngleExtractorSettings, max_players: int, num_cams: int) -> None:
         super().__init__(window)
-        self.max_players: int = settings.max_players
-        self.num_cams: int = settings.num_cams
+        self.max_players: int = max_players
+        self.num_cams: int = num_cams
         self.dummy_id: int = dummy_id(self.max_players)
         self._pose_slots: list[int | None] = [None] * POSE_SLOTS     # POSE layout: which pose is in which slot
         self.settings: RenderSettings = settings

@@ -50,7 +50,7 @@ class WhiteSpaceMain:
         self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
 
         max_players: int = self.settings.setup.max_players
-        num_cams: int = self.settings.setup.camera.num_cams
+        num_cams: int = self.settings.setup.num_cams
         logger.info("Settings loaded: %s players, %s cameras, simulation=%s", max_players, num_cams, simulation)
         ps = self.settings.setup.pose
 
@@ -168,7 +168,8 @@ class WhiteSpaceMain:
         self.perception.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
         # WS PIPELINE — light output
         # The show reads LERP poses: the stable eye azimuth, and the only stage with PlayheadOffset.
-        self.conductor = Conductor(self.settings.setup.light, self.settings.setup.pose_instrument, board=self.board, pose_stage=int(Stage.LERP))
+        self.conductor = Conductor(self.settings.setup.light, max_players, num_cams, self.settings.setup.pose_instrument, board=self.board,
+                                   pose_stage=int(Stage.LERP))
         # One receiver per domain, matching each source's actual transport: the fixture
         # firmware sends the fall as a plain UDP text packet (not OSC) to the light
         # receiver's port; Max sends /WS/idle/blue/left and /right as real OSC (the UDP
@@ -200,7 +201,7 @@ class WhiteSpaceMain:
 
         # RENDER
         self.render = WhiteSpaceRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.settings.setup.tracker,
-                                       self.settings.setup.camera.cameras, ps.angle_extractor)
+                                       self.settings.setup.camera.cameras, ps.angle_extractor, max_players, num_cams)
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
@@ -308,9 +309,9 @@ class WhiteSpaceMain:
         sim = self.settings.setup.camera.simulator
         return {
             'app': APP_NAME,
-            'num_cams': self.settings.setup.camera.num_cams,
+            'num_cams': self.settings.setup.num_cams,
             'max_players': self.settings.setup.max_players,
-            'fps': self.settings.setup.camera.fps,
+            'fps': self.settings.setup.input_fps,
             'track': self.settings.setup.tracker.to_dict(),
             'source': {'folder': sim.folder, 'start': sim.in_out[0], 'end': sim.in_out[1]}
                       if self.player else None,

@@ -486,7 +486,7 @@ class DebugOverrideTest(unittest.TestCase):
         settings = LightSettings()
         settings.debug = DebugLayer.test_pose_waves
         with self.assertLogs("apps.white_space.light.conductor", level="WARNING"):
-            Conductor(settings, PoseInstrumentSettings(), RenderBoard(), pose_stage=4)
+            Conductor(settings, 3, 1, PoseInstrumentSettings(), RenderBoard(), pose_stage=4)
         self.assertEqual(DebugLayer(int(settings.debug)), DebugLayer.test_pose_waves)
 
 
