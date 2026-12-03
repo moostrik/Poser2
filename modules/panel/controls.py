@@ -1473,7 +1473,7 @@ def unbind_all(controls: list[Control]) -> None:
 
 class Parts(Control):
     """Numbers side by side behind one value, each with its letter, dragged per digit: a point's x and y, a rect's x,
-    y, w and h. `PARTS` names them, `parts` splits a value and `join` makes one."""
+    y, w and h, each within the field's min and max. `PARTS` names them, `parts` splits a value and `join` makes one."""
     PARTS: ClassVar[tuple[str, ...]] = ()
     natural = True
 
@@ -1488,7 +1488,7 @@ class Parts(Control):
         with self.box("poser-parts"):
             for index, (letter, part) in enumerate(zip(self.PARTS, self.parts(self.shown))):
                 ui.label(letter).classes("poser-field-name")
-                number = DragNumber(part, min=None, max=None, step=0.001, decimals=3, readonly=self.locked)
+                number = DragNumber(part, min=self.field.min, max=self.field.max, step=0.001, decimals=3, readonly=self.locked)
                 self.numbers.append(number)
                 if not self.locked:
                     number.on_change(lambda v, index=index: self._commit_part(index, v))

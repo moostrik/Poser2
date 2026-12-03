@@ -95,9 +95,9 @@ class TestPage(unittest.TestCase):
             .map(box => box.closest('[data-description]')?.dataset.description || 'pinned')""")
         self.assertEqual(overlaps, [])
 
-    def drag(self, digit: int, dy: float) -> str:
-        """Drag the number field's *digit*-th character up by *dy* px; its text after."""
-        number = self.page.locator(".poser-field[data-description=number] .poser-digits")
+    def drag(self, digit: int, dy: float, field: str = "number", part: int = 0) -> str:
+        """Drag the *digit*-th character of *field*'s *part*-th number up by *dy* px; its text after."""
+        number = self.page.locator(f".poser-field[data-description={field}] .poser-digits").nth(part)
         box = number.locator(f"[data-index='{digit}']").bounding_box()
         assert box is not None
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
@@ -113,6 +113,11 @@ class TestPage(unittest.TestCase):
         self.assertEqual(self.drag(2, -3 * PIXELS - 2), "2.7")
         self.assertEqual(self.drag(0, 10 * PIXELS), "5.0")
         self.assertEqual(self.drag(0, -20 * PIXELS), "0.0")
+
+    def test_a_rect_s_numbers_stay_within_the_field_s_min_and_max(self) -> None:
+        # the rect is 0, 0, 1, 1 within 0 to 1: its x and its w are its first and third numbers
+        self.assertEqual(self.drag(0, -2 * PIXELS - 2, "rect", 0), "0.000")
+        self.assertEqual(self.drag(0, 2 * PIXELS + 2, "rect", 2), "1.000")
 
     def test_a_click_on_a_switch_s_pill_or_name_flips_it_once(self) -> None:
         switch = self.page.locator(".poser-field[data-description=switch]")

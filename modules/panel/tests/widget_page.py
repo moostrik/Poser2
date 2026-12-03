@@ -39,7 +39,7 @@ class Widgets(BaseSettings):
     color:        Field[Color]       = Field(Color(1.0, 0.5, 0.0), description="color")
     color_alpha:  Field[Color]       = Field(Color(1.0, 0.5, 0.0, 0.5), widget=Widget.color_alpha, description="color_alpha")
     point2f:      Field[Point2f]     = Field(Point2f(0.5, 0.5), description="point2f")
-    rect:         Field[Rect]        = Field(Rect(0.0, 0.0, 1.0, 1.0), description="rect")
+    rect:         Field[Rect]        = Field(Rect(0.0, 0.0, 1.0, 1.0), min=0.0, max=1.0, description="rect")
     checklist:    Field[list[Mode]]  = Field([Mode.A], widget=Widget.checklist, description="checklist")
     playlist:     Field[list[Mode]]  = Field([Mode.B], widget=Widget.playlist, description="playlist")
     order:        Field[list[Mode]]  = Field([Mode.C, Mode.A, Mode.B], widget=Widget.order, description="order")
