@@ -21,9 +21,9 @@ marks what is inferred from them.
 ## Settings and views
 
 The monitor's panel group (`Monitor2DLayerSettings`, `Monitor3DLayerSettings`) says what is drawn in `texture` and
-`view`, and how in its advanced fields, which the panel shows on its group's advanced line; `Monitor3DLayerSettings`
-adds the cube's `opacity`, `depth_fade`, `slice`, `slice_position` and `slice_focus`, advanced, and the `orbit` group,
-whose fold hides it. It has no row breaks of its own; the panel wraps them.
+`view`, and how in its sub-group `advanced` (`Monitor2DAdvancedSettings`), whose fold hides it;
+`Monitor3DAdvancedSettings` adds the cube's `opacity`, `depth_fade`, `slice`, `slice_position` and `slice_focus`, and
+the `orbit` group. It has no row breaks of its own; the panel wraps them.
 
 | Setting                  | Values                                                      | Means                                       |
 |--------------------------|-------------------------------------------------------------|---------------------------------------------|

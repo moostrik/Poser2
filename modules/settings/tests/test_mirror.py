@@ -32,7 +32,7 @@ class Child(BaseSettings):
 class Probe(BaseSettings):
     rate = Field(30.0)
     flag = Field(True, pinned=Pinned.MAIN)
-    count = Field(3, access=Field.INIT, advanced=True)
+    count = Field(3, access=Field.INIT)
     name = Field("abc", block="Name")
     mode = Field(Mode.B, min=1, max=2)
     blend = Field(Blend.ADD)
@@ -73,7 +73,7 @@ class TestDescribe(unittest.TestCase):
             for name, field in real.fields.items():
                 twin = other.fields[name]
                 for hint in ("min", "max", "step", "description", "label", "unit", "block", "width", "access",
-                             "visible", "pinned", "advanced", "saved"):
+                             "visible", "pinned", "saved"):
                     self.assertEqual(getattr(field, hint), getattr(twin, hint), f"{name}.{hint}")
                 if name != "where":
                     self.assertIs(Widget.resolve(field), Widget.resolve(twin), name)

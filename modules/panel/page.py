@@ -29,8 +29,8 @@ logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
 STATIC_URL = "/panel"
-COLUMN_MIN = 174    # px, the narrowest column of the grid
-BLOCK_GAP = 16      # px between two blocks, as panel.css has it
+GUTTER = 8          # px between two columns of the grid, as panel.css has it
+NARROW = 560        # px, the width under which a group's grid has 4 columns, as panel.css has it
 
 
 class HideToggle(NamedTuple):
@@ -48,8 +48,6 @@ TOGGLES = [
     HideToggle("tune",          "__hide_input__",    "hide-input",    "Input fields",    False),
 ]
 
-ADVANCED_KEY = "__advanced__"   # the state key, within a group's, of its advanced line
-
 
 # -- the settings tree -------------------------------------------------------------------
 
@@ -60,11 +58,6 @@ def has_visible_content(settings: BaseSettings) -> bool:
     if settings.actions:
         return True
     return any(has_visible_content(c) for c in settings.children.values())
-
-
-def advanced_count(settings: BaseSettings) -> int:
-    """The visible advanced fields of a settings instance's own, not its children's: what its advanced line shows."""
-    return sum(1 for field in settings.fields.values() if field.visible and field.advanced)
 
 
 class TabEntry(NamedTuple):
@@ -84,11 +77,11 @@ def tab_entries(root: BaseSettings) -> list[TabEntry]:
 
 def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
          depth: int, expansions: list[Foldable], path: str, layers: Layers | None = None) -> None:
-    """One settings instance's content, in the current slot: its fields in blocks, the line of its advanced fields
-    when it has any, then a group per child with visible content but a child of layers (`Group(layers=True)`).
+    """One settings instance's content, in the current slot: its fields in blocks, then a group per child
+    with visible content but a child of layers (`Group(layers=True)`).
 
-    *depth* counts from the nearest container, a tab or a layer's card: its own children are group boxes, deeper
-    ones sections. A field's `block` starts a block, a wrapping row of its label and fields; the fields before the
+    *depth* counts from the nearest container, a tab or a layer's card: its children are group boxes a step lighter
+    at each depth. A field's `block` starts a block, a wrapping row of its label and fields; the fields before the
     first one are a block too. *controls* collects the bound controls, to unbind when the client is gone,
     *expansions* the groups, for the expand/collapse-all buttons; *layers* what the layer lists show in their rows,
     its own child of layers or else its card's.
@@ -101,7 +94,7 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
     with ui.column().classes("poser-body w-full"):
         fields = [(name, field) for name, field in settings.fields.items() if field.visible]
         if fields:
-            with ui.element("div").classes("poser-fields w-full") as blocks:
+            with ui.element("div").classes("poser-fields w-full"):
                 block: ui.element | None = None
                 for name, field in fields:
                     if block is None or field.block is not None:
@@ -113,53 +106,28 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
                         control = build_entry(settings, name, field, layers)
                     if control.bound:
                         controls.append(control)
-            count: int = advanced_count(settings)
-            if count:
-                _advanced_line(blocks, count, state, state.card_key(path, ADVANCED_KEY))
 
+        position: int = 0       # a top group's place among its container's, which picks its hue
         for name, child in settings.children.items():
             group = getattr(type(settings), name, None)
             if has_visible_content(child) and not (isinstance(group, Group) and group.layers):
                 description: str = group.description if isinstance(group, Group) else ""
                 group_box(name, child, controls, state, depth=depth, expansions=expansions, path=path,
-                          description=description, layers=layers)
-
-
-def _advanced_line(blocks: ui.element, count: int, state: PanelState, key: str) -> None:
-    """The line under a group's fields that shows or hides its *count* advanced fields in place, in *blocks*; the
-    state remembers whether they are shown."""
-    shown: list[bool] = [state.card_open(key)]
-    with ui.row().classes("poser-advanced-line items-center no-wrap gap-1") as line:
-        ui.label(f"Advanced ({count})")
-        arrow = ui.icon("expand_more").classes("poser-group-arrow")
-
-    def show() -> None:
-        if shown[0]:
-            blocks.classes(add="poser-show-advanced")
-            arrow.classes(remove="poser-arrow-closed")
-        else:
-            blocks.classes(remove="poser-show-advanced")
-            arrow.classes(add="poser-arrow-closed")
-
-    def toggle() -> None:
-        shown[0] = not shown[0]
-        state.set_card_open(key, shown[0])
-        show()
-
-    line.on("click", toggle)
-    show()
+                          description=description, layers=layers, hue=position if depth == 0 else None)
+                position += 1
 
 
 def group_box(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
               depth: int, expansions: list[Foldable], path: str, description: str = "",
-              layers: Layers | None = None) -> None:
-    """One settings instance as a group (`controls.GroupBox`): a group box at *depth* 0, a section deeper; its name in
-    the title line, its group's `description` as the name's tooltip, its body inside, greyed and locked when it is
-    inactive; with groups inside, a button that opens or folds them all. The state remembers whether it is open."""
+              layers: Layers | None = None, hue: int | None = None) -> None:
+    """One settings instance as a group (`controls.GroupBox`), a step lighter at each *depth*; a top group in the
+    *hue* of its position, which the groups inside it carry too; its name in the top line, its group's `description`
+    as the name's tooltip, its body inside, greyed and locked when it is inactive; with groups inside, a button that
+    opens or folds them all. The state remembers whether it is open."""
     key = state.card_key(path, name)
     inner: list[Foldable] = []
     holds_groups: bool = any(has_visible_content(child) for child in settings.children.values())
-    box = GroupBox(generate_label(name), open=state.card_open(key), description=description, section=depth > 0,
+    box = GroupBox(generate_label(name), open=state.card_open(key), description=description, depth=depth, hue=hue,
                    on_fold=lambda open: state.set_card_open(key, open),
                    on_all=(lambda: fold_all([box, *inner])) if holds_groups else None)
     box.element.classes("w-full" + (" poser-inactive" if settings.inactive else ""))
@@ -255,12 +223,13 @@ def local_ips() -> list[str]:
 
 def head(title: str) -> None:
     """The page's stylesheet and script, the overlay the script shows while the server is gone, the Shift step of the
-    number boxes, the grid's columns, a field's description on a tap on a phone and a cut-off text's title."""
+    number boxes, the spans that grow to fit their content, a field's description on a tap on a phone and a cut-off
+    text's title."""
     ui.add_head_html(
         f'<link rel="stylesheet" href="{STATIC_URL}/panel.css">'
         f'<script src="{STATIC_URL}/panel.js"></script>'
         f"<script>panel.installShutdownOverlay({_js(title)}, {_js(LOG_DRAWER_DEFAULT_HEIGHT)});"
-        f"panel.installShiftStep();panel.watchColumns({COLUMN_MIN}, {BLOCK_GAP});panel.showDescriptions();"
+        f"panel.installShiftStep();panel.fitSpans({GUTTER}, {NARROW});panel.showDescriptions();"
         "panel.titleCutText();</script>"
     )
 
@@ -272,33 +241,31 @@ def _js(value: str) -> str:
 
 def header(setup: SettingsFile | None, *, title: str, port: int, on_exit: Callable[[], None] | None,
            toggle_log: list[Callable[[], None]]) -> None:
-    """One line: the title, the setup's file button, the log and connection buttons and the off button, which asks
-    first on a touch screen.
+    """One line: the title and the log and connection buttons on the left, the setup's file button in the center and
+    the off button, which asks first on a touch screen, on the right.
 
     *toggle_log* is filled by the caller once the log drawer exists, since the drawer is built
     outside the header.
     """
+    # Both sides grow alike, so the file button sits in the line's center
     with ui.row().classes("w-full items-center no-wrap gap-1"):
-        if title:
-            ui.label(title).classes("text-2xl font-bold")
+        with ui.row().classes("flex-1 basis-0 min-w-0 items-center no-wrap gap-1"):
+            if title:
+                ui.label(title).classes("text-2xl font-bold truncate")
 
-        with ui.row().classes("flex-1 min-w-0 items-center no-wrap justify-center"):
-            if setup is not None:
-                file_button(setup)
+            ui.button(icon="terminal", on_click=lambda: toggle_log[0]() if toggle_log else None).props(
+                "dense flat"
+            ).tooltip("Log panel")
 
-        ui.button(icon="terminal", on_click=lambda: toggle_log[0]() if toggle_log else None).props(
-            "dense flat"
-        ).tooltip("Log panel")
-
-        connection = ui.button(icon="lan").props("dense flat").tooltip("Connection info")
-        with connection:
-            with ui.menu().props('anchor="bottom middle" self="top middle"'):
-                with ui.card().classes("gap-1").props("flat"):
-                    ui.label("Connect").classes("text-base font-bold")
-                    ui.separator()
-                    links = ui.column().classes("gap-0")
-                    url = f"http://localhost:{port}"
-                    ui.link(url, url, new_tab=True).classes("text-sm")
+            connection = ui.button(icon="lan").props("dense flat").tooltip("Connection info")
+            with connection:
+                with ui.menu().props('anchor="bottom middle" self="top middle"'):
+                    with ui.card().classes("gap-1").props("flat"):
+                        ui.label("Connect").classes("text-base font-bold")
+                        ui.separator()
+                        links = ui.column().classes("gap-0")
+                        url = f"http://localhost:{port}"
+                        ui.link(url, url, new_tab=True).classes("text-sm")
 
         loaded = [False]
 
@@ -314,21 +281,25 @@ def header(setup: SettingsFile | None, *, title: str, port: int, on_exit: Callab
 
         connection.on("click", add_ip_links)
 
-        if on_exit:
-            async def stop() -> None:
-                await ui.run_javascript("showShutdownScreen()")
-                on_exit()
+        if setup is not None:
+            file_button(setup)
 
-            ask = confirm("Stop the app?", "Stop", color="negative")
+        with ui.row().classes("flex-1 basis-0 min-w-0 items-center no-wrap justify-end"):
+            if on_exit:
+                async def stop() -> None:
+                    await ui.run_javascript("showShutdownScreen()")
+                    on_exit()
 
-            async def do_exit() -> None:
-                if await ui.run_javascript("matchMedia('(pointer: coarse)').matches"):
-                    ask(stop)
-                else:
-                    await stop()
-            ui.button(icon="power_settings_new", on_click=do_exit).props(
-                "dense flat color=negative"
-            ).tooltip("Exit application")
+                ask = confirm("Stop the app?", "Stop", color="negative")
+
+                async def do_exit() -> None:
+                    if await ui.run_javascript("matchMedia('(pointer: coarse)').matches"):
+                        ask(stop)
+                    else:
+                        await stop()
+                ui.button(icon="power_settings_new", on_click=do_exit).props(
+                    "dense flat color=negative"
+                ).tooltip("Exit application")
 
 
 def cam_ids(root: BaseSettings) -> dict[int, str]:

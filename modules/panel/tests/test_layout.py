@@ -1,13 +1,12 @@
-"""The page's layout from the settings: a group with advanced fields of its own has its advanced line and one without
-has none, and a field's width in its block follows its widget and its `width` hint."""
+"""The page's layout from the settings: a field's span in the grid follows its widget and its `width` hint."""
 
 import unittest
 from enum import Enum
 
-from modules.settings import BaseSettings, Field, Group, Widget, mirror
+from modules.settings import BaseSettings, Field, Widget
+from modules.utils import Color, Rect
 
-from ..controls import MAX_SPAN, column_span
-from ..page import advanced_count
+from ..controls import COLUMNS, CONTROLS, SPANS, InitField, column_span
 
 
 class Mode(Enum):
@@ -15,38 +14,20 @@ class Mode(Enum):
     B = 1
 
 
-class Orbit(BaseSettings):
-    yaw: Field[float] = Field(0.0, min=-180.0, max=180.0)
-
-
-class Monitor(BaseSettings):
-    texture: Field[Mode] = Field(Mode.A)
-    scale: Field[float] = Field(1.0, min=0.0, max=10.0, advanced=True)
-    legend: Field[bool] = Field(True, advanced=True)
-    port: Field[int] = Field(666, advanced=True, visible=False)
-    orbit: Group[Orbit] = Group(Orbit)
-
-
 class Widths(BaseSettings):
     gain: Field[float] = Field(1.0, min=0.0, max=2.0)
-    wide: Field[float] = Field(1.0, min=0.0, max=2.0, width=2)
-    widest: Field[float] = Field(1.0, min=0.0, max=2.0, width=9)
+    mode: Field[Mode] = Field(Mode.A)
+    tint: Field[Color] = Field(Color(1.0, 1.0, 1.0, 1.0))
+    on: Field[bool] = Field(True, widget=Widget.toggle)
+    switch: Field[bool] = Field(True, widget=Widget.switch)
+    count: Field[int] = Field(1, widget=Widget.number)
+    knob: Field[float] = Field(1.0, min=0.0, max=2.0, widget=Widget.knob)
+    go: Field[bool] = Field(False, widget=Widget.button)
     order: Field[list[Mode]] = Field([Mode.A], widget=Widget.order)
     layers: Field[list[Mode]] = Field([Mode.A], widget=Widget.layer_list)
-
-
-class TestAdvancedLine(unittest.TestCase):
-
-    def test_a_group_with_advanced_fields_counts_its_visible_own(self) -> None:
-        self.assertEqual(advanced_count(Monitor()), 2)
-
-    def test_a_group_without_advanced_fields_has_no_line(self) -> None:
-        self.assertEqual(advanced_count(Monitor().orbit), 0)
-
-    def test_the_mirror_keeps_the_count(self) -> None:
-        copy = mirror.build_mirror(mirror.describe(Monitor()))
-        self.assertEqual(advanced_count(copy), 2)
-        self.assertEqual(advanced_count(copy.children["orbit"]), 0)
+    area: Field[Rect] = Field(Rect(0.0, 0.0, 1.0, 1.0))
+    wide: Field[float] = Field(1.0, min=0.0, max=2.0, width=6)
+    widest: Field[float] = Field(1.0, min=0.0, max=2.0, width=20)
 
 
 class TestColumnSpan(unittest.TestCase):
@@ -54,16 +35,40 @@ class TestColumnSpan(unittest.TestCase):
     def setUp(self) -> None:
         self.fields = Widths().fields
 
-    def test_a_field_is_one_column(self) -> None:
-        self.assertEqual(column_span(self.fields["gain"]), "")
+    def span(self, name: str) -> int:
+        return column_span(self.fields[name])
 
-    def test_a_width_hint_spans_columns_up_to_the_widest(self) -> None:
-        self.assertEqual(column_span(self.fields["wide"]), "poser-span-2")
-        self.assertEqual(column_span(self.fields["widest"]), f"poser-span-{MAX_SPAN}")
+    def test_a_slider_and_a_select_are_three_a_row(self) -> None:
+        self.assertEqual(self.span("gain"), 4)
+        self.assertEqual(self.span("mode"), 4)
 
-    def test_a_list_fills_the_row_and_a_layer_list_has_its_own(self) -> None:
-        self.assertEqual(column_span(self.fields["order"]), "poser-full")
-        self.assertEqual(column_span(self.fields["layers"]), "")
+    def test_a_color_spans_three(self) -> None:
+        self.assertEqual(self.span("tint"), 3)
+
+    def test_a_toggle_switch_number_and_knob_span_two(self) -> None:
+        for name in ("on", "switch", "count", "knob"):
+            self.assertEqual(self.span(name), 2, name)
+
+    def test_a_button_spans_one(self) -> None:
+        self.assertEqual(self.span("go"), 1)
+
+    def test_a_list_and_a_rect_fill_the_row_and_layer_lists_sit_two_by_two(self) -> None:
+        self.assertEqual(self.span("order"), COLUMNS)
+        self.assertEqual(self.span("area"), COLUMNS)
+        self.assertEqual(self.span("layers"), COLUMNS // 2)
+
+    def test_a_width_hint_gives_the_span_up_to_the_row(self) -> None:
+        self.assertEqual(self.span("wide"), 6)
+        self.assertEqual(self.span("widest"), COLUMNS)
+
+    def test_every_widget_has_a_span(self) -> None:
+        self.assertEqual(set(Widget) - set(SPANS), {Widget.default})
+
+    def test_a_button_toggle_switch_radio_and_light_fit_their_natural_width(self) -> None:
+        natural = {widget for widget, cls in CONTROLS.items() if cls.natural}
+        self.assertEqual(natural, {Widget.button, Widget.toggle, Widget.switch, Widget.radio, Widget.status,
+                                   Widget.default})
+        self.assertTrue(InitField.natural)
 
 
 if __name__ == "__main__":

@@ -74,11 +74,10 @@ class Field(Generic[T]):
         label: str | None = None,        # UI hint only — the control's title in the panel
         unit: str | None = None,         # UI hint only — shown after the value in pinned chips (e.g. 'ms', 'fps')
         block: str | None = None,        # UI hint only — this field starts a block, its text the block's label ("": none)
-        width: int | None = None,        # UI hint only — the columns the field spans in the panel's grid (default 1)
+        width: int | None = None,        # UI hint only — the columns of the panel's 12-column grid the field spans
         access: Access = Access.WRITE,
         visible: bool = True,
         pinned: Pinned | None = None,    # UI hint only — the row of the pinned bar it is in too
-        advanced: bool = False,          # UI hint only — a detail rarely changed, which the panel can hide
         widget: Widget = Widget.default,
         options: Field | None = None,  # the Field a control reads beside its own (text_select, path_select, timeline, status)
         drag: Field | None = None,     # the Field a control writes while dragged (timeline)
@@ -115,7 +114,6 @@ class Field(Generic[T]):
         self.access = access
         self.visible = visible
         self.pinned = pinned
-        self.advanced = advanced
         self.widget = widget
         self.options: Field | None = options
         self.drag: Field | None = drag

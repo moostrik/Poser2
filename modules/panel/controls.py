@@ -9,6 +9,7 @@ Their layout principles are in PANEL.md, *The controls*.
 
 from __future__ import annotations
 
+import json
 import math
 from enum import Enum
 from typing import Any, Callable, ClassVar, NamedTuple, Protocol, TypeVar, cast, get_args
@@ -21,10 +22,21 @@ from modules.utils import Color, Point2f, Rect, Verdict
 from .knob import Knob, CHANGE_THROTTLE
 
 VALUE_DIGITS: int = 3       # the room a status badge keeps for its value
-MAX_SPAN: int = 4           # the most columns a `width` hint spans: panel.css has a class up to it
-# The widgets that show a list or a line of values: they fill their block's whole row
-FULL_ROW: set[Widget] = {Widget.checklist, Widget.playlist, Widget.order, Widget.timeline, Widget.number_list,
-                         Widget.switch_list, Widget.point2f, Widget.rect, Widget.textarea, Widget.color_alpha}
+COLUMNS: int = 12           # the columns of a group's grid
+GROUP_DEPTHS: int = 3       # the fills of nested group boxes, a step lighter each (panel.css); deeper ones keep the last
+GROUP_HUES: int = 5         # the hues the top groups take in turn (panel.css, `poser-hue-N`)
+# The columns a widget spans at least; the widgets that show a list or a line of values fill the row, a layer list
+# half of it, so two sit side by side
+SPANS: dict[Widget, int] = {
+    Widget.switch: 2, Widget.toggle: 2, Widget.button: 1, Widget.status: 2,
+    Widget.slider: 4, Widget.log_slider: 4, Widget.number: 2, Widget.knob: 2, Widget.number_field: 2,
+    Widget.timeline: 12,
+    Widget.select: 4, Widget.radio: 4,
+    Widget.input: 4, Widget.ip_field: 4, Widget.textarea: 12, Widget.text_select: 4, Widget.path_select: 4,
+    Widget.color: 3, Widget.color_alpha: 12, Widget.point2f: 12, Widget.rect: 12,
+    Widget.checklist: 12, Widget.playlist: 12, Widget.order: 12, Widget.number_list: 12, Widget.switch_list: 12,
+    Widget.layer_list: 6,
+}
 
 # A light's class (its filled color, panel.css) by its verdict's name: the panel's own enum is made from the description
 VERDICT_CLASSES: dict[str, str] = {Verdict.GREY.name: "poser-light-unknown", Verdict.GREEN.name: "poser-light-ok",
@@ -54,15 +66,12 @@ def generate_label(name: str) -> str:
 
 
 def hide_css_class(field: Field) -> str:
-    """The CSS marker classes a tab's toggles hide a field by: its access level's, and `poser-advanced` when it is
-    advanced."""
+    """The CSS marker class a tab's toggles hide a field by: its access level's."""
     if field.access is Access.INIT:
-        access = "poser-init"
-    elif field.access is Access.READ:
-        access = "poser-feedback"
-    else:
-        access = "poser-input"  # WRITE or READWRITE
-    return f"{access} poser-advanced" if field.advanced else access
+        return "poser-init"
+    if field.access is Access.READ:
+        return "poser-feedback"
+    return "poser-input"  # WRITE or READWRITE
 
 
 def format_readout(value: Any) -> str:
@@ -146,6 +155,7 @@ class Control:
     """
 
     widget: ClassVar[Widget | None] = None      # the Widget this class is registered for
+    natural: ClassVar[bool] = False             # its span grows to its own natural width (`fit_natural`)
 
     def __init_subclass__(cls, **kwargs) -> None:
         super().__init_subclass__(**kwargs)
@@ -162,6 +172,7 @@ class Control:
         self.bound = self.binds()
         self.shown = self.value()
         self._writing = False
+        self.fits = False       # set by `fit`: a box of the control's grows its span to fit a text
         self.build()
         self._watched: list[Field] = self.watched() if self.bound else []
         for watched in self._watched:
@@ -243,6 +254,13 @@ class Control:
         """Attach the description as a tooltip to a control that carries its own label."""
         return _attach_tooltip(element, self.description)
 
+    def fit(self, element: ElementT, texts: list[str]) -> ElementT:
+        """Mark *element* as the box whose text the control's span grows to fit: the longest of *texts*, in the box's
+        font, in place of what it shows (`panel.fitSpans` in static/panel.js)."""
+        element.props["data-fit-texts"] = json.dumps(texts)
+        self.fits = True
+        return element
+
     def lock(self, *, readonly: bool = True) -> str:
         """The Quasar prop suffix that locks this control when its field is read-only."""
         return _lock_prop(self.locked, readonly=readonly)
@@ -268,6 +286,7 @@ CONTROLS: dict[Widget, type[Control]] = {}     # filled by Control.__init_subcla
 
 class Switch(Control):
     widget = Widget.switch
+    natural = True
 
     def build(self) -> None:
         self.element = self.tooltip(ui.switch(self.label, value=self.shown).props(
@@ -289,6 +308,7 @@ class Status(Control):
     widest value.
     """
     widget = Widget.status
+    natural = True
 
     def __init__(self, settings: BaseSettings, name: str, field: Field) -> None:
         self._values: list[Field] = [field.options] if field.options is not None else []
@@ -331,6 +351,7 @@ class Status(Control):
 
 class Toggle(Control):
     widget = Widget.toggle
+    natural = True
 
     def build(self) -> None:
         self.button = self.tooltip(ui.button(self.label).props("dense" + self.lock(readonly=False)))
@@ -349,6 +370,7 @@ class Toggle(Control):
 class ActionButton(Control):
     """A button that fires the field's callbacks; it holds no value and binds nothing."""
     widget = Widget.button
+    natural = True
 
     def build(self) -> None:
         props = "dense disable" if self.locked else "dense"
@@ -491,7 +513,7 @@ class Slider(Control):
         step = self.step()
         with ui.column().classes("w-full gap-1"):
             with ui.row().classes("w-full items-center justify-between flex-nowrap"):
-                self.title(classes="flex-1 truncate")
+                self.fit(self.title(classes="flex-1 truncate"), [self.label])
                 self.input = ui.number(
                     value=self.shown, step=step, format=f"%.{self.decimals()}f",
                 ).props(f"dense borderless data-step={step}" + self.lock()).classes("poser-slider-value")
@@ -554,7 +576,7 @@ class LogSlider(Control):
         assert field.min is not None and field.max is not None
         with ui.column().classes("w-full gap-1"):
             with ui.row().classes("w-full items-center justify-between flex-nowrap"):
-                self.title(classes="flex-1 truncate")
+                self.fit(self.title(classes="flex-1 truncate"), [self.label])
                 # HTML min is 0, not field.min: the browser steps in multiples of step counted
                 # from min, so 0 keeps the values round. field.min is enforced on commit.
                 self.input = ui.number(
@@ -620,9 +642,9 @@ class Number(Control):
     widget = Widget.number
 
     def build(self) -> None:
-        self.input = self.tooltip(ui.number(
+        self.input = self.fit(self.tooltip(ui.number(
             label=self.label, value=self.shown, step=self.step(), format=f"%.{self.decimals()}f",
-        ).props(f"dense outlined data-step={self.step()}" + self.lock()).classes("w-full"))
+        ).props(f"dense outlined data-step={self.step()}" + self.lock()).classes("w-full")), [self.label])
         if not self.locked:
             _commit_typed(self.input, lambda val: self.commit(self.field.type_(val)) if val is not None else None)
 
@@ -686,6 +708,7 @@ class Select(Control):
             "dense outlined" + self.lock()
         ))
         self.select.classes("w-full")
+        self.fit(self.select, [self.label, *options.values()])     # its longest option, as a native select
         if not self.locked:
             self.select.on_value_change(lambda e: self.commit(e.value))
 
@@ -704,6 +727,7 @@ class TextSelect(Control):
             options=self.options, value=self.shown if self.shown in self.options else None, label=self.label,
         ).props("dense outlined" + self.lock()))
         self.select.classes("w-full")
+        self.fit(self.select, [self.label, *map(str, self.options)])
         if not self.locked:
             def on_change(e):
                 if e.value is None:     # the select clears itself when its options change; not a choice
@@ -720,6 +744,7 @@ class TextSelect(Control):
             if options != self.options:
                 self.options = options
                 self.select.options = options
+                self.fit(self.select, [self.label, *map(str, options)])
                 self.select.update()
                 self.show(self.value())     # re-apply the value the new options may have cleared
         super().refresh()
@@ -769,6 +794,7 @@ class PathSelect(Control):
         self.box = self.tooltip(ui.input(label=self.label, value=path_label(self.shown)).props(
             "dense outlined readonly" + self.lock(readonly=False)))
         self.box.classes("w-full cursor-pointer")
+        self.fit(self.box, [self.label, *map(path_label, self.paths)])
         if self.locked:
             return
         with self.box:
@@ -801,7 +827,11 @@ class PathSelect(Control):
 
     def refresh(self) -> None:
         if self.options_field:
-            self.paths = list(getattr(self.settings, self.options_field.name))     # the menu takes them when it opens
+            paths: list[str] = list(getattr(self.settings, self.options_field.name))
+            if paths != self.paths:
+                self.paths = paths      # the menu takes them when it opens
+                self.fit(self.box, [self.label, *map(path_label, paths)])
+                self.box.update()
         super().refresh()
 
     def show(self, value: Any) -> None:
@@ -815,6 +845,7 @@ class PathSelect(Control):
 
 class Radio(Control):
     widget = Widget.radio
+    natural = True
 
     def build(self) -> None:
         options = enum_options(self.field)
@@ -834,7 +865,8 @@ class Input(Control):
     widget = Widget.input
 
     def build(self) -> None:
-        self.input = self.tooltip(ui.input(label=self.label, value=self.shown).props("dense outlined" + self.lock()))
+        self.input = self.fit(self.tooltip(ui.input(label=self.label, value=self.shown).props(
+            "dense outlined" + self.lock())), [self.label])
         if not self.locked:
             _commit_typed(self.input, self.commit)
 
@@ -852,9 +884,9 @@ class IpField(Control):
         return len(parts) == 4 and all(p.isdigit() and 0 <= int(p) <= 255 for p in parts)
 
     def build(self) -> None:
-        self.input = self.tooltip(ui.input(
+        self.input = self.fit(self.tooltip(ui.input(
             label=self.label, value=self.shown, validation={"": self.is_valid},
-        ).props('dense outlined hide-bottom-space' + self.lock()).classes("w-full"))
+        ).props('dense outlined hide-bottom-space' + self.lock()).classes("w-full")), [self.label])
         if not self.locked:
             _commit_typed(self.input, lambda val: self.commit(val) if self.is_valid(val) else None)
 
@@ -878,9 +910,9 @@ class NumberField(Control):
         return True
 
     def build(self) -> None:
-        self.input = self.tooltip(ui.input(
+        self.input = self.fit(self.tooltip(ui.input(
             label=self.label, value=str(self.shown), validation={"": self.is_valid},
-        ).props('dense outlined hide-bottom-space' + self.lock()).classes("w-full"))
+        ).props('dense outlined hide-bottom-space' + self.lock()).classes("w-full")), [self.label])
         if not self.locked:
             _commit_typed(self.input, lambda val: self.commit(self.field.type_(val)) if self.is_valid(val) else None)
 
@@ -922,9 +954,9 @@ class ColorControl(Control):
 
     def build(self) -> None:
         hex_val = _hex(self.shown)
-        self.input = self.tooltip(ui.color_input(label=self.label, value=hex_val).props(
+        self.input = self.fit(self.tooltip(ui.color_input(label=self.label, value=hex_val).props(
             "dense outlined" + self.lock()
-        ).classes("w-full").style(self._style(hex_val)))
+        ).classes("w-full").style(self._style(hex_val))), [self.label])
         if self.locked:
             self.input.button.disable()  # readonly does not block the picker button
         else:
@@ -1166,18 +1198,25 @@ class Foldable(Protocol):
     def close(self) -> Any: ...
 
 
-class GroupBox:
-    """A group, built in the current slot, by its depth from its container: a group box, a thin edge with its title
-    in the top line and the fold arrow beside it (HTML's `fieldset` and `legend`), or, a *section*, the title and
-    arrow alone, without edge or fill. Folded, its title line alone. `on_fold` is told each open and fold; `on_all`,
-    when given, gets a button beside the title that opens or folds every group inside; `body` is where its content
-    goes."""
+def group_classes(depth: int, hue: int | None) -> str:
+    """A group box's classes: its fill by its *depth*, the last of `GROUP_DEPTHS` for any deeper, and a top group's
+    hue by its position *hue*, the `GROUP_HUES` in turn."""
+    classes: str = f"poser-group poser-group--depth-{min(depth, GROUP_DEPTHS - 1)}"
+    return classes if hue is None else f"{classes} poser-hue-{hue % GROUP_HUES}"
 
-    def __init__(self, label: str, *, open: bool = False, description: str = "", section: bool = False,
-                 on_fold: Callable[[bool], None] | None = None, on_all: Callable[[], None] | None = None) -> None:
+
+class GroupBox:
+    """A group box, built in the current slot: a thin edge with its title and fold arrow in the top line (HTML's
+    `fieldset` and `legend`), its fill a step lighter at each *depth* from its container, up to `GROUP_DEPTHS`; a top
+    group's *hue*, its position among its container's, picks one of `GROUP_HUES` in turn, which the boxes inside it
+    carry too. Folded, its top line alone. `on_fold` is told each open and fold; `on_all`, when given, gets a button
+    beside the title that opens or folds every group inside; `body` is where its content goes."""
+
+    def __init__(self, label: str, *, open: bool = False, description: str = "", depth: int = 0,
+                 hue: int | None = None, on_fold: Callable[[bool], None] | None = None,
+                 on_all: Callable[[], None] | None = None) -> None:
         self.on_fold: Callable[[bool], None] | None = on_fold
-        self.element: ui.element = ui.element("fieldset").classes(
-            "poser-group" + (" poser-group--section" if section else ""))
+        self.element: ui.element = ui.element("fieldset").classes(group_classes(depth, hue))
         with self.element:
             with ui.element("legend").classes("poser-group-legend") as legend:
                 title = ui.label(label)
@@ -1443,11 +1482,12 @@ class RectControl(Control):
 class Fallback(Control):
     """A read-only label for a type without a control of its own."""
     widget = Widget.default
+    natural = True
 
     def build(self) -> None:
         with ui.row().classes("items-center gap-2"):
             self.title()
-            self.text = ui.label(str(self.shown)).classes("text-secondary")
+            self.text = ui.label(str(self.shown)).classes("poser-value")
 
     def show(self, value: Any) -> None:
         self.text.set_text(str(value))
@@ -1455,11 +1495,12 @@ class Fallback(Control):
 
 class InitField(Control):
     """An init-only field as its title and value; it cannot change, so it binds nothing."""
+    natural = True
 
     def build(self) -> None:
         with ui.row().classes("items-center gap-2 no-wrap"):
             self.title(classes="truncate")
-            ui.label(str(self.shown)).classes("text-secondary italic")
+            ui.label(str(self.shown)).classes("poser-value italic")
 
     def show(self, value: Any) -> None:
         pass
@@ -1510,24 +1551,21 @@ def build_control(settings: BaseSettings, name: str, field: Field, layers: Layer
     return cls(settings, name, field)
 
 
-def column_span(field: Field) -> str:
-    """The class of a field's width in its block: the full row for a widget that shows a list or a line of values,
-    else one column, or the columns its `width` names; a layer list's is its own (`poser-layer-list`)."""
-    if Widget.resolve(field) in FULL_ROW:
-        return "poser-full"
-    if field.width is not None and field.width > 1:
-        return f"poser-span-{min(field.width, MAX_SPAN)}"
-    return ""
+def column_span(field: Field) -> int:
+    """The columns of the grid a field spans at least: the columns its `width` names, else its widget's (`SPANS`)."""
+    if field.width is not None:
+        return max(1, min(field.width, COLUMNS))
+    return SPANS.get(Widget.resolve(field), 4)
 
 
 def build_entry(settings: BaseSettings, name: str, field: Field, layers: Layers | None = None) -> Control:
     """Build one visible field of a group: the control in a div carrying the field marker (`poser-field`), the classes
-    the toggles hide it by, its wiring classes, its width in its block (`column_span`) and its description, which a
-    tap on its name shows on a phone (`panel.showDescriptions` in static/panel.js)."""
-    css = " ".join(c for c in ("poser-field", hide_css_class(field), _wiring_css_class(settings, name),
-                               column_span(field)) if c)
+    the toggles hide it by, its wiring classes, its span in the grid (`column_span`), the mark of a control that grows
+    to its natural width (`Control.natural`) and its description, which a tap on its name shows on a phone
+    (`panel.showDescriptions` in static/panel.js)."""
+    css = " ".join(c for c in ("poser-field", hide_css_class(field), _wiring_css_class(settings, name)) if c)
     widget: Widget = Widget.resolve(field)
-    with ui.element("div").classes(css) as entry:
+    with ui.element("div").classes(css).style(f"--span: {column_span(field)}") as entry:
         if field.widget == Widget.button:
             control: Control = ActionButton(settings, name, field)
         elif field.access is Access.INIT:
@@ -1536,6 +1574,10 @@ def build_entry(settings: BaseSettings, name: str, field: Field, layers: Layers 
             if widget is Widget.layer_list:
                 entry.classes("poser-layer-list")
             control = build_control(settings, name, field, layers)
+    if control.natural:
+        entry.props["data-fit"] = "natural"
+    elif control.fits:
+        entry.props["data-fit"] = "texts"
     if control.description:
         entry.props["data-description"] = control.description
     return control

@@ -9,10 +9,18 @@
     --poser-page: #121212;              /* the page, the header */
     --poser-tab: #181818;               /* a tab's body, a layer's card: a container */
     --poser-group: #1d1d1d;             /* a group box and a layer list, a step lighter than the container */
+    --poser-group-2: #222222;           /* a group box in a group box, a step lighter */
+    --poser-group-3: #272727;           /* a group box two deep and deeper, a step lighter again */
+    /* The hues the top groups take in turn, as r, g, b for their alpha steps; never a light's red, green or amber */
+    --poser-hue-blue: 68, 147, 248;     /* #4493f8, Primer fgColor-accent */
+    --poser-hue-purple: 171, 125, 248;  /* #ab7df8, Primer fgColor-done */
+    --poser-hue-pink: 219, 97, 162;     /* #db61a2, Primer fgColor-sponsors */
+    --poser-hue-orange: 219, 109, 40;   /* #db6d28, Primer fgColor-severe */
+    --poser-hue-teal: 47, 181, 168;     /* #2fb5a8 */
     --poser-box: #181818;               /* an inner box: a list, a menu */
     --poser-border: #3a3a3a;            /* a box's edge */
     --poser-separator: #333;
-    --poser-text: #e8e8e8;
+    --poser-text: #e6edf3;              /* Primer fgColor-default: titles and values */
     --poser-text-card: #ccc;            /* secondary text in a card */
     --poser-text-muted: #9198a1;        /* Primer fgColor-muted */
     --poser-text-faint: #888;
@@ -67,15 +75,13 @@ body { color: var(--poser-text); }
 .nicegui-content { padding-top: 0; }
 #popup.nicegui-error-popup { display: none !important; }
 
-/* The three toggles of a tab hide the fields of an access type; a group's advanced fields are hidden until its
-   advanced line shows them. A block, a group or a layer's card hides when it shows no field. */
+/* The three toggles of a tab hide the fields of an access type. A block, a group or a layer's card hides when it
+   shows no field. */
 .hide-init .poser-init { display: none !important; }
 .hide-feedback .poser-feedback { display: none !important; }
 .hide-input .poser-input { display: none !important; }
-.poser-fields:not(.poser-show-advanced) > .poser-block > .poser-advanced { display: none !important; }
 :is(.poser-block, fieldset.poser-group, .poser-layer-card):not(:has(.poser-field:not(
-    .hide-init .poser-init, .hide-feedback .poser-feedback, .hide-input .poser-input,
-    .poser-fields:not(.poser-show-advanced) > .poser-block > .poser-advanced))) { display: none !important; }
+    .hide-init .poser-init, .hide-feedback .poser-feedback, .hide-input .poser-input))) { display: none !important; }
 
 /* Type and spacing, one system for every field: 14 a group's title, 13 a label and a value, 11 a caption; a step
    of 8 between rows and inside a box, 16 between groups and between blocks. */
@@ -83,28 +89,44 @@ body { color: var(--poser-text); }
 .poser-field, .poser-field .q-field__native, .poser-field .q-field__input, .poser-field .q-field__label,
 .poser-field .q-toggle__label, .poser-field .q-btn, .poser-field .q-item, .poser-block-label { font-size: 13px; }
 .poser-field .q-field--float .q-field__label { transform: translateY(-40%) scale(0.846); }   /* 11 px */
-.poser-caption, .poser-advanced-line { font-size: 11px; }
+.poser-caption { font-size: 11px; }
 
-/* The grid: columns of one width, at least 174 px, as many as fit (`--poser-col`, set by panel.watchColumns). A
-   block is a wrapping row of its label and fields, each one column wide or the row's whole width; blocks share a
-   line when they fit and a block moves whole to the next when it does not. A field too wide for its column is cut
-   off; its whole text shows on hover. */
-.poser-fields { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; --poser-col: 174px; }
-.poser-block { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; max-width: 100%; }
-.poser-block > * { width: var(--poser-col); max-width: 100%; min-width: 0; box-sizing: border-box; }
-.poser-block > .poser-span-2 { width: calc(2 * var(--poser-col) + 8px); }
-.poser-block > .poser-span-3 { width: calc(3 * var(--poser-col) + 16px); }
-.poser-block > .poser-span-4 { width: calc(4 * var(--poser-col) + 24px); }
-.poser-block:has(> :is(.poser-full, .poser-layer-list)) { flex-basis: 100%; }
-.poser-block > .poser-full { width: 100%; }
+/* Two text levels: a group's title and a value in the page's text, a field's label muted (Primer fgColor-muted). */
+.poser-field-name, .poser-field .q-toggle__label,
+.poser-field .q-field--dark:not(.q-field--highlighted) .q-field__label { color: var(--poser-text-muted); }
+.poser-value, .poser-field .q-field--dark .q-field__native, .poser-field .q-field--dark .q-field__input {
+    color: var(--poser-text); }
+
+/* The grid: each group's fields lie on 12 columns, 8 px apart (the gutter, page.GUTTER), 4 columns in a box
+   narrower than 560 px (page.NARROW) by a container query. A field spans the columns of its widget (`--span`,
+   controls.SPANS), or more where its content needs them (`--fit`, set by panel.fitSpans); in 4 columns a span of 1 or 2
+   stays and a wider one takes the row. A block is a wrapping row of its label and fields; blocks share a line when
+   they fit and a block moves whole to the next when it does not. Fields and blocks are one gutter apart, so every
+   field starts on a column. */
+.poser-fields { display: flex; flex-wrap: wrap; align-items: flex-start; container-type: inline-size;
+    --poser-gutter: 8px; gap: var(--poser-gutter); }
+.poser-block { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--poser-gutter); max-width: 100%; }
+.poser-block > * {
+    --poser-columns: 12;
+    --poser-span: var(--span, 2);
+    /* a hundredth of a pixel short, so a full row never rounds past its line */
+    --poser-col: calc((100cqw - (var(--poser-columns) - 1) * var(--poser-gutter)) / var(--poser-columns) - 0.01px);
+    --poser-cols: min(var(--poser-columns), max(var(--poser-span), var(--fit, 0)));
+    width: calc(var(--poser-cols) * var(--poser-col) + (var(--poser-cols) - 1) * var(--poser-gutter));
+    max-width: 100%; min-width: 0; box-sizing: border-box; }
+@container (width < 560px) {
+    /* a span of 1 or 2 stays, a wider one takes the row */
+    .poser-block > * { --poser-columns: 4;
+        --poser-span: min(4, var(--span, 2) + round(up, max(0, var(--span, 2) - 2), 4)); }
+}
 .poser-field { overflow: hidden; }
+/* A button and a light fill their cell, as a button in a column does, so neighbours sit one gutter apart. */
+.poser-field > :is(.q-btn, .poser-light) { width: 100%; }
+/* A slider's track sits half a handle (Quasar's 20 px) in from each side, so the handle is whole at both ends. */
+.poser-field .q-slider--h { padding: 0 10px; box-sizing: border-box; }
 .poser-block-label { align-self: center; color: var(--poser-text-muted); overflow: hidden; text-overflow: ellipsis;
     white-space: nowrap; }
 .poser-slider-value { width: 56px; flex: none; }
-
-/* A group's advanced line: shows or hides its advanced fields in place. */
-.poser-advanced-line { cursor: pointer; user-select: none; color: var(--poser-text-muted); margin-top: -8px; }
-.poser-arrow-closed { transform: rotate(-90deg); }
 
 /* A field that is the source of a share, or shared from another. */
 .poser-source { border-left: 2px solid var(--poser-accent); padding-left: 6px; }
@@ -120,35 +142,59 @@ body { color: var(--poser-text); }
 .q-select.q-field--dense.q-field--float .q-field__label { max-width: none; overflow: visible; }
 .q-select.q-field--dense .q-field__append { padding-top: 10px; }
 
-/* A file button (`file_button`): its text cut off when the line is short; the dot says the values differ from the
-   file. */
-.poser-file-button { max-width: 100%; color: var(--poser-text); }
+/* A file button (`file_button`): a folder icon, the dot a badge on it that says the values differ from the file; its
+   menu names the loaded file first. */
+.poser-file-button { color: var(--poser-text); }
+.poser-file-button .q-btn__content { position: relative; }
+.poser-file-dot { position: absolute; top: -6px; right: -6px; line-height: 1; }
 .poser-file-menu { min-width: 200px; }
-.poser-file-button .q-btn__content { flex-wrap: nowrap; min-width: 0; }
-.poser-file-dot { margin-left: 4px; }
+.poser-file-menu-name { padding: 8px 16px; color: var(--poser-text-muted); }
 
-/* The layer lists, two by two; the lists on one line are as high as the highest. Each list is a box as a group
-   box is, and its rows, the layers' cards, are containers as a tab's body is. */
-.poser-block > .poser-layer-list { flex: 1 1 calc(50% - 4px); width: auto; min-width: min(20rem, 100%); align-self: stretch;
+/* The layer lists, two by two (a span of 6); the lists on one line are as high as the highest. Each list is a box as
+   a group box is, and its rows, the layers' cards, are containers as a tab's body is. */
+.poser-block > .poser-layer-list { align-self: stretch;
   display: flex; flex-direction: column; box-sizing: border-box; padding: 8px; background: var(--poser-group);
   border: 1px solid var(--poser-border); border-radius: 6px; }
 .poser-layer-card { background: var(--poser-tab); }
 .poser-layer-list > .poser-layer-list-body { flex: 1 1 auto; }
 .poser-layer-list-rows { flex: 1 1 auto; }
 
-/* A group (`controls.GroupBox`): a container's own group is a group box, a thin edge with its title in the top line
-   and the fold arrow beside it, a step lighter than the container; a deeper one is a section, its title and arrow
-   alone, without edge or fill. Folded, its title line alone. */
+/* A group (`controls.GroupBox`): a box with a thin edge, its title and fold arrow in the top line, the way HTML draws a
+   `fieldset` with its `legend`; its fill a step lighter at each depth from the container (`poser-group--depth-N`), so
+   a nested group shows where it starts and ends. Folded, its top line alone. */
 fieldset.poser-group { margin: 0; min-width: 0; box-sizing: border-box; padding: 0 8px 8px;
-    background: var(--poser-group); border: 1px solid var(--poser-border); border-radius: 6px; }
-fieldset.poser-group--section { padding: 0; background: none; border: none; }
-fieldset.poser-group--section > .poser-group-legend { padding: 0; margin-bottom: 8px; }
-.poser-group-legend { display: flex; align-items: center; gap: 2px; padding: 0 4px; cursor: pointer; user-select: none;
-    font-size: 14px; font-weight: 500; line-height: 20px; color: var(--poser-text); }
+    border: 1px solid var(--poser-border); border-radius: 6px; }
+.poser-group-legend { display: flex; align-items: center; gap: 2px; padding: 0 4px; margin-bottom: 8px;
+    cursor: pointer; user-select: none;
+    font-size: 14px; font-weight: 600; line-height: 20px; color: var(--poser-text); }
 .poser-group-body { gap: 8px; }
+fieldset.poser-group--depth-0 { background: var(--poser-group); }
+fieldset.poser-group--depth-1 { background: var(--poser-group-2); }
+fieldset.poser-group--depth-2 { background: var(--poser-group-3); }
+
+/* A top group's hue, by its position among its container's (`poser-hue-N`), which every box inside it carries: its
+   title in the hue, its edge the hue at 45 %, its fill the hue over the depth's grey, 5 % at depth 0, 7 % at 1 and
+   10 % deeper. */
+.poser-hue-0 { --poser-hue: var(--poser-hue-blue); }
+.poser-hue-1 { --poser-hue: var(--poser-hue-purple); }
+.poser-hue-2 { --poser-hue: var(--poser-hue-pink); }
+.poser-hue-3 { --poser-hue: var(--poser-hue-orange); }
+.poser-hue-4 { --poser-hue: var(--poser-hue-teal); }
+/* The controls inside take the hue: Quasar's primary, which every widget's color reads, and our accent. */
+[class*="poser-hue-"] { --q-primary: rgb(var(--poser-hue)); --poser-accent: rgb(var(--poser-hue)); }
+:is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group) {
+    border-color: rgba(var(--poser-hue), 0.45); }
+:is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group) > .poser-group-legend {
+    color: rgb(var(--poser-hue)); }
+:is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group).poser-group--depth-0 {
+    background: linear-gradient(rgba(var(--poser-hue), 0.05) 0 0), var(--poser-group); }
+:is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group).poser-group--depth-1 {
+    background: linear-gradient(rgba(var(--poser-hue), 0.07) 0 0), var(--poser-group-2); }
+:is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group).poser-group--depth-2 {
+    background: linear-gradient(rgba(var(--poser-hue), 0.10) 0 0), var(--poser-group-3); }
 .poser-group-arrow { font-size: 16px; color: var(--poser-button); transition: none; }
 fieldset.poser-group--folded { padding-bottom: 0; }
-fieldset.poser-group--section.poser-group--folded > .poser-group-legend { margin-bottom: 0; }
+.poser-group--folded > .poser-group-legend { margin-bottom: 0; }
 .poser-group--folded > .poser-group-body { display: none; }
 .poser-group--folded > .poser-group-legend > .poser-group-arrow { transform: rotate(-90deg); }
 
@@ -200,9 +246,9 @@ fieldset.poser-group--section.poser-group--folded > .poser-group-legend { margin
 /* The phone: one breakpoint at 600 px. Below it every tap target is at least 32 px high, and the page keeps clear of
    the notch and the home bar. */
 @media (max-width: 599px) {
-    .q-btn, .q-tab, .q-item, .q-toggle, .q-checkbox, .poser-group-legend, .poser-advanced-line,
+    .q-btn, .q-tab, .q-item, .q-toggle, .q-checkbox, .poser-group-legend,
     .poser-field .q-field__control, .poser-field .q-slider { min-height: 32px; }
-    .poser-group-legend, .poser-advanced-line { align-items: center; }
+    .poser-group-legend { align-items: center; }
 }
 .nicegui-content { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right));
     padding-bottom: env(safe-area-inset-bottom); }

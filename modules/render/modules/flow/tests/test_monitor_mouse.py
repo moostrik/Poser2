@@ -16,7 +16,7 @@ class MonitorMouseTest(unittest.TestCase):
 
     def test_a_scroll_steps_one_layer_and_stays_inside(self) -> None:
         monitor = Monitor3DLayer(FlowStage.FLUID, Monitor3DLayerSettings())
-        settings = monitor.settings
+        settings = monitor.settings.advanced
         monitor.scroll(1, 16)
         self.assertAlmostEqual(settings.slice_position, 9.5 / 16)
         monitor.scroll(100, 16)
@@ -26,13 +26,13 @@ class MonitorMouseTest(unittest.TestCase):
 
     def test_a_drag_turns_and_a_reset_brings_the_front_view_back(self) -> None:
         monitor = Monitor3DLayer(FlowStage.FLUID, Monitor3DLayerSettings())
-        orbit = monitor.settings.orbit
+        orbit = monitor.settings.advanced.orbit
         monitor.drag(0.2, 0.1, MouseButton.LEFT)
         monitor.drag(0.0, -0.2, MouseButton.RIGHT)
         self.assertNotEqual((orbit.yaw, orbit.zoom), (0.0, 1.0))
         monitor.scroll(3, 16)
         monitor.reset_view()
-        self.assertEqual((orbit.yaw, orbit.pitch, orbit.zoom, monitor.settings.slice_position), (0.0, 0.0, 1.0, 0.5))
+        self.assertEqual((orbit.yaw, orbit.pitch, orbit.zoom, monitor.settings.advanced.slice_position), (0.0, 0.0, 1.0, 0.5))
 
 
 if __name__ == '__main__':

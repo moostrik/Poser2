@@ -401,10 +401,6 @@ class TestSettingMetadata(unittest.TestCase):
         self.assertEqual(hinted.block, "Interval")
         self.assertEqual(hinted.width, 32)
 
-    def test_advanced_metadata(self):
-        self.assertFalse(Field(0).advanced)
-        self.assertTrue(Field(0, advanced=True).advanced)
-
 
 class TestMinMaxMetadata(unittest.TestCase):
     """Tests that min/max/step are stored as GUI metadata, not enforced."""

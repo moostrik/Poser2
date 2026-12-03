@@ -111,16 +111,52 @@ window.panel = (function () {
     }, true);
   }
 
-  // The grid's column width: each group's fields (`.poser-fields`) get as many columns of at least `min` px as fit,
-  // 16 px apart, the width shared out among them, in `--poser-col`. The fields of a group drawn later (a layer
-  // list's rows, an opened group) are found as they come.
-  function watchColumns(min, gap) {
+  // A field's span grows from its widget's (`--span`, panel.css) to the smallest span that fits its content, in
+  // whole columns of its group's grid (12, or 4 under `narrow` px; columns `gap` px apart), in `--fit`. A
+  // field marked `data-fit="natural"` fits its own natural width; one marked `data-fit="texts"` fits the longest
+  // text of its box marked `data-fit-texts`, in the box's font, in place of what the box shows. A field is fitted again when it
+  // shows (an opened group, a toggle), when its group's width changes, when its texts change and when the fonts
+  // are loaded; a hidden one is left as it is.
+  function fitSpans(gap, narrow) {
+    const canvas = document.createElement("canvas").getContext("2d");
+    function textWidth(texts, element) {
+      const style = getComputedStyle(element);
+      canvas.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
+      return texts.reduce(function (most, text) { return Math.max(most, canvas.measureText(text).width); }, 0);
+    }
+    function need(field) {
+      if (field.dataset.fit === "natural") {
+        const width = field.style.width;
+        field.style.width = "max-content";
+        const natural = field.getBoundingClientRect().width;
+        field.style.width = width;
+        return natural;
+      }
+      const marked = field.querySelector("[data-fit-texts]");
+      if (!marked) return 0;
+      const box = marked.querySelector(".q-field__control-container") || marked;
+      return field.getBoundingClientRect().width - box.clientWidth
+        + Math.ceil(textWidth(JSON.parse(marked.dataset.fitTexts), box));
+    }
+    function fit(field) {
+      const fields = field.closest(".poser-fields");
+      const width = fields ? fields.clientWidth : 0;
+      if (!width || !field.offsetParent) return;
+      const count = width < narrow ? 4 : 12;
+      const column = (width - (count - 1) * gap) / count;
+      const span = Math.min(count, Math.ceil((need(field) + gap) / (column + gap) - 0.01));
+      if (field.style.getPropertyValue("--fit") !== String(span)) field.style.setProperty("--fit", String(span));
+    }
+    function fitted(root) {
+      return root.querySelectorAll(".poser-field[data-fit]");
+    }
     const resize = new ResizeObserver(function (entries) {
       entries.forEach(function (entry) {
-        const width = entry.contentRect.width;
-        if (!width) return;
-        const count = Math.max(1, Math.floor((width + gap) / (min + gap)));
-        entry.target.style.setProperty("--poser-col", Math.floor((width - (count - 1) * gap) / count) + "px");
+        if (entry.target.classList.contains("poser-fields")) {
+          fitted(entry.target).forEach(fit);
+        } else {
+          fit(entry.target);
+        }
       });
     });
     const seen = new WeakSet();
@@ -131,10 +167,23 @@ window.panel = (function () {
         seen.add(fields);
         resize.observe(fields);
       });
+      fitted(root).forEach(function (field) {
+        if (seen.has(field)) return;
+        seen.add(field);
+        resize.observe(field);
+      });
     }
-    new MutationObserver(function () { find(document.body); })
-      .observe(document.documentElement, { childList: true, subtree: true });
+    new MutationObserver(function (records) {
+      find(document.body);
+      records.forEach(function (record) {
+        if (record.type !== "attributes") return;
+        const field = record.target.closest(".poser-field");
+        if (field) fit(field);
+      });
+    }).observe(document.documentElement, { childList: true, subtree: true, attributes: true,
+                                           attributeFilter: ["data-fit-texts"] });
     document.addEventListener("DOMContentLoaded", function () { find(document.body); });
+    document.fonts.ready.then(function () { if (document.body) fitted(document.body).forEach(fit); });
   }
 
   // On a phone (below 600 px, the breakpoint of panel.css) a tap on a field's name shows its description, which a
@@ -210,7 +259,7 @@ window.panel = (function () {
     installShiftStep: installShiftStep,
     watchPinnedFrame: watchPinnedFrame,
     keepTabScroll: keepTabScroll,
-    watchColumns: watchColumns,
+    fitSpans: fitSpans,
     showDescriptions: showDescriptions,
     titleCutText: titleCutText,
     dragHandle: dragHandle,

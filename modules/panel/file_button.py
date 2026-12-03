@@ -36,9 +36,9 @@ def confirm(question: str, action: str, *, color: str = "primary") -> Ask:
 
 
 def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
-    """Part *file.part*'s file button, in the current slot: "<part>: <file>", with a dot when the values differ from
-    the file. Its menu lists the files, a check on the loaded one and a star on the startup one; a pick loads it,
-    asking "Discard changes?" first when there are any; the loaded one is no pick. Then Save, Save as…, Revert (which
+    """Part *file.part*'s file button, in the current slot: a folder icon, with a dot as a badge on it when the values
+    differ from the file; its tooltip names the part and the loaded file. Its menu names the loaded file first, then
+    lists the files, a check on the loaded one and a star on the startup one; a pick loads it, asking "Discard changes?" first when there are any; the loaded one is no pick. Then Save, Save as…, Revert (which
     asks as a pick does), Set as startup and Delete…;
     *compact* makes it small, for the tab bar. Its dialogs open in the slot it is built in, not in the menu, which
     is gone once an item is picked."""
@@ -102,17 +102,18 @@ def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
 
     with ui.button(color=None).props("dense flat no-caps" + (" size=sm" if compact else "")).classes(
             "poser-file-button min-w-0") as button:
-        text = ui.label().classes("truncate")
+        ui.icon("folder_open")
         dot = ui.label("•").classes("poser-file-dot")
-        ui.tooltip(f"{label} file")
+        tooltip = ui.tooltip()
         menu = ui.menu().props("auto-close").classes("poser-file-menu")
 
     def fill() -> None:
-        """The menu, from the files as they are now."""
+        """The menu, from the files as they are now, the loaded file's name first."""
         menu.clear()
         startup: str = file.startup()
         loaded: bool = file.name is not None
         with menu:
+            ui.label(loaded_name()).classes("poser-file-menu-name")
             for name in file.names():
                 with ui.menu_item(on_click=lambda _, name=name: pick(name)).props("dense"):
                     with ui.row().classes("w-full items-center no-wrap gap-2"):
@@ -129,8 +130,11 @@ def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
 
     menu.on("before-show", lambda _: fill())
 
+    def loaded_name() -> str:
+        return file.name if file.name is not None else "—"
+
     def show() -> None:
-        text.set_text(f"{file.part}: {file.name if file.name is not None else '—'}")
+        tooltip.set_text(f"{label} file: {loaded_name()}")
         dot.set_visibility(file.changed)
 
     show()

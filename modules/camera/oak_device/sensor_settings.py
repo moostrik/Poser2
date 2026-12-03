@@ -35,8 +35,8 @@ class SensorSettings(BaseSettings):
     iso:            Field[int]  = Field(0, min=0, access=Field.READWRITE, description="ISO")
     auto_exposure_lock: Field[bool] = Field(False, widget=Widget.switch, block="", description="Hold auto exposure where it is now")
     exposure_compensation: Field[int] = Field(0, min=COMPENSATION_RANGE[0], max=COMPENSATION_RANGE[1], widget=Widget.slider, description="Auto exposure target, darker or brighter")
-    exposure_region: Field[Rect] = Field(Rect(0.0, 0.0, 1.0, 1.0), advanced=True, description="Part of the delivered frame auto exposure measures, in fractions of it")
-    anti_banding:   Field[AntiBanding] = Field(AntiBanding.MAINS_50_HZ, advanced=True, description="Mains flicker auto exposure avoids")
+    exposure_region: Field[Rect] = Field(Rect(0.0, 0.0, 1.0, 1.0), description="Part of the delivered frame auto exposure measures, in fractions of it")
+    anti_banding:   Field[AntiBanding] = Field(AntiBanding.MAINS_50_HZ, description="Mains flicker auto exposure avoids")
 
 
 class ColorSensorSettings(BaseSettings):

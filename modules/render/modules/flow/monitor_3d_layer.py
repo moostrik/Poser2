@@ -7,7 +7,7 @@ from modules.window import MouseButton
 from modules.flow import LegendKind, Port, TextureKind, ColorSpace, VolumeCut, VolumeCube, CubeColor, VolumeGlyphs, Cut, Orbit, \
                          PITCH_LIMIT, ZOOM_LIMITS, box_size, axis_labels
 from modules.settings import Field, BaseSettings, Group, Widget
-from .monitor_2d_layer import Monitor2DLayer, Monitor2DLayerSettings, MonitorView, FlowStage, Channel
+from .monitor_2d_layer import Monitor2DLayer, Monitor2DLayerSettings, Monitor2DAdvancedSettings, MonitorView, FlowStage, Channel
 
 
 class OrbitSettings(BaseSettings):
@@ -17,18 +17,22 @@ class OrbitSettings(BaseSettings):
     zoom: Field[float] =            Field(1.0, min=ZOOM_LIMITS[0], max=ZOOM_LIMITS[1], widget=Widget.log_slider, description="1 frames the box", access=Field.READWRITE)
 
 
-class Monitor3DLayerSettings(Monitor2DLayerSettings):
-    """Configuration for Monitor3DLayer: the flat monitor's, in its advanced fields the cube's opacity, depth fade
-    and slice, and the orbit in its own group."""
-    scale: Field[float] =           Field(1.0, min=0.01, max=100.0, widget=Widget.log_slider, advanced=True, description="Multiplier on the values; in the cube, 1 after it is full")
-    legend: Field[bool] =           Field(True, advanced=True, description="The overlay: titles, log axes, the color key, and in 3D the box, its axes and the slice's frame")
-    opacity: Field[float] =         Field(6.0, min=0.1, max=100.0, widget=Widget.log_slider, advanced=True, description="The cube: how much a full sample hides what is behind it, per box width")
-    depth_fade: Field[float] =      Field(0.0, min=0.0, max=10.0, advanced=True, description="The cube: dimming per box width behind the near side; 0 = none")
-    slice: Field[bool] =            Field(False, advanced=True, description="The cube: the scrolled layer framed and in focus, the rest dimmed")
-    slice_position: Field[float] =  Field(0.5, min=0.0, max=1.0, advanced=True, description="The slice's place through the volume: 0 the front, 1 the back; the wheel steps it", access=Field.READWRITE)
-    slice_focus: Field[float] =     Field(0.5, min=0.0, max=1.0, advanced=True, description="Opacity moved from the rest to the slice: 0 none, 1 only the slice at its amount")
+class Monitor3DAdvancedSettings(Monitor2DAdvancedSettings):
+    """How the 3D monitor draws: the flat monitor's, and the cube's opacity, depth fade and slice, and the orbit."""
+    scale: Field[float] =           Field(1.0, min=0.01, max=100.0, widget=Widget.log_slider, description="Multiplier on the values; in the cube, 1 after it is full")
+    legend: Field[bool] =           Field(True, description="The overlay: titles, log axes, the color key, and in 3D the box, its axes and the slice's frame")
+    opacity: Field[float] =         Field(6.0, min=0.1, max=100.0, widget=Widget.log_slider, description="The cube: how much a full sample hides what is behind it, per box width")
+    depth_fade: Field[float] =      Field(0.0, min=0.0, max=10.0, description="The cube: dimming per box width behind the near side; 0 = none")
+    slice: Field[bool] =            Field(False, description="The cube: the scrolled layer framed and in focus, the rest dimmed")
+    slice_position: Field[float] =  Field(0.5, min=0.0, max=1.0, description="The slice's place through the volume: 0 the front, 1 the back; the wheel steps it", access=Field.READWRITE)
+    slice_focus: Field[float] =     Field(0.5, min=0.0, max=1.0, description="Opacity moved from the rest to the slice: 0 none, 1 only the slice at its amount")
 
     orbit = Group(OrbitSettings, description="The 3D views' camera around the box")
+
+
+class Monitor3DLayerSettings(Monitor2DLayerSettings):
+    """Configuration for Monitor3DLayer: the flat monitor's, its `advanced` with the volume views'."""
+    advanced = Group(Monitor3DAdvancedSettings, description="How the monitor draws, the volume views and the orbit included")
 
 
 def box_depth(port: Port) -> float:
@@ -64,14 +68,14 @@ class Monitor3DLayer(Monitor2DLayer):
         self._volume_cube: VolumeCube = VolumeCube()    # a volume in 3D, for the colormap and image views
         self._volume_glyphs: VolumeGlyphs = VolumeGlyphs()  # a volume in 3D, for the glyphs
         self._axes: list[tuple[str, float, float]] = []     # a 3D view's axis letters and their places, for the legend
-        self._orbit: Orbit = Orbit()                # the 3D views' camera, set from `orbit` at each draw
+        self._orbit: Orbit = Orbit()                # the 3D views' camera, set from `advanced.orbit` at each draw
 
     # ========== The mouse ==========
 
     def drag(self, dx: float, dy: float, button: MouseButton) -> None:
         """A drag of `dx`, `dy` (shares of the window, y down): the left button turns the 3D view,
         the right zooms it. Main thread, from the window's callbacks."""
-        orbit: OrbitSettings = self.settings.orbit
+        orbit: OrbitSettings = self.settings.advanced.orbit
         camera: Orbit = Orbit(orbit.yaw, orbit.pitch, orbit.zoom)
         if button == MouseButton.LEFT:
             camera.turn(dx, dy)
@@ -85,14 +89,15 @@ class Monitor3DLayer(Monitor2DLayer):
         `layers` the show's density's, the same for every monitor, so they stay on one place."""
         if layers <= 0:
             return
-        layer: int = min(max(int(self.settings.slice_position * layers) + round(steps), 0), layers - 1)
-        self.settings.slice_position = (layer + 0.5) / layers
+        advanced: Monitor3DAdvancedSettings = self.settings.advanced
+        layer: int = min(max(int(advanced.slice_position * layers) + round(steps), 0), layers - 1)
+        advanced.slice_position = (layer + 0.5) / layers
 
     def reset_view(self) -> None:
         """The front view, framed, at the middle layer."""
-        orbit: OrbitSettings = self.settings.orbit
+        orbit: OrbitSettings = self.settings.advanced.orbit
         orbit.yaw, orbit.pitch, orbit.zoom = 0.0, 0.0, 1.0
-        self.settings.slice_position = 0.5
+        self.settings.advanced.slice_position = 0.5
 
     # ========== Lifecycle ==========
 
@@ -124,7 +129,7 @@ class Monitor3DLayer(Monitor2DLayer):
         self._render_3d(port, view, scale, int(channel))
         if view != MonitorView.IMAGE and not by_kind:
             self._legend_kind = LegendKind.COLORMAP
-        if self.settings.legend:
+        if self.settings.advanced.legend:
             self._legend.update(self._legend_kind, int(channel), channels, scale, self._visualizer.histogram_total, self._axes, self._title(port))
         return True
 
@@ -137,7 +142,7 @@ class Monitor3DLayer(Monitor2DLayer):
         width, height = self._rendered_size
         depth: float = box_depth(port)
         box: tuple[float, float, float] = box_size(volume.width, volume.height, depth)
-        settings: Monitor3DLayerSettings = self.settings
+        settings: Monitor3DAdvancedSettings = self.settings.advanced
         orbit: OrbitSettings = settings.orbit
         self._orbit = Orbit(orbit.yaw, orbit.pitch, orbit.zoom)
         self._axes = axis_labels(self._orbit.view_projection(box, width / max(height, 1)), box, width, height)

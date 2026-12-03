@@ -298,102 +298,122 @@
         "view_0": {
           "texture": "depth.filled",
           "view": "COLORMAP",
-          "channel": "ALL",
-          "scale": 1.0,
-          "blend_mode": "ADD",
-          "glyph_spacing": "SPACING_32",
-          "colormap": "JET",
-          "legend": true
+          "advanced": {
+            "channel": "ALL",
+            "scale": 1.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
         },
         "view_1": {
           "texture": "depth.filled",
           "view": "IMAGE",
-          "channel": "ALL",
-          "scale": 1.0,
-          "blend_mode": "ADD",
-          "glyph_spacing": "SPACING_32",
-          "colormap": "JET",
-          "legend": true
+          "advanced": {
+            "channel": "ALL",
+            "scale": 1.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
         },
         "color_0": {
           "texture": "output.velocity",
           "view": "COLORMAP",
-          "channel": "ALL",
-          "scale": 1.0,
-          "blend_mode": "ADD",
-          "glyph_spacing": "SPACING_32",
-          "colormap": "JET",
-          "legend": true
+          "advanced": {
+            "channel": "ALL",
+            "scale": 1.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
         },
         "color_1": {
           "texture": "output.velocity",
           "view": "COLORMAP",
-          "channel": "ALL",
-          "scale": 1.0,
-          "blend_mode": "ADD",
-          "glyph_spacing": "SPACING_32",
-          "colormap": "JET",
-          "legend": true
+          "advanced": {
+            "channel": "ALL",
+            "scale": 1.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
         },
         "motion_0": {
           "texture": "output.velocity",
           "view": "IMAGE",
-          "channel": "ALL",
-          "scale": 58.9,
-          "blend_mode": "ADD",
-          "glyph_spacing": "SPACING_16",
-          "colormap": "JET",
-          "legend": true
+          "advanced": {
+            "channel": "ALL",
+            "scale": 58.9,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_16",
+            "colormap": "JET",
+            "legend": true
+          }
         },
         "motion_1": {
           "texture": "output.velocity",
           "view": "IMAGE",
-          "channel": "ALL",
-          "scale": 100.0,
-          "blend_mode": "ADD",
-          "glyph_spacing": "SPACING_32",
-          "colormap": "JET",
-          "legend": true
+          "advanced": {
+            "channel": "ALL",
+            "scale": 100.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
         },
         "bridge_0": {
           "texture": "output.density",
           "view": "COLORMAP",
-          "channel": "ALL",
-          "scale": 1.0,
-          "blend_mode": "ADD",
-          "glyph_spacing": "SPACING_32",
-          "colormap": "JET",
-          "legend": true
+          "advanced": {
+            "channel": "ALL",
+            "scale": 1.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
         },
         "bridge_1": {
           "texture": "density.amount",
           "view": "IMAGE",
-          "channel": "ALL",
-          "scale": 1.0,
-          "blend_mode": "ADD",
-          "glyph_spacing": "SPACING_32",
-          "colormap": "JET",
-          "legend": true
+          "advanced": {
+            "channel": "ALL",
+            "scale": 1.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
         },
         "fluid_0": {
           "texture": "output.velocity",
           "view": "COLORMAP",
-          "channel": "ALL",
-          "scale": 1.0,
-          "blend_mode": "ADD",
-          "glyph_spacing": "SPACING_32",
-          "colormap": "JET",
-          "legend": true
+          "advanced": {
+            "channel": "ALL",
+            "scale": 1.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
         },
         "fluid_1": {
           "texture": "output.velocity",
           "view": "COLORMAP",
-          "channel": "ALL",
-          "scale": 1.0,
-          "blend_mode": "ADD",
-          "glyph_spacing": "SPACING_32",
-          "colormap": "JET",
-          "legend": true
+          "advanced": {
+            "channel": "ALL",
+            "scale": 1.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
         },
         "time_series": {
           "window": 10.0,

@@ -53,15 +53,16 @@ at most that much, ten times a second **(deduction)**.
 
 ## The header
 
-One line: the title, the setup's file button, the log and connection buttons, and the off button. On a touch screen
-(`pointer: coarse`) the off button asks "Stop the app?" first; with a mouse it stops the app at once.
+One line: the title and the log and connection buttons on the left, the setup's file button in the center, the off
+button on the right. On a touch screen (`pointer: coarse`) the off button asks "Stop the app?" first; with a mouse it stops the app at once.
 
 ## Settings files
 
 Each part with files ([SETTINGS.md, The store](../settings/SETTINGS.md#the-store)) has one file button
 (`file_button.file_button`), the textbook file menu: the setup's in the header, a tab's in the tab bar while that
-tab is selected. It shows the part and the loaded file, "setup: show_v2", with a dot when the values differ from the
-file. Its menu lists the files, a check on the loaded one and a star on the startup one; picking another loads it,
+tab is selected. It is a folder icon, with a dot as a badge on it when the values differ from the file; its tooltip
+names the part and the loaded file, and its dialogs and notices name the part. Its menu names the loaded file first,
+then lists the files, a check on the loaded one and a star on the startup one; picking another loads it,
 after "Discard changes?" when the values differ. Below them: Save, Save as…, Revert, which asks as a pick does, Set as
 startup and Delete…, which asks first. Save overwrites the loaded file without a question; with no file loaded it is
 Save as. A dialog leaves the page where it is: the body's own scrollbar, which Quasar gives it, is hidden.
@@ -123,11 +124,18 @@ setting brings no color of its own. A color field shows its own value. `tests/te
 
 A group (`controls.GroupBox`, built by `page.group_box`) folds, and starts folded; its open state is kept under its
 path in the panel's state file, so each app remembers it between runs. Its depth, counted from the nearest
-container, a tab's body or a layer's card, decides only its look. A container's own group is a group box: a thin edge
-with its title in the top line and the fold arrow beside it, the way HTML draws a `fieldset` with its `legend`, so a
-group of one field is not mostly header. A deeper group is a section: its title and arrow alone, without edge or
-fill. Folded, either is its title line alone. Its group's description is its title's tooltip, and it greys when
-inactive. A group that holds groups has an expand/collapse-all button beside its title.
+container, a tab's body or a layer's card, decides only its look. Every group is a group box: a thin edge with its
+title and fold arrow in the top line, the way HTML draws a `fieldset` with its `legend`. Its fill is a step lighter at
+each depth (`--poser-group` to `--poser-group-3`, three depths, deeper ones as the third), so with many settings a
+glance shows where each group starts and ends and how deep it lies. Each depth costs 9 px of width a side. A top group,
+of a tab or of a layer's card, takes a hue by its position, in turn blue, purple, pink, orange and teal (no setting
+picks it), and every box inside it carries that hue: its title in the hue, its edge the hue at 45 %, its fill the hue
+over the depth's grey, 5 %, 7 % and 10 % by depth. The controls inside take the hue where they show the accent (a
+slider, a switch that is on, a knob's arc, a focused field, a button), because the top group sets Quasar's
+`--q-primary` and `--poser-accent` to it; tabs, the header and the pinned bar keep the blue. Field labels and values
+keep their colors, and no hue is a light's red, green or amber. Folded, a
+group is its top line alone. Its group's description is its title's tooltip, and it greys when inactive. A
+group that holds groups has an expand/collapse-all button beside its title.
 
 A layer list's row is not a group but an item of the list: it stays a card (`page.card`, `controls.card_row`) with its
 arrows and remove button in its header, and an expand/collapse-all button there when it has groups inside. The card
@@ -135,25 +143,32 @@ is a container, so its own groups are group boxes.
 
 ### The grid
 
-A group's fields stand in a grid of columns of one width, at least 174 px, as many as fit its width: 4 at 768 px, 1
-on a phone. The columns follow the width by themselves (`panel.watchColumns` sets `--poser-col` on each group's
-`.poser-fields`). A field's `block` starts a block, an element of its own: a wrapping row of its label and fields,
-each one column wide, 8 px apart; the fields before the first `block` are a block too. Blocks share a line when they
-fit, 16 px apart, and a block that does not fit moves whole to the next; a block longer than the row wraps inside.
-The width alone decides, with no forced breaks, so a field hidden by a toggle or the advanced line drops out and its
-block shrinks. A list, a timeline, a vector or a rect fills its block's whole row (`controls.FULL_ROW`); a `width`
-hint spans that many columns; the layer lists of one block sit two by two. A text too wide for its column is cut off
-and shows whole on a hover. This departs from Blender's and Unreal's one property per line to save vertical space.
+A group's fields lie on a 12-column layout grid, Bootstrap's and Material's, its columns 8 px apart (the gutter); a
+box narrower than 560 px, a phone or a layer's card in a viewport row, has 4 columns, by a CSS container query on each
+group's `.poser-fields`. A widget kind spans a fixed count of columns (`controls.SPANS`): a slider and a select 4,
+three a row; a color 3; a toggle, a switch, a number and a knob 2; a button 1; a list, a timeline, a vector and a rect
+the whole row; a layer list 6, so the layer lists of one block sit two by two. A `width` hint gives the span. In 4
+columns a span of 1 or 2 stays and a wider one takes the row.
+
+A kind's span is a minimum: a widget grows column by column to the smallest span that fits its content, measured in
+the browser (`panel.fitSpans`), so it still snaps and its text is never cut. A button, a toggle, a
+switch, a radio, a light and an init field fit their natural width (`Control.natural`); a slider fits its title; a
+select fits its longest option, as a native select sizes itself, so it does not change size with its value; a
+text box fits its title. A button and a light fill their cell, as a button in a Bootstrap column does, so neighbours
+sit one gutter apart.
+
+A field's `block` starts a block, an element of its own: a wrapping row of its label and fields; the fields before
+the first `block` are a block too. Blocks share a line when they fit and a block that does not fit moves whole to the
+next; a block longer than the row wraps inside. Fields and blocks are one gutter apart, so every field starts on a
+column. The width alone decides, with no forced breaks, so a field hidden by a toggle drops out
+and its block shrinks. This departs from Blender's and Unreal's one property per line to save vertical space.
+
+A slider's track sits half a handle in from each side, so the handle is whole at both ends.
 
 Every field has the one type scale and spacing of `static/panel.css`, nothing per field: 14 px a group's title,
-medium weight; 13 px a label and a value; 11 px a caption; 8 px between rows and inside a box, 16 px between groups
-and between blocks.
-
-### The advanced line
-
-A group with advanced fields of its own (`Field(advanced=True)`), details rarely changed, has a line "Advanced (n)"
-under its fields that shows or hides them in place, each at its own spot in its own block. Its sub-groups have their
-own line; a group without advanced fields has none. Whether a group shows them is kept as its fold is.
+semibold; 13 px a label and a value; 11 px a caption; 8 px between rows, between columns and inside a box, 16 px
+between groups. The text has two levels: a group's title and a value in the page's text (Primer's
+`fgColor-default`), a field's label muted (`fgColor-muted`).
 
 ### The phone
 

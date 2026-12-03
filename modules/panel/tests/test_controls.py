@@ -362,8 +362,6 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual(hide_css_class(probe.fields["gain"]), "poser-input")
         self.assertEqual(hide_css_class(probe.fields["readout"]), "poser-feedback")
         self.assertEqual(hide_css_class(probe.fields["port"]), "poser-init")
-        self.assertEqual(hide_css_class(Field(0.5, access=Field.READ, advanced=True)), "poser-feedback poser-advanced")
-
     def test_format_time(self):
         self.assertEqual(format_time(0.0), "0:00.0")
         self.assertEqual(format_time(65.3), "1:05.3")
