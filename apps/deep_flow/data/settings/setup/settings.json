@@ -75,7 +75,6 @@
         "container": "MKV",
         "video_quality": 24,
         "enabled": true,
-        "split_seconds": 60,
         "output_path": "recordings",
         "name": "DeepMeasurement"
       }

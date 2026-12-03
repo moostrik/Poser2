@@ -1,8 +1,7 @@
 """SMILE's camera settings: the Vimba camera's (`VimbaCameraSettings`) with the app's sources around it, the image
 from `input/` and the device readout, the OAK4's own (its rotation, rate and sensor, read with `-oak`), the webcam's own
 (its rotation and rate, read with `-wc`), the faces' settings (the upload, the detector and smile's face finder), the
-recording of the device's frames (the recorder and the session that splits it into chunks, started and stopped by one
-pair of buttons), and, read only in -sim, the player of a recording and the readings of the replay camera it feeds."""
+recording of the device's frames (the recorder, started and stopped by one pair of buttons), and, read only in -sim, the player of a recording and the readings of the replay camera it feeds."""
 
 from modules import camera
 from modules.camera.oak4 import Oak4CameraSettings

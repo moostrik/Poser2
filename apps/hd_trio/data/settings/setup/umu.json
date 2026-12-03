@@ -722,7 +722,9 @@
         "video_codec": "H264",
         "container": "MP4",
         "enabled": true,
-        "split_seconds": 10
+        "chunks": {
+          "split_seconds": 10
+        }
       },
       "pose": {
         "stage": "RAW",

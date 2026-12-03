@@ -177,7 +177,9 @@
         "video_encoder": "iGPU",
         "video_codec": "H264",
         "enabled": true,
-        "split_seconds": 10
+        "chunks": {
+          "split_seconds": 10
+        }
       },
       "journal": {
         "enabled": false,

@@ -68,7 +68,8 @@ class HDTrioMain:
         self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, max_players, extras=SoundExtras(self.sequencer))
         self.sequencer.add_state_callback(self.board.set_sequencer_state)
         self.sequencer.add_state_callback(self.osc_sound.set_sequencer_state)
-        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS)
+        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS,
+                                      chunks=self.settings.setup.session.video.chunks)
         self.pose_recorder = PoseRecorder(self.settings.setup.session.pose, data_path=DATA_PATH,
                                           called=lambda: self.settings.setup.session.video.enabled)
         connect_recorders(self.video_recorder, self.pose_recorder)

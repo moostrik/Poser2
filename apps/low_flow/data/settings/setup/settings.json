@@ -57,7 +57,6 @@
       "recorder": {
         "enabled": true,
         "name": "",
-        "split_seconds": 60,
         "video_codec": "H264",
         "video_quality": 24,
         "keyframe_interval": 50,

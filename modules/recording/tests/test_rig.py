@@ -11,12 +11,18 @@ import numpy as np
 
 from modules import video
 from modules.camera import FrameType
-from modules.recording import Track, Recorder, RecorderSettings, read_metadata
+from modules.recording import Track, Recorder, ChunkSettings, read_metadata
 from modules.recording.chunk import make_chunk_name
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.player.chunk_readers import ChunkReaders, Decoding
 from modules.recording.tests.recordings import poses, depth_frame, stream_frames, cam_frame, cam_tracklets, record, \
     player, Played, collect, FPS, SPLIT, COUNT
+
+
+def split(rec: Recorder) -> None:
+    """The split button of a recorder that cuts its recording into chunks."""
+    assert rec.chunk_settings is not None
+    ChunkSettings.split.fire(rec.chunk_settings)
 
 
 def two_cameras(rec: Recorder) -> None:
@@ -25,7 +31,7 @@ def two_cameras(rec: Recorder) -> None:
     for i in range(COUNT):
         if i == SPLIT:
             time.sleep(0.3)
-            RecorderSettings.split.fire(rec.settings)
+            split(rec)
             time.sleep(0.3)
         t: float = 100.0 + i / FPS
         rec.submit_frame(cam_frame(0, i * 4 % 250, t))
@@ -45,7 +51,7 @@ class SeveralCamerasTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.root = Path(cls.folder.name)
-        cls.recording = record(cls.root, [Track.VIDEO, Track.DEPTH], 2, two_cameras)
+        cls.recording = record(cls.root, [Track.VIDEO, Track.DEPTH], 2, two_cameras, chunks=True)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -140,7 +146,7 @@ def rig(with_depth: bool) -> Callable[[Recorder], None]:
         for i in range(COUNT):
             if i == SPLIT:
                 time.sleep(0.3)
-                RecorderSettings.split.fire(rec.settings)
+                split(rec)
                 time.sleep(0.3)
             for cam in range(RIG):
                 if i % LOST[cam] == LOST[cam] - 1:
@@ -165,7 +171,7 @@ class RigTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
             types = [Track.VIDEO, Track.DEPTH] if with_depth else [Track.VIDEO]
-            recording = record(root, types, RIG, rig(with_depth))
+            recording = record(root, types, RIG, rig(with_depth), chunks=True)
 
             names = sorted(p.name for p in recording.iterdir() if p.suffix == '.mkv')
             self.assertEqual(names, sorted(make_chunk_name(c, k) for c in range(RIG) for k in (0, 1)))
@@ -239,7 +245,7 @@ def split_then_stop(after: list[int], more: int) -> Callable[[Recorder], None]:
             for cam in (0, 1):
                 rec.submit_frame(cam_frame(cam, i * 4, 100.0 + i / FPS))
             time.sleep(0.003)
-        RecorderSettings.split.fire(rec.settings)
+        split(rec)
         deadline: float = time.perf_counter() + 5.0
         while rec.split_requested.is_set() and time.perf_counter() < deadline:
             time.sleep(0.01)
@@ -257,7 +263,7 @@ class SplitStopTest(unittest.TestCase):
     def chunks(self, feed: Callable[[Recorder], None]) -> dict[int, list[list[float]]]:
         """Each camera's chunks, as the recorded times of their frames; each chunk's streams hold as many."""
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            recording = record(Path(folder), [Track.VIDEO], 2, feed)
+            recording = record(Path(folder), [Track.VIDEO], 2, feed, chunks=True)
             out: dict[int, list[list[float]]] = {}
             for cam in (0, 1):
                 names = sorted(p.name for p in recording.glob(f'{cam}_*.mkv'))

@@ -16,7 +16,7 @@ import numpy as np
 from modules import video
 from modules.camera import CameraFrame, CameraTracklets, ClipFrame, Tracklet, TrackingStatus, ClipInfo, FrameReadings, FrameType, RigCameraReadings, \
     TiltCorrection
-from modules.recording import Container, Track, Player, PlayerSettings, Recorder, RecorderSettings, read_metadata, replay
+from modules.recording import Container, Track, Player, PlayerSettings, Recorder, ChunkSettings, read_metadata, replay
 from modules.recording.chunk import ChunkInfo, info_values, make_chunk_name, make_file_name, parse_metadata
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.recorder import RecState
@@ -29,7 +29,8 @@ class RoundTripTest(unittest.TestCase):
     def test_a_split_keeps_the_streams_in_step_across_chunks(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            rec = recorder([Track.VIDEO, Track.DEPTH], str(root / 'temp'), 'recordings', str(root))
+            rec = recorder([Track.VIDEO, Track.DEPTH], str(root / 'temp'), 'recordings', str(root), chunks=True)
+            assert rec.chunk_settings is not None
             rec.start()
             rec.settings.start = True
             deadline = time.perf_counter() + 10.0
@@ -40,7 +41,7 @@ class RoundTripTest(unittest.TestCase):
                 rec.submit_frame(video_frame(i))
                 rec.submit_frame(depth_frame(1000 + i * 30, float(i), 100 + i * 3))
                 time.sleep(0.002)
-            RecorderSettings.split.fire(rec.settings)
+            ChunkSettings.split.fire(rec.chunk_settings)
             while rec.split_requested.is_set() and time.perf_counter() < deadline:
                 time.sleep(0.01)
             time.sleep(0.2)

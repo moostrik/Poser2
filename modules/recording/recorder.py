@@ -11,7 +11,8 @@ recorder's thread starts and stops: the color frame, its depth when the recorder
 each part settled by the order its track comes in. A camera that sends no depth is recorded color
 only. What waits for the encoders, queued here and in the writers, is bounded in bytes (`HELD`); beyond
 it a capture is dropped whole, before any part of it is written, so every track and the metadata of a
-chunk hold the same frames. A split cuts every camera's chunk at one capture time, all in one pass: a camera
+chunk hold the same frames. A recorder given `ChunkSettings` cuts its recording into chunks; without them it writes
+one chunk from start to stop. A split cuts every camera's chunk at one capture time, all in one pass: a camera
 holds its first capture after it until every camera holds one, or for at most `SPLIT_WAIT`, and goes on in the new
 chunk with it; a stop drops a split still waiting, so every camera ends at the same chunk. The recorder's thread fires
 its own `split` every `split_seconds` of a recording, counted from its start, so the chunks do not drift; a `split`
@@ -53,8 +54,6 @@ class RecorderSettings(BaseSettings):
     name:               Field[str]              = Field("", widget=Widget.input, description="Recording name")
     start:              Field[bool]             = Field(False, widget=Widget.button, description="Start recording")
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop recording")
-    split:              Field[bool]             = Field(False, widget=Widget.button, description="Split chunk")
-    split_seconds:      Field[float]            = Field(60, min=1, max=60, widget=Widget.number, description="Length of a chunk (s)")
     join_queued:        Field[int]              = Field(0, access=Field.READ, description="Items waiting in the join's inbox")
 
     video_codec:        Field[ClipCodec]        = Field(ClipCodec.H264, access=Field.INIT, block=True, description="The color's codec")
@@ -65,6 +64,13 @@ class RecorderSettings(BaseSettings):
     fps:                Field[float]            = Field(30.0, access=Field.INIT, description="Camera frame rate (fps)")
     temp_path:          Field[str]              = Field("temp", access=Field.INIT, description="Temporary files directory")
     output_path:        Field[str]              = Field("recordings", access=Field.INIT, description="Video recordings directory")
+
+
+class ChunkSettings(BaseSettings):
+    """A recording cut into chunks: their length and the button that cuts one now. An app declares it with its
+    recorder's settings only when its recordings are chunked, and hands it to the `Recorder`."""
+    split:              Field[bool]             = Field(False, widget=Widget.button, description="Split chunk")
+    split_seconds:      Field[float]            = Field(60, min=1, max=60, widget=Widget.number, description="Length of a chunk (s)")
 
 
 STOP_WAIT: float = 1.0          # s a stopping recording waits for the parts its last captures wait for
@@ -85,9 +91,12 @@ class RecState(Enum):
     STOP =  auto()
 
 class Recorder(Thread):
-    def __init__(self, settings: RecorderSettings, num_cams: int, data_path: str = "", depth: bool = False) -> None:
-        """``depth``: each camera's depth and its confidence are recorded beside its color, where it sends them."""
+    def __init__(self, settings: RecorderSettings, num_cams: int, data_path: str = "", depth: bool = False,
+                 chunks: ChunkSettings | None = None) -> None:
+        """``depth``: each camera's depth and its confidence are recorded beside its color, where it sends them.
+        ``chunks``: the recording is cut into chunks by them; None, one chunk from start to stop."""
         super().__init__()
+        self.chunk_settings: ChunkSettings | None = chunks
         self.temp_path: Path = Path(settings.temp_path)
         self.data_path: str = data_path
 
@@ -152,8 +161,9 @@ class Recorder(Thread):
 
         self.settings.bind(RecorderSettings.start, self._on_start)
         self.settings.bind(RecorderSettings.stop, self._on_stop)
-        self.settings.bind(RecorderSettings.split, self._on_split)
         self.settings.bind(RecorderSettings.enabled, self._on_enabled)
+        if self.chunk_settings is not None:
+            self.chunk_settings.bind(ChunkSettings.split, self._on_split)
 
     def stop(self) -> None:
         self.stop_event.set()
@@ -161,8 +171,9 @@ class Recorder(Thread):
         self.join()
         self.settings.unbind(RecorderSettings.start, self._on_start)
         self.settings.unbind(RecorderSettings.stop, self._on_stop)
-        self.settings.unbind(RecorderSettings.split, self._on_split)
         self.settings.unbind(RecorderSettings.enabled, self._on_enabled)
+        if self.chunk_settings is not None:
+            self.chunk_settings.unbind(ChunkSettings.split, self._on_split)
         self._waker.close()
 
     def run(self) -> None:
@@ -182,8 +193,8 @@ class Recorder(Thread):
                 logger.exception("Recorder error")
 
             wake: float = time.perf_counter() + PASS
-            if self._get_state() == RecState.REC:
-                wake = min(wake, self._chunk_start + self.settings.split_seconds)
+            if self._get_state() == RecState.REC and self.chunk_settings is not None:
+                wake = min(wake, self._chunk_start + self.chunk_settings.split_seconds)
             self._waker.wait(wake)
 
         if self._get_state() in (RecState.REC, RecState.STOP):
@@ -345,10 +356,10 @@ class Recorder(Thread):
                 logger.warning("Temp folder not empty, leaving: %s", self.folder_path)
 
     def _update_recording(self) -> None:
-        deadline: float = self._chunk_start + self.settings.split_seconds
-        if time.perf_counter() >= deadline:
-            self._chunk_start = deadline                # from the deadline, so the chunks do not drift
-            RecorderSettings.split.fire(self.settings)
+        chunks: ChunkSettings | None = self.chunk_settings
+        if chunks is not None and time.perf_counter() >= self._chunk_start + chunks.split_seconds:
+            self._chunk_start += chunks.split_seconds   # from the deadline, so the chunks do not drift
+            ChunkSettings.split.fire(chunks)
         if self.split_requested.is_set() and self._split_at is None:     # cut after the newest frame come when asked
             self.split_requested.clear()
             self._split_at = self._split_request_time

@@ -65,7 +65,8 @@ class WhiteSpaceMain:
         # tick, so it is a pose like any other from there.
         self.dummy = Dummy(self.settings.setup.pose_instrument.dummy, ps.angle_extractor, ps.angle_calibrator, dummy_id(max_players),
                            Path(DATA_PATH) / "poses.json")
-        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS)
+        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS,
+                                      chunks=self.settings.setup.session.video.chunks)
 
         # CAMERA
         self.cameras: list[CameraSource] = []

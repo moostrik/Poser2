@@ -167,6 +167,7 @@ The rules the recorder keeps, each with its reason:
 | One bound for what waits for the encoders, in bytes, for all cameras | a bound per queue grows with the cameras                                              |
 | A split cuts every camera at one capture time, in one pass           | the cameras' chunks start and end at one recorded moment, so a play runs through it   |
 | The recorder splits its own chunks, every `split_seconds`            | one recorder writes every camera and track; a recorder it shares `split` with cuts too |
+| Chunks only with `ChunkSettings`, which an app hands the recorder    | a measurement of a minute or two is one file; a show's long recordings are chunked    |
 | A stop drops a split still waiting                                   | every camera ends at the same chunk: the player plays chunk `n` of all together       |
 | On stop, the captures waiting are settled by the frames after it     | their tracklets and poses still come, after the last frame taken                      |
 

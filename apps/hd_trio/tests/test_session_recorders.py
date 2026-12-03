@@ -11,7 +11,7 @@ import numpy as np
 from modules import video
 from modules.camera import CameraFrame, FrameType
 from modules.pose import BBox, Frame, PoseRecorder, PoseRecorderSettings, configure_features, read_chunk
-from modules.recording import Recorder, RecorderSettings, read_metadata
+from modules.recording import ChunkSettings, Recorder, read_metadata
 from modules.utils import Rect
 
 from apps.hd_trio.main import connect_recorders
@@ -35,7 +35,7 @@ class SessionRecordersTest(unittest.TestCase):
         self.session.video.container = type(self.session.video.container).MP4
         self.session.video.temp_path = str(self.root / 'temp')
         self.session.pose.stage = Stage.RAW
-        self.video_recorder = Recorder(self.session.video, CAMS, data_path=str(self.root))
+        self.video_recorder = Recorder(self.session.video, CAMS, data_path=str(self.root), chunks=self.session.video.chunks)
         self.pose_recorder = PoseRecorder(self.session.pose, data_path=str(self.root), called=lambda: self.session.video.enabled)
         connect_recorders(self.video_recorder, self.pose_recorder)
         for c in range(CAMS):
@@ -136,11 +136,11 @@ class SessionSplitTest(unittest.TestCase):
         session: SessionGroup = Settings().setup.session
         splits: list[bool] = []
         session.pose.bind(PoseRecorderSettings.split, splits.append)
-        RecorderSettings.split.fire(session.video)
+        ChunkSettings.split.fire(session.video.chunks)
         self.assertEqual(len(splits), 1)
 
     def test_the_video_recorder_splits_every_10_seconds_by_default(self) -> None:
-        self.assertEqual(Settings().setup.session.video.split_seconds, 10.0)
+        self.assertEqual(Settings().setup.session.video.chunks.split_seconds, 10.0)
 
 
 if __name__ == '__main__':

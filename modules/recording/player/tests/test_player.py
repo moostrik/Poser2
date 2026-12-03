@@ -14,7 +14,7 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraFrame, ClipFrame, FrameType, RigCameraReadings
-from modules.recording import Track, Player, PlayerSettings, Recorder, RecorderSettings, read_metadata
+from modules.recording import Track, Player, PlayerSettings, Recorder, ChunkSettings, read_metadata
 from modules.recording.chunk import ChunkMetadata
 from modules.recording.player.play_clock import PlayClock
 from modules.recording.player.recording_folder import FolderProbe, RecordingFolder, Timeline, write_in_out
@@ -157,7 +157,7 @@ class TwoChunksTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)      # a stopped decoder holds its file for a moment
-        cls.recording = record(Path(cls.folder.name), [Track.VIDEO], 1, cls.feed)
+        cls.recording = record(Path(cls.folder.name), [Track.VIDEO], 1, cls.feed, chunks=True)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -168,7 +168,8 @@ class TwoChunksTest(unittest.TestCase):
         for i in range(sum(cls.COUNTS)):
             if i == cls.COUNTS[0]:
                 time.sleep(0.2)
-                RecorderSettings.split.fire(rec.settings)
+                assert rec.chunk_settings is not None
+                ChunkSettings.split.fire(rec.chunk_settings)
                 wait_for(lambda: not rec.split_requested.is_set())
                 time.sleep(0.2)
             frame = cam_frame(0, 40, 100.0 + i / FPS)

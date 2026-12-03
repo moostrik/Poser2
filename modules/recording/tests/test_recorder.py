@@ -15,7 +15,7 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, SourceFrame, TrackingStatus
-from modules.recording import Track, RecorderSettings
+from modules.recording import Track, RecorderSettings, ChunkSettings
 from modules.recording.chunk import finish_unmerged
 from modules.recording.recorder import RecState
 from modules.recording.recording_join import FramePoses, RecordedCapture
@@ -106,17 +106,19 @@ class QueueTest(unittest.TestCase):
 
 
 class SplitTimerTest(unittest.TestCase):
-    """The recorder fires its own split every `split_seconds` of a recording, from its deadline."""
+    """A recorder with chunks fires its own split every `split_seconds` of a recording, from its deadline."""
 
     def setUp(self) -> None:
-        self.recorder = recorder([Track.VIDEO])
+        self.recorder = recorder([Track.VIDEO], chunks=True)
         self.recorder.state = RecState.REC
-        self.recorder.settings.split_seconds = 1
+        assert self.recorder.chunk_settings is not None
+        self.chunks: ChunkSettings = self.recorder.chunk_settings
+        self.chunks.split_seconds = 1
         self.splits: list[bool] = []
-        self.recorder.settings.bind(RecorderSettings.split, self.splits.append)
+        self.chunks.bind(ChunkSettings.split, self.splits.append)
 
     def tearDown(self) -> None:
-        self.recorder.settings.unbind(RecorderSettings.split, self.splits.append)
+        self.chunks.unbind(ChunkSettings.split, self.splits.append)
 
     def test_before_its_deadline_a_chunk_is_not_split(self) -> None:
         self.recorder._chunk_start = time.perf_counter()
@@ -131,6 +133,19 @@ class SplitTimerTest(unittest.TestCase):
         self.assertEqual(self.recorder._chunk_start, start + 1.0)
         self.recorder._update_recording()
         self.assertEqual(len(self.splits), 1)
+
+
+class NoChunksTest(unittest.TestCase):
+    """A recorder without chunks writes one chunk from start to stop: no timer splits it."""
+
+    def test_a_recording_long_past_a_chunk_s_length_is_not_split(self) -> None:
+        rec = recorder([Track.VIDEO])
+        rec.state = RecState.REC
+        rec._chunk_start = time.perf_counter() - 1000.0
+        rec._update_recording()
+        self.assertFalse(rec.split_requested.is_set())
+        self.assertIsNone(rec._split_at)
+        self.assertIsNone(rec.chunk_settings)
 
 
 class WriterTest(unittest.TestCase):

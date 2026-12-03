@@ -9,7 +9,7 @@ from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
 from modules.camera.oakd import CameraPersonDetectorSettings, OakCameraSettings, WarpSettings
-from modules.recording import PlayerSettings, RecorderSettings
+from modules.recording import ChunkSettings, PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
@@ -257,6 +257,11 @@ class PoseGroup(BaseSettings):
 #  Session group (recording lifecycle — independent of the show state machine)
 # ---------------------------------------------------------------------------
 
+class _ChunkedRecorderSettings(RecorderSettings):
+    """The session's video recorder, its long recordings cut into chunks."""
+    chunks: Group[ChunkSettings] = Group(ChunkSettings, defaults={"split_seconds": 10}, description="The recording's chunks")
+
+
 class SessionGroup(BaseSettings):
     """App session group: its start and stop go to the video recorder, which splits its chunks.
     Recording is decoupled from the show: it works stand-alone and during session mode,
@@ -269,7 +274,7 @@ class SessionGroup(BaseSettings):
     _recorder_share: list = [start, stop, name, output_path]
 
     osc:      Group[OscReceiverSettings]    = Group(OscReceiverSettings)
-    video:    Group[RecorderSettings]       = Group(RecorderSettings, share=_recorder_share, defaults={"split_seconds": 10})
+    video:    Group[_ChunkedRecorderSettings] = Group(_ChunkedRecorderSettings, share=_recorder_share)
     # The tracker diagnosis journal runs for the whole app run while enabled, so it deliberately
     # does not share the session start/stop buttons.
     journal:  Group[TrackerJournalSettings] = Group(TrackerJournalSettings)

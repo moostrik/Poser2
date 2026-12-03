@@ -11,7 +11,7 @@ import numpy as np
 from modules import video
 from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, ClipFrame, FrameReadings, FrameType, TrackingStatus
 from modules.pose import BBox, Frame, FrameDict, Points2D
-from modules.recording import Container, FrameMetadata, Track, Player, PlayerSettings, Recorder, RecorderSettings
+from modules.recording import Container, FrameMetadata, Track, Player, PlayerSettings, Recorder, RecorderSettings, ChunkSettings
 from modules.recording.recorder import RecState
 from modules.utils import Rect
 
@@ -74,14 +74,16 @@ def stream_images(path: Path, stream: int) -> list[np.ndarray]:
     return images
 
 
-def recorder(tracks: list[Track], temp: str = 'temp', output: str = 'out', data_path: str = '', keyframe_interval: int = 1) -> Recorder:
+def recorder(tracks: list[Track], temp: str = 'temp', output: str = 'out', data_path: str = '', keyframe_interval: int = 1,
+             chunks: bool = False) -> Recorder:
+    """A recorder of one camera; `chunks`, cutting its recordings into chunks."""
     settings = RecorderSettings()
     settings.video_encoder = video.Hardware.iGPU
     settings.temp_path = temp
     settings.output_path = output
     settings.fps = 60.0
     settings.keyframe_interval = keyframe_interval
-    rec = Recorder(settings, 1, data_path, depth=Track.DEPTH in tracks)
+    rec = Recorder(settings, 1, data_path, depth=Track.DEPTH in tracks, chunks=ChunkSettings() if chunks else None)
     rec.recording_join._queue = rec.recording_join._take       # the tests match the items on their own thread, the join's work as it is
     return rec
 
@@ -104,9 +106,9 @@ def cam_tracklets(cam_id: int, timestamp: float, straightened: bool = True) -> C
 
 def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recorder], None], name: str = '',
            container: Container = Container.MKV, codec: video.ClipCodec = video.ClipCodec.H264,
-           expect: tuple[bool, bool] | tuple[bool, bool, bool] | None = None) -> Path:
+           expect: tuple[bool, bool] | tuple[bool, bool, bool] | None = None, chunks: bool = False) -> Path:
     """A recording in `root`'s recordings, of what `feed` hands the recorder; its folder. `expect`: each camera's
-    tracklet, pose and player tracks, said before it starts (`Recorder.expect_tracks`)."""
+    tracklet, pose and player tracks, said before it starts (`Recorder.expect_tracks`); `chunks`, cut into chunks."""
     settings = RecorderSettings()
     settings.container = container
     settings.video_encoder = video.Hardware.iGPU
@@ -116,7 +118,7 @@ def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recor
     settings.fps = 60.0
     settings.keyframe_interval = 1
     settings.name = name                # two recordings in one second have their own folders
-    rec = Recorder(settings, num_cams, str(root), depth=Track.DEPTH in tracks)
+    rec = Recorder(settings, num_cams, str(root), depth=Track.DEPTH in tracks, chunks=ChunkSettings() if chunks else None)
     if expect is not None:
         for c in range(num_cams):
             rec.expect_tracks(c, *expect)
