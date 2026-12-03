@@ -142,8 +142,10 @@ body { color: var(--poser-text); }
 .poser-textarea textarea { text-align: left; resize: none; }
 
 /* A switch: its whole box is its click target; its knob white, its pill grey off and in the hue on. */
-.poser-switch-box { cursor: pointer; }
 .poser-switch-box .q-toggle { pointer-events: none; }
+/* The whole box is the click target: a plain element laid over the field's control, its name included. */
+.poser-switch-box :is(.q-field__control-container, .q-field__native) { position: static; }
+.poser-switch-hit { position: absolute; inset: 0; z-index: 1; cursor: pointer; }
 .poser-field .q-toggle__thumb:after, .poser-list .q-toggle__thumb:after { background: var(--poser-text); box-shadow: none; }
 .poser-field .q-toggle__track, .poser-list .q-toggle__track { opacity: 1; background: var(--poser-field-border); }
 .poser-field .q-toggle__inner--truthy .q-toggle__track, .poser-list .q-toggle__inner--truthy .q-toggle__track {

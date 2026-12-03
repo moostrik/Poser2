@@ -318,8 +318,10 @@ class Switch(Control):
             return
         with self.box("poser-switch-box"):
             self.element = ui.switch(value=self.shown).props("dense" + self.lock(readonly=False))
+            # A Quasar field passes no click on, so the whole box is a plain element laid over it (panel.css)
+            hit = ui.element("div").classes("poser-switch-hit")
         if not self.locked:
-            self.box_element.on("click", lambda: self.commit(not self.value()))
+            hit.on("click", lambda: self.commit(not self.value()))
 
     def show(self, value: Any) -> None:
         if self.field.access is Access.READ:

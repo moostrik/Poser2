@@ -89,7 +89,7 @@ class TestPage(unittest.TestCase):
                 const name = box.querySelector(':scope > .q-field__inner .q-field__prepend');
                 const native = box.querySelector(':scope > .q-field__inner .q-field__native');
                 if (!name || !native) return false;
-                const left = Math.min(...[...native.children].map(c => c.getBoundingClientRect().left));
+                const left = Math.min(...[...native.children].filter(c => getComputedStyle(c).position !== 'absolute').map(c => c.getBoundingClientRect().left));
                 return left < name.getBoundingClientRect().right - 0.5;
             })
             .map(box => box.closest('[data-description]')?.dataset.description || 'pinned')""")
@@ -113,6 +113,21 @@ class TestPage(unittest.TestCase):
         self.assertEqual(self.drag(2, -3 * PIXELS - 2), "2.7")
         self.assertEqual(self.drag(0, 10 * PIXELS), "5.0")
         self.assertEqual(self.drag(0, -20 * PIXELS), "0.0")
+
+    def test_a_click_on_a_switch_s_pill_or_name_flips_it_once(self) -> None:
+        switch = self.page.locator(".poser-field[data-description=switch]")
+        toggle = switch.locator(".q-toggle")
+        for part in (".q-toggle__inner", ".q-field__prepend"):
+            with self.subTest(part=part):
+                before = toggle.get_attribute("aria-checked")
+                box = switch.locator(part).bounding_box()
+                assert box is not None
+                self.page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+                expected = "false" if before == "true" else "true"
+                self.page.wait_for_function(
+                    "([el, want]) => el.getAttribute('aria-checked') === want", arg=[toggle.element_handle(), expected])
+                self.page.wait_for_timeout(300)        # a second flip would come in this time
+                self.assertEqual(toggle.get_attribute("aria-checked"), expected)
 
 
 if __name__ == "__main__":
