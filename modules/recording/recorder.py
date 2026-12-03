@@ -48,7 +48,6 @@ logger = logging.getLogger(__name__)
 class RecorderSettings(BaseSettings):
 
     # ── Initial settings ───────────────────────────────────────────────
-    num_cams:           Field[int]              = Field(1, access=Field.INIT, description="Number of cameras")
     fps:                Field[float]            = Field(30.0, access=Field.INIT, description="Camera frame rate (fps)")
     keyframe_interval:  Field[int]              = Field(0, access=Field.INIT, description="Keyframe interval in frames (0 = encoder default, 1 = every frame)")
     temp_path:          Field[str]              = Field("temp", access=Field.INIT, description="Temporary files directory")
@@ -89,12 +88,13 @@ class RecState(Enum):
     STOP =  auto()
 
 class Recorder(Thread):
-    def __init__(self, settings: RecorderSettings, data_path: str = "") -> None:
+    def __init__(self, settings: RecorderSettings, num_cams: int, data_path: str = "") -> None:
         super().__init__()
         self.temp_path: Path = Path(settings.temp_path)
         self.data_path: str = data_path
 
         self.settings: RecorderSettings = settings
+        self.num_cams: int = num_cams
 
         self.container: Container = settings.container
         self.with_depth: bool = Track.DEPTH in settings.tracks
@@ -119,7 +119,7 @@ class Recorder(Thread):
         self.expected: dict[int, tuple[bool, bool]] = {}    # each camera's tracklet and pose tracks (`expect_tracks`)
         self.folder_path: Path | None = None
 
-        for c in range(settings.num_cams):
+        for c in range(num_cams):
             self.recorders[c] = {}
             self.frames[c] = Queue()
             self.recorders[c][Track.VIDEO] = StreamWriter(settings.video_codec, settings.video_encoder, settings.keyframe_interval,
@@ -255,7 +255,7 @@ class Recorder(Thread):
         self._split_at = None
         self._held.clear()
         self.split_requested.clear()
-        for c in range(self.settings.num_cams):
+        for c in range(self.num_cams):
             self.chunks[c] = 0
             for t in self.tracks:
                 self.recorders[c][t].start(str(self._track_path(c, t, 0)), self.settings.fps)
@@ -279,12 +279,12 @@ class Recorder(Thread):
         self.recording_join.flush()
         self._write_queued()
         self._stop_callbacks()
-        for c in range(self.settings.num_cams):
+        for c in range(self.num_cams):
             for t in self.tracks:
                 self.recorders[c][t].stop()
 
         self._close_metadata()
-        for c in range(self.settings.num_cams):
+        for c in range(self.num_cams):
             self._finish_chunk(c, self.chunks.get(c, 0))
         for merge in self.merges:
             merge.join()
@@ -363,7 +363,7 @@ class Recorder(Thread):
         queued: int = self.recording_join.queued
         if self.settings.join_queued != queued:
             self.settings.join_queued = queued
-        limit: int = QUEUED_PER_FRAME * KEPT * self.settings.num_cams
+        limit: int = QUEUED_PER_FRAME * KEPT * self.num_cams
         if queued > limit and not self._queue_warned:
             self._queue_warned = True
             logger.warning("Recorder: %d items wait in the join's inbox, past %d: the join falls behind", queued, limit)
@@ -373,13 +373,13 @@ class Recorder(Thread):
         than one frame per pass can keep up with. While a split waits, a camera's first capture after its time is held
         and its queue read no further; once every camera holds one, they are cut together."""
         self._take_queued()
-        if self._split_at is not None and len(self._held) == self.settings.num_cams:
+        if self._split_at is not None and len(self._held) == self.num_cams:
             self._cut()
             self._take_queued()
 
     def _take_queued(self) -> None:
         """Every camera's queue written, up to a capture after a waiting split's time, which is held."""
-        for c in range(self.settings.num_cams):
+        for c in range(self.num_cams):
             while c not in self._held:
                 try:
                     capture: RecordedCapture = self.frames[c].get_nowait()
@@ -392,7 +392,7 @@ class Recorder(Thread):
 
     def _cut(self) -> None:
         """Every camera's chunk cut in one pass, each held capture written into its new chunk: the split is done."""
-        for c in range(self.settings.num_cams):
+        for c in range(self.num_cams):
             self._split_camera(c)
         cut: float | None = self._split_at
         self._split_at = None

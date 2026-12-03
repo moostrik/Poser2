@@ -31,7 +31,6 @@ _NAN_BBOX: np.ndarray = _read_only(np.full(4, np.nan, dtype=np.float32))
 
 class OscSoundSettings(BaseSettings):
     enabled: Field[bool]     = Field(True,                      widget=Widget.switch,       description="Send OSC to the sound; off sends one blackout")
-    max_players: Field[int]  = Field(4,    min=1,    max=16,    access=Field.INIT,         description="Max number of player poses to send (IDs 0 to N-1)")
     ip: Field[str]           = Field("127.0.0.1",               widget=Widget.ip_field,     description="Target OSC IP address")
     port: Field[int]         = Field(9000, min=1024, max=65535, widget=Widget.number_field, description="Target OSC port")
     stage: Field[int]        = Field(0,                                                     description="Pipeline stage to read poses from")
@@ -67,10 +66,11 @@ class OscSound:
 
     It sends `slot_count` slots (default `max_players`); the per-player rows (similarity, gate, leader) stay
     `max_players` wide. An app adds its own messages through `extras`."""
-    def __init__(self, settings: OscSoundSettings, slot_count: int | None = None, extras: OscSoundExtras | None = None) -> None:
+    def __init__(self, settings: OscSoundSettings, max_players: int, slot_count: int | None = None, extras: OscSoundExtras | None = None) -> None:
 
         self.settings: OscSoundSettings = settings
-        self._slot_count: int = slot_count if slot_count is not None else settings.max_players
+        self.max_players: int = max_players
+        self._slot_count: int = slot_count if slot_count is not None else max_players
         self._extras: OscSoundExtras | None = extras
         self._frames: FrameDict = {}
         self._seq_state: SequencerState | None = None
@@ -89,7 +89,7 @@ class OscSound:
         self._inactive_counts: dict[int, int] = {track_id: 0 for track_id in range(self._slot_count)}
         self._inactive_encoded: dict[int, list[bytes]] = {}     # each slot's reset, encoded at its first use
         # the rows of a missing feature, read-only: every message that has none shares them
-        self._zero_row: np.ndarray = _read_only(np.zeros(settings.max_players, dtype=np.float32))
+        self._zero_row: np.ndarray = _read_only(np.zeros(max_players, dtype=np.float32))
         self._zero_symmetry: np.ndarray = _read_only(np.zeros(AngleSymmetry.length(), dtype=np.float32))
 
     @property
@@ -210,7 +210,7 @@ class OscSound:
         return messages
 
     def _inactive_messages(self, track_id: int) -> list[OscMessage]:
-        zeros: np.ndarray = np.zeros(self.settings.max_players, dtype=np.float32)
+        zeros: np.ndarray = np.zeros(self.max_players, dtype=np.float32)
         angles: np.ndarray = np.zeros(len(AngleLandmark), dtype=np.float32)
         messages: list[OscMessage] = [
             (f"/pose/{track_id}/active", (0,)),

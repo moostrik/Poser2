@@ -20,7 +20,6 @@ from .shaders import LayerComposite, AddMix
 class SimilaritySilhouetteLayerSettings(BaseSettings):
     """Configuration for SimilaritySilhouetteLayer."""
     stage:                  Field[int]   = Field(0, description="Pipeline stage for pose data")
-    max_players:            Field[int]   = Field(3, access=Field.INIT, description="Players tracked at most")
     blend_mode:             Field[BlendState.BlendMode] = Field(BlendState.BlendMode.ALPHA, description="How the silhouettes are drawn over the layers before them")
     similarity_threshold:   Field[float] = Field(0.1, min=0.0, max=1.0, description="Similarity below this contributes nothing")
     motion_exponent:        Field[float] = Field(1.0, min=0.0, max=5.0, description="Similarity response curve")
@@ -41,15 +40,16 @@ class SimilaritySilhouetteLayer(LayerBase):
     Each camera's contribution is colored exactly once.
     """
 
-    def __init__(self, cam_id: int, board: HasFrames, foreground_texture: Texture, mask_textures: dict[int, Texture], settings: SimilaritySilhouetteLayerSettings, color_settings: ColorSettings) -> None:
+    def __init__(self, cam_id: int, board: HasFrames, foreground_texture: Texture, mask_textures: dict[int, Texture], settings: SimilaritySilhouetteLayerSettings, color_settings: ColorSettings, max_players: int) -> None:
         self._cam_id: int = cam_id
         self._board: HasFrames = board
         self._mask_textures: dict[int, Texture] = mask_textures
         self._foreground_texture: Texture = foreground_texture
         self.settings: SimilaritySilhouetteLayerSettings = settings
         self._color_settings: ColorSettings = color_settings
+        self._max_players: int = max_players
 
-        self._tint_fbos: list[Fbo] = [Fbo() for _ in range(self.settings.max_players)]
+        self._tint_fbos: list[Fbo] = [Fbo() for _ in range(max_players)]
         self._blend_fbo: SwapFbo = SwapFbo()
         self._output_fbo: Fbo = Fbo()
 
@@ -104,7 +104,7 @@ class SimilaritySilhouetteLayer(LayerBase):
         active_poses = len(self._board.get_frames(self.settings.stage))
 
         # Extract similarity and motion data
-        max_players = self.settings.max_players
+        max_players = self._max_players
         similarities: np.ndarray = np.nan_to_num(pose[Similarity].values) if pose is not None else np.zeros(max_players, dtype=np.float32)
         motion_gates: np.ndarray = pose[MotionGate].values if pose is not None else np.zeros(max_players, dtype=np.float32)
         motion: float = pose[AngleMotion].value if pose is not None else 0.0

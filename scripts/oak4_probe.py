@@ -316,8 +316,8 @@ class PcChain:
         self.oc_sort = OcSortTracker(0)
         self.tracker = PerCamTracker(poses.tracker,1, setup.max_players)
         self.uploader = SerialUploader(setup.camera.uploader)
-        self.poses = pose.PoseEstimator(models['model'], models['pose'])
-        self.crops = CropExtractor((poses.pose_crop, models['model'].width, models['model'].height, self.poses))
+        self.poses = pose.PoseEstimator(models['model'], models['pose'], setup.max_players)
+        self.crops = CropExtractor((poses.pose_crop, models['model'].width, models['model'].height, self.poses), max_players=setup.max_players)
         self.perception = Perception(setup.max_players, self.crops, self.poses, self.detector)
         self._stages = (self.detector, self.poses, self.perception, self.tracker, self.uploader)
 
@@ -529,10 +529,10 @@ class LiveSensors:
 class PointsOnPc:
     """The PC's pose model, with the crop's padding of the app's settings file, on the PC's own crop of a box."""
 
-    def __init__(self, crop_settings: CropExtractorSettings, models: PcModelSettings) -> None:
+    def __init__(self, crop_settings: CropExtractorSettings, models: PcModelSettings, max_players: int) -> None:
         self._padding: float = crop_settings.padding
         self._size: tuple[int, int] = models['model'].width, models['model'].height
-        self._model = pose.PoseEstimator(models['model'], models['pose'])
+        self._model = pose.PoseEstimator(models['model'], models['pose'], max_players)
         self._model._prepare()
 
     def points(self, image: np.ndarray, box: Rect) -> np.ndarray:
@@ -554,7 +554,7 @@ class PointsOnPc:
 
 def report_points(frames: list[tuple[CameraFrame, int]], outputs: ChainOutputs, setup, models: PcModelSettings) -> None:
     """The camera's points of `frames` against those of the same model on the PC, in % of the box's height."""
-    on_pc = PointsOnPc(setup.perception.pose_crop, models)
+    on_pc = PointsOnPc(setup.perception.pose_crop, models, setup.max_players)
     off: list[float] = []
     compared: int = 0
     invalid: int = 0

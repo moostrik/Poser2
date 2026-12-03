@@ -105,7 +105,7 @@ class HDTrioRender(Render):
             intro_geometry = self._intro_geometries[i] =     CenterGeometry(         i, cast(HasFrames, self._intro_proxy), cam_image.texture, settings.center.geometry)
             self.L[Layers.intro_pose][i] =                   render.ViewPoseLayer(     i, intro_geometry,                             settings.intro_sequence.pose, cast(render.ColorSettings, self._intro_color_proxy))
 
-            ms_mask =       self.L[Layers.color_mask][i] =  render.SimilaritySilhouetteLayer(i, self.board,      center_foreground.texture, center_masks, settings.center.color,  settings.colors)
+            ms_mask =       self.L[Layers.color_mask][i] =  render.SimilaritySilhouetteLayer(i, self.board,      center_foreground.texture, center_masks, settings.center.color,  settings.colors, self.max_players)
             self.L[Layers.motion][i] =                      Motion2DLayer(              settings.motion)
             self.L[Layers.bridge][i] =                      Bridge2DLayer(              settings.bridge)
             fluid =         self.L[Layers.fluid][i] =       Fluid2DLayer(               settings.fluid)

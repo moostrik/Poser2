@@ -37,7 +37,6 @@ logger = logging.getLogger(__name__)
 class PlayerSettings(BaseSettings):
 
     # ── Initial settings ───────────────────────────────────────────────
-    num_cams:           Field[int]              = Field(1, access=Field.INIT, description="Number of cameras")
     fps:                Field[float]            = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Frame rate of the playhead and of untimed clips (fps)")
     video_path:         Field[str]              = Field("recordings", access=Field.INIT, description="Video recordings directory")
     video_decoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, description="The chip the video is decoded on")
@@ -93,7 +92,7 @@ class Message:
 
 
 class Player(Thread):
-    def __init__(self, settings: PlayerSettings, data_path: str = "", gray: bool = False, nv12: bool = False) -> None:
+    def __init__(self, settings: PlayerSettings, num_cams: int, data_path: str = "", gray: bool = False, nv12: bool = False) -> None:
         """``gray``: the consuming pipeline is mono, so video decodes straight to gray. ``nv12``: color decodes to
         packed NV12, as a camera delivers it to an uploader that converts on the GPU (and half the bytes of BGR)."""
         super().__init__()
@@ -101,7 +100,7 @@ class Player(Thread):
         self.data_path: str = data_path
         self.gray: bool = gray
         self.nv12: bool = nv12 and not gray
-        self.num_cams: int = settings.num_cams
+        self.num_cams: int = num_cams
         self.tracks: list[Track] = settings.expected_tracks     # the tracks it plays, those a chunk holds
         self.fps: float = settings.fps
 

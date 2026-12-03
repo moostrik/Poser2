@@ -17,10 +17,9 @@ logger = logging.getLogger(__name__)
 
 
 class CropExtractorSettings(BaseSettings):
-    """One crop the crop step cuts: the padding around each box and the players."""
+    """One crop the crop step cuts: the padding around each box."""
     padding:          Field[float] = Field(0.0, min=0.0, max=1.0, step=0.05,
                                            description="Margin added around the box before cropping (fraction; RTMPose uses 0.25)")
-    max_players:        Field[int]   = Field(4, min=1, max=16, access=Field.INIT)
 
 
 class CropModel(Protocol):
@@ -58,8 +57,10 @@ class CropExtractor:
     All tensors are float16 RGB CHW [0, 1].
     """
 
-    def __init__(self, *crops: Crop) -> None:
-        """`crops`: each crop's settings, width, height and model, the pose model's first; with none it cuts nothing."""
+    def __init__(self, *crops: Crop, max_players: int) -> None:
+        """`crops`: each crop's settings, width, height and model, the pose model's first; with none it cuts nothing.
+        `max_players`: the players a crop cuts at most."""
+        self.max_players: int = max_players
         self.settings: CropExtractorSettings | None = crops[0][0] if crops else None
         self._crops: tuple[Crop, ...] = crops
         self._cut_warning: DropWarning = DropWarning('CropExtractor', 'players past max_players')
@@ -208,7 +209,7 @@ class CropExtractor:
                 continue
             try:
                 image = current[cam_id]
-                past: bool = sum(1 for c in crops.values() if c.crop is not None) >= settings.max_players
+                past: bool = sum(1 for c in crops.values() if c.crop is not None) >= self.max_players
                 if past:
                     self._cut_warning.add()
                 if image is None or past or pose[BBox].valid_count < len(BBox.enum()):

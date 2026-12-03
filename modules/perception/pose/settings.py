@@ -41,5 +41,3 @@ class PoseModelSettings(BaseSettings):
 
 class PoseEstimatorSettings(ScheduledWorkerSettings):
     """The settings of the pose model on the PC (RTMPose)."""
-
-    max_players:  Field[int]        = Field(1, min=1, max=16, access=Field.INIT)

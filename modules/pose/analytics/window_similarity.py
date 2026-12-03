@@ -50,7 +50,6 @@ def aggregate_joints(joint_sims: np.ndarray, method: AggregationMethod,
 
 class WindowSimilaritySettings(BaseSettings):
     """Configuration for WindowSimilarity."""
-    max_players:              Field[int]                = Field(3, min=1, max=10, access=Field.INIT, description="Players tracked at most")
     window_length:          Field[int]                = Field(30, min=1, max=300, description="Number of frames to compare")
     method:                 Field[AggregationMethod]  = Field(AggregationMethod.HARMONIC_MEAN, description="Aggregation method")
     use_angle_similarity:   Field[bool]               = Field(True, description="Use angle similarity")
@@ -75,9 +74,9 @@ class WindowSimilarity(WindowAnalysis):
     similarities are aggregated, and the coverage is the fraction of the selected joints both players have.
     """
 
-    def __init__(self, settings: WindowSimilaritySettings | None = None) -> None:
+    def __init__(self, max_players: int, settings: WindowSimilaritySettings | None = None) -> None:
         self.settings: WindowSimilaritySettings
-        super().__init__(settings if settings is not None else WindowSimilaritySettings(), "similarity  ", "red")
+        super().__init__(settings if settings is not None else WindowSimilaritySettings(), max_players, "similarity  ", "red")
 
     def _select(self, all_windows: FrameWindowDict) -> tuple[FeatureWindowDict, ...]:
         """The angle windows, then the angle motion's and the angle velocity's."""
@@ -140,7 +139,7 @@ class WindowSimilarity(WindowAnalysis):
                 leader_feature = leader_dict[track_id]
 
                 # Show similarities to other poses
-                for other_id in range(self.settings.max_players):
+                for other_id in range(self.max_players):
                     if not np.isnan(sim_feature.values[other_id]):
                         sim_val = sim_feature.values[other_id]
                         conf_val = sim_feature.scores[other_id]
@@ -291,7 +290,7 @@ class WindowSimilarity(WindowAnalysis):
         """
 
         N = len(track_ids)
-        max_players = self.settings.max_players
+        max_players = self.max_players
         result: dict[int, Similarity] = {}
 
         # For each pose i, build its Similarity array
@@ -340,7 +339,7 @@ class WindowSimilarity(WindowAnalysis):
         """
 
         N = len(track_ids)
-        max_players = self.settings.max_players
+        max_players = self.max_players
         result: dict[int, LeaderScore] = {}
 
         # For each pose i, build its LeaderScore array

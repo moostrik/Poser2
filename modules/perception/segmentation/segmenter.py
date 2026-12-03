@@ -47,10 +47,10 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
     starts from zero, a player without a crop keeps it, and an id no longer among a batch's poses lets it go.
     """
 
-    def __init__(self, settings: SegmenterSettings, crop_size: tuple[int, int]) -> None:
+    def __init__(self, settings: SegmenterSettings, max_players: int, crop_size: tuple[int, int]) -> None:
         super().__init__(settings, "Segmenter")
 
-        self.max_batch: int = min(settings.max_players, 4)
+        self.max_batch: int = min(max_players, 4)
         self.crop_size: tuple[int, int] = crop_size
         self._engine: Engine = make_engine(settings.model_type, settings.model_file(MODEL),
                                            self.max_batch if settings.model_type is ModelType.ONNX else None)

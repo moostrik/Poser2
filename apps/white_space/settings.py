@@ -117,7 +117,7 @@ class OakGroup(BaseSettings):
     cam_2     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     cam_3     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]   = Group(CameraHealthSettings)
-    simulator : Group[PlayerSettings]         = Group(PlayerSettings, share=[num_cams, fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
+    simulator : Group[PlayerSettings]         = Group(PlayerSettings, share=[fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
     person_detector  : Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The person detector's thresholds, the camera's and the PC's")
     frame_sync: Group[CameraSyncSettings]         = Group(CameraSyncSettings, share=[fps])
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
@@ -145,7 +145,7 @@ class InOutGroup(BaseSettings):
     resolution:      Field[int] = Field(3600, access=Field.INIT, visible=False)
     osc_light_sender  : Group[OscLightSenderSettings]   = Group(OscLightSenderSettings, share=[resolution])
     udp_light_receiver: Group[UdpLightReceiverSettings] = Group(UdpLightReceiverSettings)
-    osc_sound_sender  : Group[_OscSoundSettings]        = Group(_OscSoundSettings, share=[max_players])
+    osc_sound_sender  : Group[_OscSoundSettings]        = Group(_OscSoundSettings)
     osc_sound_receiver: Group[OscReceiverSettings]      = Group(OscReceiverSettings)
 
 
@@ -223,7 +223,7 @@ class SimilarityFeature(BaseSettings):
     # In pipeline order, group steps on the SMOOTH poses: the posture similarity (distance in degrees →
     # 0..1) stamped on the poses, a present pair's gap held, the pair weighted by the arm deviation out of
     # neutral; then smoothed.
-    posture              : Group[analytics.PostureSimilaritySettings] = Group(analytics.PostureSimilaritySettings, share=[max_players])
+    posture              : Group[analytics.PostureSimilaritySettings] = Group(analytics.PostureSimilaritySettings)
     sticky               : Group[nodes.SimilarityStickyFillerSettings] = Group(nodes.SimilarityStickyFillerSettings)
     neutral_weight       : Group[NeutralWeightSettings]               = Group(NeutralWeightSettings)
     smoother             : Group[nodes.EuroSmootherSettings]          = Group(nodes.EuroSmootherSettings)
@@ -248,7 +248,7 @@ class PcGroup(BaseSettings):
     _model_share: list = [model_type, onnx_path, engine_path, verbose]
 
     person_detector : Group[OptionalPersonDetectorSettings]  = Group(OptionalPersonDetectorSettings, share=_model_share, description="The PC's person detector, live and in playback")
-    pose            : Group[PoseEstimatorSettings]           = Group(PoseEstimatorSettings, share=[max_players, *_model_share], description="The PC's pose model")
+    pose            : Group[PoseEstimatorSettings]           = Group(PoseEstimatorSettings, share=_model_share, description="The PC's pose model")
 
 
 class PoseGroup(BaseSettings):
@@ -260,7 +260,7 @@ class PoseGroup(BaseSettings):
 
     pose            : Group[PoseModelSettings]               = Group(PoseModelSettings, description="The pose model")
     perception      : Group[BoxPredictionPerceptionSettings] = Group(BoxPredictionPerceptionSettings)
-    pose_crop       : Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=[max_players])
+    pose_crop       : Group[CropExtractorSettings]           = Group(CropExtractorSettings)
     pose_pipeline   : Group[pipeline.PosePipelineSettings]   = Group(pipeline.PosePipelineSettings)
     angle_extractor : Group[nodes.AngleExtractorSettings]    = Group(nodes.AngleExtractorSettings)
     angle_calibrator: Group[nodes.AngleCalibratorSettings]   = Group(nodes.AngleCalibratorSettings)
@@ -308,7 +308,7 @@ class SessionGroup(BaseSettings):
 
     osc:      Group[OscReceiverSettings]    = Group(OscReceiverSettings)
     control:  Group[ChunkTimerSettings]     = Group(ChunkTimerSettings, share=_session_share)
-    video:    Group[RecorderSettings]       = Group(RecorderSettings, share=_recorder_share + [num_cams, fps])
+    video:    Group[RecorderSettings]       = Group(RecorderSettings, share=_recorder_share + [fps])
     # The tracker diagnosis journal runs for the whole app run while enabled, so it deliberately
     # does not share the session start/stop buttons.
     journal:  Group[TrackerJournalSettings] = Group(TrackerJournalSettings)

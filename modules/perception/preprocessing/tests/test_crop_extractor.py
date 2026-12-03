@@ -19,7 +19,7 @@ class CropStampTest(unittest.TestCase):
         self.uploader.add_snapshot_callback(self.snapshots.append)
         self.settings = CropExtractorSettings()
         self.settings.initialize()
-        self.extractor = CropExtractor((self.settings, 384, 512, None))
+        self.extractor = CropExtractor((self.settings, 384, 512, None), max_players=4)
         self.results: list[FrameDict] = []
         self.extractor.add_image_callback(lambda poses, crops: self.results.append(poses))
 
@@ -39,7 +39,7 @@ class CropStampTest(unittest.TestCase):
     def test_without_crops_it_hands_on_nothing_and_takes_no_callback(self) -> None:
         self.uploader._upload(CameraFrame(0, FrameType.VIDEO, np.zeros((48, 64, 3), np.uint8), 12.5, straightened=True))
         pose = Frame(track_id=0, cam_id=0, timestamp=12.5, features={BBox: BBox.from_rect(Rect(0.25, 0.25, 0.5, 0.5))})
-        extractor = CropExtractor()
+        extractor = CropExtractor(max_players=4)
         extractor.process({0: pose}, self.snapshots[-1], {0: 12.0})
         with self.assertRaisesRegex(ValueError, 'no crops'):
             extractor.add_image_callback(lambda poses, crops: self.results.append(poses))

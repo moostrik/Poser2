@@ -82,7 +82,7 @@ def recorder(tracks: list[Track], temp: str = 'temp', output: str = 'out', data_
     settings.output_path = output
     settings.fps = 60.0
     settings.keyframe_interval = keyframe_interval
-    rec = Recorder(settings, data_path)
+    rec = Recorder(settings, 1, data_path)
     rec.recording_join._queue = rec.recording_join._take       # the tests match the items on their own thread, the join's work as it is
     return rec
 
@@ -109,7 +109,6 @@ def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recor
     """A recording in `root`'s recordings, of what `feed` hands the recorder; its folder. `expect`: each camera's
     tracklet and pose tracks, said before it starts (`Recorder.expect_tracks`)."""
     settings = RecorderSettings()
-    settings.num_cams = num_cams
     settings.tracks = tracks
     settings.container = container
     settings.video_encoder = video.Hardware.iGPU
@@ -119,7 +118,7 @@ def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recor
     settings.fps = 60.0
     settings.keyframe_interval = 1
     settings.name = name                # two recordings in one second have their own folders
-    rec = Recorder(settings, str(root))
+    rec = Recorder(settings, num_cams, str(root))
     if expect is not None:
         for c in range(num_cams):
             rec.expect_tracks(c, *expect)
@@ -143,12 +142,11 @@ def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recor
 
 def player(root: Path, num_cams: int) -> Player:
     settings = PlayerSettings()
-    settings.num_cams = num_cams
     settings.expected_tracks = list(Track)
     settings.video_decoder = video.Hardware.iGPU
     settings.video_path = 'recordings'
     settings.fps = 120.0
-    return Player(settings, str(root))
+    return Player(settings, num_cams, str(root))
 
 
 # What a player hands over: (cam, kind, pixel value, recorded capture, capture on the play's clock, metadata)

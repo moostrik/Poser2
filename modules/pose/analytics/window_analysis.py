@@ -48,8 +48,9 @@ class WindowAnalysis(ABC):
     is free, so a slow analysis skips windows and never queues them. Each result goes to the callbacks, on the
     analysis' thread. Its settings have ``enabled`` and ``verbose``."""
 
-    def __init__(self, settings: Any, name: str, color: str) -> None:
+    def __init__(self, settings: Any, max_players: int, name: str, color: str) -> None:
         self.settings = settings
+        self.max_players: int = max_players     # the players tracked at most: each result row is this wide
         self._thread = threading.Thread(target=self.run, daemon=True, name=name.strip())
         self._stop_event = threading.Event()
         self._input_lock = threading.Lock()

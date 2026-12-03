@@ -27,8 +27,8 @@ def _messages(messages: list[OscMessage]) -> dict[str, tuple]:
 class SoundPosesTest(unittest.TestCase):
     def setUp(self) -> None:
         self.settings = _OscSoundSettings()
-        extras = SoundExtras(self.settings)
-        self.sender = OscSound(self.settings, extras.slot_count, extras)
+        extras = SoundExtras(self.settings, 4)
+        self.sender = OscSound(self.settings, 4, extras.slot_count, extras)
 
     def _active(self, frame: Frame) -> dict[str, tuple]:
         return _messages(self.sender._active_messages(frame))

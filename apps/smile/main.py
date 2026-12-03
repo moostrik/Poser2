@@ -111,7 +111,7 @@ class SmileMain():
         self.recording_player: recording.Player | None = None
         device: CameraSource
         if simulation:
-            self.recording_player = recording.Player(self.settings.setup.camera.simulator, data_path=DATA)
+            self.recording_player = recording.Player(self.settings.setup.camera.simulator, 1, data_path=DATA)     # smile's one camera
             device = replay.Camera(self.recording_player, self.settings.setup.camera.replay,
                                    rotation=int(self.settings.setup.camera.rotation))
             device_name = 'replay'
@@ -127,7 +127,7 @@ class SmileMain():
             device_name = 'webcam'
         self.camera: Camera = Camera(self.settings.setup.camera, device, device_name)
         # the device's frames as they came, recorded after the live path took them, in chunks the chunk timer splits
-        self.recorder: recording.Recorder = recording.Recorder(self.settings.setup.camera.recorder, data_path=DATA)
+        self.recorder: recording.Recorder = recording.Recorder(self.settings.setup.camera.recorder, 1, data_path=DATA)     # smile's one camera
         self.chunk_timer: recording.ChunkTimer = recording.ChunkTimer(self.settings.setup.camera.control)
         self.camera.add_device_frame_callback(self.recorder.submit_frame)
 

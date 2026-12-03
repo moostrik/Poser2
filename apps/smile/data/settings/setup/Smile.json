@@ -102,7 +102,6 @@
       },
       "control": {},
       "recorder": {
-        "num_cams": 1,
         "fps": 30.0,
         "keyframe_interval": 0,
         "temp_path": "temp",
@@ -118,7 +117,6 @@
         "name": ""
       },
       "simulator": {
-        "num_cams": 1,
         "fps": 30.0,
         "video_path": "recordings",
         "video_decoder": "iGPU",

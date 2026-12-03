@@ -48,7 +48,7 @@ class SegmenterTest(unittest.TestCase):
     def test_a_batch_replaced_while_the_model_runs_is_counted_and_goes_on_with_its_masks_none(self) -> None:
         settings = segmentation.SegmenterSettings(model_type=ModelType.ONNX, reset_interval=2)
         settings.initialize()
-        segmenter = segmentation.Segmenter(settings, (6, 8))
+        segmenter = segmentation.Segmenter(settings, 1, (6, 8))
         runner = FakeModel()
         states = States()
         segmenter._setup = lambda: None
@@ -95,7 +95,7 @@ class SegmenterTest(unittest.TestCase):
     def test_a_failed_run_is_counted_and_goes_on_once_with_its_masks_none(self) -> None:
         settings = segmentation.SegmenterSettings(model_type=ModelType.ONNX)
         settings.initialize()
-        segmenter = segmentation.Segmenter(settings, (6, 8))
+        segmenter = segmentation.Segmenter(settings, 1, (6, 8))
 
         def fail(images, track_ids, births, ready) -> tuple[torch.Tensor, torch.Tensor, torch.cuda.Event]:
             raise ValueError("fails")
@@ -117,10 +117,10 @@ class MemoryTest(unittest.TestCase):
     """Each player's memory, run on the segmenter's thread's step (`_process`) with a model that keeps it."""
 
     def setUp(self) -> None:
-        self.settings = segmentation.SegmenterSettings(model_type=ModelType.ONNX, reset_interval=1, max_players=2)
+        self.settings = segmentation.SegmenterSettings(model_type=ModelType.ONNX, reset_interval=1)
         self.settings.initialize()
         self.settings.reset_enabled = False
-        self.segmenter = segmentation.Segmenter(self.settings, (6, 8))
+        self.segmenter = segmentation.Segmenter(self.settings, 2, (6, 8))
         self.segmenter._infer = self.infer
         self.segmenter._put = lambda key, item: self.segmenter._process({key: item})     # run at once, on this thread
         self.remembered: list[dict[int, float | None]] = []     # per run: the births of the memories it went on from

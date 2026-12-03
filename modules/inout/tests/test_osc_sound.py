@@ -19,7 +19,7 @@ class TestOscSound(unittest.TestCase):
         self.listener.settimeout(2.0)
         self.settings = OscSoundSettings()
         self.settings.port = self.listener.getsockname()[1]
-        self.sound = OscSound(self.settings)
+        self.sound = OscSound(self.settings, 4)
 
     def tearDown(self):
         self.sound.stop()

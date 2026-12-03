@@ -17,7 +17,6 @@ logger = logging.getLogger(__name__)
 
 class WindowCorrelationSettings(BaseSettings):
     """Configuration for WindowCorrelation."""
-    max_players:              Field[int]                = Field(3, min=1, max=10, access=Field.INIT, description="Players tracked at most")
     window_length:          Field[int]                = Field(30, min=4, max=300, description="Number of frames for correlation")
     method:                 Field[AggregationMethod]  = Field(AggregationMethod.HARMONIC_MEAN, description="Aggregation method")
     max_lag:                Field[int]                = Field(15, min=1, max=150, description="Maximum lag to search (±frames)")
@@ -34,9 +33,9 @@ class WindowCorrelation(WindowAnalysis):
     cross-correlation per joint over the whole window, which gives their synchrony and who leads.
     """
 
-    def __init__(self, settings: WindowCorrelationSettings | None = None) -> None:
+    def __init__(self, max_players: int, settings: WindowCorrelationSettings | None = None) -> None:
         self.settings: WindowCorrelationSettings
-        super().__init__(settings if settings is not None else WindowCorrelationSettings(), "correlation ", "cyan")
+        super().__init__(settings if settings is not None else WindowCorrelationSettings(), max_players, "correlation ", "cyan")
 
     def _select(self, all_windows: FrameWindowDict) -> tuple[FeatureWindowDict, ...]:
         """The angle windows, then the angle motion's."""
@@ -81,7 +80,7 @@ class WindowCorrelation(WindowAnalysis):
             for track_id in track_ids:
                 sim_feature = similarity_dict[track_id]
                 leader_feature = leader_dict[track_id]
-                for other_id in range(self.settings.max_players):
+                for other_id in range(self.max_players):
                     if not np.isnan(sim_feature.values[other_id]):
                         sim_val = sim_feature.values[other_id]
                         lead_val = leader_feature.values[other_id]
@@ -204,7 +203,7 @@ class WindowCorrelation(WindowAnalysis):
         """Build per-pose Similarity dict from correlation matrix; a pair with no joint read is NaN with score 0."""
 
         N = len(track_ids)
-        max_players = self.settings.max_players
+        max_players = self.max_players
         result: dict[int, Similarity] = {}
 
         for i in range(N):
@@ -250,7 +249,7 @@ class WindowCorrelation(WindowAnalysis):
         """Build per-pose LeaderScore dict from lag matrix."""
 
         N = len(track_ids)
-        max_players = self.settings.max_players
+        max_players = self.max_players
         result: dict[int, LeaderScore] = {}
 
         for i in range(N):

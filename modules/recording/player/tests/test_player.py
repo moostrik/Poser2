@@ -27,7 +27,7 @@ class ReadoutsTest(unittest.TestCase):
     def setUp(self) -> None:
         settings = PlayerSettings()
         settings.fps = 30.0
-        self.player: Player = Player(settings)
+        self.player: Player = Player(settings, 1)
         self.player.timeline = Timeline.of([30, 30], [0.0, 1.0])
 
     def show(self, chunk: int, frame_id: int) -> None:
@@ -84,7 +84,7 @@ class TracksTest(unittest.TestCase):
         settings.initialize()
         self.assertEqual(settings.folder, 'take')
         self.assertNotIn('tracks', settings.to_dict())
-        self.assertEqual(Player(settings).tracks, [Track.VIDEO, Track.DEPTH])
+        self.assertEqual(Player(settings, 1).tracks, [Track.VIDEO, Track.DEPTH])
 
 
 class HeldTracksTest(unittest.TestCase):
@@ -93,7 +93,7 @@ class HeldTracksTest(unittest.TestCase):
     def setUp(self) -> None:
         settings = PlayerSettings(expected_tracks=[Track.VIDEO, Track.DEPTH])
         settings.initialize()
-        self.player: Player = Player(settings)
+        self.player: Player = Player(settings, 1)
         self.player.folders = {'take': RecordingFolder('take', Path('no such folder'), 0)}
         for name in ('_load', '_finished_loading'):
             patcher = patch.object(Player, name, return_value=False)
@@ -138,7 +138,7 @@ class MissingTracksTest(unittest.TestCase):
     def setUp(self) -> None:
         settings = PlayerSettings(expected_tracks=[Track.VIDEO, Track.DEPTH, Track.POSES])
         settings.initialize()
-        self.player: Player = Player(settings)
+        self.player: Player = Player(settings, 1)
         self.player.folders = {'take': RecordingFolder('take', Path('no such folder'), 0)}
 
     def open(self, held: set[Track]) -> None:

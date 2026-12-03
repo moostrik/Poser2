@@ -65,11 +65,11 @@ class Oak4Group(BaseSettings):
     _cam_share: list = [fps, color, resolution, model_path]
     cam_0          : Group[DeepFlowCameraSettings]         = Group(DeepFlowCameraSettings, share=_cam_share)
     camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings)
-    simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[num_cams, fps], defaults={
+    simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[fps], defaults={
         "expected_tracks": [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE, Track.TRACKLETS, Track.POSES]})
     uploader       : Group[SerialUploaderSettings] = Group(SerialUploaderSettings)
     control       : Group[ChunkTimerSettings]             = Group(ChunkTimerSettings, share=[start, stop, split, split_seconds])
-    recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[num_cams, fps, keyframe_interval, start, stop, split])
+    recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[fps, keyframe_interval, start, stop, split])
 
     @property
     def cameras(self) -> list[DeepFlowCameraSettings]:
@@ -120,7 +120,7 @@ class PerceptionGroup(BaseSettings):
 
     person_detector     : Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The thresholds of the camera's person detector")
     tracker             : Group[PerCamTrackerSettings]      = Group(PerCamTrackerSettings)
-    pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings, share=[max_players])
+    pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings)
     pose                : Group[PoseModelSettings]          = Group(PoseModelSettings, description="The camera's pose model")
     perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
 

@@ -39,11 +39,10 @@ def _ramp(lag: int = 0, offset: float = 0.0) -> list[np.ndarray]:
 
 def _similarity(**fields) -> WindowSimilarity:
     settings = WindowSimilaritySettings()
-    settings.max_players = NUM_POSES
     settings.window_length = T
     for name, value in fields.items():
         setattr(settings, name, value)
-    return WindowSimilarity(settings)
+    return WindowSimilarity(NUM_POSES, settings)
 
 
 class WindowSimilarityTest(unittest.TestCase):

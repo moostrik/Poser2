@@ -40,7 +40,7 @@ class PoseEstimatorTest(unittest.TestCase):
     def test_a_batch_replaced_while_the_model_runs_is_counted_and_goes_on_with_nan_points(self) -> None:
         settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX)
         settings.initialize()
-        estimator = pose.PoseEstimator(pose.PoseModelSettings(), settings)
+        estimator = pose.PoseEstimator(pose.PoseModelSettings(), settings, 1)
         runner = FakeModel()
         estimator._setup = lambda: None
         estimator._infer = runner.infer
@@ -84,7 +84,7 @@ class PoseEstimatorTest(unittest.TestCase):
     def test_a_failed_run_is_counted_and_goes_on_once_with_nan_points(self) -> None:
         settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX)
         settings.initialize()
-        estimator = pose.PoseEstimator(pose.PoseModelSettings(), settings)
+        estimator = pose.PoseEstimator(pose.PoseModelSettings(), settings, 1)
 
         def fail(images, ready) -> tuple[np.ndarray, np.ndarray]:
             raise ValueError("fails")
@@ -104,9 +104,9 @@ class PoseEstimatorTest(unittest.TestCase):
         self.assertTrue(np.all(np.isnan(told[0][0][0][Points2D].values)))
 
     def test_a_player_past_the_largest_batch_is_counted_and_goes_on_without_points(self) -> None:
-        settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX, max_players=2)
+        settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX)
         settings.initialize()
-        estimator = pose.PoseEstimator(pose.PoseModelSettings(), settings)
+        estimator = pose.PoseEstimator(pose.PoseModelSettings(), settings, 2)
         runner = FakeModel()
         runner.release.set()
         estimator._setup = lambda: None

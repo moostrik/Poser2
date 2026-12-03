@@ -61,7 +61,7 @@ def make_player(root: Path, recording: Path) -> Player:
     settings.video_path = 'recordings'
     settings.fps = 30.0
     settings.folder = recording.name
-    return Player(settings, str(root))
+    return Player(settings, 1, str(root))
 
 
 def wait_for(condition, seconds: float = 10.0) -> bool:

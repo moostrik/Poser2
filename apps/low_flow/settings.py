@@ -55,11 +55,11 @@ class Oak4Group(BaseSettings):
     _cam_share: list = [fps, color, resolution, model_path]
     cam_0          : Group[Oak4CameraSettings]             = Group(Oak4CameraSettings, share=_cam_share)
     camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings)
-    simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[num_cams, fps], defaults={
+    simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[fps], defaults={
         "expected_tracks": [Track.VIDEO, Track.TRACKLETS, Track.POSES]})
     uploader       : Group[SerialUploaderSettings] = Group(SerialUploaderSettings)
     control       : Group[ChunkTimerSettings]             = Group(ChunkTimerSettings, share=[start, stop, split, split_seconds])
-    recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[num_cams, fps, keyframe_interval, start, stop, split])
+    recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[fps, keyframe_interval, start, stop, split])
 
     @property
     def cameras(self) -> list[Oak4CameraSettings]:
@@ -121,12 +121,11 @@ class PcGroup(BaseSettings):
     verbose:            Field[bool]                 = Field(False, access=Field.INIT, description="Report each model's times")
 
     _model_share: list = [model_type, onnx_path, engine_path, verbose]
-    _batch_share: list = [max_players, *_model_share]
 
     person_detector     : Group[PersonDetectorSettings]     = Group(PersonDetectorSettings, share=_model_share, description="The PC's person detector")
-    pose                : Group[PoseEstimatorSettings]      = Group(PoseEstimatorSettings, share=_batch_share, description="The PC's pose model")
-    segmentation_crop   : Group[CropExtractorSettings]      = Group(CropExtractorSettings, share=[max_players], description="The mask's crop")
-    segmentation        : Group[SegmenterSettings]          = Group(SegmenterSettings, share=_batch_share, description="The mask")
+    pose                : Group[PoseEstimatorSettings]      = Group(PoseEstimatorSettings, share=_model_share, description="The PC's pose model")
+    segmentation_crop   : Group[CropExtractorSettings]      = Group(CropExtractorSettings, description="The mask's crop")
+    segmentation        : Group[SegmenterSettings]          = Group(SegmenterSettings, share=_model_share, description="The mask")
     camera_segmentation : Group[CameraSegmenterSettings]    = Group(CameraSegmenterSettings, description="The camera's mask, filtered")
 
 
@@ -139,7 +138,7 @@ class PerceptionGroup(BaseSettings):
 
     person_detector     : Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The person detector's thresholds")
     tracker             : Group[PerCamTrackerSettings]      = Group(PerCamTrackerSettings)
-    pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings, share=[max_players])
+    pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings)
     pose                : Group[PoseModelSettings]          = Group(PoseModelSettings, description="The pose model")
     pc                  : Group[PcGroup]                    = Group(PcGroup, share=[max_players], description="What only the PC runs by")
     perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)

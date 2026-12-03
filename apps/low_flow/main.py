@@ -56,7 +56,7 @@ class LowFlowMain:
 
         # BLACKBOARD
         self.board = RenderBoard()
-        self.osc_sound = OscSound(self.settings.setup.inout.osc_sound)
+        self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, max_players)
 
         # CAMERA
         configure_features(max_players)
@@ -64,7 +64,7 @@ class LowFlowMain:
         self.cameras: list[CameraSource] = []
         self.player: Player | None = None
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
-        self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, data_path=DATA_PATH)
+        self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, data_path=DATA_PATH)
         self.chunk_timer = ChunkTimer(self.settings.setup.camera.control)       # splits the recording into chunks
         self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of perception
         self.oc_sort_trackers: list[OcSortTracker] = []                     # its boxes into each camera's tracklets
@@ -74,7 +74,7 @@ class LowFlowMain:
             for oc_sort_tracker in self.oc_sort_trackers:
                 self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
         if self.settings.setup.camera.sim_enabled:
-            self.player = Player(self.settings.setup.camera.simulator, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
+            self.player = Player(self.settings.setup.camera.simulator, num_cams, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
         if self.player is not None and replaying:
             # the recordings on the host, without a device
             for i in range(num_cams):
@@ -112,7 +112,7 @@ class LowFlowMain:
             segmentation_crop = (perception.pc.segmentation_crop, *camera_segmenter.crop_size, None)
             perception.pc.segmentation.set_inactive()           # RVM is not loaded
         else:
-            rvm = segmentation.Segmenter(perception.pc.segmentation, segmentation.crop_size(rows))
+            rvm = segmentation.Segmenter(perception.pc.segmentation, max_players, segmentation.crop_size(rows))
             self.segmenter = rvm
             segmentation_crop = (perception.pc.segmentation_crop, *rvm.crop_size, rvm)
             perception.pc.camera_segmentation.set_inactive()
@@ -122,10 +122,10 @@ class LowFlowMain:
                 assert isinstance(camera, (Camera, replay.Camera))      # one that hands on poses
                 camera.add_poses_callback(self.camera_pose_producer.submit)
             self.pose_producer = self.camera_pose_producer
-            self.crops = CropExtractor(segmentation_crop)
+            self.crops = CropExtractor(segmentation_crop, max_players=max_players)
         else:
-            pose_estimator = pose.PoseEstimator(perception.pose, perception.pc.pose)
-            self.crops = CropExtractor((perception.pose_crop, perception.pose.width, perception.pose.height, pose_estimator), segmentation_crop)
+            pose_estimator = pose.PoseEstimator(perception.pose, perception.pc.pose, max_players)
+            self.crops = CropExtractor((perception.pose_crop, perception.pose.width, perception.pose.height, pose_estimator), segmentation_crop, max_players=max_players)
             self.crops.add_set_callback(pose_estimator.submit)
             pose_estimator.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
             self.pose_producer = pose_estimator

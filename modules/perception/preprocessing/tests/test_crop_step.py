@@ -44,7 +44,7 @@ class CropStepTest(unittest.TestCase):
         return given
 
     def test_the_crop_is_cut_from_the_images_it_was_given(self) -> None:
-        crops = CropExtractor(crop_of())
+        crops = CropExtractor(crop_of(), max_players=4)
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append((frames, images)))
         crops.process({0: self.pose}, self.upload_two())
@@ -52,7 +52,7 @@ class CropStepTest(unittest.TestCase):
         self.assertIn(0, cut[0][1])
 
     def test_the_crop_carries_its_player_s_birth(self) -> None:
-        crops = CropExtractor(crop_of())
+        crops = CropExtractor(crop_of(), max_players=4)
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append(images))
         crops.process({0: self.pose}, self.upload_two(), births={0: 0.5})
@@ -61,7 +61,7 @@ class CropStepTest(unittest.TestCase):
 
     def test_every_size_is_cut_from_the_same_images_and_region(self) -> None:
         pose_crop, segmentation_crop = crop_of(192, 256), crop_of(768, 1024)
-        crops = CropExtractor(pose_crop, segmentation_crop)
+        crops = CropExtractor(pose_crop, segmentation_crop, max_players=4)
         cut: dict[str, tuple] = {}
         def cut_as(size: str):
             def on_cut(frames, images) -> None:
@@ -77,7 +77,7 @@ class CropStepTest(unittest.TestCase):
         self.assertIs(cut['segmentation'][1][0].ready, cut['pose'][1][0].ready)                      # one pass
 
     def test_the_poses_asked_are_told_per_camera_with_its_time(self) -> None:
-        crops = CropExtractor(crop_of())
+        crops = CropExtractor(crop_of(), max_players=4)
         asked: list[tuple[int, float, set]] = []
         crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append((cam_id, timestamp, set(poses))))
         crops.process({0: self.pose}, self.upload_two())
@@ -85,7 +85,7 @@ class CropStepTest(unittest.TestCase):
 
     def test_a_set_not_the_model_s_turn_is_not_cut_and_told_not_asked(self) -> None:
         pose_crop, segmentation_crop = crop_of(192, 256, EveryOther()), crop_of(768, 1024)
-        crops = CropExtractor(pose_crop, segmentation_crop)
+        crops = CropExtractor(pose_crop, segmentation_crop, max_players=4)
         cut: dict[str, int] = {'pose': 0, 'segmentation': 0}
         def count(size: str):
             def on_cut(frames, images) -> None:
@@ -103,7 +103,7 @@ class CropStepTest(unittest.TestCase):
 
     def test_a_cut_with_nobody_is_told_apart_from_an_image_not_cut(self) -> None:
         pose_crop = crop_of(model=EveryOther())
-        crops = CropExtractor(pose_crop)
+        crops = CropExtractor(pose_crop, max_players=4)
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append(frames))
         captured: list[dict[int, float]] = []
@@ -118,10 +118,10 @@ class CropStepTest(unittest.TestCase):
 
     def test_a_crop_it_does_not_cut_is_an_error(self) -> None:
         with self.assertRaises(ValueError):
-            CropExtractor(crop_of()).add_image_callback(lambda frames, images: None, crop_of()[0])
+            CropExtractor(crop_of(), max_players=4).add_image_callback(lambda frames, images: None, crop_of()[0])
 
     def test_an_image_that_is_none_hands_on_its_poses_with_their_crops_none(self) -> None:
-        crops = CropExtractor(crop_of())
+        crops = CropExtractor(crop_of(), max_players=4)
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append((frames, images)))
         asked: list[tuple[int, float, set]] = []
@@ -133,7 +133,7 @@ class CropStepTest(unittest.TestCase):
         self.assertEqual(asked, [(0, 0.5, {0})])        # its results come, NaN and None
 
     def test_a_pose_whose_box_is_nan_goes_on_with_its_crop_none(self) -> None:
-        crops = CropExtractor(crop_of())
+        crops = CropExtractor(crop_of(), max_players=4)
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append((frames, images)))
         stale = Frame(track_id=1, cam_id=0, timestamp=1.0)             # its last detection past the timeout
@@ -144,7 +144,7 @@ class CropStepTest(unittest.TestCase):
     def test_a_lost_player_s_pose_crop_is_cut_around_its_last_pose_and_the_others_at_the_box(self) -> None:
         pose_crop, segmentation_crop = crop_of(100, 100), crop_of(100, 100)
         pose_crop[0].padding = 0.5
-        crops = CropExtractor(pose_crop, segmentation_crop)
+        crops = CropExtractor(pose_crop, segmentation_crop, max_players=4)
         boxes: dict[str, Rect] = {}
         crops.add_image_callback(lambda frames, _: boxes.update(pose=frames[0][BBox].to_rect()))
         crops.add_image_callback(lambda frames, _: boxes.update(segmentation=frames[0][BBox].to_rect()), segmentation_crop[0])
@@ -167,9 +167,9 @@ class CropStepTest(unittest.TestCase):
         self.assertEqual(cut({0: 1.5}), at_the_box)                 # the last pose is the slot's player before
 
     def test_a_player_past_max_players_is_counted_and_goes_on_with_its_crop_none(self) -> None:
-        settings = CropExtractorSettings(max_players=1)
+        settings = CropExtractorSettings()
         settings.initialize()
-        crops = CropExtractor((settings, 192, 256, None))
+        crops = CropExtractor((settings, 192, 256, None), max_players=1)
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append((frames, images)))
         other = Frame(track_id=1, cam_id=0, timestamp=1.0, features={BBox: BBox.from_rect(Rect(0.1, 0.1, 0.2, 0.2))})
@@ -179,7 +179,7 @@ class CropStepTest(unittest.TestCase):
         self.assertEqual(crops._cut_warning.total, 1)
 
     def test_the_finished_crops_are_written_when_handed_on(self) -> None:
-        crops = CropExtractor(crop_of())
+        crops = CropExtractor(crop_of(), max_players=4)
         finished: list[bool] = []
 
         def on_finished(frames, images) -> None:
@@ -191,7 +191,7 @@ class CropStepTest(unittest.TestCase):
         self.assertEqual(finished, [True])
 
     def test_a_failed_wait_for_the_stream_hands_the_finished_crops_on_none_and_the_crops_once(self) -> None:
-        crops = CropExtractor(crop_of())
+        crops = CropExtractor(crop_of(), max_players=4)
         cut: list = []
         finished: list = []
         crops.add_image_callback(lambda frames, images: cut.append(images))

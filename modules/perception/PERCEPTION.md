@@ -208,7 +208,7 @@ camera's newest image. The thread loads its model on its stream, runs it once at
 made while running, and then runs every waiting item; items that come meanwhile wait. Each worker keeps its model's
 own steps (the pose's ImageNet normalization and SimCC decode, the segmentation's recurrent states) and its callbacks.
 
-A player past a size's `max_players` in the crop step or past the pose model's largest batch
+A player past the crop step's `max_players` or past the pose model's largest batch
 is counted, warned of at most once a second, and goes on without its crop or
 points. A batch dropped or without crops goes on through the usual callbacks: the pose estimator's poses without points
 (NaN, score 0), the segmenter's players with their masks None, the person detector's image as an empty detection, the

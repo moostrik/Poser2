@@ -159,7 +159,7 @@ class OakGroup(BaseSettings):
     cam_1        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     cam_2        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]      = Group(CameraHealthSettings)
-    simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[num_cams, fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
+    simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
     person_detector: Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The person detector's thresholds, the camera's and the PC's")
     tracker      : Group[PerCamTrackerSettings]  = Group(PerCamTrackerSettings)
     frame_sync   : Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
@@ -236,8 +236,8 @@ class SimilarityFeature(BaseSettings):
     output_frequency: Field[float] = Field(60.0)
     max_players       : Field[int]   = Field(3, min=1, max=16, access=Field.INIT)
 
-    window_similarity    : Group[analytics.WindowSimilaritySettings]      = Group(analytics.WindowSimilaritySettings, share=[max_players])
-    window_correlation   : Group[analytics.WindowCorrelationSettings]     = Group(analytics.WindowCorrelationSettings, share=[max_players])
+    window_similarity    : Group[analytics.WindowSimilaritySettings]      = Group(analytics.WindowSimilaritySettings)
+    window_correlation   : Group[analytics.WindowCorrelationSettings]     = Group(analytics.WindowCorrelationSettings)
     smoother             : Group[nodes.EuroSmootherSettings]          = Group(nodes.EuroSmootherSettings)
     interpolator         : Group[nodes.ChaseInterpolatorSettings]     = Group(nodes.ChaseInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
     sticky               : Group[nodes.SimilarityStickyFillerSettings] = Group(nodes.SimilarityStickyFillerSettings)
@@ -258,11 +258,11 @@ class PcGroup(BaseSettings):
     offset          : Field[int]       = Field(0, min=0, max=7, description="Frames the pose's and the mask's turn is shifted, to alternate with the detector")
 
     _model_share: list = [model_type, onnx_path, engine_path, verbose]
-    _batch_share: list = [max_players, *_model_share, interval, offset]      # every mask has its pose
+    _batch_share: list = [*_model_share, interval, offset]      # every mask has its pose
 
     person_detector  : Group[OptionalPersonDetectorSettings]  = Group(OptionalPersonDetectorSettings, share=_model_share, description="The PC's person detector, live and in playback")
     pose             : Group[PoseEstimatorSettings]           = Group(PoseEstimatorSettings, share=_batch_share, description="The PC's pose model")
-    segmentation_crop: Group[CropExtractorSettings]           = Group(CropExtractorSettings, share=[max_players], description="The mask's crop")
+    segmentation_crop: Group[CropExtractorSettings]           = Group(CropExtractorSettings, description="The mask's crop")
     segmentation     : Group[SegmenterSettings]               = Group(SegmenterSettings, share=_batch_share, description="The mask")
 
 
@@ -275,7 +275,7 @@ class PoseGroup(BaseSettings):
 
     pose            : Group[PoseModelSettings]                = Group(PoseModelSettings, description="The pose model")
     perception      : Group[BoxPredictionPerceptionSettings]  = Group(BoxPredictionPerceptionSettings)
-    pose_crop       : Group[CropExtractorSettings]            = Group(CropExtractorSettings, share=[max_players])
+    pose_crop       : Group[CropExtractorSettings]            = Group(CropExtractorSettings)
     perception_frame_join: Group[PerceptionFrameJoinSettings]   = Group(PerceptionFrameJoinSettings)
     pose_pipeline   : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings)
     angle_extractor : Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
@@ -330,7 +330,7 @@ class SessionGroup(BaseSettings):
     osc:        Group[OscReceiverSettings]     = Group(OscReceiverSettings)
     control:    Group[ChunkTimerSettings]      = Group(ChunkTimerSettings, share=_session_share)
     sequencer:  Group[ShowSequencerSettings]   = Group(ShowSequencerSettings, share=[start, stop])
-    video:      Group[RecorderSettings]        = Group(RecorderSettings, share=_recorder_share + [num_cams, fps])
+    video:      Group[RecorderSettings]        = Group(RecorderSettings, share=_recorder_share + [fps])
     pose:       Group[_StagePoseRecorderSettings] = Group(_StagePoseRecorderSettings, share=_recorder_share)
 
 

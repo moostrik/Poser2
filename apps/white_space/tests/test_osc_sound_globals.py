@@ -29,8 +29,8 @@ def _globals(sender: OscSound, seq_state=None, frames: FrameDict = {}) -> dict[s
 class SoundGlobalsTest(unittest.TestCase):
     def setUp(self) -> None:
         self.settings = _OscSoundSettings()
-        self.extras = SoundExtras(self.settings)
-        self.sender = OscSound(self.settings, self.extras.slot_count, self.extras)
+        self.extras = SoundExtras(self.settings, 4)
+        self.sender = OscSound(self.settings, 4, self.extras.slot_count, self.extras)
 
     def test_volume_and_speaker_offset_are_sent(self) -> None:
         messages = _globals(self.sender)
@@ -69,7 +69,7 @@ class SoundGlobalsTest(unittest.TestCase):
 
     def test_players_counts_only_live_slots(self) -> None:
         """/global/players counts the occupied live slots; the dummy doesn't count."""
-        dummy = self.settings.max_players
+        dummy = self.extras.max_players
         frames = {id: Frame(id, 0, 0.0) for id in (0, 2, dummy, dummy + 1)}
         seq = SequencerState(state=4, state_progress=0.5, elapsed=10.0, done=False)
         self.assertEqual(_globals(self.sender, seq, frames)["/global/players"], 2)

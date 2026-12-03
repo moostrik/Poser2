@@ -41,15 +41,16 @@ class SoundExtras:
     The sound sends ``max_players`` live slots plus the dummy's (``slot_count``); the per-player
     rows (similarity, gate, leader) stay ``max_players`` wide."""
 
-    def __init__(self, settings: '_OscSoundSettings') -> None:
+    def __init__(self, settings: '_OscSoundSettings', max_players: int) -> None:
         self.settings: '_OscSoundSettings' = settings
+        self.max_players: int = max_players
         self._lock: Lock = Lock()
         self._light_frame: LightFrame | None = None
 
     @property
     def slot_count(self) -> int:
         """Live players (``max_players``) + the dummy's slot."""
-        return self.settings.max_players + 1
+        return self.max_players + 1
 
     def set_light_frame(self, frame: LightFrame) -> None:
         """Store the latest LightFrame; thread-safe."""
@@ -70,7 +71,7 @@ class SoundExtras:
             ("/global/sync", (0.0 if idle or light_frame is None else float(light_frame.sync),)),
             # Presence, not show state, so never zeroed on idle: the count of live players,
             # the dummy excluded — the same frames the active flags are built from.
-            ("/global/players", (sum(1 for track_id in range(self.settings.max_players) if track_id in frames),)),
+            ("/global/players", (sum(1 for track_id in range(self.max_players) if track_id in frames),)),
             # Operator settings, not show state, so they are never zeroed on idle: the fader and
             # the speaker placement must read true whenever they are turned, show or no show.
             ("/global/volume", (float(self.settings.volume),)),

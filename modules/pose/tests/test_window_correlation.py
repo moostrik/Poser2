@@ -37,9 +37,8 @@ def _wave(frames: int = T) -> list[np.ndarray]:
 
 def _correlation() -> WindowCorrelation:
     settings = WindowCorrelationSettings()
-    settings.max_players = NUM_POSES
     settings.window_length = T
-    return WindowCorrelation(settings)
+    return WindowCorrelation(NUM_POSES, settings)
 
 
 class WindowCorrelationTest(unittest.TestCase):

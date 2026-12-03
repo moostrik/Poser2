@@ -107,7 +107,7 @@ class RoundTripTest(unittest.TestCase):
             settings.video_path = 'recordings'
             settings.fps = 120.0
             settings.folder = chunks[0].parent.name
-            player = Player(settings, str(root))
+            player = Player(settings, 1, str(root))
             played: list[tuple[FrameType, int, FrameReadings | None]] = []
             moments: list[tuple[float, float | None]] = []      # when each color frame came, and its capture on the play's clock
             player.add_frame_callback(lambda clip: played.append((clip.kind, int(np.median(clip.image)),
@@ -197,7 +197,7 @@ class ConfidencePlaybackTest(unittest.TestCase):
             settings.video_path = 'recordings'
             settings.fps = 30.0
             settings.folder = chunk.parent.name
-            play = Player(settings, str(root))
+            play = Player(settings, 1, str(root))
             depths: list[tuple[int, float | None]] = []      # each depth's frame, and its confidence's median
             play.add_frame_callback(lambda clip: depths.append(
                 (round((int(np.median(clip.image)) - 1000) / 30), float(np.median(clip.confidence)) if clip.confidence is not None else None))

@@ -65,10 +65,10 @@ class HDTrioMain:
         self.session_osc.bind('/stop/recording',  self._on_osc_stop_recording)
         self.session_osc.bind('/group/id',        self._on_osc_group_id)
         self.sequencer = ShowSequencer(self.settings.setup.session.sequencer)
-        self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, extras=SoundExtras(self.sequencer))
+        self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, max_players, extras=SoundExtras(self.sequencer))
         self.sequencer.add_state_callback(self.board.set_sequencer_state)
         self.sequencer.add_state_callback(self.osc_sound.set_sequencer_state)
-        self.video_recorder = Recorder(self.settings.setup.session.video, data_path=DATA_PATH)
+        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, data_path=DATA_PATH)
         self.pose_recorder = PoseRecorder(self.settings.setup.session.pose, data_path=DATA_PATH,
                                           called=lambda: self.settings.setup.session.video.enabled)
         connect_recorders(self.video_recorder, self.pose_recorder)
@@ -93,7 +93,7 @@ class HDTrioMain:
             for oc_sort_tracker in self.oc_sort_trackers:
                 self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
         if self.settings.setup.camera.sim_enabled:
-            self.player = Player(self.settings.setup.camera.simulator, data_path=DATA_PATH)
+            self.player = Player(self.settings.setup.camera.simulator, num_cams, data_path=DATA_PATH)
             if self.settings.setup.camera.replay:
                 # the recordings on the host, without a device
                 for i in range(num_cams):
@@ -113,12 +113,12 @@ class HDTrioMain:
         # PERCEPTION — each uploaded set and the tracker's players, through the crop step (the pose model's crops and the
         # segmentation's, in one pass, from the same images and boxes) to the models
         pc = self.settings.setup.pc
-        self.pose_estimator = pose.PoseEstimator(ps.pose, pc.pose)
+        self.pose_estimator = pose.PoseEstimator(ps.pose, pc.pose, max_players)
         # The segmentation's crops at the cameras' delivered rows: the largest a player can be
         rows: int = max(frame_size(cam.resolution, cam.square, cam.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
-        self.segmenter = segmentation.Segmenter(pc.segmentation, segmentation.crop_size(rows))
+        self.segmenter = segmentation.Segmenter(pc.segmentation, max_players, segmentation.crop_size(rows))
         self.crops = CropExtractor((ps.pose_crop, ps.pose.width, ps.pose.height, self.pose_estimator),
-                                   (pc.segmentation_crop, *self.segmenter.crop_size, self.segmenter))
+                                   (pc.segmentation_crop, *self.segmenter.crop_size, self.segmenter), max_players=max_players)
         self.crops.add_set_callback(self.pose_estimator.submit)
         self.perception = Perception(max_players, self.crops, self.pose_estimator, self.person_detector, ps.perception)
         # the image, the crops, their masks and their poses of one moment (its render reads it: HD_TRIO_PLAN topic B)
@@ -183,8 +183,8 @@ class HDTrioMain:
         self.pipeline.add_frames_callback(Stage.RAW, lambda poses: self.perception_frame_join.submit(*Poses.by_camera(poses)))
 
         # The threaded analytics read the SMOOTH window and hand their result to the hold.
-        self.window_similarity  = analytics.WindowSimilarity(ps.similarity.window_similarity)
-        self.window_correlator = analytics.WindowCorrelation(ps.similarity.window_correlation)
+        self.window_similarity  = analytics.WindowSimilarity(max_players, ps.similarity.window_similarity)
+        self.window_correlator = analytics.WindowCorrelation(max_players, ps.similarity.window_correlation)
         self.pipeline.window(Stage.SMOOTH).add_windows_callback(self.window_similarity.submit)
         self.window_similarity.add_similarity_callback(self.similarity_hold.set)
         self.pipeline.window(Stage.SMOOTH).add_windows_callback(self.window_correlator.submit)

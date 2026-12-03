@@ -59,13 +59,13 @@ class WhiteSpaceMain:
 
         # RECORDING (independent of the show — works stand-alone and during session mode)
         self.chunk_timer = ChunkTimer(self.settings.setup.session.control)
-        self.sound_extras = SoundExtras(self.settings.setup.inout.osc_sound_sender)
-        self.osc_sound_sender = OscSound(self.settings.setup.inout.osc_sound_sender, self.sound_extras.slot_count, self.sound_extras)
+        self.sound_extras = SoundExtras(self.settings.setup.inout.osc_sound_sender, max_players)
+        self.osc_sound_sender = OscSound(self.settings.setup.inout.osc_sound_sender, max_players, self.sound_extras.slot_count, self.sound_extras)
         # The dummy has its own id above the live players: a source of the LERP stage, polled on the light
         # tick, so it is a pose like any other from there.
         self.dummy = Dummy(self.settings.setup.pose_instrument.dummy, ps.angle_extractor, ps.angle_calibrator, dummy_id(max_players),
                            Path(DATA_PATH) / "poses.json")
-        self.video_recorder = Recorder(self.settings.setup.session.video, data_path=DATA_PATH)
+        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, data_path=DATA_PATH)
 
         # CAMERA
         self.cameras: list[CameraSource] = []
@@ -80,7 +80,7 @@ class WhiteSpaceMain:
         if self.settings.setup.camera.sim_enabled:
             # The rig is uniform: mono cameras decode their clips straight to gray
             gray = not self.settings.setup.camera.cameras[0].color
-            self.player = Player(self.settings.setup.camera.simulator, data_path=DATA_PATH, gray=gray)
+            self.player = Player(self.settings.setup.camera.simulator, num_cams, data_path=DATA_PATH, gray=gray)
             if self.settings.setup.camera.replay:
                 # the recordings on the host, without a device
                 for i in range(num_cams):
@@ -99,8 +99,8 @@ class WhiteSpaceMain:
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # PERCEPTION — each uploaded set and the tracker's players, through the crop step to the pose model
         # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
-        self.pose_estimator = pose.PoseEstimator(ps.pose, self.settings.setup.pc.pose)
-        self.crops = CropExtractor((ps.pose_crop, ps.pose.width, ps.pose.height, self.pose_estimator))
+        self.pose_estimator = pose.PoseEstimator(ps.pose, self.settings.setup.pc.pose, max_players)
+        self.crops = CropExtractor((ps.pose_crop, ps.pose.width, ps.pose.height, self.pose_estimator), max_players=max_players)
         self.crops.add_set_callback(self.pose_estimator.submit)
         self.perception = Perception(max_players, self.crops, self.pose_estimator, self.person_detector, ps.perception)
 

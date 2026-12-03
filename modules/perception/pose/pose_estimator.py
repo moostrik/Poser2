@@ -37,11 +37,11 @@ class PoseEstimator(ScheduledWorker[Batch, PoseEstimatorSettings], PoseSetCallba
     it go on without points too, counted.
     """
 
-    def __init__(self, model: PoseModelSettings, settings: PoseEstimatorSettings) -> None:
+    def __init__(self, model: PoseModelSettings, settings: PoseEstimatorSettings, max_players: int) -> None:
         ScheduledWorker.__init__(self, settings, "PoseEstimator")
         PoseSetCallbackMixin.__init__(self)
 
-        self.max_batch: int = min(settings.max_players, 8)
+        self.max_batch: int = min(max_players, 8)
         self._cut_warning: DropWarning = DropWarning('PoseEstimator', f'players past the largest batch ({self.max_batch})')
         self._model_size: tuple[int, int] = (model.width, model.height)
         self._engine: Engine = make_engine(settings.model_type, settings.model_file(model.model),

@@ -53,7 +53,7 @@ class DeepFlowMain:
 
         # BLACKBOARD
         self.board = RenderBoard()
-        self.osc_sound = OscSound(self.settings.setup.inout.osc_sound)
+        self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, max_players)
 
         # CAMERA
         configure_features(max_players)
@@ -61,10 +61,10 @@ class DeepFlowMain:
         self.cameras: list[CameraSource] = []
         self.player: Player | None = None
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
-        self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, data_path=DATA_PATH)
+        self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, data_path=DATA_PATH)
         self.chunk_timer = ChunkTimer(self.settings.setup.camera.control)       # splits the recording into chunks
         if self.settings.setup.camera.sim_enabled:
-            self.player = Player(self.settings.setup.camera.simulator, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
+            self.player = Player(self.settings.setup.camera.simulator, num_cams, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
         if self.player is not None and replaying:
             # the recordings on the host, without a device
             for i in range(num_cams):
