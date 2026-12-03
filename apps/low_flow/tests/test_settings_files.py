@@ -1,13 +1,25 @@
-"""low_flow's settings files load into its settings: no unknown key, no value refused; every monitor has its settings
+"""low_flow's settings files load into its settings: no unknown key, no value refused, every value kept; every monitor has its settings
 in the render, and no flow stage holds one."""
 
+import json
 import unittest
 from pathlib import Path
+from typing import Any
 
 from apps.low_flow.settings import Monitor, Settings
 from modules.settings import BaseSettings, Field, Group, SettingsStore, mirror
 
 STORE: SettingsStore = SettingsStore(Path(__file__).resolve().parents[1] / 'data' / 'settings')
+MISSING: object = object()
+
+
+def leaves(node: dict, at: str = "") -> dict[str, Any]:
+    """Each value of a settings dict by its dotted path."""
+    found: dict[str, Any] = {}
+    for key, value in node.items():
+        path = f"{at}.{key}" if at else key
+        found |= leaves(value, path) if isinstance(value, dict) else {path: value}
+    return found
 
 
 class SettingsFilesTest(unittest.TestCase):
@@ -19,6 +31,19 @@ class SettingsFilesTest(unittest.TestCase):
                 with self.subTest(group=group, name=name), self.assertNoLogs('modules.settings', level='WARNING'):
                     settings = Settings()
                     self.assertTrue(STORE.load(settings, group, name))
+
+    def test_every_file_keeps_its_values(self) -> None:
+        """Each file loaded gives back every key it holds at its value: no value moved to a place the file does not
+        hold, so none falls back to its default."""
+        for group in ('setup', 'flow'):
+            for name in STORE.scan(group):
+                with self.subTest(group=group, name=name):
+                    settings = Settings()
+                    STORE.load(settings, group, name)
+                    saved = settings.to_dict()
+                    kept = saved if group == 'setup' else saved['setup'][group]
+                    stored = json.loads(STORE.path(group, name).read_text(encoding='utf-8'))
+                    self.assertEqual({path: value for path, value in leaves(stored).items() if leaves(kept).get(path, MISSING) != value}, {})
 
     def test_every_monitor_but_the_show_has_its_settings_in_the_render(self) -> None:
         monitors = Settings().setup.render.monitors
