@@ -240,7 +240,6 @@
         "mirror": true,
         "projection": "CYLINDRICAL",
         "reprojection_placement": "CAMERA",
-        "roll_offset": -1.0,
         "readings": {},
         "sensor": {
           "exposure": 20000,
@@ -248,6 +247,10 @@
         },
         "ir_lights": {
           "dot_projector": 0.0
+        },
+        "alignment": {
+          "tilt": 0.0,
+          "roll": -1.0
         }
       },
       "cam_1": {
@@ -256,7 +259,6 @@
         "mirror": true,
         "projection": "CYLINDRICAL",
         "reprojection_placement": "CAMERA",
-        "roll_offset": -0.9051853884475903,
         "readings": {},
         "sensor": {
           "exposure": 20000,
@@ -264,6 +266,10 @@
         },
         "ir_lights": {
           "dot_projector": 0.0
+        },
+        "alignment": {
+          "tilt": 0.0,
+          "roll": -0.9051853884475903
         }
       },
       "cam_2": {
@@ -272,7 +278,6 @@
         "mirror": true,
         "projection": "CYLINDRICAL",
         "reprojection_placement": "CAMERA",
-        "roll_offset": -2.2458989103710865,
         "readings": {},
         "sensor": {
           "exposure": 20000,
@@ -280,6 +285,10 @@
         },
         "ir_lights": {
           "dot_projector": 0.0
+        },
+        "alignment": {
+          "tilt": 0.0,
+          "roll": -2.2458989103710865
         }
       },
       "cam_3": {
@@ -288,7 +297,6 @@
         "mirror": true,
         "projection": "CYLINDRICAL",
         "reprojection_placement": "CAMERA",
-        "roll_offset": -0.6983032787353464,
         "readings": {},
         "sensor": {
           "exposure": 20000,
@@ -296,6 +304,10 @@
         },
         "ir_lights": {
           "dot_projector": 0.0
+        },
+        "alignment": {
+          "tilt": 0.0,
+          "roll": -0.6983032787353464
         }
       },
       "camera_health": {},

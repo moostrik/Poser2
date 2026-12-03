@@ -35,7 +35,6 @@
         "resolution": "P2160",
         "ethernet_resolution": "P800",
         "model_path": "data/models",
-        "roll_offset": 0.0,
         "readings": {},
         "tilt_correction": false,
         "view_tilt": 0.0,

@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 from modules.camera import CameraResolution, ClipInfo, FrameReadings, ReprojectionPlacement, Rotation
 from modules.camera.oakd.models import ModelChain
-from modules.camera.oakd import Camera, OakCameraSettings, WarpSettings
+from modules.camera.oakd import Camera, ImuAlignmentSettings, OakCameraSettings, WarpSettings
 from modules.camera.oakd import camera as oak_camera
 from modules.camera.oakd import warp_mesh as oak_warp_mesh
 
@@ -172,7 +172,7 @@ class ModelChainTest(unittest.TestCase):
 
 
 class OrientationAtOpenTest(unittest.TestCase):
-    """The warp at open undoes the calibration Straighten wrote, the roll less `roll_offset` and the rotation; a camera
+    """The warp at open undoes the calibration Straighten wrote less the IMU's alignment, the roll less the rotation too; a camera
     never straightened opens at 0 and 0."""
 
     def setUp(self) -> None:
@@ -185,17 +185,17 @@ class OrientationAtOpenTest(unittest.TestCase):
         camera_settings = settings('A', False)
         camera_settings.rotation = rotation
         camera_settings.view_tilt = 16.0
-        camera_settings.roll_offset = 0.5
-        camera = Camera(camera_settings, clips=clips, warp=WarpSettings(tilt_calibrated=tilt, roll_calibrated=roll))
+        camera = Camera(camera_settings, clips=clips, warp=WarpSettings(tilt_calibrated=tilt, roll_calibrated=roll),
+                        alignment=ImuAlignmentSettings(tilt=1.0, roll=0.5))
         self.assertTrue(camera._open())
         self.addCleanup(camera._close)
         return camera
 
     def test_the_calibration_is_undone(self) -> None:
         camera = self.camera(rotation=Rotation.DEG_180, tilt=14.0, roll=182.0)
-        self.assertEqual((camera.mount_config.view_tilt, camera.mount_config.tilt), (16.0, 14.0))
-        self.assertAlmostEqual(camera.mount_config.roll, 1.5)          # less roll_offset and the rotation
-        camera.readings.tilt_measured, camera.readings.roll_measured = 15.0, 181.0     # roll_offset off, the rotation held
+        self.assertEqual((camera.mount_config.view_tilt, camera.mount_config.tilt), (16.0, 13.0))     # less the alignment
+        self.assertAlmostEqual(camera.mount_config.roll, 1.5)          # less the alignment and the rotation
+        camera.readings.tilt_measured, camera.readings.roll_measured = 14.0, 181.0     # the alignment off, the rotation held
         tilt, roll = camera.mount_deviation()
         self.assertEqual(tilt, 1.0)
         self.assertAlmostEqual(roll, -0.5)
@@ -204,13 +204,13 @@ class OrientationAtOpenTest(unittest.TestCase):
         level = self.camera()
         tilted = self.camera(tilt=10.0, roll=3.0)
         self.assertNotEqual(level.mount_config, tilted.mount_config)
-        self.assertEqual((tilted.mount_config.tilt, tilted.mount_config.roll), (10.0, 2.5))
+        self.assertEqual((tilted.mount_config.tilt, tilted.mount_config.roll), (9.0, 2.5))
 
-    def test_a_first_open_is_at_0_and_0(self) -> None:
+    def test_a_first_open_undoes_only_the_alignment(self) -> None:
         camera = self.camera()
-        self.assertEqual(camera.mount_config.tilt, 0.0)
-        self.assertAlmostEqual(camera.mount_config.roll, -0.5)          # less roll_offset
-        camera.readings.tilt_measured, camera.readings.roll_measured = 0.0, -0.5
+        self.assertEqual(camera.mount_config.tilt, -1.0)
+        self.assertAlmostEqual(camera.mount_config.roll, -0.5)          # less the alignment
+        camera.readings.tilt_measured, camera.readings.roll_measured = -1.0, -0.5
         self.assertEqual(camera.mount_deviation(), (0.0, 0.0))
 
     def test_a_clip_camera_takes_no_calibration(self) -> None:
@@ -220,7 +220,7 @@ class OrientationAtOpenTest(unittest.TestCase):
     def test_raw_clips_are_warped_at_the_recording_s_first_reading(self) -> None:
         camera = self.clip_camera(ClipInfo(0, False, FrameReadings(14.0, 181.0, 1000, 100), None, None, False), rotation=Rotation.DEG_180)
         self.assertEqual(camera.mount_config.tilt, 14.0)
-        self.assertAlmostEqual(camera.mount_config.roll, 1.0)          # the recorded roll has roll_offset off; less the rotation
+        self.assertAlmostEqual(camera.mount_config.roll, 1.0)          # the recorded roll has the alignment off; less the rotation
 
     def test_raw_clips_without_a_recorded_reading_are_warped_at_the_view_tilt_level(self) -> None:
         camera = self.clip_camera(ClipInfo(0, False, None, None, None, False))

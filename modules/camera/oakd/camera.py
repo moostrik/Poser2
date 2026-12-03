@@ -16,7 +16,7 @@ from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
 from ..oak_device import OakReadings, clock_offset, capture_time, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, SensorControl, ColorSensorControl, ColorSensorSettings, WarpSettings, IrLightControl, \
-    has_ir_lights, CameraPersonDetectorSettings, MountReadout, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
+    has_ir_lights, CameraPersonDetectorSettings, ImuAlignmentSettings, MountReadout, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
     calibrate
 from modules.utils import Broadcast, DropWarning, Waker
 
@@ -42,9 +42,11 @@ class Camera(Thread):
 
     def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None,
                  color_sensor: ColorSensorSettings | None = None, warp: WarpSettings | None = None,
-                 model_chain: ModelChain = ModelChain.OFF, detector: CameraPersonDetectorSettings | None = None) -> None:
+                 alignment: ImuAlignmentSettings | None = None, model_chain: ModelChain = ModelChain.OFF,
+                 detector: CameraPersonDetectorSettings | None = None) -> None:
         """`color_sensor`: the app's color controls, for a color camera; None, the sensor's controls alone. `warp`:
         the app's device warp calibration and Straighten, at CAMERA; None, the warp at 0 and 0 with no Straighten.
+        `alignment`: what this unit's IMU reads when the camera is level; None, 0 and 0.
         `model_chain`: the models that run on the camera, its detector with the thresholds of `detector`, read at
         each open."""
         if model_chain != ModelChain.OFF and detector is None:
@@ -69,6 +71,7 @@ class Camera(Thread):
         self.tilt_correction: bool =    settings.tilt_correction
         self.color_sensor: ColorSensorSettings | None = color_sensor
         self.warp: WarpSettings | None = warp
+        self.alignment: ImuAlignmentSettings | None = alignment
         self.detector: CameraPersonDetectorSettings | None = detector
         self.clips: ClipSource | None = clips
         self.clip_info: ClipInfo | None = None      # with clips, the recording's, before the first open
@@ -113,7 +116,7 @@ class Camera(Thread):
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK-D frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='OAK-D tracklets')
 
-        self.mount_readout: MountReadout = MountReadout(self.settings, IMU_BOARD_ROLL)
+        self.mount_readout: MountReadout = MountReadout(self.settings, IMU_BOARD_ROLL, alignment)
 
     @property
     def readings(self) -> OakReadings:
@@ -310,10 +313,11 @@ class Camera(Thread):
             logger.debug(f'{self.device_id} no IMU stream: {exc}')
 
     def _set_orientation(self) -> None:
-        """The tilt and roll the warp undoes, for this open: on the device the calibration Straighten wrote, the roll
-        less `roll_offset` and the rotation (`calibrated_orientation`); at PC `view_tilt` and roll 0 until the IMU reads
-        (`_follow_imu`); with raw clips (`raw_clips`), the reading of the recording's first frame. With
-        `tilt_correction` off, `view_tilt` and roll 0, which correct for nothing. At PC the frames carry the reprojection and the mirror, where they are raw."""
+        """The tilt and roll the warp undoes, for this open: on the device the calibration Straighten wrote less the
+        IMU's alignment, the roll less the rotation too (`calibrated_orientation`); at PC `view_tilt` and roll 0 until
+        the IMU reads (`_follow_imu`); with raw clips (`raw_clips`), the reading of the recording's first frame. With
+        `tilt_correction` off, `view_tilt` and roll 0, which correct for nothing. At PC the frames carry the
+        reprojection and the mirror, where they are raw."""
         self._set_tilt()
         straightened_on_pc: bool = not self.on_device and self.raw_frames
         self._reprojection = self._pc_reprojection() if straightened_on_pc else None
@@ -332,7 +336,7 @@ class Camera(Thread):
             self.mount_config = replace(self.mount_config, tilt=self.mount_config.view_tilt, roll=0.0)
             self._corrected = False
             return
-        self.mount_config = device_warp_orientation(self.settings, self.warp, self.mount_config, self.device_id)
+        self.mount_config = device_warp_orientation(self.settings, self.warp, self.alignment, self.mount_config, self.device_id)
         self._corrected = self.tilt_correction
 
     def _set_clip_orientation(self) -> None:

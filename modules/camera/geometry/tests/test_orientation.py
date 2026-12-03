@@ -6,7 +6,7 @@
 import math
 import unittest
 
-from modules.camera.geometry import orientation_from_gravity, imu_to_camera, unroll_imu_frame
+from modules.camera.geometry import calibrated_orientation, orientation_from_gravity, imu_to_camera, unroll_imu_frame
 
 BOARD_ROLL: float = -90.0       # ° a quarter turn, the OAK-D's `IMU_BOARD_ROLL`
 
@@ -64,6 +64,16 @@ class TestOrientationFromGravity(unittest.TestCase):
     def test_a_dead_sensor_reads_nan_not_zero(self) -> None:
         tilt, roll = orientation_from_gravity(0.0, 0.0, 0.0)
         self.assertTrue(math.isnan(tilt) and math.isnan(roll))
+
+
+class TestCalibratedOrientation(unittest.TestCase):
+    def test_the_alignment_comes_off_both_and_the_rotation_off_the_roll(self) -> None:
+        tilt, roll = calibrated_orientation(14.0, 182.0, 1.0, 0.5, 180.0)
+        self.assertEqual(tilt, 13.0)
+        self.assertAlmostEqual(roll, 1.5)
+
+    def test_at_alignment_0_the_tilt_is_as_read(self) -> None:
+        self.assertEqual(calibrated_orientation(14.0, 2.0, 0.0, 0.0, 0.0), (14.0, 2.0))
 
 
 class TestImuToCamera(unittest.TestCase):

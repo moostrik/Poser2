@@ -7,6 +7,8 @@ from typing import Any, cast
 from .. import RigCameraSettings
 from ..geometry import orientation_from_gravity, imu_to_camera, unroll_imu_frame
 
+from .device_settings import ImuAlignmentSettings
+
 IMU_RATE_HZ: int = 5
 IMU_SMOOTHING: float = 0.1      # how hard each sample pulls the average: the camera is on a tripod, a reading is mostly noise
 
@@ -18,15 +20,17 @@ def accelerometer_samples(msg: Any) -> list[tuple[float, float, float]]:
 
 class MountReadout:
     """The mount readout: the accelerometer's samples into the camera's frame and smoothed into one gravity vector,
-    its tilt and its roll less `roll_offset` into the readings. `board_roll` is the IMU's turn on the board (°);
-    `imu_rotation` the board's IMU-to-camera extrinsics, None where it has none."""
+    its tilt and its roll less the IMU's alignment into the readings. `board_roll` is the IMU's turn on the board (°);
+    `alignment` the unit's IMU alignment, None for 0 and 0; `imu_rotation` the board's IMU-to-camera extrinsics, None
+    where it has none."""
 
-    def __init__(self, settings: RigCameraSettings, board_roll: float) -> None:
+    def __init__(self, settings: RigCameraSettings, board_roll: float, alignment: ImuAlignmentSettings | None = None) -> None:
         self.settings: RigCameraSettings = settings
         self.board_roll: float = board_roll
+        self.alignment: ImuAlignmentSettings | None = alignment
         self.imu_rotation: list[list[float]] | None = None
         self.gravity: tuple[float, float, float] | None = None
-        self.tilt: float = math.nan     # the IMU's tilt and roll (°), before `roll_offset`; NaN before the first sample
+        self.tilt: float = math.nan     # the IMU's tilt and roll (°), before its alignment; NaN before the first sample
         self.roll: float = math.nan
 
     def update(self, samples: list[tuple[float, float, float]]) -> float | None:
@@ -45,6 +49,7 @@ class MountReadout:
             return None
         tilt, roll = orientation_from_gravity(*self.gravity)
         self.tilt, self.roll = tilt, roll
-        self.settings.readings.tilt_measured = tilt      # no offset: nothing on site measures the true tilt to set one against
-        self.settings.readings.roll_measured = roll - self.settings.roll_offset
+        alignment: ImuAlignmentSettings | None = self.alignment
+        self.settings.readings.tilt_measured = tilt - (alignment.tilt if alignment is not None else 0.0)
+        self.settings.readings.roll_measured = roll - (alignment.roll if alignment is not None else 0.0)
         return tilt

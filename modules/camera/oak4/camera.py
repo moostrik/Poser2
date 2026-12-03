@@ -368,7 +368,7 @@ class Camera(Thread):
 
     def _set_orientation(self) -> None:
         """The tilt and roll the grey frame's device warp undoes, for this open (`device_warp_orientation`)."""
-        self.mount_config = device_warp_orientation(self.settings, self.warp, self.mount_config, self.device_id)
+        self.mount_config = device_warp_orientation(self.settings, self.warp, None, self.mount_config, self.device_id)
         self._corrected = self.settings.tilt_correction
 
     def _on_straighten(self, value=None) -> None:

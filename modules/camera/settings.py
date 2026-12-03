@@ -50,8 +50,8 @@ class RigCameraReadings(CameraReadings):
     tracklets:        Field[int]   = Field(0, access=Field.READ, description="Active tracklets")
     poses_fps:        Field[float] = Field(0.0, access=Field.READ, block=True, description="Poses/s")
     # The mount as the board reports it: NaN until measured, and on a board without an IMU.
-    tilt_measured:    Field[float] = Field(float('nan'), access=Field.READ, block=True, description="Up-tilt (°) from the camera's own IMU")
-    roll_measured:    Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, `roll_offset` subtracted; holds the rotation")
+    tilt_measured:    Field[float] = Field(float('nan'), access=Field.READ, block=True, description="Up-tilt (°) from the camera's own IMU, less the IMU's alignment")
+    roll_measured:    Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, less the IMU's alignment; holds the rotation")
 
 
 class DepthReadings(BaseSettings):
@@ -71,8 +71,8 @@ class CameraSettings(BaseSettings):
 
 
 class RigCameraSettings(CameraSettings):
-    """A camera of a tracking rig, as the tracker and the render know it: its rate, its rotation, its field, its
-    roll offset and its readings."""
+    """A camera of a tracking rig, as the tracker and the render know it: its rate, its rotation, its field and its
+    readings."""
     # Relayed down from the camera group so the warp can turn a tilt into pixels.
     fov:          Field[float] = Field(127.0, access=Field.INIT,
                                          description="Azimuth span (°) of a CYLINDRICAL strip, quoted for the full sensor width; PERSPECTIVE takes the lens")
@@ -80,8 +80,6 @@ class RigCameraSettings(CameraSettings):
                                          description="Where the straight image looks (°), positive = up")
     tilt_correction: Field[bool] = Field(True, access=Field.INIT,
                                          description="Straighten the frames for the IMU's tilt and roll; off: the view at view_tilt, roll 0")
-    # No min/max, so the panel shows a number box: it is typed in or zeroed, never dragged.
-    roll_offset:   Field[float] = Field(0.0, description="What this camera reads when level (°); the straight image follows, on the device at the next open")
 
     fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, block=True, description="Camera FPS")
     frame_height:  Field[int]   = Field(0, min=0, step=16, access=Field.INIT,

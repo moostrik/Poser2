@@ -1,5 +1,5 @@
-"""The OAKs' mount readout: the accelerometer's samples smoothed into the readings' tilt and roll, the roll offset and
-the board's turn taken off. Runs without a device, on depthai 2 or 3."""
+"""The OAKs' mount readout: the accelerometer's samples smoothed into the readings' tilt and roll, the IMU's alignment
+and the board's turn taken off. Runs without a device, on depthai 2 or 3."""
 
 import math
 import unittest
@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from modules.camera import RigCameraSettings
 from modules.camera.geometry import unroll_imu_frame
-from modules.camera.oak_device import MountReadout, accelerometer_samples
+from modules.camera.oak_device import ImuAlignmentSettings, MountReadout, accelerometer_samples
 from modules.camera.oak_device.mount_readout import IMU_SMOOTHING
 
 
@@ -22,10 +22,9 @@ def gravity(tilt: float, roll: float) -> tuple[float, float, float]:
 
 
 class TestMountReadout(unittest.TestCase):
-    def _settings(self, roll_offset: float = 0.0) -> RigCameraSettings:
+    def _settings(self) -> RigCameraSettings:
         settings = RigCameraSettings()
         settings.initialize()
-        settings.roll_offset = roll_offset
         return settings
 
     def test_no_sample_sets_nothing(self) -> None:
@@ -48,10 +47,13 @@ class TestMountReadout(unittest.TestCase):
         assert readout.gravity is not None
         self.assertAlmostEqual(readout.gravity[0], IMU_SMOOTHING, places=9)
 
-    def test_the_roll_offset_and_the_board_roll_come_off_the_roll(self) -> None:
-        settings = self._settings(roll_offset=2.0)
-        MountReadout(settings, 90.0).update([unroll_imu_frame(gravity(0.0, 5.0), -90.0)])
+    def test_the_alignment_and_the_board_roll_come_off_the_reading(self) -> None:
+        settings = self._settings()
+        readout = MountReadout(settings, 90.0, ImuAlignmentSettings(tilt=1.5, roll=2.0))
+        readout.update([unroll_imu_frame(gravity(4.0, 5.0), -90.0)])
+        self.assertAlmostEqual(settings.readings.tilt_measured, 2.5, places=6)
         self.assertAlmostEqual(settings.readings.roll_measured, 3.0, places=6)
+        self.assertAlmostEqual((readout.tilt, readout.roll), (4.0, 5.0), places=6)     # the raw reading, for Straighten
 
     def test_an_imu_message_s_samples(self) -> None:
         packet = SimpleNamespace(acceleroMeter=SimpleNamespace(x=0.1, y=9.8, z=-0.2))

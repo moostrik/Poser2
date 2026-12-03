@@ -17,7 +17,6 @@
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
-        "roll_offset": 0.0,
         "readings": {},
         "sensor": {
           "exposure": 29992,
@@ -45,7 +44,6 @@
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
-        "roll_offset": 0.0,
         "readings": {},
         "sensor": {
           "exposure": 29992,
@@ -73,7 +71,6 @@
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
-        "roll_offset": 0.0,
         "readings": {},
         "sensor": {
           "exposure": 29992,

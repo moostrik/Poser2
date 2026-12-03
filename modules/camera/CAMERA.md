@@ -49,14 +49,14 @@ One job: hand an app a camera. That is three things.
   drawing the same reprojection and mirror. One
   `reprojection` object stands for one correction, so a consumer keeps what it derives from it until the object
   changes. A frame's `readings` and `intrinsics` are what a recording needs to redo the correction. Both OAKs'
-  frames carry their readings: the IMU's latest tilt and roll, `roll_offset` off, and the exposure and ISO.
+  frames carry their readings: the IMU's latest tilt and roll, its alignment off, and the exposure and ISO.
 - The tracklet callback gets every message, an empty one too: no player is a tick as well; a camera without a
   detector never calls it. A consumer reads the tracklets as the latest value. An OAK's detector skips the
   frames it has no time for; they show as `video_fps` against `tracker_fps`.
 - `connected` says whether the device is open now: a backend that keeps looking for its device (Vimba, both OAKs) is started
   without one and connects when it is there.
 - A backend's settings extend `CameraSettings` or `RigCameraSettings` with its device's fields, so the settings file keys
-  stay flat: `cam_0.fov` and `cam_0.roll_offset` are the same keys for every rig backend. A backend whose
+  stay flat: `cam_0.fov` and `cam_0.view_tilt` are the same keys for every rig backend. A backend whose
   device takes a field live redeclares it without `Field.INIT`; the panel shows the backend's fields first.
 - `CameraSettings` holds what every camera has: `rotation`, the camera's turn about its lens axis (0, 90, 180 or 270°,
   in the roll's direction), and `mirror`, the straight image mirrored left to right, last; a view choice. The rotation
@@ -92,7 +92,7 @@ One job: hand an app a camera. That is three things.
   depth (deep_flow's), for the OAK4 and the replay alike; `oak_device.OakReadings` an OAK's load, link and
   `fov_factory`. Vimba and the webcam stamp a frame with its arrival, so they have no latency. Playback fills the
   readings of the app's camera; an OAK's own stay unwritten there. An angle is NaN until it is measured.
-  `roll_offset`, which is set by hand, is the camera's (`RigCameraSettings`). Both OAKs report their `cpu`, `memory` and `temperature` from depthai's
+  Both OAKs report their `cpu`, `memory` and `temperature` from depthai's
   `SystemLogger` node, once a second (`oak_device.add_system_logger`): the OAK-D its two Leon CPUs' average and its
   DDR memory, the OAK4 its CPU and DDR memory. `link` is the OAK4's USB or Ethernet, the OAK-D's USB speed
   (`getUsbSpeed`). All four go back to 0 and empty when the camera closes.
@@ -239,8 +239,8 @@ Every camera constant is measured with a tape (the camera's radius, the lens's h
 (`fov`), except the camera's tilt and roll, a hand adjustment on a tripod head. The IMU measures both, and the
 reprojection undoes them, so the straight image is level whatever the tripod: a rolled camera would tilt the
 horizon, which in the panorama looks exactly like a wrong tilt. A few hertz is enough, every value may be missing
-(the camera's rotation alone then), and a wrong reading tilts the image, which `roll_offset` and the cameras' health
-catch.
+(the camera's rotation alone then), and a wrong reading tilts the image, which the IMU's alignment and the cameras'
+health catch.
 
 `orientation_from_gravity` is separable: pure tilt gives roll 0 and pure roll tilt 0 at any size, so a mount error is
 put on one axis. The IMU's vector reaches the camera's frame through the rotation of the device's IMU-to-camera
@@ -250,8 +250,14 @@ measured: a quarter turn on the OAK-D, a half turn on the OAK4, where an upright
 with it at 0. Since depthai 3.6.1 the OAK4's `ACCELEROMETER_RAW` is in the IMU's own frame, the one
 `getImuToCameraExtrinsics` describes. `oak_device.MountReadout` does this for both OAK backends: each sample into the camera's frame, an
 exponential average (`IMU_SMOOTHING`) at `IMU_RATE_HZ`, since a tripod does not move and one sample is mostly noise,
-and its tilt and its roll less `roll_offset` into the readings. Each backend passes its `IMU_BOARD_ROLL` and its
-board's extrinsics.
+and its tilt and its roll less the IMU's alignment into the readings. Each backend passes its `IMU_BOARD_ROLL` and its
+board's extrinsics; the OAK-D its app's alignment.
+
+**The IMU's alignment.** A unit's IMU need not read 0 and 0 when its camera is level. `oak_device.ImuAlignmentSettings`
+holds what it reads then, a tilt and a roll (°), typed in; an app's camera class adds it as a group (`alignment`,
+white_space's) and passes it to the OAK-D's `Camera`, which subtracts it from the mount readout's reading, live, and
+from the device warp's calibration at each open. Without the group it is 0 and 0; the OAK4 takes none. It is per
+unit, not the installation's: `view_tilt` is where all cameras look, the alignment what one unit's sensor is off.
 
 ## The tilt correction
 
@@ -405,7 +411,7 @@ cameras read a roll of -90° with a correct tilt, and only a turn about the opti
 so a constant and not a setting: four tripods set apart cannot agree on a quarter turn by chance. It claims the
 quarter turn and nothing more: a spirit level left a residual of about -0.85° on three of four units, which is not
 folded in, because -90 is the board's layout and -0.85 the mean of three samples. Below a degree is per unit and
-belongs in `roll_offset`; the fourth unit needs -2.25 sitting level, a sensor fault, probably from a fall, which no
+belongs in the IMU's alignment; the fourth unit needs -2.25 sitting level, a sensor fault, probably from a fall, which no
 shared constant could absorb.
 
 **The factory calibration.** Its model is a pinhole with a rational distortion polynomial (`Perspective`, 14
@@ -424,9 +430,9 @@ sensor.
 tilt change on a cylinder is no homography, so ImageManip's live homography cannot follow it **(deduction)**. So the
 warp is calibrated explicitly, in the warp's own group (`WarpSettings`, `warp`), which an app's camera class adds
 when its warp runs on the device (white_space's and hd_trio's OAK-Ds at `CAMERA`; a grey OAK4) and passes to the
-camera: `straighten`, a button per camera, writes the IMU's raw reading, the roll before `roll_offset` and holding the
+camera: `straighten`, a button per camera, writes the IMU's raw reading, before its alignment and holding the
 rotation, into `tilt_calibrated` and `roll_calibrated`, and reopens that camera only, the others running on; the
-settings file keeps them when saved. Every open builds its mesh from them, `roll_offset` and the rotation applied
+settings file keeps them when saved. Every open builds its mesh from them, the alignment and the rotation applied
 (`calibrated_orientation`): the OAK-D's warp and the OAK4's grey one. A camera never straightened, or without the
 group, opens at 0 and 0. The callback only sets an event; the camera's thread writes the fields, closes and opens
 (about 8 s on the OAK-D). With no IMU reading, with clips or with `tilt_correction` off it logs and does nothing.

@@ -1,9 +1,9 @@
-"""A camera's settings: the fields each class of readings has, and a rig camera's `roll_offset`, which is set and saved."""
+"""A camera's settings: the fields each class of readings has, and an OAK's IMU alignment, which is set and saved."""
 
 import unittest
 
 from modules.camera import CameraReadings, CameraSettings, DepthReadings, RigCameraReadings, RigCameraSettings
-from modules.camera.oak_device.device_settings import OakDeviceSettings, OakReadings
+from modules.camera.oak_device.device_settings import ImuAlignmentSettings, OakDeviceSettings, OakReadings
 from modules.settings import Widget
 
 RATES: list[str] = ['running', 'video_fps']
@@ -31,21 +31,21 @@ class TestReadings(unittest.TestCase):
         self.assertEqual(list(Readings().fields), RATES + RIG + OAK + DEPTH)    # the depth after the video, as the chain runs
 
 
-class TestRollOffsetIsABox(unittest.TestCase):
-    """A box, not a slider. `Widget.resolve` sends a bounded float to `slider`, so this is one
+class TestImuAlignmentIsABox(unittest.TestCase):
+    """Boxes, not sliders. `Widget.resolve` sends a bounded float to `slider`, so each is one
     stray `min=` away from silently becoming one — worth a test rather than a comment."""
 
-    def test_it_resolves_to_a_number_box(self) -> None:
-        field = RigCameraSettings.roll_offset
-        self.assertEqual(Widget.resolve(field), Widget.number)
-        self.assertIsNone(field.min)
-        self.assertIsNone(field.max)
+    def test_it_resolves_to_number_boxes(self) -> None:
+        for field in (ImuAlignmentSettings.tilt, ImuAlignmentSettings.roll):
+            self.assertEqual(Widget.resolve(field), Widget.number)
+            self.assertIsNone(field.min)
+            self.assertIsNone(field.max)
 
     def test_it_is_recorded_in_the_settings_file(self) -> None:
         """It is a measurement, and it has to survive a save."""
-        camera = RigCameraSettings()
-        camera.roll_offset = -2.2458989103710865
-        self.assertEqual(camera.to_dict()['roll_offset'], -2.2458989103710865)
+        alignment = ImuAlignmentSettings()
+        alignment.tilt, alignment.roll = 0.5, -2.2458989103710865
+        self.assertEqual(alignment.to_dict(), {'tilt': 0.5, 'roll': -2.2458989103710865})
 
     def test_the_readings_stay_out_of_the_settings_file(self) -> None:
         self.assertEqual(OakDeviceSettings().to_dict()['readings'], {})
