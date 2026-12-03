@@ -9,7 +9,7 @@ from OpenGL.GL import GL_RGBA16F, GL_RGBA, glViewport
 from modules.gl import Shader, BlendState, clear_color, Texture, shaders
 from modules.window import Render
 from modules.board import HasFrames
-from modules.camera import RigCameraSettings
+from modules.camera import HasMountDeviation, RigCameraSettings
 from modules.flow import hold_tick
 from modules.pose import Frame, Similarity, AngleMotion
 from modules import render
@@ -62,7 +62,7 @@ BORDER_WIDTH: float = 2.0       # px
 
 class HDTrioRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, window: HdTrioWindowManagerSettings,
-                 cameras: Sequence[RigCameraSettings], data_path: str = "") -> None:
+                 cameras: Sequence[RigCameraSettings], sources: Sequence[HasMountDeviation], data_path: str = "") -> None:
         super().__init__(window)
         self.max_players: int = settings.max_players
         self.num_cams: int = settings.num_cams
@@ -93,7 +93,7 @@ class HDTrioRender(Render):
 
             tracker_compositor = self.L[Layers.tracker][i] = render.TrackerCompositor(  i, self.board,      cam_image.texture,          settings.preview.tracker,   settings.colors)
             pose_compositor = self.L[Layers.pose][i] =      render.PoseCompositor(      i, self.board,      cam_image.texture, cam_crop, settings.preview.pose,      settings.colors)
-            self.L[Layers.cam_readings][i] =                 render.CameraReadingsDraw( cameras[i])
+            self.L[Layers.cam_readings][i] =                 render.CameraReadingsDraw( cameras[i], sources[i])
 
             center_geometry = self.L[Layers.center_geometry][i] = CenterGeometry(    i, self.board,     cam_image.texture,          settings.center.geometry)
             center_mask =   self.L[Layers.center_mask][i] = CenterMaskLayer(        i, center_geometry, cam_mask,               SourceSpace.CROP, settings.center.mask)

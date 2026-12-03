@@ -1,6 +1,7 @@
 """Each OAK-D builds its own pipeline from its own settings at open, a camera fed clips too. Runs without a device: the
 device and its list are stubbed, the pipeline and its warp mesh are depthai's own. On a depthai 2 install (`.venv-oakd`)."""
 
+import math
 import time
 import unittest
 from unittest.mock import MagicMock, patch
@@ -112,10 +113,12 @@ class PcTest(unittest.TestCase):
         self.assertEqual(self.camera.mount_config.tilt, 16.0)
 
     def test_the_reprojection_follows_the_imu_by_the_step(self) -> None:
-        self.camera.settings.readings.roll_measured = 0.0
+        self.camera.settings.readings.tilt_measured, self.camera.settings.readings.roll_measured = 10.25, 0.0
+        self.assertTrue(math.isnan(self.camera.mount_deviation()[0]))   # at the view tilt: nothing corrected yet
         self.camera._follow_imu(10.0, 0.0)
         first = self.camera._reprojection
-        self.assertEqual((self.camera.mount_config.tilt, self.camera.readings.tilt_corrected), (10.0, 10.0))
+        self.assertEqual(self.camera.mount_config.tilt, 10.0)
+        self.assertEqual(self.camera.mount_deviation(), (0.25, 0.0))
         self.camera._follow_imu(10.1, 0.0)
         self.assertIs(self.camera._reprojection, first)                # below the step
         self.camera._follow_imu(10.5, 0.0)
@@ -192,8 +195,10 @@ class OrientationAtOpenTest(unittest.TestCase):
         camera = self.camera(rotation=Rotation.DEG_180, tilt=14.0, roll=182.0)
         self.assertEqual((camera.mount_config.view_tilt, camera.mount_config.tilt), (16.0, 14.0))
         self.assertAlmostEqual(camera.mount_config.roll, 1.5)          # less roll_offset and the rotation
-        self.assertEqual(camera.readings.tilt_corrected, 14.0)
-        self.assertAlmostEqual(camera.readings.roll_corrected, 1.5)
+        camera.readings.tilt_measured, camera.readings.roll_measured = 15.0, 181.0     # roll_offset off, the rotation held
+        tilt, roll = camera.mount_deviation()
+        self.assertEqual(tilt, 1.0)
+        self.assertAlmostEqual(roll, -0.5)
 
     def test_the_mesh_is_built_from_the_calibration(self) -> None:
         level = self.camera()
@@ -205,7 +210,8 @@ class OrientationAtOpenTest(unittest.TestCase):
         camera = self.camera()
         self.assertEqual(camera.mount_config.tilt, 0.0)
         self.assertAlmostEqual(camera.mount_config.roll, -0.5)          # less roll_offset
-        self.assertEqual(camera.readings.tilt_corrected, 0.0)
+        camera.readings.tilt_measured, camera.readings.roll_measured = 0.0, -0.5
+        self.assertEqual(camera.mount_deviation(), (0.0, 0.0))
 
     def test_a_clip_camera_takes_no_calibration(self) -> None:
         camera = self.camera(clips=MagicMock(), tilt=14.0, roll=2.0)

@@ -3,7 +3,7 @@
 import math
 
 from modules.gl import Text
-from modules.camera import RigCameraSettings, FPS_TOLERANCE, TILT_STEP, fps_deviation, mount_deviation
+from modules.camera import HasMountDeviation, RigCameraSettings, FPS_TOLERANCE, TILT_STEP, fps_deviation
 from modules.utils import Color
 
 from ...layer_base import LayerBase
@@ -19,16 +19,18 @@ _BACKGROUND:       Color = Color(0.0, 0.0, 0.0, 0.6)
 
 class CameraReadingsDraw(LayerBase):
     """Boxed labels in the view's top-left corner: the video frame rate, red when it is more than
-    `FPS_TOLERANCE` off the configured `fps`; then the signed tilt and roll error (measured − corrected,
-    `mount_deviation`), each red when past `TILT_STEP`. A camera without an IMU reading shows `no IMU`
+    `FPS_TOLERANCE` off the configured `fps`; then the signed tilt and roll error (measured − corrected, the
+    camera's `mount_deviation`), each red when past `TILT_STEP`. A camera without an IMU reading shows `no IMU`
     in place of tilt and roll.
 
     Owns no FBO: it draws into whatever viewport is current when `draw()` is called, which must be
     this camera's view, sized by the last `allocate`.
     """
 
-    def __init__(self, camera: RigCameraSettings) -> None:
+    def __init__(self, camera: RigCameraSettings, source: HasMountDeviation) -> None:
+        """`camera`: the camera's settings; `source`: the camera, asked its mount deviation."""
         self._camera: RigCameraSettings = camera
+        self._source: HasMountDeviation = source
         self._text: Text = Text()
         self._width: int = 1
         self._height: int = 1
@@ -51,7 +53,7 @@ class CameraReadingsDraw(LayerBase):
         if math.isnan(self._camera.readings.tilt_measured):
             self._label(x, 'no IMU', _UNMEASURED_COLOR)
             return
-        tilt, roll = mount_deviation(self._camera)
+        tilt, roll = self._source.mount_deviation()
 
         x = self._label(x, self._reading('T', tilt), self._mount_color(tilt)) + _GAP_PX
         self._label(x, self._reading('R', roll), self._mount_color(roll))

@@ -170,7 +170,7 @@ class ClipCameraTest(unittest.TestCase):
             camera._video_callback('video', queue.sent[-1])
         self.assertEqual([f.reprojection.tilt if f.reprojection is not None else None for f in frames], [-10.0, -20.0, None])
         self.assertEqual([f.reprojection.roll if f.reprojection is not None else None for f in frames], [-2.0, -3.0, None])
-        self.assertTrue(math.isnan(camera.readings.tilt_corrected))
+        self.assertTrue(math.isnan(camera.mount_deviation()[0]))
 
     def test_a_straightened_recording_s_frames_carry_no_reprojection(self) -> None:
         for straightened in (True, None):

@@ -8,7 +8,7 @@ from OpenGL.GL import GL_RGBA16F, GL_RGBA, glViewport
 
 from modules.gl import clear_color, BlendState
 from modules.window import Render
-from modules.camera import RigCameraSettings, frame_size
+from modules.camera import HasMountDeviation, RigCameraSettings, frame_size
 from modules.tracker import PanoramicTrackerSettings
 from modules.pose import BaseScalarFeature, nodes
 from modules.utils import Color, Rect, Point2f
@@ -45,7 +45,7 @@ _SWITCHED_ROWS: dict[str, tuple[Layers, ...]] = {
 class WhiteSpaceRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, window: WhiteSpaceWindowManagerSettings,
                  tracker: PanoramicTrackerSettings,
-                 cameras: Sequence[RigCameraSettings],
+                 cameras: Sequence[RigCameraSettings], sources: Sequence[HasMountDeviation],
                  angle_extractor: nodes.AngleExtractorSettings, max_players: int, num_cams: int) -> None:
         super().__init__(window)
         self.max_players: int = max_players
@@ -69,7 +69,7 @@ class WhiteSpaceRender(Render):
                 settings.preview.tracker,
                 settings.colors,
             )
-            self.L[Layers.cam_readings][i] = render.CameraReadingsDraw(cameras[i])
+            self.L[Layers.cam_readings][i] = render.CameraReadingsDraw(cameras[i], sources[i])
 
         # Row 5 — per-player: the player's crop, pose compositor + data overlays
         # cam_image[0] texture used as fallback for non-GPU crop path (GPU crop is default)

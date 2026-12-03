@@ -27,7 +27,8 @@ class GreyWarpTest(unittest.TestCase):
         camera._set_orientation()
         self.assertEqual(camera.mount_config.tilt, 0.0)
         self.assertAlmostEqual(camera.mount_config.roll, -0.5)          # less roll_offset
-        self.assertEqual(camera.readings.tilt_corrected, 0.0)
+        camera.readings.tilt_measured, camera.readings.roll_measured = 0.0, -0.5
+        self.assertEqual(camera.mount_deviation(), (0.0, 0.0))
 
     def test_the_grey_mesh_is_built_from_the_calibration(self) -> None:
         camera = grey_camera(grey(), WarpSettings(tilt_calibrated=10.0, roll_calibrated=3.0))

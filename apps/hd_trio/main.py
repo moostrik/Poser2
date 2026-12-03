@@ -4,7 +4,7 @@ import logging
 import time
 from functools import partial
 
-from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, frame_size
+from modules.camera import CameraFrame, CameraHealth, CameraTracklets, frame_size
 from modules.camera.oakd import Camera, ModelChain, WarpSettings
 from modules.recording import Player, Recorder, Track, replay
 from modules.settings import SettingsStore
@@ -84,7 +84,7 @@ class HDTrioMain:
             self.artnet_controllers.append(ArtNetBars(self.settings.setup.inout.artnets[i]))
 
         # CAMERA
-        self.cameras: list[CameraSource] = []
+        self.cameras: list[Camera | replay.Camera] = []
         self.player: Player | None = None
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, num_cams, TRACKS, data_path=DATA_PATH)
@@ -186,12 +186,12 @@ class HDTrioMain:
 
         # CAMERA HEALTH — each camera's IMU reading against its correction, its frame rate against the settings file and
         # the app's tracks coming, as one pinned badge
-        self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health,
+        self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.cameras, self.settings.setup.camera.camera_health,
                                           depth=Track.DEPTH in TRACKS, tracklets=Track.TRACKLETS in TRACKS,
                                           poses=Track.POSES in TRACKS, players=Track.PLAYERS in TRACKS)
 
         # RENDER
-        self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.settings.setup.camera.cameras,
+        self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.settings.setup.camera.cameras, self.cameras,
                                    data_path=DATA_PATH)
         self.settings.setup.render.window.bind(WindowManagerSettings.avg_fps, self._on_render_fps)
         for camera in self.cameras:

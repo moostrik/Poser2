@@ -29,7 +29,7 @@ from typing import Callable, Protocol
 import numpy as np
 
 from modules.camera import CameraFrame, CameraPose, CameraPoses, CameraPosesCallback, CameraTracklet, ClipFrame, ClipFrameCallback, CameraTracklets, CameraFrameCallback, DepthAlignment, FrameReadings, FrameType, \
-    CameraRates, RigCameraReadings, TiltCorrection, CameraTrackletCallback, Reprojection, rotation_reprojection, TrackletDict
+    CameraRates, RigCameraReadings, TiltCorrection, CameraTrackletCallback, Reprojection, rotation_reprojection, TrackletDict, mount_deviation
 from modules.utils import Broadcast, Rect, Waker
 
 from ..chunk import ChunkInfo, FrameMetadata, PoseArrays
@@ -212,8 +212,14 @@ class Camera:
             self.tilt_correction.update(readings.tilt if readings is not None else math.nan,
                                         readings.roll if readings is not None else math.nan, info.intrinsics,
                                         (info.width, info.height))
-            self.readings.tilt_corrected = self.tilt_correction.tilt
-            self.readings.roll_corrected = self.tilt_correction.roll
+
+    def mount_deviation(self) -> tuple[float, float]:
+        """The recorded tilt and roll less what the app's tilt correction corrects for, the roll past the rotation; NaN
+        without a reading or a correction."""
+        correction: TiltCorrection | None = self.tilt_correction
+        if correction is None:
+            return (math.nan, math.nan)
+        return mount_deviation(self.readings, correction.rotation, correction.tilt, correction.roll)
 
     # ── What waits for its moment ──────────────────────────────────────
 

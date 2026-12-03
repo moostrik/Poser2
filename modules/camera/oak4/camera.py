@@ -13,7 +13,7 @@ import depthai as dai
 from numpy import ndarray
 
 from .. import CameraPlayers, TrackletDict, CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrop, CameraMasks, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraMasksCallback, CameraPosesCallback, \
-    CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ClipFrame, ClipInfo, ClipSource
+    CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ClipFrame, ClipInfo, ClipSource, mount_deviation
 from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report
 from ..oak_device import OakReadings, clock_offset, capture_time, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, IrLightControl, IrLightSettings, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
@@ -121,6 +121,7 @@ class Camera(Thread):
             view_tilt=settings.view_tilt,
             tilt=settings.view_tilt,
         )
+        self._corrected: bool = False       # the grey frame's device warp corrects for `mount_config`'s tilt and roll
         self.resolution: CameraResolution = settings.resolution     # until `_take_link` knows the link
         self.frame_height: int = 0
         self.frame_size: tuple[int, int] = (0, 0)
@@ -368,6 +369,7 @@ class Camera(Thread):
     def _set_orientation(self) -> None:
         """The tilt and roll the grey frame's device warp undoes, for this open (`device_warp_orientation`)."""
         self.mount_config = device_warp_orientation(self.settings, self.warp, self.mount_config, self.device_id)
+        self._corrected = self.settings.tilt_correction
 
     def _on_straighten(self, value=None) -> None:
         """Straighten pressed, on the panel's thread: the camera's thread calibrates (`_calibrate`)."""
@@ -383,14 +385,24 @@ class Camera(Thread):
         return calibrate(self.warp, self.mount_readout, self.device_id)
 
     def _update_correction(self, tilt: float, roll: float) -> None:
-        """The tilt correction for a reading, and into the readings what it corrects for."""
+        """The tilt correction for a reading."""
         self.tilt_correction.update(tilt, roll, self._intrinsics, self.frame_size)
-        self.settings.readings.tilt_corrected = self.tilt_correction.tilt
-        self.settings.readings.roll_corrected = self.tilt_correction.roll
         warp_queue: dai.InputQueue | None = self._warp_queue
         if warp_queue is not None and self.tilt_correction.reprojection is not self._warped_by:
             warp_queue.send(warp_config(self._color_warp(), self.frame_size))
             self._warped_by = self.tilt_correction.reprojection
+
+    def mount_deviation(self) -> tuple[float, float]:
+        """The measured tilt and roll less what the straight image is corrected for, the roll past the rotation: the
+        color frame's tilt correction, the grey frame's device warp (`mount_config`); NaN without a reading or a
+        correction."""
+        if self.color:
+            correction: TiltCorrection = self.tilt_correction
+            return mount_deviation(self.settings.readings, correction.rotation, correction.tilt, correction.roll)
+        if not self._corrected:
+            return (math.nan, math.nan)
+        mount: MountConfig = self.mount_config
+        return mount_deviation(self.settings.readings, mount.rotation, mount.tilt, mount.roll)
 
     def _color_warp(self) -> Warp:
         """How the camera straightens a color frame now."""

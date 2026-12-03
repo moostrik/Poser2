@@ -52,9 +52,6 @@ class RigCameraReadings(CameraReadings):
     # The mount as the board reports it: NaN until measured, and on a board without an IMU.
     tilt_measured:    Field[float] = Field(float('nan'), access=Field.READ, block=True, description="Up-tilt (°) from the camera's own IMU")
     roll_measured:    Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, `roll_offset` subtracted; holds the rotation")
-    # The reading the straight image is corrected for: NaN while nothing corrects it.
-    tilt_corrected:   Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) the straight image is corrected for")
-    roll_corrected:   Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) past the rotation the straight image is corrected for")
 
 
 class DepthReadings(BaseSettings):

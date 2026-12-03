@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable
 from functools import partial
 
-from modules.camera import CameraMasks, CameraSource, CameraHealth, CameraTracklets, ReprojectionPlacement, TiltCorrection, TrackletDict
+from modules.camera import CameraMasks, CameraHealth, CameraTracklets, ReprojectionPlacement, TiltCorrection, TrackletDict
 from modules.camera.oak4 import Camera, ModelChain, delivered_size, picker_gates
 from modules.recording import Player, Recorder, Track, replay
 from modules.settings import SettingsStore
@@ -61,7 +61,7 @@ class LowFlowMain:
         # CAMERA
         configure_features(max_players)
 
-        self.cameras: list[CameraSource] = []
+        self.cameras: list[Camera | replay.Camera] = []
         self.player: Player | None = None
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS)
@@ -125,7 +125,7 @@ class LowFlowMain:
 
         # CAMERA HEALTH — the camera's IMU reading and frame rate against the settings file, and the app's tracks
         # coming, as one pinned badge
-        self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health,
+        self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.cameras, self.settings.setup.camera.camera_health,
                                           depth=Track.DEPTH in TRACKS, tracklets=on_camera and Track.TRACKLETS in TRACKS,
                                           poses=on_camera and Track.POSES in TRACKS, players=on_camera and Track.PLAYERS in TRACKS)
 

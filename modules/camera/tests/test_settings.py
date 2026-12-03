@@ -8,7 +8,7 @@ from modules.settings import Widget
 
 RATES: list[str] = ['running', 'video_fps']
 RIG: list[str] = ['video_latency', 'tracker_fps', 'tracker_latency', 'tracklets', 'poses_fps',
-                  'tilt_measured', 'roll_measured', 'tilt_corrected', 'roll_corrected']
+                  'tilt_measured', 'roll_measured']
 DEPTH: list[str] = ['depth_fps', 'depth_latency']
 OAK: list[str] = ['cpu', 'memory', 'temperature', 'link', 'fov_factory']
 

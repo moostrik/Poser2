@@ -10,7 +10,7 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraRates, CameraResolution, ReprojectionPlacement, Reprojection, CameraFrame, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
+from .. import CameraRates, CameraResolution, mount_deviation, ReprojectionPlacement, Reprojection, CameraFrame, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
@@ -80,7 +80,8 @@ class Camera(Thread):
         self.on_device: bool =          settings.reprojection_placement == ReprojectionPlacement.CAMERA
         require_resolution(self.color, self.resolution, f'OAK-D {self.device_id}')
 
-        # The tilt and roll the warp undoes are set at each open (`_set_orientation`).
+        # The tilt and roll the warp undoes are set at each open (`_set_orientation`); `_corrected` says whether they
+        # are a correction, which `mount_deviation` measures against, or `view_tilt` and roll 0.
         self.mount_config: MountConfig = MountConfig(
             rotation=int(settings.rotation),
             mirror=settings.mirror,
@@ -89,6 +90,7 @@ class Camera(Thread):
             view_tilt=settings.view_tilt,
             tilt=settings.view_tilt,
         )
+        self._corrected: bool = False
         self.frame_height: int = settings.frame_height
         self.src_size: tuple[int, int] = mode_size(self.resolution)
         self.out_size: tuple[int, int] = frame_size(self.resolution, self.square, self.frame_height)
@@ -310,9 +312,8 @@ class Camera(Thread):
     def _set_orientation(self) -> None:
         """The tilt and roll the warp undoes, for this open: on the device the calibration Straighten wrote, the roll
         less `roll_offset` and the rotation (`calibrated_orientation`); at PC `view_tilt` and roll 0 until the IMU reads
-        (`_follow_imu`); with raw clips (`raw_clips`), the reading of the recording's first frame. Into the readings as
-        what the straight image is corrected for. With `tilt_correction` off, `view_tilt` and roll 0, nothing
-        corrected. At PC the frames carry the reprojection and the mirror, where they are raw."""
+        (`_follow_imu`); with raw clips (`raw_clips`), the reading of the recording's first frame. With
+        `tilt_correction` off, `view_tilt` and roll 0, which correct for nothing. At PC the frames carry the reprojection and the mirror, where they are raw."""
         self._set_tilt()
         straightened_on_pc: bool = not self.on_device and self.raw_frames
         self._reprojection = self._pc_reprojection() if straightened_on_pc else None
@@ -329,9 +330,10 @@ class Camera(Thread):
             logger.info(f'{self.device_id} straightened on the PC: at view tilt {self.mount_config.view_tilt:+.2f}, roll 0 '
                         f'until the IMU reads')
             self.mount_config = replace(self.mount_config, tilt=self.mount_config.view_tilt, roll=0.0)
-            self.settings.readings.tilt_corrected = self.settings.readings.roll_corrected = math.nan
+            self._corrected = False
             return
         self.mount_config = device_warp_orientation(self.settings, self.warp, self.mount_config, self.device_id)
+        self._corrected = self.tilt_correction
 
     def _set_clip_orientation(self) -> None:
         """The tilt and roll a raw clip's warp undoes: its first frame's recorded reading, the roll less the rotation;
@@ -345,8 +347,7 @@ class Camera(Thread):
         elif self.raw_clips:
             logger.info(f'{self.device_id} no IMU reading recorded: raw clips warped at view tilt {tilt:+.2f}, roll 0')
         self.mount_config = replace(self.mount_config, tilt=tilt, roll=roll)
-        self.settings.readings.tilt_corrected = tilt
-        self.settings.readings.roll_corrected = roll
+        self._corrected = True
 
     def _on_straighten(self, value=None) -> None:
         """Straighten pressed, on the panel's thread: the camera's thread calibrates (`_calibrate`)."""
@@ -438,13 +439,19 @@ class Camera(Thread):
 
     def _follow_imu(self, tilt: float, roll: float) -> None:
         """At PC, a new reprojection when the IMU's tilt or roll moved `TILT_STEP`, the roll past the rotation."""
-        readings: OakReadings = self.settings.readings
-        if not math.isnan(readings.tilt_corrected) and not moved_a_step(tilt, roll, self.mount_config.tilt, self.mount_config.roll):
+        if self._corrected and not moved_a_step(tilt, roll, self.mount_config.tilt, self.mount_config.roll):
             return
         self.mount_config = replace(self.mount_config, tilt=tilt, roll=roll)
+        self._corrected = True
         self._reprojection = self._pc_reprojection()
-        readings.tilt_corrected = tilt
-        readings.roll_corrected = roll
+
+    def mount_deviation(self) -> tuple[float, float]:
+        """The measured tilt and roll less what the warp corrects for (`mount_config`), the roll past the rotation; NaN
+        without a reading or a correction."""
+        if not self._corrected:
+            return (math.nan, math.nan)
+        mount: MountConfig = self.mount_config
+        return mount_deviation(self.settings.readings, mount.rotation, mount.tilt, mount.roll)
 
     def _emit_frame(self, kind: FrameType, image: ndarray, timestamp: float, arrival: float,
                     readings: FrameReadings | None = None) -> None:

@@ -258,8 +258,8 @@ board's extrinsics.
 A tilt and a roll are rotations about the camera, so where a pixel lands does not depend on its distance: one
 reprojection straightens a frame, the depth aligned to it and its boxes and keypoints. `TiltCorrection` holds it,
 from the frame's flat lens, so an undistorted frame, for the IMU's tilt past `view_tilt` and its roll less the
-rotation; its `tilt` and `roll` are the reading it was made for, which the backend puts in the readings
-(`tilt_corrected`, `roll_corrected`). Every rig camera has the two settings, fixed at the start: `view_tilt`, where
+rotation; its `tilt` and `roll` are the reading it was made for, which the camera measures its mount against
+([The cameras' health](#the-cameras-health)). Every rig camera has the two settings, fixed at the start: `view_tilt`, where
 the straight image looks, and `tilt_correction`; off, the view is at `view_tilt` with roll 0 and nothing is
 corrected. The OAK-D's warp undoes its IMU's tilt and looks at `view_tilt` ([the warp](#the-warp)), the OAK4's
 color is turned by its tilt less `view_tilt`, the same window. In `PERSPECTIVE` it is a `PerspectiveReprojection.fitted`: the picture scaled
@@ -338,8 +338,10 @@ camera and value is off is drawn on that camera's own view too (`CameraReadingsD
 | rate    | the rate of a track the app plays more than `FPS_TOLERANCE` (5 %) off `fps` | a camera that does not run       |
 
 - A camera without an IMU is left out of `mount`: that is the board, nothing to fix on site; its view says `no IMU`.
-- The deviation is the live reading less the one the straight image is corrected for (`tilt_corrected`,
-  `roll_corrected`), the roll past the rotation, so a camera off it is straightened by the wrong amount. A camera that
+- The deviation is the live reading less the one the straight image is corrected for, the roll past the rotation, so a
+  camera off it is straightened by the wrong amount. Each camera answers it itself (`HasMountDeviation`), from its own
+  correction: the OAK4's color and a replay's `TiltCorrection`, the OAK-D's and the OAK4's grey `mount_config`; the app
+  hands `CameraHealth` and `CameraReadingsDraw` its cameras. A camera that
   follows its IMU stays within the step; a device warp, fixed at open, warns when its tripod moved, and Straighten
   fixes it ([The OAK-D](#the-oak-d)). A camera without a correction is left out.
 - The tracks judged are the video and those the app names in `CameraHealth`'s constructor: depth, tracklets, poses

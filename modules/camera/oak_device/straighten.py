@@ -17,18 +17,14 @@ logger = logging.getLogger(__name__)
 def device_warp_orientation(settings: RigCameraSettings, warp: WarpSettings | None, mount: MountConfig,
                             device_id: str) -> MountConfig:
     """The mount with the tilt and roll a device warp undoes, for this open: the calibration Straighten wrote in `warp`
-    (0 and 0 without one), the roll less `roll_offset` and the rotation (`calibrated_orientation`), into the readings as
-    what the straight image is corrected for. With `tilt_correction` off, `view_tilt` and roll 0, nothing corrected."""
-    readings = settings.readings
+    (0 and 0 without one), the roll less `roll_offset` and the rotation (`calibrated_orientation`). With
+    `tilt_correction` off, `view_tilt` and roll 0, which correct for nothing."""
     if not settings.tilt_correction:
         logger.info(f'{device_id} tilt correction off: warp at view tilt {mount.view_tilt:+.2f}, roll 0')
-        readings.tilt_corrected = readings.roll_corrected = math.nan
         return replace(mount, tilt=mount.view_tilt, roll=0.0)
     calibrated: tuple[float, float] = (warp.tilt_calibrated, warp.roll_calibrated) if warp is not None else (0.0, 0.0)
     tilt, roll = calibrated_orientation(*calibrated, settings.roll_offset, mount.rotation)
     logger.info(f'{device_id} warp from its calibration: tilt {tilt:+.2f}, roll {roll:+.2f}')
-    readings.tilt_corrected = tilt
-    readings.roll_corrected = roll
     return replace(mount, tilt=tilt, roll=roll)
 
 

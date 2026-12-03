@@ -1,5 +1,6 @@
 """The cameras' health: the mount, rate and track verdicts, the badge they make and its log line. It reads plain settings
-objects, so the interesting cases (a rig with no IMU, one camera out of four off) need no hardware."""
+objects and asks stand-in cameras their mount, so the interesting cases (a rig with no IMU, one camera out of four off)
+need no hardware."""
 
 import math
 import unittest
@@ -9,13 +10,26 @@ from modules.settings import Group
 from modules.utils import Verdict
 
 
-def _cameras(readings: list[tuple[float, float]], corrected: tuple[float, float] = (12.0, 0.5),
-             rotation: int = 0) -> list[RigCameraSettings]:
-    """Cameras whose straight image is corrected for `corrected` (tilt, roll past the rotation), reading `readings`."""
+class _Source:
+    """A camera whose straight image is corrected for `corrected` (tilt, roll past the rotation)."""
+
+    def __init__(self, camera: RigCameraSettings, corrected: tuple[float, float] = (12.0, 0.5)) -> None:
+        self.camera: RigCameraSettings = camera
+        self.corrected: tuple[float, float] = corrected
+
+    def mount_deviation(self) -> tuple[float, float]:
+        return mount_deviation(self.camera.readings, int(self.camera.rotation), *self.corrected)
+
+
+def _sources(cameras: list[RigCameraSettings]) -> list[_Source]:
+    return [_Source(camera) for camera in cameras]
+
+
+def _cameras(readings: list[tuple[float, float]], rotation: int = 0) -> list[RigCameraSettings]:
+    """Cameras reading `readings` (tilt, roll)."""
     cameras: list[RigCameraSettings] = []
     for tilt_measured, roll_measured in readings:
         camera = RigCameraSettings(rotation=rotation)
-        camera.readings.tilt_corrected, camera.readings.roll_corrected = corrected
         camera.readings.tilt_measured = tilt_measured
         camera.readings.roll_measured = roll_measured
         cameras.append(camera)
@@ -29,7 +43,7 @@ def _mount(readings: list[tuple[float, float]]) -> bool:
 def _judged(cameras: list[RigCameraSettings]) -> CameraHealthSettings:
     """The verdicts after the start."""
     settings = CameraHealthSettings()
-    health = CameraHealth(cameras, settings)
+    health = CameraHealth(cameras, _sources(cameras), settings)
     health.update(0.0)
     health.update(10.0)
     return settings
@@ -51,22 +65,22 @@ class TestMountCheck(unittest.TestCase):
     NAN: float = float('nan')
 
     def test_deviation_is_the_reading_less_the_correction_signed(self) -> None:
-        tilt, roll = mount_deviation(_cameras([(10.5, -1.5)])[0])
+        tilt, roll = _Source(_cameras([(10.5, -1.5)])[0]).mount_deviation()
         self.assertAlmostEqual(tilt, -1.5)
         self.assertAlmostEqual(roll, -2.0)
 
     def test_the_roll_deviation_is_past_the_rotation(self) -> None:
-        tilt, roll = mount_deviation(_cameras([(12.0, -179.0)], rotation=180)[0])     # the IMU's roll holds the rotation
+        tilt, roll = _Source(_cameras([(12.0, -179.0)], rotation=180)[0]).mount_deviation()     # the IMU's roll holds the rotation
         self.assertAlmostEqual(tilt, 0.0)
         self.assertAlmostEqual(roll, 0.5)
 
     def test_deviation_is_nan_without_a_reading(self) -> None:
-        tilt, roll = mount_deviation(_cameras([(self.NAN, self.NAN)])[0])
+        tilt, roll = _Source(_cameras([(self.NAN, self.NAN)])[0]).mount_deviation()
         self.assertTrue(math.isnan(tilt))
         self.assertTrue(math.isnan(roll))
 
     def test_deviation_is_nan_without_a_correction(self) -> None:
-        tilt, roll = mount_deviation(_cameras([(12.0, 0.5)], corrected=(self.NAN, self.NAN))[0])
+        tilt, roll = _Source(_cameras([(12.0, 0.5)])[0], corrected=(self.NAN, self.NAN)).mount_deviation()
         self.assertTrue(math.isnan(tilt))
         self.assertTrue(math.isnan(roll))
 
@@ -84,6 +98,14 @@ class TestMountCheck(unittest.TestCase):
 
     def test_a_camera_without_imu_does_not_spoil_ok(self) -> None:
         self.assertTrue(_mount([(12.0, 0.5), (self.NAN, self.NAN), (12.1, 0.6), (12.0, 0.4)]))
+
+    def test_a_camera_without_a_source_has_no_mount_to_judge(self) -> None:
+        cameras = _cameras([(12.0, 0.5), (20.0, 5.0)])
+        settings = CameraHealthSettings()
+        health = CameraHealth(cameras, _sources(cameras[:1]), settings)
+        health.update(0.0)
+        health.update(10.0)
+        self.assertEqual(settings.mount, Verdict.GREEN)
 
 
 class TestRateCheck(unittest.TestCase):
@@ -121,7 +143,7 @@ class TestVerdict(unittest.TestCase):
 
     def test_it_is_grey_for_10_s(self) -> None:
         settings = CameraHealthSettings()
-        health = CameraHealth([RigCameraSettings()], settings)
+        health = CameraHealth([RigCameraSettings()], [], settings)
         with self.assertNoLogs('modules.camera.camera_health', 'WARNING'):
             health.update(100.0)
             health.update(109.9)
@@ -145,7 +167,7 @@ class TestVerdict(unittest.TestCase):
 
     def test_as_it_turns_worse_the_log_names_the_camera_and_its_checks_once(self) -> None:
         cameras, settings = self.cameras(), CameraHealthSettings()
-        health = CameraHealth(cameras, settings)
+        health = CameraHealth(cameras, _sources(cameras), settings)
         health.update(0.0)
         health.update(10.0)
         cameras[1].readings.video_fps = 20.0
@@ -187,7 +209,7 @@ class TestTracks(unittest.TestCase):
     @staticmethod
     def judged(camera: RigCameraSettings, **tracks: bool) -> CameraHealthSettings:
         settings = CameraHealthSettings()
-        health = CameraHealth([camera], settings, **tracks)
+        health = CameraHealth([camera], [], settings, **tracks)
         health.update(0.0)
         health.update(10.0)
         return settings
@@ -222,7 +244,7 @@ class TestTracks(unittest.TestCase):
 
     def test_a_camera_that_stops_running_goes_red(self) -> None:
         camera, settings = self.camera(), CameraHealthSettings()
-        health = CameraHealth([camera], settings, poses=True)
+        health = CameraHealth([camera], [], settings, poses=True)
         health.update(0.0)
         health.update(10.0)
         self.assertEqual(settings.camera, Verdict.GREEN)

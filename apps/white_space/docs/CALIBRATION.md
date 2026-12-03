@@ -685,8 +685,6 @@ reading is `camera.cam_N.tilt_calibrated` and `roll_calibrated`, kept when the s
 camera never straightened warps at tilt 0 and roll 0. Straighten does nothing in simulation.
 
 - **`camera.cam_N.readings.tilt_measured` / `roll_measured`** — from each board's IMU, live.
-- **`camera.cam_N.readings.tilt_corrected` / `roll_corrected`** — what its warp undoes, the roll past the
-  mount.
 - **`camera.camera_health.camera`** — pinned, always on screen: green when every camera keeps
   its rate and its live tilt and roll are within 0.25° (`TILT_STEP`) of what its warp undoes
   (`camera_health.mount`), amber otherwise, red without a frame for 1 s, the log naming the camera and the check; on the
