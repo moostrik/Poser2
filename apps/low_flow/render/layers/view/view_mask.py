@@ -35,7 +35,7 @@ class ViewMask:
 
     @property
     def ports(self) -> dict[str, Port]:
-        return {'mask': Port(self._mask, TextureKind.SCALAR)}
+        return {'cut': Port(self._cut, TextureKind.SCALAR), 'mask': Port(self._mask, TextureKind.SCALAR)}
 
     @property
     def made_with(self) -> tuple:
