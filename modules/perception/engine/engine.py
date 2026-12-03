@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 
 import torch
 
-from .model_type import ModelType
+from .runtime import Runtime
 
 
 class Engine(ABC):
@@ -32,10 +32,10 @@ class Engine(ABC):
         or waited for on it), queued on the stream: a reader on the CPU synchronizes it first."""
 
 
-def make_engine(model_type: ModelType, model_file: str, max_batch: int | None = None) -> Engine:
-    """The engine for a model type; TensorRT is imported only when it is used. `max_batch`: ONNX Runtime's batch
+def make_engine(runtime: Runtime, model_file: str, max_batch: int | None = None) -> Engine:
+    """The engine for a runtime; TensorRT is imported only when it is used. `max_batch`: ONNX Runtime's batch
     padded to it, the size it is warmed up at (TensorRT needs none)."""
-    if model_type is ModelType.ONNX:
+    if runtime is Runtime.ONNX:
         from .onnx_engine import OnnxEngine
         return OnnxEngine(model_file, max_batch)
     from .trt_engine import TrtEngine

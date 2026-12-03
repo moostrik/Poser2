@@ -66,7 +66,7 @@ from modules.camera.oak4.pipeline import CONFIDENCE_STREAM, DEPTH_STREAM, add_ca
 from modules.camera.oak_device import IrLightControl, capture_time, clock_offset, has_ir_lights  # noqa: E402
 from modules.camera.oak4.slot_join import Joined, SlotJoin  # noqa: E402
 from modules.perception import CropExtractor, CropExtractorSettings, GpuImage, Perception, PersonDetectorSettings, \
-    PersonDetectorThresholdSettings, PoseEstimatorSettings, PoseModelSettings, SerialUploader, person, pose  # noqa: E402
+    PersonDetectorThresholdSettings, PoseDetectorSettings, PoseModelSettings, SerialUploader, person, pose  # noqa: E402
 from modules.perception.preprocessing.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import FrameDict, PoseModel, configure_features, decode_simcc, has_points  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
@@ -275,7 +275,7 @@ class PcModelSettings(TypedDict):
     thresholds: PersonDetectorThresholdSettings
     detector: PersonDetectorSettings
     model: PoseModelSettings
-    pose: PoseEstimatorSettings
+    pose: PoseDetectorSettings
 
 
 def pc_model_settings(app: str, setup, pose_model: PoseModel) -> PcModelSettings:
@@ -317,7 +317,7 @@ class PcChain:
         self.oc_sort = OcSortTracker(0)
         self.tracker = PerCamTracker(poses.tracker,1, setup.max_players)
         self.uploader = SerialUploader(setup.camera.uploader)
-        self.poses = pose.PoseEstimator(models['model'], models['pose'], setup.max_players)
+        self.poses = pose.PoseDetector(models['model'], models['pose'], setup.max_players)
         self.crops = CropExtractor((poses.pose_crop, models['model'].width, models['model'].height, self.poses), max_players=setup.max_players)
         self.perception = Perception(setup.max_players, self.crops, self.poses, self.detector)
         self._stages = (self.detector, self.poses, self.perception, self.tracker, self.uploader)
@@ -533,7 +533,7 @@ class PointsOnPc:
     def __init__(self, crop_settings: CropExtractorSettings, models: PcModelSettings, max_players: int) -> None:
         self._padding: float = crop_settings.padding
         self._size: tuple[int, int] = models['model'].width, models['model'].height
-        self._model = pose.PoseEstimator(models['model'], models['pose'], max_players)
+        self._model = pose.PoseDetector(models['model'], models['pose'], max_players)
         self._model._prepare()
 
     def points(self, image: np.ndarray, box: Rect) -> np.ndarray:

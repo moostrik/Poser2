@@ -1,4 +1,4 @@
-"""The pose estimator's queue on its own thread, with a fake model: a batch replaced while the model runs is counted,
+"""The pose detector's queue on its own thread, with a fake model: a batch replaced while the model runs is counted,
 not run; the batches it ran reach the callbacks from its thread, normalized to the model's input."""
 
 import threading
@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 import torch
 
-from modules.perception import ModelType, crop, pose
+from modules.perception import Runtime, crop, pose
 from modules.pose import BBox, Frame, Points2D, PoseModel, NUM_KEYPOINTS
 from modules.utils import Rect
 
@@ -36,11 +36,11 @@ def crop_image() -> crop.Image:
     return crop.Image(crop=torch.zeros(1))
 
 
-class PoseEstimatorTest(unittest.TestCase):
+class PoseDetectorTest(unittest.TestCase):
     def test_a_batch_replaced_while_the_model_runs_is_counted_and_goes_on_with_nan_points(self) -> None:
-        settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX)
+        settings = pose.PoseDetectorSettings(runtime=Runtime.ONNX)
         settings.initialize()
-        estimator = pose.PoseEstimator(pose.PoseModelSettings(), settings, 1)
+        estimator = pose.PoseDetector(pose.PoseModelSettings(), settings, 1)
         runner = FakeModel()
         estimator._setup = lambda: None
         estimator._infer = runner.infer
@@ -77,14 +77,14 @@ class PoseEstimatorTest(unittest.TestCase):
         self.assertEqual(estimator._stage.dropped, 1)
         self.assertEqual([ids for ids, _ in told], [[0], [1], [2]])     # the replaced one in its place
         self.assertEqual(captures, [{0: 1.0}, {0: 1.1}, {0: 1.2}])      # each with its own set's captures
-        self.assertTrue(all(name == 'PoseEstimator' for _, name in told))
+        self.assertTrue(all(name == 'PoseDetector' for _, name in told))
         self.assertTrue(np.allclose(points[0], [0.25, 0.5]))   # 72 of 288, 192 of 384
         self.assertTrue(np.all(np.isnan(points[1])))           # the dropped pose's points
 
     def test_a_failed_run_is_counted_and_goes_on_once_with_nan_points(self) -> None:
-        settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX)
+        settings = pose.PoseDetectorSettings(runtime=Runtime.ONNX)
         settings.initialize()
-        estimator = pose.PoseEstimator(pose.PoseModelSettings(), settings, 1)
+        estimator = pose.PoseDetector(pose.PoseModelSettings(), settings, 1)
 
         def fail(images, ready) -> tuple[np.ndarray, np.ndarray]:
             raise ValueError("fails")
@@ -104,9 +104,9 @@ class PoseEstimatorTest(unittest.TestCase):
         self.assertTrue(np.all(np.isnan(told[0][0][0][Points2D].values)))
 
     def test_a_player_past_the_largest_batch_is_counted_and_goes_on_without_points(self) -> None:
-        settings = pose.PoseEstimatorSettings(model_type=ModelType.ONNX)
+        settings = pose.PoseDetectorSettings(runtime=Runtime.ONNX)
         settings.initialize()
-        estimator = pose.PoseEstimator(pose.PoseModelSettings(), settings, 2)
+        estimator = pose.PoseDetector(pose.PoseModelSettings(), settings, 2)
         runner = FakeModel()
         runner.release.set()
         estimator._setup = lambda: None
@@ -146,9 +146,9 @@ class ModelFileTest(unittest.TestCase):
             self.assertEqual((settings.width, settings.height, settings.model), (*size, name))
 
     def test_its_file_in_each_folder(self) -> None:
-        settings, model = pose.PoseEstimatorSettings(onnx_path='onnx_folder', engine_path='engine_folder'), pose.PoseModelSettings()
+        settings, model = pose.PoseDetectorSettings(onnx_path='onnx_folder', engine_path='engine_folder'), pose.PoseModelSettings()
         self.assertEqual(settings.model_file(model.model), 'engine_folder/rtmpose-l_384x288_fp16.trt')
-        settings.model_type = ModelType.ONNX
+        settings.runtime = Runtime.ONNX
         self.assertEqual(settings.model_file(model.model), 'onnx_folder/rtmpose-l_384x288_fp16.onnx')
 
 if __name__ == '__main__':

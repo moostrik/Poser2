@@ -15,8 +15,8 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
-from modules.perception import CameraSegmenterSettings, CropExtractorSettings, PerceptionFrameJoinSettings, ModelType, PersonDetectorSettings, \
-    PersonDetectorThresholdSettings, PoseEstimatorSettings, PoseModelSettings, SegmenterSettings, SerialUploaderSettings
+from modules.perception import CameraSegmenterSettings, CropExtractorSettings, PerceptionFrameJoinSettings, Runtime, PersonDetectorSettings, \
+    PersonDetectorThresholdSettings, PoseDetectorSettings, PoseModelSettings, PersonSegmenterSettings, SerialUploaderSettings
 from modules.gl import Colormap
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
@@ -109,17 +109,17 @@ class PoseProducerType(IntEnum):
 class PcGroup(BaseSettings):
     """The perception's stages on the PC, in the order they run: their models, their turns and the mask, RVM's or the
     camera's filtered. The camera is given none of it."""
-    model_type:         Field[ModelType]            = Field(ModelType.TRT, access=Field.INIT, description="Runtime the models run on")
+    runtime:         Field[Runtime]            = Field(Runtime.TRT, access=Field.INIT, description="Runtime the models run on")
     onnx_path:          Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
     engine_path:        Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
     verbose:            Field[bool]                 = Field(False, access=Field.INIT, description="Report each model's times")
 
-    _model_share: list = [model_type, onnx_path, engine_path, verbose]
+    _model_share: list = [runtime, onnx_path, engine_path, verbose]
 
     person_detector     : Group[PersonDetectorSettings]     = Group(PersonDetectorSettings, share=_model_share, description="The PC's person detector")
-    pose                : Group[PoseEstimatorSettings]      = Group(PoseEstimatorSettings, share=_model_share, description="The PC's pose model")
+    pose                : Group[PoseDetectorSettings]      = Group(PoseDetectorSettings, share=_model_share, description="The PC's pose model")
     segmentation_crop   : Group[CropExtractorSettings]      = Group(CropExtractorSettings, description="The mask's crop")
-    segmentation        : Group[SegmenterSettings]          = Group(SegmenterSettings, share=_model_share, description="The mask")
+    segmentation        : Group[PersonSegmenterSettings]          = Group(PersonSegmenterSettings, share=_model_share, description="The mask")
     camera_segmentation : Group[CameraSegmenterSettings]    = Group(CameraSegmenterSettings, description="The camera's mask, filtered")
 
 

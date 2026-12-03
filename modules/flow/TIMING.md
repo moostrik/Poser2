@@ -64,7 +64,7 @@ them, from 7 November, the settings file then, its grid
 
 On 19 November the step's 11.08 against 9.71 is the viscosity's 1.22 and the buoyancy timer's 0.34; without them
 it is 9.5, its other passes as on 16 November. The buoyancy timer reads 0.34 at the settings file's `buoyancy` 0: its
-`density.sink` 1 runs the pass (the code: `Fluid3D._apply_buoyancy`), the pass then in two dispatches. The pose model (`Pose Estimation`) takes 27.88 / 41.78 in this run, 19.5 to 20.4 / 32.6 in four
+`density.sink` 1 runs the pass (the code: `Fluid3D._apply_buoyancy`), the pass then in two dispatches. The pose model (`Pose Detection`) takes 27.88 / 41.78 in this run, 19.5 to 20.4 / 32.6 in four
 deep_flow runs the same morning at the same settings file; no code it runs changed between them, so the GPU it shares
 with the fluid **(deduction)**.
 
@@ -676,7 +676,7 @@ same GPU; one run, mean / p95 ms:
 |---------------------------|-----------------------------|-----------------------|
 | image upload              | `GPU Image Upload`          | 0.73 / 1.70           |
 | segmentation              | `Segmentation`              | 7.67 / 11.86          |
-| pose model                | `Pose Estimation`           | 5.65 / 9.98           |
+| pose model                | `Pose Detection`           | 5.65 / 9.98           |
 | view                      | `GPU view`                  | 2.89 / 6.21           |
 | motion                    | `GPU motion`                | 0.21 / 0.14           |
 | bridge, lowpass           | `GPU bridge lowpass`        | 0.02 / 0.02           |

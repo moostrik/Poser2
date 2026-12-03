@@ -1,11 +1,11 @@
-from .engine import ModelType
+from .engine import Runtime
 from . import face, person, pose, preprocessing, segmentation
 from .preprocessing import (crop, source, GpuDepth, GpuImage, ImageSnapshot, ImageSnapshotCallback, CropExtractor,
                             CropExtractorSettings, ImageUpload, SerialUploader, SerialUploaderSettings, BatchUploader,
                             DepthAligner, depth_meters, CameraSync, CameraSyncSettings, SyncMessage, SyncSetCallback)
-from .pose import CameraPoseProducer, PoseEstimatorSettings, PoseModelSettings, PoseSetCallback
+from .pose import CameraPoseProducer, PoseDetectorSettings, PoseModelSettings, PoseSetCallback
 from .person import OptionalPersonDetectorSettings, PersonDetectorSettings, PersonDetectorThresholdSettings
-from .segmentation import CameraSegmenterSettings, SegmenterSettings
+from .segmentation import CameraSegmenterSettings, PersonSegmenterSettings
 from .perception_frame import Crops, Depth, PerceptionFrame, PerceptionFrameCallback, PerceptionResult, Masks, Poses
 from .perception_frame_join import PerceptionFrameJoin, PerceptionFrameJoinSettings
 from .perception import BoxPredictionPerceptionSettings, Perception, PoseProducer

@@ -182,7 +182,7 @@
       }
     },
     "pc": {
-      "model_type": "TRT",
+      "runtime": "TRT",
       "onnx_path": "data/models",
       "engine_path": "apps/hd_trio/data/models",
       "verbose": false,

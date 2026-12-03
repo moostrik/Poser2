@@ -115,14 +115,14 @@ class HDTrioMain:
         # PERCEPTION — each uploaded set and the tracker's players, through the crop step (the pose model's crops and the
         # segmentation's, in one pass, from the same images and boxes) to the models
         pc = self.settings.setup.pc
-        self.pose_estimator = pose.PoseEstimator(ps.pose, pc.pose, max_players)
+        self.pose_detector = pose.PoseDetector(ps.pose, pc.pose, max_players)
         # The segmentation's crops at the cameras' delivered rows: the largest a player can be
         rows: int = max(frame_size(cam.resolution, cam.square, cam.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
-        self.segmenter = segmentation.Segmenter(pc.segmentation, max_players, segmentation.crop_size(rows))
-        self.crops = CropExtractor((ps.pose_crop, ps.pose.width, ps.pose.height, self.pose_estimator),
+        self.segmenter = segmentation.PersonSegmenter(pc.segmentation, max_players, segmentation.crop_size(rows))
+        self.crops = CropExtractor((ps.pose_crop, ps.pose.width, ps.pose.height, self.pose_detector),
                                    (pc.segmentation_crop, *self.segmenter.crop_size, self.segmenter), max_players=max_players)
-        self.crops.add_set_callback(self.pose_estimator.submit)
-        self.perception = Perception(max_players, self.crops, self.pose_estimator, self.person_detector, ps.perception)
+        self.crops.add_set_callback(self.pose_detector.submit)
+        self.perception = Perception(max_players, self.crops, self.pose_detector, self.person_detector, ps.perception)
         # the image, the crops, their masks and their poses of one moment (its render reads it: HD_TRIO_PLAN topic B)
         self.perception_frame_join = PerceptionFrameJoin(ps.perception_frame_join, (Crops, Masks, Poses))
 
@@ -214,7 +214,7 @@ class HDTrioMain:
         # The models before perception, perception before the uploader: each stage's inputs come once it runs
         if self.person_detector is not None:
             self.person_detector.start()
-        self.pose_estimator.start()
+        self.pose_detector.start()
         self.segmenter.start()
         self.pipeline.start()
         self.perception_frame_join.start()
@@ -344,7 +344,7 @@ class HDTrioMain:
 
         self.session_osc.stop()
 
-        self.pose_estimator.stop()
+        self.pose_detector.stop()
         if self.person_detector is not None:
             self.person_detector.stop()
         self.segmenter.stop()

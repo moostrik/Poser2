@@ -3,7 +3,7 @@ thresholds the device detector has."""
 
 from modules.settings import BaseSettings, Field
 
-from ..engine import ModelType, ScheduledWorkerSettings
+from ..engine import Runtime, ScheduledWorkerSettings
 
 
 class PersonDetectorThresholdSettings(BaseSettings):
@@ -16,7 +16,7 @@ class PersonDetectorThresholdSettings(BaseSettings):
 class PersonDetectorSettings(ScheduledWorkerSettings):
     """The PC detector: a YOLO person detector on the host, live and in playback, in place of the camera's own."""
 
-    model_type:  Field[ModelType]  = Field(ModelType.ONNX, access=Field.INIT, description="Runtime the model runs on")
+    runtime:  Field[Runtime]  = Field(Runtime.ONNX, access=Field.INIT, description="Runtime the model runs on")
 
 
 class OptionalPersonDetectorSettings(PersonDetectorSettings):

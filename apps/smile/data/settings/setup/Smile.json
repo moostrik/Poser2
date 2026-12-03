@@ -81,7 +81,7 @@
         "depth_kernels": true
       },
       "face_detector": {
-        "model_type": "TRT",
+        "runtime": "TRT",
         "onnx_path": "data/models",
         "engine_path": "apps/smile/data/models",
         "verbose": false,

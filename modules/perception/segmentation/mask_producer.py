@@ -13,7 +13,7 @@ class MaskSwitch(Protocol):
 
 
 class MaskProducer(Protocol):
-    """What makes the players' masks from the segmentation's crops (RVM's `Segmenter`, the camera's `CameraSegmenter`)."""
+    """What makes the players' masks from the segmentation's crops (RVM's `PersonSegmenter`, the camera's `CameraSegmenter`)."""
     @property
     def settings(self) -> MaskSwitch: ...
     def start(self) -> None: ...

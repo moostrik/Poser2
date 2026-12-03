@@ -3,7 +3,7 @@ from modules.settings import BaseSettings, Field, Widget
 from ..engine import ScheduledWorkerSettings
 
 
-class SegmenterSettings(ScheduledWorkerSettings):
+class PersonSegmenterSettings(ScheduledWorkerSettings):
     """The person segmentation's settings (RVM)."""
 
     enabled:        Field[bool] = Field(True)

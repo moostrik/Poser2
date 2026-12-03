@@ -5,7 +5,7 @@ at the crop's box, brought to the crop's size and its edge moved onto the pictur
 crop its guide; on its own thread and CUDA stream (`utils.Stage`), its kernels captured as one CUDA graph
 (`MaskGraph`). Its inbox holds at most `WAITING` crop batches and `WAITING` masks of each camera; beyond that the
 oldest is dropped and counted, a dropped batch joined as one without crops, so it goes on in its place. A player
-whose camera's masks are missing, or who is not found in them, goes on with its mask None, as RVM's `Segmenter`
+whose camera's masks are missing, or who is not found in them, goes on with its mask None, as RVM's `PersonSegmenter`
 hands on a dropped batch."""
 
 import logging

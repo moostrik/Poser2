@@ -48,8 +48,8 @@ def landmark_matrix(face_box: np.ndarray, roll: float) -> np.ndarray:
 class FaceDetector(ModelWorker[GpuImage, FaceDetectorSettings]):
     def __init__(self, settings: FaceDetectorSettings) -> None:
         super().__init__(settings, "FaceDetector")
-        self._detection: Engine = make_engine(settings.model_type, settings.model_file(DETECTION_MODEL))
-        self._landmarks: Engine = make_engine(settings.model_type, settings.model_file(LANDMARKS_MODEL))
+        self._detection: Engine = make_engine(settings.runtime, settings.model_file(DETECTION_MODEL))
+        self._landmarks: Engine = make_engine(settings.runtime, settings.model_file(LANDMARKS_MODEL))
         self._callbacks: Broadcast[[FaceFrame]] = Broadcast(name="face")
         self._timer: PerformanceTimer = PerformanceTimer(name="Face Detection", sample_count=200, report_interval=100, color='magenta', omit_init=10)
 
@@ -82,7 +82,7 @@ class FaceDetector(ModelWorker[GpuImage, FaceDetectorSettings]):
             warm_up_landmarks: torch.Tensor = torch.zeros((1, 3, LANDMARKS_SIZE, LANDMARKS_SIZE), dtype=torch.float32, device='cuda')
         self._infer(self._detection, warm_up)
         self._infer(self._landmarks, warm_up_landmarks)
-        logger.info("Face detector: %s and %s ready (%s)", DETECTION_MODEL, LANDMARKS_MODEL, self.settings.model_type.name)
+        logger.info("Face detector: %s and %s ready (%s)", DETECTION_MODEL, LANDMARKS_MODEL, self.settings.runtime.name)
 
     def detect(self, image: GpuImage) -> FaceFrame:
         """The faces of one uploaded image, on this thread (or a caller's, before `start`, for a test)."""

@@ -21,34 +21,24 @@ from one of them:
   by composition.
 
 Every step updates its call sites in the apps, and a field it removes leaves the saved files in that step; only the
-apps' group names and the moves between groups wait for D1 and D2, which move them once. Build order: A1 to A5, B2, C, D. Each step runs only the tests it needs and
+apps' group names and the moves between groups wait for D1 and D2, which move them once. Build order: A1 to A4, B1, C, D. Each step runs only the tests it needs and
 its app; nothing needs a player.
 
 ## A. Perception's models and settings
 
-A1. **Names say what comes out** (P4). Today `ModelType` names the runtime, "segmentation" names RVM's matte and
-   YOLO26n-seg's masks, "detector" and "estimator" both name models that find points, and `Resolution` guesses a
-   model from a size. A class handing on points or boxes is a Detector, one handing on a per-pixel mask a Segmenter;
-   its settings class, model enum and runner group carry its name:
-   - `PersonDetector`: boxes, and masks with YOLO26n-seg
-   - `PoseDetector` (was `PoseEstimator`): a player's points
-   - `PersonSegmenter` (was `Segmenter`): a player's matte (RVM)
-   - `FaceDetector`: faces and their points (SCRFD, then 2d106det per face), smile's
-
-   `ModelType` becomes `Runtime`.
-A2. **The PC's models in one registry** (P1, P3). Today the PC's model facts are spread: `PoseModel` in `modules/pose`
+A1. **The PC's models in one registry** (P1, P3). Today the PC's model facts are spread: `PoseModel` in `modules/pose`
    (put there so the camera could import it), its sizes in `perception/pose/settings.py` (`_MODELS`), the detector as
    `Resolution` with a box layout guessed from a file name; and the model is a panel setting (`PoseModelSettings`).
    `modules/perception/models.py` holds `PersonDetectorModel` (YOLOV8N, YOLO26N, YOLO26N_SEG), `PoseDetectorModel`
    (RTMPOSE_L, RTMPOSE_M), `PersonSegmenterModel` (RVM) and `FaceDetectorModel`, each entry a card: input size, output
    layout, ONNX and TRT names. `PoseModel` moves there by subject as `PoseDetectorModel`. Each model class takes its
    model in its constructor from the app. `Resolution`, the guessed layout, `_MODELS` and `PoseModelSettings` go.
-A3. **The runner is a class of its own** (P4). Today each PC model subclasses `ScheduledWorker`/`ModelWorker` and its
+A2. **The runner is a class of its own** (P4). Today each PC model subclasses `ScheduledWorker`/`ModelWorker` and its
    settings `ScheduledWorkerSettings`, so a model's values and the PC's run values share a class. A model class does
    one inference on a batch; the runner runs it on its thread with its own settings, of two kinds as today: one that
    takes turns (`ScheduledRunnerSettings`: runtime, verbose, interval, offset) and one that runs every item, smile's
    face (`RunnerSettings`: runtime, verbose).
-A4. **One settings class per component** (P3, P4). Today the chains `ModelWorkerSettings` > `ScheduledWorkerSettings` >
+A3. **One settings class per component** (P3, P4). Today the chains `ModelWorkerSettings` > `ScheduledWorkerSettings` >
    `PersonDetectorSettings` > `OptionalPersonDetectorSettings` and `FreshnessSettings` > `BoxPredictionSettings` >
    `BoxPredictionPerceptionSettings`, the split-off `PersonDetectorThresholdSettings`, and low_flow's `share=` lists
    and `pc` box. Instead:
@@ -60,7 +50,7 @@ A4. **One settings class per component** (P3, P4). Today the chains `ModelWorker
 
    `CropExtractorSettings` goes: the crop step takes each crop's padding from its model's settings (MMPose sets it in
    the pose model's pipeline).
-A5. **Folders by what their files do** (CLAUDE.md Packages). Today `preprocessing/` holds the uploaders, depth alignment, camera sync and
+A4. **Folders by what their files do** (CLAUDE.md Packages). Today `preprocessing/` holds the uploaders, depth alignment, camera sync and
    tracklet straightening, none of which prepares a model's input, and the crop step. The package becomes `runner/`
    (was `engine/`), `person/`, `pose/`, `segmentation/`, `face/` and `upload/` (uploaders, depth alignment, camera
    sync, tracklet straightening); the crop step's two files (`crop.py`, `crop_extractor.py`) sit at the root beside
@@ -68,7 +58,7 @@ A5. **Folders by what their files do** (CLAUDE.md Packages). Today `preprocessin
 
 ## B. The camera
 
-B2. **The camera reads the live values through its own protocols** (P2). Today oak4 imports `PerCamTrackerSettings`
+B1. **The camera reads the live values through its own protocols** (P2). Today oak4 imports `PerCamTrackerSettings`
    with the picker's functions from `modules/tracker` (a package loop). The
    backend declares a protocol per thing it reads live: the detector's thresholds (today `DetectorSettings`), the
    crop's padding (today `CropSettings`), and the player picker: its gates, timeout and functions, whose source the
@@ -106,9 +96,9 @@ D2. **The other apps follow** (P3, P4). deep_flow: `person_detector`, `tracker`,
    runner. Each app's saved keys move here, once, checked by its settings-file test.
 
 Checks, per step:
-- A1 to A5: perception's and pose's unit tests; low_flow `-sim` on PC with LowMeasure: poses, RVM masks and model
+- A1 to A4: perception's and pose's unit tests; low_flow `-sim` on PC with LowMeasure: poses, RVM masks and model
   times against a run before the change.
-- B2: the new guard test and oak4's `test_control`; low_flow `-sim` on CAMERA, fed: confidence and padding changed in
+- B1: the new guard test and oak4's `test_control`; low_flow `-sim` on CAMERA, fed: confidence and padding changed in
   the panel reach the camera (its control log).
 - C1: the render's tests; low_flow on CAMERA: the mask's time against today's, its edges judged by eye (Matthias).
 - C2: a probe on one recording: the PC's YOLO26n-seg masks against the camera's (mask IoU, time).

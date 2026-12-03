@@ -13,8 +13,8 @@ from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics, PoseRecorderSettings
-from modules.perception import CameraSyncSettings, CropExtractorSettings, PerceptionFrameJoinSettings, BoxPredictionPerceptionSettings, ModelType, \
-    OptionalPersonDetectorSettings, PersonDetectorThresholdSettings, PoseEstimatorSettings, PoseModelSettings, SegmenterSettings
+from modules.perception import CameraSyncSettings, CropExtractorSettings, PerceptionFrameJoinSettings, BoxPredictionPerceptionSettings, Runtime, \
+    OptionalPersonDetectorSettings, PersonDetectorThresholdSettings, PoseDetectorSettings, PoseModelSettings, PersonSegmenterSettings
 from modules.gl import BlendState
 from modules.window import WindowManagerSettings, WindowSettings
 from .flow import GradientFlowSettings, Fluid2DSettings, bridge_2d
@@ -250,20 +250,20 @@ class SimilarityFeature(BaseSettings):
 class PcGroup(BaseSettings):
     """What only the PC runs by: its models' runtime and files, and each model's run and the mask, in the order they run."""
     max_players     : Field[int]       = Field(3, min=1, max=16, access=Field.INIT, visible=False)
-    model_type      : Field[ModelType] = Field(ModelType.TRT, access=Field.INIT, description="Runtime the models run on")
+    runtime      : Field[Runtime] = Field(Runtime.TRT, access=Field.INIT, description="Runtime the models run on")
     onnx_path       : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     engine_path     : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     verbose         : Field[bool]      = Field(False, access=Field.INIT, description="Report each model's times")
     interval        : Field[int]       = Field(1, min=1, max=8, description="Frames from one run to the next, the pose's and the mask's alike")
     offset          : Field[int]       = Field(0, min=0, max=7, description="Frames the pose's and the mask's turn is shifted, to alternate with the detector")
 
-    _model_share: list = [model_type, onnx_path, engine_path, verbose]
+    _model_share: list = [runtime, onnx_path, engine_path, verbose]
     _batch_share: list = [*_model_share, interval, offset]      # every mask has its pose
 
     person_detector  : Group[OptionalPersonDetectorSettings]  = Group(OptionalPersonDetectorSettings, share=_model_share, description="The PC's person detector, live and in playback")
-    pose             : Group[PoseEstimatorSettings]           = Group(PoseEstimatorSettings, share=_batch_share, description="The PC's pose model")
+    pose             : Group[PoseDetectorSettings]           = Group(PoseDetectorSettings, share=_batch_share, description="The PC's pose model")
     segmentation_crop: Group[CropExtractorSettings]           = Group(CropExtractorSettings, description="The mask's crop")
-    segmentation     : Group[SegmenterSettings]               = Group(SegmenterSettings, share=_batch_share, description="The mask")
+    segmentation     : Group[PersonSegmenterSettings]               = Group(PersonSegmenterSettings, share=_batch_share, description="The mask")
 
 
 class PoseGroup(BaseSettings):

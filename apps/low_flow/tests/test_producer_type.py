@@ -29,7 +29,7 @@ class ProducerTypeTest(unittest.TestCase):
         perception = Settings().setup.perception
         given = (perception.person_detector, perception.tracker, perception.pose_crop, perception.pose)
         fields = {name for group in given for settings in (group, *group.children.values()) for name in settings.fields}
-        self.assertFalse(fields & {'model_type', 'onnx_path', 'engine_path', 'verbose', 'interval', 'offset', 'enabled', 'resolution'})
+        self.assertFalse(fields & {'runtime', 'onnx_path', 'engine_path', 'verbose', 'interval', 'offset', 'enabled', 'resolution'})
 
     def test_in_a_replay_the_setting_s_runs(self) -> None:
         with self.assertNoLogs(LOGGER):

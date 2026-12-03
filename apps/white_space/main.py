@@ -101,10 +101,10 @@ class WhiteSpaceMain:
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # PERCEPTION — each uploaded set and the tracker's players, through the crop step to the pose model
         # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
-        self.pose_estimator = pose.PoseEstimator(ps.pose, self.settings.setup.pc.pose, max_players)
-        self.crops = CropExtractor((ps.pose_crop, ps.pose.width, ps.pose.height, self.pose_estimator), max_players=max_players)
-        self.crops.add_set_callback(self.pose_estimator.submit)
-        self.perception = Perception(max_players, self.crops, self.pose_estimator, self.person_detector, ps.perception)
+        self.pose_detector = pose.PoseDetector(ps.pose, self.settings.setup.pc.pose, max_players)
+        self.crops = CropExtractor((ps.pose_crop, ps.pose.width, ps.pose.height, self.pose_detector), max_players=max_players)
+        self.crops.add_set_callback(self.pose_detector.submit)
+        self.perception = Perception(max_players, self.crops, self.pose_detector, self.person_detector, ps.perception)
 
         # The camera's thread only hands its frames and tracklets over: the frames to the recorder and the frames'
         # sync, the tracklets to the uploader, which straightens them and hands them to the tracker, the board, the tracklets' sync, the recorder and the
@@ -220,7 +220,7 @@ class WhiteSpaceMain:
         # The models before perception, perception before the uploader: each stage's inputs come once it runs
         if self.person_detector is not None:
             self.person_detector.start()
-        self.pose_estimator.start()
+        self.pose_detector.start()
         self.pipeline.start()
         self.perception.start()
         self.tracker.start()
@@ -360,7 +360,7 @@ class WhiteSpaceMain:
         self.udp_light_receiver.stop()
         self.conductor.stop()
 
-        self.pose_estimator.stop()
+        self.pose_detector.stop()
         if self.person_detector is not None:
             self.person_detector.stop()
 

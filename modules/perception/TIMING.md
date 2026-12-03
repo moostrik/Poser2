@@ -240,7 +240,7 @@ Under the fluid the pose takes 20 to 23 ms whichever model: most of it is its wa
 hd_trio's and white_space's pose at `STANDARD` (192x256) and `HIGH` (288x384), TensorRT FP16, 2026-11-20, 20dd751c
 **(seen)**. Alone: each app's own engine (hd_trio built for batch 3, white_space for 8), 300 batches after 50, seeded
 crops at the model's size, idle GPU (`c2_pose_batches.py`, not committed, on `scripts/model_benchmark.py`), its
-`Pose Estimation` timer, mean / p99 ms:
+`Pose Detection` timer, mean / p99 ms:
 
 | Batch | hd_trio STANDARD | hd_trio HIGH | white_space STANDARD | white_space HIGH |
 |-------|------------------|--------------|----------------------|------------------|
@@ -597,10 +597,10 @@ Dropped in the runs, by stage **(seen)**:
 | `CAMERA`, 1 | SerialUploader 6, board perception frames 6                                               |
 | `CAMERA`, 2 | SerialUploader 8, Perception 3, board perception frames 8                                 |
 | `CAMERA`, 3 | SerialUploader 6, Perception 1, board perception frames 1                                 |
-| Today's, 1  | Segmenter 19, SerialUploader 8, board perception frames 9                                 |
-| Today's, 2  | Segmenter 16, SerialUploader 9, board perception frames 5, five others 1 each             |
-| `PC`, 1     | Segmenter 4, PersonDetector 2, SerialUploader 1, PoseEstimator 1                          |
-| `PC`, 2     | Segmenter 7, SerialUploader 4, PersonDetector 2, PoseEstimator 1                          |
+| Today's, 1  | PersonSegmenter 19, SerialUploader 8, board perception frames 9                           |
+| Today's, 2  | PersonSegmenter 16, SerialUploader 9, board perception frames 5, five others 1 each       |
+| `PC`, 1     | PersonSegmenter 4, PersonDetector 2, SerialUploader 1, PoseDetector 1                     |
+| `PC`, 2     | PersonSegmenter 7, SerialUploader 4, PersonDetector 2, PoseDetector 1                     |
 
 - The players' masks come 13 to 17 ms after RVM's on today's chain at the median **(seen)**: the camera's mask waits on
   the camera for the suppression and the tracker, and goes over USB at 640x512 **(deduction)**; its filter adds 2 to 3 ms
@@ -609,7 +609,7 @@ Dropped in the runs, by stage **(seen)**:
 - No mask went missing: `CameraSegmenter` counted none in any run **(seen)**. Run 3 counted the players the tracker found
   and the camera picked, frame by frame: 946, each in its frame's mask **(seen)**. The frames with poses and no mask are
   of a player the tracker had lost, posed around the last pose **(deduction)**; RVM masks those too
-- `CameraSegmenter` drops nothing, as RVM's `Segmenter` does (16 to 19 a run), its step taking 1.1 ms against 4.8
+- `CameraSegmenter` drops nothing, as RVM's `PersonSegmenter` does (16 to 19 a run), its step taking 1.1 ms against 4.8
   **(seen)**
 - Its filter launched kernel by kernel took 6.2 to 7.2 ms a batch at the median in the app, its masks 37.5 to 43.1 ms
   after the send, in three runs of the same setup (not in the table), where alone it takes 0.7 ms ("Boxes and masks on
@@ -747,7 +747,7 @@ low_flow `-sim` by the PC route, as in "low_flow's mask from the camera: the bui
 `20261201-210819_LowMeasure`, 30 s after 10 s), the PC's YOLO26n at 640x512 (TensorRT, FP16), against that section's
 `PC` run 1 with YOLOv8n **(seen)**:
 
-| PC detector | Mask median / p95 ms | Poses median / p95 ms | Frames with a mask / poses | Camera CPU mean / highest | Dropped                                   |
-|-------------|----------------------|-----------------------|----------------------------|---------------------------|-------------------------------------------|
-| YOLOv8n     | 23.0 / 30.2          | 23.6 / 29.4           | 1293 / 647                 | 5 / 7 %                   | Segmenter 4, PersonDetector 2, 2 others 1 |
-| YOLO26n     | 23.0 / 29.1          | 23.3 / 29.0           | 1321 / 662                 | 7 / 8 %                   | Segmenter 2, PersonDetector 2             |
+| PC detector | Mask median / p95 ms | Poses median / p95 ms | Frames with a mask / poses | Camera CPU mean / highest | Dropped                                         |
+|-------------|----------------------|-----------------------|----------------------------|---------------------------|-------------------------------------------------|
+| YOLOv8n     | 23.0 / 30.2          | 23.6 / 29.4           | 1293 / 647                 | 5 / 7 %                   | PersonSegmenter 4, PersonDetector 2, 2 others 1 |
+| YOLO26n     | 23.0 / 29.1          | 23.3 / 29.0           | 1321 / 662                 | 7 / 8 %                   | PersonSegmenter 2, PersonDetector 2             |

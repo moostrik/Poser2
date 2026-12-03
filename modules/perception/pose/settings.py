@@ -39,5 +39,5 @@ class PoseModelSettings(BaseSettings):
         return _MODELS[self.pose_model].name
 
 
-class PoseEstimatorSettings(ScheduledWorkerSettings):
+class PoseDetectorSettings(ScheduledWorkerSettings):
     """The settings of the pose model on the PC (RTMPose)."""

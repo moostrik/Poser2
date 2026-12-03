@@ -8,11 +8,11 @@ import torch
 from modules.pose import FrameDict
 from modules.utils import Broadcast, PerformanceTimer, Rect
 
-from ..engine import Engine, ModelType, ScheduledWorker, make_engine
+from ..engine import Engine, Runtime, ScheduledWorker, make_engine
 from ..preprocessing import crop
 from .image import Image, ImageDict, ImageCallback
 from .recurrent_state import RecurrentState
-from .settings import SegmenterSettings
+from .settings import PersonSegmenterSettings
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +35,7 @@ def _without_masks(poses: FrameDict) -> ImageDict:
     return {track_id: Image(mask=None, foreground=None, timestamp=pose.timestamp) for track_id, pose in poses.items()}
 
 
-class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
+class PersonSegmenter(ScheduledWorker[Batch, PersonSegmenterSettings]):
     """Person masks (Robust Video Matting) for the crops of a batch of poses, on its own thread, kept on the GPU.
 
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted.
@@ -47,13 +47,13 @@ class Segmenter(ScheduledWorker[Batch, SegmenterSettings]):
     starts from zero, a player without a crop keeps it, and an id no longer among a batch's poses lets it go.
     """
 
-    def __init__(self, settings: SegmenterSettings, max_players: int, crop_size: tuple[int, int]) -> None:
-        super().__init__(settings, "Segmenter")
+    def __init__(self, settings: PersonSegmenterSettings, max_players: int, crop_size: tuple[int, int]) -> None:
+        super().__init__(settings, "PersonSegmenter")
 
         self.max_batch: int = min(max_players, 4)
         self.crop_size: tuple[int, int] = crop_size
-        self._engine: Engine = make_engine(settings.model_type, settings.model_file(MODEL),
-                                           self.max_batch if settings.model_type is ModelType.ONNX else None)
+        self._engine: Engine = make_engine(settings.runtime, settings.model_file(MODEL),
+                                           self.max_batch if settings.runtime is Runtime.ONNX else None)
         self._states: dict[int, RecurrentState] = {}    # per track id: each player's memory of the earlier frames
         self._zero_states: list[torch.Tensor] = []      # (1, C, h, w) per recurrent input at the network's size, for a new player
         self._reset_interval: int = settings.reset_interval

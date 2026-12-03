@@ -9,11 +9,11 @@ import torch
 from modules.pose import Frame, Points2D, replace, FrameDict, decode_simcc
 from modules.utils import DropWarning, PerformanceTimer
 
-from ..engine import Engine, ModelType, ScheduledWorker, make_engine
+from ..engine import Engine, Runtime, ScheduledWorker, make_engine
 from ..preprocessing import crop
 from .missing_points import without_points
 from .pose_set import PoseSetCallbackMixin
-from .settings import PoseEstimatorSettings, PoseModelSettings
+from .settings import PoseDetectorSettings, PoseModelSettings
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +28,7 @@ def _all_without_points(poses: FrameDict) -> FrameDict:
     return {track_id: without_points(frame) for track_id, frame in poses.items()}
 
 
-class PoseEstimator(ScheduledWorker[Batch, PoseEstimatorSettings], PoseSetCallbackMixin):
+class PoseDetector(ScheduledWorker[Batch, PoseDetectorSettings], PoseSetCallbackMixin):
     """2D pose points (RTMPose) for the crops of a batch of poses, on its own thread.
 
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted,
@@ -37,19 +37,19 @@ class PoseEstimator(ScheduledWorker[Batch, PoseEstimatorSettings], PoseSetCallba
     it go on without points too, counted.
     """
 
-    def __init__(self, model: PoseModelSettings, settings: PoseEstimatorSettings, max_players: int) -> None:
-        ScheduledWorker.__init__(self, settings, "PoseEstimator")
+    def __init__(self, model: PoseModelSettings, settings: PoseDetectorSettings, max_players: int) -> None:
+        ScheduledWorker.__init__(self, settings, "PoseDetector")
         PoseSetCallbackMixin.__init__(self)
 
         self.max_batch: int = min(max_players, 8)
-        self._cut_warning: DropWarning = DropWarning('PoseEstimator', f'players past the largest batch ({self.max_batch})')
+        self._cut_warning: DropWarning = DropWarning('PoseDetector', f'players past the largest batch ({self.max_batch})')
         self._model_size: tuple[int, int] = (model.width, model.height)
-        self._engine: Engine = make_engine(settings.model_type, settings.model_file(model.model),
-                                           self.max_batch if settings.model_type is ModelType.ONNX else None)
+        self._engine: Engine = make_engine(settings.runtime, settings.model_file(model.model),
+                                           self.max_batch if settings.runtime is Runtime.ONNX else None)
         self._mean: torch.Tensor
         self._std: torch.Tensor
 
-        self._process_timer = PerformanceTimer(name="Pose Estimation", sample_count=1000, report_interval=100, color='yellow', omit_init=25)
+        self._process_timer = PerformanceTimer(name="Pose Detection", sample_count=1000, report_interval=100, color='yellow', omit_init=25)
 
     def submit(self, poses: FrameDict, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
         """The poses and their crops on the GPU, keyed by track id, with their set's capture times by camera, to run;

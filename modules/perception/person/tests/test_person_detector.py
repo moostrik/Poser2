@@ -11,7 +11,7 @@ import onnx
 import torch
 from onnx import TensorProto, helper, numpy_helper
 
-from modules.perception import GpuImage, ModelType
+from modules.perception import GpuImage, Runtime
 from modules.perception.person import PersonDetector, PersonDetectorSettings, PersonDetectorThresholdSettings, Resolution
 from modules.perception.tests.wait import wait_for
 from modules.tracker import OcSortTracker
@@ -150,7 +150,7 @@ class ModelFileTest(unittest.TestCase):
         resolution = Resolution.R640X512
         self.assertEqual((resolution.width, resolution.height), (640, 512))
         self.assertEqual(settings.model_file(resolution.model), 'onnx_folder/yolo26n_coco_640x512.onnx')
-        settings.model_type = ModelType.TRT
+        settings.runtime = Runtime.TRT
         self.assertEqual(settings.model_file(resolution.model), 'engine_folder/yolo26n_coco_640x512.trt')
 
     def test_the_oak_d_size_is_yolov8n_and_the_oak4_sizes_yolo26n(self) -> None:

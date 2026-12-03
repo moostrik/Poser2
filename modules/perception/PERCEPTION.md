@@ -24,9 +24,9 @@ models share; each model has its package; the perception frame and its join, whi
 | `DepthAligner`                       | `preprocessing/depth_align.py`, `cuda_kernels.py`   | the uploader's | the depth moved onto the color's view                              |
 | `Perception`                         | `perception.py`                                     | its own        | each image set and the players: a frame each, their boxes, the crops |
 | `CropExtractor`                      | `preprocessing/crop_extractor.py`, `crop.py`        | perception's   | every player's box cut at every size, in one pass                  |
-| `PoseEstimator`                      | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
+| `PoseDetector`                      | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
 | `CameraPoseProducer`                 | `pose/camera_pose_producer.py`                      | its own        | the poses a camera makes, live or recorded, as pose sets           |
-| `Segmenter`                          | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
+| `PersonSegmenter`                          | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
 | `CameraSegmenter`                    | `segmentation/camera_segmenter.py`                  | its own        | the camera's masks, each player's at its crop, filtered            |
 | `PersonDetector`                     | `person/`                                           | its own        | the camera's YOLO, the players' boxes on the PC (the PC detector, perception's last model) |
 | `FaceDetector`                       | `face/`                                             | its own        | SCRFD and the 106 landmarks, the faces (smile)                     |
@@ -186,7 +186,7 @@ in any order unless they are synchronized so
   time, and the asked callbacks hear them asked, so their results come. Each crop carries the box it was cut at
   (`crop.Image.box`), and the segmentation's mask takes it (`segmentation.Image.box`), where the mask lies in the
   camera image.
-- Each model worker waits for the crops' event on its stream and runs there. The pose estimator synchronizes once,
+- Each model worker waits for the crops' event on its stream and runs there. The pose detector synchronizes once,
   at the end, to decode its points on the CPU; the segmenter synchronizes once at the end too, so its
   masks are written when handed on, for readers outside the package. The decode stays on the CPU: on the GPU it
   gives the same points but takes longer, its kernel launches costing more than copying the model's outputs
@@ -210,7 +210,7 @@ own steps (the pose's ImageNet normalization and SimCC decode, the segmentation'
 
 A player past the crop step's `max_players` or past the pose model's largest batch
 is counted, warned of at most once a second, and goes on without its crop or
-points. A batch dropped or without crops goes on through the usual callbacks: the pose estimator's poses without points
+points. A batch dropped or without crops goes on through the usual callbacks: the pose detector's poses without points
 (NaN, score 0), the segmenter's players with their masks None, the person detector's image as an empty detection, the
 face detector's as a frame without faces. A
 reader that keeps the latest masks or crops keeps a player's last one over a None, and clears them only when there are
@@ -230,9 +230,9 @@ at and cuts the outputs back.
 
 | Model               | Worker                 | Input (width x height)  | Precision  | Batch, ONNX / TensorRT |
 |---------------------|------------------------|-------------------------|------------|------------------------|
-| RTMPose-l           | `PoseEstimator`        | 288x384                 | FP16 (1)   | players, up to 8       |
-| RTMPose-m           | `PoseEstimator`        | 192x256                 | FP16       | players, up to 8       |
-| RVM MobileNetV3     | `Segmenter`            | the crop's (2)          | FP16       | players, up to 4       |
+| RTMPose-l           | `PoseDetector`        | 288x384                 | FP16 (1)   | players, up to 8       |
+| RTMPose-m           | `PoseDetector`        | 192x256                 | FP16       | players, up to 8       |
+| RVM MobileNetV3     | `PersonSegmenter`            | the crop's (2)          | FP16       | players, up to 4       |
 | YOLOv8n             | `PersonDetector`       | 512x448 (3)             | the file's | one image per camera   |
 | YOLO26n             | `PersonDetector`       | 480x384 to 640x512 (3)  | the file's | one image per camera   |
 | SCRFD 10G, 2d106det | `FaceDetector`         | 640x640, 192x192        | the file's | an image, its faces    |
@@ -266,7 +266,7 @@ structure, as either export writes it (`ReduceL2`, or a square, `ReduceSum` and 
 squares can overflow FP16's 65504 in other runtimes **(site fact: a LiteRT port of RTMPose)**.
 
 The pose is RTMPose-l trained on Body8, OpenMMLab's own checkpoint (76.7 COCO AP at 256x192, 78.3 at 384x288)
-**(seen: its weights against OpenMMLab's file; site fact: the AP)**. `pose_model` (`PoseEstimatorSettings`) picks it or
+**(seen: its weights against OpenMMLab's file; site fact: the AP)**. `pose_model` (`PoseDetectorSettings`) picks it or
 RTMPose-m trained on Body7 at 192x256, the camera's two models ([OAK4.md](../camera/oak4/OAK4.md#l-and-m)); m is there
 to compare. Every app runs l at 288x384: in the app a full room costs 2 to 3 ms more than at 192x256
 ([TIMING.md](TIMING.md), "The pose's resolution for several players"), for 1.6 AP.

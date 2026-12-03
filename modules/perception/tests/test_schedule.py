@@ -11,8 +11,8 @@ import torch
 
 from modules.perception import CropExtractor, CropExtractorSettings, Perception
 from modules.perception.person import PersonDetector, PersonDetectorSettings, PersonDetectorThresholdSettings, Resolution
-from modules.perception.pose import PoseEstimator, PoseEstimatorSettings, PoseModelSettings
-from modules.perception.segmentation import Segmenter, SegmenterSettings
+from modules.perception.pose import PoseDetector, PoseDetectorSettings, PoseModelSettings
+from modules.perception.segmentation import PersonSegmenter, PersonSegmenterSettings
 from modules.perception.person.tests.test_person_detector import MODEL_FILE, uploaded, write_stub_model
 from modules.perception.pose.pose_set import PoseSetCallbackMixin
 from modules.tracker import OcSortTracker
@@ -43,9 +43,9 @@ class ScheduleTest(unittest.TestCase):
 
         self.crop_settings = CropExtractorSettings()
         self.crop_settings.initialize()
-        self.pose_settings = PoseEstimatorSettings()
+        self.pose_settings = PoseDetectorSettings()
         self.pose_settings.initialize()
-        pose_model = PoseEstimator(PoseModelSettings(), self.pose_settings, 1)     # built, not loaded: it only says its turns
+        pose_model = PoseDetector(PoseModelSettings(), self.pose_settings, 1)     # built, not loaded: it only says its turns
         crops = CropExtractor((self.crop_settings, 192, 256, pose_model), max_players=4)
         self.cut: list[float] = []
         crops.add_set_callback(lambda frames, images, timestamps: self.cut.append(timestamps[0]))
@@ -95,8 +95,8 @@ class ScheduleTest(unittest.TestCase):
         self.assertEqual(self.cut, [0.0, 2.0, 4.0])
 
     def test_each_model_takes_its_turns_by_its_own_interval_and_offset(self) -> None:
-        for worker in (PoseEstimator(PoseModelSettings(), PoseEstimatorSettings(interval=3, offset=1), 1),
-                       Segmenter(SegmenterSettings(interval=3, offset=1), 1, (6, 8)),
+        for worker in (PoseDetector(PoseModelSettings(), PoseDetectorSettings(interval=3, offset=1), 1),
+                       PersonSegmenter(PersonSegmenterSettings(interval=3, offset=1), 1, (6, 8)),
                        PersonDetector(PersonDetectorThresholdSettings(), PersonDetectorSettings(interval=3, offset=1), Resolution.R512X448)):
             self.assertEqual([index for index in range(7) if worker.is_due(index)], [2, 5])
 

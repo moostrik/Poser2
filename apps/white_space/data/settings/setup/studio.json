@@ -337,7 +337,7 @@
       }
     },
     "pc": {
-      "model_type": "TRT",
+      "runtime": "TRT",
       "onnx_path": "data/models",
       "engine_path": "apps/white_space/data/models",
       "verbose": false,

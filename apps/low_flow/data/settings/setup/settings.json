@@ -105,7 +105,7 @@
         "pose_model": "RTMPOSE_L"
       },
       "pc": {
-        "model_type": "TRT",
+        "runtime": "TRT",
         "onnx_path": "data/models",
         "engine_path": "apps/low_flow/data/models",
         "verbose": false,

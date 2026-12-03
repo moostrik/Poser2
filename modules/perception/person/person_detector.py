@@ -35,7 +35,7 @@ class PersonDetector(ScheduledWorker[GpuImage, PersonDetectorSettings]):
         self.width: int = resolution.width
         self.height: int = resolution.height
         self.layout: BoxLayout = box_layout(resolution.model)
-        self._engine: Engine = make_engine(settings.model_type, settings.model_file(resolution.model))
+        self._engine: Engine = make_engine(settings.runtime, settings.model_file(resolution.model))
 
         self._callbacks: Broadcast[[Detection]] = Broadcast(name="detection")
 

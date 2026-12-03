@@ -110,11 +110,11 @@ class LowFlowMain:
             segmentation_crop = (perception.pc.segmentation_crop, *camera_segmenter.crop_size, None)
             perception.pc.segmentation.set_inactive()           # RVM is not loaded
         else:
-            rvm = segmentation.Segmenter(perception.pc.segmentation, max_players, segmentation.crop_size(rows))
+            rvm = segmentation.PersonSegmenter(perception.pc.segmentation, max_players, segmentation.crop_size(rows))
             self.segmenter = rvm
             segmentation_crop = (perception.pc.segmentation_crop, *rvm.crop_size, rvm)
             perception.pc.camera_segmentation.set_inactive()
-        self.pose_producer: pose.PoseEstimator | CameraPoseProducer
+        self.pose_producer: pose.PoseDetector | CameraPoseProducer
         if self.camera_pose_producer is not None:
             for camera in self.cameras:
                 assert isinstance(camera, (Camera, replay.Camera))      # one that hands on poses
@@ -122,11 +122,11 @@ class LowFlowMain:
             self.pose_producer = self.camera_pose_producer
             self.crops = CropExtractor(segmentation_crop, max_players=max_players)
         else:
-            pose_estimator = pose.PoseEstimator(perception.pose, perception.pc.pose, max_players)
-            self.crops = CropExtractor((perception.pose_crop, perception.pose.width, perception.pose.height, pose_estimator), segmentation_crop, max_players=max_players)
-            self.crops.add_set_callback(pose_estimator.submit)
-            pose_estimator.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
-            self.pose_producer = pose_estimator
+            pose_detector = pose.PoseDetector(perception.pose, perception.pc.pose, max_players)
+            self.crops = CropExtractor((perception.pose_crop, perception.pose.width, perception.pose.height, pose_detector), segmentation_crop, max_players=max_players)
+            self.crops.add_set_callback(pose_detector.submit)
+            pose_detector.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
+            self.pose_producer = pose_detector
         self.crops.add_image_callback(self.segmenter.submit, perception.pc.segmentation_crop)
         self.perception = Perception(max_players, self.crops, self.pose_producer, self.person_detector)
         # the image and the mask of one moment, for the render; the poses are not in it: the render takes the

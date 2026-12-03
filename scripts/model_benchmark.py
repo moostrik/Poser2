@@ -1,7 +1,7 @@
 """Inference benchmark: an app's models through their model workers, without cameras or the app.
 
     python scripts/model_benchmark.py --app white_space
-    python scripts/model_benchmark.py --app hd_trio --model-type onnx --reference logs/<earlier>.npz
+    python scripts/model_benchmark.py --app hd_trio --runtime onnx --reference logs/<earlier>.npz
     python scripts/model_benchmark.py --app hd_trio --models person
 
 Loads the app's startup settings file for the models it enables, their resolutions and its batch size
@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import modules.perception as perception  # noqa: E402
 from modules.camera import CameraFrame, FrameType  # noqa: E402
-from modules.perception import GpuImage, ImageUpload, ModelType, crop, pose, segmentation  # noqa: E402
+from modules.perception import GpuImage, ImageUpload, Runtime, crop, pose, segmentation  # noqa: E402
 from modules.pose import BBox, Frame, FrameDict, Points2D  # noqa: E402
 from modules.settings import BaseSettings, SettingsStore  # noqa: E402
 from modules.utils import PerformanceTimer, Rect, timing  # noqa: E402
@@ -81,8 +81,8 @@ def _worker(package: Any, *names: str) -> type:
 
 # name, the worker class, how its results are registered and read
 MODELS: list[tuple[str, type, Callable[[Any, Callable[[Any], None]], None], Callable[[Any], dict[str, np.ndarray]]]] = [
-    ('pose', _worker(pose, 'PoseEstimator', 'Predictor'), lambda p, cb: p.add_pose_set_callback(lambda poses, _timestamps: cb(poses)), _pose_output),
-    ('segmentation', _worker(segmentation, 'Segmenter', 'Predictor'), lambda p, cb: p.add_segmentation_callback(lambda _poses, images: cb(images)), _segmentation_output),
+    ('pose', _worker(pose, 'PoseDetector', 'Predictor'), lambda p, cb: p.add_pose_set_callback(lambda poses, _timestamps: cb(poses)), _pose_output),
+    ('segmentation', _worker(segmentation, 'PersonSegmenter', 'Predictor'), lambda p, cb: p.add_segmentation_callback(lambda _poses, images: cb(images)), _segmentation_output),
 ]
 # name, the worker class, how its results are registered and read; on a whole image
 DETECTORS: list[tuple[str, type, Callable[[Any, Callable[[Any], None]], None], Callable[[Any], dict[str, np.ndarray]]]] = [
@@ -127,8 +127,8 @@ def load_app_settings(app: str) -> BaseSettings:
     return settings.setup
 
 
-def model_settings(app_group: BaseSettings, model_type: ModelType) -> BaseSettings:
-    """A standalone copy of a model's settings group with the requested model type.
+def model_settings(app_group: BaseSettings, runtime: Runtime) -> BaseSettings:
+    """A standalone copy of a model's settings group on the requested runtime.
 
     Its model files are the app's: the ONNX files in the repo's `data/models`, the engines in the app's model folder.
     """
@@ -136,7 +136,7 @@ def model_settings(app_group: BaseSettings, model_type: ModelType) -> BaseSettin
     for name in ('onnx_path', 'engine_path'):
         if hasattr(app_group, name):
             setattr(copy, name, getattr(app_group, name))
-    copy.model_type = model_type
+    copy.runtime = runtime
     copy.initialize()
     return copy
 
@@ -174,7 +174,7 @@ def run_model(name: str, worker_class: Callable[..., Any], add_callback: Callabl
 
     The stats are read here, while the timers live: the session holds them weakly.
     """
-    label = f"{name} {settings.model_type.name} {model} b{max_players}"
+    label = f"{name} {settings.runtime.name} {model} b{max_players}"
     latency_timer = PerformanceTimer(name=f"{label} latency")
 
     memory_before = gpu_used_mb()
@@ -216,14 +216,14 @@ def run_model(name: str, worker_class: Callable[..., Any], add_callback: Callabl
     return outputs, memory_mb, PerformanceTimer.stop_session()
 
 
-def detector_settings(app_group: BaseSettings, model_type: ModelType) -> BaseSettings:
-    """A standalone copy of a detector's settings with the requested model type: its model files as the app's, its
+def detector_settings(app_group: BaseSettings, runtime: Runtime) -> BaseSettings:
+    """A standalone copy of a detector's settings on the requested runtime: its model files as the app's, its
     thresholds as the settings file's, on."""
     copy = type(app_group)()
     for name in ('onnx_path', 'engine_path', 'confidence', 'overlap', 'threshold', 'pitch_zero'):
         if hasattr(app_group, name):
             setattr(copy, name, getattr(app_group, name))
-    copy.model_type = model_type
+    copy.runtime = runtime
     if hasattr(copy, 'enabled'):
         copy.enabled = True
     copy.initialize()
@@ -245,7 +245,7 @@ def uploaded_image(path: Path) -> GpuImage:
 def run_detector(name: str, worker_class: Callable[..., Any], add_callback: Callable, read_output: Callable, settings: BaseSettings,
                  warmup: int, iterations: int, image_path: Path) -> tuple[dict[str, np.ndarray], float, dict[str, dict[str, float]]]:
     """Time one detector on one uploaded image a run, as `run_model` times a crop model."""
-    label = f"{name} {settings.model_type.name} image"
+    label = f"{name} {settings.runtime.name} image"
     latency_timer = PerformanceTimer(name=f"{label} latency")
     memory_before = gpu_used_mb()
     worker = worker_class(settings)
@@ -300,7 +300,7 @@ def main() -> None:
     assert __doc__ is not None
     parser = ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--app', required=True, choices=['white_space', 'hd_trio', 'low_flow', 'smile'])
-    parser.add_argument('--model-type', default='trt', choices=['trt', 'onnx'])
+    parser.add_argument('--runtime', default='trt', choices=['trt', 'onnx'])
     parser.add_argument('--iterations', type=int, default=1000, help='timed batches per model')
     parser.add_argument('--warmup', type=int, default=100, help='untimed batches per model first')
     parser.add_argument('--image', type=Path, default=None, help='a photo to crop from instead of seeded noise')
@@ -314,7 +314,7 @@ def main() -> None:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)-7s %(name)s %(message)s")
 
-    model_type = ModelType.ONNX if args.model_type == 'onnx' else ModelType.TRT
+    runtime = Runtime.ONNX if args.runtime == 'onnx' else Runtime.TRT
     app_settings = load_app_settings(args.app)
     stats: dict[str, dict[str, float]] = {}
     memory: dict[str, float] = {}
@@ -324,7 +324,7 @@ def main() -> None:
         if groups is None or (args.models is None and not getattr(groups[-1], 'enabled', True)) \
                 or (args.models is not None and name not in args.models):
             continue
-        settings = model_settings(groups[-1], model_type)
+        settings = model_settings(groups[-1], runtime)
         max_players: int = app_settings.max_players      # the batch: the app's players
         crop_worker: Callable[..., Any]
         if name == 'segmentation':
@@ -347,7 +347,7 @@ def main() -> None:
         groups = model_groups(args.app, name, app_settings)
         if groups is None or args.models is None or name not in args.models:
             continue
-        settings = detector_settings(groups[-1], model_type)
+        settings = detector_settings(groups[-1], runtime)
         worker: Callable[..., Any] = partial(worker_class, groups[0], resolution=perception.person.Resolution[args.person_resolution]) \
             if name == 'person' else worker_class
         logger.info("%s: %s, image %s", name, type(settings).__name__, args.detector_image)
@@ -358,11 +358,11 @@ def main() -> None:
         outputs.update(model_outputs)
 
     LOG_DIR.mkdir(exist_ok=True)
-    stem = f"inference_{args.app}_{args.model_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+    stem = f"inference_{args.app}_{args.runtime}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
     np.savez_compressed(LOG_DIR / f"{stem}.npz", **outputs)  # pyright: ignore[reportArgumentType]
     report = {
         'app': args.app,
-        'model_type': args.model_type,
+        'runtime': args.runtime,
         'iterations': args.iterations,
         'warmup': args.warmup,
         'input': str(args.image) if args.image else f"seed {args.seed}",

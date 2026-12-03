@@ -16,7 +16,7 @@ import torch
 
 from modules.camera import CameraFrame, FrameType
 
-from ... import GpuImage, ImageUpload, ModelType
+from ... import GpuImage, ImageUpload, Runtime
 from .. import FaceDetector, FaceDetectorSettings, FaceFrame
 from ..face_detector import landmark_matrix
 
@@ -24,9 +24,9 @@ DATA: Path = Path(__file__).parent / 'data'
 ENGINES: str = 'apps/smile/data/models'
 
 
-def detector(model_type: ModelType) -> FaceDetector:
+def detector(runtime: Runtime) -> FaceDetector:
     settings = FaceDetectorSettings()
-    settings.model_type = model_type
+    settings.runtime = runtime
     settings.engine_path = ENGINES
     settings.initialize()
     return FaceDetector(settings)
@@ -60,8 +60,8 @@ class FaceDetectorTest(unittest.TestCase):
         self.assertAlmostEqual(face.pose.roll, expected['roll'], delta=0.5)
         self.assertAlmostEqual(face.eyes, expected['eyes'], delta=0.01)
 
-    def run_on(self, model_type: ModelType) -> None:
-        faces = detector(model_type)
+    def run_on(self, runtime: Runtime) -> None:
+        faces = detector(runtime)
         frame: FaceFrame = faces.detect(uploaded(self.image))
         self.assertEqual(len(frame.faces), len(self.expected))
         self.check(frame)
@@ -81,15 +81,15 @@ class FaceDetectorTest(unittest.TestCase):
             np.testing.assert_allclose(faces._landmark_points(pixels, [matrix], 1024, 640)[0], points, atol=0.05)
 
     def test_on_onnx_runtime_it_finds_what_the_cpu_path_found(self) -> None:
-        self.run_on(ModelType.ONNX)
+        self.run_on(Runtime.ONNX)
 
     @unittest.skipUnless(os.path.isfile(f'{ENGINES}/scrfd_10g_bnkps.trt') and os.path.isfile(f'{ENGINES}/2d106det.trt'),
                          'needs the face engines (scripts/makemodels.bat smile)')
     def test_on_tensorrt_it_finds_what_the_cpu_path_found(self) -> None:
-        self.run_on(ModelType.TRT)
+        self.run_on(Runtime.TRT)
 
     def test_a_failed_run_goes_on_without_faces_once_per_image(self) -> None:
-        faces = detector(ModelType.ONNX)
+        faces = detector(Runtime.ONNX)
         frames: list[FaceFrame] = []
         faces.add_face_callback(frames.append)
         good= FaceFrame(cam_id=0, timestamp=1.0, width=512, height=640, faces=(), image=uploaded(self.image, 1.0))
@@ -119,7 +119,7 @@ class FaceDetectorTest(unittest.TestCase):
         self.assertEqual(faces._stage.dropped, 2)
 
     def test_a_newer_image_drops_one_waiting_which_goes_on_without_faces(self) -> None:
-        faces = detector(ModelType.ONNX)
+        faces = detector(Runtime.ONNX)
         setup, opened = faces._setup, threading.Event()
 
         def held_setup() -> None:                       # the items come while the model is set up
@@ -146,7 +146,7 @@ class ModelFileTest(unittest.TestCase):
     def test_each_model_and_the_runtime_pick_the_file_each_in_its_own_folder(self) -> None:
         settings = FaceDetectorSettings(onnx_path='onnx_folder', engine_path='engine_folder')
         self.assertEqual(settings.model_file('scrfd_10g_bnkps'), 'onnx_folder/scrfd_10g_bnkps.onnx')
-        settings.model_type = ModelType.TRT
+        settings.runtime = Runtime.TRT
         self.assertEqual(settings.model_file('2d106det'), 'engine_folder/2d106det.trt')
 
 
