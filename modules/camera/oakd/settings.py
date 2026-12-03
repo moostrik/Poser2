@@ -11,7 +11,7 @@ from .sensor import EXPOSURE_RANGE, ISO_RANGE
 
 class OakSensorSettings(SensorSettings):
     """The OAK-D's sensor's settings: its exposure and ISO ranges."""
-    exposure:       Field[int]  = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="Exposure (µs)", block="")
+    exposure:       Field[int]  = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="Exposure (µs)")
     iso:            Field[int]  = Field(ISO_RANGE[0], min=ISO_RANGE[0], max=ISO_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="ISO")
 
 
@@ -20,8 +20,8 @@ class OakCameraSettings(OakDeviceSettings):
     groups."""
 
     # Initial settings
-    color:         Field[bool]  = Field(True, access=Field.INIT, block="", description="Color camera (False = mono)")
-    square:         Field[bool]  = Field(True, access=Field.INIT, description="Square frame (False = wide), with the detector made for it")
+    color:         Field[bool]  = Field(True, access=Field.INIT, description="Color camera (False = mono)")
+    square:         Field[bool]  = Field(True, access=Field.INIT, block="", description="Square frame (False = wide), with the detector made for it")
     resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode. P1080 and P2160 are color only; a mono camera refuses them")
     # Its defaults: straightened on the device, as a panorama.
     projection:     Field[Projection] = Field(Projection.CYLINDRICAL, access=Field.INIT,
@@ -29,5 +29,5 @@ class OakCameraSettings(OakDeviceSettings):
     reprojection_placement: Field[ReprojectionPlacement] = Field(ReprojectionPlacement.CAMERA, access=Field.INIT,
                                          description="Where the frame is straightened: CAMERA, its warp; PC, the uploader")
 
-    sensor:       Group[OakSensorSettings]   = Group(OakSensorSettings)
-    ir_lights:    Group[IrLightSettings]     = Group(IrLightSettings)
+    sensor:       Group[OakSensorSettings]   = Group(OakSensorSettings, description="The sensor's exposure")
+    ir_lights:    Group[IrLightSettings]     = Group(IrLightSettings, description="The device's IR lights")

@@ -40,20 +40,22 @@ class _DepthCameraReadings(DepthReadings, OakReadings):
 
 class DeepFlowCameraSettings(Oak4CameraSettings):
     """deep_flow's OAK4: an OAK4's settings and its depth's filters."""
-    depth: Group[DepthSettings] = Group(DepthSettings)
+    depth: Group[DepthSettings] = Group(DepthSettings, description="The depth's filters, live")
 
-    readings: Group[_DepthCameraReadings] = Group(_DepthCameraReadings)
+    readings: Group[_DepthCameraReadings] = Group(_DepthCameraReadings, description="What the camera reports back")
 
 
 class Oak4Group(BaseSettings):
     sim_enabled:        Field[bool]              = Field(False, access=Field.INIT, saved=False, description="Enable simulation mode")
     replay:             Field[bool]              = Field(True, access=Field.INIT, description="In -sim, play the recording on the PC; off, feed it to the OAK4")
 
-    cam_0          : Group[DeepFlowCameraSettings]         = Group(DeepFlowCameraSettings, defaults={"resolution": CameraResolution.P1080})
-    camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings)
-    simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, defaults={
-        "expected_tracks": [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE, Track.TRACKLETS, Track.POSES]})
-    recorder       : Group[RecorderSettings]               = Group(RecorderSettings, defaults={"keyframe_interval": 60})
+    camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings, description="Whether the camera runs as set")
+    cam_0          : Group[DeepFlowCameraSettings] = Group(DeepFlowCameraSettings, defaults={"resolution": CameraResolution.P1080},
+                                                                   description="The OAK4: its orientation, image and connection")
+    simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, description="-sim: the recording played in the camera's place",
+                                                                   defaults={"expected_tracks": [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE, Track.TRACKLETS, Track.POSES]})
+    recorder       : Group[RecorderSettings]               = Group(RecorderSettings, defaults={"keyframe_interval": 60},
+                                                                   description="Records the camera's frames, tracklets and poses in chunks")
 
     @property
     def cameras(self) -> list[DeepFlowCameraSettings]:

@@ -48,29 +48,24 @@ logger = logging.getLogger(__name__)
 
 
 class RecorderSettings(BaseSettings):
-
-    # ── Initial settings ───────────────────────────────────────────────
-    fps:                Field[float]            = Field(30.0, access=Field.INIT, description="Camera frame rate (fps)")
-    keyframe_interval:  Field[int]              = Field(0, access=Field.INIT, description="Keyframe interval in frames (0 = encoder default, 1 = every frame)")
-    temp_path:          Field[str]              = Field("temp", access=Field.INIT, description="Temporary files directory")
-    video_encoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, description="The chip the color is encoded on")
-    video_codec:        Field[ClipCodec]        = Field(ClipCodec.H264, access=Field.INIT, description="The color's codec")
-    container:          Field[Container]        = Field(Container.MKV, access=Field.INIT, description="Chunk file: mkv with depth and metadata, or mp4 with the metadata beside")
-    video_quality:      Field[int]              = Field(0, min=0, max=51, access=Field.INIT, description="Video constant quality, lower is better (0 = encoder default)")
-    tracks:             Field[list[Track]]      = Field([Track.VIDEO], access=Field.INIT, description="Image tracks to record", visible=False)
-
-    # ── Recording controls ────────────────────────────────────────────
-    enabled:            Field[bool]             = Field(True, widget=Widget.switch, description="Enable video recording")
+    enabled:            Field[bool]             = Field(True, widget=Widget.switch, block="Status", description="Enable video recording")
+    name:               Field[str]              = Field("", widget=Widget.input, description="Recording name")
     start:              Field[bool]             = Field(False, widget=Widget.button, description="Start recording")
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop recording")
-    recording:          Field[bool]             = Field(False, access=Field.READ, description="Whether a recording runs")
     split:              Field[bool]             = Field(False, widget=Widget.button, description="Split chunk")
     split_seconds:      Field[float]            = Field(60, min=1, max=60, widget=Widget.number, description="Length of a chunk (s)")
-    output_path:       Field[str]              = Field("recordings", access=Field.INIT, description="Video recordings directory")
-    name:               Field[str]              = Field("", widget=Widget.input, description="Recording name")
-
-    # ── The inbox ───────────────────────────────────────────
+    recording:          Field[bool]             = Field(False, access=Field.READ, description="Whether a recording runs")
     join_queued:        Field[int]              = Field(0, access=Field.READ, description="Items waiting in the join's inbox")
+
+    video_codec:        Field[ClipCodec]        = Field(ClipCodec.H264, access=Field.INIT, block="File", advanced=True, description="The color's codec")
+    video_quality:      Field[int]              = Field(0, min=0, max=51, access=Field.INIT, advanced=True, description="Video constant quality, lower is better (0 = encoder default)")
+    keyframe_interval:  Field[int]              = Field(0, access=Field.INIT, advanced=True, description="Keyframe interval in frames (0 = encoder default, 1 = every frame)")
+    container:          Field[Container]        = Field(Container.MKV, access=Field.INIT, advanced=True, description="Chunk file: mkv with depth and metadata, or mp4 with the metadata beside")
+    video_encoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, advanced=True, description="The chip the color is encoded on")
+    fps:                Field[float]            = Field(30.0, access=Field.INIT, advanced=True, description="Camera frame rate (fps)")
+    temp_path:          Field[str]              = Field("temp", access=Field.INIT, advanced=True, description="Temporary files directory")
+    output_path:        Field[str]              = Field("recordings", access=Field.INIT, advanced=True, description="Video recordings directory")
+    tracks:             Field[list[Track]]      = Field([Track.VIDEO], access=Field.INIT, visible=False, description="Image tracks to record")
 
 
 STOP_WAIT: float = 1.0          # s a stopping recording waits for the parts its last captures wait for

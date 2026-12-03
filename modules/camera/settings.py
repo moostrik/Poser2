@@ -64,29 +64,29 @@ class DepthReadings(BaseSettings):
 
 class CameraSettings(BaseSettings):
     """The camera as every app knows it: its rotation, its mirror and its readings; a backend's settings extend it."""
-    rotation:       Field[Rotation] = Field(Rotation.DEG_0, access=Field.INIT, description="Camera turned about its lens axis (°)")
+    rotation:       Field[Rotation] = Field(Rotation.DEG_0, access=Field.INIT, block="Orientation", description="Camera turned about its lens axis (°)")
     mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
     projection:     Field[Projection] = Field(Projection.PERSPECTIVE, access=Field.INIT,
                                          description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
 
-    readings:     Group[CameraReadings]     = Group(CameraReadings)
+    readings:     Group[CameraReadings]     = Group(CameraReadings, description="What the camera reports back")
 
 
 class RigCameraSettings(CameraSettings):
     """A camera of a tracking rig, as the tracker and the render know it: its rate, its rotation, its field, its
     roll offset and its readings."""
-    fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera FPS")
     # Relayed down from the camera group so the warp can turn a tilt into pixels.
     fov:          Field[float] = Field(127.0, access=Field.INIT,
                                          description="Azimuth span (°) of a CYLINDRICAL strip, quoted for the full sensor width; PERSPECTIVE takes the lens")
     view_tilt:     Field[float] = Field(0.0, access=Field.INIT,
                                          description="Where the straight image looks (°), positive = up")
-    frame_height:  Field[int]   = Field(0, min=0, step=16, access=Field.INIT,
-                                         description="Rows of a warped frame (px); 0 = the sensor mode's rows")
     tilt_correction: Field[bool] = Field(True, access=Field.INIT,
                                          description="Straighten the frames for the IMU's tilt and roll; off: the view at view_tilt, roll 0")
-
     # No min/max, so the panel shows a number box: it is typed in or zeroed, never dragged.
     roll_offset:   Field[float] = Field(0.0, description="What this camera reads when level (°); the straight image follows, on the device at the next open")
 
-    readings:     Group[RigCameraReadings]  = Group(RigCameraReadings)
+    fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, block="Image", description="Camera FPS")
+    frame_height:  Field[int]   = Field(0, min=0, step=16, access=Field.INIT,
+                                         description="Rows of a warped frame (px); 0 = the sensor mode's rows")
+
+    readings:     Group[RigCameraReadings]  = Group(RigCameraReadings, description="What the camera reports back")
