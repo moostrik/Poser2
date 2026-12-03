@@ -3,13 +3,14 @@
 from threading import Event
 from typing import Callable, cast
 
+import numpy as np
 from OpenGL.GL import GL_RGBA16F, GL_RGBA, glViewport
 
 from modules.gl import GpuTimer, Shader, BlendState, clear_color, Texture, shaders
 from modules.window import Render
 from modules.video import ScreenRecorderSettings
 from modules.flow import Port, hold_tick
-from modules.perception import PerceptionFrame, Masks, segmentation
+from modules.perception import FrameMasks, PerceptionFrame, Masks, segmentation
 from modules.pose import SCALAR_FEATURES
 from modules.tracker import PlayerGates
 from modules import render
@@ -73,6 +74,7 @@ class LowFlowRender(Render):
 
         self._perception_frame_timestamps: dict[int, float] = {}     # each camera's frame run last
         self._masks: dict[int, segmentation.Image | None] = {}       # each camera's last mask, kept over a missing one
+        self._frame_masks: dict[int, np.ndarray | None] = {}         # each camera's last of the camera's, so too
 
         # The fluid's input, built right before it runs, from what ran before it this tick
         self._wirings: dict[ChainLayers, Callable[[], None]] = {
@@ -282,12 +284,17 @@ class LowFlowRender(Render):
 
         image.set_perception_frame(frame)
         image.update()
-        masks: segmentation.ImageDict = frame[Masks].masks
-        found: segmentation.Image | None = masks[min(masks)] if masks else None
-        if found is None or found.mask is not None:     # a mask None (a batch the segmenter dropped) keeps the last one
-            self._masks[i] = found
-        mask: segmentation.Image | None = self._masks.get(i)
-        view.set_input(ViewInput(image.texture, frame.timestamp, mask))
+        if FrameMasks in frame:
+            frame_masks: FrameMasks = frame[FrameMasks]
+            if frame_masks.image is not None:           # one without its mask (dropped) keeps the last
+                self._frame_masks[i] = frame_masks.mask(min(frame_masks.slots)) if frame_masks.slots else None
+            view.set_input(ViewInput(image.texture, frame.timestamp, frame_mask=self._frame_masks.get(i)))
+        else:
+            masks: segmentation.ImageDict = frame[Masks].masks
+            found: segmentation.Image | None = masks[min(masks)] if masks else None
+            if found is None or found.mask is not None:     # a mask None (a batch the segmenter dropped) keeps the last one
+                self._masks[i] = found
+            view.set_input(ViewInput(image.texture, frame.timestamp, self._masks.get(i)))
         self._view_timer.begin()
         view.update()
         self._view_timer.end()

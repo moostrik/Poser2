@@ -7,8 +7,11 @@ carry is the app's: `PerceptionFrameJoin` is made with them."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Callable, Iterable, Self, TypeAlias, TypeVar, cast
+from typing import TYPE_CHECKING, Callable, ClassVar, Iterable, Self, TypeAlias, TypeVar, cast
 
+import numpy as np
+
+from modules.camera import CameraMasks
 from modules.pose import FrameDict, Points2D
 from modules.pose import replace as replace_frame
 
@@ -22,9 +25,12 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class PerceptionResult:
     """What one model, or the depth's upload, gives for one camera's image captured at `timestamp`. A result dropped
-    before carries its players with their data None or NaN (a depth None, a mask None, a pose's points NaN)."""
+    before carries its players with their data None or NaN (a depth None, a mask None, a pose's points NaN).
+    `per_image`: one comes for every image, so a frame of an app that joins it waits for it; else one comes only for an
+    image the models were asked for (`PerceptionFrameJoin.expect`)."""
     cam_id: int
     timestamp: float
+    per_image: ClassVar[bool] = False
 
     @classmethod
     def empty(cls, cam_id: int, timestamp: float) -> Self:
@@ -48,6 +54,7 @@ def _by_camera(poses: FrameDict) -> dict[int, tuple[float, FrameDict]]:
 class Depth(PerceptionResult):
     """The depth uploaded with the image; a frame of an app with depth waits for it."""
     depth: GpuDepth | None = None
+    per_image: ClassVar[bool] = True
 
     @classmethod
     def of(cls, depth: GpuDepth) -> Depth:
@@ -87,6 +94,31 @@ class Masks(PerceptionResult):
     def dropped(self) -> Masks:
         return replace(self, masks={track_id: replace(image, mask=None, foreground=None, ready=None)
                                     for track_id, image in self.masks.items()})
+
+
+@dataclass(frozen=True)
+class FrameMasks(PerceptionResult):
+    """The camera's player masks of the image, as it found them, unfiltered: `image` uint8 (h, w) over the frame, each
+    pixel the slot of the player it shows (`NO_SLOT` none), in the straight image; `slots` the players found in it. One
+    comes for every image the camera's detector ran on; `image` None without a mask, or dropped."""
+    image: np.ndarray | None = None
+    slots: frozenset[int] = frozenset()
+    per_image: ClassVar[bool] = True
+
+    @classmethod
+    def of(cls, masks: CameraMasks) -> FrameMasks:
+        """The camera's masks of one frame, as they came."""
+        return cls(masks.cam_id, masks.timestamp, masks.image, masks.slots)
+
+    def mask(self, slot: int) -> np.ndarray | None:
+        """The player `slot`'s mask over the frame, uint8 255 where it is, else 0; None where the frame has no mask or
+        the player is not in it."""
+        if self.image is None or slot not in self.slots:
+            return None
+        return (self.image == slot).view(np.uint8) * np.uint8(255)
+
+    def dropped(self) -> FrameMasks:
+        return replace(self, image=None)
 
 
 @dataclass(frozen=True)

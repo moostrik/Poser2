@@ -141,12 +141,6 @@
         "person_segmenter_runner": {
           "interval": 1,
           "offset": 0
-        },
-        "camera_segmentation": {
-          "enabled": true,
-          "padding": 0.1,
-          "radius": 8,
-          "epsilon": 0.001
         }
       },
       "perception_frame_join": {}

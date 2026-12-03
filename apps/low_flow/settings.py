@@ -15,7 +15,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
-from modules.perception import CameraSegmenterSettings, PerceptionFrameJoinSettings, Runtime, PersonDetectorSettings, \
+from modules.perception import PerceptionFrameJoinSettings, Runtime, PersonDetectorSettings, \
     PoseDetectorSettings, PersonSegmenterSettings, ScheduledRunnerSettings, SerialUploaderSettings
 from modules.gl import Colormap
 from modules.window import WindowManagerSettings, WindowSettings
@@ -122,7 +122,6 @@ class PcGroup(BaseSettings):
     pose_detector_runner   : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's pose model's run")
     segmentation           : Group[PersonSegmenterSettings] = Group(PersonSegmenterSettings, description="The mask")
     person_segmenter_runner: Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The mask's run")
-    camera_segmentation    : Group[CameraSegmenterSettings] = Group(CameraSegmenterSettings, description="The camera's mask, filtered")
 
 
 class PerceptionGroup(BaseSettings):
@@ -185,11 +184,18 @@ class ViewCropSettings(BaseSettings):
     height:   Field[float] = Field(1.0, min=0.05, max=2.0, description="The crop's height, a share of the camera image's")
 
 
+class ViewMaskSettings(BaseSettings):
+    """ViewMask, where: the guided filter that moves the camera's mask's edge onto the image's."""
+    guided_radius: Field[float] = Field(8.0, min=0.0, max=32.0, step=1.0, description="How far the image moves the mask's edge to its own, in view pixels; 0 = off")
+    edge_contrast: Field[float] = Field(0.03, min=0.001, max=0.3, step=0.001, description="The image's brightness spread (0 to 1) above which the mask's edge follows the image's")
+
+
 class ViewLayerSettings(render.StageLayerSettings):
-    """The view's size and its crop."""
+    """The view's size; its crop and mask in their panels, in the order the view runs them."""
     width:         Field[int]   = Field(448, min=32, max=4096, step=32, description="The view's width (pixels)")
     height:        Field[int]   = Field(800, min=32, max=4096, step=32, description="The view's height (pixels)")
     crop:        Group[ViewCropSettings]      = Group(ViewCropSettings)
+    mask:        Group[ViewMaskSettings]      = Group(ViewMaskSettings, description="The player's mask: the camera's, its edge guided onto the image's")
 
 
 class _PoseMonitorSettings(render.PoseMonitorSettings):

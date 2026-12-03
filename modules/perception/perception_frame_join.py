@@ -1,11 +1,11 @@
 """PerceptionFrameJoin: a join, one camera moment's image and the results of it that its app runs, brought together as a
 `PerceptionFrame` (PERCEPTION.md, *The perception frame join*).
 
-The join is made with the result types its app joins (`Depth`, `Poses`, `Masks`, `Crops`); a frame holds only items of
+The join is made with the result types its app joins (`Depth`, `FrameMasks`, `Poses`, `Masks`, `Crops`); a frame holds only items of
 its own moment. They arrive on their own threads at their own times, each stamped with its image's capture time, and
 are matched by it: the parts of one capture carry one stamp. A moment waits, with no timer, for each item it needs:
-its depth where the app has depth, and each model's result where the models were asked for the image (`expect`, the
-crop step's asked callback). An item is in when it comes, whatever it holds (a result dropped before carries its data None or NaN), and
+each result that comes for every image (`PerceptionResult.per_image`: the depth, the camera's masks) where the app
+joins it, and each model's result where the models were asked for the image (`expect`, the crop step's asked callback). An item is in when it comes, whatever it holds (a result dropped before carries its data None or NaN), and
 taken as never coming once a later item of its stream came; a moment whose ask has not come waits for it. A stage that
 stopped holds a moment until `KEPT` newer ones wait behind it, the one bound on a wait. A result not asked or not come
 is left out of the frame. The frames go out in capture order, each camera's.
@@ -30,7 +30,7 @@ from typing import Any, Callable
 from modules.settings import BaseSettings, Field
 from modules.utils import FPS, Broadcast, CaptureStream, Latency, Stage
 
-from .perception_frame import Depth, PerceptionFrame, PerceptionFrameCallback, PerceptionResult
+from .perception_frame import PerceptionFrame, PerceptionFrameCallback, PerceptionResult
 from .upload import GpuImage
 
 logger = logging.getLogger(__name__)
@@ -65,14 +65,14 @@ class _Item:
 
 class PerceptionFrameJoin:
     """See the module docstring. Feed it with `submit_image` (the uploader's finished image callback), `submit` (each
-    result: `Depth.of` the uploader's depth, `Poses.by_camera` a pipeline stage's poses, `Masks.by_camera` the
-    segmentation's masks, `Crops.by_camera` the crop step's finished crops) and `expect` (the crop step's asked
+    result: `Depth.of` the uploader's depth, `FrameMasks.of` the camera's masks, `Poses.by_camera` a pipeline stage's
+    poses, `Masks.by_camera` the segmentation's masks, `Crops.by_camera` the crop step's finished crops) and `expect` (the crop step's asked
     callback)."""
 
     def __init__(self, settings: PerceptionFrameJoinSettings, results: tuple[type[PerceptionResult], ...]) -> None:
         self.settings: PerceptionFrameJoinSettings = settings
-        self._has_depth: bool = Depth in results
-        self._asked: tuple[type[PerceptionResult], ...] = tuple(kind for kind in results if kind is not Depth)
+        self._per_image: tuple[type[PerceptionResult], ...] = tuple(kind for kind in results if kind.per_image)
+        self._asked: tuple[type[PerceptionResult], ...] = tuple(kind for kind in results if not kind.per_image)
         # The join's own, on its thread: each stream's items by capture time
         self._images: dict[int, CaptureStream[GpuImage]] = defaultdict(lambda: CaptureStream(KEPT))
         self._results: dict[type[PerceptionResult], dict[int, CaptureStream[PerceptionResult]]] = {
@@ -167,7 +167,7 @@ class PerceptionFrameJoin:
 
     def _ready(self, cam_id: int, timestamp: float) -> bool:
         """Whether the moment has every item it needs, or knows the rest never come."""
-        if self._has_depth and not self._settled(Depth, cam_id, timestamp):
+        if not all(self._settled(kind, cam_id, timestamp) for kind in self._per_image):
             return False
         if not self._asked:
             return True

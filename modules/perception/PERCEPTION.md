@@ -8,7 +8,7 @@ every app uses them together, and the crop step and the detectors read the uploa
 on is in [INPUT_THREADS.md](../flow/INPUT_THREADS.md). **(deduction)** marks what is inferred.
 
 No code in the package is one app's: the face model is smile's alone, the segmentation hd_trio's and low_flow's,
-`CameraSegmenter` low_flow's, `CameraPoseProducer` deep_flow's and low_flow's, but each is general code with one user, as the camera's backends are.
+`CameraPoseProducer` deep_flow's and low_flow's, but each is general code with one user, as the camera's backends are.
 
 ## The parts
 
@@ -28,7 +28,6 @@ frame and its join sit at the root.
 | `PoseDetector`                       | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
 | `CameraPoseProducer`                 | `pose/camera_pose_producer.py`                      | its own        | the poses a camera makes, live or recorded, as pose sets           |
 | `PersonSegmenter`                    | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
-| `CameraSegmenter`                    | `segmentation/camera_segmenter.py`                  | its own        | the camera's masks, each player's at its crop, filtered            |
 | `PersonDetector`                     | `person/`                                           | its own        | the camera's YOLO, the players' boxes on the PC (the PC detector, perception's last model) |
 | `FaceDetector`                       | `face/`                                             | its own        | SCRFD and the 106 landmarks, the faces (smile)                     |
 | `Runner`, `ScheduledRunner`          | `runner/runner.py`                                  | its stage's    | runs a model on its own thread and stream, a `utils.Stage`         |
@@ -137,19 +136,15 @@ each pixel the slot of the player it shows, at the detector's 640x512 ([OAK4.md]
 and RVM is not loaded. A recording holds no masks, so a replay runs RVM. The camera's mask is coarse, its edge 4 px off
 RVM's in the crop on average, and moves more from frame to frame ([TIMING.md](TIMING.md#lowflows-mask-from-the-camera-the-probe)).
 
-`CameraSegmenter` (`segmentation/camera_segmenter.py`) takes the segmentation's crops, as RVM does, and the camera's
-masks (`CameraMasks`), and puts each batch together with the masks of its images by camera and capture time
-(`MaskJoin`, `segmentation/mask_join.py`). The masks come later than the image, after the detector, the suppression and
-the tracker on the camera, so a batch waits for them and the newer ones wait behind it, in order; a batch whose masks
-never come goes on with them None, counted, once a newer mask of its camera came or four batches wait. Its thread's
-inbox holds two crop batches and two masks of each camera; beyond that the oldest is dropped and counted, a dropped
-batch joined without its crops, so it goes on in its place with its masks None. Each player's
-mask is cut at its crop's box from the mask of slots and brought to the crop's size bilinearly, then filtered by the
-fast guided filter (He and Sun 2015, `segmentation/guided_filter.py`), the color crop its guide, its coefficients at
-1/4 of the size (`radius`, `epsilon`), which moves the mask's edge onto the picture's. These steps run as one CUDA
-graph (`MaskGraph`), captured again when a size or a setting changes: launched kernel by kernel from Python they took 6
-to 7 ms in the app, as one graph 1 ms ([TIMING.md](TIMING.md#lowflows-mask-from-the-camera-the-build)). A player the camera's mask does not
-hold (lost to the tracker, or not picked) goes on with its mask None, as a dropped RVM batch hands it on.
+Perception hands the camera's masks on as they came, unfiltered: each frame's mask of slots is a result of its own
+(`FrameMasks`, beside RVM's `Masks`), which the perception frame join pairs with its image by capture time. One comes
+for every image the camera's detector ran on, so the join waits for it as for the depth (`PerceptionResult.per_image`);
+it comes later than the image, after the detector, the suppression and the tracker on the camera, and an image the
+detector skipped goes out without one once a later mask came. No crop is cut for it: the crop step cuts nothing on this
+route. The render refines it where it holds the frame: low_flow's view cuts the player's mask at its window and moves
+its edge onto the view's image with the GL guided filter deep_flow's view uses (`ViewMask` in
+`apps/low_flow/render/layers/view/view_mask.py`). A player the camera's mask does not hold (lost to the tracker, or not
+picked) has no mask.
 
 ## From the frame to the model
 

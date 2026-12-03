@@ -1,16 +1,20 @@
 """The view stage: the flow's view of a frame, the stage before the motion.
 
 `ViewInput` is the frame as the app hands it each tick: its color image on the camera image's view (taken into GL by
-the capture's source layer), its capture time and its player's mask from the segmentation.
+the capture's source layer), its capture time and its player's mask: RVM's at its crop, or the camera's over the frame.
 `ViewOutput` is what the color stage and the motion read. The view cuts a fixed window from the camera image
-(`ViewCrop`), so the motion measures the player, not a moving window; `ViewMask` places the mask at the box its crop
-was cut at, in the same window, so the image and the mask of one capture lie on each other. The view is made again
+(`ViewCrop`), so the motion measures the player, not a moving window; `ViewMask` places RVM's mask at the box its crop
+was cut at, or cuts the camera's at the window and guides its edge onto the view's image, so the image and the mask of
+one capture lie on each other. The view is made again
 when a new capture comes in, told by its capture time, or when a setting it is made with changes (`made`).
 """
 
 # Standard library imports
 from dataclasses import dataclass
 from typing import Annotated
+
+# Third-party imports
+import numpy as np
 
 # Local application imports
 from modules.flow import HasPorts, Port, TextureKind, fixed_window
@@ -26,10 +30,12 @@ from .view_mask import ViewMask
 @dataclass
 class ViewInput:
     """One camera's frame for the view stage: `image` its color on the camera image's view; `timestamp` its capture
-    time, the capture's identity (None: no frame yet); `mask` its player's segmentation, or None without a player."""
+    time, the capture's identity (None: no frame yet); its player's mask, None without a player: `mask` RVM's, or
+    `frame_mask` the camera's over the frame (uint8, 255 where the player is)."""
     image: Annotated[Texture, TextureKind.IMAGE]
     timestamp: float | None
     mask: segmentation.Image | None = None
+    frame_mask: np.ndarray | None = None
 
 
 @dataclass
@@ -48,7 +54,7 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         self.settings: ViewLayerSettings = settings
 
         self._crop: ViewCrop = ViewCrop(settings.crop)
-        self._mask: ViewMask = ViewMask()
+        self._mask: ViewMask = ViewMask(settings.mask)
 
         self._window: Rect = Rect(0.0, 0.0, 1.0, 1.0)  # the window, uv on the camera image, rows down
         self._made: tuple | None = None                 # the frame and the settings the view was made from
@@ -121,7 +127,8 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         if not image.allocated or not view.allocated:
             return
         s: ViewLayerSettings = self.settings
-        made: tuple = (input.timestamp, image.width, image.height, view.width, view.height, self._crop.made_with)
+        made: tuple = (input.timestamp, image.width, image.height, view.width, view.height, self._crop.made_with,
+                       self._mask.made_with)
         if made == self._made:
             return
         self._made = made
@@ -133,4 +140,7 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         BlendState.set_blend_mode(BlendState.BlendMode.DISABLED)
         self._crop.crop(image, self._window)
         BlendState.pop()
-        self._mask.place(input.mask, self._window)
+        if input.frame_mask is not None:
+            self._mask.guide(input.frame_mask, self._window, view)
+        else:
+            self._mask.place(input.mask, self._window)

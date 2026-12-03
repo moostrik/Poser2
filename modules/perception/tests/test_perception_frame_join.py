@@ -8,8 +8,9 @@ from typing import cast
 import numpy as np
 import torch
 
-from modules.perception import (Depth, GpuDepth, GpuImage, PerceptionFrame, PerceptionFrameJoin, PerceptionFrameJoinSettings,
-                               Masks, Poses, segmentation)
+from modules.camera import CameraMasks, NO_SLOT
+from modules.perception import (Depth, FrameMasks, GpuDepth, GpuImage, PerceptionFrame, PerceptionFrameJoin,
+                               PerceptionFrameJoinSettings, Masks, Poses, segmentation)
 from modules.perception.perception_frame_join import KEPT
 from modules.pose import BBox, Frame, FrameDict, Points2D
 from modules.utils import Rect
@@ -36,6 +37,11 @@ def poses(t: float, cam_id: int = 0) -> Poses:
 def masks(t: float, cam_id: int = 0) -> Masks:
     """The segmentation's result for the frame captured at `t`, found by the poses it was cut for."""
     return Masks.by_camera(players(t, cam_id), {0: segmentation.Image(mask=torch.full((1,), t), foreground=torch.zeros(1))})[0]
+
+
+def camera_masks(t: float, cam_id: int = 0) -> CameraMasks:
+    """The camera's masks of the frame captured at `t`: player 1 at the top right, the rest nobody."""
+    return CameraMasks(cam_id, t, np.array([[NO_SLOT, 1], [NO_SLOT, NO_SLOT]], np.uint8), frozenset({1}), straightened=True)
 
 
 class PerceptionFrameJoinTest(unittest.TestCase):
@@ -213,6 +219,31 @@ class PerceptionFrameTypesTest(unittest.TestCase):
         join = self.make(Depth)
         with self.assertRaises(ValueError):
             join.submit(poses(1.0))
+
+    def test_the_cameras_masks_come_for_every_image_and_its_moment_waits_for_them_unasked(self) -> None:
+        join = self.make(FrameMasks)
+        join.submit_image(image(1.0))
+        join.settle()
+        self.assertEqual(self.frames, [])                       # its masks are on their way
+        join.submit(FrameMasks.of(camera_masks(1.0)))
+        join.submit_image(image(2.0))
+        join.submit(FrameMasks.of(camera_masks(3.0)))          # the detector skipped 2.0: a later one says so
+        join.settle()
+        self.assertEqual([f.timestamp for f in self.frames], [1.0, 2.0])
+        self.assertEqual((FrameMasks in self.frames[0], FrameMasks in self.frames[1]), (True, False))
+
+    def test_a_dropped_frame_mask_has_no_image(self) -> None:
+        self.assertIsNone(FrameMasks.of(camera_masks(1.0)).dropped().image)
+
+
+class FrameMasksTest(unittest.TestCase):
+    def test_a_players_mask_is_where_its_slot_is(self) -> None:
+        masks = FrameMasks.of(camera_masks(1.0))
+        mask = masks.mask(1)
+        assert mask is not None
+        self.assertEqual((mask.dtype, mask.tolist()), (np.uint8, [[0, 255], [0, 0]]))
+        self.assertIsNone(masks.mask(2))                        # not found in the frame
+        self.assertIsNone(FrameMasks(0, 1.0).mask(1))           # no mask
 
 
 if __name__ == '__main__':

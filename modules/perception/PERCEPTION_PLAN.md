@@ -29,14 +29,7 @@ step runs only the tests it needs and its app; nothing needs a player.
 
 ## A. The masks
 
-A1. **The guided filter is a render step** (where it belongs: the render holds the frame and the crops). Today perception refines
-   the camera's masks mid-pipeline (`CameraSegmenter`: its own `MaskJoin`, a crop cut, a CUDA guided filter), while
-   deep_flow already refines its depth mask in the render (`GuidedFilter` shader, `view_mask.py`). Perception hands
-   the camera's masks on unfiltered (one per slot over the frame), the perception frame join pairs them with their
-   frame (their own `PerceptionFrame` entry beside RVM's `Masks`), and low_flow's view stage takes both shapes: a frame mask is cut at the player's crop and refined by
-   deep_flow's shader (settings there: enabled, radius, epsilon); RVM's per-crop matte passes as today.
-   `CameraSegmenter`, `MaskJoin`, `guided_filter.py`, `MaskProducer` and `CameraSegmenterSettings` go.
-A2. **The PC runs YOLO26n-seg too** (P1: every model the camera runs exists on the PC). Export it with the camera's
+A1. **The PC runs YOLO26n-seg too** (P1: every model the camera runs exists on the PC). Export it with the camera's
    one-to-one head and mask prototypes (as H2 did for YOLO26n), its card `YOLO26N_SEG` in `models.py`, low_flow's
    three engines, masks decoded on the GPU as the camera's. No app wires it yet: low_flow takes the camera's masks on CAMERA and RVM on PC.
 
@@ -70,7 +63,7 @@ Both pipelines run the same parts, each its own copy: the person detector (YOLO2
 suppression), the tracker (the device's against `OcSortTracker`, each its own `LOST_TIME`), the picker (its gates and order), a
 player's end (the stay timeout, a removed track), the crop (`crop_rectangle` against `CropExtractor`: padding, the
 model's aspect), the lost player's crop box (oak4's against `pose_box`), the pose model (RTMPose-L, the camera's
-w8a16 against the PC's FP16), and after A2 the mask model (YOLO26n-seg). The straightening shares one source
+w8a16 against the PC's FP16), and after A1 the mask model (YOLO26n-seg). The straightening shares one source
 (`modules/camera`'s geometry) and needs no guard.
 
 C1. **Parity guards** (P1, P2). Today nothing fails when the two copies of a rule drift apart. In the top-level
@@ -84,8 +77,7 @@ C1. **Parity guards** (P1, P2). Today nothing fails when the two copies of a rul
      run when either side's model or values change
 
 Checks, per step:
-- A1: the render's tests; low_flow on CAMERA: the mask's time against today's, its edges judged by eye (Matthias).
-- A2: a probe on one recording: the PC's YOLO26n-seg masks against the camera's (mask IoU, time).
+- A1: a probe on one recording: the PC's YOLO26n-seg masks against the camera's (mask IoU, time).
 - B1, B2: each app's settings-file test; low_flow on both devices, deep_flow, white_space and hd_trio
   with their show recordings, smile start.
 - C1: the differential test in the full suite; the comparison script once on LowMeasure, its figures in TIMING.md.

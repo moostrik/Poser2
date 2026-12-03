@@ -9,15 +9,15 @@ import time
 from collections.abc import Callable
 from functools import partial
 
-from modules.camera import CameraSource, CameraHealth, CameraTracklets, TiltCorrection, TrackletDict
-from modules.camera.oak4 import Camera, DETECTOR_SIZE, delivered_size, picker_gates
+from modules.camera import CameraMasks, CameraSource, CameraHealth, CameraTracklets, TiltCorrection, TrackletDict
+from modules.camera.oak4 import Camera, delivered_size, picker_gates
 from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.tracker import PerCamTracker, OcSortTracker, PlayerGates, player_gates
 from modules.pose import pipeline, FrameDict, configure_features
-from modules.perception import pose, person, segmentation, CameraPoseProducer, CropExtractor, GpuImage, Perception, PerceptionFrameJoin, Masks, PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, SerialUploader
+from modules.perception import pose, person, segmentation, CameraPoseProducer, Crop, CropExtractor, FrameMasks, GpuImage, Perception, PerceptionFrameJoin, Masks, PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, SerialUploader
 from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
@@ -100,44 +100,41 @@ class LowFlowMain:
         if producer_type == PoseProducerType.CAMERA or plays_poses(producer_type, replaying):
             self.camera_pose_producer = CameraPoseProducer(max_players)
         # Each crop is cut at its model's input size: one antialiased resample from the camera frame
-        # The segmentation, on its own crops, at the cameras' delivered rows: the largest a player can be; RVM, or with
-        # the camera's poses the camera's masks, filtered on the PC
-        rows: int = max(delivered_size(cam.color, cam.resolution, cam.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
-        self.segmenter: segmentation.MaskProducer
+        # The masks: with the camera's poses the camera's, as it found them, which the render's view refines; else RVM's,
+        # on its own crops, at the cameras' delivered rows: the largest a player can be
+        self.segmenter: segmentation.PersonSegmenter | None = None
+        segmentation_crops: tuple[Crop, ...] = ()
         if camera_masks(producer_type, replaying):
-            camera_segmenter = segmentation.CameraSegmenter(perception.pc.camera_segmentation, segmentation.crop_size(rows),
-                                                            DETECTOR_SIZE)
             for camera in self.cameras:
                 assert isinstance(camera, Camera)       # the OAK4's, live or fed
-                camera.add_masks_callback(camera_segmenter.submit_masks)
-            self.segmenter = camera_segmenter
-            segmentation_crop = (perception.pc.camera_segmentation, *camera_segmenter.crop_size, None)
+                camera.add_masks_callback(self._on_camera_masks)
             perception.pc.segmentation.set_inactive()           # RVM is not loaded
             perception.pc.person_segmenter_runner.set_inactive()
         else:
-            rvm = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, perception.pc.segmentation, perception.pc.person_segmenter_runner,
-                                             max_players, segmentation.crop_size(rows))
-            self.segmenter = rvm
-            segmentation_crop = (perception.pc.segmentation, *rvm.crop_size, rvm)
-            perception.pc.camera_segmentation.set_inactive()
+            rows: int = max(delivered_size(cam.color, cam.resolution, cam.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
+            self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, perception.pc.segmentation, perception.pc.person_segmenter_runner,
+                                                          max_players, segmentation.crop_size(rows))
+            segmentation_crops = ((perception.pc.segmentation, *self.segmenter.crop_size, self.segmenter),)
         self.pose_producer: pose.PoseDetector | CameraPoseProducer
         if self.camera_pose_producer is not None:
             for camera in self.cameras:
                 assert isinstance(camera, (Camera, replay.Camera))      # one that hands on poses
                 camera.add_poses_callback(self.camera_pose_producer.submit)
             self.pose_producer = self.camera_pose_producer
-            self.crops = CropExtractor(segmentation_crop, max_players=max_players)
+            self.crops = CropExtractor(*segmentation_crops, max_players=max_players)
         else:
             pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, perception.pc.pose, perception.pc.pose_detector_runner, max_players)
-            self.crops = CropExtractor((perception.pc.pose, pose_detector.card.width, pose_detector.card.height, pose_detector), segmentation_crop, max_players=max_players)
+            self.crops = CropExtractor((perception.pc.pose, pose_detector.card.width, pose_detector.card.height, pose_detector), *segmentation_crops, max_players=max_players)
             self.crops.add_set_callback(pose_detector.submit)
             pose_detector.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
             self.pose_producer = pose_detector
-        self.crops.add_image_callback(self.segmenter.submit, segmentation_crop[0])
+        if self.segmenter is not None:
+            self.crops.add_image_callback(self.segmenter.submit, perception.pc.segmentation)
         self.perception = Perception(max_players, self.crops, self.pose_producer, self.person_detector)
         # the image and the mask of one moment, for the render; the poses are not in it: the render takes the
         # interpolated poses at its tick
-        self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join,(Masks,))
+        self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join,
+                                                         (Masks,) if self.segmenter is not None else (FrameMasks,))
 
         # The camera's thread only hands its frames and tracklets over: the frames to the uploader and to the recorder
         # as they came, the tracklets to the uploader, which straightens them with their frame and hands them to the
@@ -168,10 +165,11 @@ class LowFlowMain:
         self.uploader.add_tracklet_callback(self.recorder.submit_tracklets)
 
         # The players to perception, and to the board for the perception monitor; the crop step, on perception's
-        # thread, tells the masks asked to the perception frame join
+        # thread, tells RVM's masks asked to the perception frame join
         if self.tracker is not None:
             self.tracker.add_tracklet_callback(self._on_players)
-        self.crops.add_asked_callback(self._on_masks_asked, segmentation_crop[0])
+        if self.segmenter is not None:
+            self.crops.add_asked_callback(self._on_masks_asked, perception.pc.segmentation)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames
@@ -191,7 +189,8 @@ class LowFlowMain:
         self.uploader.add_finished_gpu_image_callback(self._on_image)
         self.uploader.add_snapshot_callback(self.perception.submit)
         # PERCEPTION FRAME JOIN — each uploaded image and its masks, as one frame on the board
-        self.segmenter.add_segmentation_callback(self._on_masks)
+        if self.segmenter is not None:
+            self.segmenter.add_segmentation_callback(self._on_masks)
         self.perception_frame_join.add_frame_callback(self.board.set_perception_frame)
         self.perception_frame_join.add_latency_callback(partial(self.board.set_time_sample, Series.CAPTURE_LATENCY))
 
@@ -224,7 +223,8 @@ class LowFlowMain:
         if self.person_detector is not None:
             self.person_detector.start()
         self.pose_producer.start()
-        self.segmenter.start()
+        if self.segmenter is not None:
+            self.segmenter.start()
         self.pipeline.start()
         self.perception.start()
         self.perception_frame_join.start()
@@ -250,13 +250,18 @@ class LowFlowMain:
             self.board.set_time_sample(Series.CAMERA_INTERVAL, (image.timestamp - last) * 1000.0, image.timestamp)
 
     def _on_masks_asked(self, timestamp: float, cam_id: int, asked: FrameDict | None) -> None:
-        """An image's segmentation crops, on perception's thread: the perception frame join hears whether masks
+        """An image's segmentation crops, on perception's thread: the perception frame join hears whether RVM's masks
         come for the image, so a frame without a player does not wait."""
+        assert self.segmenter is not None
         self.perception_frame_join.expect(cam_id, timestamp, bool(asked) and self.segmenter.settings.enabled)
 
     def _on_masks(self, poses: FrameDict, masks: segmentation.ImageDict) -> None:
-        """The segmentation's masks, on its thread, to the perception frame join, one result a camera."""
+        """RVM's masks, on its thread, to the perception frame join, one result a camera."""
         self.perception_frame_join.submit(*Masks.by_camera(poses, masks))
+
+    def _on_camera_masks(self, masks: CameraMasks) -> None:
+        """The camera's masks of one frame, on its callback thread, to the perception frame join as they came, queued."""
+        self.perception_frame_join.submit(FrameMasks.of(masks))
 
     def _record_poses(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
         """An image set's poses with its capture times, on the producer's thread, to the recorder as they are: their
@@ -324,7 +329,8 @@ class LowFlowMain:
         self.osc_sound.stop()
 
         self.pose_producer.stop()
-        self.segmenter.stop()
+        if self.segmenter is not None:
+            self.segmenter.stop()
         self.perception_frame_join.stop()
         if self.person_detector is not None:
             self.person_detector.stop()

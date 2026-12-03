@@ -1,5 +1,3 @@
-from .settings import CameraSegmenterSettings, PersonSegmenterSettings
+from .settings import PersonSegmenterSettings
 from .person_segmenter import PersonSegmenter, crop_size
-from .camera_segmenter import CameraSegmenter
-from .mask_producer import MaskProducer
 from .image import Image, ImageDict, ImageCallback

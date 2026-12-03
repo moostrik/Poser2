@@ -6,6 +6,10 @@
       "center_x": 0.5,
       "center_y": 0.5,
       "height": 1.0
+    },
+    "mask": {
+      "guided_radius": 8.0,
+      "edge_contrast": 0.03
     }
   },
   "color": {
