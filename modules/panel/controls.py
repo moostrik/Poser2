@@ -305,17 +305,29 @@ CONTROLS: dict[Widget, type[Control]] = {}     # filled by Control.__init_subcla
 # -- bool controls -------------------------------------------------------------
 
 class Switch(Control):
-    """A switch: its whole box is its click target, its name included; the pill shows the state."""
+    """A switch: its whole box is its click target, its name included; the pill shows the state. A read-only one is a
+    lamp, lit in the hue when on and dark when off."""
     widget = Widget.switch
     natural = True
 
     def build(self) -> None:
+        if self.field.access is Access.READ:
+            with self.box():
+                self.lamp = ui.element("span").classes("poser-lamp poser-bool-lamp")
+            self.show(self.shown)
+            return
         with self.box("poser-switch-box"):
             self.element = ui.switch(value=self.shown).props("dense" + self.lock(readonly=False))
         if not self.locked:
             self.box_element.on("click", lambda: self.commit(not self.value()))
 
     def show(self, value: Any) -> None:
+        if self.field.access is Access.READ:
+            if value:
+                self.lamp.classes(add="poser-lamp-on")
+            else:
+                self.lamp.classes(remove="poser-lamp-on")
+            return
         self.element.set_value(value)
 
 
@@ -354,7 +366,7 @@ class Status(Control):
 
 
 class ActionButton(Control):
-    """A button that fires the field's callbacks: a grey filled box, its word centered, in the group's hue only while
+    """A button that fires the field's callbacks: a box with a white edge, its word centered, in the group's hue only while
     pressed; it holds no value and binds nothing."""
     widget = Widget.button
     natural = True

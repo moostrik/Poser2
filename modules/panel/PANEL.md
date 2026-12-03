@@ -207,6 +207,9 @@ and the max, by pointer events, so a mouse and a touch alike; the held digit tak
 drag types the value. Quasar has no draggable number. A ranged number shows a small upright bar beside its value,
 filled to where the value sits in its range.
 
+A read-only bool is a lamp in its box, lit in the hue when on and dark when off; a status light's colors are only a
+verdict's (`Widget.status`).
+
 ### The layer lists
 
 `LayerList` (`Widget.layer_list`) is a list of an enum's members as layers in draw order, the bottom first, the

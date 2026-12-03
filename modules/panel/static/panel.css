@@ -39,8 +39,6 @@
     --poser-light-unknown: #656c76;
     --poser-field: #161b22;             /* Primer bgColor-inset: a widget's box, darker than what it sits on */
     --poser-field-edge: #3d444d;        /* Primer borderColor-default: a widget's box edge */
-    --poser-button-fill: #373e47;       /* a button at rest: a grey filled box, lighter than a widget's box */
-    --poser-button-edge: #636c76;
 }
 
 html { overflow-y: scroll; }
@@ -117,7 +115,7 @@ body { color: var(--poser-text); }
 .poser-field { overflow: hidden; }
 
 /* A widget's box: Quasar's outlined dense field, 40 px, its name inside at the left, its control at the right on the
-   same line. A read-only value's box has a dashed edge. */
+   same line. */
 .poser-box-field { --poser-box-height: 40px; }
 /* In a cell of the grid or the pinned bar's inputs, a box and a button fill it; elsewhere (a pinned light) they take
    their natural width. */
@@ -133,7 +131,6 @@ body { color: var(--poser-text); }
 .poser-box-field .q-field--borderless .q-field__control:before { border: none; }
 .poser-box-field .q-field--borderless { flex: none; }
 .poser-box-field .q-field--borderless input { field-sizing: content; }
-.poser-feedback .poser-box-field .q-field__control:before { border-style: dashed; }
 .poser-box-field.q-field--highlighted .q-field__control:after { border-width: 1px; }
 .poser-field .q-select .q-field__native { justify-content: flex-end; text-align: right; }
 .poser-field .q-select .q-field__append, .poser-field .q-field__append .q-icon { color: var(--poser-text); }
@@ -187,14 +184,17 @@ body { color: var(--poser-text); }
 .poser-color .q-field__append .q-btn .q-icon { display: none; }
 
 /* A button: a grey filled box, its white word centered, in the hue only while pressed. */
-.poser-button.q-btn { height: 40px; background: var(--poser-button-fill); color: var(--poser-text);
-    border: 1px solid var(--poser-button-edge); border-radius: 4px; }
+.poser-button.q-btn { height: 40px; background: var(--poser-field); color: var(--poser-text);
+    border: 1px solid var(--poser-text); border-radius: 4px; }
 .poser-button.q-btn:active { background: var(--q-primary); border-color: var(--q-primary); }
 .poser-button .q-focus-helper { display: none; }
 
 /* A status light: a flat lamp at the right of its box, in its verdict's color with a glow, the box's edge in that
    color; grey when the verdict is unknown. */
 .poser-lamp { width: 20px; height: 20px; border-radius: 50%; flex: none; background: var(--poser-light-unknown); }
+/* A read-only bool's lamp: dark off, the hue on. */
+.poser-bool-lamp { background: var(--poser-field-edge); }
+.poser-bool-lamp.poser-lamp-on { background: var(--q-primary); }
 .poser-status.poser-light-ok .poser-lamp { background: var(--poser-success); box-shadow: 0 0 10px 2px var(--poser-light-ok); }
 .poser-status.poser-light-warning .poser-lamp { background: var(--poser-attention); box-shadow: 0 0 10px 2px var(--poser-light-warning); }
 .poser-status.poser-light-error .poser-lamp { background: var(--poser-danger); box-shadow: 0 0 10px 2px var(--poser-light-error); }
@@ -220,7 +220,6 @@ body { color: var(--poser-text); }
 .poser-list { display: flex; flex-direction: column; box-sizing: border-box; padding: 0 10px 8px 6px;
     min-height: var(--poser-list-height, 40px); background: var(--poser-field); border: 1px solid var(--poser-field-edge);
     border-radius: 4px; }
-.poser-feedback .poser-list { border-style: dashed; }
 .poser-list-title { height: 40px; flex: none; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
 .poser-list-rows { gap: 0; flex: none; }
 .poser-list-row { height: 32px; flex: none; align-items: center; gap: 8px; padding: 0 0 0 4px; border-radius: 3px;

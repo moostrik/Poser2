@@ -23,6 +23,7 @@ class Mode(Enum):
 
 class Widgets(BaseSettings):
     switch:       Field[bool]        = Field(True, description="switch")
+    lamp:         Field[bool]        = Field(True, access=Field.READ, description="lamp")
     button:       Field[bool]        = Field(False, widget=Widget.button, description="button")
     status:       Field[Verdict]     = Field(Verdict.GREY, widget=Widget.status, access=Field.READ, pinned=Pinned.MAIN,
                                              label="Camera", description="status")
