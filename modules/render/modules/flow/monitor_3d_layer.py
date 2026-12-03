@@ -12,14 +12,14 @@ from .monitor_2d_layer import Monitor2DLayer, Monitor2DLayerSettings, MonitorVie
 
 class OrbitSettings(BaseSettings):
     """The 3D views' camera around the box, which the mouse turns and zooms, and the panel too."""
-    yaw: Field[float] =             Field(0.0, min=-180.0, max=180.0, advanced=True, description="Turn around the vertical axis (degrees); 0 = from the front", access=Field.READWRITE)
-    pitch: Field[float] =           Field(0.0, min=-PITCH_LIMIT, max=PITCH_LIMIT, advanced=True, description="Turn up or down (degrees)", access=Field.READWRITE)
-    zoom: Field[float] =            Field(1.0, min=ZOOM_LIMITS[0], max=ZOOM_LIMITS[1], widget=Widget.log_slider, advanced=True, description="1 frames the box", access=Field.READWRITE)
+    yaw: Field[float] =             Field(0.0, min=-180.0, max=180.0, description="Turn around the vertical axis (degrees); 0 = from the front", access=Field.READWRITE)
+    pitch: Field[float] =           Field(0.0, min=-PITCH_LIMIT, max=PITCH_LIMIT, description="Turn up or down (degrees)", access=Field.READWRITE)
+    zoom: Field[float] =            Field(1.0, min=ZOOM_LIMITS[0], max=ZOOM_LIMITS[1], widget=Widget.log_slider, description="1 frames the box", access=Field.READWRITE)
 
 
 class Monitor3DLayerSettings(Monitor2DLayerSettings):
-    """Configuration for Monitor3DLayer: the flat monitor's, and in its advanced fields the cube's opacity, depth fade
-    and slice, and the orbit."""
+    """Configuration for Monitor3DLayer: the flat monitor's, in its advanced fields the cube's opacity, depth fade
+    and slice, and the orbit in its own group."""
     scale: Field[float] =           Field(1.0, min=0.01, max=100.0, widget=Widget.log_slider, advanced=True, description="Multiplier on the values; in the cube, 1 after it is full")
     legend: Field[bool] =           Field(True, advanced=True, description="The overlay: titles, log axes, the color key, and in 3D the box, its axes and the slice's frame")
     opacity: Field[float] =         Field(6.0, min=0.1, max=100.0, widget=Widget.log_slider, advanced=True, description="The cube: how much a full sample hides what is behind it, per box width")

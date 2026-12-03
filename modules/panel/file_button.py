@@ -1,5 +1,5 @@
 """The file button of a part with settings files, the setup's in the header and a tab's in the tab bar: the textbook
-preset menu."""
+file menu."""
 
 from __future__ import annotations
 
@@ -38,7 +38,8 @@ def confirm(question: str, action: str, *, color: str = "primary") -> Ask:
 def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
     """Part *file.part*'s file button, in the current slot: "<part>: <file>", with a dot when the values differ from
     the file. Its menu lists the files, a check on the loaded one and a star on the startup one; a pick loads it,
-    asking "Discard changes?" first when there are any. Then Save, Save as…, Revert, Set as startup and Delete…;
+    asking "Discard changes?" first when there are any; the loaded one is no pick. Then Save, Save as…, Revert (which
+    asks as a pick does), Set as startup and Delete…;
     *compact* makes it small, for the tab bar. Its dialogs open in the slot it is built in, not in the menu, which
     is gone once an item is picked."""
     label: str = generate_label(file.part)
@@ -82,7 +83,8 @@ def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
 
     def revert() -> None:
         name = file.name
-        notify(file.revert(), f"Reverted {label} to '{name}'", f"{label} '{name}' could not be loaded")
+        file.revert(discard,
+                    lambda ok: notify(ok, f"Reverted {label} to '{name}'", f"{label} '{name}' could not be loaded"))
 
     def set_startup() -> None:
         file.set_startup()
@@ -98,12 +100,12 @@ def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
         with slot:
             confirm(f"Delete {label} '{name}'?", "Delete", color="negative")(gone)
 
-    with ui.button().props("dense flat no-caps" + (" size=sm" if compact else "")).classes(
+    with ui.button(color=None).props("dense flat no-caps" + (" size=sm" if compact else "")).classes(
             "poser-file-button min-w-0") as button:
         text = ui.label().classes("truncate")
         dot = ui.label("•").classes("poser-file-dot")
         ui.tooltip(f"{label} file")
-        menu = ui.menu().props("auto-close")
+        menu = ui.menu().props("auto-close").classes("poser-file-menu")
 
     def fill() -> None:
         """The menu, from the files as they are now."""
@@ -128,7 +130,7 @@ def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
     menu.on("before-show", lambda _: fill())
 
     def show() -> None:
-        text.set_text(f"{label}: {file.name if file.name is not None else '—'}")
+        text.set_text(f"{file.part}: {file.name if file.name is not None else '—'}")
         dot.set_visibility(file.changed)
 
     show()

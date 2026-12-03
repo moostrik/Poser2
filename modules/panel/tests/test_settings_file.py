@@ -82,7 +82,9 @@ class TestSettingsFile(unittest.TestCase):
 
     def test_reverted_clears_the_dot_and_loads_the_file(self) -> None:
         self.write(self.root.setup, "speed", 2.0)
-        self.assertTrue(self.file.revert())
+        asked, done = self.revert()
+        asked[0]()
+        self.assertEqual(done, [True])
         self.assertEqual(self.root.setup.speed, 1.0)
         self.assertFalse(self.file.changed)
 
@@ -126,7 +128,7 @@ class TestSettingsFile(unittest.TestCase):
         self.assertIsNone(self.file.name)
         self.assertTrue(self.file.changed)
         self.assertEqual(self.file.names(), ["studio"])
-        self.assertFalse(self.file.revert())
+        self.assertEqual(self.revert(), ([], [False]))
         self.assertFalse(self.file.save())
 
     def test_no_startup_file_is_no_file_loaded(self) -> None:
@@ -142,6 +144,27 @@ class TestSettingsFile(unittest.TestCase):
         done: list[bool] = []
         self.file.pick(name, asked.append, done.append)
         return asked, done
+
+    def revert(self) -> tuple[list[Callable[[], Any]], list[bool]]:
+        asked: list[Callable[[], Any]] = []
+        done: list[bool] = []
+        self.file.revert(asked.append, done.append)
+        return asked, done
+
+    def test_the_loaded_file_is_no_pick(self) -> None:
+        self.write(self.root.setup, "speed", 2.0)
+        self.assertEqual(self.pick("studio"), ([], []))
+        self.assertEqual(self.root.setup.speed, 2.0)
+        self.assertTrue(self.file.changed)
+
+    def test_revert_without_changes_loads_at_once(self) -> None:
+        self.assertEqual(self.revert(), ([], [True]))
+
+    def test_revert_with_changes_asks_first(self) -> None:
+        self.write(self.root.setup, "speed", 2.0)
+        asked, done = self.revert()
+        self.assertEqual((len(asked), done), (1, []))
+        self.assertEqual(self.root.setup.speed, 2.0)
 
     def test_a_pick_without_changes_loads_at_once(self) -> None:
         self.file.save_as("show")

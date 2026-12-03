@@ -74,7 +74,7 @@ class Field(Generic[T]):
         label: str | None = None,        # UI hint only — the control's title in the panel
         unit: str | None = None,         # UI hint only — shown after the value in pinned chips (e.g. 'ms', 'fps')
         block: str | None = None,        # UI hint only — this field starts a block, its text the block's label ("": none)
-        width: int | None = None,        # UI hint only — Tailwind width step for a fixed-width control
+        width: int | None = None,        # UI hint only — the columns the field spans in the panel's grid (default 1)
         access: Access = Access.WRITE,
         visible: bool = True,
         pinned: Pinned | None = None,    # UI hint only — the row of the pinned bar it is in too

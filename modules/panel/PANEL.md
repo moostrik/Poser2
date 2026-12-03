@@ -59,11 +59,12 @@ One line: the title, the setup's file button, the log and connection buttons, an
 ## Settings files
 
 Each part with files ([SETTINGS.md, The store](../settings/SETTINGS.md#the-store)) has one file button
-(`file_button.file_button`), the textbook preset menu: the setup's in the header, a tab's in the tab bar while that
+(`file_button.file_button`), the textbook file menu: the setup's in the header, a tab's in the tab bar while that
 tab is selected. It shows the part and the loaded file, "setup: show_v2", with a dot when the values differ from the
-file. Its menu lists the files, a check on the loaded one and a star on the startup one; picking one loads it, after
-"Discard changes?" when the values differ. Below them: Save, Save as…, Revert, Set as startup and Delete…, which asks
-first. Save with no file loaded is Save as.
+file. Its menu lists the files, a check on the loaded one and a star on the startup one; picking another loads it,
+after "Discard changes?" when the values differ. Below them: Save, Save as…, Revert, which asks as a pick does, Set as
+startup and Delete…, which asks first. Save overwrites the loaded file without a question; with no file loaded it is
+Save as. A dialog leaves the page where it is: the body's own scrollbar, which Quasar gives it, is hidden.
 
 The loaded file and the dot are the panel's (`settings_file.SettingsFile`), one per part, shared by every client: the
 panel compares its own mirror with the file, so the app holds nothing for it. At start the loaded file is the
@@ -95,18 +96,21 @@ off and the show goes on; red, it does not. With `options` it shows the value of
 
 ## The tabs
 
-A tab's row has four toggles that hide fields: the init, the feedback and the input fields by their access, and the
-advanced fields (`Field(advanced=True)`), details rarely changed. A field's entry carries `poser-field` and the classes
-it is hidden by (`controls.hide_css_class`); a group box or a layer's card that shows no field hides by one CSS rule
-(`:has()` in `static/panel.css`). The panel's state file keeps the active tab and each tab's toggles. Each tab also keeps its scroll position, in the
+A tab's row has three toggles that hide fields by their access: the init, the feedback and the input fields. A
+field's entry carries `poser-field` and the classes it is hidden by (`controls.hide_css_class`); a block, a group or a
+layer's card that shows no field hides by one CSS rule (`:has()` in `static/panel.css`). The tab row's
+expand/collapse-all opens or folds every group of the tab, at every level, the layers' cards and their groups
+included. The tabs keep their scroll arrows on a phone. The panel's state file keeps the active tab and each tab's
+toggles. Each tab also keeps its scroll position, in the
 browser's memory for as long as the page is open (`panel.keepTabScroll` in `static/panel.js`): a click on another tab
 remembers the position on the active one, and the page scrolls back to the clicked tab's once its panel is drawn.
 
 ## Colors
 
 The palette is the one place the panel's colors are written: named variables on `:root` in `static/panel.css`
-(`--poser-page`, `--poser-card`, `--poser-box`, `--poser-accent`, …), with a class per role (`.poser-box`,
-`.poser-light-ok`, …). The greys and borders follow the Render tab mockup; every blue and every color that carries
+(`--poser-page`, `--poser-tab`, `--poser-group`, `--poser-box`, `--poser-accent`, …), named by role, with a class per
+role (`.poser-box`, `.poser-light-ok`, …). A box is a step lighter than what it sits on, as in Primer: a tab's body
+`--poser-tab`, a group box and a layer list `--poser-group`; an inner box, a list or a menu, is `--poser-box`. The greys and borders follow the Render tab mockup; every blue and every color that carries
 meaning is GitHub's dark theme, Primer (`@primer/primitives` 11.10.0, `dark.css`), used the way Primer uses them: a
 light is a filled label with white text, a log level, a mark or a button keeps its text or line in the color.
 
@@ -117,16 +121,45 @@ setting brings no color of its own. A color field shows its own value. `tests/te
 
 ## Groups
 
-A group in a tab is a group box (`controls.GroupBox`, built by `page.group_box`): a thin edge with its title small in
-the top line and the fold arrow beside it, the way HTML draws a `fieldset` with its `legend`, so a group of one field
-is not mostly header. Folded, it is one thin line with its title. Every level of nesting is the same box inside the
-last, and the edges show the nesting. Its open state is kept under its path in the panel's state file, its group's
-description is its title's tooltip, and it hides and greys as a card did. The tab row's expand/collapse-all opens or
-folds every group of the tab; a group has no button of its own.
+A group (`controls.GroupBox`, built by `page.group_box`) folds, and starts folded; its open state is kept under its
+path in the panel's state file, so each app remembers it between runs. Its depth, counted from the nearest
+container, a tab's body or a layer's card, decides only its look. A container's own group is a group box: a thin edge
+with its title in the top line and the fold arrow beside it, the way HTML draws a `fieldset` with its `legend`, so a
+group of one field is not mostly header. A deeper group is a section: its title and arrow alone, without edge or
+fill. Folded, either is its title line alone. Its group's description is its title's tooltip, and it greys when
+inactive. A group that holds groups has an expand/collapse-all button beside its title.
 
 A layer list's row is not a group but an item of the list: it stays a card (`page.card`, `controls.card_row`) with its
-arrows and remove button in its header, and an expand/collapse-all button there when it has groups inside, which are
-group boxes.
+arrows and remove button in its header, and an expand/collapse-all button there when it has groups inside. The card
+is a container, so its own groups are group boxes.
+
+### The grid
+
+A group's fields stand in a grid of columns of one width, at least 174 px, as many as fit its width: 4 at 768 px, 1
+on a phone. The columns follow the width by themselves (`panel.watchColumns` sets `--poser-col` on each group's
+`.poser-fields`). A field's `block` starts a block, an element of its own: a wrapping row of its label and fields,
+each one column wide, 8 px apart; the fields before the first `block` are a block too. Blocks share a line when they
+fit, 16 px apart, and a block that does not fit moves whole to the next; a block longer than the row wraps inside.
+The width alone decides, with no forced breaks, so a field hidden by a toggle or the advanced line drops out and its
+block shrinks. A list, a timeline, a vector or a rect fills its block's whole row (`controls.FULL_ROW`); a `width`
+hint spans that many columns; the layer lists of one block sit two by two. A text too wide for its column is cut off
+and shows whole on a hover. This departs from Blender's and Unreal's one property per line to save vertical space.
+
+Every field has the one type scale and spacing of `static/panel.css`, nothing per field: 14 px a group's title,
+medium weight; 13 px a label and a value; 11 px a caption; 8 px between rows and inside a box, 16 px between groups
+and between blocks.
+
+### The advanced line
+
+A group with advanced fields of its own (`Field(advanced=True)`), details rarely changed, has a line "Advanced (n)"
+under its fields that shows or hides them in place, each at its own spot in its own block. Its sub-groups have their
+own line; a group without advanced fields has none. Whether a group shows them is kept as its fold is.
+
+### The phone
+
+Below one breakpoint, 600 px, every tap target is at least 32 px high and a tap on a field's name shows its
+description (`panel.showDescriptions`), which a tooltip shows on a hover. The page keeps clear of the notch and the
+home bar (`viewport-fit=cover` and the safe-area insets).
 
 ## The controls
 

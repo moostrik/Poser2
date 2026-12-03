@@ -5,73 +5,73 @@
     "input_fps": 50.0,
     "camera": {
       "replay": true,
+      "camera_health": {},
       "cam_0": {
         "rotation": "DEG_0",
         "mirror": true,
         "projection": "PERSPECTIVE",
         "fov": 127.0,
         "view_tilt": 0.0,
-        "frame_height": 0,
         "tilt_correction": true,
         "roll_offset": 0.0,
+        "frame_height": 0,
         "device_id": "",
         "model_path": "data/models",
-        "link": "USB",
         "color": true,
         "resolution": "P800",
+        "link": "USB",
         "ethernet_resolution": "P800",
         "readings": {},
         "sensor": {
-          "exposure": 19218,
-          "iso": 2357,
           "auto_exposure": true,
+          "exposure": 19218,
+          "iso": 2288,
           "auto_exposure_lock": false,
           "exposure_compensation": 0,
-          "anti_banding": "MAINS_50_HZ",
           "exposure_region": {
             "x": 0.0,
             "y": 0.0,
             "width": 1.0,
             "height": 1.0
           },
+          "anti_banding": "MAINS_50_HZ",
           "auto_iso_limit": 16585
         },
         "color_sensor": {
-          "balance": 4115,
           "auto_balance": true,
+          "balance": 4021,
           "auto_balance_lock": false,
           "brightness": 0,
           "contrast": 0,
           "saturation": 0,
+          "sharpness": 0,
           "denoise": 1,
-          "chroma_denoise": 1,
-          "sharpness": 0
+          "chroma_denoise": 1
         },
         "ir_lights": {
           "dot_projector": 0.0,
           "flood_light": 1.0
         }
       },
-      "camera_health": {},
       "simulator": {
+        "folder": "20261201-210819_LowMeasure",
         "video_path": "recordings",
-        "video_decoder": "iGPU",
-        "folder": "20261201-210819_LowMeasure"
+        "video_decoder": "iGPU"
       },
       "recorder": {
-        "keyframe_interval": 50,
-        "temp_path": "temp",
-        "video_encoder": "iGPU",
+        "enabled": true,
+        "name": "",
+        "split_seconds": 60,
         "video_codec": "H264",
-        "container": "MKV",
         "video_quality": 24,
+        "keyframe_interval": 50,
+        "container": "MKV",
+        "video_encoder": "iGPU",
+        "temp_path": "temp",
+        "output_path": "recordings",
         "tracks": [
           "VIDEO"
-        ],
-        "enabled": true,
-        "split_seconds": 60,
-        "output_path": "recordings",
-        "name": ""
+        ]
       }
     },
     "perception": {

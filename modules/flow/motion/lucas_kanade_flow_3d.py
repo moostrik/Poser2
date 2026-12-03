@@ -20,11 +20,11 @@ from .shaders import ComposeVelocity, DisplacementFilter, DisplacementThreshold,
 class LucasKanadeFlow3DSettings(BaseSettings):
     """Configuration for the 3D Lucas–Kanade flow: the mask and the axes, x/y through z's smoothing, its x/y solve in
     `xy` and its depth velocity in `z`."""
-    use_mask:       Field[bool]  = Field(True, block="", width=48, description="Only the player moves the fluid (off: whole image)")
+    use_mask:       Field[bool]  = Field(True, block="", description="Only the player moves the fluid (off: whole image)")
     x_gain:         Field[float] = Field(1.0, min=-10.0, max=10.0, step=0.05, widget=Widget.knob, description="1 = true speed, image widths per second")
     y_gain:         Field[float] = Field(1.0, min=-10.0, max=10.0, step=0.05, widget=Widget.knob, description="1 = true speed, image widths per second")
     z_gain:         Field[float] = Field(1.0, min=-10.0, max=10.0, step=0.05, widget=Widget.knob, description="1 = true speed, on the x/y scale")
-    smooth_like_z:  Field[bool]  = Field(False, block="", width=48, description="x/y smoothed over z's smoothing time, so both lag alike (on: less noise, more lag)")
+    smooth_like_z:  Field[bool]  = Field(False, block="", description="x/y smoothed over z's smoothing time, so both lag alike (on: less noise, more lag)")
 
     xy             = Group(LucasKanadeFlowSettings)
     z              = Group(DepthVelocitySettings)

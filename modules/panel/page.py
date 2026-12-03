@@ -19,7 +19,7 @@ from nicegui import ui
 from modules.utils import LogRingBuffer
 from modules.settings import SETUP, BaseSettings, Field, Access, Group, Widget
 
-from .controls import ActionButton, Control, Foldable, GroupBox, Layers, PinnedReadout, build_control, build_entry, card_row, generate_label, hide_css_class
+from .controls import ActionButton, Control, Foldable, GroupBox, Layers, PinnedReadout, build_control, build_entry, card_row, generate_label
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .file_button import confirm, file_button
 from .settings_file import SettingsFile
@@ -29,10 +29,12 @@ logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
 STATIC_URL = "/panel"
+COLUMN_MIN = 174    # px, the narrowest column of the grid
+BLOCK_GAP = 16      # px between two blocks, as panel.css has it
 
 
 class HideToggle(NamedTuple):
-    """One of the four toggles of a tab: hides the fields of one access type, or the advanced fields."""
+    """One of the three toggles of a tab: hides the fields of one access type."""
     icon: str
     key: str        # the state key within the tab
     css: str        # the class on the tab's panel that hides the fields
@@ -44,8 +46,9 @@ TOGGLES = [
     HideToggle("construction",  "__hide_init__",     "hide-init",     "Init fields",     True),
     HideToggle("monitor_heart", "__hide_feedback__", "hide-feedback", "Feedback fields", False),
     HideToggle("tune",          "__hide_input__",    "hide-input",    "Input fields",    False),
-    HideToggle("more_horiz",    "__hide_advanced__", "hide-advanced", "Advanced fields", False),
 ]
+
+ADVANCED_KEY = "__advanced__"   # the state key, within a group's, of its advanced line
 
 
 # -- the settings tree -------------------------------------------------------------------
@@ -57,6 +60,11 @@ def has_visible_content(settings: BaseSettings) -> bool:
     if settings.actions:
         return True
     return any(has_visible_content(c) for c in settings.children.values())
+
+
+def advanced_count(settings: BaseSettings) -> int:
+    """The visible advanced fields of a settings instance's own, not its children's: what its advanced line shows."""
+    return sum(1 for field in settings.fields.values() if field.visible and field.advanced)
 
 
 class TabEntry(NamedTuple):
@@ -72,116 +80,165 @@ def tab_entries(root: BaseSettings) -> list[TabEntry]:
             for name, child in groups.children.items() if has_visible_content(child)]
 
 
-# -- cards -------------------------------------------------------------------------------
+# -- groups ------------------------------------------------------------------------------
 
 def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
          depth: int, expansions: list[Foldable], path: str, layers: Layers | None = None) -> None:
-    """The controls of one settings instance, in declaration order in one wrapping row, then a
-    card per child with visible content but a child of layers (`Group(layers=True)`).
+    """One settings instance's content, in the current slot: its fields in blocks, the line of its advanced fields
+    when it has any, then a group per child with visible content but a child of layers (`Group(layers=True)`).
 
-    A field's `block` starts a block with a full-width break and, when not empty, its label; both
-    carry the classes the field is hidden by, so they hide with the field. *controls* collects the bound controls, to unbind when the client is gone,
-    *expansions* the cards, for the expand/collapse-all buttons; *layers* what the layer lists show
-    in their rows, its own child of layers or else its card's.
+    *depth* counts from the nearest container, a tab or a layer's card: its own children are group boxes, deeper
+    ones sections. A field's `block` starts a block, a wrapping row of its label and fields; the fields before the
+    first one are a block too. *controls* collects the bound controls, to unbind when the client is gone,
+    *expansions* the groups, for the expand/collapse-all buttons; *layers* what the layer lists show in their rows,
+    its own child of layers or else its card's.
     """
     for name, child in settings.children.items():
         group = getattr(type(settings), name, None)
         if isinstance(group, Group) and group.layers:
-            layers = Layers(child, partial(_layer_card, state=state, depth=depth + 1, path=state.card_key(path, name)))
-    with ui.row().classes("w-full gap-4 flex-wrap items-center content-start"):
-        for name, field in settings.fields.items():
-            if not field.visible:
-                continue
-            if field.block is not None:
-                ui.element("div").classes(f"{hide_css_class(field)} pt-2").style("flex-basis: 100%; height: 0")
-                if field.block:
-                    # The block's label: a fixed width, so the controls of successive blocks line up.
-                    ui.label(field.block).classes(f"{hide_css_class(field)} w-24 font-bold")
-            control = build_entry(settings, name, field, layers)
-            if control.bound:
-                controls.append(control)
+            layers = Layers(child, partial(_layer_card, state=state, path=state.card_key(path, name),
+                                           expansions=expansions))
+    with ui.column().classes("poser-body w-full"):
+        fields = [(name, field) for name, field in settings.fields.items() if field.visible]
+        if fields:
+            with ui.element("div").classes("poser-fields w-full") as blocks:
+                block: ui.element | None = None
+                for name, field in fields:
+                    if block is None or field.block is not None:
+                        block = ui.element("div").classes("poser-block")
+                        if field.block:
+                            with block:
+                                ui.label(field.block).classes("poser-block-label")
+                    with block:
+                        control = build_entry(settings, name, field, layers)
+                    if control.bound:
+                        controls.append(control)
+            count: int = advanced_count(settings)
+            if count:
+                _advanced_line(blocks, count, state, state.card_key(path, ADVANCED_KEY))
 
-    for name, child in settings.children.items():
-        group = getattr(type(settings), name, None)
-        if has_visible_content(child) and not (isinstance(group, Group) and group.layers):
-            _child_card(settings, name, child, controls, state, depth=depth, expansions=expansions, path=path,
-                        layers=layers)
+        for name, child in settings.children.items():
+            group = getattr(type(settings), name, None)
+            if has_visible_content(child) and not (isinstance(group, Group) and group.layers):
+                description: str = group.description if isinstance(group, Group) else ""
+                group_box(name, child, controls, state, depth=depth, expansions=expansions, path=path,
+                          description=description, layers=layers)
 
 
-def _child_card(owner: BaseSettings, name: str, child: BaseSettings, controls: list[Control], state: PanelState, *,
-                depth: int, expansions: list[Foldable], path: str, layers: Layers | None) -> None:
-    """The group box of *owner*'s child *name*, with its group's description."""
-    group = getattr(type(owner), name, None)
-    description: str = group.description if isinstance(group, Group) else ""
-    group_box(name, child, controls, state, depth=depth, expansions=expansions, path=path, description=description,
-              layers=layers)
+def _advanced_line(blocks: ui.element, count: int, state: PanelState, key: str) -> None:
+    """The line under a group's fields that shows or hides its *count* advanced fields in place, in *blocks*; the
+    state remembers whether they are shown."""
+    shown: list[bool] = [state.card_open(key)]
+    with ui.row().classes("poser-advanced-line items-center no-wrap gap-1") as line:
+        ui.label(f"Advanced ({count})")
+        arrow = ui.icon("expand_more").classes("poser-group-arrow")
+
+    def show() -> None:
+        if shown[0]:
+            blocks.classes(add="poser-show-advanced")
+            arrow.classes(remove="poser-arrow-closed")
+        else:
+            blocks.classes(remove="poser-show-advanced")
+            arrow.classes(add="poser-arrow-closed")
+
+    def toggle() -> None:
+        shown[0] = not shown[0]
+        state.set_card_open(key, shown[0])
+        show()
+
+    line.on("click", toggle)
+    show()
 
 
 def group_box(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
               depth: int, expansions: list[Foldable], path: str, description: str = "",
               layers: Layers | None = None) -> None:
-    """One settings instance as a group box (`controls.GroupBox`): its name small in the box's top line, its group's
-    `description` as the name's tooltip, its body inside, greyed and locked when it is inactive. The state remembers
-    whether it is open."""
+    """One settings instance as a group (`controls.GroupBox`): a group box at *depth* 0, a section deeper; its name in
+    the title line, its group's `description` as the name's tooltip, its body inside, greyed and locked when it is
+    inactive; with groups inside, a button that opens or folds them all. The state remembers whether it is open."""
     key = state.card_key(path, name)
-    box = GroupBox(generate_label(name), open=state.card_open(key), description=description,
-                   on_fold=lambda open: state.set_card_open(key, open))
+    inner: list[Foldable] = []
+    holds_groups: bool = any(has_visible_content(child) for child in settings.children.values())
+    box = GroupBox(generate_label(name), open=state.card_open(key), description=description, section=depth > 0,
+                   on_fold=lambda open: state.set_card_open(key, open),
+                   on_all=(lambda: fold_all([box, *inner])) if holds_groups else None)
     box.element.classes("w-full" + (" poser-inactive" if settings.inactive else ""))
     expansions.append(box)
     with box.body:
-        body(settings, controls, state, depth=depth + 1, expansions=expansions, path=key, layers=layers)
+        body(settings, controls, state, depth=depth + 1, expansions=inner, path=key, layers=layers)
+    expansions.extend(inner)
+
+
+def fold_all(groups: list[Foldable]) -> None:
+    """Open every group of *groups*, or, when they are all open, fold them all; a group that is gone (a layer list
+    builds its rows again) leaves the list."""
+    groups[:] = [group for group in groups if not group.is_deleted]
+    if all(group.is_open for group in groups):
+        for group in reversed(groups):
+            group.close()
+    else:
+        for group in groups:
+            group.open()
 
 
 def _layer_card(name: str, settings: BaseSettings | None, header: Callable[[], None], controls: list[Control], *,
-                state: PanelState, depth: int, path: str) -> None:
+                state: PanelState, path: str, expansions: list[Foldable]) -> None:
     """A layer's card, a row of a layer list: `header` builds the rest of its header; a layer without settings is
-    the header alone, on the card's grey (`controls.CardBuilder`)."""
+    the header alone (`controls.CardBuilder`). *expansions* are the tab's, which take the card and its groups."""
     if settings is None:
-        card_row(generate_label(name), header, foldable=False).classes("w-full rounded poser-card")
+        card_row(generate_label(name), header, foldable=False).classes("w-full rounded poser-layer-card")
         return
-    card(name, settings, controls, state, depth=depth, expansions=[], path=path, header=header)
+    card(name, settings, controls, state, path=path, header=header, expansions=expansions)
 
 
 def card(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
-         depth: int, expansions: list[Foldable], path: str, description: str = "",
-         layers: Layers | None = None, header: Callable[[], None] | None = None) -> None:
-    """A layer row's settings as a collapsible card: a header with its name, its group's `description` as the name's
-    tooltip, what `header` builds, and, when it has children, an expand/collapse-all button; its body inside, its
-    children as group boxes, greyed and locked when it is inactive. The state remembers whether it is open.
+         path: str, expansions: list[Foldable], header: Callable[[], None] | None = None) -> None:
+    """A layer row's settings as a collapsible card, a container as a tab is: a header with its name, what `header`
+    builds, and, when it holds groups, an expand/collapse-all button; its body inside, its children as group boxes,
+    greyed and locked when it is inactive. The state remembers whether it is open.
     """
     key = state.card_key(path, name)
-    children: list[Foldable] = []
-    all_open = [False]
-
-    def toggle_children() -> None:
-        all_open[0] = not all_open[0]
-        if all_open[0]:
-            exp.open()
-            for child in children:
-                child.open()
-        else:
-            for child in children:
-                child.close()
-            exp.close()
+    inner: list[Foldable] = []
 
     def rest_of_header() -> None:
         if header is not None:
             header()
-        if settings.children:
-            button = ui.button(icon="unfold_more", on_click=toggle_children).props(
+        if any(has_visible_content(child) for child in settings.children.values()):
+            button = ui.button(icon="unfold_more", on_click=lambda: fold_all([fold, *inner])).props(
                 "dense flat round size=xs"
             ).tooltip("Expand / Collapse All")
             button.on("click.stop", lambda: None)   # the click does not toggle the card itself
 
-    exp = card_row(generate_label(name), rest_of_header, open=state.card_open(key), description=description).classes(
-        "w-full rounded poser-card poser-layer-card" + (" poser-inactive" if settings.inactive else ""))
+    exp = card_row(generate_label(name), rest_of_header, open=state.card_open(key)).classes(
+        "w-full rounded poser-layer-card" + (" poser-inactive" if settings.inactive else ""))
     exp.on("show", lambda: state.set_card_open(key, True))
     exp.on("hide", lambda: state.set_card_open(key, False))
-    expansions.append(exp)
+    fold = CardFold(exp)
 
     with exp:
-        body(settings, controls, state, depth=depth + 1, expansions=children, path=key, layers=layers)
-    expansions.extend(children)
+        body(settings, controls, state, depth=0, expansions=inner, path=key)
+    expansions.extend([fold, *inner])
+
+
+class CardFold:
+    """A layer's card (`ui.expansion`) as a `Foldable`."""
+
+    def __init__(self, expansion: ui.expansion) -> None:
+        self.expansion = expansion
+
+    @property
+    def is_open(self) -> bool:
+        return bool(self.expansion.value)
+
+    @property
+    def is_deleted(self) -> bool:
+        return self.expansion.is_deleted
+
+    def open(self) -> None:
+        self.expansion.open()
+
+    def close(self) -> None:
+        self.expansion.close()
 
 
 # -- the header --------------------------------------------------------------------------
@@ -197,13 +254,14 @@ def local_ips() -> list[str]:
 
 
 def head(title: str) -> None:
-    """The page's stylesheet and script, the overlay the script shows while the server is gone, and
-    the Shift step of the number boxes."""
+    """The page's stylesheet and script, the overlay the script shows while the server is gone, the Shift step of the
+    number boxes, the grid's columns, a field's description on a tap on a phone and a cut-off text's title."""
     ui.add_head_html(
         f'<link rel="stylesheet" href="{STATIC_URL}/panel.css">'
         f'<script src="{STATIC_URL}/panel.js"></script>'
         f"<script>panel.installShutdownOverlay({_js(title)}, {_js(LOG_DRAWER_DEFAULT_HEIGHT)});"
-        "panel.installShiftStep();</script>"
+        f"panel.installShiftStep();panel.watchColumns({COLUMN_MIN}, {BLOCK_GAP});panel.showDescriptions();"
+        "panel.titleCutText();</script>"
     )
 
 
@@ -321,9 +379,10 @@ def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -
     with ui.element("div").classes("poser-pinned-frame w-full mt-2"), \
             ui.column().classes("poser-pinned gap-2 poser-box px-3 py-2"):
         if inputs or actions:
-            with ui.row().classes("w-full gap-4 flex-wrap items-end"):
+            with ui.row().classes("w-full gap-2 flex-wrap items-end"):
                 for settings, name, field in inputs:
-                    control = build_control(settings, name, field)
+                    with ui.element("div").classes("poser-pinned-item"):
+                        control = build_control(settings, name, field)
                     if control.bound:
                         controls.append(control)
                 for settings, name, field in actions:
@@ -345,7 +404,7 @@ def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list
 # -- the tabs ----------------------------------------------------------------------------
 
 class TabBar:
-    """The tabs of one client and their toolbar: the four toggles and expand/collapse-all act on
+    """The tabs of one client and their toolbar: the three toggles and expand/collapse-all act on
     the active tab, and in the middle sits the file button of the active tab when it has files of its own. The state
     remembers the active tab and each tab's toggles."""
 
@@ -355,12 +414,11 @@ class TabBar:
         self.active = state.active_tab([entry.path for entry in entries])
         self.panels: dict[str, ui.tab_panel] = {}
         self.expansions: dict[str, list[Foldable]] = {}
-        self.all_open: dict[str, bool] = {}
         self.tab_of: dict[str, ui.tab] = {}
         self.buttons: dict[HideToggle, ui.button] = {}
         self.file_buttons: dict[str, ui.button] = {}
 
-        with ui.tabs().classes("w-full poser-page rounded").props("dense") as self.tabs:
+        with ui.tabs().classes("w-full poser-page rounded").props("dense outside-arrows mobile-arrows") as self.tabs:
             for entry in entries:
                 tab = ui.tab(entry.path, label=generate_label(entry.path.rsplit(".", 1)[-1]))
                 tab.on("click", partial(self.select, entry.path))
@@ -381,7 +439,7 @@ class TabBar:
     def panels_for(self, entries: list[TabEntry], controls: list[Control]) -> None:
         """The tab panels, one per entry, each holding its settings' body with the tab's hidden
         types applied; the active tab's panel is shown."""
-        with ui.tab_panels(self.tabs, value=self.tab_of[self.active]).classes("w-full poser-card rounded").style("padding-bottom: 320px;"):
+        with ui.tab_panels(self.tabs, value=self.tab_of[self.active]).classes("w-full poser-tab rounded").style("padding-bottom: 320px;"):
             for name, settings in entries:
                 with ui.tab_panel(self.tab_of[name]) as panel:
                     for toggle in TOGGLES:
@@ -423,16 +481,10 @@ class TabBar:
         self.show_toggles()
 
     def toggle_all(self) -> None:
-        """Open every card of the active tab, or close them all the next time."""
+        """Open every group of the active tab, at every level, or fold them all when they are all open."""
         expansions = self.expansions.get(self.active)
-        if not expansions:
-            return
-        self.all_open[self.active] = not self.all_open.get(self.active, False)
-        for exp in expansions:
-            if self.all_open[self.active]:
-                exp.open()
-            else:
-                exp.close()
+        if expansions:
+            fold_all(expansions)
 
 
 # -- the page ----------------------------------------------------------------------------
@@ -458,7 +510,7 @@ def build_page(root: BaseSettings, state: PanelState, *, title: str, port: int,
     entries = tab_entries(root)
     toggle_log: list[Callable[[], None]] = []
 
-    with ui.column().classes("w-full sticky top-0 z-50 poser-page gap-2 px-3 pt-3 pb-2"):
+    with ui.column().classes("poser-header w-full sticky top-0 z-50 poser-page gap-2 px-3 pb-2"):
         header(files.get(SETUP), title=title, port=port, on_exit=on_exit, toggle_log=toggle_log)
         pinned_bar(root, controls, state)
         if entries:

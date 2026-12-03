@@ -97,9 +97,22 @@ class SettingsFile:
         return self.store.startup(self.part)
 
     def pick(self, name: str, ask: Ask, done: Callable[[bool], None]) -> None:
-        """Load file *name* and tell *done* whether it worked; when the values differ from the loaded file, only after
-        *ask*'s yes."""
-        load: Callable[[], None] = lambda: done(self.load(name))
+        """Load file *name* and tell *done* whether it worked, after *ask*'s yes when the values differ from the loaded
+        file; the loaded file itself is no pick."""
+        if name != self.name:
+            self._discard_then(lambda: done(self.load(name)), ask)
+
+    def revert(self, ask: Ask, done: Callable[[bool], None]) -> None:
+        """Load the loaded file again and tell *done* whether it worked, after *ask*'s yes when the values differ from
+        it."""
+        name = self.name
+        if name is None:
+            done(False)
+            return
+        self._discard_then(lambda: done(self.load(name)), ask)
+
+    def _discard_then(self, load: Callable[[], None], ask: Ask) -> None:
+        """*load*, after *ask*'s yes when the values differ from the loaded file: a load discards them."""
         if self.changed:
             ask(load)
         else:
@@ -112,10 +125,6 @@ class SettingsFile:
             return False
         self._loaded(name)
         return True
-
-    def revert(self) -> bool:
-        """Load the loaded file again; whether it worked."""
-        return self.name is not None and self.load(self.name)
 
     def save(self) -> bool:
         """Write the app's values to the loaded file; whether it worked."""

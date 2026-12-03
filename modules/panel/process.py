@@ -238,7 +238,7 @@ def main() -> None:
         # Quasar's brand colors from the palette (panel.css): one strength per name, no other hue
         ui.colors(primary="var(--poser-accent)", secondary="var(--poser-accent)", accent="var(--poser-accent)",
                   info="var(--poser-accent)", positive="var(--poser-success)", warning="var(--poser-attention)",
-                  negative="var(--poser-danger)", dark="var(--poser-card)", dark_page="var(--poser-page)")
+                  negative="var(--poser-danger)", dark="var(--poser-group)", dark_page="var(--poser-page)")
         ui.add_head_html('<style>* { transition-duration: 0s !important; animation-duration: 0s !important; }</style>')
         with ui.column().classes("w-full max-w-3xl mx-auto px-4 pb-4"):     # no top padding: the header starts at the top
             controls = build_page(root, state, title=title, port=port, on_exit=link.exit, log_buffer=log_buffer,
@@ -272,6 +272,7 @@ def main() -> None:
         reload=False,
         show=False,
         dark=True,
+        viewport="width=device-width, initial-scale=1, viewport-fit=cover",   # the page reaches under a phone's notch
         show_welcome_message=False,
         uvicorn_logging_level="warning",
         log_config=None,

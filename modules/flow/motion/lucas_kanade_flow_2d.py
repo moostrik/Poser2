@@ -15,7 +15,7 @@ from .shaders import ComposeVelocity2D
 
 class LucasKanadeFlow2DSettings(BaseSettings):
     """Configuration for the 2D Lucas–Kanade flow: the mask and the axes, its x/y solve in `xy`."""
-    use_mask:       Field[bool]  = Field(True, block="", width=48, description="Only the player moves the fluid (off: whole image)")
+    use_mask:       Field[bool]  = Field(True, block="", description="Only the player moves the fluid (off: whole image)")
     x_gain:         Field[float] = Field(1.0, min=-10.0, max=10.0, step=0.05, widget=Widget.knob, description="1 = true speed, image widths per second")
     y_gain:         Field[float] = Field(1.0, min=-10.0, max=10.0, step=0.05, widget=Widget.knob, description="1 = true speed, image widths per second")
 

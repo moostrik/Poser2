@@ -111,6 +111,62 @@ window.panel = (function () {
     }, true);
   }
 
+  // The grid's column width: each group's fields (`.poser-fields`) get as many columns of at least `min` px as fit,
+  // 16 px apart, the width shared out among them, in `--poser-col`. The fields of a group drawn later (a layer
+  // list's rows, an opened group) are found as they come.
+  function watchColumns(min, gap) {
+    const resize = new ResizeObserver(function (entries) {
+      entries.forEach(function (entry) {
+        const width = entry.contentRect.width;
+        if (!width) return;
+        const count = Math.max(1, Math.floor((width + gap) / (min + gap)));
+        entry.target.style.setProperty("--poser-col", Math.floor((width - (count - 1) * gap) / count) + "px");
+      });
+    });
+    const seen = new WeakSet();
+    function find(root) {
+      if (!root) return;     // the head's script runs before the body is there
+      root.querySelectorAll(".poser-fields").forEach(function (fields) {
+        if (seen.has(fields)) return;
+        seen.add(fields);
+        resize.observe(fields);
+      });
+    }
+    new MutationObserver(function () { find(document.body); })
+      .observe(document.documentElement, { childList: true, subtree: true });
+    document.addEventListener("DOMContentLoaded", function () { find(document.body); });
+  }
+
+  // On a phone (below 600 px, the breakpoint of panel.css) a tap on a field's name shows its description, which a
+  // tooltip shows on a hover; the next tap anywhere takes it away.
+  function showDescriptions() {
+    const phone = matchMedia("(max-width: 599px)");
+    let shown = null;
+    document.addEventListener("click", function (e) {
+      if (shown) { shown.remove(); shown = null; }
+      if (!phone.matches || !(e.target instanceof Element)) return;
+      const name = e.target.closest(".q-field__label, .q-toggle__label, .poser-field-name, .poser-knob-caption, label");
+      const field = name && name.closest(".poser-field[data-description]");
+      if (!field) return;
+      shown = document.createElement("div");
+      shown.className = "poser-description";
+      shown.textContent = field.dataset.description;
+      document.body.appendChild(shown);
+      const box = name.getBoundingClientRect();
+      shown.style.left = Math.max(8, Math.min(box.left, window.innerWidth - shown.offsetWidth - 8)) + "px";
+      shown.style.top = Math.min(box.bottom + 4, window.innerHeight - shown.offsetHeight - 8) + "px";
+    }, true);
+  }
+
+  // A text cut off at its box's edge shows its whole self on a hover, as the box's title.
+  function titleCutText() {
+    document.addEventListener("mouseover", function (e) {
+      const text = e.target instanceof HTMLElement ? e.target : null;
+      if (!text || text.title || !text.textContent) return;
+      if (text.scrollWidth > text.clientWidth + 1) text.title = text.textContent.trim();
+    });
+  }
+
   function element(id) {
     return document.getElementById("c" + id);
   }
@@ -154,6 +210,9 @@ window.panel = (function () {
     installShiftStep: installShiftStep,
     watchPinnedFrame: watchPinnedFrame,
     keepTabScroll: keepTabScroll,
+    watchColumns: watchColumns,
+    showDescriptions: showDescriptions,
+    titleCutText: titleCutText,
     dragHandle: dragHandle,
     reportScroll: reportScroll,
     scrollToBottom: scrollToBottom,
