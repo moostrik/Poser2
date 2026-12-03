@@ -1,5 +1,6 @@
 """A bare panel page with one field of every widget, open, for the browser tests: `python -m
-modules.panel.tests.widget_page <port> <state file>`. Each field's description is its name."""
+modules.panel.tests.widget_page <port> <state file>`. Each field's description is its name; the status light is
+pinned too, and turns green half a second after the page is drawn."""
 
 import sys
 from enum import Enum
@@ -7,10 +8,10 @@ from pathlib import Path
 
 from nicegui import app, ui
 
-from modules.settings import BaseSettings, Field, Group, Widget
+from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.utils import Color, Point2f, Rect, Verdict
 
-from ..page import STATIC_DIR, STATIC_URL, body, head
+from ..page import STATIC_DIR, STATIC_URL, body, head, pinned_bar
 from ..state import PanelState
 
 
@@ -23,7 +24,8 @@ class Mode(Enum):
 class Widgets(BaseSettings):
     switch:       Field[bool]        = Field(True, description="switch")
     button:       Field[bool]        = Field(False, widget=Widget.button, description="button")
-    status:       Field[Verdict]     = Field(Verdict.GREEN, widget=Widget.status, access=Field.READ, description="status")
+    status:       Field[Verdict]     = Field(Verdict.GREY, widget=Widget.status, access=Field.READ, pinned=Pinned.MAIN,
+                                             label="Camera", description="status")
     slider:       Field[float]       = Field(0.5, min=0.0, max=1.0, step=0.01, description="slider")
     log_slider:   Field[float]       = Field(1.0, min=0.01, max=100.0, widget=Widget.log_slider, description="log_slider")
     number:       Field[float]       = Field(1.0, min=0.0, max=5.0, step=0.1, widget=Widget.number, description="number")
@@ -85,7 +87,10 @@ def main() -> None:
                   negative="var(--poser-danger)", dark="var(--poser-group)", dark_page="var(--poser-page)")
         head("widgets")
         with ui.column().classes("w-full max-w-3xl mx-auto px-4"):
+            pinned_bar(root, [], state)
             body(root, [], state, depth=0, expansions=[], path="")
+        # the light's word comes after the page is drawn, as a camera's verdict does
+        ui.timer(0.5, lambda: setattr(root.widgets, "status", Verdict.GREEN), once=True)
 
     ui.run(port=port, show=False, reload=False, title="widgets")
 

@@ -159,14 +159,18 @@ window.panel = (function () {
         resize.observe(field);
       });
     }
+    // A field fits again when its texts change, and a natural one when its content does: a light's word comes
+    // after the page is drawn.
     new MutationObserver(function (records) {
       find(document.body);
+      const changed = new Set();
       records.forEach(function (record) {
-        if (record.type !== "attributes") return;
-        const field = record.target.closest(".poser-field");
-        if (field) fit(field);
+        const node = record.target.nodeType === Node.ELEMENT_NODE ? record.target : record.target.parentElement;
+        const field = node && node.closest(".poser-field[data-fit]");
+        if (field && (record.type === "attributes" || field.dataset.fit === "natural")) changed.add(field);
       });
-    }).observe(document.documentElement, { childList: true, subtree: true, attributes: true,
+      changed.forEach(fit);
+    }).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true,
                                            attributeFilter: ["data-fit-texts"] });
     document.addEventListener("DOMContentLoaded", function () { find(document.body); });
     document.fonts.ready.then(function () { if (document.body) fitted(document.body).forEach(fit); });

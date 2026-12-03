@@ -80,6 +80,21 @@ class TestPage(unittest.TestCase):
                 self.assertGreaterEqual(rows, 1)
                 self.assertAlmostEqual(height, rows * ROW + (rows - 1) * GUTTER, delta=0.5)
 
+    def test_no_control_covers_its_name(self) -> None:
+        self.page.wait_for_selector(".poser-status.poser-light-ok")
+        self.page.wait_for_timeout(200)
+        overlaps: list[str] = self.page.evaluate("""() => [...document.querySelectorAll('.poser-box-field')]
+            .filter(box => box.offsetParent && !box.parentElement.closest('.poser-box-field'))
+            .filter(box => {
+                const name = box.querySelector(':scope > .q-field__inner .q-field__prepend');
+                const native = box.querySelector(':scope > .q-field__inner .q-field__native');
+                if (!name || !native) return false;
+                const left = Math.min(...[...native.children].map(c => c.getBoundingClientRect().left));
+                return left < name.getBoundingClientRect().right - 0.5;
+            })
+            .map(box => box.closest('[data-description]')?.dataset.description || 'pinned')""")
+        self.assertEqual(overlaps, [])
+
     def drag(self, digit: int, dx: float) -> str:
         """Drag the number field's *digit*-th character by *dx* px; its text after."""
         number = self.page.locator(".poser-field[data-description=number] .poser-digits")
