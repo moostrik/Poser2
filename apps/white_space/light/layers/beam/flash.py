@@ -26,9 +26,9 @@ from ....pose import Hit
 class BeamFlashSettings(LayerSettings):
     base_white: Field[float] = Field(0.0, min=0.0, max=1.0, step=0.01, description="Base brightness of the front white beam light")
     base_blue:  Field[float] = Field(0.0, min=0.0, max=1.0, step=0.01, description="Base brightness of both blue beam lights")
-    white:      Field[float] = Field(1.0, min=0.0, max=1.0, step=0.01, description="White flash brightness", newline=True)
+    white:      Field[float] = Field(1.0, min=0.0, max=1.0, step=0.01, description="White flash brightness", block="")
     blue:       Field[float] = Field(0.0, min=0.0, max=1.0, step=0.01, description="Blue flash brightness")
-    frames:     Field[int]   = Field(1,   min=1,   max=3,   step=1,    description="Flash length: the hit tick and the ticks after it, 1–3", newline=True)
+    frames:     Field[int]   = Field(1,   min=1,   max=3,   step=1,    description="Flash length: the hit tick and the ticks after it, 1–3", block="")
 
 
 class BeamFlash(BeamLayer):

@@ -23,6 +23,7 @@ Names for things that more than one package uses. Each bullet gives the name and
 - An on/off switch: `enabled`; not `active`
 - A timed sequence of one kind of data in a recording: a "track"; not `stream`, `frame type`
 - A layer that draws into a target it is given and owns none: `Draw`; not `Renderer`
+- The fields of a settings class that belong together, from one `block` hint to the next: a "block"; not `newline`, `row_label`
 - A screen region of the render window holding a list of layers: "viewport" (`Viewports`, `viewport_0`); not "viewer"
 - The stage from camera images to what is in them (upload, crop, detection, pose, segmentation, the frame join): perception (`modules/perception`, `Perception`, `PerceptionFrame`, `setup.perception`, the perception monitor); not `inference`, `input`. `inference` names only a model's run
 - American spelling: `center`, `visualization`, `color`; not `centre`, `visualisation`, `colour`

@@ -25,7 +25,7 @@ class RigSettings(BaseSettings):
                                         description="Distance (m) of each lens from the fixture axis; 0 = no parallax correction")
     camera_height: Field[float] = Field(0.5, min=0.1, max=3.0, step=0.01,
                                         description="Lens height above the floor (m), measured")
-    zone_min_radius: Field[float] = Field(1.5, min=0.25, max=10.0, step=0.05, newline=True,
+    zone_min_radius: Field[float] = Field(1.5, min=0.25, max=10.0, step=0.05, block="",
                                           description="Radius (m) of the tracked floor's near edge — the nearest distance claimed")
     zone_max_radius: Field[float] = Field(3.5, min=0.5, max=15.0, step=0.05,
                                           description="Radius (m) of its far edge: the overlap band and the zone_filter limit")
@@ -34,7 +34,7 @@ class RigSettings(BaseSettings):
     overlap: Field[float] = Field(0.0, access=Field.READ,
                                   description="Azimuth (°) two neighbours share, at the zone's far edge")
     # The delivered frame's shape; the two angles are the row model (`projection.row_model`).
-    hfov: Field[float] = Field(127.0, access=Field.READ, newline=True,
+    hfov: Field[float] = Field(127.0, access=Field.READ, block="",
                                description="Azimuth span (°) of the delivered frame, left edge to right")
     vfov: Field[float] = Field(79.5, access=Field.READ,
                               description="Angle span (°) of the delivered frame, bottom row to top row")
@@ -45,7 +45,7 @@ class RigSettings(BaseSettings):
     angle_top: Field[float] = Field(39.7, access=Field.READ,
                                     description="Angle (°) from eye level of the frame's top row")
     # Where the sensor's picture reaches (TRACKER.md, *The tracker's distance*).
-    feet_from: Field[float] = Field(0.0, access=Field.READ, newline=True,
+    feet_from: Field[float] = Field(0.0, access=Field.READ, block="",
                                     description="Nearest radius (m) with the feet in frame")
     hands_from: Field[float] = Field(0.0, access=Field.READ,
                                      description="Nearest radius (m) with 2.2 m raised hands in frame, on a camera's axis")
@@ -76,7 +76,7 @@ class PanoramicTrackerSettings(BaseSettings):
     lost_timeout: Field[float] = Field(2.0, min=1.0, max=5.0, step=0.1,
                                        description="Seconds a lost player is remembered, for seam links and re-acquisition")
     # Live read-outs, written by the tracker each tick (`PlayerSlots`).
-    players: Field[int] = Field(0, access=Field.READ, newline=True,
+    players: Field[int] = Field(0, access=Field.READ, block="",
                                 description="Players holding a player slot, of max players")
     waiting: Field[int] = Field(0, access=Field.READ,
                                 description="Players tracked but waiting for a free player slot")

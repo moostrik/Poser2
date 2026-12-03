@@ -145,7 +145,7 @@ class ViewCropSettings(BaseSettings):
     center_x: Field[float] = Field(0.5, min=0.0, max=1.0, description="The crop's center across the camera image, a share of its width")
     center_y: Field[float] = Field(0.5, min=0.0, max=1.0, description="The crop's center down the camera image, a share of its height")
     height:   Field[float] = Field(1.0, min=0.05, max=2.0, description="The crop's height, a share of the camera image's")
-    near:     Field[float] = Field(0.5, min=0.1, max=12.0, step=0.05, newline=True, description="The box's front, the nearest depth that is the player (m)")
+    near:     Field[float] = Field(0.5, min=0.1, max=12.0, step=0.05, block="", description="The box's front, the nearest depth that is the player (m)")
     far:      Field[float] = Field(4.0, min=0.1, max=12.0, step=0.05, description="The box's back, the farthest depth that is the player (m)")
 
 

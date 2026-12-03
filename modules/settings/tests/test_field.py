@@ -388,20 +388,17 @@ class TestSettingMetadata(unittest.TestCase):
         self.assertEqual(field.min, 100)
         self.assertEqual(field.max, 10000)
 
-    def test_newline_metadata(self):
-        field = Field(0, newline=True)
-        self.assertTrue(field.newline)
-
     def test_label_metadata(self):
         self.assertIsNone(Field(0).label)                       # the panel derives it from the name
         self.assertEqual(Field(0, label="Amount").label, "Amount")
 
-    def test_row_label_and_width_metadata(self):
+    def test_block_and_width_metadata(self):
         plain = Field(0)
-        self.assertIsNone(plain.row_label)
+        self.assertIsNone(plain.block)
         self.assertIsNone(plain.width)
-        hinted = Field(0, row_label="Interval", width=32)
-        self.assertEqual(hinted.row_label, "Interval")
+        self.assertEqual(Field(0, block="").block, "")            # a block with no label
+        hinted = Field(0, block="Interval", width=32)
+        self.assertEqual(hinted.block, "Interval")
         self.assertEqual(hinted.width, 32)
 
 

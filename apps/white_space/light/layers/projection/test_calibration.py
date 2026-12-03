@@ -38,7 +38,7 @@ class TestCalibrationSettings(LayerSettings):
     threshold:     Field[float]        = Field(0.5,  min=0.0,  max=1.0,   step=0.01, description="BRIGHT: column value > threshold is ON. DARK: column value < threshold is ON")
     detect:        Field[DetectMode]   = Field(DetectMode.BRIGHT,                     description="Compare column value against threshold from above (BRIGHT) or below (DARK)")
     method:        Field[SampleMethod] = Field(SampleMethod.MAX,                      description="How to reduce each column to a single value: MAX, MIN or AVG")
-    show_overlap:  Field[bool]         = Field(True,                                  description="Highlight geometric overlap zones", newline=True)
+    show_overlap:  Field[bool]         = Field(True,                                  description="Highlight geometric overlap zones", block="")
     show_center:   Field[bool]         = Field(False,                                 description="Highlight camera center lines")
     white_markers: Field[bool]         = Field(False,                                 description="Show markers in white instead of blue")
     fov:           Field[float]        = Field(110.0, description="Camera horizontal FOV (shared from compositor)", access=Field.INIT)

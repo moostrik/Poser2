@@ -11,7 +11,7 @@ from .sensor import EXPOSURE_RANGE, ISO_RANGE
 
 class OakSensorSettings(SensorSettings):
     """The OAK-D's sensor's settings: its exposure and ISO ranges."""
-    exposure:       Field[int]  = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="Exposure (µs)", newline=True)
+    exposure:       Field[int]  = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="Exposure (µs)", block="")
     iso:            Field[int]  = Field(ISO_RANGE[0], min=ISO_RANGE[0], max=ISO_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="ISO")
 
 
@@ -20,7 +20,7 @@ class OakCameraSettings(OakDeviceSettings):
     groups."""
 
     # Initial settings
-    color:         Field[bool]  = Field(True, access=Field.INIT, newline=True, description="Color camera (False = mono)")
+    color:         Field[bool]  = Field(True, access=Field.INIT, block="", description="Color camera (False = mono)")
     square:         Field[bool]  = Field(True, access=Field.INIT, description="Square frame (False = wide), with the detector made for it")
     resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode. P1080 and P2160 are color only; a mono camera refuses them")
     # Its defaults: straightened on the device, as a panorama.

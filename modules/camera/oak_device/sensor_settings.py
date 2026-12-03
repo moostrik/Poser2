@@ -30,21 +30,21 @@ class AntiBanding(IntEnum):
 class SensorSettings(BaseSettings):
     """What every sensor has: its exposure, ISO and auto exposure, and what auto exposure works within; each OAK's
     sensor class gives exposure and ISO its sensor's ranges."""
-    exposure:       Field[int]  = Field(0, min=0, access=Field.READWRITE, description="Exposure (µs)", newline=True)
+    exposure:       Field[int]  = Field(0, min=0, access=Field.READWRITE, description="Exposure (µs)", block="")
     iso:            Field[int]  = Field(0, min=0, access=Field.READWRITE, description="ISO")
     auto_exposure:  Field[bool] = Field(True, widget=Widget.switch, description="Auto exposure")
     auto_exposure_lock: Field[bool] = Field(False, widget=Widget.switch, description="Hold auto exposure where it is now")
-    exposure_compensation: Field[int] = Field(0, min=COMPENSATION_RANGE[0], max=COMPENSATION_RANGE[1], widget=Widget.slider, description="Auto exposure target, darker or brighter", newline=True)
+    exposure_compensation: Field[int] = Field(0, min=COMPENSATION_RANGE[0], max=COMPENSATION_RANGE[1], widget=Widget.slider, description="Auto exposure target, darker or brighter", block="")
     anti_banding:   Field[AntiBanding] = Field(AntiBanding.MAINS_50_HZ, description="Mains flicker auto exposure avoids")
-    exposure_region: Field[Rect] = Field(Rect(0.0, 0.0, 1.0, 1.0), newline=True, description="Part of the delivered frame auto exposure measures, in fractions of it")
+    exposure_region: Field[Rect] = Field(Rect(0.0, 0.0, 1.0, 1.0), block="", description="Part of the delivered frame auto exposure measures, in fractions of it")
 
 
 class ColorSensorSettings(BaseSettings):
     """What only a color sensor has: its white balance and its image controls."""
-    balance:        Field[int]  = Field(BALANCE_RANGE[0], min=BALANCE_RANGE[0], max=BALANCE_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="White balance (K)", newline=True)
+    balance:        Field[int]  = Field(BALANCE_RANGE[0], min=BALANCE_RANGE[0], max=BALANCE_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="White balance (K)", block="")
     auto_balance:   Field[bool] = Field(True, widget=Widget.switch, description="Auto white balance")
     auto_balance_lock: Field[bool] = Field(False, widget=Widget.switch, description="Hold auto white balance where it is now")
-    brightness:     Field[int]  = Field(0, min=BRIGHTNESS_RANGE[0], max=BRIGHTNESS_RANGE[1], widget=Widget.slider, description="Brightness", newline=True)
+    brightness:     Field[int]  = Field(0, min=BRIGHTNESS_RANGE[0], max=BRIGHTNESS_RANGE[1], widget=Widget.slider, description="Brightness", block="")
     contrast:       Field[int]  = Field(0, min=CONTRAST_RANGE[0], max=CONTRAST_RANGE[1], widget=Widget.slider, description="Contrast")
     saturation:     Field[int]  = Field(0, min=SATURATION_RANGE[0], max=SATURATION_RANGE[1], widget=Widget.slider, description="Saturation")
     denoise:        Field[int]  = Field(0, min=LUMA_DENOISE_RANGE[0], max=LUMA_DENOISE_RANGE[1], widget=Widget.slider, description="Luma denoise")
@@ -54,5 +54,5 @@ class ColorSensorSettings(BaseSettings):
 
 class IrLightSettings(BaseSettings):
     """The device's two IR lights, which the mono sensors see."""
-    dot_projector:  Field[float] = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.slider, description="IR dot projector brightness", newline=True)
+    dot_projector:  Field[float] = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.slider, description="IR dot projector brightness", block="")
     flood_light:    Field[float] = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.slider, description="IR flood light brightness")

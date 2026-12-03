@@ -106,8 +106,8 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
     """The controls of one settings instance, in declaration order in one wrapping row, then a
     card per child with visible content but a child of layers (`Group(layers=True)`).
 
-    A field's `newline` is a full-width break that carries the field's access class, so it hides
-    with the field. *controls* collects the bound controls, to unbind when the client is gone,
+    A field's `block` starts a block with a full-width break and, when not empty, its label; both
+    carry the field's access class, so they hide with the field. *controls* collects the bound controls, to unbind when the client is gone,
     *expansions* the cards, for the expand/collapse-all buttons; *layers* what the layer lists show
     in their rows, its own child of layers or else its card's.
     """
@@ -119,11 +119,11 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
         for name, field in settings.fields.items():
             if not field.visible:
                 continue
-            if field.newline:
+            if field.block is not None:
                 ui.element("div").classes(f"{access_css_class(field)} pt-2").style("flex-basis: 100%; height: 0")
-            if field.row_label is not None:
-                # The row's title: a fixed width, so the controls of successive rows line up.
-                ui.label(field.row_label).classes(f"{access_css_class(field)} w-24 font-bold")
+                if field.block:
+                    # The block's label: a fixed width, so the controls of successive blocks line up.
+                    ui.label(field.block).classes(f"{access_css_class(field)} w-24 font-bold")
             control = build_entry(settings, name, field, layers)
             if control.bound:
                 controls.append(control)

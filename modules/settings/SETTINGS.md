@@ -17,9 +17,10 @@ lock, a failing callback is logged and the others still run. A list is handed ou
 the whole list is written again.
 
 Every keyword but `default`, `access`, `saved` and `element` is a panel hint (`min`, `max`, `step`, `description`,
-`label`, `unit`, `row_label`, `width`, `visible`, `pinned`, `newline`, `widget`, `options`,
+`label`, `unit`, `block`, `width`, `visible`, `pinned`, `widget`, `options`,
 `drag`, `seek`): the
-descriptor neither clamps nor checks against them. `widget` picks the control; `Widget.resolve` picks one from the
+descriptor neither clamps nor checks against them. `block` starts a block, the fields that belong together, up to the
+next `block`; its text is the block's label, `""` for none. `widget` picks the control; `Widget.resolve` picks one from the
 type when it is `Widget.default`, and a widget that cannot show the type is refused at declaration.
 `saved=False` leaves the field out of the files. `pinned` (`Pinned.MAIN`) puts the field in the panel's pinned bar
 too ([PANEL.md, The pinned bar](../panel/PANEL.md#the-pinned-bar)).

@@ -33,7 +33,7 @@ class Probe(BaseSettings):
     rate = Field(30.0)
     flag = Field(True, pinned=Pinned.MAIN)
     count = Field(3, access=Field.INIT)
-    name = Field("abc", newline=True, row_label="Name")
+    name = Field("abc", block="Name")
     mode = Field(Mode.B, min=1, max=2)
     blend = Field(Blend.ADD)
     modes = Field([Mode.A, Mode.C], widget=Widget.playlist)
@@ -72,8 +72,8 @@ class TestDescribe(unittest.TestCase):
         for (_, real), (_, other) in zip(mirror.walk(tree), mirror.walk(copy)):
             for name, field in real.fields.items():
                 twin = other.fields[name]
-                for hint in ("min", "max", "step", "description", "label", "unit", "row_label", "width", "access",
-                             "visible", "pinned", "newline", "saved"):
+                for hint in ("min", "max", "step", "description", "label", "unit", "block", "width", "access",
+                             "visible", "pinned", "saved"):
                     self.assertEqual(getattr(field, hint), getattr(twin, hint), f"{name}.{hint}")
                 if name != "where":
                     self.assertIs(Widget.resolve(field), Widget.resolve(twin), name)

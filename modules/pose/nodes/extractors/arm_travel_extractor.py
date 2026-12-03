@@ -23,11 +23,11 @@ from modules.settings import BaseSettings, Field
 class ArmTravelExtractorSettings(BaseSettings):
     """The dead zones at both ends of each joint's travel, in degrees, a row per joint; and the
     lift, the elbow's weight in the whole arm's union."""
-    shoulder_neutral_dead_zone: Field[float] = Field(10.0, min=0.0, max=45.0, step=0.5, row_label="Shoulder", newline=True, label="Neutral Dead Zone", description="Shoulder angles within this of hanging read 0 (°)")
+    shoulder_neutral_dead_zone: Field[float] = Field(10.0, min=0.0, max=45.0, step=0.5, block="Shoulder", label="Neutral Dead Zone", description="Shoulder angles within this of hanging read 0 (°)")
     shoulder_raised_dead_zone:  Field[float] = Field(10.0, min=0.0, max=45.0, step=0.5,                                      label="Raised Dead Zone",  description="Shoulder angles within this of raised read 1 (°)")
-    elbow_neutral_dead_zone:    Field[float] = Field(10.0, min=0.0, max=45.0, step=0.5, row_label="Elbow",    newline=True, label="Neutral Dead Zone", description="Elbow angles within this of straight read 0 (°)")
+    elbow_neutral_dead_zone:    Field[float] = Field(10.0, min=0.0, max=45.0, step=0.5, block="Elbow",    label="Neutral Dead Zone", description="Elbow angles within this of straight read 0 (°)")
     elbow_folded_dead_zone:     Field[float] = Field(10.0, min=0.0, max=45.0, step=0.5,                                      label="Folded Dead Zone",  description="Elbow angles within this of folded read 1 (°)")
-    elbow_lift:                 Field[float] = Field(0.5,  min=0.0, max=1.0,  step=0.01, row_label="Arm",      newline=True, label="Elbow Lift",        description="How much a folded elbow lifts its arm (fraction of a full raise)")
+    elbow_lift:                 Field[float] = Field(0.5,  min=0.0, max=1.0,  step=0.01, block="Arm",      label="Elbow Lift",        description="How much a folded elbow lifts its arm (fraction of a full raise)")
 
 
 # The arm joints, in TravelElement order.

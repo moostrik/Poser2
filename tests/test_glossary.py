@@ -57,6 +57,8 @@ BANNED: list[tuple[str, str]] = [
     ('lowpass and bandpass, not the trail and change bridges', r'VelocityTrailBridge|VelocityChangeBridge'),
     ('Draw, not Renderer (a layer that owns no texture)', r'Renderer'),
     ('track, not stream / frame type (a recording)', r'ChunkStream|video_frame_types|expect_parts'),
+    # not 'newline': that is open()'s keyword, which smile's comfy models pass
+    ('block, not row_label (the fields that belong together)', r'^row_label$'),
 ]
 
 # the flow's terms (modules/flow's documents, .claude/rules/flow.md): banned in the flow's code only,
