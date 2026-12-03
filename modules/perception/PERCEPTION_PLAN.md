@@ -13,10 +13,10 @@ from one of them:
   depth); perception owns the PC's models. Neither defines the other's.
 - **P2. Each pipeline owns its settings.** The camera's pipeline has its settings classes in the camera package, one
   per component it runs; the PC's pipeline has its own in perception. No settings object goes from one pipeline to
-  the other: an app with one pipeline shows only its groups, and low_flow, which holds both, may make the two equal
-  by sharing values by path in its own settings. The backends (oak4, oakd) import neither perception nor the
-  tracker; the app hands the camera the tracker's picker functions, and perception and the tracker import the
-  camera contract.
+  the other: an app with one pipeline shows only its groups, and low_flow, which holds both, shows both. The
+  backends (oak4, oakd) import neither perception, the tracker nor `modules/pose`; perception and the tracker import
+  the camera contract. Where both pipelines run the same rule, each holds its own copy, and the parity guards (D1)
+  keep them equal.
 - **P3. Structure is wiring, a component's values are settings.** Which components, stages and models an app has is
   chosen in its code (its composition root) and passed through constructors; a component's own values, live or
   `Field.INIT`, are its settings. An app shows a structure choice only on purpose, as one setting (`device`).
@@ -24,7 +24,7 @@ from one of them:
   by composition.
 
 Every step updates its call sites in the apps, and a field it removes leaves the saved files in that step; only the
-apps' group names and the moves between groups wait for C1 and C2, which move them once. Build order: A, B, C. Each
+apps' group names and the moves between groups wait for C1 and C2, which move them once. Build order: A, B, C, D. Each
 step runs only the tests it needs and its app; nothing needs a player.
 
 ## A. The camera
@@ -38,7 +38,7 @@ A1. **The camera's pipeline owns its settings** (P2, P4). Today the camera reads
 
    The protocols and oak4's tracker import go. The app still hands in the tracker's picker functions (and
    `pose_box`), whose source the crop Script embeds (`inspect.getsource`). deep_flow, hd_trio and white_space show
-   these groups for their camera's pipeline; low_flow shows both pipelines' and may share their values by path. A
+   these groups for their camera's pipeline; low_flow shows both pipelines'. A
    guard test in `tests/test_layering.py` fails when a camera backend imports perception or the tracker.
 A2. **One tracker per device** (P1, P2). Today `PerCamTracker` serves both routes by its `camera_picks` flag. The
    camera's crop Script ends a slot itself (`pose_crop.py`: its track removed, or the stay timeout), but never tells
@@ -53,9 +53,9 @@ A2. **One tracker per device** (P1, P2). Today `PerCamTracker` serves both route
    functions the crop Script embeds, beside `CameraPoseCropSettings`; the app no longer hands the tracker's to the
    camera. The PC's route keeps its own picker in `modules/tracker`. Both follow the same rule.
 A3. **oak4 imports nothing from `modules/pose`** (P1, P2). Today oak4 takes `NUM_KEYPOINTS` and `pose_box` from
-   `modules/pose`. The camera reads its keypoint count from its own chain list (`CHAINS`), and the app hands it
-   `pose_box`; `pose_box` stays in `modules/pose`. The guard test covers `modules/pose`
-   for the camera backends too.
+   `modules/pose`. The camera reads its keypoint count from its own chain list (`CHAINS`), and owns its crop box
+   around a lost player's last pose: a plain function in oak4 the crop Script embeds, as the picker. The PC keeps its
+   own `pose_box` in `modules/pose`. The guard test covers `modules/pose` for the camera backends too.
 
 ## B. The masks
 
@@ -79,10 +79,9 @@ C1. **low_flow shows one structure choice, `device`** (P3, P4). Today `pose_prod
    `running_producer_type` and `producer_type.py`'s other switches go into the wiring. The tab: `device`, the camera's
    `camera_person_detector` and `camera_pose_crop`, then the PC's `person_detector`, `person_detector_runner`, `tracker`,
    `pose_detector`, `pose_detector_runner`, `person_segmenter`, `person_segmenter_runner`, `perception_frame_join`;
-   CAMERA greys the PC's runner groups and `person_segmenter`, PC the camera's groups; their thresholds and paddings
-   may be shared by path. main asks `device` once and builds one of two lists, each reading top to bottom as one
+   CAMERA greys the PC's runner groups and `person_segmenter`, PC the camera's groups. main asks `device` once and builds one of two lists, each reading top to bottom as one
    pipeline: PC (the detector, the OC-SORT trackers, `PerCamTracker`, the crop step, the pose detector, RVM) or
-   CAMERA (the camera with its chain, `CameraPlayerTracker`, its tracklets, poses and masks); what both share is
+   CAMERA (the camera with its chain, its players, poses and masks, and no tracker on the PC); what both share is
    built once outside them, and `producer_type.py`'s switches go. The saved keys move here, once. LOW_FLOW.md,
    PERCEPTION.md, RECORDING.md and TRACKER.md follow.
 C2. **The other apps follow** (P2, P3, P4). deep_flow: `camera_person_detector`, `camera_pose_crop`, its
@@ -95,6 +94,25 @@ C2. **The other apps follow** (P2, P3, P4). deep_flow: `camera_person_detector`,
    the OAK-D (`-sim`, replay off). Then their models and runners (`person_segmenter` in hd_trio). smile:
    `FaceDetector` with its runner. Each app's saved keys move here, once, checked by its settings-file test.
 
+## D. Parity
+
+Both pipelines run the same parts, each its own copy: the person detector (YOLO26n, its confidence and overlap, the
+suppression), the tracker (the device's against `OcSortTracker`, `LOST_TIME`), the picker (its gates and order), a
+player's end (the stay timeout, a removed track), the crop (`crop_rectangle` against `CropExtractor`: padding, the
+model's aspect), the lost player's crop box (oak4's against `pose_box`), the pose model (RTMPose-L, the camera's
+w8a16 against the PC's FP16), and after B2 the mask model (YOLO26n-seg). The straightening shares one source
+(`modules/camera`'s geometry) and needs no guard.
+
+D1. **Parity guards** (P1, P2). Today nothing fails when the two copies of a rule drift apart. In the top-level
+   `tests/`, beside the layering and glossary guards, no app involved:
+   - a differential test that feeds the same scripted players (new, lost, near the edge, ending) to the camera's and
+     the PC's version of each plain rule (picker, crop rectangle, lost player's crop box, player end), the camera's run
+     from the Script's source as the device runs it, and fails on any difference; it also checks that both sides'
+     default values (gates, timeout, padding, confidence, overlap) are equal
+   - a comparison script (`scripts/`) that feeds one recording through the camera's chain and through the PC's
+     pipeline, modules only, and reports how far apart the boxes, the keypoints and the players' start and end are;
+     run when either side's model or values change
+
 Checks, per step:
 - A1 to A3: the new guard test, the tracker's tests and oak4's `test_control`; low_flow `-sim` on CAMERA, fed: the
   camera's confidence and padding changed in the panel reach the camera (its control log).
@@ -104,6 +122,7 @@ Checks, per step:
 - B2: a probe on one recording: the PC's YOLO26n-seg masks against the camera's (mask IoU, time).
 - C1, C2: each app's settings-file test; low_flow on both devices, deep_flow, white_space and hd_trio
   with their show recordings, smile start.
+- D1: the differential test in the full suite; the comparison script once on LowMeasure, its figures in TIMING.md.
 - End: the full suite and pyright in both venvs; he judges the panels.
 
 LowMeasure holds PC poses, unstraightened, and is to be re-recorded through the OAK4; until then the CAMERA runs feed it
