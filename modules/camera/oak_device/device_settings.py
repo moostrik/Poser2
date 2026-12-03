@@ -11,7 +11,7 @@ class OakReadings(RigCameraReadings):
     cpu:              Field[float] = Field(0.0, access=Field.READ, block=True, unit="%", description="Camera CPU use, all cores")
     memory:           Field[float] = Field(0.0, access=Field.READ, unit="%", description="Camera memory in use")
     temperature:      Field[float] = Field(0.0, access=Field.READ, unit="°C", description="Camera chip temperature, average")
-    link:             Field[str]   = Field("", access=Field.READ, description="How the camera reaches the PC; empty while closed")
+    link:             Field[str]   = Field("", access=Field.READ, block=True, description="How the camera reaches the PC; empty while closed")
     fov_factory:      Field[float] = Field(float('nan'), access=Field.READ, block=True, description="Horizontal field (°) this unit's own calibration spans across the frame")
 
 
