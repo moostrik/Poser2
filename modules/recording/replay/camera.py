@@ -104,13 +104,13 @@ class Camera:
         out on; the frames come in on the player's threads."""
         self.player.add_frame_callback(self._clip_callback)
         self.player.add_jump_callback(self._on_jump)
-        self.running = True
+        self.running = self.readings.running = True
         self._thread = Thread(target=self._send_recorded, daemon=True, name=f'ReplayCamera{self.cam_id}')
         self._thread.start()
 
     def stop(self) -> None:
         with self._lock:
-            self.running = False
+            self.running = self.readings.running = False
             self._waiting.clear()
         self._waker.set()
 
@@ -267,6 +267,7 @@ class Camera:
                 if isinstance(item, HeldFrame):
                     self._emit_frame(item)
                 elif isinstance(item, CameraPoses):
+                    self.rates.add_poses(time.perf_counter())
                     self._poses_callbacks(item)
                 else:
                     self._emit_tracklets(replace(item, arrival=time.perf_counter()))

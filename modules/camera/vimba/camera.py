@@ -122,6 +122,7 @@ class Camera(Thread):
             with camera:
                 start: float = time.perf_counter()
                 camera.start_streaming(handler=self._frame_handler, buffer_count=5, allocation_mode=device.AllocationMode.AllocAndAnnounceFrame)
+                self.settings.readings.running = True
                 try:
                     while self.running:
                         self._waker.wait(time.perf_counter() + CONTROL_INTERVAL)
@@ -138,6 +139,7 @@ class Camera(Thread):
                         # also without frames: the readouts then show that none arrive
                         self.control.update(camera)
                 finally:
+                    self.settings.readings.running = False
                     camera.stop_streaming()
 
     def _find(self) -> Any | None:

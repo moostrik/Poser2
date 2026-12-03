@@ -348,7 +348,7 @@ class Camera(Thread):
         log_platform(self.device, self.device_id)
         log_connected_sensors(self.device, self.device_id)
         self._last_frame = time.perf_counter() + FIRST_FRAME_GRACE
-        self.running = True
+        self.running = self.settings.readings.running = True
         return True
 
     def _set_resolution(self, resolution: CameraResolution) -> None:
@@ -397,7 +397,7 @@ class Camera(Thread):
         return Warp(self.tilt_correction.reprojection, self.mirror)
 
     def _close(self) -> None:
-        self.running = False
+        self.running = self.settings.readings.running = False
         self.clip_input = None
         self._warp_queue = None
         if self.control is not None:
@@ -668,8 +668,10 @@ class Camera(Thread):
         """The hand-over of one frame's poses (`add_pose_gather`): its players' points and crops in the models' frame. They
         are numbered as their frame, so a number skipped is a frame without poses; a frame before it whose poses never
         came goes out first, with the last players missing."""
+        arrival: float = time.perf_counter()
+        self.rates.add_poses(arrival)
         self.pose_drops.add(self._pose_gaps.count(msg.getSequenceNum()))
-        self.pose_drops.warn(time.perf_counter())
+        self.pose_drops.warn(arrival)
         timestamp: float = capture_time(msg, self._clock_offset)
         poses: list[CameraPose] = unpack_poses(bytes(msg.getData()))
         lost: list[tuple[float, list[CameraPose]]] = self.lost_poses.before(timestamp, poses) if self.lost_poses is not None else []

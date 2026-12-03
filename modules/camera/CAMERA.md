@@ -332,17 +332,21 @@ two checks below, grey until 10 s after the app's first tick; as it turns worse 
 off and the checks it fails. The mount check has its own light, `mount`; the rates are in each camera's readings. Which
 camera and value is off is drawn on that camera's own view too (`CameraReadingsDraw`).
 
-| Check   | Amber                                                                 | Red                                             |
-|---------|-----------------------------------------------------------------------|-------------------------------------------------|
-| mount   | a tilt or roll deviation (`mount_deviation`) past `TILT_STEP` (0.25°) |                                                 |
-| rate    | a frame rate more than `FPS_TOLERANCE` (5 %) off its camera's `fps`   | a camera without a frame for `MAX_AGE` (1 s)    |
+| Check   | Amber                                                                       | Red                              |
+|---------|-----------------------------------------------------------------------------|----------------------------------|
+| mount   | a tilt or roll deviation (`mount_deviation`) past `TILT_STEP` (0.25°)       |                                  |
+| rate    | the rate of a track the app plays more than `FPS_TOLERANCE` (5 %) off `fps` | a camera that does not run       |
 
 - A camera without an IMU is left out of `mount`: that is the board, nothing to fix on site; its view says `no IMU`.
 - The deviation is the live reading less the one the straight image is corrected for (`tilt_corrected`,
   `roll_corrected`), the roll past the rotation, so a camera off it is straightened by the wrong amount. A camera that
   follows its IMU stays within the step; a device warp, fixed at open, warns when its tripod moved, and Straighten
   fixes it ([The OAK-D](#the-oak-d)). A camera without a correction is left out.
-- The time since a camera's last frame is in its readings (`video_age`), NaN before its first, which is red too.
+- The tracks judged are the video and those the app names in `CameraHealth`'s constructor: depth, tracklets, poses
+  and players, which come with the tracklets. A track a recording or a camera lacks has rate 0 and is amber.
+- A camera says whether it runs in its readings (`running`), set by its backend where it opens and closes: the OAK4 at
+  an open that fails, a close, and when its frames stop for `FRAME_TIMEOUT` (5 s), which is how it sees a lost
+  connection; the OAK-D at its open and close; the Vimba camera while it streams; a replay from its start to its stop.
 - A camera writes its rates and latencies into its readings on the app's tick (`CameraRates`), so a stream that
   stopped falls to 0 there. Beside the rate check they have no verdict.
 - An OAK counts its drops itself, where they happen, as the stage `Camera <id>` (`utils.DropWarning`): the OAK4 its

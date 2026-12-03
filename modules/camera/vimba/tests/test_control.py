@@ -171,14 +171,6 @@ class TestSensorControl(unittest.TestCase):
         self.assertAlmostEqual(self.settings.readings.video_fps, 30.0, delta=0.5)
         self.assertEqual(self.control._drop_warning.total, 3)
 
-    def test_the_age_is_that_of_the_last_frame(self):
-        for arrival in (0.0, 0.02, 0.14):
-            self.control.count_frame(arrival)
-        self.control.rates.update(0.14)
-        self.assertEqual(self.settings.readings.video_age, 0.0)
-        self.control.rates.update(10.14)
-        self.assertEqual(self.settings.readings.video_age, 10.0)
-
     def test_clamps_to_the_range_of_the_feature(self):
         self.settings.gamma = 3.0
         self.settings.balance_blue = 0.5

@@ -1,10 +1,11 @@
-"""The cameras' health: the mount and rate verdicts, the badge they make and its log line. It reads plain settings
+"""The cameras' health: the mount, rate and track verdicts, the badge they make and its log line. It reads plain settings
 objects, so the interesting cases (a rig with no IMU, one camera out of four off) need no hardware."""
 
 import math
 import unittest
 
-from modules.camera import CameraHealth, CameraHealthSettings, RigCameraSettings, mount_deviation, fps_deviation
+from modules.camera import CameraHealth, CameraHealthSettings, DepthReadings, RigCameraReadings, RigCameraSettings, mount_deviation, fps_deviation
+from modules.settings import Group
 from modules.utils import Verdict
 
 
@@ -34,14 +35,14 @@ def _judged(cameras: list[RigCameraSettings]) -> CameraHealthSettings:
     return settings
 
 
-def _rates(rates: list[float], configured_fps: float = 30.0, age: float = 0.0) -> Verdict:
+def _rates(rates: list[float], configured_fps: float = 30.0, running: bool = True) -> Verdict:
     """The verdict on cameras at `rates`, without a mount reading."""
     cameras: list[RigCameraSettings] = []
     for rate in rates:
         camera = RigCameraSettings()
         camera.fps = configured_fps
         camera.readings.video_fps = rate
-        camera.readings.video_age = age
+        camera.readings.running = running
         cameras.append(camera)
     return _judged(cameras).camera
 
@@ -101,12 +102,9 @@ class TestRateCheck(unittest.TestCase):
     def test_one_camera_fast_is_amber(self) -> None:
         self.assertEqual(_rates([30.0, 31.6, 30.0]), Verdict.AMBER)
 
-    def test_a_second_without_a_frame_is_red_and_less_is_not(self) -> None:
-        self.assertEqual(_rates([30.0], age=0.9), Verdict.GREEN)
-        self.assertEqual(_rates([30.0], age=1.0), Verdict.RED)
-
-    def test_a_camera_that_never_came_is_red(self) -> None:
-        self.assertEqual(_rates([0.0], age=math.nan), Verdict.RED)
+    def test_a_camera_that_does_not_run_is_red(self) -> None:
+        self.assertEqual(_rates([30.0], running=False), Verdict.RED)
+        self.assertEqual(_rates([0.0], running=False), Verdict.RED)
 
 
 class TestVerdict(unittest.TestCase):
@@ -118,7 +116,7 @@ class TestVerdict(unittest.TestCase):
         for camera in cameras:
             camera.fps = 30.0
             camera.readings.video_fps = 30.0
-            camera.readings.video_age = 0.0
+            camera.readings.running = True
         return cameras
 
     def test_it_is_grey_for_10_s(self) -> None:
@@ -154,13 +152,85 @@ class TestVerdict(unittest.TestCase):
         with self.assertLogs('modules.camera.camera_health', 'WARNING') as logs:
             health.update(11.0)
             health.update(12.0)
-        cameras[1].readings.video_age = 1.0
+        cameras[1].readings.running = False
         with self.assertLogs('modules.camera.camera_health', 'WARNING') as red:
             health.update(13.0)
             health.update(14.0)
-        self.assertEqual([line.getMessage() for line in logs.records], ['Camera health: camera 1: rate 20.0 fps of 30'])
-        self.assertEqual([line.getMessage() for line in red.records], ['Camera health: camera 1: no frame for 1 s'])
+        self.assertEqual([line.getMessage() for line in logs.records], ['Camera health: camera 1: video 20.0 fps of 30'])
+        self.assertEqual([line.getMessage() for line in red.records], ['Camera health: camera 1: not running'])
         self.assertEqual((settings.camera, settings.mount), (Verdict.RED, Verdict.GREEN))
+
+
+class _DepthReadings(DepthReadings, RigCameraReadings):
+    """A rig camera's readings and its depth's."""
+
+
+class _DepthCamera(RigCameraSettings):
+    readings: Group[_DepthReadings] = Group(_DepthReadings)
+
+
+class TestTracks(unittest.TestCase):
+    """A track the app plays whose rate is off the camera's fps turns the badge amber, and the log names it."""
+
+    @staticmethod
+    def camera(depth: float = 30.0, tracker: float = 30.0, poses: float = 30.0) -> _DepthCamera:
+        """A running camera at its rate whose depth, tracklets and poses come at `depth`, `tracker`, `poses` per s."""
+        camera = _DepthCamera()
+        camera.fps = 30.0
+        camera.readings.running = True
+        camera.readings.video_fps = 30.0
+        camera.readings.depth_fps = depth
+        camera.readings.tracker_fps = tracker
+        camera.readings.poses_fps = poses
+        return camera
+
+    @staticmethod
+    def judged(camera: RigCameraSettings, **tracks: bool) -> CameraHealthSettings:
+        settings = CameraHealthSettings()
+        health = CameraHealth([camera], settings, **tracks)
+        health.update(0.0)
+        health.update(10.0)
+        return settings
+
+    def test_a_camera_with_all_its_tracks_is_green(self) -> None:
+        with self.assertNoLogs('modules.camera.camera_health', 'WARNING'):
+            settings = self.judged(self.camera(), depth=True, tracklets=True, poses=True, players=True)
+        self.assertEqual(settings.camera, Verdict.GREEN)
+
+    def test_a_camera_without_poses_is_amber_and_names_them(self) -> None:
+        with self.assertLogs('modules.camera.camera_health', 'WARNING') as logs:
+            settings = self.judged(self.camera(poses=0.0), tracklets=True, poses=True)
+        self.assertEqual(settings.camera, Verdict.AMBER)
+        self.assertEqual([line.getMessage() for line in logs.records], ['Camera health: camera 0: poses 0.0 fps of 30'])
+
+    def test_a_track_the_app_does_not_play_is_not_judged(self) -> None:
+        self.assertEqual(self.judged(self.camera(poses=0.0, depth=10.0), tracklets=True).camera, Verdict.GREEN)
+
+    def test_the_players_come_with_the_tracklets(self) -> None:
+        with self.assertLogs('modules.camera.camera_health', 'WARNING') as logs:
+            settings = self.judged(self.camera(tracker=20.0), tracklets=True, players=True)
+        self.assertEqual(settings.camera, Verdict.AMBER)
+        self.assertEqual([line.getMessage() for line in logs.records],
+                         ['Camera health: camera 0: tracklets 20.0 fps of 30, players 20.0 fps of 30'])
+
+    def test_depth_on_a_camera_whose_readings_have_none_is_off(self) -> None:
+        camera = RigCameraSettings()
+        camera.fps = 30.0
+        camera.readings.running = True
+        camera.readings.video_fps = 30.0
+        self.assertEqual(self.judged(camera, depth=True).camera, Verdict.AMBER)
+
+    def test_a_camera_that_stops_running_goes_red(self) -> None:
+        camera, settings = self.camera(), CameraHealthSettings()
+        health = CameraHealth([camera], settings, poses=True)
+        health.update(0.0)
+        health.update(10.0)
+        self.assertEqual(settings.camera, Verdict.GREEN)
+        camera.readings.running = False
+        with self.assertLogs('modules.camera.camera_health', 'WARNING') as logs:
+            health.update(11.0)
+        self.assertEqual(settings.camera, Verdict.RED)
+        self.assertEqual([line.getMessage() for line in logs.records], ['Camera health: camera 0: not running'])
 
 
 if __name__ == '__main__':

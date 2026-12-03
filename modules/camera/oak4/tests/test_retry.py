@@ -163,19 +163,18 @@ class ConnectedTest(unittest.TestCase):
         settings = DepthCameraSettings()
         camera = Camera(settings)
         camera.settings.readings.video_fps = 60.0
-        camera.settings.readings.video_age = 0.2
         settings.readings.depth_latency = 46.0
         camera._close()
         self.assertEqual(camera.settings.readings.video_fps, 0.0)
-        self.assertTrue(math.isnan(camera.settings.readings.video_age))
         self.assertTrue(math.isnan(settings.readings.depth_latency))
 
     def test_a_closed_camera_is_not_running_and_keeps_its_callbacks(self) -> None:
         camera = Camera(Oak4CameraSettings())
-        camera.running = True
+        camera.running = camera.settings.readings.running = True
         camera.add_frame_callback(lambda frame: None)
         camera._close()
         self.assertFalse(camera.running)
+        self.assertFalse(camera.settings.readings.running)
         self.assertTrue(camera._frame_callbacks)
 
 

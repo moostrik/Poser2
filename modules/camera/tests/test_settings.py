@@ -6,8 +6,8 @@ from modules.camera import CameraReadings, CameraSettings, DepthReadings, RigCam
 from modules.camera.oak_device.device_settings import OakDeviceSettings, OakReadings
 from modules.settings import Widget
 
-RATES: list[str] = ['video_fps', 'video_age']
-RIG: list[str] = ['video_latency', 'tracker_fps', 'tracker_latency', 'tracklets',
+RATES: list[str] = ['running', 'video_fps']
+RIG: list[str] = ['video_latency', 'tracker_fps', 'tracker_latency', 'tracklets', 'poses_fps',
                   'tilt_measured', 'roll_measured', 'tilt_corrected', 'roll_corrected']
 DEPTH: list[str] = ['depth_fps', 'depth_latency']
 OAK: list[str] = ['cpu', 'memory', 'temperature', 'link', 'fov_factory']

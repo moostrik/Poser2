@@ -183,9 +183,11 @@ class HDTrioMain:
         self.pipeline.window(Stage.SMOOTH).add_windows_callback(self.window_correlator.submit)
         self.window_correlator.add_similarity_callback(self.similarity_hold.set)
 
-        # CAMERA HEALTH — each camera's IMU reading against its correction and its frame rate against the settings file,
-        # as one pinned badge
-        self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
+        # CAMERA HEALTH — each camera's IMU reading against its correction, its frame rate against the settings file and
+        # the app's tracks coming, as one pinned badge
+        self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health,
+                                          depth=Track.DEPTH in TRACKS, tracklets=Track.TRACKLETS in TRACKS,
+                                          poses=Track.POSES in TRACKS, players=Track.PLAYERS in TRACKS)
 
         # RENDER
         self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.settings.setup.camera.cameras,

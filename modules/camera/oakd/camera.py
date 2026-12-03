@@ -213,11 +213,11 @@ class Camera(Thread):
         logger.info(f'{self.device_id} OPEN')
         self._read_link()
         log_connected_sensors(self.device, self.device_id)
-        self.running = True
+        self.running = self.settings.readings.running = True
         return True
 
     def _close(self) -> None:
-        self.running = False
+        self.running = self.settings.readings.running = False
         self.pipeline = None
         readings: OakReadings = self.settings.readings       # they update on a message, and none come now
         readings.cpu = readings.memory = readings.temperature = 0.0

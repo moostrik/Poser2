@@ -123,8 +123,11 @@ class LowFlowMain:
         self.perception_frame_join.add_frame_callback(self.board.set_perception_frame)
         self.perception_frame_join.add_latency_callback(partial(self.board.set_time_sample, Series.CAPTURE_LATENCY))
 
-        # CAMERA HEALTH — the camera's IMU reading and frame rate against the settings file, as one pinned badge
-        self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
+        # CAMERA HEALTH — the camera's IMU reading and frame rate against the settings file, and the app's tracks
+        # coming, as one pinned badge
+        self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health,
+                                          depth=Track.DEPTH in TRACKS, tracklets=on_camera and Track.TRACKLETS in TRACKS,
+                                          poses=on_camera and Track.POSES in TRACKS, players=on_camera and Track.PLAYERS in TRACKS)
 
         # RENDER
         self.render = LowFlowRender(self.board, self.settings.setup.render, self.settings.setup.flow, self.settings.setup.render.window, self.settings.setup.render.recorder, f'{DATA_PATH}/screen_recordings',

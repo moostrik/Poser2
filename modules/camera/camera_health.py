@@ -8,20 +8,19 @@ from modules.settings import BaseSettings, Field, Pinned, Widget
 from modules.utils import START_TIME, Verdict
 
 from .geometry import TILT_STEP, correction_roll, wrapped_angle
-from .settings import RigCameraSettings
+from .settings import DepthReadings, RigCameraSettings
 
 logger = logging.getLogger(__name__)
 
-# The fraction a camera's measured frame rate may drift from its configured `fps` before it warns.
+# The fraction a camera's measured frame rate, and the rate of a track the app plays, may drift from its configured
+# `fps` before it warns.
 FPS_TOLERANCE: float = 0.05
-# How long (s) a camera may give no frame.
-MAX_AGE: float = 1.0
 
 
 class CameraHealthSettings(BaseSettings):
     """The pinned verdict on the cameras, and the mount verdict it holds besides their rates."""
     camera:          Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status,
-                                          description=f"Mount and each camera's rate within {FPS_TOLERANCE:.0%} of fps; the log names the camera that is off")
+                                          description=f"Each camera running, its tracks within {FPS_TOLERANCE:.0%} of fps, and its mount; the log names the camera that is off")
     mount:           Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
                                           description=f"Each camera's tilt and roll within {TILT_STEP:g}° of its correction; Straighten fixes one off")
 
@@ -35,9 +34,9 @@ def mount_deviation(camera: RigCameraSettings) -> tuple[float, float]:
     return (readings.tilt_measured - readings.tilt_corrected, roll)
 
 
-def fps_deviation(camera: RigCameraSettings) -> float:
-    """The camera's signed frame-rate deviation as a fraction of its configured `fps`."""
-    return camera.readings.video_fps / camera.fps - 1.0
+def fps_deviation(camera: RigCameraSettings, rate: float | None = None) -> float:
+    """A rate's signed deviation from the camera's configured `fps`, as a fraction of it: the video's, or `rate`."""
+    return (camera.readings.video_fps if rate is None else rate) / camera.fps - 1.0
 
 
 def mount_off(camera: RigCameraSettings) -> bool:
@@ -45,38 +44,55 @@ def mount_off(camera: RigCameraSettings) -> bool:
     return any(abs(value) > TILT_STEP for value in mount_deviation(camera))     # NaN is off nothing
 
 
-def without_frames(camera: RigCameraSettings) -> bool:
-    """Whether the camera gave no frame for `MAX_AGE`, or none at all."""
-    return not camera.readings.video_age < MAX_AGE
+def track_rates(camera: RigCameraSettings, depth: bool, tracklets: bool, poses: bool, players: bool) -> dict[str, float]:
+    """The rate of each track asked for, by its name: the video's always, the depth's, the tracklets', the poses', and
+    the players', which come with the tracklets; 0 for depth on a camera whose readings hold none."""
+    readings = camera.readings
+    rates: dict[str, float] = {'video': readings.video_fps}
+    if depth:
+        rates['depth'] = readings.depth_fps if isinstance(readings, DepthReadings) else 0.0
+    if tracklets:
+        rates['tracklets'] = readings.tracker_fps
+    if poses:
+        rates['poses'] = readings.poses_fps
+    if players:
+        rates['players'] = readings.tracker_fps
+    return rates
 
 
 class CameraHealth:
-    """The cameras' readings as the panel's verdicts: mounted as expected, at their rate. Judged from `START_TIME` after
-    the first update, as a camera takes seconds to open."""
+    """The cameras' readings as the panel's verdicts: running, each track the app plays at the camera's rate, and
+    mounted as expected. Judged from `START_TIME` after the first update, as a camera takes seconds to open."""
 
-    def __init__(self, cameras: Sequence[RigCameraSettings], settings: CameraHealthSettings) -> None:
+    def __init__(self, cameras: Sequence[RigCameraSettings], settings: CameraHealthSettings, depth: bool = False,
+                 tracklets: bool = False, poses: bool = False, players: bool = False) -> None:
+        """`depth`, `tracklets`, `poses`, `players`: the tracks the app plays besides the video, each a camera's to
+        deliver."""
         self._cameras: Sequence[RigCameraSettings] = cameras
         self.settings: CameraHealthSettings = settings
+        self._tracks: tuple[bool, bool, bool, bool] = (depth, tracklets, poses, players)
         self._started: float | None = None
+
+    def _off_rate(self, camera: RigCameraSettings) -> dict[str, float]:
+        """The tracks of this camera whose rate is off its `fps`, with their rates."""
+        return {name: rate for name, rate in track_rates(camera, *self._tracks).items()
+                if abs(fps_deviation(camera, rate)) > FPS_TOLERANCE}
 
     def _off(self, camera: RigCameraSettings) -> list[str]:
         """The checks this camera fails, as the log names them."""
-        readings = camera.readings
-        checks: list[str] = []
+        if not camera.readings.running:
+            return ["not running"]
+        checks: list[str] = [f"{name} {rate:.1f} fps of {camera.fps:g}" for name, rate in self._off_rate(camera).items()]
         if mount_off(camera):
             tilt, roll = mount_deviation(camera)
             checks.append(f"mount {tilt:+.2f}° tilt, {roll:+.2f}° roll off its correction")
-        if without_frames(camera):
-            checks.append(f"no frame for {MAX_AGE:g} s")
-        elif abs(fps_deviation(camera)) > FPS_TOLERANCE:
-            checks.append(f"rate {readings.video_fps:.1f} fps of {camera.fps:g}")
         return checks
 
     def _rate_verdict(self) -> Verdict:
-        """The cameras' rates: red without a frame, amber off `fps`."""
-        if any(map(without_frames, self._cameras)):
+        """The cameras and their tracks: red for one that does not run, amber for a track off `fps`."""
+        if not all(camera.readings.running for camera in self._cameras):
             return Verdict.RED
-        return Verdict.AMBER if any(abs(fps_deviation(camera)) > FPS_TOLERANCE for camera in self._cameras) else Verdict.GREEN
+        return Verdict.AMBER if any(map(self._off_rate, self._cameras)) else Verdict.GREEN
 
     def update(self, now: float) -> None:
         """The mount verdict, and the worse of it and the rates' as the cameras' (`camera`), from their readings; as that

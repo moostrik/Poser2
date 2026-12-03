@@ -189,8 +189,11 @@ class WhiteSpaceMain:
         self.state_machine.add_state_callback(self.osc_sound_sender.set_sequencer_state)
 
         # CAMERA HEALTH — compares each camera's own IMU reading with its correction and its frame rate with the
-        # settings file, and summarises them as one pinned badge. A setup aid; nothing downstream reads it.
-        self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health)
+        # settings file, looks that the app's tracks come, and summarizes them as one pinned badge. A setup aid; nothing
+        # downstream reads it.
+        self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.settings.setup.camera.camera_health,
+                                          depth=Track.DEPTH in TRACKS, tracklets=Track.TRACKLETS in TRACKS,
+                                          poses=Track.POSES in TRACKS, players=Track.PLAYERS in TRACKS)
 
         # RENDER
         self.render = WhiteSpaceRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.settings.setup.tracker,

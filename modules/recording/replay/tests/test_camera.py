@@ -70,6 +70,11 @@ class ReplayCameraTest(unittest.TestCase):
         self.assertGreaterEqual(self.frames[0].timestamp, before)
         self.assertTrue(self.camera.connected)
 
+    def test_it_runs_from_its_start_to_its_stop(self) -> None:
+        self.assertTrue(self.readings.running)
+        self.camera.stop()
+        self.assertFalse(self.readings.running)
+
     def test_a_frame_is_stamped_with_its_capture_on_the_play_s_clock(self) -> None:
         self.player.push(1, np.zeros((4, 6, 3), dtype=np.uint8), captured=12.5)
         self.come(1)
@@ -250,6 +255,16 @@ class RecordedPosesTest(unittest.TestCase):
         self.assertEqual(found.track_id, 3)
         np.testing.assert_allclose(found.keypoints, np.full((17, 3), (0.5, 0.5, 0.9)), atol=1e-6)
         np.testing.assert_allclose((found.box.x, found.box.y, found.box.width, found.box.height), (0.2, 0.1, 0.6, 0.8), atol=1e-6)
+
+    def test_the_poses_are_counted(self) -> None:
+        self.camera.update(time.perf_counter())
+        self.assertEqual(self.readings.poses_fps, 0.0)
+        now = time.perf_counter()
+        self.push(now, posed({3: pose()}, 0.0))
+        self.push(now + 0.01, posed({}, 0.0))
+        self.come(2)
+        self.camera.update(time.perf_counter())
+        self.assertGreater(self.readings.poses_fps, 0.0)
 
     def test_a_missing_pose_has_no_box_and_no_points(self) -> None:
         missing = np.full(4, np.nan, np.float32), np.full((17, 3), (np.nan, np.nan, 0.0), np.float32)

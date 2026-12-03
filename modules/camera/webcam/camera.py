@@ -67,7 +67,7 @@ class Camera(Thread):
             return
         capture.set(cv2.CAP_PROP_FPS, ASKED_FPS)
         self._capture = capture
-        self.running = True
+        self.running = self.settings.readings.running = True
         super().start()
 
     def stop(self) -> None:
@@ -95,6 +95,7 @@ class Camera(Thread):
                 self._waker.wait(time.perf_counter() + READ_RETRY)
         finally:
             # the thread first: it was reading from the device
+            self.settings.readings.running = False
             self._capture = None
             capture.release()
 

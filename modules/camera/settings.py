@@ -36,18 +36,19 @@ def require_placement(placement: ReprojectionPlacement, runs: set[ReprojectionPl
 
 
 class CameraReadings(BaseSettings):
-    """What every camera reports back: the rate its frames arrive at and the last one's age. Read-only; a backend fills it."""
+    """What every camera reports back: whether it runs and the rate its frames arrive at. Read-only; a backend fills it."""
+    running:          Field[bool]  = Field(False, access=Field.READ, description="The camera is open and streaming, or its recording plays")
     video_fps:        Field[float] = Field(0.0, access=Field.READ, description="Video FPS")
-    video_age:        Field[float] = Field(float('nan'), access=Field.READ, unit="s", description="Time since the last video frame; NaN without one")
 
 
 class RigCameraReadings(CameraReadings):
     """What a rig camera reports back about itself, for setting the rig up, a recording's playback included: its frames'
-    latency, its tracklets and its mount."""
+    latency, its tracklets, its poses and its mount."""
     video_latency:    Field[float] = Field(float('nan'), access=Field.READ, label="Video", unit="ms", description="Frame capture to arrival on the PC, average (ms)")
     tracker_fps:      Field[float] = Field(0.0, access=Field.READ, block=True, description="Tracker updates/s")
     tracker_latency:  Field[float] = Field(float('nan'), access=Field.READ, unit="ms", description="Frame capture to the tracklets' arrival on the PC, average (ms)")
     tracklets:        Field[int]   = Field(0, access=Field.READ, description="Active tracklets")
+    poses_fps:        Field[float] = Field(0.0, access=Field.READ, block=True, description="Poses/s")
     # The mount as the board reports it: NaN until measured, and on a board without an IMU.
     tilt_measured:    Field[float] = Field(float('nan'), access=Field.READ, block=True, description="Up-tilt (°) from the camera's own IMU")
     roll_measured:    Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, `roll_offset` subtracted; holds the rotation")
