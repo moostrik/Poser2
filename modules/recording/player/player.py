@@ -50,8 +50,8 @@ class PlayerSettings(BaseSettings):
                                                         description="In and out markers, fractions of the length (0-1); kept per recording", access=Field.READWRITE)
     current_chunk:      Field[int]              = Field(0, access=Field.READ, block="", description="Current chunk")
     max_chunks:         Field[int]              = Field(0, access=Field.READ, description="Total chunks")
-    video_path:         Field[str]              = Field("recordings", access=Field.INIT, block="", advanced=True, description="Video recordings directory")
-    video_decoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, advanced=True, description="The chip the video is decoded on")
+    video_path:         Field[str]              = Field("recordings", access=Field.INIT, block="", description="Video recordings directory")
+    video_decoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, description="The chip the video is decoded on")
 
 
 PASS: float = 0.01      # s the player's thread waits at most between passes: it looks whether its readers loaded or ended

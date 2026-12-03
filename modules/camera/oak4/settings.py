@@ -35,8 +35,8 @@ class Oak4CameraSettings(OakDeviceSettings):
     shapes only the grey frame's warp; the lens is the unit's own, off its calibration."""
     color:          Field[bool]  = Field(True, access=Field.INIT, block="", description="Color frames (False = grey off the same sensor)")
     resolution:    Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")
-    link:          Field[CameraLink] = Field(CameraLink.USB, access=Field.INIT, advanced=True, description="Link to the PC; the other one is used when this one is missing")
-    ethernet_resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, advanced=True, description="Delivered size on Ethernet, which has less room")
+    link:          Field[CameraLink] = Field(CameraLink.USB, access=Field.INIT, description="Link to the PC; the other one is used when this one is missing")
+    ethernet_resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on Ethernet, which has less room")
 
     sensor:       Group[Oak4SensorSettings]  = Group(Oak4SensorSettings, description="The color sensor's exposure")
     color_sensor: Group[ColorSensorSettings] = Group(ColorSensorSettings, description="The color sensor's white balance and image")

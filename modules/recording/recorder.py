@@ -57,14 +57,14 @@ class RecorderSettings(BaseSettings):
     recording:          Field[bool]             = Field(False, access=Field.READ, description="Whether a recording runs")
     join_queued:        Field[int]              = Field(0, access=Field.READ, description="Items waiting in the join's inbox")
 
-    video_codec:        Field[ClipCodec]        = Field(ClipCodec.H264, access=Field.INIT, block="", advanced=True, description="The color's codec")
-    video_quality:      Field[int]              = Field(0, min=0, max=51, access=Field.INIT, advanced=True, description="Video constant quality, lower is better (0 = encoder default)")
-    keyframe_interval:  Field[int]              = Field(0, access=Field.INIT, advanced=True, description="Keyframe interval in frames (0 = encoder default, 1 = every frame)")
-    container:          Field[Container]        = Field(Container.MKV, access=Field.INIT, advanced=True, description="Chunk file: mkv with depth and metadata, or mp4 with the metadata beside")
-    video_encoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, advanced=True, description="The chip the color is encoded on")
-    fps:                Field[float]            = Field(30.0, access=Field.INIT, advanced=True, description="Camera frame rate (fps)")
-    temp_path:          Field[str]              = Field("temp", access=Field.INIT, advanced=True, description="Temporary files directory")
-    output_path:        Field[str]              = Field("recordings", access=Field.INIT, advanced=True, description="Video recordings directory")
+    video_codec:        Field[ClipCodec]        = Field(ClipCodec.H264, access=Field.INIT, block="", description="The color's codec")
+    video_quality:      Field[int]              = Field(0, min=0, max=51, access=Field.INIT, description="Video constant quality, lower is better (0 = encoder default)")
+    keyframe_interval:  Field[int]              = Field(0, access=Field.INIT, description="Keyframe interval in frames (0 = encoder default, 1 = every frame)")
+    container:          Field[Container]        = Field(Container.MKV, access=Field.INIT, description="Chunk file: mkv with depth and metadata, or mp4 with the metadata beside")
+    video_encoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, description="The chip the color is encoded on")
+    fps:                Field[float]            = Field(30.0, access=Field.INIT, description="Camera frame rate (fps)")
+    temp_path:          Field[str]              = Field("temp", access=Field.INIT, description="Temporary files directory")
+    output_path:        Field[str]              = Field("recordings", access=Field.INIT, description="Video recordings directory")
     tracks:             Field[list[Track]]      = Field([Track.VIDEO], access=Field.INIT, visible=False, description="Image tracks to record")
 
 
