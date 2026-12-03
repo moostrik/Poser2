@@ -117,6 +117,9 @@ body { color: var(--poser-text); }
 /* A widget's box: Quasar's outlined dense field, 40 px, its name inside at the left, its control at the right on the
    same line. A read-only value's box has a dashed edge. */
 .poser-box-field { --poser-box-height: 40px; }
+/* In a cell of the grid or the pinned bar's inputs, a box and a button fill it; elsewhere (a pinned light) they take
+   their natural width. */
+:is(.poser-field, .poser-pinned-item) > :is(.poser-box-field, .poser-button) { width: 100%; }
 .poser-box-field .q-field__control, .poser-box-field .q-field__marginal { height: 40px; min-height: 40px; }
 .poser-box-field .q-field__marginal { font-size: 13px; }
 .poser-box-field .q-field__control { padding: 0 10px; }

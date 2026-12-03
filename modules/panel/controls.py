@@ -256,7 +256,7 @@ class Control:
         """The widget's box in the current slot, Quasar's outlined dense field (QField), the name inside at its left
         (`prepend`); returns the slot the control goes in, at the right. The box is `box_element`."""
         self.box_element: ui.element = ui.element("q-field").props(
-            "outlined dense hide-bottom-space" + self.lock()).classes(f"poser-box-field w-full {classes}")
+            "outlined dense hide-bottom-space" + self.lock()).classes(f"poser-box-field {classes}")
         with self.box_element.add_slot("prepend"):
             self.title(classes="truncate")
         return self.box_element.add_slot("control")
@@ -265,7 +265,7 @@ class Control:
         """*element*, a Quasar field (an input, a select), as the widget's box: outlined and dense, the name inside at
         its left (`prepend`), the value at the right. `lock` replaces the lock prop."""
         element.props("outlined dense hide-bottom-space input-class=text-right"
-                      + (self.lock() if lock is None else lock)).classes("poser-box-field w-full")
+                      + (self.lock() if lock is None else lock)).classes("poser-box-field")
         with element.add_slot("prepend"):
             self.title(classes="truncate")
         return element
@@ -361,7 +361,7 @@ class ActionButton(Control):
 
     def build(self) -> None:
         self.button = ui.button(self.label, on_click=lambda: self.field.fire(self.settings), color=None).props(
-            "unelevated no-caps :ripple=false" + self.lock(readonly=False)).classes("poser-button w-full")
+            "unelevated no-caps :ripple=false" + self.lock(readonly=False)).classes("poser-button")
         _attach_tooltip(self.button, self.description or None)
 
     def show(self, value: Any) -> None:
