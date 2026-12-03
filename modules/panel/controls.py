@@ -50,13 +50,16 @@ def generate_label(name: str) -> str:
     return " ".join(result)
 
 
-def access_css_class(field: Field) -> str:
-    """Return a CSS marker class for the field's access level."""
+def hide_css_class(field: Field) -> str:
+    """The CSS marker classes a tab's toggles hide a field by: its access level's, and `poser-advanced` when it is
+    advanced."""
     if field.access is Access.INIT:
-        return "poser-init"
-    if field.access is Access.READ:
-        return "poser-feedback"
-    return "poser-input"  # WRITE or READWRITE
+        access = "poser-init"
+    elif field.access is Access.READ:
+        access = "poser-feedback"
+    else:
+        access = "poser-input"  # WRITE or READWRITE
+    return f"{access} poser-advanced" if field.advanced else access
 
 
 def format_readout(value: Any) -> str:
@@ -1444,7 +1447,7 @@ class InitField(Control):
     """An init-only field as its title and value; it cannot change, so it binds nothing."""
 
     def build(self) -> None:
-        with ui.row().classes("items-center gap-2 poser-init"):
+        with ui.row().classes(f"items-center gap-2 poser-field {hide_css_class(self.field)}"):
             self.title()
             ui.label(str(self.shown)).classes("text-secondary italic")
 
@@ -1498,8 +1501,9 @@ def build_control(settings: BaseSettings, name: str, field: Field, layers: Layer
 
 
 def build_entry(settings: BaseSettings, name: str, field: Field, layers: Layers | None = None) -> Control:
-    """Build one visible field of a card: the control in a div carrying its access and wiring classes."""
-    css = access_css_class(field)
+    """Build one visible field of a card: the control in a div carrying the field marker (`poser-field`), the classes
+    the toggles hide it by and its wiring classes."""
+    css = f"poser-field {hide_css_class(field)}"
     wiring = _wiring_css_class(settings, name)
     if wiring:
         css = f"{css} {wiring}"

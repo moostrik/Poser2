@@ -19,7 +19,7 @@ from nicegui import ui
 from modules.utils import LogRingBuffer
 from modules.settings import SETUP, BaseSettings, Field, Access, Group, SettingsStore, Widget
 
-from .controls import ActionButton, Control, Foldable, GroupBox, Layers, PinnedReadout, access_css_class, build_control, build_entry, card_row, generate_label
+from .controls import ActionButton, Control, Foldable, GroupBox, Layers, PinnedReadout, build_control, build_entry, card_row, generate_label, hide_css_class
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .file_controls import SettingsLink, file_controls
 from .state import PanelState
@@ -31,7 +31,7 @@ STATIC_URL = "/panel"
 
 
 class HideToggle(NamedTuple):
-    """One of the three toggles of a tab: hides the fields of one access type."""
+    """One of the four toggles of a tab: hides the fields of one access type, or the advanced fields."""
     icon: str
     key: str        # the state key within the tab
     css: str        # the class on the tab's panel that hides the fields
@@ -43,6 +43,7 @@ TOGGLES = [
     HideToggle("construction",  "__hide_init__",     "hide-init",     "Init fields",     True),
     HideToggle("monitor_heart", "__hide_feedback__", "hide-feedback", "Feedback fields", False),
     HideToggle("tune",          "__hide_input__",    "hide-input",    "Input fields",    False),
+    HideToggle("more_horiz",    "__hide_advanced__", "hide-advanced", "Advanced fields", False),
 ]
 
 
@@ -55,35 +56,6 @@ def has_visible_content(settings: BaseSettings) -> bool:
     if settings.actions:
         return True
     return any(has_visible_content(c) for c in settings.children.values())
-
-
-def content_access_types(settings: BaseSettings) -> frozenset[Access]:
-    """The access types of the visible fields, down the tree, with READWRITE counted as WRITE.
-
-    A settings instance with actions counts as holding every type, so its card is never hidden.
-    """
-    if settings.actions:
-        return frozenset({Access.WRITE, Access.READ, Access.INIT})
-    types: set[Access] = set()
-    for f in settings.fields.values():
-        if f.visible:
-            types.add(Access.WRITE if f.access in (Access.WRITE, Access.READWRITE) else f.access)
-    for child in settings.children.values():
-        if has_visible_content(child):
-            types |= content_access_types(child)
-    return frozenset(types)
-
-
-# The class that hides a card when the toggles hide every access type it holds.
-ACCESS_CLASS = {
-    frozenset({Access.INIT}):                            "poser-only-init",
-    frozenset({Access.READ}):                            "poser-only-feedback",
-    frozenset({Access.WRITE}):                           "poser-only-input",
-    frozenset({Access.INIT, Access.READ}):               "poser-only-init-feedback",
-    frozenset({Access.INIT, Access.WRITE}):              "poser-only-init-input",
-    frozenset({Access.READ, Access.WRITE}):              "poser-only-feedback-input",
-    frozenset({Access.INIT, Access.READ, Access.WRITE}): "poser-only-all",
-}
 
 
 class TabEntry(NamedTuple):
@@ -107,7 +79,7 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
     card per child with visible content but a child of layers (`Group(layers=True)`).
 
     A field's `block` starts a block with a full-width break and, when not empty, its label; both
-    carry the field's access class, so they hide with the field. *controls* collects the bound controls, to unbind when the client is gone,
+    carry the classes the field is hidden by, so they hide with the field. *controls* collects the bound controls, to unbind when the client is gone,
     *expansions* the cards, for the expand/collapse-all buttons; *layers* what the layer lists show
     in their rows, its own child of layers or else its card's.
     """
@@ -120,10 +92,10 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
             if not field.visible:
                 continue
             if field.block is not None:
-                ui.element("div").classes(f"{access_css_class(field)} pt-2").style("flex-basis: 100%; height: 0")
+                ui.element("div").classes(f"{hide_css_class(field)} pt-2").style("flex-basis: 100%; height: 0")
                 if field.block:
                     # The block's label: a fixed width, so the controls of successive blocks line up.
-                    ui.label(field.block).classes(f"{access_css_class(field)} w-24 font-bold")
+                    ui.label(field.block).classes(f"{hide_css_class(field)} w-24 font-bold")
             control = build_entry(settings, name, field, layers)
             if control.bound:
                 controls.append(control)
@@ -151,11 +123,9 @@ def group_box(name: str, settings: BaseSettings, controls: list[Control], state:
     `description` as the name's tooltip, its body inside, greyed and locked when it is inactive. The state remembers
     whether it is open."""
     key = state.card_key(path, name)
-    access_class = ACCESS_CLASS.get(content_access_types(settings), "")
     box = GroupBox(generate_label(name), open=state.card_open(key), description=description,
                    on_fold=lambda open: state.set_card_open(key, open))
-    box.element.classes(("w-full" + (f" {access_class}" if access_class else "")
-                         + (" poser-inactive" if settings.inactive else "")))
+    box.element.classes("w-full" + (" poser-inactive" if settings.inactive else ""))
     expansions.append(box)
     with box.body:
         body(settings, controls, state, depth=depth + 1, expansions=expansions, path=key, layers=layers)
@@ -179,7 +149,6 @@ def card(name: str, settings: BaseSettings, controls: list[Control], state: Pane
     children as group boxes, greyed and locked when it is inactive. The state remembers whether it is open.
     """
     key = state.card_key(path, name)
-    access_class = ACCESS_CLASS.get(content_access_types(settings), "")
     children: list[Foldable] = []
     all_open = [False]
 
@@ -204,8 +173,7 @@ def card(name: str, settings: BaseSettings, controls: list[Control], state: Pane
             button.on("click.stop", lambda: None)   # the click does not toggle the card itself
 
     exp = card_row(generate_label(name), rest_of_header, open=state.card_open(key), description=description).classes(
-        "w-full rounded poser-card" + (f" {access_class}" if access_class else "")
-        + (" poser-inactive" if settings.inactive else ""))
+        "w-full rounded poser-card poser-layer-card" + (" poser-inactive" if settings.inactive else ""))
     exp.on("show", lambda: state.set_card_open(key, True))
     exp.on("hide", lambda: state.set_card_open(key, False))
     expansions.append(exp)
@@ -366,7 +334,7 @@ def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list
 # -- the tabs ----------------------------------------------------------------------------
 
 class TabBar:
-    """The tabs of one client and their toolbar: the three toggles and expand/collapse-all act on
+    """The tabs of one client and their toolbar: the four toggles and expand/collapse-all act on
     the active tab, and in the middle sit the file controls of the active tab when it has files of its own. The state
     remembers the active tab and each tab's toggles."""
 

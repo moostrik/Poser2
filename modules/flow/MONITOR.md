@@ -16,30 +16,30 @@ marks what is inferred from them.
 |--------|-------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------|
 | glyphs | a monitor's view of a field as marks on a grid: arrows for a velocity, dots for a scalar              | `MonitorView.GLYPHS`, `glyph_spacing`, `GlyphField`, `VolumeGlyphs` |
 | cube   | a monitor's view of a volume in 3D: the volume drawn continuously in its box, a ray per pixel         | `VolumeCube`, `VolumeCubeShader`, `CubeColor`                       |
-| slice  | the scrolled layer of the cube in focus, framed, the rest dimmed                                      | `advanced.slice`                                                    |
+| slice  | the scrolled layer of the cube in focus, framed, the rest dimmed                                      | `slice`                                                             |
 
 ## Settings and views
 
-The monitor's panel group (`Monitor2DLayerSettings`, `Monitor3DLayerSettings`) says what is drawn; its
-`advanced` group (`Monitor2DAdvancedSettings`; `Monitor3DAdvancedSettings` adds the cube's `opacity`,
-`depth_fade`, `slice`, `slice_position`, `slice_focus` and the `orbit`) says how. Neither has row breaks of its own; the panel wraps them.
+The monitor's panel group (`Monitor2DLayerSettings`, `Monitor3DLayerSettings`) says what is drawn in `texture` and
+`view`, and how in its advanced fields, which the panel can hide; `Monitor3DLayerSettings` adds the cube's `opacity`,
+`depth_fade`, `slice`, `slice_position`, `slice_focus` and the `orbit` group, all advanced. It has no row breaks of its own; the panel wraps them.
 
 | Setting                  | Values                                                      | Means                                       |
 |--------------------------|-------------------------------------------------------------|---------------------------------------------|
 | `texture`                | the stage's port paths, in the order the data runs          | the port shown, picked in one nested list (a path select: a button with the path, opening one list in which a step expands in place, its textures underneath on the next card tint, the shown path's steps expanded; it stays open on a pick and closes on a click outside or Escape); a path the stage no longer has shows its first output |
 | `view`                   | `COLORMAP` (default), `GLYPHS`, `IMAGE`, `HISTOGRAM`, `STRIP` | how the channels are drawn, the most used first |
-| `advanced.channel`       | `X`, `Y`, `Z`, `W`, `ALL` (default)                         | which of the texture's channels are drawn   |
-| `advanced.scale`         | 0.01 to 100, a log slider                                   | multiplier on the values, in every view; in the cube 1 after it is full |
-| `advanced.opacity`       | 0.1 to 100, a log slider, 6 (default)                       | the cube: how much a full sample hides what is behind it, per box width |
-| `advanced.depth_fade`    | 0 (default) to 10                                           | the cube: dimming per box width behind the near side |
-| `advanced.slice`         | on, off (default)                                           | the cube: the scrolled layer framed and in focus, the rest dimmed |
-| `advanced.slice_position`| 0 (front) to 1 (back), 0.5 (default)                        | the slice's place; the wheel steps it a layer |
-| `advanced.slice_focus`   | 0 to 1, 0.5 (default)                                       | opacity moved from the rest to the slice: 0 none, 1 only the slice |
-| `advanced.orbit`         | `yaw`, `pitch` (degrees), `zoom` (1 frames the box)        | the 3D camera; the mouse turns and zooms it |
-| `advanced.glyph_spacing` | 4, 8, 16, 32, 64, 128 (`GlyphSpacing`)                      | distance between glyphs (pixels)            |
-| `advanced.colormap`      | `Colormap`, `JET` (default)                                 | a depth's colors, from its near to its far  |
-| `advanced.legend`        | on (default), off                                           | the log axis, or the colormap's key         |
-| `advanced.blend_mode`    | a `BlendState.BlendMode`                                    | how the monitor is drawn over the panel     |
+| `channel`                | `X`, `Y`, `Z`, `W`, `ALL` (default)                         | which of the texture's channels are drawn   |
+| `scale`                  | 0.01 to 100, a log slider                                   | multiplier on the values, in every view; in the cube 1 after it is full |
+| `opacity`                | 0.1 to 100, a log slider, 6 (default)                       | the cube: how much a full sample hides what is behind it, per box width |
+| `depth_fade`             | 0 (default) to 10                                           | the cube: dimming per box width behind the near side |
+| `slice`                  | on, off (default)                                           | the cube: the scrolled layer framed and in focus, the rest dimmed |
+| `slice_position`         | 0 (front) to 1 (back), 0.5 (default)                        | the slice's place; the wheel steps it a layer |
+| `slice_focus`            | 0 to 1, 0.5 (default)                                       | opacity moved from the rest to the slice: 0 none, 1 only the slice |
+| `orbit`                  | `yaw`, `pitch` (degrees), `zoom` (1 frames the box)        | the 3D camera; the mouse turns and zooms it |
+| `glyph_spacing`          | 4, 8, 16, 32, 64, 128 (`GlyphSpacing`)                      | distance between glyphs (pixels)            |
+| `colormap`               | `Colormap`, `JET` (default)                                 | a depth's colors, from its near to its far  |
+| `legend`                 | on (default), off                                           | the log axis, or the colormap's key         |
+| `blend_mode`             | a `BlendState.BlendMode`                                    | how the monitor is drawn over the panel     |
 
 An arrow reaches one spacing at speed 1 and at most two (the shader rolls its length off toward
 2), and its lines are spacing / 20 wide (`ARROW_WIDTH`), so the arrows keep their proportions at
@@ -148,7 +148,7 @@ as it is.
   (`histogram_volume_grid`). `VolumeCut` also lays a volume flat for the scripts that read layers
   back: one layer, or the projection along z, y or x, the max for an image port and the mean for a
   velocity or a scalar, whose signs would cancel in a max.
-- The orbit is `advanced.orbit` (`yaw`, `pitch`, `zoom`) and the slice's place `slice_position`,
+- The orbit is `orbit` (`yaw`, `pitch`, `zoom`) and the slice's place `slice_position`,
   settings the mouse writes, so the panel shows and sets them and a settings file keeps them. In deep_flow a drag that starts anywhere in the main window goes to every 3D monitor, so
   the main and the debug monitor stay on one view; a flat monitor takes no mouse: the left button turns (a drag across the window 180°), the right
   zooms, scroll steps one of the fluid's `depth` layers (away from the user is further back,

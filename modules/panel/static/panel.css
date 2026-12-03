@@ -61,18 +61,15 @@ body { color: var(--poser-text); }
 .nicegui-content { padding-top: 0; }
 #popup.nicegui-error-popup { display: none !important; }
 
-/* The three toggles of a tab hide the fields of an access type, and a card that holds only hidden
-   types. */
+/* The four toggles of a tab hide the fields of an access type and the advanced fields; a group box
+   or a layer's card hides when it shows no field. */
 .hide-init .poser-init { display: none !important; }
 .hide-feedback .poser-feedback { display: none !important; }
 .hide-input .poser-input { display: none !important; }
-.hide-init .poser-only-init { display: none !important; }
-.hide-feedback .poser-only-feedback { display: none !important; }
-.hide-input .poser-only-input { display: none !important; }
-.hide-init.hide-feedback .poser-only-init-feedback { display: none !important; }
-.hide-init.hide-input .poser-only-init-input { display: none !important; }
-.hide-feedback.hide-input .poser-only-feedback-input { display: none !important; }
-.hide-init.hide-feedback.hide-input .poser-only-all { display: none !important; }
+.hide-advanced .poser-advanced { display: none !important; }
+:is(fieldset.poser-group, .poser-layer-card):not(:has(.poser-field:not(
+    .hide-init .poser-init, .hide-feedback .poser-feedback, .hide-input .poser-input,
+    .hide-advanced .poser-advanced))) { display: none !important; }
 
 /* A field that is the source of a share, or shared from another. */
 .poser-source { border-left: 2px solid var(--poser-accent); padding-left: 6px; }

@@ -7,8 +7,8 @@ from typing import Any
 from modules.settings import BaseSettings, Field, Group, Widget, mirror
 from modules.utils import Color, Point2f, Rect
 
-from ..controls import (CONTROLS, Checklist, Control, Fallback, LayerList, Layers, PinnedReadout, Order, Playlist, SortableList, SwitchList, access_css_class,
-                        control_class, format_readout, format_time, generate_label)
+from ..controls import (CONTROLS, Checklist, Control, Fallback, LayerList, Layers, PinnedReadout, Order, Playlist, SortableList, SwitchList,
+                        control_class, format_readout, format_time, generate_label, hide_css_class)
 from ..page import cam_ids
 
 
@@ -357,11 +357,12 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual(generate_label("TCP_PORT"), "TCP PORT")
         self.assertEqual(generate_label("x"), "X")
 
-    def test_access_css_class(self):
+    def test_hide_css_class(self):
         probe = Probe()
-        self.assertEqual(access_css_class(probe.fields["gain"]), "poser-input")
-        self.assertEqual(access_css_class(probe.fields["readout"]), "poser-feedback")
-        self.assertEqual(access_css_class(probe.fields["port"]), "poser-init")
+        self.assertEqual(hide_css_class(probe.fields["gain"]), "poser-input")
+        self.assertEqual(hide_css_class(probe.fields["readout"]), "poser-feedback")
+        self.assertEqual(hide_css_class(probe.fields["port"]), "poser-init")
+        self.assertEqual(hide_css_class(Field(0.5, access=Field.READ, advanced=True)), "poser-feedback poser-advanced")
 
     def test_format_time(self):
         self.assertEqual(format_time(0.0), "0:00.0")

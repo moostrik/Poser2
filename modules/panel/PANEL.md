@@ -74,7 +74,10 @@ off and the show goes on; red, it does not. With `options` it shows the value of
 
 ## The tabs
 
-The panel's state file keeps the active tab and each tab's toggles. Each tab also keeps its scroll position, in the
+A tab's row has four toggles that hide fields: the init, the feedback and the input fields by their access, and the
+advanced fields (`Field(advanced=True)`), details rarely changed. A field's entry carries `poser-field` and the classes
+it is hidden by (`controls.hide_css_class`); a group box or a layer's card that shows no field hides by one CSS rule
+(`:has()` in `static/panel.css`). The panel's state file keeps the active tab and each tab's toggles. Each tab also keeps its scroll position, in the
 browser's memory for as long as the page is open (`panel.keepTabScroll` in `static/panel.js`): a click on another tab
 remembers the position on the active one, and the page scrolls back to the clicked tab's once its panel is drawn.
 

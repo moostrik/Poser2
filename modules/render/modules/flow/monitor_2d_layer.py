@@ -15,7 +15,7 @@ from OpenGL.GL import GL_RGBA16F, GL_VIEWPORT, glGetIntegerv, glViewport
 
 from modules.gl import Colormap, Fbo, Texture, BlendState
 from modules.flow import Visualizer, Strip, ALL_CHANNELS, Legend, LegendKind, DrawnSize, Port, TextureKind, REFERENCE_STEP, ZPositionView
-from modules.settings import Field, BaseSettings, Group, Widget
+from modules.settings import Field, BaseSettings, Widget
 from ...layer_base import LayerBase
 from .shaders import DepthColormap, DepthDrawMode
 
@@ -62,23 +62,18 @@ class GlyphSpacing(IntEnum):
         return str(self.value)
 
 
-class Monitor2DAdvancedSettings(BaseSettings):
-    """How the monitor draws: the channels, the scale, the glyphs' spacing, the legend and the blend."""
-    channel: Field[Channel] =       Field(Channel.ALL, description="The channels drawn")
-    scale: Field[float] =           Field(1.0, min=0.01, max=100.0, widget=Widget.log_slider, description="Multiplier on the values")
-    blend_mode: Field[BlendState.BlendMode] = Field(BlendState.BlendMode.ADD, description="How the monitor is drawn over the panel")
-    glyph_spacing: Field[GlyphSpacing] = Field(GlyphSpacing.SPACING_32, description="Distance between glyphs (pixels)")
-    colormap: Field[Colormap] =     Field(Colormap.JET, description="A depth's colors, from its near to its far")
-    legend: Field[bool] =           Field(True, description="The overlay: titles, log axes and the color key")
-
-
 class Monitor2DLayerSettings(BaseSettings):
-    """Configuration for Monitor2DLayer: what it shows of its stage, and in `advanced` how."""
+    """Configuration for Monitor2DLayer: what it shows of its stage, and in its advanced fields how it draws it: the
+    channels, the scale, the blend, the glyphs' spacing, the colormap and the legend."""
     names: Field[list[str]] =       Field([""], access=Field.READ, visible=False, description="The stage's textures, in the order the data runs")
     texture: Field[str] =           Field("output.velocity", widget=Widget.path_select, options=names, description="The texture shown, picked a step at a time")
     view: Field[MonitorView] =      Field(MonitorView.COLORMAP, description="How the port is drawn: by its kind, glyphs, raw, histogram or strip")
-
-    advanced = Group(Monitor2DAdvancedSettings, description="How the monitor draws: channels, scale, glyphs, legend, blend")
+    channel: Field[Channel] =       Field(Channel.ALL, advanced=True, description="The channels drawn")
+    scale: Field[float] =           Field(1.0, min=0.01, max=100.0, widget=Widget.log_slider, advanced=True, description="Multiplier on the values")
+    blend_mode: Field[BlendState.BlendMode] = Field(BlendState.BlendMode.ADD, advanced=True, description="How the monitor is drawn over the panel")
+    glyph_spacing: Field[GlyphSpacing] = Field(GlyphSpacing.SPACING_32, advanced=True, description="Distance between glyphs (pixels)")
+    colormap: Field[Colormap] =     Field(Colormap.JET, advanced=True, description="A depth's colors, from its near to its far")
+    legend: Field[bool] =           Field(True, advanced=True, description="The overlay: titles, log axes and the color key")
 
 
 @dataclass
@@ -184,13 +179,12 @@ class Monitor2DLayer(LayerBase):
             return
         if port.prepare is not None:
             port.prepare()                      # its owner brings it up to date, or learns it is shown
-        advanced: Monitor2DAdvancedSettings = self.settings.advanced
-        channel: Channel = advanced.channel
+        channel: Channel = self.settings.channel
         channels: int = port.channels
         if channel != Channel.ALL and channel >= channels:
             self._port = None                   # a channel the port does not hold: nothing to draw
             return
-        scale: float = advanced.scale
+        scale: float = self.settings.scale
         if port.kind == TextureKind.ACCELERATION:
             scale *= REFERENCE_STEP             # the velocity it adds in a step, in a velocity's units
         self._view = view
@@ -226,9 +220,9 @@ class Monitor2DLayer(LayerBase):
             self._visualizer.process_histogram(port.texture if port.volume else texture, scale, int(channel), channels)
             self._legend_kind = LegendKind.HISTOGRAM
         else:
-            self._visualizer.process_glyphs(texture, scale, float(advanced.glyph_spacing.value),
+            self._visualizer.process_glyphs(texture, scale, float(self.settings.glyph_spacing.value),
                                             not port.kind.vector, int(channel), port.kind == TextureKind.ACCELERATION)
-        if advanced.legend:
+        if self.settings.legend:
             self._legend.update(self._legend_kind, int(channel), channels, scale, self._visualizer.histogram_total, title=self._title(port))
 
     def _render_volume(self, port: Port, view: MonitorView, scale: float, channel: Channel, channels: int,
@@ -245,7 +239,7 @@ class Monitor2DLayer(LayerBase):
         return f"{self.stage.name.lower()} / {name}{per_step}"
 
     def _render_depth(self, depth: Texture, depth_range: tuple[float, float], mode: DepthDrawMode, title: str) -> None:
-        """A depth in `advanced.colormap`, on a log scale from its near to its far (its red), drawn as `mode` says:
+        """A depth in `colormap`, on a log scale from its near to its far (its red), drawn as `mode` says:
         alone, as bright as its confidence (its green), or the confidence alone as gray from 0 to 1."""
         width, height = self._rendered_size
         if (self._depth_picture.width, self._depth_picture.height) != (width, height):
@@ -253,10 +247,10 @@ class Monitor2DLayer(LayerBase):
             self._depth_picture.allocate(width, height, GL_RGBA16F)
         near, far = depth_range
         self._depth_picture.begin()
-        self._depth_colormap.use(depth, depth, near, far, mode, self.settings.advanced.colormap)
+        self._depth_colormap.use(depth, depth, near, far, mode, self.settings.colormap)
         self._depth_picture.end()
         self._shown = self._depth_picture
-        if self.settings.advanced.legend:
+        if self.settings.legend:
             self._legend.update(None, 0, 1, 1.0, 0, title=title)
 
     def _flat(self, port: Port, view: MonitorView) -> Texture:
@@ -286,10 +280,10 @@ class Monitor2DLayer(LayerBase):
         if self._port is None:
             return
         BlendState.push()
-        BlendState.set_blend_mode(self.settings.advanced.blend_mode.premultiplied)     # every view draws its color times its coverage
+        BlendState.set_blend_mode(self.settings.blend_mode.premultiplied)     # every view draws its color times its coverage
         if self.texture.allocated:
             self.texture.draw()
-        if self.settings.advanced.legend and self._legend.texture.allocated:
+        if self.settings.legend and self._legend.texture.allocated:
             BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)
             self._legend.texture.draw()
         BlendState.pop()

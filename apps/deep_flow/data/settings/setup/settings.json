@@ -279,141 +279,121 @@
         "view_0": {
           "texture": "depth.filled",
           "view": "COLORMAP",
-          "advanced": {
-            "channel": "ALL",
-            "scale": 1.0,
-            "blend_mode": "ADD",
-            "glyph_spacing": "SPACING_32",
-            "colormap": "JET",
-            "legend": true
-          }
+          "channel": "ALL",
+          "scale": 1.0,
+          "blend_mode": "ADD",
+          "glyph_spacing": "SPACING_32",
+          "colormap": "JET",
+          "legend": true
         },
         "view_1": {
           "texture": "depth.filled",
           "view": "IMAGE",
-          "advanced": {
-            "channel": "ALL",
-            "scale": 1.0,
-            "blend_mode": "ADD",
-            "glyph_spacing": "SPACING_32",
-            "colormap": "JET",
-            "legend": true
-          }
+          "channel": "ALL",
+          "scale": 1.0,
+          "blend_mode": "ADD",
+          "glyph_spacing": "SPACING_32",
+          "colormap": "JET",
+          "legend": true
         },
         "color_0": {
           "texture": "output.velocity",
           "view": "COLORMAP",
-          "advanced": {
-            "channel": "ALL",
-            "scale": 1.0,
-            "blend_mode": "ADD",
-            "glyph_spacing": "SPACING_32",
-            "colormap": "JET",
-            "legend": true
-          }
+          "channel": "ALL",
+          "scale": 1.0,
+          "blend_mode": "ADD",
+          "glyph_spacing": "SPACING_32",
+          "colormap": "JET",
+          "legend": true
         },
         "color_1": {
           "texture": "output.velocity",
           "view": "COLORMAP",
-          "advanced": {
-            "channel": "ALL",
-            "scale": 1.0,
-            "blend_mode": "ADD",
-            "glyph_spacing": "SPACING_32",
-            "colormap": "JET",
-            "legend": true
-          }
+          "channel": "ALL",
+          "scale": 1.0,
+          "blend_mode": "ADD",
+          "glyph_spacing": "SPACING_32",
+          "colormap": "JET",
+          "legend": true
         },
         "motion_0": {
           "texture": "output.velocity",
           "view": "IMAGE",
-          "advanced": {
-            "channel": "ALL",
-            "scale": 58.9,
-            "blend_mode": "ADD",
-            "glyph_spacing": "SPACING_16",
-            "colormap": "JET",
-            "legend": true
-          }
+          "channel": "ALL",
+          "scale": 58.9,
+          "blend_mode": "ADD",
+          "glyph_spacing": "SPACING_16",
+          "colormap": "JET",
+          "legend": true
         },
         "motion_1": {
           "texture": "output.velocity",
           "view": "IMAGE",
-          "advanced": {
-            "channel": "ALL",
-            "scale": 100.0,
-            "blend_mode": "ADD",
-            "glyph_spacing": "SPACING_32",
-            "colormap": "JET",
-            "legend": true
-          }
+          "channel": "ALL",
+          "scale": 100.0,
+          "blend_mode": "ADD",
+          "glyph_spacing": "SPACING_32",
+          "colormap": "JET",
+          "legend": true
         },
         "bridge_0": {
           "texture": "output.density",
           "view": "COLORMAP",
-          "advanced": {
-            "channel": "ALL",
-            "scale": 1.0,
-            "blend_mode": "ADD",
-            "glyph_spacing": "SPACING_32",
-            "colormap": "JET",
-            "legend": true
-          }
+          "channel": "ALL",
+          "scale": 1.0,
+          "blend_mode": "ADD",
+          "glyph_spacing": "SPACING_32",
+          "colormap": "JET",
+          "legend": true
         },
         "bridge_1": {
           "texture": "density.amount",
           "view": "IMAGE",
-          "advanced": {
-            "channel": "ALL",
-            "scale": 1.0,
-            "blend_mode": "ADD",
-            "glyph_spacing": "SPACING_32",
-            "colormap": "JET",
-            "legend": true
-          }
+          "channel": "ALL",
+          "scale": 1.0,
+          "blend_mode": "ADD",
+          "glyph_spacing": "SPACING_32",
+          "colormap": "JET",
+          "legend": true
         },
         "fluid_0": {
           "texture": "output.density",
           "view": "COLORMAP",
-          "advanced": {
-            "channel": "ALL",
-            "scale": 1.0,
-            "blend_mode": "ADD",
-            "glyph_spacing": "SPACING_32",
-            "colormap": "JET",
-            "legend": true,
-            "opacity": 6.0,
-            "depth_fade": 0.0,
-            "slice": false,
-            "slice_position": 0.5859375,
-            "slice_focus": 0.5,
-            "orbit": {
-              "yaw": 0.0,
-              "pitch": 0.0,
-              "zoom": 0.6450280089106346
-            }
+          "channel": "ALL",
+          "scale": 1.0,
+          "blend_mode": "ADD",
+          "glyph_spacing": "SPACING_32",
+          "colormap": "JET",
+          "legend": true,
+          "opacity": 6.0,
+          "depth_fade": 0.0,
+          "slice": false,
+          "slice_position": 0.5859375,
+          "slice_focus": 0.5,
+          "orbit": {
+            "yaw": 0.0,
+            "pitch": 0.0,
+            "zoom": 0.6450280089106346
           }
         },
         "fluid_1": {
           "texture": "density",
           "view": "IMAGE",
-          "advanced": {
-            "channel": "ALL",
-            "scale": 2.0,
-            "blend_mode": "ADD",
-            "glyph_spacing": "SPACING_32",
-            "colormap": "JET",
-            "legend": true,
-            "opacity": 3.0,
-            "depth_fade": 0.0,
-            "slice": true,
-            "slice_position": 0.5546875,
-            "slice_focus": 0.36,
-            "orbit": {
-              "yaw": 52.59975975870282,
-              "pitch": 4.846153846153827,
-              "zoom": 0.5808784171697464
-            }
+          "channel": "ALL",
+          "scale": 2.0,
+          "blend_mode": "ADD",
+          "glyph_spacing": "SPACING_32",
+          "colormap": "JET",
+          "legend": true,
+          "opacity": 3.0,
+          "depth_fade": 0.0,
+          "slice": true,
+          "slice_position": 0.5546875,
+          "slice_focus": 0.36,
+          "orbit": {
+            "yaw": 52.59975975870282,
+            "pitch": 4.846153846153827,
+            "zoom": 0.5808784171697464
           }
         },
         "time_series": {
