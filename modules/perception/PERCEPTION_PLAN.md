@@ -40,15 +40,16 @@ A1. **The camera's pipeline owns its settings** (P2, P4). Today the camera reads
    `pose_box`), whose source the crop Script embeds (`inspect.getsource`). deep_flow, hd_trio and white_space show
    these groups for their camera's pipeline; low_flow shows both pipelines' and may share their values by path. A
    guard test in `tests/test_layering.py` fails when a camera backend imports perception or the tracker.
-A2. **Two trackers, one per route** (P2, P3). Today `PerCamTracker` serves both routes by its `camera_picks` flag.
-   The camera's crop Script ends a slot itself (`pose_crop.py`: its track removed, or the stay timeout), but never
-   tells the PC, so `PerCamTracker` ends it again with its own copy of the timeout. Instead `slot_join` hands on, with
-   each frame, the set of slots the camera still holds (its crop list) beside the named tracklets, and
-   `CameraPlayerTracker` (in `modules/tracker`) follows that set: a slot in it is a player, a slot that leaves it has
-   ended. It has no timeout, no settings and no protocol; the timeout is the camera's alone (`CameraPoseCropSettings`),
-   so the tracker never imports oak4. `PerCamTracker` keeps only the PC's route (its own picking and `stay.timeout`);
-   its `camera_picks` path goes. Each app builds the one its pipeline needs. `pick_players` stays in the tracker,
-   handed to the camera by the app; `OcSortTracker` is unchanged.
+A2. **One tracker per device** (P1, P2). Today `PerCamTracker` serves both routes by its `camera_picks` flag. The
+   camera's crop Script ends a slot itself (`pose_crop.py`: its track removed, or the stay timeout), but never tells
+   the PC, so `PerCamTracker` ends it again with its own copy of the timeout. Instead the camera's own tracking (the
+   device's tracker and the crop Script's picking and timeout) is the only tracker on the camera route: the camera
+   hands on, with each frame, the players it holds (its crop list) in the same player message the PC's tracker sends,
+   so nothing downstream can tell the routes apart. On the camera route the PC runs no tracker; `PerCamTracker` keeps
+   only the PC's route (its own picking and `stay.timeout`, `OcSortTracker` beside it) and its `camera_picks` path
+   goes. Where the PC tracker's message cannot carry the camera's list as it is, the contract (`modules/camera`'s
+   types) changes, not the camera importing the tracker. `pick_players` stays in the tracker, handed to the camera by
+   the app.
 A3. **oak4 imports nothing from `modules/pose`** (P1, P2). Today oak4 takes `NUM_KEYPOINTS` and `pose_box` from
    `modules/pose`. The camera reads its keypoint count from its own chain list (`CHAINS`), and the app hands it
    `pose_box` with the picker's functions; `pose_box` stays in `modules/pose`. The guard test covers `modules/pose`
