@@ -8,41 +8,41 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 **(seen)** is read in the code, **(deduction)** inferred.
 
-## A. The OAK-D's orientation
+## A. Each camera keeps its own state
 
-- **A1. Each camera keeps what it corrected for; the camera light asks it.** Problem **(seen)**: `tilt_corrected` and
-  `roll_corrected` are readings that copy what each camera's own correction holds (the OAK4's and replay's
-  `TiltCorrection`, the OAK-D's `mount_config`), and they are how two components talk: the OAK-D's `_follow_imu` reads
-  `tilt_corrected` back as its own memory, and `CameraHealth`'s mount check (`mount_deviation`) reads both from the
-  readings. Settings connect the user and a component, not two components. To do:
-  - The OAK-D keeps its correction in itself (`mount_config`, as the OAK4's `tilt_correction`); `_follow_imu` reads
-    that. `straighten.py`'s `device_warp_orientation` stops writing readings.
-  - Each camera answers its mount deviation itself, the measured reading less its correction, NaN without either; a
-    `Protocol` in the contract says what `CameraHealth` needs, and the apps hand `CameraHealth` their cameras for the
-    mount check (deep_flow, low_flow, hd_trio, white_space `main.py`). `tilt_measured` and `roll_measured` stay.
-  - The two fields go from `RigCameraReadings`, with every write (oakd, oak4, oak_device, replay), the tests,
-    CAMERA.md and white_space's CALIBRATION.md.
+- **A1. No code reads a camera's readings.** Problem **(seen)**: a `Field.READ` value is for the user, yet code reads
+  readings fields on 22 lines, outside tests:
+  - `camera_health.py`, 11: `mount_deviation` reads `tilt_measured`, `roll_measured` (for the OAK4, the OAK-D and
+    replay); `fps_deviation` `video_fps` (for `CameraHealth` and `CameraReadingsDraw`); `track_rates` `video_fps`,
+    `depth_fps`, `tracker_fps`, `poses_fps`; `CameraHealth` `running`.
+  - `oak4/camera.py`, 5: `mount_deviation` (2), `_frame_readings` (`tilt_measured`, `roll_measured` onto each frame),
+    `_imu_callback` (`roll_measured` into its correction), the lens log (`fov_factory`, read back).
+  - `oakd/camera.py`, 3: `_video_callback` (onto each frame), `_imu_callback` (`roll_measured` into `_follow_imu`),
+    `mount_deviation`.
+  - `recording/replay/camera.py`, 1: `mount_deviation`.
+  - `render/.../camera_readings_draw.py`, 2: `video_fps` for its label, `tilt_measured` for `no IMU`.
 
-  Check: unit tests (camera health, the OAK-D and OAK4 pipelines, Straighten, replay); every settings file loads with
-  no unknown key.
-- **A2. The IMU's offset is white_space's, in tilt and roll.** Problem **(seen)**: `roll_offset` sits alone on the shared
-  `RigCameraSettings`, so it is in every app's camera panel. Only the OAK-D's device warp reads it
-  (`oak_device/straighten.py`, `mount_readout.py`); on the OAK4 (deep_flow, low_flow, smile) it does nothing. Only
-  white_space sets it (−0.7 to −2.2° a unit); hd_trio's are all 0. It has no tilt, so a unit whose IMU sits off in
-  tilt straightens to a wrong horizon, and `view_tilt`, the installation's wanted tilt for all four, cannot fix one
-  unit (Matthias). To do:
-  - `ImuAlignmentSettings` in `oak_device`: `tilt` and `roll` (°, what this unit's IMU reads when the camera is level;
-    number boxes, no min/max). The OAK-D `Camera` takes it as `alignment: ImuAlignmentSettings | None`, beside `warp`;
-    None is 0 and 0.
-  - `calibrated_orientation` and `MountReadout` subtract both; `tilt_measured` and `roll_measured` follow, their
-    descriptions naming the alignment.
-  - white_space's cameras each get an `alignment` group, passed in its `main.py`; its `public.json` and `studio.json`
-    carry the roll values over, tilt 0. hd_trio passes none.
-  - `roll_offset` goes from `RigCameraSettings` and every app's settings files; CAMERA.md, the `imu.py` comment and
-    the tests follow.
+  To do; the readings stay, written only for the panel:
+  - `CameraState`, a dataclass in the camera contract: what a camera measures that code needs: `running`, the rates
+    of video, depth, tracklets and poses, and the measured tilt and roll (alignment off). Each camera keeps one.
+    `running` is the camera's own `running` flag (OAK4, OAK-D, webcam, replay), not a second copy; vimba's `running`
+    is its thread's, which also runs while it looks for the camera, so its state's is set while it streams.
+  - `MountReadout` and `CameraRates` write into the camera's `CameraState` as they measure; the camera copies it into
+    its readings for the panel. Replay fills its state from the recording.
+  - `CameraSource` gains `state` and `mount_deviation()`; the contract already holds every camera, and each camera's
+    correction is its own (OAK4 tilt correction or warp, OAK-D warp, replay the app's). `mount_deviation` takes the
+    state's tilt and roll. `HasMountDeviation` goes. vimba and webcam fill their state (rates, running) and answer
+    `mount_deviation()` with NaN: they have no IMU.
+  - Every reader asks `camera.state`: `CameraHealth` and `track_rates` (with `fps` from settings), `CameraReadingsDraw`
+    (rate, and `no IMU`), and the camera itself for its correction and each frame's `FrameReadings` tilt and roll. The
+    same on the OAK4, the OAK-D and replay. hd_trio's and white_space's renders take their cameras as
+    `CameraSource`s.
+  - The lens log writes the value it computed, not the one read back.
+  - CAMERA.md follows.
 
-  Check: unit tests of the orientation, Straighten and the mount readout; every settings file loads with no unknown
-  key; at tilt 0, white_space's warp is the same as before for the same values.
+  Check: a guard test that no non-test code loads a readings field (an `Attribute` on `readings`, its name a
+  `*Readings` field); unit tests of camera health, CameraRates, the mount readout, the OAK-D and OAK4 pipelines and
+  replay.
 
 ## Open
 
@@ -102,6 +102,7 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 - Clean up in an explicit stop or teardown, never in `__del__`
 - A thread that waits for a moment waits on a `utils.Waker`
 - Settings connect the user and a component, not two components
+- A `Field.READ` value is for the user: its component writes it, and no code reads it
 - Downstream of the camera, take time from the frame or the tick instead of reading a clock
 - Pass collaborators and fixed structure (counts known at startup) through constructors; tunable values come from
   settings
