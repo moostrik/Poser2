@@ -376,6 +376,21 @@ on the sensor (`sensor_region`). The OAK4 maps it through the first frame's tran
 warp's reprojection and mirror (`oakd/warp_mesh.py`, `frame_to_sensor`), in the sensor mode's pixels **(deduction:
 depthai 2's docs do not say which pixels the region is in)**.
 
+`exposure_compensation` goes to `setAutoExposureCompensation` as its whole number, the same control for every value.
+On the OAK4 any value other than 0 makes the image darker than 0; among them + is brighter than − (an upstream
+report, depthai 3.12.2). Measured with `scripts/oak4_probe.py --compensation`, live, a dim static scene, 3.5 s per
+step, the exposure at its 1/60 s limit so auto exposure works through ISO:
+
+| Compensation | Brightness (luma) | Exposure (µs) | ISO  |
+|--------------|-------------------|---------------|------|
+| 0            | 115.2             | 16277         | 2661 |
+| −3           | 56.6              | 16277         | 458  |
+| −2           | 60.4              | 16277         | 522  |
+| −1           | 64.1              | 16277         | 598  |
+| +1           | 78.1              | 16277         | 946  |
+| +2           | 82.0              | 16277         | 1065 |
+| +3           | 92.9              | 16277         | 1474 |
+
 A camera builds a group's stage also only where its device has it: a device without IR lights (`has_ir_lights`, `getIrDrivers` empty) no IR control, a camera on clips no sensor control. The
 group's values then do nothing; a value off its default is no sign a person set it, so nothing is refused for it.
 

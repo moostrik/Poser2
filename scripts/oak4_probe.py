@@ -7,7 +7,7 @@
         [--pose-model RTMPOSE_L|RTMPOSE_M]
         [--app low_flow|deep_flow] [--interval N]
         [--recording FOLDER [--start FRAME] [--swing T] [--image PATH] [--live-sensor] [--live-depth] [--warm-up S]
-         [--pc | --node-times]]
+         [--pc | --node-times]] [--compensation]
 
 Lists the devices depthai sees, opens the first (or the one named) through `Camera` exactly as an
 app would, and prints the frame rate, the frame type and size, the tracklets, with their keypoints
@@ -32,6 +32,9 @@ Depth at `--depth` (`LiveSensors`). The depth is timed from its own capture, and
 With `--pc` the frames the camera hands back, without a model on the camera, go through the PC's stages (`PcChain`),
 and each stage's duration and arrival are reported; `--node-times` asks depthai for the time each of the camera's nodes
 takes, which slows the pipeline, so its arrivals are not the chain's.
+
+With `--compensation` the camera runs live without models or depth, auto exposure on, and steps the exposure
+compensation from −3 to +3; each step's mean brightness, exposure and ISO are reported.
 """
 
 import argparse
@@ -754,6 +757,54 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, place
     return 0
 
 
+COMPENSATION_STEPS: tuple[int, ...] = (0, -3, -2, -1, 0, 1, 2, 3)     # the first settles auto exposure
+COMPENSATION_STEP: float = 3.5  # s auto exposure has at each step
+
+
+def mean_brightness(frame: CameraFrame) -> float:
+    """The mean luma (0–255) of a frame: its Y plane, or its grey image."""
+    image: np.ndarray = frame.image
+    if frame.nv12:
+        return float(image[:image.shape[0] * 2 // 3].mean())
+    return float((cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image).mean())
+
+
+def probe_compensation(settings: Oak4CameraSettings, setup) -> int:
+    """Auto exposure on, compensation stepped through `COMPENSATION_STEPS`, `COMPENSATION_STEP` s each, without models
+    or depth: each step's mean brightness, exposure and ISO at its end."""
+    settings.sensor.auto_exposure = True
+    settings.sensor.exposure_compensation = COMPENSATION_STEPS[0]
+    last: deque[CameraFrame] = deque(maxlen=1)
+    camera = Camera(settings, depth_model=DepthModel.OFF, model_chain=ModelChain.OFF,
+                    reprojection_placement=ReprojectionPlacement.PC, **chain_settings(setup))
+    camera.add_frame_callback(lambda frame: last.append(frame) if frame.kind == FrameType.VIDEO else None)
+    rows: list[tuple[int, float, int, int]] = []
+    camera.start()
+    try:
+        deadline: float = time.perf_counter() + OPEN_WAIT
+        while not camera.running and camera.is_alive() and time.perf_counter() < deadline:
+            time.sleep(0.05)
+        if not camera.running:
+            logger.error('the camera did not open')
+            return 1
+        for step in COMPENSATION_STEPS:
+            settings.sensor.exposure_compensation = step
+            time.sleep(COMPENSATION_STEP)
+            camera.update(time.perf_counter())
+            if not last:
+                logger.error('no frame arrived')
+                return 1
+            rows.append((step, mean_brightness(last[-1]), settings.sensor.exposure_used, settings.sensor.iso_used))
+            logger.info(f'compensation {step:+d}: brightness {rows[-1][1]:.1f}, exposure {rows[-1][2]} us, iso {rows[-1][3]}')
+    finally:
+        camera.stop()
+        camera.join(5.0)
+    logger.info('RESULT compensation | brightness | exposure (us) | ISO')
+    for step, brightness, exposure, iso in rows:
+        logger.info(f'RESULT {step:+12d} | {brightness:10.1f} | {exposure:13d} | {iso:4d}')
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description='stream one OAK4 through the oak4 backend and report')
     parser.add_argument('device_id', nargs='?', default='', help='device id or IP; the first found when left out')
@@ -787,6 +838,8 @@ def main(argv: list[str] | None = None) -> int:
                         help='the models on the device')
     parser.add_argument('--pose-model', choices=[m.name for m in PoseDetectorModel], default=PoseDetectorModel.RTMPOSE_L.name,
                         help="the PC's pose model")
+    parser.add_argument('--compensation', action='store_true',
+                        help='step auto exposure compensation from -3 to +3 and report each step\'s brightness, exposure and ISO')
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
     DROPS.attach()
@@ -816,6 +869,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.pc:
         placement, model_chain = ReprojectionPlacement.PC, ModelChain.OFF
     setup = app_setup(args.app, args.interval)
+    if args.compensation:
+        return probe_compensation(settings, setup)
     if args.recording:
         sensors: LiveSensors | None = None
         if args.live_sensor or args.live_depth:
