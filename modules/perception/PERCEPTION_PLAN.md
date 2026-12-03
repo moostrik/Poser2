@@ -40,7 +40,10 @@ A1. **One tracker per device** (P1, P2). Today `PerCamTracker` serves both route
    types) changes, not the camera importing the tracker. The camera owns its picker: the functions that choose which
    tracks get a pose crop (the gates, then oldest, nearest the center, lowest device id) sit in oak4 as plain
    functions the crop Script embeds, beside `CameraPoseCropSettings`; the app no longer hands the tracker's to the
-   camera. The PC's route keeps its own picker in `modules/tracker`. Both follow the same rule.
+   camera. The PC's route keeps its own picker in `modules/tracker`. Both follow the same rule. The recording holds the camera's
+   held players (its crop list) as a track of its own (format version 2 kept, as a track is added), and a replay hands
+   it on as the camera did, so the PC runs no tracker anywhere on the camera route. deep_flow's default recording is
+   remade by feeding its archive (`archive/20261130-170746`) through the OAK4, the old one kept in `old/`.
 A2. **oak4 imports nothing from `modules/pose`** (P1, P2). Today oak4 takes `NUM_KEYPOINTS` and `pose_box` from
    `modules/pose`. The camera reads its keypoint count from its own chain list (`CHAINS`), and owns its crop box
    around a lost player's last pose: a plain function in oak4 the crop Script embeds, as the picker. The PC keeps its
@@ -86,7 +89,7 @@ C2. **The other apps follow** (P2, P3, P4). deep_flow: `camera_person_detector`,
 ## D. Parity
 
 Both pipelines run the same parts, each its own copy: the person detector (YOLO26n, its confidence and overlap, the
-suppression), the tracker (the device's against `OcSortTracker`, `LOST_TIME`), the picker (its gates and order), a
+suppression), the tracker (the device's against `OcSortTracker`, each its own `LOST_TIME`), the picker (its gates and order), a
 player's end (the stay timeout, a removed track), the crop (`crop_rectangle` against `CropExtractor`: padding, the
 model's aspect), the lost player's crop box (oak4's against `pose_box`), the pose model (RTMPose-L, the camera's
 w8a16 against the PC's FP16), and after B2 the mask model (YOLO26n-seg). The straightening shares one source
@@ -97,7 +100,7 @@ D1. **Parity guards** (P1, P2). Today nothing fails when the two copies of a rul
    - a differential test that feeds the same scripted players (new, lost, near the edge, ending) to the camera's and
      the PC's version of each plain rule (picker, crop rectangle, lost player's crop box, player end), the camera's run
      from the Script's source as the device runs it, and fails on any difference; it also checks that both sides'
-     default values (gates, timeout, padding, confidence, overlap) are equal
+     default values (gates, timeout, padding, confidence, overlap) and their `LOST_TIME` are equal
    - a comparison script (`scripts/`) that feeds one recording through the camera's chain and through the PC's
      pipeline, modules only, and reports how far apart the boxes, the keypoints and the players' start and end are;
      run when either side's model or values change
