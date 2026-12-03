@@ -268,16 +268,14 @@ body { color: var(--poser-text); }
 /* A group (`controls.GroupBox`): a box with a thin edge, its title and fold arrow in the top line, the way HTML draws a
    `fieldset` with its `legend`; its fill a step lighter at each depth from the container (`poser-group--depth-N`), so
    a nested group shows where it starts and ends. Folded, its top line alone. */
-fieldset.poser-group { position: relative; margin: 0; min-width: 0; box-sizing: border-box; padding: 0 8px 8px;
-    border: 1px solid var(--poser-border); border-radius: 6px; }
-/* The expand/collapse-all sits on the top edge at the right end, as the title does at the left: the legend is only as
-   wide as the title, so the icon is placed on the box, covering the edge with the box's fill. */
-.poser-group-legend { background: inherit; }
-.poser-group-legend > .poser-expand-all { position: absolute; top: 0; right: 8px;
-    padding: 0 4px; background: inherit; }
-.poser-group-legend { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 0; margin-bottom: 8px;
-    cursor: pointer; user-select: none;
+fieldset.poser-group { --poser-edge: var(--poser-border); margin: 0; min-width: 0; box-sizing: border-box;
+    padding: 0 8px 8px; border: 1px solid var(--poser-edge); border-radius: 6px; }
+/* The legend is the whole top line, so the edge breaks along all of it, the way a fieldset's edge breaks for its
+   legend; inside it, the edge between the title and the expand/collapse-all at the right end is a line of its own. */
+.poser-group-legend { display: flex; align-items: center; gap: 4px; width: 100%; box-sizing: border-box; padding: 0;
+    margin-bottom: 8px; cursor: pointer; user-select: none;
     font-size: 14px; font-weight: 600; line-height: 20px; color: var(--poser-text); }
+.poser-group-edge { flex: 1 1 auto; align-self: center; height: 1px; background: var(--poser-edge); }
 .poser-group-body { gap: 8px; }
 fieldset.poser-group--depth-0 { background: var(--poser-group); }
 fieldset.poser-group--depth-1 { background: var(--poser-group-2); }
@@ -294,7 +292,7 @@ fieldset.poser-group--depth-2 { background: var(--poser-group-3); }
 /* The controls inside take the hue: Quasar's primary, which every widget's color reads, and our accent. */
 [class*="poser-hue-"] { --q-primary: rgb(var(--poser-hue)); --poser-accent: rgb(var(--poser-hue)); }
 :is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group) {
-    border-color: rgba(var(--poser-hue), 0.45); }
+    --poser-edge: rgba(var(--poser-hue), 0.45); }
 :is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group).poser-group--depth-0 {
     background: linear-gradient(rgba(var(--poser-hue), 0.05) 0 0), var(--poser-group); }
 :is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group).poser-group--depth-1 {

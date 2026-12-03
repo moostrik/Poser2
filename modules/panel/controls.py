@@ -1216,6 +1216,7 @@ class GroupBox:
                 title = ui.label(label)
                 if description:
                     title.tooltip(description)
+                ui.element("span").classes("poser-group-edge")
                 if on_all is not None:
                     expand_all(on_all)
             legend.on("click", self.toggle)
