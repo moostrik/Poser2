@@ -11,7 +11,9 @@
     --poser-group: #1d1d1d;             /* a group box and a layer list, a step lighter than the container */
     --poser-group-2: #222222;           /* a group box in a group box, a step lighter */
     --poser-group-3: #272727;           /* a group box two deep and deeper, a step lighter again */
-    --poser-group-field: #0e0e0e;       /* a widget's box in a group box, three steps darker than the group */
+    --poser-page-field: #030303;        /* a widget's box on the page, three steps darker than the page */
+    --poser-tab-field: #090909;         /* ... in a tab's body */
+    --poser-group-field: #0e0e0e;       /* ... in a group box */
     --poser-group-field-2: #131313;     /* ... in a group box in a group box */
     --poser-group-field-3: #181818;     /* ... two deep and deeper */
     /* The hues the top groups take in turn, as r, g, b for their alpha steps; never a light's red, green or amber */
@@ -41,7 +43,9 @@
     --poser-light-warning: #9e6a03;
     --poser-light-error: #da3633;
     --poser-light-unknown: #656c76;
-    --poser-field: #161b22;             /* Primer bgColor-inset: a widget's box outside a group; in one, its group's */
+    --poser-root-tint: rgba(var(--poser-hue), 0.05);  /* the root hue's tint, over a box outside a group */
+    /* a widget's box: its container's grey three steps darker, under its tint; each container sets its own */
+    --poser-field: linear-gradient(var(--poser-root-tint) 0 0), var(--poser-page-field);
     --poser-field-edge: #3d444d;        /* Primer borderColor-default: a widget's box edge */
 }
 
@@ -52,8 +56,10 @@ body.q-body--force-scrollbar-y { overflow-y: hidden; }
 body { color: var(--poser-text); }
 
 /* The page's surfaces. */
-.poser-page { background: var(--poser-page); }
-.poser-tab { background: var(--poser-tab); }
+.poser-page { background: var(--poser-page);
+    --poser-field: linear-gradient(var(--poser-root-tint) 0 0), var(--poser-page-field); }
+.poser-tab { background: var(--poser-tab);
+    --poser-field: linear-gradient(var(--poser-root-tint) 0 0), var(--poser-tab-field); }
 .poser-chip { background: var(--poser-group); }
 .poser-box { background: var(--poser-box); border: 1px solid var(--poser-border); border-radius: 6px; }
 .poser-muted { color: var(--poser-text-muted); }
