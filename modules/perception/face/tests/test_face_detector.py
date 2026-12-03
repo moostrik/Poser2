@@ -16,7 +16,7 @@ import torch
 
 from modules.camera import CameraFrame, FrameType
 
-from ... import FaceDetectorModel, GpuImage, ImageUpload, Runtime
+from ... import FaceDetectorModel, GpuImage, ImageUpload, Runtime, RunnerSettings
 from .. import FaceDetector, FaceDetectorSettings, FaceFrame
 from ..face_detector import landmark_matrix
 
@@ -25,11 +25,9 @@ ENGINES: str = 'apps/smile/data/models'
 
 
 def detector(runtime: Runtime) -> FaceDetector:
-    settings = FaceDetectorSettings()
-    settings.runtime = runtime
-    settings.engine_path = ENGINES
+    settings = RunnerSettings(runtime=runtime, engine_path=ENGINES)
     settings.initialize()
-    return FaceDetector(FaceDetectorModel.SCRFD_10G, settings)
+    return FaceDetector(FaceDetectorModel.SCRFD_10G, FaceDetectorSettings(), settings)
 
 
 def uploaded(image: np.ndarray, timestamp: float = 1.0) -> GpuImage:
@@ -144,7 +142,7 @@ class FaceDetectorTest(unittest.TestCase):
 
 class ModelFileTest(unittest.TestCase):
     def test_each_model_and_the_runtime_pick_the_file_each_in_its_own_folder(self) -> None:
-        settings = FaceDetectorSettings(onnx_path='onnx_folder', engine_path='engine_folder')
+        settings = RunnerSettings(runtime=Runtime.ONNX, onnx_path='onnx_folder', engine_path='engine_folder')
         self.assertEqual(settings.model_file('scrfd_10g_bnkps'), 'onnx_folder/scrfd_10g_bnkps.onnx')
         settings.runtime = Runtime.TRT
         self.assertEqual(settings.model_file('2d106det'), 'engine_folder/2d106det.trt')

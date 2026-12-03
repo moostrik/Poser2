@@ -14,8 +14,8 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics
-from modules.perception import CameraSyncSettings, CropExtractorSettings, BoxPredictionPerceptionSettings, Runtime, OptionalPersonDetectorSettings, \
-    PersonDetectorThresholdSettings, PoseDetectorSettings
+from modules.perception import CameraSyncSettings, PerceptionSettings, Runtime, PersonDetectorSettings, PoseDetectorSettings, \
+    ScheduledRunnerSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from .light import LightSettings, PoseInstrumentSettings
 from .inout import OscLightSenderSettings, UdpLightReceiverSettings
@@ -116,7 +116,7 @@ class OakGroup(BaseSettings):
     cam_3     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]   = Group(CameraHealthSettings)
     simulator : Group[PlayerSettings]         = Group(PlayerSettings, defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
-    person_detector  : Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The person detector's thresholds, the camera's and the PC's")
+    person_detector  : Group[PersonDetectorSettings] = Group(PersonDetectorSettings, description="The camera's person detector")
     frame_sync: Group[CameraSyncSettings]         = Group(CameraSyncSettings)
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings)
 
@@ -221,16 +221,18 @@ class PcGroup(BaseSettings):
     onnx_path        : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     engine_path      : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     verbose          : Field[bool]      = Field(False, access=Field.INIT, description="Report each model's times")
+    person_detector_enabled: Field[bool] = Field(False, access=Field.INIT, description="Find the players on the PC, live and in playback (restart to switch)")
 
     _model_share: list = [runtime, onnx_path, engine_path, verbose]
 
-    person_detector : Group[OptionalPersonDetectorSettings]  = Group(OptionalPersonDetectorSettings, share=_model_share, description="The PC's person detector, live and in playback")
-    pose            : Group[PoseDetectorSettings]           = Group(PoseDetectorSettings, share=_model_share, description="The PC's pose model")
+    person_detector       : Group[PersonDetectorSettings]  = Group(PersonDetectorSettings, description="The PC's person detector, live and in playback")
+    person_detector_runner: Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's person detector's run")
+    pose                  : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, description="The PC's pose model")
+    pose_detector_runner  : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's pose model's run")
 
 
 class PoseGroup(BaseSettings):
-    perception      : Group[BoxPredictionPerceptionSettings] = Group(BoxPredictionPerceptionSettings)
-    pose_crop       : Group[CropExtractorSettings]           = Group(CropExtractorSettings)
+    perception      : Group[PerceptionSettings]              = Group(PerceptionSettings)
     pose_pipeline   : Group[pipeline.PosePipelineSettings]   = Group(pipeline.PosePipelineSettings)
     angle_extractor : Group[nodes.AngleExtractorSettings]    = Group(nodes.AngleExtractorSettings)
     angle_calibrator: Group[nodes.AngleCalibratorSettings]   = Group(nodes.AngleCalibratorSettings)

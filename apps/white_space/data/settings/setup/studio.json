@@ -341,17 +341,18 @@
       "onnx_path": "data/models",
       "engine_path": "apps/white_space/data/models",
       "verbose": false,
+      "person_detector_enabled": false,
       "person_detector": {
-        "enabled": false
+        "confidence": 0.5,
+        "overlap": 0.5
       },
-      "pose": {}
+      "pose": {
+        "padding": 0.25
+      }
     },
     "pose": {
       "perception": {
         "detection_timeout": 1.0
-      },
-      "pose_crop": {
-        "padding": 0.25
       },
       "angle_extractor": {
         "aspect_ratio": 0.75

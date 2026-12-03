@@ -186,15 +186,17 @@
       "onnx_path": "data/models",
       "engine_path": "apps/hd_trio/data/models",
       "verbose": false,
+      "person_detector_enabled": false,
       "person_detector": {
-        "enabled": false
+        "confidence": 0.5,
+        "overlap": 0.5
       },
-      "pose": {},
-      "segmentation_crop": {
+      "pose": {
         "padding": 0.1
       },
       "segmentation": {
         "enabled": true,
+        "padding": 0.1,
         "reset_enabled": false,
         "reset_interval": 240
       }
@@ -203,9 +205,6 @@
       "perception": {
         "detection_timeout": 2.0,
         "box_prediction": true
-      },
-      "pose_crop": {
-        "padding": 0.1
       },
       "angle_extractor": {
         "aspect_ratio": 0.75

@@ -13,7 +13,7 @@ import numpy as np
 
 from modules.pose import Azimuth, BBox, BBoxAzimuth, Distance, Frame, FrameDict, Points2D
 from modules.camera import TrackingStatus
-from modules.perception import BoxPredictionPerceptionSettings, Perception
+from modules.perception import Perception, PerceptionSettings
 from modules.perception.pose.pose_set import PoseSetCallbackMixin
 from modules.tracker import PanoramicAnnotation, Tracklet
 from modules.utils import Rect
@@ -92,7 +92,7 @@ def dropped_upload(t: float) -> tuple:
 
 class PerceptionCase(unittest.TestCase):
     def setUp(self) -> None:
-        self.settings = BoxPredictionPerceptionSettings()
+        self.settings = PerceptionSettings()
         self.settings.detection_timeout = 1.0
         self.crops = FakeCrops()
         self.perception = Perception(4, self.crops, FakePoses(), settings=self.settings)

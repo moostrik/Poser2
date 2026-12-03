@@ -23,7 +23,8 @@ class ProducerTypeTest(unittest.TestCase):
         self.assertEqual(list(Settings().setup.perception.children),
                          ['person_detector', 'tracker', 'pose_crop', 'pc', 'perception_frame_join'])
         self.assertEqual(list(Settings().setup.perception.pc.children),
-                         ['person_detector', 'pose', 'segmentation_crop', 'segmentation', 'camera_segmentation'])
+                         ['person_detector', 'person_detector_runner', 'pose', 'pose_detector_runner', 'segmentation',
+                          'person_segmenter_runner', 'camera_segmentation'])
 
     def test_the_camera_s_arguments_hold_no_field_of_the_pc_s(self) -> None:
         perception = Settings().setup.perception

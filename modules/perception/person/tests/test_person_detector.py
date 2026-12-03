@@ -11,9 +11,9 @@ import onnx
 import torch
 from onnx import TensorProto, helper, numpy_helper
 
-from modules.perception import GpuImage, Runtime
+from modules.perception import GpuImage, Runtime, ScheduledRunnerSettings
 from modules.perception import BoxLayout, PersonDetectorModel
-from modules.perception.person import PersonDetector, PersonDetectorSettings, PersonDetectorThresholdSettings
+from modules.perception.person import PersonDetector, PersonDetectorSettings
 from modules.perception.tests.wait import wait_for
 from modules.tracker import OcSortTracker
 from modules.utils import Rect
@@ -67,10 +67,10 @@ class PersonDetectorTest(unittest.TestCase):
         card = self.model.card
         write_stub_model(os.path.join(self.folder, f'{card.name}.onnx'), self.symbolic,
                          card.layout == BoxLayout.CORNERS, card.width, card.height)
-        self.thresholds = PersonDetectorThresholdSettings()
-        self.settings = PersonDetectorSettings(onnx_path=self.folder)
-        self.settings.initialize()
-        self.detector = PersonDetector(self.model, self.thresholds, self.settings)
+        self.settings = PersonDetectorSettings()
+        self.runner_settings = ScheduledRunnerSettings(runtime=Runtime.ONNX, onnx_path=self.folder)
+        self.runner_settings.initialize()
+        self.detector = PersonDetector(self.model, self.settings, self.runner_settings)
         self.detections = []
         self.detector.add_detection_callback(self.detections.append)
         self.detector.start()
@@ -130,7 +130,7 @@ class PersonDetectorTest(unittest.TestCase):
         self.assertEqual((heard, len(self.detections), self.detector.runner.dropped), ([(1.0, 0)], 1, 1))
 
     def test_the_threshold_is_read_at_use(self) -> None:
-        self.thresholds.confidence = 0.1
+        self.settings.confidence = 0.1
         self.detector.submit(uploaded(0, 448, 512, 0.0))
         self.assertTrue(wait_for(lambda: len(self.detections) == 1))
         self.assertEqual(len(self.detections[0].boxes), 2)
@@ -148,7 +148,7 @@ class Yolo26Test(PersonDetectorTest):
 
 class ModelFileTest(unittest.TestCase):
     def test_the_card_and_the_runtime_pick_the_file_each_in_its_own_folder(self) -> None:
-        settings = PersonDetectorSettings(onnx_path='onnx_folder', engine_path='engine_folder')
+        settings = ScheduledRunnerSettings(runtime=Runtime.ONNX, onnx_path='onnx_folder', engine_path='engine_folder')
         card = PersonDetectorModel.YOLO26N.card
         self.assertEqual((card.width, card.height), (640, 512))
         self.assertEqual(settings.model_file(card.name), 'onnx_folder/yolo26n_coco_640x512.onnx')
@@ -162,9 +162,9 @@ class ModelFileTest(unittest.TestCase):
 
 class MissingModelTest(unittest.TestCase):
     def test_a_missing_file_fails_to_load_with_its_name(self) -> None:
-        settings = PersonDetectorSettings(onnx_path=tempfile.mkdtemp())
+        settings = ScheduledRunnerSettings(runtime=Runtime.ONNX, onnx_path=tempfile.mkdtemp())
         settings.initialize()
-        detector = PersonDetector(PersonDetectorModel.YOLOV8N, PersonDetectorThresholdSettings(), settings)
+        detector = PersonDetector(PersonDetectorModel.YOLOV8N, PersonDetectorSettings(), settings)
         with self.assertLogs('modules.utils.stage', level='ERROR') as logs:
             detector.start()
             thread = detector.runner._stage._thread

@@ -28,13 +28,13 @@ are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
 2. On the host, a tracker (`modules/tracker/`) works on those device tracks. It adds what one camera cannot
    know, and the same-camera identity the device fails to settle.
 
-With the PC detector (live and in playback; white_space's and hd_trio's by `pc.person_detector.enabled`, low_flow's
+With the PC detector (live and in playback; white_space's and hd_trio's by `pc.person_detector_enabled`, low_flow's
 by where its poses are made), the first tier runs on the host instead: perception's person detector and the
 OC-SORT tracker ([below](#the-oc-sort-tracker)) stand in for the camera's YOLO and `ObjectTracker`, and their tracklets
 take the camera's place. One rule holds live and in playback: the camera's tracklets are the source's boxes, the
 device's YOLO live and the recorded tracklets in playback, and the PC detector on wins over them. With both on, the
 source's tracklets still arrive and go unused, at next to no cost **(deduction)**; with both off (`camera.model_chain`
-`OFF`, `pc.person_detector.enabled` off) there are no boxes
+`OFF`, `pc.person_detector_enabled` off) there are no boxes
 and no players, a valid choice that warns of nothing. The PC detector costs GPU time per image per camera, not
 measured live.
 
@@ -250,7 +250,7 @@ takes the dropped world's slot even past an older waiter, so a player already on
 split repair.
 
 The tracker filters nothing on freshness; how stale is too stale is each consumer's call (perception's
-`detection_timeout`, with `BoxPredictionPerceptionSettings`).
+`detection_timeout`, with `PerceptionSettings`).
 
 ---
 

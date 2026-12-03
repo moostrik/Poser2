@@ -13,8 +13,8 @@ from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics, PoseRecorderSettings
-from modules.perception import CameraSyncSettings, CropExtractorSettings, PerceptionFrameJoinSettings, BoxPredictionPerceptionSettings, Runtime, \
-    OptionalPersonDetectorSettings, PersonDetectorThresholdSettings, PoseDetectorSettings, PersonSegmenterSettings
+from modules.perception import CameraSyncSettings, PerceptionFrameJoinSettings, PerceptionSettings, Runtime, \
+    PersonDetectorSettings, PoseDetectorSettings, PersonSegmenterSettings, ScheduledRunnerSettings
 from modules.gl import BlendState
 from modules.window import WindowManagerSettings, WindowSettings
 from .flow import GradientFlowSettings, Fluid2DSettings, bridge_2d
@@ -160,7 +160,7 @@ class OakGroup(BaseSettings):
     cam_2        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]      = Group(CameraHealthSettings)
     simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
-    person_detector: Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The person detector's thresholds, the camera's and the PC's")
+    person_detector: Group[PersonDetectorSettings] = Group(PersonDetectorSettings, description="The camera's person detector")
     tracker      : Group[PerCamTrackerSettings]  = Group(PerCamTrackerSettings)
     frame_sync   : Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
@@ -256,14 +256,17 @@ class PcGroup(BaseSettings):
     verbose         : Field[bool]      = Field(False, access=Field.INIT, description="Report each model's times")
     interval        : Field[int]       = Field(1, min=1, max=8, description="Frames from one run to the next, the pose's and the mask's alike")
     offset          : Field[int]       = Field(0, min=0, max=7, description="Frames the pose's and the mask's turn is shifted, to alternate with the detector")
+    person_detector_enabled: Field[bool] = Field(False, access=Field.INIT, description="Find the players on the PC, live and in playback (restart to switch)")
 
     _model_share: list = [runtime, onnx_path, engine_path, verbose]
     _batch_share: list = [*_model_share, interval, offset]      # every mask has its pose
 
-    person_detector  : Group[OptionalPersonDetectorSettings]  = Group(OptionalPersonDetectorSettings, share=_model_share, description="The PC's person detector, live and in playback")
-    pose             : Group[PoseDetectorSettings]           = Group(PoseDetectorSettings, share=_batch_share, description="The PC's pose model")
-    segmentation_crop: Group[CropExtractorSettings]           = Group(CropExtractorSettings, description="The mask's crop")
-    segmentation     : Group[PersonSegmenterSettings]               = Group(PersonSegmenterSettings, share=_batch_share, description="The mask")
+    person_detector        : Group[PersonDetectorSettings]  = Group(PersonDetectorSettings, description="The PC's person detector, live and in playback")
+    person_detector_runner : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's person detector's run")
+    pose                   : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, description="The PC's pose model")
+    pose_detector_runner   : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_batch_share, description="The PC's pose model's run")
+    segmentation           : Group[PersonSegmenterSettings] = Group(PersonSegmenterSettings, description="The mask")
+    person_segmenter_runner: Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_batch_share, description="The mask's run")
 
 
 class PoseGroup(BaseSettings):
@@ -273,8 +276,7 @@ class PoseGroup(BaseSettings):
 
     _feature_share: list = [frequency, output_frequency]
 
-    perception      : Group[BoxPredictionPerceptionSettings]  = Group(BoxPredictionPerceptionSettings)
-    pose_crop       : Group[CropExtractorSettings]            = Group(CropExtractorSettings)
+    perception      : Group[PerceptionSettings]               = Group(PerceptionSettings)
     perception_frame_join: Group[PerceptionFrameJoinSettings]   = Group(PerceptionFrameJoinSettings)
     pose_pipeline   : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings)
     angle_extractor : Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)

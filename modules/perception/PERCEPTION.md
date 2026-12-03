@@ -52,7 +52,7 @@ their results (NaN points, masks and crops None) in capture order.
 - Only the tracker ends a player: a slot goes on as long as the tracker hands it on. A player the detector dropped keeps
   being cropped at their last box, so a missed detection neither interrupts their pose nor resets the filters
   downstream. Without settings (deep_flow, low_flow) that lasts until the tracker ends them, its `stay.timeout`
-  the one timeout, as on the camera. `BoxPredictionPerceptionSettings` (white_space, hd_trio) judges freshness here too:
+  the one timeout, as on the camera. `PerceptionSettings` (white_space, hd_trio) judges freshness here too:
   past `detection_timeout` their box is NaN, so they are cut from
   nothing and go on with NaN points until then. It is not set below a few frames: a fresh
   detection is already some milliseconds old when its image is cropped, so at 0 nobody would be posed.
@@ -62,7 +62,7 @@ their results (NaN points, masks and crops None) in capture order.
   player; the producer hands its poses back to it (`set_last_poses`). In low_flow and deep_flow; the segmentation's crop
   stays at the tracker's box.
 - The tracker's boxes come late: a box is measured on an earlier image than the one it is cut from. An app whose
-  detector falls behind its images takes `BoxPredictionPerceptionSettings` (hd_trio, white_space). With its
+  detector falls behind its images takes `PerceptionSettings` (hd_trio, white_space). With its
   `box_prediction`, each player's box is predicted to the image's capture time by a Kalman filter on the tracker's
   boxes, each at its own capture time ([`utils.BoxKalmanFilter`](../utils/UTILS.md#box-prediction)), which takes
   the box as it comes, in fractions of the frame. `jitter` and `level` are its noise, counted in the box's size;
@@ -172,7 +172,7 @@ in any order unless they are synchronized so
   those images at each size it was made with (the pose model's, and where a segmentation runs, its own), from one box
   per player. The segmentation's size is the cameras' delivered rows at 3:4 (`segmentation.crop_size`), which the app
   passes the segmenter and the crop step: the largest player is cut at the camera's own resolution, never upscaled,
-  and one size for every player keeps a frame's crops one batch. A size's padding is one value for both axes: the crop is grown to the output's aspect, which
+  and one size for every player keeps a frame's crops one batch. A size's padding is its model's setting (`padding` in `PoseDetectorSettings`, `PersonSegmenterSettings`), one value for both axes: the crop is grown to the output's aspect, which
   recomputes one axis from the other, so only one padding counts, the height for a narrow (standing) box, the width
   for a wide one (arms out, crouching); RTMPose was trained on boxes padded by 0.25, scale-jittered around that. A
   crop larger than the output is scaled down antialiased: plain bilinear would sample only a 2x2 neighborhood of each
@@ -196,7 +196,7 @@ in any order unless they are synchronized so
 ### The runners
 
 The models of the perception stage take turns: each has its `interval`, the frames from one run to the next, and its
-`offset` (`ScheduledRunnerSettings`), on the PC only, for a model that cannot keep up with the cameras; the camera poses every
+`offset` (`ScheduledRunnerSettings`, the runner's own group beside its model's), on the PC only, for a model that cannot keep up with the cameras; the camera poses every
 frame. The stage counts its sets, and asks the detector, as the crop step asks each crop's model, whether a set is its turn
 (`ScheduledRunner.is_due`).
 

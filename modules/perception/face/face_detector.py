@@ -18,7 +18,7 @@ import torch.nn.functional as F
 
 from modules.utils import Broadcast, PerformanceTimer
 
-from ..engine import Engine, Runner, make_engine
+from ..engine import Engine, Runner, RunnerSettings, make_engine
 from ..models import FaceDetectorCard, FaceDetectorModel
 from ..preprocessing import GpuImage
 from .decode import decode
@@ -48,13 +48,13 @@ def landmark_matrix(face_box: np.ndarray, roll: float, size: int) -> np.ndarray:
 class FaceDetector:
     """The model's steps, run by its runner (`Runner`) on its own thread and stream."""
 
-    def __init__(self, model: FaceDetectorModel, settings: FaceDetectorSettings) -> None:
+    def __init__(self, model: FaceDetectorModel, settings: FaceDetectorSettings, runner_settings: RunnerSettings) -> None:
         self.settings: FaceDetectorSettings = settings
-        self.runner: Runner[GpuImage] = Runner(self, settings, "FaceDetector")
+        self.runner: Runner[GpuImage] = Runner(self, runner_settings, "FaceDetector")
         self._stream: torch.cuda.Stream | None = None
         self.card: FaceDetectorCard = model.card
-        self._detection: Engine = make_engine(settings.runtime, settings.model_file(self.card.detection.name))
-        self._landmarks: Engine = make_engine(settings.runtime, settings.model_file(self.card.landmarks.name))
+        self._detection: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.detection.name))
+        self._landmarks: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.landmarks.name))
         self._callbacks: Broadcast[[FaceFrame]] = Broadcast(name="face")
         self._timer: PerformanceTimer = PerformanceTimer(name="Face Detection", sample_count=200, report_interval=100, color='magenta', omit_init=10)
 
@@ -97,7 +97,7 @@ class FaceDetector:
             warm_up_landmarks: torch.Tensor = torch.zeros((1, 3, self.card.landmarks.height, self.card.landmarks.width), dtype=torch.float32, device='cuda')
         self._infer(self._detection, warm_up)
         self._infer(self._landmarks, warm_up_landmarks)
-        logger.info("Face detector: %s and %s ready (%s)", self.card.detection.name, self.card.landmarks.name, self.settings.runtime.name)
+        logger.info("Face detector: %s and %s ready (%s)", self.card.detection.name, self.card.landmarks.name, self.runner.settings.runtime.name)
 
     def detect(self, image: GpuImage) -> FaceFrame:
         """The faces of one uploaded image, on this thread (or a caller's, before `start`, for a test)."""
@@ -124,7 +124,7 @@ class FaceDetector:
             for (box, score, kps), pose, points in zip(found, poses, landmarks):
                 faces.append(Face(bbox=box, score=score, kps=kps, landmarks=points, pose=pose,
                                   eyes=eye_openness(points, pose.roll), eye_dist=eye_distance(kps) / float(width)))
-        self._timer.add_time((time.perf_counter() - start) * 1000.0, report=self.settings.verbose)
+        self._timer.add_time((time.perf_counter() - start) * 1000.0, report=self.runner.settings.verbose)
         return FaceFrame(cam_id=image.cam_id, timestamp=image.timestamp, width=width, height=height, faces=tuple(faces), image=image)
 
     def _landmark_points(self, pixels: torch.Tensor, matrices: list[np.ndarray], width: int, height: int) -> list[np.ndarray]:

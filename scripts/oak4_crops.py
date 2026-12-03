@@ -19,7 +19,7 @@ import torch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from modules.perception import crop, CropExtractor, CropExtractorSettings  # noqa: E402
+from modules.perception import crop, CropExtractor, PoseDetectorSettings  # noqa: E402
 from modules.pose import BBox, Frame, FrameDict  # noqa: E402
 from modules.utils import Rect  # noqa: E402
 from scripts.oak4_compile import ORIGINALS  # noqa: E402
@@ -70,8 +70,8 @@ def write_crops(detector: onnxruntime.InferenceSession, extractor: CropExtractor
 
 def crop_step(output: Path) -> CropExtractor:
     """The crop step at each model's size, whose crops are written to the size's folder under their player's id."""
-    settings: dict[str, CropExtractorSettings] = {
-        size: CropExtractorSettings(padding=PADDING) for size in ORIGINALS}
+    settings: dict[str, PoseDetectorSettings] = {
+        size: PoseDetectorSettings(padding=PADDING) for size in ORIGINALS}
     extractor = CropExtractor(*((settings[size], original.width, original.height, None) for size, original in ORIGINALS.items()), max_players=MAX_PLAYERS)
 
     def writer(folder: Path) -> crop.ImageCallback:

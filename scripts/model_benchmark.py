@@ -87,19 +87,21 @@ DETECTOR_IMAGE: Path = Path('modules/perception/face/tests/data/face.jpg')
 # An app's default startup file, where it is not studio
 DEFAULT_STARTUP: dict[str, str] = {'smile': 'Smile', 'low_flow': 'settings'}
 
-# The settings groups of a model, by its path in the app's setup: the one its thresholds sit in, where it has one, and
-# the PC's
-GROUPS: dict[str, dict[str, tuple[str, ...]]] = {
-    'pose':         {'low_flow': ('perception.pc.pose',), '': ('pc.pose',)},
-    'segmentation': {'low_flow': ('perception.pc.segmentation',), '': ('pc.segmentation',)},
-    'person':       {'low_flow': ('perception.person_detector', 'perception.pc.person_detector'),
-                     '': ('camera.person_detector', 'pc.person_detector')},
-    'face':         {'': ('camera.face_detector',)},
+# The settings groups of a model, by their paths in the app's setup: the model's own and its runner's
+GROUPS: dict[str, dict[str, tuple[str, str]]] = {
+    'pose':         {'low_flow': ('perception.pc.pose', 'perception.pc.pose_detector_runner'),
+                     '': ('pc.pose', 'pc.pose_detector_runner')},
+    'segmentation': {'low_flow': ('perception.pc.segmentation', 'perception.pc.person_segmenter_runner'),
+                     '': ('pc.segmentation', 'pc.person_segmenter_runner')},
+    'person':       {'low_flow': ('perception.pc.person_detector', 'perception.pc.person_detector_runner'),
+                     '': ('pc.person_detector', 'pc.person_detector_runner')},
+    'face':         {'': ('camera.face_detector', 'camera.face_detector_runner')},
 }
 
 
 def model_groups(app: str, name: str, app_settings: BaseSettings) -> list[BaseSettings] | None:
-    """The settings groups of the model `name` in the app's setup, the PC's last; None when the app has not the model."""
+    """The settings groups of the model `name` in the app's setup, its own and its runner's; None when the app has not
+    the model."""
     groups: list[BaseSettings] = []
     for path in GROUPS[name].get(app, GROUPS[name]['']):
         group: Any = app_settings
@@ -119,8 +121,8 @@ def load_app_settings(app: str) -> BaseSettings:
     return settings.setup
 
 
-def model_settings(app_group: BaseSettings, runtime: Runtime) -> BaseSettings:
-    """A standalone copy of a model's settings group on the requested runtime.
+def runner_settings(app_group: BaseSettings, runtime: Runtime) -> BaseSettings:
+    """A standalone copy of a model's runner settings on the requested runtime.
 
     Its model files are the app's: the ONNX files in the repo's `data/models`, the engines in the app's model folder.
     """
@@ -206,20 +208,6 @@ def run_model(name: str, worker_class: Callable[..., Any], add_callback: Callabl
     finally:
         worker.stop()
     return outputs, memory_mb, PerformanceTimer.stop_session()
-
-
-def detector_settings(app_group: BaseSettings, runtime: Runtime) -> BaseSettings:
-    """A standalone copy of a detector's settings on the requested runtime: its model files as the app's, its
-    thresholds as the settings file's, on."""
-    copy = type(app_group)()
-    for name in ('onnx_path', 'engine_path', 'confidence', 'overlap', 'threshold', 'pitch_zero'):
-        if hasattr(app_group, name):
-            setattr(copy, name, getattr(app_group, name))
-    copy.runtime = runtime
-    if hasattr(copy, 'enabled'):
-        copy.enabled = True
-    copy.initialize()
-    return copy
 
 
 def uploaded_image(path: Path) -> GpuImage:
@@ -315,20 +303,20 @@ def main() -> None:
     outputs: dict[str, np.ndarray] = {}
     for name, worker_class, add_callback, read_output in MODELS:
         groups = model_groups(args.app, name, app_settings)
-        if groups is None or (args.models is None and not getattr(groups[-1], 'enabled', True)) \
+        if groups is None or (args.models is None and not getattr(groups[0], 'enabled', True)) \
                 or (args.models is not None and name not in args.models):
             continue
-        settings = model_settings(groups[-1], runtime)
+        settings = runner_settings(groups[1], runtime)
         max_players: int = app_settings.max_players      # the batch: the app's players
         crop_worker: Callable[..., Any]
         if name == 'segmentation':
             model_name: str = PersonSegmenterModel.RVM.card.name
             crop_w, crop_h = segmentation.crop_size(args.segmentation_rows)
-            crop_worker = partial(worker_class, PersonSegmenterModel.RVM, crop_size=(crop_w, crop_h))
+            crop_worker = partial(worker_class, PersonSegmenterModel.RVM, groups[0], crop_size=(crop_w, crop_h))
         else:
             pose_model = PoseDetectorModel[args.pose_model]
             model_name, crop_w, crop_h = pose_model.card.name, pose_model.card.width, pose_model.card.height
-            crop_worker = partial(worker_class, pose_model)
+            crop_worker = partial(worker_class, pose_model, groups[0])
         logger.info("%s: %s, batch %d, crop %dx%d", name, model_name, max_players, crop_w, crop_h)
         model_outputs, memory_mb, model_stats = run_model(name, crop_worker, add_callback, read_output, settings, max_players, model_name,
                                                           crop_w, crop_h,
@@ -341,9 +329,9 @@ def main() -> None:
         groups = model_groups(args.app, name, app_settings)
         if groups is None or args.models is None or name not in args.models:
             continue
-        settings = detector_settings(groups[-1], runtime)
+        settings = runner_settings(groups[1], runtime)
         worker: Callable[..., Any] = partial(worker_class, PersonDetectorModel[args.person_model], groups[0]) \
-            if name == 'person' else partial(worker_class, FaceDetectorModel.SCRFD_10G)
+            if name == 'person' else partial(worker_class, FaceDetectorModel.SCRFD_10G, groups[0])
         logger.info("%s: %s, image %s", name, type(settings).__name__, args.detector_image)
         model_outputs, memory_mb, model_stats = run_detector(name, worker, add_callback, read_output, settings,
                                                              args.warmup, args.iterations, args.detector_image)

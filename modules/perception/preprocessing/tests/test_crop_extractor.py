@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 from modules.camera import CameraFrame, FrameType
-from modules.perception import CropExtractor, CropExtractorSettings, ImageSnapshot, SerialUploader, SerialUploaderSettings, crop
+from modules.perception import CropExtractor, PoseDetectorSettings, ImageSnapshot, SerialUploader, SerialUploaderSettings, crop
 from modules.pose import BBox, Frame, FrameDict
 from modules.utils import Rect
 
@@ -17,7 +17,7 @@ class CropStampTest(unittest.TestCase):
         self.uploader = SerialUploader(SerialUploaderSettings())
         self.snapshots: list[ImageSnapshot] = []
         self.uploader.add_snapshot_callback(self.snapshots.append)
-        self.settings = CropExtractorSettings()
+        self.settings = PoseDetectorSettings(padding=0.0)
         self.settings.initialize()
         self.extractor = CropExtractor((self.settings, 384, 512, None), max_players=4)
         self.results: list[FrameDict] = []

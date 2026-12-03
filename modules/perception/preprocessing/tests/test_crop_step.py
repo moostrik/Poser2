@@ -8,7 +8,7 @@ import numpy as np
 import torch
 
 from modules.camera import CameraFrame, FrameType
-from modules.perception import CropExtractor, CropExtractorSettings, ImageSnapshot, SerialUploader, SerialUploaderSettings, crop
+from modules.perception import CropExtractor, PoseDetectorSettings, ImageSnapshot, SerialUploader, SerialUploaderSettings, crop
 from modules.perception.tests.wait import FailingStream
 from modules.pose import BBox, Frame, PointLandmark, Points2D
 from modules.utils import Rect
@@ -21,9 +21,9 @@ class EveryOther:
         return index % 2 == 0
 
 
-def crop_of(width: int = 192, height: int = 256, model: EveryOther | None = None) -> tuple[CropExtractorSettings, int, int, EveryOther | None]:
+def crop_of(width: int = 192, height: int = 256, model: EveryOther | None = None) -> tuple[PoseDetectorSettings, int, int, EveryOther | None]:
     """One crop: its settings, its size and its model."""
-    settings = CropExtractorSettings()
+    settings = PoseDetectorSettings(padding=0.0)
     settings.initialize()
     return settings, width, height, model
 
@@ -167,7 +167,7 @@ class CropStepTest(unittest.TestCase):
         self.assertEqual(cut({0: 1.5}), at_the_box)                 # the last pose is the slot's player before
 
     def test_a_player_past_max_players_is_counted_and_goes_on_with_its_crop_none(self) -> None:
-        settings = CropExtractorSettings()
+        settings = PoseDetectorSettings(padding=0.0)
         settings.initialize()
         crops = CropExtractor((settings, 192, 256, None), max_players=1)
         cut: list = []

@@ -24,24 +24,12 @@ from one of them:
   by composition.
 
 Every step updates its call sites in the apps, and a field it removes leaves the saved files in that step; only the
-apps' group names and the moves between groups wait for D1 and D2, which move them once. Build order: A1 to A2, B,
+apps' group names and the moves between groups wait for D1 and D2, which move them once. Build order: A1, B,
 C, D. Each step runs only the tests it needs and its app; nothing needs a player.
 
 ## A. Perception's models and settings
 
-A1. **One settings class per component** (P3, P4). Today the chains `RunnerSettings` > `ScheduledRunnerSettings` >
-   `PersonDetectorSettings` > `OptionalPersonDetectorSettings` and `FreshnessSettings` > `BoxPredictionSettings` >
-   `BoxPredictionPerceptionSettings`, the split-off `PersonDetectorThresholdSettings`, and low_flow's `share=` lists
-   and `pc` box. Instead:
-   - `PersonDetectorSettings`: confidence, overlap; the PC's detector only
-   - `PoseDetectorSettings`: padding; the PC's pose model only
-   - `PersonSegmenterSettings`: padding, reset enabled, reset interval
-   - `RunnerSettings`: one per PC model
-   - `PerceptionSettings`: detection timeout, box prediction, its readout
-
-   `CropExtractorSettings` goes: the crop step takes each crop's padding from its model's settings (MMPose sets it in
-   the pose model's pipeline).
-A2. **Folders by what their files do** (CLAUDE.md Packages). Today `preprocessing/` holds the uploaders, depth alignment, camera sync and
+A1. **Folders by what their files do** (CLAUDE.md Packages). Today `preprocessing/` holds the uploaders, depth alignment, camera sync and
    tracklet straightening, none of which prepares a model's input, and the crop step. The package becomes `runner/`
    (was `engine/`), `person/`, `pose/`, `segmentation/`, `face/` and `upload/` (uploaders, depth alignment, camera
    sync, tracklet straightening); the crop step's two files (`crop.py`, `crop_extractor.py`) sit at the root beside
@@ -111,7 +99,7 @@ D2. **The other apps follow** (P2, P3, P4). deep_flow: `camera_person_detector`,
    `FaceDetector` with its runner. Each app's saved keys move here, once, checked by its settings-file test.
 
 Checks, per step:
-- A1 to A2: perception's and pose's unit tests; low_flow `-sim` on PC with LowMeasure: poses, RVM masks and model
+- A1: perception's and pose's unit tests; low_flow `-sim` on PC with LowMeasure: poses, RVM masks and model
   times against a run before the change.
 - B1 to B3: the new guard test, the tracker's tests and oak4's `test_control`; low_flow `-sim` on CAMERA, fed: the
   camera's confidence and padding changed in the panel reach the camera (its control log).

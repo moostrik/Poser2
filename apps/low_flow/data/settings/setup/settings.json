@@ -107,25 +107,33 @@
         "engine_path": "apps/low_flow/data/models",
         "verbose": false,
         "person_detector": {
+          "confidence": 0.5,
+          "overlap": 0.5
+        },
+        "person_detector_runner": {
           "interval": 1,
           "offset": 0
         },
         "pose": {
+          "padding": 0.25
+        },
+        "pose_detector_runner": {
           "interval": 2,
           "offset": 0
         },
-        "segmentation_crop": {
-          "padding": 0.1
-        },
         "segmentation": {
-          "interval": 1,
-          "offset": 0,
           "enabled": true,
+          "padding": 0.1,
           "reset_enabled": false,
           "reset_interval": 60
         },
+        "person_segmenter_runner": {
+          "interval": 1,
+          "offset": 0
+        },
         "camera_segmentation": {
           "enabled": true,
+          "padding": 0.1,
           "radius": 8,
           "epsilon": 0.001
         }

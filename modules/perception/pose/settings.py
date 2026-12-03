@@ -1,5 +1,7 @@
-from ..engine import ScheduledRunnerSettings
+from modules.settings import BaseSettings, Field
 
 
-class PoseDetectorSettings(ScheduledRunnerSettings):
-    """The settings of the pose model on the PC (RTMPose)."""
+class PoseDetectorSettings(BaseSettings):
+    """The pose model's crop: the margin around each player's box (RTMPose's, 0.25 in MMPose)."""
+
+    padding: Field[float] = Field(0.25, min=0.0, max=1.0, step=0.05, description="Margin added around the box before cropping (fraction of the box)")

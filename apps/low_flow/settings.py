@@ -15,8 +15,8 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
-from modules.perception import CameraSegmenterSettings, CropExtractorSettings, PerceptionFrameJoinSettings, Runtime, PersonDetectorSettings, \
-    PersonDetectorThresholdSettings, PoseDetectorSettings, PersonSegmenterSettings, SerialUploaderSettings
+from modules.perception import CameraSegmenterSettings, PerceptionFrameJoinSettings, Runtime, PersonDetectorSettings, \
+    PoseDetectorSettings, PersonSegmenterSettings, ScheduledRunnerSettings, SerialUploaderSettings
 from modules.gl import Colormap
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
@@ -116,11 +116,13 @@ class PcGroup(BaseSettings):
 
     _model_share: list = [runtime, onnx_path, engine_path, verbose]
 
-    person_detector     : Group[PersonDetectorSettings]     = Group(PersonDetectorSettings, share=_model_share, description="The PC's person detector")
-    pose                : Group[PoseDetectorSettings]      = Group(PoseDetectorSettings, share=_model_share, description="The PC's pose model")
-    segmentation_crop   : Group[CropExtractorSettings]      = Group(CropExtractorSettings, description="The mask's crop")
-    segmentation        : Group[PersonSegmenterSettings]          = Group(PersonSegmenterSettings, share=_model_share, description="The mask")
-    camera_segmentation : Group[CameraSegmenterSettings]    = Group(CameraSegmenterSettings, description="The camera's mask, filtered")
+    person_detector        : Group[PersonDetectorSettings]  = Group(PersonDetectorSettings, description="The PC's person detector")
+    person_detector_runner : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's person detector's run")
+    pose                   : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, description="The PC's pose model")
+    pose_detector_runner   : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's pose model's run")
+    segmentation           : Group[PersonSegmenterSettings] = Group(PersonSegmenterSettings, description="The mask")
+    person_segmenter_runner: Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The mask's run")
+    camera_segmentation    : Group[CameraSegmenterSettings] = Group(CameraSegmenterSettings, description="The camera's mask, filtered")
 
 
 class PerceptionGroup(BaseSettings):
@@ -128,9 +130,9 @@ class PerceptionGroup(BaseSettings):
     and on the PC, and what only the PC runs by."""
     pose_producer:      Field[PoseProducerType]     = Field(PoseProducerType.PC, access=Field.INIT, description="Where the pose pipeline runs: on the PC, on the camera, or the recording's poses in replay")
 
-    person_detector     : Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The person detector's thresholds")
+    person_detector     : Group[PersonDetectorSettings]     = Group(PersonDetectorSettings, description="The camera's person detector")
     tracker             : Group[PerCamTrackerSettings]      = Group(PerCamTrackerSettings)
-    pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings)
+    pose_crop           : Group[PoseDetectorSettings]       = Group(PoseDetectorSettings, description="The camera's pose crop")
     pc                  : Group[PcGroup]                    = Group(PcGroup, description="What only the PC runs by")
     perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
 

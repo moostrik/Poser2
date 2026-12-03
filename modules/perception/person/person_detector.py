@@ -5,7 +5,7 @@ stamped with its image's capture time.
 It takes the uploaded images (`GpuImage`), so a frame goes to the GPU once and nothing of it is worked
 on the CPU: each image is stretched whole into the model's input on the GPU, as the device manip does, and
 only the person rows come back. The image is straightened and mirrored, so are its boxes. A newer image of a camera
-drops one still waiting, as in the other workers, and its detection goes on empty in its place.
+drops one still waiting, as in the other models, and its detection goes on empty in its place.
 """
 
 import logging
@@ -17,12 +17,12 @@ import torch.nn.functional as F
 
 from modules.utils import Broadcast, PerformanceTimer, Rect
 
-from ..engine import Engine, ScheduledRunner, make_engine
+from ..engine import Engine, ScheduledRunner, ScheduledRunnerSettings, make_engine
 from ..models import BoxLayout, PersonDetectorCard, PersonDetectorModel
 from ..preprocessing import GpuImage
 from .decode import PERSON_ROWS, normalize, person_boxes
 from .detection import Detection, DetectionCallback
-from .settings import PersonDetectorSettings, PersonDetectorThresholdSettings
+from .settings import PersonDetectorSettings
 
 logger = logging.getLogger(__name__)
 
@@ -30,16 +30,15 @@ logger = logging.getLogger(__name__)
 class PersonDetector:
     """The model's steps, run by its runner (`ScheduledRunner`) on its own thread and stream."""
 
-    def __init__(self, model: PersonDetectorModel, thresholds: PersonDetectorThresholdSettings, settings: PersonDetectorSettings) -> None:
+    def __init__(self, model: PersonDetectorModel, settings: PersonDetectorSettings, runner_settings: ScheduledRunnerSettings) -> None:
         self.settings: PersonDetectorSettings = settings
-        self.runner: ScheduledRunner[GpuImage] = ScheduledRunner(self, settings, "PersonDetector")
+        self.runner: ScheduledRunner[GpuImage] = ScheduledRunner(self, runner_settings, "PersonDetector")
         self._stream: torch.cuda.Stream | None = None
-        self.thresholds: PersonDetectorThresholdSettings = thresholds
         self.card: PersonDetectorCard = model.card
         self.width: int = self.card.width
         self.height: int = self.card.height
         self.layout: BoxLayout = self.card.layout
-        self._engine: Engine = make_engine(settings.runtime, settings.model_file(self.card.name))
+        self._engine: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.name))
 
         self._callbacks: Broadcast[[Detection]] = Broadcast(name="detection")
 
@@ -84,15 +83,15 @@ class PersonDetector:
         cam_ids: list[int] = list(items.keys())
         batch: torch.Tensor = self._batch([items[cam_id] for cam_id in cam_ids])
         output: np.ndarray = self._infer(batch)
-        confidence: float = self.thresholds.confidence
-        overlap: float = self.thresholds.overlap
+        confidence: float = self.settings.confidence
+        overlap: float = self.settings.overlap
         detections: list[Detection] = []
         for i, cam_id in enumerate(cam_ids):
             boxes, scores = person_boxes(output[i], confidence, overlap, self.layout)
             rects: np.ndarray = normalize(boxes, self.width, self.height)
             detections.append(Detection(cam_id=cam_id, timestamp=items[cam_id].timestamp, boxes=[Rect(*map(float, r)) for r in rects],
                                         scores=[float(s) for s in scores]))
-        self._timer.add_time((time.perf_counter() - start) * 1000.0, report=self.settings.verbose)
+        self._timer.add_time((time.perf_counter() - start) * 1000.0, report=self.runner.settings.verbose)
         for detection in detections:
             self._callbacks(detection)
 

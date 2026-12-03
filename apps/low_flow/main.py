@@ -69,7 +69,7 @@ class LowFlowMain:
         self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of perception
         self.oc_sort_trackers: list[OcSortTracker] = []                     # its boxes into each camera's tracklets
         if host_detects(producer_type):
-            self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, perception.person_detector, perception.pc.person_detector)     # the OAK4's
+            self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, perception.pc.person_detector, perception.pc.person_detector_runner)     # the OAK4's
             self.oc_sort_trackers = [OcSortTracker(i) for i in range(num_cams)]
             for oc_sort_tracker in self.oc_sort_trackers:
                 self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
@@ -107,12 +107,14 @@ class LowFlowMain:
                 assert isinstance(camera, Camera)       # the OAK4's, live or fed
                 camera.add_masks_callback(camera_segmenter.submit_masks)
             self.segmenter = camera_segmenter
-            segmentation_crop = (perception.pc.segmentation_crop, *camera_segmenter.crop_size, None)
+            segmentation_crop = (perception.pc.camera_segmentation, *camera_segmenter.crop_size, None)
             perception.pc.segmentation.set_inactive()           # RVM is not loaded
+            perception.pc.person_segmenter_runner.set_inactive()
         else:
-            rvm = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, perception.pc.segmentation, max_players, segmentation.crop_size(rows))
+            rvm = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, perception.pc.segmentation, perception.pc.person_segmenter_runner,
+                                             max_players, segmentation.crop_size(rows))
             self.segmenter = rvm
-            segmentation_crop = (perception.pc.segmentation_crop, *rvm.crop_size, rvm)
+            segmentation_crop = (perception.pc.segmentation, *rvm.crop_size, rvm)
             perception.pc.camera_segmentation.set_inactive()
         self.pose_producer: pose.PoseDetector | CameraPoseProducer
         if self.camera_pose_producer is not None:
@@ -122,12 +124,12 @@ class LowFlowMain:
             self.pose_producer = self.camera_pose_producer
             self.crops = CropExtractor(segmentation_crop, max_players=max_players)
         else:
-            pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, perception.pc.pose, max_players)
-            self.crops = CropExtractor((perception.pose_crop, pose_detector.card.width, pose_detector.card.height, pose_detector), segmentation_crop, max_players=max_players)
+            pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, perception.pc.pose, perception.pc.pose_detector_runner, max_players)
+            self.crops = CropExtractor((perception.pc.pose, pose_detector.card.width, pose_detector.card.height, pose_detector), segmentation_crop, max_players=max_players)
             self.crops.add_set_callback(pose_detector.submit)
             pose_detector.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
             self.pose_producer = pose_detector
-        self.crops.add_image_callback(self.segmenter.submit, perception.pc.segmentation_crop)
+        self.crops.add_image_callback(self.segmenter.submit, segmentation_crop[0])
         self.perception = Perception(max_players, self.crops, self.pose_producer, self.person_detector)
         # the image and the mask of one moment, for the render; the poses are not in it: the render takes the
         # interpolated poses at its tick
@@ -162,7 +164,7 @@ class LowFlowMain:
         # thread, tells the masks asked to the perception frame join
         self.tracker.add_tracklet_callback(self.perception.set_tracklets)
         self.tracker.add_tracklet_callback(self.board.set_tracklets)
-        self.crops.add_asked_callback(self._on_masks_asked, perception.pc.segmentation_crop)
+        self.crops.add_asked_callback(self._on_masks_asked, segmentation_crop[0])
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames

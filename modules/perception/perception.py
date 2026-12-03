@@ -5,7 +5,7 @@ step to the models (PERCEPTION.md).
 (`utils.Stage`): at most `WAITING` wait, beyond that the oldest is dropped, counted, and goes on in its
 place with its images None, as an uploader hands on an upload it dropped. The thread makes a Frame per player
 (`frames`): a player whose camera is in the set, with its box at that camera's capture time, until the tracker ends it. With
-`BoxPredictionPerceptionSettings` the box is NaN once its last detection is past `detection_timeout`, so the player goes
+`PerceptionSettings` the box is NaN once its last detection is past `detection_timeout`, so the player goes
 on with NaN points until then. The box is the tracker's
 latest, or, with those settings and `box_prediction` on, predicted to that time by a Kalman filter on
 the tracker's boxes, each at its own capture time (`utils.BoxKalmanFilter`, its noise counted in the box's size). It
@@ -40,25 +40,18 @@ WAITING: int = 2        # image sets waiting for the thread; a newer image makes
 NIS_PUBLISH: float = 1.0    # s between writes of the nis readout, and the time it is the mean over
 
 
-class FreshnessSettings(BaseSettings):
-    """How fresh a player's box must be."""
+class PerceptionSettings(BaseSettings):
+    """The perception stage's: how fresh a player's box must be, and the prediction of each player's box, for a camera
+    whose boxes are older than its images."""
     # Why freshness is judged here: PERCEPTION.md, *The perception stage*.
     detection_timeout: Field[float] = Field(2.0, min=0.1, max=5.0, step=0.05,
                                             description="Seconds after the last detection a player's box is still cropped")
-
-
-class BoxPredictionSettings(FreshnessSettings):
-    """The prediction of each player's box, for a camera whose boxes are older than its images."""
     box_prediction:    Field[bool]  = Field(False, description="Predict each player's box to its image's capture time")
     jitter:            Field[float] = Field(0.005, min=0.0001, max=0.1, widget=Widget.log_slider,
                                             description="Jitter of a still player's box (fraction of the box)")
     level:             Field[float] = Field(2.0, min=0.01, max=100.0, widget=Widget.log_slider,
                                             description="Acceleration the box filter expects (box sizes per second squared)")
-
-
-class BoxPredictionPerceptionSettings(BoxPredictionSettings):
-    """The stage's, with the freshness and the box prediction; its fields in the order of the bases: freshness, prediction, monitors."""
-    nis:              Field[float] = Field(0.0, access=Field.READ, description="Mean normalized innovation squared of the boxes over the last second; 1.0 on a still player when jitter is set right")
+    nis:               Field[float] = Field(0.0, access=Field.READ, description="Mean normalized innovation squared of the boxes over the last second; 1.0 on a still player when jitter is set right")
 
 
 class PoseProducer(Protocol):
@@ -83,12 +76,12 @@ class Perception:
     """The data pipeline's perception stage; see the module docstring."""
 
     def __init__(self, max_players: int, crops: CropStep, poses: PoseProducer, detector: Detector | None = None,
-                 settings: BoxPredictionPerceptionSettings | None = None) -> None:
+                 settings: PerceptionSettings | None = None) -> None:
         """`detector` is the host person detector, None where the cameras detect; `settings` the freshness and the box
         prediction, None for neither."""
         if max_players <= 0:
             raise ValueError(f"Perception needs at least one player slot, got {max_players}")
-        self.settings: BoxPredictionPerceptionSettings | None = settings
+        self.settings: PerceptionSettings | None = settings
         self._max_players: int = max_players
         self._crops: CropStep = crops
         self._detector: Detector | None = detector
@@ -189,7 +182,7 @@ class Perception:
                tracklets: dict[int, Tracklet[TrackerAnnotation | None]]) -> FrameDict:
         """A Frame per player whose camera is in the set (`timestamps`, each camera's capture time; `sizes`, each
         camera's image width and height in pixels; `tracklets`, the players), with its box at that time; with
-        `BoxPredictionPerceptionSettings` a player whose last detection is past `detection_timeout` with its box NaN."""
+        `PerceptionSettings` a player whose last detection is past `detection_timeout` with its box NaN."""
         for track_id in [k for k in self._filters if k not in tracklets]:
             del self._filters[track_id]
 
@@ -208,7 +201,7 @@ class Perception:
 
     def _frame(self, track_id: int, tracklet: Tracklet[TrackerAnnotation | None], timestamp: float, expired: bool) -> Frame:
         """The player's Frame at `timestamp`; `expired`, its last detection past `detection_timeout`
-        (`BoxPredictionPerceptionSettings`): its box and points NaN, so it is cut from nothing and goes on with NaN points
+        (`PerceptionSettings`): its box and points NaN, so it is cut from nothing and goes on with NaN points
         until the tracker ends it."""
         features: dict = {}
         if not expired:
@@ -225,7 +218,7 @@ class Perception:
     def _box(self, track_id: int, tracklet: Tracklet[TrackerAnnotation | None], timestamp: float) -> Rect:
         """The player's box at `timestamp`: predicted by its filter with `box_prediction`, else the tracker's."""
         roi: Rect = tracklet.roi
-        settings: BoxPredictionPerceptionSettings | None = self.settings
+        settings: PerceptionSettings | None = self.settings
         if settings is None or not settings.box_prediction:
             self._filters.pop(track_id, None)
             return roi
@@ -242,7 +235,7 @@ class Perception:
         x0, y0, x1, y1 = (float(v) for v in followed[1].predict(timestamp))
         return Rect(x0, y0, x1 - x0, y1 - y0)
 
-    def _record_nis(self, settings: BoxPredictionPerceptionSettings, nis: float, timestamp: float) -> None:
+    def _record_nis(self, settings: PerceptionSettings, nis: float, timestamp: float) -> None:
         """Add a box's NIS to the running mean and write the mean to the settings when a second has passed."""
         self._nis_sum += nis
         self._nis_count += 1

@@ -8,7 +8,7 @@ import torch
 import torch.nn.functional as F
 
 from modules.pose import BBox, FrameDict, Points2D, pose_box, replace
-from modules.settings import BaseSettings, Field
+from modules.settings import Field
 from .crop import AskedCallback, Image, CropImageDict, ImageCallback, SetCallback
 from .source import ImageSnapshot
 from modules.utils import Broadcast, DropWarning, PerformanceTimer, Rect, Point2f
@@ -16,10 +16,9 @@ from modules.utils import Broadcast, DropWarning, PerformanceTimer, Rect, Point2
 logger = logging.getLogger(__name__)
 
 
-class CropExtractorSettings(BaseSettings):
-    """One crop the crop step cuts: the padding around each box."""
-    padding:          Field[float] = Field(0.0, min=0.0, max=1.0, step=0.05,
-                                           description="Margin added around the box before cropping (fraction; RTMPose uses 0.25)")
+class CropSettings(Protocol):
+    """The settings a crop is cut by, its model's: the margin around each box (a fraction of it)."""
+    padding: Field[float]
 
 
 class CropModel(Protocol):
@@ -27,14 +26,15 @@ class CropModel(Protocol):
     def is_due(self, index: int) -> bool: ...
 
 
-Crop: TypeAlias = tuple[CropExtractorSettings, int, int, CropModel | None]      # a crop's settings, width and height, and its model; None, of every set
+Crop: TypeAlias = tuple[CropSettings, int, int, CropModel | None]      # a crop's settings, width and height, and its model; None, of every set
 
 
 class CropExtractor:
     """The crop step: every pose's box cut out of the images it is for, as each crop it is given, in one pass.
 
-    A crop is its settings, its size, the width and height of the model it is for, and that model: the pose model's first, and,
-    where a segmentation runs, its own. The settings object is the key its callbacks are registered by.
+    A crop is its settings (its model's, which hold its padding), the width and height of the model it is for, and that
+    model: the pose model's first, and, where a segmentation runs, its own. The settings object is the key its
+    callbacks are registered by.
 
     `process` takes the poses with the uploader's `ImageSnapshot` they are for (from the perception stage) and cuts
     each pose's box from exactly its images, at every crop's size, from the one image and box.
@@ -61,7 +61,7 @@ class CropExtractor:
         """`crops`: each crop's settings, width, height and model, the pose model's first; with none it cuts nothing.
         `max_players`: the players a crop cuts at most."""
         self.max_players: int = max_players
-        self.settings: CropExtractorSettings | None = crops[0][0] if crops else None
+        self.settings: CropSettings | None = crops[0][0] if crops else None
         self._crops: tuple[Crop, ...] = crops
         self._cut_warning: DropWarning = DropWarning('CropExtractor', 'players past max_players')
         # each crop's callbacks, by its settings' id
@@ -78,31 +78,31 @@ class CropExtractor:
         self._stream: torch.cuda.Stream = torch.cuda.Stream()
         self._finish_timer: PerformanceTimer = PerformanceTimer(name="Wait crops finished")
 
-    def add_image_callback(self, callback: ImageCallback, settings: CropExtractorSettings | None = None) -> None:
+    def add_image_callback(self, callback: ImageCallback, settings: CropSettings | None = None) -> None:
         """The poses with the crops of `settings` (one of those this was made with; the first by default), as soon as
         they are cut."""
         key: int = self._key(settings)
         self._callbacks[key].add_callback(callback)
 
-    def add_set_callback(self, callback: SetCallback, settings: CropExtractorSettings | None = None) -> None:
+    def add_set_callback(self, callback: SetCallback, settings: CropSettings | None = None) -> None:
         """The poses with the crops of `settings` (the first by default) and the capture time of each camera cut, as
         soon as they are cut."""
         key: int = self._key(settings)
         self._set_callbacks[key].add_callback(callback)
 
-    def add_finished_image_callback(self, callback: ImageCallback, settings: CropExtractorSettings | None = None) -> None:
+    def add_finished_image_callback(self, callback: ImageCallback, settings: CropSettings | None = None) -> None:
         """The poses with the crops of `settings` (the first by default), written: after the other callbacks, once the
         crop stream has run."""
         key: int = self._key(settings)
         self._finished_callbacks[key].add_callback(callback)
 
-    def add_asked_callback(self, callback: AskedCallback, settings: CropExtractorSettings | None = None) -> None:
+    def add_asked_callback(self, callback: AskedCallback, settings: CropSettings | None = None) -> None:
         """Per camera in each process, its capture time and the poses cut for its image by `settings` (the first by
         default), None when it was not cut; after the image callbacks."""
         key: int = self._key(settings)
         self._asked_callbacks[key].add_callback(callback)
 
-    def _key(self, settings: CropExtractorSettings | None) -> int:
+    def _key(self, settings: CropSettings | None) -> int:
         key: int = id(settings if settings is not None else self.settings)
         if key not in self._callbacks:
             raise ValueError("CropExtractor: no crops by these settings; it cuts the ones it was made with")
@@ -193,7 +193,7 @@ class CropExtractor:
                     cam_asked = {track_id: pose for track_id, pose in cut[id(settings)][0].items() if pose.cam_id == cam_id}
                 self._asked_callbacks[id(settings)](timestamp, cam_id, cam_asked)
 
-    def _cut(self, settings: CropExtractorSettings, width: int, height: int, frames: FrameDict, boxes: dict[int, Rect],
+    def _cut(self, settings: CropSettings, width: int, height: int, frames: FrameDict, boxes: dict[int, Rect],
              births: Mapping[int, float], current: dict[int, torch.Tensor | None], timestamps: dict[int, float],
              crops_ready: torch.cuda.Event) -> tuple[FrameDict, CropImageDict]:
         """One crop of every pose, `width` x `height`, around its box in `boxes`, else its own, queued on the crop stream,

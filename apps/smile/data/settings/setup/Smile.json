@@ -81,12 +81,14 @@
         "depth_kernels": true
       },
       "face_detector": {
+        "threshold": 0.5,
+        "pitch_zero": 0.48
+      },
+      "face_detector_runner": {
         "runtime": "TRT",
         "onnx_path": "data/models",
         "engine_path": "apps/smile/data/models",
-        "verbose": false,
-        "threshold": 0.5,
-        "pitch_zero": 0.48
+        "verbose": false
       },
       "face": {
         "confidence": 0.5,

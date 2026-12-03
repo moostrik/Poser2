@@ -5,5 +5,5 @@ from .serial_uploader import SerialUploader, SerialUploaderSettings
 from .camera_sync import CameraSync, CameraSyncSettings, SyncMessage, SyncSetCallback
 from .batch_uploader import BatchUploader
 from .depth_align import DepthAligner, depth_meters
-from .crop_extractor import CropExtractor, CropExtractorSettings
+from .crop_extractor import CropExtractor, CropSettings
 from .tracklet_straightening import TrackletStraightening
