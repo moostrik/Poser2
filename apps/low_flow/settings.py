@@ -10,7 +10,7 @@ from modules.settings import Pinned, BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
 from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, Oak4CameraSettings
-from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
+from modules.recording import PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
@@ -45,19 +45,13 @@ class Oak4Group(BaseSettings):
     replay:             Field[bool]              = Field(True, access=Field.INIT, description="In -sim, play the recording on the PC; off, feed it to the OAK4")
     model_path:         Field[str]               = Field("data/models", access=Field.INIT, visible=False, description="Model files directory")
 
-    start:              Field[bool]              = Field(False, widget=Widget.button, description="Start recording")
-    stop:               Field[bool]              = Field(False, widget=Widget.button, description="Stop recording")
-    split:              Field[bool]              = Field(False, widget=Widget.button, description="Split chunk", visible=False)
-    split_seconds:      Field[float]             = Field(60, min=1, max=60, widget=Widget.number, description="Split recording into chunks of this length (seconds)")
-
     _cam_share: list = [color, resolution, model_path]
     cam_0          : Group[Oak4CameraSettings]             = Group(Oak4CameraSettings, share=_cam_share)
     camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings)
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, defaults={
         "expected_tracks": [Track.VIDEO, Track.TRACKLETS, Track.POSES]})
     uploader       : Group[SerialUploaderSettings] = Group(SerialUploaderSettings)
-    control       : Group[ChunkTimerSettings]             = Group(ChunkTimerSettings, share=[start, stop, split, split_seconds])
-    recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[keyframe_interval, start, stop, split])
+    recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[keyframe_interval])
 
     @property
     def cameras(self) -> list[Oak4CameraSettings]:

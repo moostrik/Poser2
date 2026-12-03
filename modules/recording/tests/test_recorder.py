@@ -105,6 +105,34 @@ class QueueTest(unittest.TestCase):
         self.assertFalse(self.recorder.settings.recording)
 
 
+class SplitTimerTest(unittest.TestCase):
+    """The recorder fires its own split every `split_seconds` of a recording, from its deadline."""
+
+    def setUp(self) -> None:
+        self.recorder = recorder([Track.VIDEO])
+        self.recorder.state = RecState.REC
+        self.recorder.settings.split_seconds = 1
+        self.splits: list[bool] = []
+        self.recorder.settings.bind(RecorderSettings.split, self.splits.append)
+
+    def tearDown(self) -> None:
+        self.recorder.settings.unbind(RecorderSettings.split, self.splits.append)
+
+    def test_before_its_deadline_a_chunk_is_not_split(self) -> None:
+        self.recorder._chunk_start = time.perf_counter()
+        self.recorder._update_recording()
+        self.assertEqual(self.splits, [])
+
+    def test_at_its_deadline_the_recorder_splits_and_counts_the_next_chunk_from_it(self) -> None:
+        start: float = time.perf_counter() - 1.5
+        self.recorder._chunk_start = start
+        self.recorder._update_recording()
+        self.assertEqual(len(self.splits), 1)
+        self.assertEqual(self.recorder._chunk_start, start + 1.0)
+        self.recorder._update_recording()
+        self.assertEqual(len(self.splits), 1)
+
+
 class WriterTest(unittest.TestCase):
     def test_a_dead_encoder_ends_the_writer_and_stop_returns(self) -> None:
         writer = video.StreamWriter(video.ClipCodec.H264, video.Hardware.CPU)

@@ -38,10 +38,10 @@ turns its CPU frame once (`straight_image`). The Vimba's rotation 90 with the mi
 screen shows of a frame is the view (`view.py`): its middle, covering the render size, no distortion. The camera
 layer draws the view on the GPU (`view_rect`); the face finder judges the faces, found on the whole frame, in the
 view, counting a face only inside it and measuring its crop against the view's edge; the portrait is cut from the
-whole frame, and a capture without a face is the view fitted on the host once (`cover`). The camera's `start` and `stop` record the device's frames as they came, after the
+whole frame, and a capture without a face is the view fitted on the host once (`cover`). The recorder's `start` and `stop` (`camera.recorder`) record the device's frames as they came, after the
 live path took them (`Camera.add_device_frame_callback`), with `modules/recording`'s `Recorder`: an `MP4` chunk any
-player plays with its metadata beside it, the mirror as a flag and the turn the replay's from the app's rotation, split into chunks of `split_seconds` by a
-`ChunkTimer` (`camera.control`), in `data/recordings/`. `-sim` plays a recording in the device's place: a recording
+player plays with its metadata beside it, the mirror as a flag and the turn the replay's from the app's rotation, split into chunks of its
+`split_seconds`, in `data/recordings/`. `-sim` plays a recording in the device's place: a recording
 `Player` (`camera.simulator`, its folder chosen in the panel) feeds a `replay.Camera` (`camera.replay`), whose
 frames come as the camera delivered them; a recorded face qualifies by itself, so the whole sequence runs. A missing
 device is a warning and `device: none`, never an

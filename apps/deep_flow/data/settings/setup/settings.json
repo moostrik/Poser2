@@ -10,7 +10,6 @@
       "sim_enabled": false,
       "replay": true,
       "model_path": "data/models",
-      "split_seconds": 60,
       "cam_0": {
         "rotation": "DEG_0",
         "mirror": true,
@@ -73,7 +72,6 @@
       "uploader": {
         "depth_kernels": true
       },
-      "control": {},
       "recorder": {
         "temp_path": "temp",
         "video_encoder": "iGPU",
@@ -85,6 +83,7 @@
           "DEPTH"
         ],
         "enabled": true,
+        "split_seconds": 60,
         "output_path": "recordings",
         "name": "DeepMeasurement"
       }

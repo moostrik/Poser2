@@ -9,7 +9,7 @@ import glfw
 
 from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets
 from modules.camera.oakd import Camera, ModelChain, WarpSettings
-from modules.recording import ChunkTimer, Player, Recorder, Track, replay
+from modules.recording import Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
@@ -58,7 +58,6 @@ class WhiteSpaceMain:
         self.board = RenderBoard()
 
         # RECORDING (independent of the show — works stand-alone and during session mode)
-        self.chunk_timer = ChunkTimer(self.settings.setup.session.control)
         self.sound_extras = SoundExtras(self.settings.setup.inout.osc_sound_sender, max_players)
         self.osc_sound_sender = OscSound(self.settings.setup.inout.osc_sound_sender, max_players, self.sound_extras.slot_count, self.sound_extras)
         # The dummy has its own id above the live players: a source of the LERP stage, polled on the light
@@ -324,7 +323,6 @@ class WhiteSpaceMain:
         self.uploader.stop()
         self.perception.stop()
         self.pipeline.stop()
-        self.chunk_timer.stop()
         self.video_recorder.stop()
 
         self.tracker.stop()

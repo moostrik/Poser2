@@ -11,7 +11,7 @@ from functools import partial
 
 from modules.camera import CameraMasks, CameraSource, CameraHealth, CameraTracklets, ReprojectionPlacement, TiltCorrection, TrackletDict
 from modules.camera.oak4 import Camera, ModelChain, delivered_size, picker_gates
-from modules.recording import ChunkTimer, Player, Recorder, Track, replay
+from modules.recording import Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
@@ -64,7 +64,6 @@ class LowFlowMain:
         self.player: Player | None = None
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, data_path=DATA_PATH)
-        self.chunk_timer = ChunkTimer(self.settings.setup.camera.control)       # splits the recording into chunks
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, num_cams, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
         if self.player is not None and replaying:
@@ -308,7 +307,6 @@ class LowFlowMain:
         self.uploader.stop()
         self.perception.stop()
         self.pipeline.stop()
-        self.chunk_timer.stop()
         self.recorder.stop()
 
         if self.tracker is not None:

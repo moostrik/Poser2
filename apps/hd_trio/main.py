@@ -6,7 +6,7 @@ from functools import partial
 
 from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, frame_size
 from modules.camera.oakd import Camera, ModelChain, WarpSettings
-from modules.recording import ChunkTimer, ChunkTimerSettings, Player, Recorder, Track, replay
+from modules.recording import Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
@@ -19,7 +19,7 @@ from modules.window import WindowManagerSettings
 from .artnet_bars import ArtNetBars
 from .board import RenderBoard
 from .pose.pipeline import pipeline_spec
-from .settings import Settings, Stage, ShowState, IntroSequenceSettings, OakGroup
+from .settings import Settings, Stage, ShowState, IntroSequenceSettings, OakGroup, SessionGroup
 from .show_sequencer import ShowSequencer
 from .sound_extras import SoundExtras
 from .render import HDTrioRender
@@ -59,7 +59,6 @@ class HDTrioMain:
         self.board = RenderBoard()
 
         # SESSION
-        self.chunk_timer = ChunkTimer(self.settings.setup.session.control)
         self.session_osc = OscReceiver(self.settings.setup.session.osc)
         self.session_osc.bind('/start/recording', self._on_osc_start_recording)
         self.session_osc.bind('/stop/recording',  self._on_osc_stop_recording)
@@ -307,7 +306,6 @@ class HDTrioMain:
         self.perception.stop()
         self.pipeline.stop()
         self.perception_frame_join.stop()
-        self.chunk_timer.stop()
         self.video_recorder.stop()
         self.pose_recorder.close()        # each writes the chunk it is on and lets go of its settings
         self.intro_recorder.close()
@@ -359,10 +357,10 @@ class HDTrioMain:
             intro.arm_record = False
 
     def _on_osc_start_recording(self, *_) -> None:
-        ChunkTimerSettings.start.fire(self.settings.setup.session)
+        SessionGroup.start.fire(self.settings.setup.session)
 
     def _on_osc_stop_recording(self, *_) -> None:
-        ChunkTimerSettings.stop.fire(self.settings.setup.session)
+        SessionGroup.stop.fire(self.settings.setup.session)
 
     def _on_osc_group_id(self, gid: str, *_) -> None:
         self.settings.setup.session.name = gid

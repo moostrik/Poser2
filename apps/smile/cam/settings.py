@@ -9,7 +9,7 @@ from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.vimba import VimbaCameraSettings
 from modules.perception import RunnerSettings, Runtime, SerialUploaderSettings
 from modules.perception.face import FaceDetectorSettings
-from modules.recording import ChunkTimerSettings, Container, PlayerSettings, RecorderSettings
+from modules.recording import Container, PlayerSettings, RecorderSettings
 from modules.settings import Field, Group, Pinned, Widget
 
 from ..face import FaceFinderSettings
@@ -37,18 +37,12 @@ class CameraSettings(VimbaCameraSettings):
 
     device:        Field[str]       = Field("none", access=Field.READ, block="", description="Camera device in use")
 
-    start:         Field[bool]      = Field(False, widget=Widget.button, block="", description="Start recording the device's frames")
-    stop:          Field[bool]      = Field(False, widget=Widget.button, description="Stop recording")
-    split:         Field[bool]      = Field(False, widget=Widget.button, description="Split chunk", visible=False)
-    split_seconds: Field[float]     = Field(60, min=1, max=60, widget=Widget.number, description="Split the recording into chunks of this length (s)")
-
     oak4:          Group[_Oak4Settings] = Group(_Oak4Settings, pinned=False)              # -oak: the OAK4, its own rotation and rate
     webcam:        Group[camera.CameraSettings] = Group(camera.CameraSettings)  # -wc: the webcam, its own rotation and rate
     uploader:      Group[SerialUploaderSettings] = Group(SerialUploaderSettings)    # the frames to judge onto the GPU
     face_detector: Group[FaceDetectorSettings] = Group(FaceDetectorSettings)        # the faces and what they measure
     face_detector_runner: Group[RunnerSettings] = Group(RunnerSettings, defaults={"runtime": Runtime.ONNX})  # the face detector's run
     face:          Group[FaceFinderSettings] = Group(FaceFinderSettings)            # SMILE's choice of a subject and its crop, the image ComfyUI starts from
-    control:       Group[ChunkTimerSettings] = Group(ChunkTimerSettings, share=[start, stop, split, split_seconds])   # splits the recording into chunks
-    recorder:      Group[_RecorderSettings] = Group(_RecorderSettings, share=[start, stop, split])             # the device's frames as they come
+    recorder:      Group[_RecorderSettings] = Group(_RecorderSettings)           # the device's frames as they come
     simulator:     Group[PlayerSettings] = Group(PlayerSettings)          # -sim: the recording played in place of the device
     replay:        Group[camera.RigCameraReadings] = Group(camera.RigCameraReadings, pinned=False)    # -sim: the readings of the camera the recording plays

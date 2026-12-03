@@ -127,9 +127,8 @@ class SmileMain():
             device = webcam.Camera(self.settings.setup.camera.webcam)
             device_name = 'webcam'
         self.camera: Camera = Camera(self.settings.setup.camera, device, device_name)
-        # the device's frames as they came, recorded after the live path took them, in chunks the chunk timer splits
+        # the device's frames as they came, recorded after the live path took them, in chunks the recorder splits
         self.recorder: recording.Recorder = recording.Recorder(self.settings.setup.camera.recorder, 1, data_path=DATA)     # smile's one camera
-        self.chunk_timer: recording.ChunkTimer = recording.ChunkTimer(self.settings.setup.camera.control)
         self.camera.add_device_frame_callback(self.recorder.submit_frame)
 
         self.music_map: MusicMap = MusicMap(self.settings.setup.audio, f'{DATA}/audio/music_map.json')
@@ -204,7 +203,7 @@ class SmileMain():
         steps = (self.sequencer.clear_message_callbacks, self.render.stop, self.clip_player.stop, self.sequencer.close,
                  self.online.stop, self.lights.stop, self.osc.stop,
                  *((self.recording_player.stop,) if self.recording_player is not None else ()),
-                 self.camera.stop, self.chunk_timer.stop, self.recorder.stop,
+                 self.camera.stop, self.recorder.stop,
                  self.generator.clear_message_callbacks, self.generator.stop,
                  self.uploader.stop, self.face_detector.stop,
                  self.face_finder.clear_frame_callbacks, self.face_finder.stop,

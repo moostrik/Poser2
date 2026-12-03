@@ -678,7 +678,6 @@
     "session": {
       "output_path": "recordings",
       "name": "UMU260815-3T2O",
-      "split_seconds": 10,
       "osc": {
         "port_in": 8601,
         "return_messages": true,
@@ -686,7 +685,6 @@
         "ip_out": "127.0.0.1",
         "verbose": true
       },
-      "control": {},
       "sequencer": {
         "states": [
           "WELCOME_IN",
@@ -726,7 +724,8 @@
           "VIDEO"
         ],
         "container": "MP4",
-        "enabled": true
+        "enabled": true,
+        "split_seconds": 10
       },
       "pose": {
         "stage": "RAW",

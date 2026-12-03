@@ -680,7 +680,6 @@
     "session": {
       "output_path": "recordings",
       "name": "test_01",
-      "split_seconds": 10,
       "osc": {
         "port_in": 9001,
         "return_messages": true,
@@ -688,7 +687,6 @@
         "ip_out": "127.0.0.1",
         "verbose": true
       },
-      "control": {},
       "sequencer": {
         "states": [
           "WHITE_POSE",
@@ -726,7 +724,8 @@
           "VIDEO"
         ],
         "container": "MP4",
-        "enabled": false
+        "enabled": false,
+        "split_seconds": 10
       },
       "pose": {
         "stage": "RAW",

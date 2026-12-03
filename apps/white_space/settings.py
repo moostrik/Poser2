@@ -9,7 +9,7 @@ from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
 from modules.camera.oakd import CameraPersonDetectorSettings, OakCameraSettings, WarpSettings
-from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
+from modules.recording import PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
@@ -258,22 +258,18 @@ class PoseGroup(BaseSettings):
 # ---------------------------------------------------------------------------
 
 class SessionGroup(BaseSettings):
-    """App session group — composes ChunkTimerSettings with app-specific recorders.
+    """App session group: its start and stop go to the video recorder, which splits its chunks.
     Recording is decoupled from the show: it works stand-alone and during session mode,
     and nothing here touches the state machine."""
     start:         Field[bool]  = Field(False, widget=Widget.button, description="Start recording")
     stop:          Field[bool]  = Field(False, widget=Widget.button, description="Stop recording")
     output_path:   Field[str]   = Field("recordings", access=Field.INIT, description="Recordings output directory")
     name:          Field[str]   = Field("", widget=Widget.input, description="Recording group ID")
-    split:         Field[bool]  = Field(False, widget=Widget.button, description="Split chunk", visible=False)
-    split_seconds: Field[float] = Field(10, min=1, max=60, widget=Widget.number, description="Split recording into chunks (seconds)")
 
-    _session_share:  list = [start, stop, split, split_seconds]
-    _recorder_share: list = [start, stop, split, name, output_path]
+    _recorder_share: list = [start, stop, name, output_path]
 
     osc:      Group[OscReceiverSettings]    = Group(OscReceiverSettings)
-    control:  Group[ChunkTimerSettings]     = Group(ChunkTimerSettings, share=_session_share)
-    video:    Group[RecorderSettings]       = Group(RecorderSettings, share=_recorder_share)
+    video:    Group[RecorderSettings]       = Group(RecorderSettings, share=_recorder_share, defaults={"split_seconds": 10})
     # The tracker diagnosis journal runs for the whole app run while enabled, so it deliberately
     # does not share the session start/stop buttons.
     journal:  Group[TrackerJournalSettings] = Group(TrackerJournalSettings)

@@ -11,7 +11,7 @@ import numpy as np
 from modules import video
 from modules.camera import CameraFrame, FrameType
 from modules.pose import BBox, Frame, PoseRecorder, PoseRecorderSettings, configure_features, read_chunk
-from modules.recording import Recorder, read_metadata
+from modules.recording import Recorder, RecorderSettings, read_metadata
 from modules.utils import Rect
 
 from apps.hd_trio.main import connect_recorders
@@ -129,6 +129,18 @@ class SessionRecordersTest(unittest.TestCase):
         self.video_recorder.stop()
         self.assertFalse(self.session.pose.recording)
         self.assertFalse(any(p.suffix == '.h5' for p in self.folders()[0].iterdir()))
+
+
+class SessionSplitTest(unittest.TestCase):
+    def test_the_video_recorder_s_split_reaches_the_pose_recorder(self) -> None:
+        session: SessionGroup = Settings().setup.session
+        splits: list[bool] = []
+        session.pose.bind(PoseRecorderSettings.split, splits.append)
+        RecorderSettings.split.fire(session.video)
+        self.assertEqual(len(splits), 1)
+
+    def test_the_video_recorder_splits_every_10_seconds_by_default(self) -> None:
+        self.assertEqual(Settings().setup.session.video.split_seconds, 10.0)
 
 
 if __name__ == '__main__':

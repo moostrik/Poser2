@@ -13,7 +13,9 @@ only. What waits for the encoders, queued here and in the writers, is bounded in
 it a capture is dropped whole, before any part of it is written, so every track and the metadata of a
 chunk hold the same frames. A split cuts every camera's chunk at one capture time, all in one pass: a camera
 holds its first capture after it until every camera holds one, or for at most `SPLIT_WAIT`, and goes on in the new
-chunk with it; a stop drops a split still waiting, so every camera ends at the same chunk. Another recorder of
+chunk with it; a stop drops a split still waiting, so every camera ends at the same chunk. The recorder's thread fires
+its own `split` every `split_seconds` of a recording, counted from its start, so the chunks do not drift; a `split`
+shared to another recorder splits that one with it. Another recorder of
 the session hears the folder of a recording that started, each cut's capture time once it is made, and the stop
 (`add_start_callback`, `add_cut_callback`, `add_stop_callback`), on this recorder's thread. On stop no frame is taken any more, and the captures
 still waiting are settled by the parts that still come, for at most `STOP_WAIT`. Recordings hold the frames as the camera delivered them,
@@ -63,7 +65,8 @@ class RecorderSettings(BaseSettings):
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop recording")
     recording:          Field[bool]             = Field(False, access=Field.READ, description="Whether a recording runs")
     split:              Field[bool]             = Field(False, widget=Widget.button, description="Split chunk")
-    output_path:        Field[str]              = Field("recordings", access=Field.INIT, description="Video recordings directory")
+    split_seconds:      Field[float]            = Field(60, min=1, max=60, widget=Widget.number, description="Length of a chunk (s)")
+    output_path:       Field[str]              = Field("recordings", access=Field.INIT, description="Video recordings directory")
     name:               Field[str]              = Field("", widget=Widget.input, description="Recording name")
 
     # ── The inbox ───────────────────────────────────────────
@@ -141,6 +144,7 @@ class Recorder(Thread):
         self._split_request_time: float = float('-inf')
         self._newest: dict[int, float] = {}             # each camera's newest color frame handed in
         self._split_deadline: float = 0.0
+        self._chunk_start: float = 0.0                  # when the chunk the timer counts began
         self.merges: list[Thread] = []
         self._start_callbacks: Broadcast[[Path]] = Broadcast(name='Recorder start')
         self._cut_callbacks: Broadcast[[float]] = Broadcast(name='Recorder cut')
@@ -182,7 +186,10 @@ class Recorder(Thread):
             except Exception:
                 logger.exception("Recorder error")
 
-            self._waker.wait(time.perf_counter() + PASS)
+            wake: float = time.perf_counter() + PASS
+            if self._get_state() == RecState.REC:
+                wake = min(wake, self._chunk_start + self.settings.split_seconds)
+            self._waker.wait(wake)
 
         if self._get_state() in (RecState.REC, RecState.STOP):
             self._set_state(RecState.STOP)
@@ -204,6 +211,7 @@ class Recorder(Thread):
             self.settings.recording = False
             return
         self._start_callbacks(self.output_folder_path)
+        self._chunk_start = time.perf_counter()
         self._set_state(RecState.REC)
 
     def _track_path(self, cam_id: int, track: Track, chunk_index: int) -> Path:
@@ -342,6 +350,10 @@ class Recorder(Thread):
                 logger.warning("Temp folder not empty, leaving: %s", self.folder_path)
 
     def _update_recording(self) -> None:
+        deadline: float = self._chunk_start + self.settings.split_seconds
+        if time.perf_counter() >= deadline:
+            self._chunk_start = deadline                # from the deadline, so the chunks do not drift
+            RecorderSettings.split.fire(self.settings)
         if self.split_requested.is_set() and self._split_at is None:     # cut after the newest frame come when asked
             self.split_requested.clear()
             self._split_at = self._split_request_time

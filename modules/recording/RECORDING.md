@@ -9,7 +9,6 @@ the design and its reasons; how each part works is in its module's docstring:
 | what a chunk holds           | `chunk.py`                                                           |
 | a capture's items together   | `recording_join.py`, `modules/utils/capture_stream.py`               |
 | writing                      | `recorder.py`, `modules/video/stream/stream_writer.py`               |
-| the chunks' length           | `chunk_timer.py`                                                     |
 | playing                      | `player/player.py` and [its parts](#the-players-parts)               |
 | the camera of a recording    | `replay/camera.py`                                                   |
 | the poses of a recording     | `replay/camera.py`                                                   |
@@ -167,6 +166,7 @@ The rules the recorder keeps, each with its reason:
 | A capture is dropped whole, before any part of it is written         | a chunk's color, depth and metadata then count alike, so frame `n` is one capture     |
 | One bound for what waits for the encoders, in bytes, for all cameras | a bound per queue grows with the cameras                                              |
 | A split cuts every camera at one capture time, in one pass           | the cameras' chunks start and end at one recorded moment, so a play runs through it   |
+| The recorder splits its own chunks, every `split_seconds`            | one recorder writes every camera and track; a recorder it shares `split` with cuts too |
 | A stop drops a split still waiting                                   | every camera ends at the same chunk: the player plays chunk `n` of all together       |
 | On stop, the captures waiting are settled by the frames after it     | their tracklets and poses still come, after the last frame taken                      |
 

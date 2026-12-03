@@ -164,7 +164,6 @@
     "session": {
       "output_path": "recordings",
       "name": "ICK",
-      "split_seconds": 60,
       "osc": {
         "port_in": 9000,
         "return_messages": true,
@@ -172,7 +171,6 @@
         "ip_out": "127.0.0.1",
         "verbose": false
       },
-      "control": {},
       "video": {
         "keyframe_interval": 0,
         "temp_path": "temp",
@@ -181,7 +179,8 @@
         "tracks": [
           "VIDEO"
         ],
-        "enabled": true
+        "enabled": true,
+        "split_seconds": 60
       },
       "journal": {
         "enabled": false,

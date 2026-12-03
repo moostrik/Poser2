@@ -10,7 +10,6 @@
       "sim_enabled": false,
       "replay": true,
       "model_path": "data/models",
-      "split_seconds": 60,
       "cam_0": {
         "rotation": "DEG_0",
         "mirror": true,
@@ -26,7 +25,7 @@
         "readings": {},
         "sensor": {
           "exposure": 19218,
-          "iso": 2033,
+          "iso": 2357,
           "auto_exposure": true,
           "auto_exposure_lock": false,
           "exposure_compensation": 0,
@@ -40,7 +39,7 @@
           "auto_iso_limit": 16585
         },
         "color_sensor": {
-          "balance": 4394,
+          "balance": 4115,
           "auto_balance": true,
           "auto_balance_lock": false,
           "brightness": 0,
@@ -64,7 +63,6 @@
       "uploader": {
         "depth_kernels": true
       },
-      "control": {},
       "recorder": {
         "temp_path": "temp",
         "video_encoder": "iGPU",
@@ -75,6 +73,7 @@
           "VIDEO"
         ],
         "enabled": true,
+        "split_seconds": 60,
         "output_path": "recordings",
         "name": ""
       }
@@ -215,9 +214,7 @@
           "POSE_1",
           "POSE_0"
         ],
-        "viewport_1": [
-          "FLUID_1"
-        ],
+        "viewport_1": [],
         "viewport_2": [],
         "viewport_3": []
       },
