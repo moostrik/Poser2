@@ -262,13 +262,6 @@
       },
       "lut": {
         "folder": "data/luts",
-        "files": [
-          "",
-          "Blockbuster.cube",
-          "Cityscape.cube",
-          "Frosted.cube",
-          "Vibrance.cube"
-        ],
         "file": "",
         "strength": 1.0
       }

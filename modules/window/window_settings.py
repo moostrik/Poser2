@@ -26,7 +26,7 @@ class WindowManagerSettings(BaseSettings):
     title:             Field[str]  = Field("Poser", access=Field.INIT, visible=False)
     shown_windows:     Field[list[str]] = Field(["window_0"], access=Field.READ, visible=False, description="The shown windows, by name")
     v_sync:            Field[bool] = Field(True, block=True, description="Pace the loop by the display of the v-sync window")
-    v_sync_window:     Field[str]  = Field("window_0", widget=Widget.text_select, options=shown_windows, description="The shown window swapped last, with v-sync", access=Field.READWRITE)
+    v_sync_window:     Field[str]  = Field("window_0", widget=Widget.text_select, options=shown_windows, description="The shown window swapped last, with v-sync")
     fps_limit:         Field[int]  = Field(0, min=0, max=480, widget=Widget.number_field, unit="fps", description="The loop's rate when v-sync does not pace it; 0 = off")
     fullscreen_mouse:  Field[bool] = Field(False, description="Show the mouse pointer in fullscreen (a window always shows it)")
     gl_debug:          Field[bool] = Field(False, access=Field.INIT, description="Log each GL error at its call; slows every call")

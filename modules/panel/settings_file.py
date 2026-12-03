@@ -28,8 +28,8 @@ Ask = Callable[[Callable[[], Any]], None]
 class SettingsFile:
     """Part *part*'s loaded file, shared by every client: its name (None when none is), and whether the values
     differ from it, `changed`. The panel compares its own mirror of the tree (*root*) with the file, so the app does
-    nothing for it; `INIT` fields are left out, as a load cannot change them, and so are values the mirror only shows
-    as text. `touch` says the mirror was written; `check` then compares again, and tells `on_change` when the name or
+    nothing for it; it compares only what a file is saved with (`BaseSettings.to_dict`), and `INIT` fields are left
+    out, as a load cannot change them, and so are values the mirror only shows as text. `touch` says the mirror was written; `check` then compares again, and tells `on_change` when the name or
     `changed` differ from what it last told."""
 
     def __init__(self, link: SettingsLink, store: SettingsStore, root: BaseSettings, part: str) -> None:
@@ -160,7 +160,8 @@ class SettingsFile:
 
 
 def _differs(settings: BaseSettings, data: dict[str, Any]) -> bool:
-    """Whether any value *data* holds differs from *settings*'; what it does not hold is not compared."""
+    """Whether any value *data* holds differs from *settings*'; what it does not hold, or a file is not saved with
+    (an older file's `READ` or unsaved field), is not compared."""
     for key, raw in data.items():
         child: BaseSettings | None = settings.children.get(key)
         if child is not None:
@@ -168,7 +169,7 @@ def _differs(settings: BaseSettings, data: dict[str, Any]) -> bool:
                 return True
             continue
         field = settings.fields.get(key)
-        if field is None or field.access is Access.INIT or field.type_ is mirror.Shown:
+        if field is None or field.access in (Access.INIT, Access.READ) or not field.saved or field.type_ is mirror.Shown:
             continue
         if field.to_json_value(settings) != raw:
             return True

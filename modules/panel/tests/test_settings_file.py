@@ -1,6 +1,7 @@
 """A part's settings file in the panel: the menu's actions, the dot (values changed, saved, reverted) and the discard
 question. The app is a link that loads and saves on the same tree, as the app's values reach the mirror."""
 
+import json
 import tempfile
 import unittest
 from typing import Any, Callable
@@ -18,6 +19,7 @@ class Setup(BaseSettings):
     width: Field[int] = Field(640, access=Field.INIT)
     speed: Field[float] = Field(1.0)
     fps: Field[float] = Field(0.0, access=Field.READ)
+    files: Field[list[str]] = Field([""], access=Field.READ)
     flow: Group[Flow] = Group(Flow, files=True)
 
 
@@ -91,6 +93,15 @@ class TestSettingsFile(unittest.TestCase):
     def test_a_read_or_init_value_is_no_change(self) -> None:
         self.write(self.root.setup, "fps", 60.0)
         self.write(self.root.setup, "width", 1280)
+        self.assertFalse(self.file.changed)
+
+    def test_an_older_file_s_read_value_is_no_change(self) -> None:
+        path = self.store.path("setup", "studio")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["files"] = ["a.cube"]                  # saved before the field became READ
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.file.load("studio")
+        self.write(self.root.setup, "files", ["", "b.cube"])
         self.assertFalse(self.file.changed)
 
     def test_another_part_s_value_is_no_change(self) -> None:

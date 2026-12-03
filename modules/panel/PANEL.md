@@ -70,8 +70,9 @@ Save as. A dialog leaves the page where it is: the body's own scrollbar, which Q
 The loaded file and the dot are the panel's (`settings_file.SettingsFile`), one per part, shared by every client: the
 panel compares its own mirror with the file, so the app holds nothing for it. At start the loaded file is the
 startup file, when it exists. A write to the mirror, by the page or by a value of the app that a file can hold, marks
-the files for a comparison, made every `FILE_CHECK_INTERVAL` (250 ms, `process.py`). `INIT` fields are left out, as a
-load cannot change them. After a load the app's values arrive with the next link tick, so the dot can show for that
+the files for a comparison, made every `FILE_CHECK_INTERVAL` (250 ms, `process.py`). Only what a file is saved with is
+compared: a `READ` or unsaved field an older file still holds is left out, and so are `INIT` fields, as a load cannot
+change them. After a load the app's values arrive with the next link tick, so the dot can show for that
 long.
 
 ## The pinned bar
