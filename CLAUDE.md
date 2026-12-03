@@ -56,7 +56,7 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 - Read a field when it is used; keep a copy only of a `Field.INIT` value, which cannot change after `initialize()`
 - Settings connect the user and a component, not two components
 - Components that `bind()` must `unbind()` the same callbacks on teardown
-- Treat `Field.READ` values as snapshots; copy arrays before handing them to another thread
+- A `Field.READ` value is for the user: its component writes it, and no code reads it
 - Prefer a description for every field and panel shown to the user
 - Keep `Field` descriptions to one short line of panel text: what the value is and its unit
 - Prefer the textbook unit for a quantity (seconds, meters, radians, pixels)
