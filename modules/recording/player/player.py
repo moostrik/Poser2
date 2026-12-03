@@ -35,22 +35,22 @@ logger = logging.getLogger(__name__)
 
 
 class PlayerSettings(BaseSettings):
-    start:              Field[bool]             = Field(False, widget=Widget.button, block="Playback", description="Start playback")
+    start:              Field[bool]             = Field(False, widget=Widget.button, block="", description="Start playback")
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop playback")
     fps:                Field[float]            = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Frame rate of the playhead and of untimed clips (fps)")
     available_folders:  Field[list[str]]        = Field([""], access=Field.READ, visible=False, description="Available recording folders")
-    folder:             Field[str]              = Field("", widget=Widget.text_select, options=available_folders, block="Recording", description="Recording folder")
+    folder:             Field[str]              = Field("", widget=Widget.text_select, options=available_folders, block="", description="Recording folder")
     refresh:            Field[bool]             = Field(False, widget=Widget.button, description="Refresh recording folders")
     held_tracks:        Field[list[Track]]      = Field([Track.VIDEO], access=Field.READ, widget=Widget.checklist, label="Tracks", saved=False, description="The tracks the recording holds")
     expected_tracks:    Field[list[Track]]      = Field([Track.VIDEO], access=Field.INIT, visible=False, saved=False, description="The tracks the app plays, declared by the app")
     playhead:           Field[list[float]]      = Field([0.0, 0.0], access=Field.READ, visible=False, description="Playhead and length of the recording (s)")
     scrub:              Field[float]            = Field(-1.0, visible=False, saved=False, description="Where the dragged marker is, as a fraction of the length; -1 when none is")
     seek:               Field[float]            = Field(-1.0, visible=False, saved=False, description="Where the bar was pressed, as a fraction of the length; -1 otherwise")
-    in_out:             Field[list[float]]      = Field([0.0, 1.0], widget=Widget.timeline, options=playhead, drag=scrub, seek=seek, saved=False, label="In / Out", block="In/out",
+    in_out:             Field[list[float]]      = Field([0.0, 1.0], widget=Widget.timeline, options=playhead, drag=scrub, seek=seek, saved=False, label="In / Out", block="",
                                                         description="In and out markers, fractions of the length (0-1); kept per recording", access=Field.READWRITE)
-    current_chunk:      Field[int]              = Field(0, access=Field.READ, block="Chunks", description="Current chunk")
+    current_chunk:      Field[int]              = Field(0, access=Field.READ, block="", description="Current chunk")
     max_chunks:         Field[int]              = Field(0, access=Field.READ, description="Total chunks")
-    video_path:         Field[str]              = Field("recordings", access=Field.INIT, block="Files", advanced=True, description="Video recordings directory")
+    video_path:         Field[str]              = Field("recordings", access=Field.INIT, block="", advanced=True, description="Video recordings directory")
     video_decoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, advanced=True, description="The chip the video is decoded on")
 
 

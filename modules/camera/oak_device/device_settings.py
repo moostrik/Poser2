@@ -17,7 +17,7 @@ class OakReadings(RigCameraReadings):
 
 class OakDeviceSettings(RigCameraSettings):
     """An OAK camera: the rig camera's settings, the device to open and the folder of its model files."""
-    device_id:      Field[str]   = Field("", access=Field.INIT, block="Connection", advanced=True, description="Device ID: the OAK-D's MxID, the OAK4's serial or IP; empty opens the first OAK4 found")
+    device_id:      Field[str]   = Field("", access=Field.INIT, block="", advanced=True, description="Device ID: the OAK-D's MxID, the OAK4's serial or IP; empty opens the first OAK4 found")
     model_path:     Field[str]   = Field("data/models", access=Field.INIT, advanced=True, description="Folder of the camera's model files")
 
     readings:       Group[OakReadings] = Group(OakReadings, description="What the camera reports back")

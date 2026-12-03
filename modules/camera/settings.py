@@ -64,7 +64,7 @@ class DepthReadings(BaseSettings):
 
 class CameraSettings(BaseSettings):
     """The camera as every app knows it: its rotation, its mirror and its readings; a backend's settings extend it."""
-    rotation:       Field[Rotation] = Field(Rotation.DEG_0, access=Field.INIT, block="Orientation", description="Camera turned about its lens axis (°)")
+    rotation:       Field[Rotation] = Field(Rotation.DEG_0, access=Field.INIT, block="", description="Camera turned about its lens axis (°)")
     mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
     projection:     Field[Projection] = Field(Projection.PERSPECTIVE, access=Field.INIT,
                                          description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
@@ -85,7 +85,7 @@ class RigCameraSettings(CameraSettings):
     # No min/max, so the panel shows a number box: it is typed in or zeroed, never dragged.
     roll_offset:   Field[float] = Field(0.0, description="What this camera reads when level (°); the straight image follows, on the device at the next open")
 
-    fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, block="Output", description="Camera FPS")
+    fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, block="", description="Camera FPS")
     frame_height:  Field[int]   = Field(0, min=0, step=16, access=Field.INIT,
                                          description="Rows of a warped frame (px); 0 = the sensor mode's rows")
 

@@ -20,7 +20,7 @@ class OakCameraSettings(OakDeviceSettings):
     groups."""
 
     # Initial settings
-    color:         Field[bool]  = Field(True, access=Field.INIT, block="Image", description="Color camera (False = mono)")
+    color:         Field[bool]  = Field(True, access=Field.INIT, block="", description="Color camera (False = mono)")
     square:         Field[bool]  = Field(True, access=Field.INIT, description="Square frame (False = wide), with the detector made for it")
     resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode. P1080 and P2160 are color only; a mono camera refuses them")
     # Its defaults: straightened on the device, as a panorama.
