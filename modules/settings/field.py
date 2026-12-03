@@ -80,7 +80,6 @@ class Field(Generic[T]):
         pinned: Pinned | None = None,    # UI hint only — the row of the pinned bar it is in too
         newline: bool = False,
         widget: Widget = Widget.default,
-        color: str = "primary",  # UI color hint (e.g. 'primary', 'red', '#00f')
         options: Field | None = None,  # the Field a control reads beside its own (text_select, path_select, timeline, status)
         drag: Field | None = None,     # the Field a control writes while dragged (timeline)
         seek: Field | None = None,     # the Field a control writes when pressed beside a handle (timeline)
@@ -118,7 +117,6 @@ class Field(Generic[T]):
         self.pinned = pinned
         self.newline = newline
         self.widget = widget
-        self.color = color
         self.options: Field | None = options
         self.drag: Field | None = drag
         self.seek: Field | None = seek

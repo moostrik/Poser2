@@ -45,8 +45,8 @@ export default {
            @dblclick="onDoubleClick" @wheel.prevent="onWheel">
         <defs>
           <radialGradient :id="gradientId" cx="40%" cy="35%" r="70%">
-            <stop offset="0%" stop-color="#4a4a4a" />
-            <stop offset="100%" stop-color="#1c1c1c" />
+            <stop offset="0%" style="stop-color: var(--poser-border)" />
+            <stop offset="100%" style="stop-color: var(--poser-box)" />
           </radialGradient>
         </defs>
         <path :d="trackPath" class="poser-knob-track" />

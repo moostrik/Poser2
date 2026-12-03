@@ -32,7 +32,7 @@ _ELEMENT_KINDS = ("bool", "int", "float", "str", "enum")
 # The Field parameters carried as they are, and the ones that name another field of the same instance; `pinned`
 # goes by its member's name.
 _HINTS = ("min", "max", "step", "description", "label", "unit", "row_label", "width", "visible",
-          "newline", "color", "saved")
+          "newline", "saved")
 _REFERENCES = ("options", "drag", "seek")
 
 _NO_WIRING: tuple[bool, bool, str | None] = (False, False, None)
@@ -135,7 +135,7 @@ def _describe_field(settings: BaseSettings, name: str, field: Field, enums: dict
     }
 
 
-_GROUP_HINTS = ("description", "tint", "files", "pinned", "layers")      # the Group parameters carried as they are
+_GROUP_HINTS = ("description", "files", "pinned", "layers")      # the Group parameters carried as they are
 
 
 def _group_hints(settings: BaseSettings, name: str) -> dict[str, Any]:

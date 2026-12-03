@@ -30,9 +30,6 @@ class Group(Generic[T]):
     description : str, optional
         One short line of panel text: what the child is. A GUI hint, as a
         field's description.
-    tint : str, optional
-        The child's panel's background, a CSS color, in place of its depth's
-        grey; empty for the grey. A GUI hint.
     files : bool, optional
         For a child of the setup, a tab: it has settings files of its own, and
         the setup's file leaves it out (SETTINGS.md, The store).
@@ -56,7 +53,6 @@ class Group(Generic[T]):
         share: Sequence[Field | FieldAlias] | None = None,
         last: bool = False,
         description: str = "",
-        tint: str = "",
         files: bool = False,
         pinned: bool = True,
         layers: bool = False,
@@ -65,7 +61,6 @@ class Group(Generic[T]):
         self.settings_type = settings_type
         self.last: bool = last
         self.description: str = description
-        self.tint: str = tint
         self.files: bool = files
         self.pinned: bool = pinned
         self.layers: bool = layers

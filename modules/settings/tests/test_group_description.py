@@ -26,21 +26,12 @@ class GroupDescriptionTest(unittest.TestCase):
 
     def test_none_given_is_empty(self) -> None:
         self.assertEqual(getattr(_Base, 'plain').description, "")
-        self.assertEqual(getattr(_Base, 'plain').tint, "")
 
-    def test_a_tint_is_on_the_descriptor(self) -> None:
-        class _Tinted(BaseSettings):
-            child = Group(_Child, tint="#4d5a4f")
-        self.assertEqual(getattr(_Tinted, 'child').tint, "#4d5a4f")
-
-    def test_the_mirror_keeps_the_hints(self) -> None:
-        class _Tinted(BaseSettings):
-            child = Group(_Child, description="What the child is", tint="#4d5a4f")
-        settings = _Tinted()
+    def test_the_mirror_keeps_the_description(self) -> None:
+        settings = _Base()
         settings.initialize()
         mirrored = mirror.build_mirror(mirror.describe(settings))
-        group = getattr(type(mirrored), 'child')
-        self.assertEqual((group.description, group.tint), ("What the child is", "#4d5a4f"))
+        self.assertEqual(getattr(type(mirrored), 'described').description, "What the child is")
 
     def test_the_settings_file_is_unchanged(self) -> None:
         settings = _Base()

@@ -25,24 +25,24 @@ window.panel = (function () {
         + "backdrop-filter:blur(1px);-webkit-backdrop-filter:blur(1px);";
       const box = document.createElement("div");
       box.style.cssText = "position:absolute;left:50%;top:calc((100vh - " + drawerHeight + ") / 2);"
-        + "transform:translate(-50%, -50%);text-align:center;color:#e4e4e7";
+        + "transform:translate(-50%, -50%);text-align:center;color:var(--poser-text)";
       if (title) {
         const heading = document.createElement("div");
-        heading.style.cssText = "font-size:1.5rem;font-weight:bold;color:#3f3f46;margin-bottom:1rem";
+        heading.style.cssText = "font-size:1.5rem;font-weight:bold;color:var(--poser-border);margin-bottom:1rem";
         heading.textContent = title;
         box.appendChild(heading);
       }
       const icon = document.createElement("span");
       icon.className = "material-icons";
-      icon.style.cssText = "font-size:64px;color:#71717a;margin-bottom:0.75rem;display:block";
+      icon.style.cssText = "font-size:64px;color:var(--poser-text-faint);margin-bottom:0.75rem;display:block";
       icon.textContent = "cloud_off";
       box.appendChild(icon);
       const line = document.createElement("div");
-      line.style.cssText = "font-size:1rem;font-weight:500;color:#a1a1aa";
+      line.style.cssText = "font-size:1rem;font-weight:500;color:var(--poser-text-muted)";
       line.textContent = "No connection";
       box.appendChild(line);
       const sub = document.createElement("div");
-      sub.style.cssText = "font-size:0.8rem;color:#71717a;margin-top:0.25rem";
+      sub.style.cssText = "font-size:0.8rem;color:var(--poser-text-faint);margin-top:0.25rem";
       sub.textContent = "Waiting for server…";
       box.appendChild(sub);
       overlay.appendChild(box);

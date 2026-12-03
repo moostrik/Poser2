@@ -19,7 +19,7 @@ from nicegui import ui
 from modules.utils import LogRingBuffer
 from modules.settings import SETUP, BaseSettings, Field, Access, Group, SettingsStore, Widget
 
-from .controls import DEPTH_BG, ActionButton, Control, Layers, PinnedReadout, access_css_class, build_control, build_entry, card_row, generate_label
+from .controls import ActionButton, Control, Layers, PinnedReadout, access_css_class, build_control, build_entry, card_row, generate_label
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .file_controls import SettingsLink, file_controls
 from .state import PanelState
@@ -137,12 +137,11 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
 
 def _child_card(owner: BaseSettings, name: str, child: BaseSettings, controls: list[Control], state: PanelState, *,
                 depth: int, expansions: list[ui.expansion], path: str, layers: Layers | None) -> None:
-    """The card of *owner*'s child *name*, with its group's description and tint."""
+    """The card of *owner*'s child *name*, with its group's description, in an inner box."""
     group = getattr(type(owner), name, None)
     description: str = group.description if isinstance(group, Group) else ""
-    tint: str = group.tint if isinstance(group, Group) else ""
     card(name, child, controls, state, depth=depth, expansions=expansions, path=path, description=description,
-         tint=tint, layers=layers)
+         layers=layers, surface="poser-box")
 
 
 def _layer_card(name: str, settings: BaseSettings | None, header: Callable[[], None], controls: list[Control], *,
@@ -150,27 +149,21 @@ def _layer_card(name: str, settings: BaseSettings | None, header: Callable[[], N
     """A layer's card, a row of a layer list: `header` builds the rest of its header; a layer without settings is
     the header alone, on the card's grey (`controls.CardBuilder`)."""
     if settings is None:
-        card_row(generate_label(name), header, foldable=False).classes(f"w-full rounded {_depth_bg(depth)}")
+        card_row(generate_label(name), header, foldable=False).classes("w-full rounded poser-card")
         return
-    card(name, settings, controls, state, depth=depth, expansions=[], path=path, header=header)
-
-
-def _depth_bg(depth: int) -> str:
-    """The grey of a card at *depth*."""
-    return DEPTH_BG[min(depth, len(DEPTH_BG) - 1)]
+    card(name, settings, controls, state, depth=depth, expansions=[], path=path, header=header, surface="poser-card")
 
 
 def card(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
-         depth: int, expansions: list[ui.expansion], path: str, description: str = "", tint: str = "",
+         depth: int, expansions: list[ui.expansion], path: str, surface: str, description: str = "",
          layers: Layers | None = None, header: Callable[[], None] | None = None) -> None:
     """One settings instance as a collapsible card: a header with its name, its group's
     `description` as the name's tooltip, what `header` builds, and, when it has children, an expand/collapse-all
-    button; its body inside, on its depth's grey or its group's `tint`, greyed and locked when it is inactive. The
-    state remembers whether it is open.
+    button; its body inside, on `surface` (a palette class), greyed and locked when it is inactive. The state
+    remembers whether it is open.
     """
     key = state.card_key(path, name)
     access_class = ACCESS_CLASS.get(content_access_types(settings), "")
-    bg = "" if tint else _depth_bg(depth)
     children: list[ui.expansion] = []
     all_open = [False]
 
@@ -195,10 +188,8 @@ def card(name: str, settings: BaseSettings, controls: list[Control], state: Pane
             button.on("click.stop", lambda: None)   # the click does not toggle the card itself
 
     exp = card_row(generate_label(name), rest_of_header, open=state.card_open(key), description=description).classes(
-        f"w-full rounded {bg}" + (f" {access_class}" if access_class else "")
+        f"w-full rounded {surface}" + (f" {access_class}" if access_class else "")
         + (" poser-inactive" if settings.inactive else ""))
-    if tint:
-        exp.style(f"background-color: {tint}")
     exp.on("show", lambda: state.set_card_open(key, True))
     exp.on("hide", lambda: state.set_card_open(key, False))
     expansions.append(exp)
@@ -333,7 +324,7 @@ def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -
     # The frame follows the bar's scaled height (see .poser-pinned in panel.css).
     ui.add_head_html("<script>panel.watchPinnedFrame();</script>")
     with ui.element("div").classes("poser-pinned-frame w-full mt-2"), \
-            ui.column().classes("poser-pinned gap-2 bg-grey-9 rounded px-3 py-2"):
+            ui.column().classes("poser-pinned gap-2 poser-box px-3 py-2"):
         if inputs or actions:
             with ui.row().classes("w-full gap-4 flex-wrap items-end"):
                 for settings, name, field in inputs:
@@ -375,7 +366,7 @@ class TabBar:
         self.buttons: dict[HideToggle, ui.button] = {}
         self.file_rows: dict[str, ui.row] = {}
 
-        with ui.tabs().classes("w-full bg-[#121212] rounded").props("dense active-color=primary no-indicator") as self.tabs:
+        with ui.tabs().classes("w-full poser-page rounded").props("dense") as self.tabs:
             for entry in entries:
                 tab = ui.tab(entry.path, label=generate_label(entry.path.rsplit(".", 1)[-1]))
                 tab.on("click", partial(self.select, entry.path))
@@ -399,7 +390,7 @@ class TabBar:
     def panels_for(self, entries: list[TabEntry], controls: list[Control]) -> None:
         """The tab panels, one per entry, each holding its settings' body with the tab's hidden
         types applied; the active tab's panel is shown."""
-        with ui.tab_panels(self.tabs, value=self.tab_of[self.active]).classes("w-full bg-grey-10 rounded ").style("padding-bottom: 320px;"):
+        with ui.tab_panels(self.tabs, value=self.tab_of[self.active]).classes("w-full poser-card rounded").style("padding-bottom: 320px;"):
             for name, settings in entries:
                 with ui.tab_panel(self.tab_of[name]) as panel:
                     for toggle in TOGGLES:
@@ -422,9 +413,9 @@ class TabBar:
             row.set_visibility(path == self.active)
         for toggle, button in self.buttons.items():
             if self.state.hidden(self.active, toggle.key, toggle.default):
-                button.classes(add="text-grey-7")
+                button.classes(add="poser-off")
             else:
-                button.classes(remove="text-grey-7")
+                button.classes(remove="poser-off")
 
     def toggle(self, toggle: HideToggle) -> None:
         """Flip one toggle of the active tab, on its panel and in the state."""
@@ -475,7 +466,7 @@ def build_page(root: BaseSettings, state: PanelState, *, title: str, port: int,
     entries = tab_entries(root)
     toggle_log: list[Callable[[], None]] = []
 
-    with ui.column().classes("w-full sticky top-0 z-50 bg-[#121212] text-white gap-2 px-3 pt-3 pb-2"):
+    with ui.column().classes("w-full sticky top-0 z-50 poser-page gap-2 px-3 pt-3 pb-2"):
         header(link, store, title=title, port=port, on_exit=on_exit, toggle_log=toggle_log)
         pinned_bar(root, controls, state)
         if entries:

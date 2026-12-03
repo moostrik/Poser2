@@ -17,19 +17,19 @@ LOG_DRAWER_DEFAULT_HEIGHT = '33vh'
 LOG_INTERVAL = 0.25     # seconds between the looks for new log lines while the drawer is open
 
 _LOG_LEVEL_COLORS = {
-    'DEBUG':    '#888888',
-    'INFO':     '#ffffff',
-    'WARNING':  '#f59e0b',
-    'ERROR':    '#ef4444',
-    'CRITICAL': '#ef4444',
+    'DEBUG':    'var(--poser-text-muted)',
+    'INFO':     'var(--poser-text)',
+    'WARNING':  'var(--poser-attention)',
+    'ERROR':    'var(--poser-danger)',
+    'CRITICAL': 'var(--poser-danger)',
 }
 
-_LOG_LEVEL_BUTTON_COLORS = {
-    'DEBUG':    'grey-6',
-    'INFO':     'grey-1',
-    'WARNING':  'orange-5',
-    'ERROR':    'red-5',
-    'CRITICAL': 'red-5',
+_LOG_LEVEL_BUTTON_COLORS = {      # a level's filter button: a brand color, or none and the muted text
+    'DEBUG':    None,
+    'INFO':     None,
+    'WARNING':  'warning',
+    'ERROR':    'negative',
+    'CRITICAL': 'negative',
 }
 
 _LOG_LEVELS = ['DEBUG', 'INFO', 'WARNING', 'ERROR']
@@ -53,7 +53,7 @@ def build_log_drawer(buf: LogRingBuffer | None) -> tuple:
 
     drawer = ui.element('div').classes('log-drawer').style(
         f'position: fixed; bottom: 0; left: 0; right: 0; height: {LOG_DRAWER_DEFAULT_HEIGHT};'
-        'background: #141414; border-top: 2px solid #333; z-index: 9999;'
+        'background: var(--poser-page); border-top: 2px solid var(--poser-separator); z-index: 9999;'
         'display: flex; flex-direction: column;'
     )
     drawer.set_visibility(False)
@@ -63,7 +63,7 @@ def build_log_drawer(buf: LogRingBuffer | None) -> tuple:
         drag_handle = ui.element('div').classes('log-drag-handle')
 
         with ui.row().classes('w-full items-center gap-2').style(
-            'padding: 4px 12px; background: #1a1a1a; border-bottom: 1px solid #333; flex-shrink: 0;'
+            'padding: 4px 12px; background: var(--poser-box); border-bottom: 1px solid var(--poser-separator); flex-shrink: 0;'
         ):
             ui.button(icon='terminal', on_click=lambda: toggle_holder[0]() if toggle_holder else None).props(
                 'dense flat size=sm color=primary'
@@ -81,9 +81,11 @@ def build_log_drawer(buf: LogRingBuffer | None) -> tuple:
             for level_name in _LOG_LEVELS:
                 button_color = _LOG_LEVEL_BUTTON_COLORS[level_name]
 
-                chip = ui.button(level_name, on_click=lambda _, ln=level_name: _set_filter(ln)).props(
-                    f'dense flat size=sm no-caps color={button_color}'
+                chip = ui.button(level_name, on_click=lambda _, ln=level_name: _set_filter(ln), color=button_color).props(
+                    'dense flat size=sm no-caps'
                 ).style('font-size: 13px; min-height: 30px; padding: 0 10px;')
+                if level_name == 'DEBUG':
+                    chip.classes('poser-muted')
                 chips[level_name] = chip
 
             ui.element('div').classes('flex-1')
@@ -104,14 +106,21 @@ def build_log_drawer(buf: LogRingBuffer | None) -> tuple:
             else:
                 chip.classes(remove='log-chip-active', add='log-chip-inactive')
 
+    def _show_on(button: ui.button, on: bool) -> None:
+        """A toggle button in the accent when on, in the muted text when off."""
+        if on:
+            button.props('color=primary').classes(remove='poser-muted')
+        else:
+            button.props(remove='color').classes(add='poser-muted')
+
     def _update_toggle_styles():
-        time_btn.props(f'color={"primary" if state["show_time"] else "grey-7"}')
+        _show_on(time_btn, state['show_time'])
         if state['show_time']:
             time_btn.classes(remove='log-chip-inactive', add='log-chip-active')
         else:
             time_btn.classes(remove='log-chip-active', add='log-chip-inactive')
         time_btn.update()
-        source_btn.props(f'color={"primary" if state["show_source"] else "grey-7"}')
+        _show_on(source_btn, state['show_source'])
         if state['show_source']:
             source_btn.classes(remove='log-chip-inactive', add='log-chip-active')
         else:
@@ -143,7 +152,7 @@ def build_log_drawer(buf: LogRingBuffer | None) -> tuple:
         state['auto_scroll'] = True
 
     def _make_line_text(entry) -> tuple[str, str]:
-        color = _LOG_LEVEL_COLORS.get(entry.level, '#cccccc')
+        color = _LOG_LEVEL_COLORS.get(entry.level, 'var(--poser-text-card)')
         time_prefix = f'{entry.timestamp} ' if state['show_time'] else ''
         source_prefix = f'{entry.source}: ' if state['show_source'] else ''
         text = f'{time_prefix}{source_prefix}{entry.message}'

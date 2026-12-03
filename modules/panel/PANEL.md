@@ -78,6 +78,19 @@ The panel's state file keeps the active tab and each tab's toggles. Each tab als
 browser's memory for as long as the page is open (`panel.keepTabScroll` in `static/panel.js`): a click on another tab
 remembers the position on the active one, and the page scrolls back to the clicked tab's once its panel is drawn.
 
+## Colors
+
+The palette is the one place the panel's colors are written: named variables on `:root` in `static/panel.css`
+(`--poser-page`, `--poser-card`, `--poser-box`, `--poser-accent`, …), with a class per role (`.poser-box`,
+`.poser-light-ok`, …). The greys and borders follow the Render tab mockup; every blue and every color that carries
+meaning is GitHub's dark theme, Primer (`@primer/primitives` 11.10.0, `dark.css`), used the way Primer uses them: a
+light is a filled label with white text, a log level, a mark or a button keeps its text or line in the color.
+
+`process.py` sets Quasar's brand colors from the palette (`ui.colors` with `var(--poser-…)`), one strength per name:
+`primary` the accent, `positive`, `warning` and `negative` Primer's text colors, the others the accent. So a control
+uses a brand name (`color=primary`) or a palette class, never a hex, a Tailwind grey or a Quasar color by name; a
+setting brings no color of its own. A color field shows its own value. `tests/test_colors.py` holds the panel to this.
+
 ## The controls
 
 `controls.py` holds one `Control` class per `Widget`. Their layout follows these principles:

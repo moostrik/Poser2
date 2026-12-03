@@ -17,7 +17,7 @@ lock, a failing callback is logged and the others still run. A list is handed ou
 the whole list is written again.
 
 Every keyword but `default`, `access`, `saved` and `element` is a panel hint (`min`, `max`, `step`, `description`,
-`label`, `unit`, `row_label`, `width`, `visible`, `pinned`, `newline`, `widget`, `color`, `options`,
+`label`, `unit`, `row_label`, `width`, `visible`, `pinned`, `newline`, `widget`, `options`,
 `drag`, `seek`): the
 descriptor neither clamps nor checks against them. `widget` picks the control; `Widget.resolve` picks one from the
 type when it is `Widget.default`, and a widget that cannot show the type is refused at declaration.
@@ -51,7 +51,7 @@ write any field. `INIT` is enforced: after `initialize()` a write raises `Attrib
 
 A `Group(SettingsClass)` declared on a class makes a child instance of it, reached as an attribute, which cannot be
 replaced. Its keywords are panel hints but `defaults`, `share` and `files`: `last` puts it after the other children (a
-subclass's included), `description` is its panel text, `tint` its panel's color, `pinned=False` keeps what it pins
+subclass's included), `description` is its panel text, `pinned=False` keeps what it pins
 out of the pinned bar, and `layers=True` makes its children the layers of the layer lists beside it
 ([PANEL.md, The layer lists](../panel/PANEL.md#the-layer-lists)). `files=True` gives a tab its own settings files ([The store](#the-store)).
 

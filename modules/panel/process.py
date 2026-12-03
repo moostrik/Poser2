@@ -217,6 +217,10 @@ def main() -> None:
         if APP_QUERY in client.request.query_params:
             ui.add_body_html(f"<script>{SELF_CLOSE_SCRIPT}</script>")
         ui.dark_mode(True)   # the panel is dark; the client's preference is not asked
+        # Quasar's brand colors from the palette (panel.css): one strength per name, no other hue
+        ui.colors(primary="var(--poser-accent)", secondary="var(--poser-accent)", accent="var(--poser-accent)",
+                  info="var(--poser-accent)", positive="var(--poser-success)", warning="var(--poser-attention)",
+                  negative="var(--poser-danger)", dark="var(--poser-card)", dark_page="var(--poser-page)")
         ui.add_head_html('<style>* { transition-duration: 0s !important; animation-duration: 0s !important; }</style>')
         with ui.column().classes("w-full max-w-3xl mx-auto px-4 pb-4"):     # no top padding: the header starts at the top
             controls = build_page(root, state, title=title, port=port, on_exit=link.exit, log_buffer=log_buffer,

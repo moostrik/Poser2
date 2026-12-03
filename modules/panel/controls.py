@@ -23,12 +23,9 @@ from .knob import Knob, CHANGE_THROTTLE
 SLIDER_WIDTH: int = 48      # Tailwind width step of a slider without a `width` hint
 VALUE_DIGITS: int = 3       # the room a status badge keeps for its value
 
-# A light's color by its verdict's name: the panel's own enum is made from the description
-VERDICT_COLORS: dict[str, str] = {Verdict.GREY.name: "grey-8", Verdict.GREEN.name: "positive", Verdict.AMBER.name: "warning",
-                                  Verdict.RED.name: "negative"}
-
-# The background of a card by its depth, lighter the deeper it sits; a path select's levels take it too.
-DEPTH_BG = ["bg-grey-9", "bg-grey-8", "bg-grey-7", "bg-grey-6", "bg-grey-5"]
+# A light's class (its filled color, panel.css) by its verdict's name: the panel's own enum is made from the description
+VERDICT_CLASSES: dict[str, str] = {Verdict.GREY.name: "poser-light-unknown", Verdict.GREEN.name: "poser-light-ok",
+                                   Verdict.AMBER.name: "poser-light-warning", Verdict.RED.name: "poser-light-error"}
 
 ElementT = TypeVar('ElementT', bound=ui.element)
 
@@ -301,13 +298,13 @@ class Status(Control):
     def build(self) -> None:
         if self._values:
             room: int = len(self.label) + 1 + VALUE_DIGITS
-            with ui.badge().classes("poser-readout justify-center").style(
+            with ui.badge(color=None).classes("poser-readout poser-light justify-center").style(
                     f"min-width: calc({room}ch + 16px); font-variant-numeric: tabular-nums") as badge:
                 self.text = ui.label()
             self.badge = self.tooltip(badge)
             self.show(self.shown)
             return
-        with ui.badge().classes("poser-readout").style("display: inline-grid") as badge:
+        with ui.badge(color=None).classes("poser-readout poser-light").style("display: inline-grid") as badge:
             self.ok_text = ui.label(f"{self.label} OK").classes("text-center").style("grid-area: 1 / 1")
             self.warning_text = ui.label(f"{self.label} WARNING").classes("text-center").style("grid-area: 1 / 1")
         self.badge = self.tooltip(badge)
@@ -322,7 +319,8 @@ class Status(Control):
             shown, hidden = (self.ok_text, self.warning_text) if ok else (self.warning_text, self.ok_text)
             shown.classes(remove="invisible")
             hidden.classes(add="invisible")
-        self.badge.props(f"color={VERDICT_COLORS[verdict.name]}")
+        self.badge.classes(add=VERDICT_CLASSES[verdict.name],
+                           remove=" ".join(c for name, c in VERDICT_CLASSES.items() if name != verdict.name))
 
 
 class Toggle(Control):
@@ -337,9 +335,9 @@ class Toggle(Control):
 
     def show(self, value: Any) -> None:
         if value:
-            self.button.props("color=primary", remove="outline")
+            self.button.props("color=primary", remove="outline").classes(remove="poser-muted")
         else:
-            self.button.props("color=grey outline")
+            self.button.props("outline", remove="color").classes(add="poser-muted")
 
 
 class ActionButton(Control):
@@ -489,7 +487,6 @@ class Slider(Control):
         field = self.field
         assert field.min is not None and field.max is not None
         step = self.step()
-        color = getattr(field, "color", "primary")
         with ui.column().classes(f"{_slider_width(field)} max-w-full gap-1"):
             with ui.row().classes("w-full items-center justify-between flex-nowrap"):
                 self.title(classes="flex-1 truncate")
@@ -498,7 +495,7 @@ class Slider(Control):
                 ).props(f"dense borderless data-step={step}" + self.lock()).classes("w-16")
             self.slider = ui.slider(
                 min=field.min, max=field.max, step=step, value=self.shown,
-            ).props(f"dense color={color}" + self.lock()).classes("w-full")
+            ).props("dense" + self.lock()).classes("w-full")
 
         # The relay between the slider and its input, not an echo guard: each one updates the
         # other, and the lock keeps that from going round.
@@ -553,7 +550,6 @@ class LogSlider(Control):
     def build(self) -> None:
         field = self.field
         assert field.min is not None and field.max is not None
-        color = getattr(field, "color", "primary")
         with ui.column().classes(f"{_slider_width(field)} max-w-full gap-1"):
             with ui.row().classes("w-full items-center justify-between flex-nowrap"):
                 self.title(classes="flex-1 truncate")
@@ -566,7 +562,7 @@ class LogSlider(Control):
             self.slider = ui.slider(
                 min=log_position(field.min), max=log_position(field.max),
                 step=0.01, value=log_position(self._clamp(self.shown)),
-            ).props(f"dense color={color}" + self.lock()).classes("w-full")
+            ).props("dense" + self.lock()).classes("w-full")
 
         self._updating = False
 
@@ -763,7 +759,7 @@ def path_label(path: str) -> str:
 class PathSelect(Control):
     """A dotted path from the current list of another field (``options``), picked in one nested list: a box like a
     select's, its title small inside it, showing the path and opening a list of its top level, steps and paths
-    side by side. A step expands in place, its level underneath on the next card tint (``DEPTH_BG``), as the
+    side by side. A step expands in place, its level underneath in an inner box (``poser-box``), as the
     nested panels do; the list opens with the shown path's steps expanded and the path marked. A pick writes the
     field and the list stays open; it closes on a click outside or on Escape. Binds both, always."""
     widget = Widget.path_select
@@ -788,15 +784,14 @@ class PathSelect(Control):
         """The levels, from the paths as they are now."""
         self.menu.clear()
         self.items = {}
-        with self.menu, ui.column().classes(f"gap-1 p-1 min-w-48 {DEPTH_BG[0]}"):
+        with self.menu, ui.column().classes("gap-1 p-1 min-w-48 poser-box"):
             self._level('', 0)
 
     def _level(self, prefix: str, depth: int) -> None:
         for key, label in path_level(self.paths, prefix).items():
             if key.endswith('.'):
-                tint: str = DEPTH_BG[min(depth + 1, len(DEPTH_BG) - 1)]
                 step = ui.expansion(label.removesuffix(' ›'), value=self.shown.startswith(key)).props(
-                    "duration=0 dense dense-toggle").classes(f"w-full rounded {tint}")
+                    "duration=0 dense dense-toggle").classes("w-full poser-box")
                 with step, ui.column().classes("gap-0 w-full"):
                     self._level(key, depth + 1)
             else:
@@ -915,7 +910,7 @@ class Textarea(Control):
 # -- color controls ------------------------------------------------------------
 
 def _hex(value: Any) -> str:
-    return value.to_hex() if isinstance(value, Color) else '#000000'
+    return value.to_hex() if isinstance(value, Color) else '#000000'     # a color field's own value
 
 
 class ColorControl(Control):
@@ -926,7 +921,7 @@ class ColorControl(Control):
     def _style(hex_val: str) -> str:
         c = Color.from_hex(hex_val)
         luminance = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
-        text = '#000000' if luminance > 0.5 else '#ffffff'
+        text = '#000000' if luminance > 0.5 else '#ffffff'     # a color field's own value
         return f'background:{hex_val};border-radius:4px;color:{text}'
 
     def build(self) -> None:
@@ -1005,7 +1000,7 @@ class SortableList(Control):
         with ui.column().classes("w-72 max-w-full gap-1"):
             with ui.row().classes("w-full items-center gap-1"):
                 self.title(classes="flex-1")
-            self.container = ui.column().classes("w-full gap-0 border rounded p-1")
+            self.container = ui.column().classes("w-full gap-0 poser-box p-1")
         self._take(self.shown)
         self._rebuild()
 
@@ -1030,9 +1025,7 @@ class SortableList(Control):
                 with ui.row().classes(
                     "w-full items-center gap-2 px-2 py-0.5 rounded"
                     + ("" if self.locked else " cursor-move")
-                    + ("" if is_active else " opacity-50")
-                ).style(
-                    "background: color-mix(in srgb, var(--q-primary) 15%, transparent);" if is_active else ""
+                    + (" poser-active-row" if is_active else " opacity-50")
                 ):
                     if self.with_checkboxes and not self.locked:
                         ui.checkbox(
@@ -1108,11 +1101,9 @@ class NumberList(Control):
         # poser-number-list: the inputs as low as a list row, so the list stands beside a checklist
         with ui.column().classes("poser-number-list w-72 max-w-full gap-1"):
             self.title()
-            with ui.column().classes("w-full gap-0 border rounded p-1"):
+            with ui.column().classes("w-full gap-0 poser-box p-1"):
                 for i, v in enumerate(self.shown):
-                    with ui.row().classes("w-full items-center gap-2 px-2 py-0.5 rounded").style(
-                        "background: color-mix(in srgb, var(--q-primary) 15%, transparent);"
-                    ):
+                    with ui.row().classes("w-full items-center gap-2 px-2 py-0.5 rounded poser-active-row"):
                         num = ui.number(
                             value=v, step=step, format=fmt, min=self.field.min, max=self.field.max,
                         ).props("dense borderless hide-bottom-space" + self.lock()).classes("flex-1")
@@ -1224,7 +1215,7 @@ class LayerList(SortableList):
                 with ui.row().classes("items-baseline gap-1"):
                     self.tooltip(ui.label(name))
                     if note:
-                        ui.label(f"· {note}").classes("text-grey-6")
+                        ui.label(f"· {note}").classes("poser-muted")
                 ui.space()
                 with ui.button(icon="add").props("flat dense round size=sm" + self.lock(readonly=False)).classes(
                         "poser-layer-list-add") as self.add:
@@ -1422,7 +1413,7 @@ class PinnedReadout(Control):
 
     def build(self) -> None:
         self.unit = f" {self.field.unit}" if self.field.unit else ""
-        self.chip = self.tooltip(ui.label(self._text(self.shown)).classes("poser-readout bg-grey-8"))
+        self.chip = self.tooltip(ui.label(self._text(self.shown)).classes("poser-readout poser-card"))
 
     def _text(self, value: Any) -> str:
         shown: Any = round(value, 0) if isinstance(value, float) and self.field.unit == "ms" else value

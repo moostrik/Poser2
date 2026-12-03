@@ -48,9 +48,9 @@ def file_controls(link: SettingsLink, store: SettingsStore, part: str, *, compac
     def show_star(selected: str | None) -> None:
         """The star lit when the selected file is the startup one, grey and outlined otherwise."""
         if selected and selected == store.startup(part):
-            star.props("color=warning", remove="outline")
+            star.props("color=warning", remove="outline").classes(remove="poser-muted")
         else:
-            star.props("color=grey outline")
+            star.props("outline", remove="color").classes(add="poser-muted")
 
     show_star(initial)
 

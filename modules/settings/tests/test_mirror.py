@@ -73,7 +73,7 @@ class TestDescribe(unittest.TestCase):
             for name, field in real.fields.items():
                 twin = other.fields[name]
                 for hint in ("min", "max", "step", "description", "label", "unit", "row_label", "width", "access",
-                             "visible", "pinned", "newline", "color", "saved"):
+                             "visible", "pinned", "newline", "saved"):
                     self.assertEqual(getattr(field, hint), getattr(twin, hint), f"{name}.{hint}")
                 if name != "where":
                     self.assertIs(Widget.resolve(field), Widget.resolve(twin), name)
@@ -143,11 +143,11 @@ class TestDescribe(unittest.TestCase):
 
     def test_the_group_hints(self):
         class Tree(BaseSettings):
-            child = Group(Child, description="The child", tint="#123456", files=True, pinned=False, layers=True)
+            child = Group(Child, description="The child", files=True, pinned=False, layers=True)
         copy = mirror.build_mirror(mirror.describe(Tree()))
         group = getattr(type(copy), "child")
-        self.assertEqual((group.description, group.tint, group.files, group.pinned, group.layers),
-                         ("The child", "#123456", True, False, True))
+        self.assertEqual((group.description, group.files, group.pinned, group.layers),
+                         ("The child", True, False, True))
 
     def test_an_inactive_group_is_inactive_in_the_mirror(self):
         tree = Probe()

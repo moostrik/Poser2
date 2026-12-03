@@ -1,7 +1,62 @@
-/* The panel's stylesheet: the show/hide toggles, the wiring marks, the selects, the knob, the pinned bar and
-   the log drawer. The class names are those the page and the controls set. */
+/* The panel's stylesheet: the palette, the show/hide toggles, the wiring marks, the selects, the knob, the pinned
+   bar and the log drawer. The class names are those the page and the controls set. */
+
+/* The palette, the one place the panel's colors are written (PANEL.md, Colors): the greys and borders of the Render
+   tab mockup; every blue and every color that carries meaning from GitHub's dark theme, Primer
+   (@primer/primitives 11.10.0, dark.css). process.py sets Quasar's brand colors from these. */
+:root {
+    --poser-page: #121212;              /* the page, the header */
+    --poser-card: #1d1d1d;              /* a tab's body, a card */
+    --poser-box: #181818;               /* an inner box: a list, a group */
+    --poser-border: #3a3a3a;            /* a box's edge */
+    --poser-separator: #333;
+    --poser-text: #e8e8e8;
+    --poser-text-card: #ccc;            /* secondary text in a card */
+    --poser-text-muted: #9198a1;        /* Primer fgColor-muted */
+    --poser-text-faint: #888;
+    --poser-text-very-faint: #666;
+    --poser-accent: #4493f8;            /* Primer fgColor-accent: sliders, toggles, links */
+    --poser-selected: #1f6feb;          /* Primer bgColor-accent-emphasis: the selected tab */
+    --poser-on-emphasis: #fff;          /* Primer fgColor-onEmphasis: text on a filled color */
+    --poser-active-row: #388bfd1a;      /* Primer bgColor-accent-muted */
+    --poser-button: #9ab;               /* the small icon buttons: arrows, fold */
+    --poser-button-disabled: #444;
+    --poser-field-border: #555;         /* a field's edge, a dashed add box, a switch's track */
+    --poser-switch-knob: #ccc;
+    --poser-success: #3fb950;           /* Primer fgColor-success */
+    --poser-attention: #d29922;         /* Primer fgColor-attention: a warning, the startup star */
+    --poser-danger: #f85149;            /* Primer fgColor-danger: an error, delete, exit */
+    --poser-light-ok: #238636;          /* Primer bgColor-*-emphasis: the lights */
+    --poser-light-warning: #9e6a03;
+    --poser-light-error: #da3633;
+    --poser-light-unknown: #656c76;
+}
 
 html { overflow-y: scroll; }
+body { color: var(--poser-text); }
+
+/* The page's surfaces. */
+.poser-page { background: var(--poser-page); }
+.poser-card { background: var(--poser-card); }
+.poser-box { background: var(--poser-box); border: 1px solid var(--poser-border); border-radius: 6px; }
+.poser-muted { color: var(--poser-text-muted); }
+.poser-faint { color: var(--poser-text-faint); }
+
+/* The tabs: the selected one a filled block, the others muted text; no underline. */
+.q-tabs .q-tab { color: var(--poser-text-muted); border-radius: 4px; }
+.q-tabs .q-tab.q-tab--active { background: var(--poser-selected); color: var(--poser-on-emphasis); }
+.q-tabs .q-tab__indicator { display: none; }
+
+/* A light: a filled label with white text, its color by its verdict. */
+.poser-light { color: var(--poser-on-emphasis); }
+.poser-light-ok { background: var(--poser-light-ok); }
+.poser-light-warning { background: var(--poser-light-warning); }
+.poser-light-error { background: var(--poser-light-error); }
+.poser-light-unknown { background: var(--poser-light-unknown); }
+
+/* A layer list's active row; a hidden toggle, greyed. */
+.poser-active-row { background: var(--poser-active-row); }
+.poser-off { color: var(--poser-text-very-faint); }
 /* The sticky header starts at the top of the window, so it never slides before it sticks. */
 .nicegui-content { padding-top: 0; }
 #popup.nicegui-error-popup { display: none !important; }
@@ -20,8 +75,8 @@ html { overflow-y: scroll; }
 .hide-init.hide-feedback.hide-input .poser-only-all { display: none !important; }
 
 /* A field that is the source of a share, or shared from another. */
-.poser-source { border-left: 2px solid #26a69a; padding-left: 6px; }
-.poser-synced { border-left: 2px solid #ffa726; padding-left: 6px; }
+.poser-source { border-left: 2px solid var(--poser-accent); padding-left: 6px; }
+.poser-synced { border-left: 2px solid var(--poser-attention); padding-left: 6px; }
 
 /* A number list's inputs as low as the rows of a checklist beside it. */
 .poser-number-list .q-field--dense .q-field__control, .poser-number-list .q-field--dense .q-field__native,
@@ -44,7 +99,7 @@ html { overflow-y: scroll; }
 /* The layer lists, two by two; the lists on one line are as high as the highest.
    Each list sits in the inner box, so each viewport is visibly grouped. */
 .poser-layer-list { flex: 1 1 calc(50% - 1rem); min-width: 20rem; align-self: stretch; display: flex; flex-direction: column;
-  box-sizing: border-box; padding: 8px; background: #181818; border: 1px solid #3a3a3a; border-radius: 6px; }
+  box-sizing: border-box; padding: 8px; background: var(--poser-box); border: 1px solid var(--poser-border); border-radius: 6px; }
 .poser-layer-list > .poser-layer-list-body { flex: 1 1 auto; }
 .poser-layer-list-rows { flex: 1 1 auto; }
 
@@ -60,20 +115,20 @@ html { overflow-y: scroll; }
 .poser-knob-dial { width: 40px; height: 40px; flex: none; cursor: grab; touch-action: none; user-select: none; }
 .poser-knob-dragging .poser-knob-dial { cursor: grabbing; }
 .poser-knob-readonly .poser-knob-dial { cursor: default; }
-.poser-knob-track { fill: none; stroke: #424242; stroke-width: 8; stroke-linecap: round; }
+.poser-knob-track { fill: none; stroke: var(--poser-border); stroke-width: 8; stroke-linecap: round; }
 .poser-knob-value { fill: none; stroke: var(--q-primary); stroke-width: 8; stroke-linecap: round; }
-.poser-knob-body { stroke: #0e0e0e; stroke-width: 2; }
-.poser-knob-pointer { stroke: #e0e0e0; stroke-width: 5; stroke-linecap: round; }
+.poser-knob-body { stroke: var(--poser-page); stroke-width: 2; }
+.poser-knob-pointer { stroke: var(--poser-text); stroke-width: 5; stroke-linecap: round; }
 /* The value and its editor share one box (border, padding, font), so the digits do not move
    when editing starts; the editor only lights the border. */
 .poser-knob-text { width: 100%; box-sizing: border-box; margin: 0; padding: 0 3px;
-                   border: 1px solid #424242; border-radius: 3px;
+                   border: 1px solid var(--poser-field-border); border-radius: 3px;
                    font-family: inherit; font-size: 12px; line-height: 18px; text-align: right;
                    font-variant-numeric: tabular-nums; cursor: text; }
 .poser-knob-readonly .poser-knob-text { cursor: default; border-color: transparent; }
 .poser-knob-value-box { position: relative; width: 100%; }
 .poser-knob-editor { position: absolute; inset: 0; min-width: 0; height: 100%;
-                     background: #2a2a2a; color: inherit; border-color: var(--q-primary); outline: none; }
+                     background: var(--poser-box); color: inherit; border-color: var(--q-primary); outline: none; }
 
 /* The pinned bar, scaled with transform, not zoom: zoom puts getBoundingClientRect and pointer
    clientX in different spaces in some browsers, and Quasar sliders compare the two. A transform
@@ -102,7 +157,7 @@ html { overflow-y: scroll; }
 .log-chip-active { opacity: 1.0 !important; }
 .log-chip-inactive { opacity: 0.35 !important; }
 .log-drag-handle {
-    height: 6px; cursor: ns-resize; background: #333;
+    height: 6px; cursor: ns-resize; background: var(--poser-separator);
     flex-shrink: 0; transition: background 0.15s;
 }
-.log-drag-handle:hover, .log-drag-handle:active { background: #4af; }
+.log-drag-handle:hover, .log-drag-handle:active { background: var(--poser-accent); }
