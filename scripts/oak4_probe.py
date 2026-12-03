@@ -314,7 +314,7 @@ class PcChain:
         self.detector = person.PersonDetector(PersonDetectorModel.YOLO26N, models['detector'], models['detector_runner'])
         self.oc_sort = OcSortTracker(0)
         self.tracker = PerCamTracker(poses.tracker,1, setup.max_players)
-        self.uploader = SerialUploader(setup.camera.uploader)
+        self.uploader = SerialUploader()
         self.poses = pose.PoseDetector(models['model'], models['pose'], models['pose_runner'], setup.max_players)
         self.crops = CropExtractor((models['pose'], self.poses.card.width, self.poses.card.height, self.poses), max_players=setup.max_players)
         self.perception = Perception(setup.max_players, self.crops, self.poses, self.detector)

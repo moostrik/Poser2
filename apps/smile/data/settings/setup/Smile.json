@@ -76,9 +76,6 @@
         "projection": "PERSPECTIVE",
         "readings": {}
       },
-      "uploader": {
-        "depth_kernels": true
-      },
       "face_detector": {
         "threshold": 0.5,
         "pitch_zero": 0.48

@@ -310,7 +310,7 @@ GPU as one stack (one copy, one round of kernels, when the frames share a size).
 groups the frames for the upload, the input's first step, and holds nothing of a camera.
 
 The kernels are CUDA C compiled at runtime by the NVRTC torch ships (`upload/cuda_kernels.py`, through ctypes, no extra
-package, no CUDA toolkit or compiler). `camera.uploader.depth_kernels` off, or kernels that cannot be compiled or loaded (logged once), run the
+package, no CUDA toolkit or compiler). The uploader always takes them; kernels that cannot be compiled or loaded (logged once) run the
 same in torch ops, the reference the tests and the harness hold the kernels to; the depth's then run as one CUDA
 graph per lens, reprojection and size, with the depth and the confidence its inputs. The torch ops are about a hundred small kernels; launched one by one they held
 the uploader 12 ms a frame while the GPU's queue was full, as each launch waits there. `scripts/depth_align_check.py`
@@ -318,7 +318,7 @@ holds both to the GL `DepthAlign` shader on recorded frames.
 
 | Depth alignment, P800 recording | GPU a frame         | Pixels off the GL shader by over 1 mm |
 |---------------------------------|---------------------|---------------------------------------|
-| CUDA kernels (the default)      | 0.07 ms, with copy  | about 1 a frame, at borders           |
+| CUDA kernels (the uploader's)  | 0.07 ms, with copy  | about 1 a frame, at borders           |
 | GL `DepthAlign`                 | 0.13 ms             | the reference                         |
 | torch ops                       | 0.6 to 1.3 ms       | under 2 a frame, at borders           |
 

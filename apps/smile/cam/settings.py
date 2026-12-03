@@ -7,7 +7,7 @@ pair of buttons), and, read only in -sim, the player of a recording and the read
 from modules import camera
 from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.vimba import VimbaCameraSettings
-from modules.perception import RunnerSettings, Runtime, SerialUploaderSettings
+from modules.perception import RunnerSettings, Runtime
 from modules.perception.face import FaceDetectorSettings
 from modules.recording import Container, PlayerSettings, RecorderSettings
 from modules.settings import Field, Group, Pinned, Widget
@@ -39,7 +39,6 @@ class CameraSettings(VimbaCameraSettings):
 
     oak4:          Group[_Oak4Settings] = Group(_Oak4Settings, pinned=False)              # -oak: the OAK4, its own rotation and rate
     webcam:        Group[camera.CameraSettings] = Group(camera.CameraSettings)  # -wc: the webcam, its own rotation and rate
-    uploader:      Group[SerialUploaderSettings] = Group(SerialUploaderSettings)    # the frames to judge onto the GPU
     face_detector: Group[FaceDetectorSettings] = Group(FaceDetectorSettings)        # the faces and what they measure
     face_detector_runner: Group[RunnerSettings] = Group(RunnerSettings, defaults={"runtime": Runtime.ONNX})  # the face detector's run
     face:          Group[FaceFinderSettings] = Group(FaceFinderSettings)            # SMILE's choice of a subject and its crop, the image ComfyUI starts from

@@ -60,9 +60,6 @@
         "video_decoder": "iGPU",
         "folder": "20261201-210819_LowMeasure"
       },
-      "uploader": {
-        "depth_kernels": true
-      },
       "recorder": {
         "temp_path": "temp",
         "video_encoder": "iGPU",

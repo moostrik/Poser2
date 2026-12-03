@@ -8,7 +8,7 @@ import numpy as np
 import torch
 
 from modules.camera import CameraFrame, FrameType
-from modules.perception import CropExtractor, PoseDetectorSettings, ImageSnapshot, SerialUploader, SerialUploaderSettings, crop
+from modules.perception import CropExtractor, PoseDetectorSettings, ImageSnapshot, SerialUploader, crop
 from modules.perception.tests.wait import FailingStream
 from modules.pose import BBox, Frame, PointLandmark, Points2D
 from modules.utils import Rect
@@ -31,7 +31,7 @@ def crop_of(width: int = 192, height: int = 256, model: EveryOther | None = None
 @unittest.skipUnless(torch.cuda.is_available(), 'needs CUDA')
 class CropStepTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.uploader = SerialUploader(SerialUploaderSettings())
+        self.uploader = SerialUploader()
         self.snapshots: list[ImageSnapshot] = []
         self.uploader.add_snapshot_callback(self.snapshots.append)
         self.pose = Frame(track_id=0, cam_id=0, timestamp=1.0, features={BBox: BBox.from_rect(Rect(0.25, 0.25, 0.5, 0.5))})

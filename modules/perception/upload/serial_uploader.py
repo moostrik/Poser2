@@ -10,7 +10,6 @@ import torch
 
 from modules.camera import CameraFrame, CameraTracklets, DepthAlignment, FrameType, CameraTrackletCallback, \
     aligned_depth_size, depth_projection, straight_depth_size
-from modules.settings import BaseSettings, Field
 from modules.utils import Broadcast, DropWarning, PerformanceTimer, Stage
 from .depth_align import DepthAligner
 from .image_upload import ImageUpload
@@ -27,11 +26,6 @@ def _key(item: _Item) -> tuple[int, FrameType] | str:
     """A frame's camera and kind, each with its own room; the tracklet messages one key."""
     value = item[0]
     return (value.cam_id, value.kind) if isinstance(value, CameraFrame) else 'tracklets'
-
-
-class SerialUploaderSettings(BaseSettings):
-    """How the serial uploader does its GPU work."""
-    depth_kernels: Field[bool] = Field(True, description="Align the depth with CUDA kernels compiled at runtime; off, with torch ops as a CUDA graph")
 
 
 class SerialUploader:
@@ -59,8 +53,7 @@ class SerialUploader:
     Output: float16 RGB CHW [0, 1] tensors keyed by cam_id
     """
 
-    def __init__(self, settings: SerialUploaderSettings) -> None:
-        self.settings: SerialUploaderSettings = settings
+    def __init__(self) -> None:
         self._image_upload: ImageUpload = ImageUpload()
         self._stream: torch.cuda.Stream = torch.cuda.Stream()
         self._aligners: dict[int, DepthAligner] = {}
@@ -220,7 +213,7 @@ class SerialUploader:
         confidence.copy_(torch.from_numpy(frame.confidence))
         with torch.cuda.stream(self._stream):
             depth: torch.Tensor = aligner.align_staged(staging, confidence, to_ray, to_uv, frame.reprojection, frame.mirror,
-                                                       aligned_size, kernels=self.settings.depth_kernels)
+                                                       aligned_size)
             ready: torch.cuda.Event = torch.cuda.Event()
             ready.record(self._stream)
         self._image_upload.staging.queued(key, ready)

@@ -16,7 +16,7 @@ from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
 from modules.perception import PerceptionFrameJoinSettings, Runtime, PersonDetectorSettings, \
-    PoseDetectorSettings, PersonSegmenterSettings, ScheduledRunnerSettings, SerialUploaderSettings
+    PoseDetectorSettings, PersonSegmenterSettings, ScheduledRunnerSettings
 from modules.gl import Colormap
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
@@ -50,7 +50,6 @@ class Oak4Group(BaseSettings):
     camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings)
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, defaults={
         "expected_tracks": [Track.VIDEO, Track.TRACKLETS, Track.POSES]})
-    uploader       : Group[SerialUploaderSettings] = Group(SerialUploaderSettings)
     recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[keyframe_interval])
 
     @property

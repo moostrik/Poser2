@@ -33,7 +33,7 @@ from scripts import monitor_harness as mh  # noqa: E402
 from modules.camera import CameraFrame, FrameType  # noqa: E402
 from modules.recording import Track, read_metadata  # noqa: E402
 from modules.gl import BlendState, Tensor, Texture  # noqa: E402
-from modules.perception import GpuDepth, GpuImage, SerialUploader, SerialUploaderSettings  # noqa: E402
+from modules.perception import GpuDepth, GpuImage, SerialUploader  # noqa: E402
 from apps.deep_flow.render.layers import EDGE, ViewInput, ViewLayer  # noqa: E402
 from apps.deep_flow.settings import ViewLayerSettings  # noqa: E402
 from modules.render import ColorInput, ColorLayer, ColorLayerSettings  # noqa: E402
@@ -135,7 +135,7 @@ def main() -> int:
     color_stage = ColorLayer(color_settings)
     color_stage.allocate(settings_file['view']['width'], settings_file['view']['height'])
 
-    uploader = SerialUploader(SerialUploaderSettings())
+    uploader = SerialUploader()
     images: list[GpuImage] = []
     gpu_depths: list[GpuDepth] = []
     uploader.add_gpu_image_callback(images.append)

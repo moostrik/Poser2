@@ -78,7 +78,7 @@ class LowFlowMain:
                                            model_chain=ModelChain.POSES_MASKS_L if on_camera else ModelChain.OFF,
                                            detector=perception.camera_person_detector, crop=perception.camera_pose_crop, max_players=max_players,
                                            reprojection_placement=ReprojectionPlacement.CAMERA if on_camera else ReprojectionPlacement.PC))
-        self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
+        self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # The camera's thread only hands its frames over: to the uploader and to the recorder as they came
         for source in self.cameras:
             source.add_frame_callback(self.uploader.submit_frame)           # the live path first, the recorder after it

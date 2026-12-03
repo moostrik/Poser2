@@ -14,7 +14,7 @@ from modules.recording import PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.pose import nodes, pipeline, window
-from modules.perception import PerceptionFrameJoinSettings, SerialUploaderSettings
+from modules.perception import PerceptionFrameJoinSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
 
@@ -58,7 +58,6 @@ class Oak4Group(BaseSettings):
     camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings)
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, defaults={
         "expected_tracks": [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE, Track.TRACKLETS, Track.POSES]})
-    uploader       : Group[SerialUploaderSettings] = Group(SerialUploaderSettings)
     recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[keyframe_interval])
 
     @property

@@ -15,7 +15,7 @@ from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameTy
 from modules.utils import Rect
 from modules.perception.tests.wait import FailingStream, wait_for
 
-from .. import GpuDepth, GpuImage, ImageSnapshot, ImageUpload, SerialUploader, SerialUploaderSettings
+from .. import GpuDepth, GpuImage, ImageSnapshot, ImageUpload, SerialUploader
 from ..image_upload import nv12_to_rgb
 from .test_map_mesh import shifted
 from ..serial_uploader import QUEUED
@@ -61,7 +61,7 @@ def _tracklet(roi: Rect, timestamp: float) -> CameraTracklet:
 @unittest.skipUnless(torch.cuda.is_available(), 'needs CUDA')
 class HandOffTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.uploader = SerialUploader(SerialUploaderSettings())
+        self.uploader = SerialUploader()
         self.handed: list[tuple[str, float, str]] = []      # kind, time, the thread it came on
         self.uploader.add_gpu_image_callback(
             lambda image: self.handed.append(('image', image.timestamp, threading.current_thread().name)))

@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 from modules.camera import CameraFrame, FrameType
-from modules.perception import CropExtractor, PoseDetectorSettings, ImageSnapshot, SerialUploader, SerialUploaderSettings, crop
+from modules.perception import CropExtractor, PoseDetectorSettings, ImageSnapshot, SerialUploader, crop
 from modules.pose import BBox, Frame, FrameDict
 from modules.utils import Rect
 
@@ -14,7 +14,7 @@ from modules.utils import Rect
 @unittest.skipUnless(torch.cuda.is_available(), 'needs CUDA')
 class CropStampTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.uploader = SerialUploader(SerialUploaderSettings())
+        self.uploader = SerialUploader()
         self.snapshots: list[ImageSnapshot] = []
         self.uploader.add_snapshot_callback(self.snapshots.append)
         self.settings = PoseDetectorSettings(padding=0.0)

@@ -3,7 +3,7 @@ from .models import (BoxLayout, FaceDetectorCard, FaceDetectorModel, ModelCard, 
                      PersonSegmenterModel, PoseDetectorModel)
 from . import crop, face, person, pose, segmentation, upload
 from .upload import (source, GpuDepth, GpuImage, ImageSnapshot, ImageSnapshotCallback, ImageUpload, SerialUploader,
-                     SerialUploaderSettings, BatchUploader, DepthAligner, depth_meters, CameraSync, CameraSyncSettings,
+                     BatchUploader, DepthAligner, depth_meters, CameraSync, CameraSyncSettings,
                      SyncMessage, SyncSetCallback)
 from .crop_extractor import Crop, CropExtractor, CropSettings
 from .pose import CameraPoseProducer, PoseDetectorSettings, PoseSetCallback

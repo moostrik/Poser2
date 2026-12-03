@@ -1,7 +1,7 @@
 from . import source
 from .source import GpuDepth, GpuImage, ImageSnapshot, ImageSnapshotCallback
 from .image_upload import ImageUpload
-from .serial_uploader import SerialUploader, SerialUploaderSettings
+from .serial_uploader import SerialUploader
 from .camera_sync import CameraSync, CameraSyncSettings, SyncMessage, SyncSetCallback
 from .batch_uploader import BatchUploader
 from .depth_align import DepthAligner, depth_meters
