@@ -17,11 +17,12 @@ from typing import Any, Callable
 
 from nicegui import Client, app as nicegui_app, core, ui
 
-from modules.utils import LogEntry, LogRingBuffer
-from modules.settings import BaseSettings, Field, SettingsStore, Widget, mirror
+from modules.utils import Broadcast, LogEntry, LogRingBuffer
+from modules.settings import Access, BaseSettings, Field, SettingsStore, Widget, mirror
 
 from .app_window import APP_QUERY, SELF_CLOSE_SCRIPT, open_app_window
 from .page import STATIC_DIR, STATIC_URL, build_page, local_ips
+from .settings_file import SettingsFile
 from .state import STATE_FILE, PanelState
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,7 @@ logger = logging.getLogger(__name__)
 HOST = "127.0.0.1"
 CONNECT_TIMEOUT = 15.0  # seconds the process waits for the app's connection before it ends
 REPLY_TIMEOUT = 5.0     # seconds a settings file's load or save waits for the app's answer
+FILE_CHECK_INTERVAL = 0.25  # seconds between the comparisons of a written mirror with the loaded files
 
 
 class AppLink:
@@ -51,6 +53,7 @@ class AppLink:
         self._request_lock = threading.Lock()
         self._next_request = 0
         self.root: BaseSettings | None = None
+        self.on_write: Broadcast[[]] = Broadcast(name="mirror write")    # after a write to the mirror, either way
 
     # -- the mirror ---------------------------------------------------------------
 
@@ -74,6 +77,7 @@ class AppLink:
     def _written(self, path: str, name: str, field: Field, value: Any) -> None:
         if not self._from_app:
             self.send(("set", path, name, mirror.encode_value(field, value)))
+            self.on_write()
 
     def _fired(self, path: str, name: str, _value: Any) -> None:
         self.send(("fire", path, name))
@@ -86,6 +90,17 @@ class AppLink:
             mirror.apply(self.root, values)
         finally:
             self._from_app = False
+        if any(self._saved(path, names) for path, names in values.items()):
+            self.on_write()
+
+    def _saved(self, path: str, names: dict[str, Any]) -> bool:
+        """Whether any of the fields *names* at *path* can be in a settings file: a `READ` field cannot."""
+        assert self.root is not None
+        try:
+            fields = mirror.find(self.root, path).fields
+        except KeyError:
+            return False
+        return any(name in fields and fields[name].access is not Access.READ for name in names)
 
     # -- the page's requests ------------------------------------------------------
 
@@ -203,6 +218,9 @@ def main() -> None:
     link.watch(root)
 
     store = SettingsStore(config["folder"], config["default_startup"])
+    files: dict[str, SettingsFile] = {part: SettingsFile(link, store, root, part) for part in SettingsStore.parts(root)}
+    for file in files.values():
+        link.on_write.add_callback(file.touch)
     state = PanelState(store.folder / STATE_FILE)
     state.load()
     title: str = config["title"]
@@ -224,12 +242,18 @@ def main() -> None:
         ui.add_head_html('<style>* { transition-duration: 0s !important; animation-duration: 0s !important; }</style>')
         with ui.column().classes("w-full max-w-3xl mx-auto px-4 pb-4"):     # no top padding: the header starts at the top
             controls = build_page(root, state, title=title, port=port, on_exit=link.exit, log_buffer=log_buffer,
-                                  link=link, store=store)
+                                  files=files)
         # The page is built on the event loop, which holds the app's values and every other client's
         # commit meanwhile: the number says whether the build must get cheaper.
         logger.info("Panel built in %.0f ms, %d bound controls", (time.perf_counter() - started) * 1000, controls)
 
     nicegui_app.on_startup(lambda: threading.Thread(target=link.receive, daemon=True, name="receive").start())
+
+    def check_files() -> None:
+        for file in files.values():
+            file.check()
+
+    nicegui_app.timer(FILE_CHECK_INTERVAL, check_files)
 
     if config["browser"]:
         threading.Thread(

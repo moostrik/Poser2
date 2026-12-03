@@ -51,6 +51,27 @@ at most that much, ten times a second **(deduction)**.
 |--------|---------|---------|---------|
 | 713    | 0.49 ms | 0.84 ms | 1.20 ms |
 
+## The header
+
+One line: the title, the setup's file button, the log and connection buttons, and the off button. On a touch screen
+(`pointer: coarse`) the off button asks "Stop the app?" first; with a mouse it stops the app at once.
+
+## Settings files
+
+Each part with files ([SETTINGS.md, The store](../settings/SETTINGS.md#the-store)) has one file button
+(`file_button.file_button`), the textbook preset menu: the setup's in the header, a tab's in the tab bar while that
+tab is selected. It shows the part and the loaded file, "setup: show_v2", with a dot when the values differ from the
+file. Its menu lists the files, a check on the loaded one and a star on the startup one; picking one loads it, after
+"Discard changes?" when the values differ. Below them: Save, Save as…, Revert, Set as startup and Delete…, which asks
+first. Save with no file loaded is Save as.
+
+The loaded file and the dot are the panel's (`settings_file.SettingsFile`), one per part, shared by every client: the
+panel compares its own mirror with the file, so the app holds nothing for it. At start the loaded file is the
+startup file, when it exists. A write to the mirror, by the page or by a value of the app that a file can hold, marks
+the files for a comparison, made every `FILE_CHECK_INTERVAL` (250 ms, `process.py`). `INIT` fields are left out, as a
+load cannot change them. After a load the app's values arrive with the next link tick, so the dot can show for that
+long.
+
 ## The pinned bar
 
 The bar above the tabs holds the pinned fields of the whole tree (`Pinned.MAIN`), in the order of the panel's cards; a pinned

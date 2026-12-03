@@ -1,4 +1,4 @@
-"""The page: the panel's header, settings file controls, pinned fields, tabs and cards, built from a settings tree.
+"""The page: the panel's header, file buttons, pinned fields, tabs and cards, built from a settings tree.
 
 Every function builds its part inside the current NiceGUI page context, for one client; what the
 panel remembers between page loads lives in the `PanelState` they are given. The page's stylesheet
@@ -17,11 +17,12 @@ from typing import Callable, NamedTuple
 from nicegui import ui
 
 from modules.utils import LogRingBuffer
-from modules.settings import SETUP, BaseSettings, Field, Access, Group, SettingsStore, Widget
+from modules.settings import SETUP, BaseSettings, Field, Access, Group, Widget
 
 from .controls import ActionButton, Control, Foldable, GroupBox, Layers, PinnedReadout, build_control, build_entry, card_row, generate_label, hide_css_class
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
-from .file_controls import SettingsLink, file_controls
+from .file_button import confirm, file_button
+from .settings_file import SettingsFile
 from .state import PanelState
 
 logger = logging.getLogger(__name__)
@@ -211,16 +212,21 @@ def _js(value: str) -> str:
     return json.dumps(value).replace("</", "<\\/")
 
 
-def header(link: SettingsLink, store: SettingsStore, *, title: str, port: int, on_exit: Callable[[], None] | None,
+def header(setup: SettingsFile | None, *, title: str, port: int, on_exit: Callable[[], None] | None,
            toggle_log: list[Callable[[], None]]) -> None:
-    """The title, the log and connection buttons, the setup's file controls and the exit button.
+    """One line: the title, the setup's file button, the log and connection buttons and the off button, which asks
+    first on a touch screen.
 
     *toggle_log* is filled by the caller once the log drawer exists, since the drawer is built
     outside the header.
     """
-    with ui.row().classes("w-full items-center flex-wrap gap-1"):
+    with ui.row().classes("w-full items-center no-wrap gap-1"):
         if title:
             ui.label(title).classes("text-2xl font-bold")
+
+        with ui.row().classes("flex-1 min-w-0 items-center no-wrap justify-center"):
+            if setup is not None:
+                file_button(setup)
 
         ui.button(icon="terminal", on_click=lambda: toggle_log[0]() if toggle_log else None).props(
             "dense flat"
@@ -250,13 +256,18 @@ def header(link: SettingsLink, store: SettingsStore, *, title: str, port: int, o
 
         connection.on("click", add_ip_links)
 
-        with ui.row().classes("flex-1 items-center gap-1 flex-nowrap justify-center"):
-            file_controls(link, store, SETUP)
-
         if on_exit:
-            async def do_exit() -> None:
+            async def stop() -> None:
                 await ui.run_javascript("showShutdownScreen()")
                 on_exit()
+
+            ask = confirm("Stop the app?", "Stop", color="negative")
+
+            async def do_exit() -> None:
+                if await ui.run_javascript("matchMedia('(pointer: coarse)').matches"):
+                    ask(stop)
+                else:
+                    await stop()
             ui.button(icon="power_settings_new", on_click=do_exit).props(
                 "dense flat color=negative"
             ).tooltip("Exit application")
@@ -335,12 +346,11 @@ def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list
 
 class TabBar:
     """The tabs of one client and their toolbar: the four toggles and expand/collapse-all act on
-    the active tab, and in the middle sit the file controls of the active tab when it has files of its own. The state
+    the active tab, and in the middle sits the file button of the active tab when it has files of its own. The state
     remembers the active tab and each tab's toggles."""
 
-    def __init__(self, entries: list[TabEntry], state: PanelState, link: SettingsLink, store: SettingsStore,
-                 files: dict[str, str]) -> None:
-        """*files* is each tab with files of its own, by its path: its part's name."""
+    def __init__(self, entries: list[TabEntry], state: PanelState, files: dict[str, SettingsFile]) -> None:
+        """*files* is the file of each tab with files of its own, by the tab's path."""
         self.state = state
         self.active = state.active_tab([entry.path for entry in entries])
         self.panels: dict[str, ui.tab_panel] = {}
@@ -348,7 +358,7 @@ class TabBar:
         self.all_open: dict[str, bool] = {}
         self.tab_of: dict[str, ui.tab] = {}
         self.buttons: dict[HideToggle, ui.button] = {}
-        self.file_rows: dict[str, ui.row] = {}
+        self.file_buttons: dict[str, ui.button] = {}
 
         with ui.tabs().classes("w-full poser-page rounded").props("dense") as self.tabs:
             for entry in entries:
@@ -361,12 +371,9 @@ class TabBar:
                 self.buttons[toggle] = ui.button(icon=toggle.icon, on_click=partial(self.toggle, toggle)).props(
                     "dense flat size=sm"
                 ).tooltip(toggle.tooltip)
-            ui.element("div").classes("flex-1")
-            for path, part in files.items():
-                with ui.row().classes("items-center gap-1 flex-nowrap") as row:
-                    file_controls(link, store, part, compact=True)
-                self.file_rows[path] = row
-            ui.element("div").classes("flex-1")
+            with ui.row().classes("flex-1 min-w-0 items-center no-wrap justify-center"):
+                for path, file in files.items():
+                    self.file_buttons[path] = file_button(file, compact=True)
             ui.button(icon="unfold_more", on_click=self.toggle_all).props("dense flat size=sm").tooltip("Expand / Collapse All")
         self.show_toggles()
         ui.add_head_html("<script>panel.keepTabScroll();</script>")   # each tab keeps its scroll position
@@ -392,9 +399,9 @@ class TabBar:
         self.show_toggles()
 
     def show_toggles(self) -> None:
-        """The toggle buttons as the active tab has them: grey when hiding; the active tab's file controls alone."""
-        for path, row in self.file_rows.items():
-            row.set_visibility(path == self.active)
+        """The toggle buttons as the active tab has them: grey when hiding; the active tab's file button alone."""
+        for path, button in self.file_buttons.items():
+            button.set_visibility(path == self.active)
         for toggle, button in self.buttons.items():
             # the brand color is Quasar's !important class, so a hiding toggle drops it for the faint text
             if self.state.hidden(self.active, toggle.key, toggle.default):
@@ -440,11 +447,11 @@ def unbind(controls: list[Control]) -> None:
 
 def build_page(root: BaseSettings, state: PanelState, *, title: str, port: int,
                on_exit: Callable[[], None] | None, log_buffer: LogRingBuffer | None,
-               link: SettingsLink, store: SettingsStore) -> int:
+               files: dict[str, SettingsFile]) -> int:
     """Build the panel page for one client inside the current NiceGUI page context.
 
     Returns the number of bound controls. *on_exit* is called by the exit button; *log_buffer*
-    feeds the log drawer; *link* loads and saves the settings files on the app, *store* lists them."""
+    feeds the log drawer; *files* are the parts' settings files, by part."""
     controls: list[Control] = []    # the bound controls of this client
     ui.context.client.on_delete(partial(unbind, controls))     # before the build, which can fail halfway
     head(title)
@@ -452,11 +459,10 @@ def build_page(root: BaseSettings, state: PanelState, *, title: str, port: int,
     toggle_log: list[Callable[[], None]] = []
 
     with ui.column().classes("w-full sticky top-0 z-50 poser-page gap-2 px-3 pt-3 pb-2"):
-        header(link, store, title=title, port=port, on_exit=on_exit, toggle_log=toggle_log)
+        header(files.get(SETUP), title=title, port=port, on_exit=on_exit, toggle_log=toggle_log)
         pinned_bar(root, controls, state)
         if entries:
-            files = {f"{SETUP}.{tab}": tab for tab in SettingsStore.tabs(root)}
-            tab_bar = TabBar(entries, state, link, store, files)
+            tab_bar = TabBar(entries, state, {f"{SETUP}.{part}": file for part, file in files.items() if part != SETUP})
         else:
             ui.label("No settings registered.")
 

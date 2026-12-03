@@ -1,0 +1,137 @@
+"""The file button of a part with settings files, the setup's in the header and a tab's in the tab bar: the textbook
+preset menu."""
+
+from __future__ import annotations
+
+import inspect
+from typing import Any, Callable
+
+from nicegui import ui
+
+from .controls import generate_label
+from .settings_file import Ask, SettingsFile
+
+
+def confirm(question: str, action: str, *, color: str = "primary") -> Ask:
+    """An `Ask`: a dialog in the current slot with *question*, Cancel and *action*; *action* calls what it is
+    given, and awaits it when it is a coroutine function."""
+    slot = ui.context.slot
+
+    def ask(on_yes: Callable[[], Any]) -> None:
+        with slot, ui.dialog() as dialog, ui.card():
+            ui.label(question)
+            with ui.row().classes("w-full justify-end gap-2"):
+                ui.button("Cancel", on_click=dialog.close).props("flat")
+
+                async def yes() -> None:
+                    dialog.close()
+                    result = on_yes()
+                    if inspect.isawaitable(result):
+                        await result
+
+                ui.button(action, on_click=yes).props(f"flat color={color}")
+        dialog.open()
+
+    return ask
+
+
+def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
+    """Part *file.part*'s file button, in the current slot: "<part>: <file>", with a dot when the values differ from
+    the file. Its menu lists the files, a check on the loaded one and a star on the startup one; a pick loads it,
+    asking "Discard changes?" first when there are any. Then Save, Save as…, Revert, Set as startup and Delete…;
+    *compact* makes it small, for the tab bar. Its dialogs open in the slot it is built in, not in the menu, which
+    is gone once an item is picked."""
+    label: str = generate_label(file.part)
+    slot = ui.context.slot
+    discard: Ask = confirm("Discard changes?", "Discard", color="negative")
+
+    def notify(ok: bool, done: str, failed: str) -> None:
+        ui.notify(done if ok else failed, type="positive" if ok else "negative")
+
+    def pick(name: str) -> None:
+        file.pick(name, discard,
+                  lambda ok: notify(ok, f"Loaded {label} '{name}'", f"{label} '{name}' could not be loaded"))
+
+    def save() -> None:
+        if file.name is None:
+            save_as()
+            return
+        notify(file.save(), f"Saved {label} '{file.name}'", f"{label} '{file.name}' could not be saved")
+
+    def save_as() -> None:
+        with slot, ui.dialog() as dialog, ui.card().classes("min-w-[300px]"):
+            ui.label(f"Save {label} as").classes("text-lg font-bold")
+            name_input = ui.input(label=f"{label} name", value=file.name or "").props("dense outlined autofocus")
+
+            def done() -> None:
+                name = (name_input.value or "").strip()
+                try:
+                    ok = file.save_as(name)
+                except ValueError:
+                    ui.notify("Invalid name: empty, a slash or a leading dot", type="negative")
+                    return
+                notify(ok, f"Saved {label} '{name}'", f"{label} '{name}' could not be saved")
+                if ok:
+                    dialog.close()
+
+            with ui.row().classes("w-full justify-end gap-2"):
+                ui.button("Cancel", on_click=dialog.close).props("flat")
+                ui.button("Save", on_click=done).props("flat color=primary")
+            name_input.on("keydown.enter", lambda _: done())
+        dialog.open()
+
+    def revert() -> None:
+        name = file.name
+        notify(file.revert(), f"Reverted {label} to '{name}'", f"{label} '{name}' could not be loaded")
+
+    def set_startup() -> None:
+        file.set_startup()
+        ui.notify(f"{label} '{file.name}' loads on the next start", type="positive")
+
+    def delete() -> None:
+        name = file.name
+
+        def gone() -> None:
+            file.delete()
+            ui.notify(f"Deleted {label} '{name}'", type="info")
+
+        with slot:
+            confirm(f"Delete {label} '{name}'?", "Delete", color="negative")(gone)
+
+    with ui.button().props("dense flat no-caps" + (" size=sm" if compact else "")).classes(
+            "poser-file-button min-w-0") as button:
+        text = ui.label().classes("truncate")
+        dot = ui.label("•").classes("poser-file-dot")
+        ui.tooltip(f"{label} file")
+        menu = ui.menu().props("auto-close")
+
+    def fill() -> None:
+        """The menu, from the files as they are now."""
+        menu.clear()
+        startup: str = file.startup()
+        loaded: bool = file.name is not None
+        with menu:
+            for name in file.names():
+                with ui.menu_item(on_click=lambda _, name=name: pick(name)).props("dense"):
+                    with ui.row().classes("w-full items-center no-wrap gap-2"):
+                        ui.icon("check").classes("" if name == file.name else "invisible")
+                        ui.label(name).classes("flex-1")
+                        ui.icon("star", color="warning").classes("" if name == startup else "invisible")
+            ui.separator()
+            for caption, action, enabled in (("Save", save, True), ("Save as…", save_as, True),
+                                             ("Revert", revert, loaded), ("Set as startup", set_startup, loaded),
+                                             ("Delete…", delete, loaded)):
+                item = ui.menu_item(caption, on_click=action).props("dense")
+                if not enabled:
+                    item.props("disable")
+
+    menu.on("before-show", lambda _: fill())
+
+    def show() -> None:
+        text.set_text(f"{label}: {file.name if file.name is not None else '—'}")
+        dot.set_visibility(file.changed)
+
+    show()
+    file.on_change.add_callback(show)
+    ui.context.client.on_delete(lambda: file.on_change.remove_callback(show))
+    return button
