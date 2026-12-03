@@ -28,15 +28,11 @@ are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
 2. On the host, a tracker (`modules/tracker/`) works on those device tracks. It adds what one camera cannot
    know, and the same-camera identity the device fails to settle.
 
-With the PC detector (live and in playback; white_space's and hd_trio's by `pc.person_detector_enabled`, low_flow's
-on `device` `PC`), the first tier runs on the host instead: perception's person detector and the
-OC-SORT tracker ([below](#the-oc-sort-tracker)) stand in for the camera's YOLO and `ObjectTracker`, and their tracklets
-take the camera's place. One rule holds live and in playback: the camera's tracklets are the source's boxes, the
-device's YOLO live and the recorded tracklets in playback, and the PC detector on wins over them. With both on, the
-source's tracklets still arrive and go unused, at next to no cost **(deduction)**; with both off (`camera.model_chain`
-`OFF`, `pc.person_detector_enabled` off) there are no boxes
-and no players, a valid choice that warns of nothing. The PC detector costs GPU time per image per camera, not
-measured live.
+With the PC detector (low_flow on `device` `PC`, live and in playback), the first tier runs on the host instead:
+perception's person detector and the OC-SORT tracker ([below](#the-oc-sort-tracker)) stand in for the camera's YOLO
+and `ObjectTracker`, the camera runs no chain, and their tracklets are the only ones. Every other app takes the
+camera's: the device's YOLO live and the recorded tracklets in playback. The PC detector costs GPU time per image per
+camera, not measured live.
 
 Both host trackers run one thread. A camera's message is queued (`submit_cam_tracklets`); the tracklet bang (`update`) wakes it for a tick at the time of the message that triggered
 it. A tick takes the queued messages through the intake, expires, and emits a `TrackletDict` keyed by player slot.

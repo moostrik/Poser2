@@ -1,7 +1,7 @@
 """white_space's input cadence and latency in -sim, over one stretch of a recording.
 
-Runs white_space -sim headless on `--folder`, replayed on the host with the PC detector (`camera.replay` and
-`pc.person_detector_enabled` set on the loaded settings file before the app reads them; no settings file is written) and measures while the playhead is between `--start` and `--end`
+Runs white_space -sim headless on `--folder`, replayed on the host with its recorded tracklets (`camera.replay` set on
+the loaded settings file before the app reads it; no settings file is written) and measures while the playhead is between `--start` and `--end`
 (seconds of the recording, a stretch found first from the recording's metadata):
 - the cameras' hand-over: each camera thread's time per frame (the frame's callbacks, which only queue);
 - the syncs: the sets each `CameraSync` hands on, as counts and gaps, against the cameras' frame rate;
@@ -84,10 +84,9 @@ def main() -> int:
     load_startup = SettingsStore.load_startup
 
     def load_for_replay(self: SettingsStore, root: BaseSettings) -> None:
-        """The startup files, then the replay with the detector: both are read when the app builds its cameras."""
+        """The startup files, then the replay: read when the app builds its cameras."""
         load_startup(self, root)
         root.setup.camera.replay = True
-        root.setup.pc.person_detector_enabled = True
     SettingsStore.load_startup = load_for_replay
     app = WhiteSpaceMain(simulation=True, interface=False)
     SettingsStore.load_startup = load_startup

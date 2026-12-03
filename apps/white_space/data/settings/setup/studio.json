@@ -229,7 +229,6 @@
       }
     },
     "camera": {
-      "model_chain": "PERSONS",
       "color": false,
       "square": false,
       "sim_enabled": true,
@@ -307,7 +306,7 @@
         "video_decoder": "iGPU",
         "folder": "20260924-200758_2_person"
       },
-      "person_detector": {
+      "camera_person_detector": {
         "confidence": 0.5,
         "overlap": 0.5
       },
@@ -341,12 +340,7 @@
       "onnx_path": "data/models",
       "engine_path": "apps/white_space/data/models",
       "verbose": false,
-      "person_detector_enabled": false,
-      "person_detector": {
-        "confidence": 0.5,
-        "overlap": 0.5
-      },
-      "pose": {
+      "pose_detector": {
         "padding": 0.25
       }
     },

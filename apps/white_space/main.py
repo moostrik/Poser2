@@ -13,9 +13,9 @@ from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
-from modules.tracker import PanoramicTracker, OcSortTracker
+from modules.tracker import PanoramicTracker
 from modules.pose import FrameDict, features, pipeline
-from modules.perception import pose, person, crop, BatchUploader, CameraSync, CropExtractor, Perception, PersonDetectorModel, PoseDetectorModel
+from modules.perception import pose, crop, BatchUploader, CameraSync, CropExtractor, Perception, PoseDetectorModel
 
 from .board import RenderBoard
 from .pose import Dummy, dummy_id
@@ -70,13 +70,6 @@ class WhiteSpaceMain:
         # CAMERA
         self.cameras: list[CameraSource] = []
         self.player: Player | None = None
-        self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of perception
-        self.oc_sort_trackers: list[OcSortTracker] = []                     # its boxes into each camera's tracklets
-        if self.settings.setup.pc.person_detector_enabled:
-            self.person_detector = person.PersonDetector(PersonDetectorModel.YOLOV8N, self.settings.setup.pc.person_detector, self.settings.setup.pc.person_detector_runner)     # the OAK-D's
-            self.oc_sort_trackers = [OcSortTracker(i) for i in range(num_cams)]
-            for oc_sort_tracker in self.oc_sort_trackers:
-                self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
         if self.settings.setup.camera.sim_enabled:
             # The rig is uniform: mono cameras decode their clips straight to gray
             gray = not self.settings.setup.camera.cameras[0].color
@@ -88,43 +81,40 @@ class WhiteSpaceMain:
             else:
                 for i in range(num_cams):
                     cam = self.settings.setup.camera.cameras[i]
-                    self.cameras.append(Camera(cam, i, clips=self.player, warp=cam.warp, model_chain=self.settings.setup.camera.model_chain,
-                                               detector=self.settings.setup.camera.person_detector))
+                    self.cameras.append(Camera(cam, i, clips=self.player, warp=cam.warp, model_chain=ModelChain.PERSONS,
+                                               detector=self.settings.setup.camera.camera_person_detector))
         else:
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(Camera(cam, i, warp=cam.warp, model_chain=self.settings.setup.camera.model_chain,
-                                           detector=self.settings.setup.camera.person_detector))
+                self.cameras.append(Camera(cam, i, warp=cam.warp, model_chain=ModelChain.PERSONS,
+                                           detector=self.settings.setup.camera.camera_person_detector))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
         self.uploader = BatchUploader()    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
         self.tracker = PanoramicTracker(self.settings.setup.tracker, max_players, num_cams)
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # PERCEPTION — each uploaded set and the tracker's players, through the crop step to the pose model
         # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
-        self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, self.settings.setup.pc.pose, self.settings.setup.pc.pose_detector_runner,
+        self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, self.settings.setup.pc.pose_detector, self.settings.setup.pc.pose_detector_runner,
                                                max_players)
-        self.crops = CropExtractor((self.settings.setup.pc.pose, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector), max_players=max_players)
+        self.crops = CropExtractor((self.settings.setup.pc.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector), max_players=max_players)
         self.crops.add_set_callback(self.pose_detector.submit)
-        self.perception = Perception(max_players, self.crops, self.pose_detector, self.person_detector, ps.perception)
+        self.perception = Perception(max_players, self.crops, self.pose_detector, settings=ps.perception)
 
         # The camera's thread only hands its frames and tracklets over: the frames to the recorder and the frames'
         # sync, the tracklets to the uploader, which straightens them and hands them to the tracker, the board, the tracklets' sync, the recorder and the
-        # journal. The tracklets are the camera's, or with the PC detector on the OC-SORT trackers': the tracker gets one source
+        # journal. The OAK-D finds the players: its YOLOv8n and its tracker (`PERSONS`)
         for camera in self.cameras:
             camera.add_frame_callback(self.frame_sync.submit)          # the live path first, the recorder after it
             camera.add_frame_callback(self.video_recorder.submit_frame)
             camera.add_tracklet_callback(self.uploader.submit_tracklets)
-        for oc_sort_tracker in self.oc_sort_trackers:
-            oc_sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
-        # What each camera's captures wait for from the first: tracklets with the PC detector on, or with the
-        # device's YOLO on, live and through the clip camera (a replay's where the recording holds them,
-        # `_expect_held_tracklets`), and the poses of each image set. The tracklets go through the uploader, which straightens
+        # What each camera's captures wait for from the first: the tracklets of the device's YOLO, live and through the
+        # clip camera (a replay's where the recording holds them, `_expect_held_tracklets`), and the poses of each image
+        # set; a recording without tracklets has no players in a replay and plays through the OAK-D (-sim, replay off). The tracklets go through the uploader, which straightens
         # and mirrors them as their frame; the OAK-D's warp on the device delivers them straight already
         replaying: bool = self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay
-        camera_detecting: bool = self.settings.setup.camera.model_chain != ModelChain.OFF and not replaying
         for i in range(num_cams):
-            self.video_recorder.expect_tracks(i, tracklets=camera_detecting or self._host_detecting(), poses=True)
-        if self.player is not None and replaying and not self._host_detecting():
+            self.video_recorder.expect_tracks(i, tracklets=not replaying, poses=True)
+        if self.player is not None and replaying:
             self.player.add_jump_callback(partial(self._expect_held_tracklets, self.player))
 
         # DETECTION
@@ -219,8 +209,6 @@ class WhiteSpaceMain:
         self.panel_server.start()
 
         # The models before perception, perception before the uploader: each stage's inputs come once it runs
-        if self.person_detector is not None:
-            self.person_detector.start()
         self.pose_detector.start()
         self.pipeline.start()
         self.perception.start()
@@ -253,22 +241,9 @@ class WhiteSpaceMain:
         """OSC callback for /WS/idle/blue/right — store the Max soundscape's right level."""
         self.board.set_sound_level_right(float(level))
 
-    def _host_detecting(self) -> bool:
-        return self.person_detector is not None
-
     def _on_camera_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """The camera's tracklets (a replay's recorded ones in -sim), straightened as the images are, on the uploader's
-        thread, unless the PC detector is on."""
-        if not self._host_detecting():
-            self._hand_over_tracklets(cam_tracklets)
-
-    def _on_detected_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The OC-SORT trackers' tracklets, on the detector's thread, while the PC detector is on."""
-        if self._host_detecting():
-            self._hand_over_tracklets(cam_tracklets)
-
-    def _hand_over_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The tracklets to the tracker, the board, the tracklets' sync, the recorder and the journal."""
+        thread, to the tracker, the board, the tracklets' sync, the recorder and the journal."""
         self.tracker.submit_cam_tracklets(cam_tracklets)
         self.board.set_camera_tracklets(cam_tracklets)
         self.tracklet_sync.submit(cam_tracklets)
@@ -362,8 +337,6 @@ class WhiteSpaceMain:
         self.conductor.stop()
 
         self.pose_detector.stop()
-        if self.person_detector is not None:
-            self.person_detector.stop()
 
         for camera in self.cameras:
             camera.join(timeout=10)

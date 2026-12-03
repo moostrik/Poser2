@@ -76,8 +76,7 @@ One job: hand an app a camera. That is three things.
   to the constructor. white_space and hd_trio place it on the device, as their detector runs on the
   OAK-D and hd_trio's recordings come from its warp; deep_flow on the camera and low_flow where its perception
   runs (`device`), so the models see the straight image on either side. deep_flow's depth is aligned on the PC.
-  white_space at `PC` runs no camera YOLO on the unstraightened image and uses the PC detector on the straight one,
-  its settings choice. A reprojection carries its source's size (`Reprojection.source_size`), as the OAK-D's raw
+  A reprojection carries its source's size (`Reprojection.source_size`), as the OAK-D's raw
   frame is not its straight image's size through the rotation; the boxes, the image and the depth are moved by it.
   Tracklets are straightened in the upload, by the reprojection and mirror of the frame they were found in
   (`TrackletStraightening`, the SerialUploader's and the BatchUploader's alike); a camera that straightens on the

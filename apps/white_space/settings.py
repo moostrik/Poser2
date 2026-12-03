@@ -8,13 +8,13 @@ from enum import IntEnum, auto
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oakd import CameraPersonDetectorSettings, ModelChain, OakCameraSettings, WarpSettings
+from modules.camera.oakd import CameraPersonDetectorSettings, OakCameraSettings, WarpSettings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics
-from modules.perception import CameraSyncSettings, PerceptionSettings, Runtime, PersonDetectorSettings, PoseDetectorSettings, \
+from modules.perception import CameraSyncSettings, PerceptionSettings, Runtime, PoseDetectorSettings, \
     ScheduledRunnerSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from .light import LightSettings, PoseInstrumentSettings
@@ -93,12 +93,11 @@ class WhiteSpaceCameraSettings(OakCameraSettings):
 
 class OakGroup(BaseSettings):
     fov               : Field[float]           = Field(127.0, access=Field.INIT, description="Camera horizontal FOV (°), quoted for the full sensor width")
-    model_chain       : Field[ModelChain]      = Field(ModelChain.PERSONS, access=Field.INIT, description="Models on the cameras: OFF, or PERSONS (YOLOv8n and its tracker, on the devices)")
     color             : Field[bool]            = Field(False, access=Field.INIT, description="Color camera (False = mono)")
     square            : Field[bool]            = Field(True, access=Field.INIT, description="Use square aspect ratio")
     resolution        : Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode, all four cameras. P800 is the full readout, P720 a vertical crop")
     sim_enabled       : Field[bool]            = Field(False, access=Field.INIT, description="Enable simulation mode")
-    replay            : Field[bool]            = Field(False, access=Field.INIT, description="Play on the host without an OAK device: detector and tracker in software")
+    replay            : Field[bool]            = Field(False, access=Field.INIT, description="Play on the host without an OAK device: the recording's tracklets")
     model_path        : Field[str]             = Field("data/models", access=Field.INIT, description="Model files directory")
     flood_light    : Field[float]           = Field(0.8, min=0.0, max=1.0, widget=Widget.slider, description="IR flood light")
     view_tilt         : Field[float]           = Field(0.0, access=Field.INIT, description="Where all four straight images look (°), positive = up")
@@ -116,7 +115,7 @@ class OakGroup(BaseSettings):
     cam_3     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]   = Group(CameraHealthSettings)
     simulator : Group[PlayerSettings]         = Group(PlayerSettings, defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
-    person_detector  : Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
+    camera_person_detector  : Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
     frame_sync: Group[CameraSyncSettings]         = Group(CameraSyncSettings)
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings)
 
@@ -221,13 +220,10 @@ class PcGroup(BaseSettings):
     onnx_path        : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     engine_path      : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     verbose          : Field[bool]      = Field(False, access=Field.INIT, description="Report each model's times")
-    person_detector_enabled: Field[bool] = Field(False, access=Field.INIT, description="Find the players on the PC, live and in playback (restart to switch)")
 
     _model_share: list = [runtime, onnx_path, engine_path, verbose]
 
-    person_detector       : Group[PersonDetectorSettings]  = Group(PersonDetectorSettings, description="The PC's person detector, live and in playback")
-    person_detector_runner: Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's person detector's run")
-    pose                  : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, description="The PC's pose model")
+    pose_detector         : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, description="The PC's pose model")
     pose_detector_runner  : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's pose model's run")
 
 

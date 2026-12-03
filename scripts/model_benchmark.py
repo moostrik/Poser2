@@ -88,13 +88,12 @@ DETECTOR_IMAGE: Path = Path('modules/perception/face/tests/data/face.jpg')
 DEFAULT_STARTUP: dict[str, str] = {'smile': 'Smile', 'low_flow': 'settings'}
 
 # The settings groups of a model, by their paths in the app's setup: the model's own and its runner's
-GROUPS: dict[str, dict[str, tuple[str, str]]] = {
+GROUPS: dict[str, dict[str, tuple[str, ...]]] = {  # () where the apps have not the model
     'pose':         {'low_flow': ('perception.pose_detector', 'perception.pose_detector_runner'),
-                     '': ('pc.pose', 'pc.pose_detector_runner')},
+                     '': ('pc.pose_detector', 'pc.pose_detector_runner')},
     'segmentation': {'low_flow': ('perception.person_segmenter', 'perception.person_segmenter_runner'),
-                     '': ('pc.segmentation', 'pc.person_segmenter_runner')},
-    'person':       {'low_flow': ('perception.person_detector', 'perception.person_detector_runner'),
-                     '': ('pc.person_detector', 'pc.person_detector_runner')},
+                     '': ('pc.person_segmenter', 'pc.person_segmenter_runner')},
+    'person':       {'low_flow': ('perception.person_detector', 'perception.person_detector_runner'), '': ()},
     'face':         {'': ('camera.face_detector', 'camera.face_detector_runner')},
 }
 
@@ -102,8 +101,11 @@ GROUPS: dict[str, dict[str, tuple[str, str]]] = {
 def model_groups(app: str, name: str, app_settings: BaseSettings) -> list[BaseSettings] | None:
     """The settings groups of the model `name` in the app's setup, its own and its runner's; None when the app has not
     the model."""
+    paths: tuple[str, ...] = GROUPS[name].get(app, GROUPS[name][''])
+    if not paths:
+        return None
     groups: list[BaseSettings] = []
-    for path in GROUPS[name].get(app, GROUPS[name]['']):
+    for path in paths:
         group: Any = app_settings
         for part in path.split('.'):
             group = getattr(group, part, None)

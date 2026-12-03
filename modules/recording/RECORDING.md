@@ -281,8 +281,7 @@ capture, after the recorded `pose_latency` and no sooner than the message before
 box. deep_flow takes them in a replay, and low_flow with its `device` at `CAMERA`, in place of the pose
 model, which is then not made and not loaded. One rule for every track: the app's
 settings say whose data is used, and the recording's never mixes with a model's; the PC detector's boxes over the
-camera's or the recorded tracklets (white_space's and hd_trio's `pc.person_detector_enabled`; low_flow's
-on `device` `PC`), the PC's poses or the recorded ones (low_flow's `device`).
+camera's or the recorded tracklets (low_flow's on `device` `PC`), the PC's poses or the recorded ones (low_flow's `device`).
 
 - A frame recorded without an entry, not posed or its poses lost with its image, sends none; an empty entry is an empty
   message, which ends the player as live; a pose recorded as missing goes on without box and points.

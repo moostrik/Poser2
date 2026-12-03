@@ -10,9 +10,9 @@ from modules.recording import ChunkTimer, ChunkTimerSettings, Player, Recorder, 
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
-from modules.tracker import PerCamTracker, OcSortTracker
+from modules.tracker import PerCamTracker
 from modules.pose import nodes, features, analytics, pipeline, FrameDict, PoseRecorder, PoseRecorderSettings
-from modules.perception import pose, segmentation, person, crop, BatchUploader, CameraSync, CropExtractor, Crops, Perception, PerceptionFrameJoin, Masks, PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, Poses
+from modules.perception import pose, segmentation, crop, BatchUploader, CameraSync, CropExtractor, Crops, Perception, PerceptionFrameJoin, Masks, PersonSegmenterModel, PoseDetectorModel, Poses
 from modules.sequencer import SequencerState
 from modules.window import WindowManagerSettings
 
@@ -85,13 +85,6 @@ class HDTrioMain:
         # CAMERA
         self.cameras: list[CameraSource] = []
         self.player: Player | None = None
-        self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of perception
-        self.oc_sort_trackers: list[OcSortTracker] = []                     # its boxes into each camera's tracklets
-        if self.settings.setup.pc.person_detector_enabled:
-            self.person_detector = person.PersonDetector(PersonDetectorModel.YOLOV8N, self.settings.setup.pc.person_detector, self.settings.setup.pc.person_detector_runner)     # the OAK-D's
-            self.oc_sort_trackers = [OcSortTracker(i) for i in range(num_cams)]
-            for oc_sort_tracker in self.oc_sort_trackers:
-                self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, num_cams, data_path=DATA_PATH)
             if self.settings.setup.camera.replay:
@@ -101,13 +94,13 @@ class HDTrioMain:
             else:
                 for i in range(num_cams):
                     cam = self.settings.setup.camera.cameras[i]
-                    self.cameras.append(Camera(cam, i, clips=self.player, warp=cam.warp, model_chain=self.settings.setup.camera.model_chain,
-                                               detector=self.settings.setup.camera.person_detector))
+                    self.cameras.append(Camera(cam, i, clips=self.player, warp=cam.warp, model_chain=ModelChain.PERSONS,
+                                               detector=self.settings.setup.camera.camera_person_detector))
         else:
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(Camera(cam, i, color_sensor=cam.color_sensor, warp=cam.warp, model_chain=self.settings.setup.camera.model_chain,
-                                           detector=self.settings.setup.camera.person_detector))
+                self.cameras.append(Camera(cam, i, color_sensor=cam.color_sensor, warp=cam.warp, model_chain=ModelChain.PERSONS,
+                                           detector=self.settings.setup.camera.camera_person_detector))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
         self.uploader = BatchUploader()    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
         self.tracker = PerCamTracker(self.settings.setup.camera.tracker, num_cams, max_players=1)
@@ -115,36 +108,33 @@ class HDTrioMain:
         # PERCEPTION — each uploaded set and the tracker's players, through the crop step (the pose model's crops and the
         # segmentation's, in one pass, from the same images and boxes) to the models
         pc = self.settings.setup.pc
-        self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, pc.pose, pc.pose_detector_runner, max_players)
+        self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, pc.pose_detector, pc.pose_detector_runner, max_players)
         # The segmentation's crops at the cameras' delivered rows: the largest a player can be
         rows: int = max(frame_size(cam.resolution, cam.square, cam.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
-        self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, pc.segmentation, pc.person_segmenter_runner, max_players,
+        self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, pc.person_segmenter, pc.person_segmenter_runner, max_players,
                                                      segmentation.crop_size(rows))
-        self.crops = CropExtractor((pc.pose, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector),
-                                   (pc.segmentation, *self.segmenter.crop_size, self.segmenter), max_players=max_players)
+        self.crops = CropExtractor((pc.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector),
+                                   (pc.person_segmenter, *self.segmenter.crop_size, self.segmenter), max_players=max_players)
         self.crops.add_set_callback(self.pose_detector.submit)
-        self.perception = Perception(max_players, self.crops, self.pose_detector, self.person_detector, ps.perception)
+        self.perception = Perception(max_players, self.crops, self.pose_detector, settings=ps.perception)
         # the image, the crops, their masks and their poses of one moment (its render reads it: HD_TRIO_PLAN topic B)
         self.perception_frame_join = PerceptionFrameJoin(ps.perception_frame_join, (Crops, Masks, Poses))
 
         # The camera's thread only hands its frames and tracklets over: the frames to the frames' sync and the
         # recorder, the tracklets to the uploader, which straightens them and hands them to the tracker, the board, the tracklets' sync and the recorder. The
-        # tracklets are the camera's, or with the PC detector on the OC-SORT trackers': the tracker gets one source
+        # OAK-D finds the players: its YOLOv8n and its tracker (`PERSONS`)
         for camera in self.cameras:
             camera.add_frame_callback(self.frame_sync.submit)          # the live path first, the recorder after it
             camera.add_frame_callback(self.video_recorder.submit_frame)
             camera.add_tracklet_callback(self.uploader.submit_tracklets)
-        for oc_sort_tracker in self.oc_sort_trackers:
-            oc_sort_tracker.add_tracklet_callback(self._on_detected_tracklets)
-        # What each camera's captures wait for from the first: tracklets with the PC detector on, or with the
-        # device's YOLO on, live and through the clip camera (a replay's where the recording holds them,
-        # `_expect_held_tracklets`), and the poses of each image set. The tracklets go through the uploader, which straightens
+        # What each camera's captures wait for from the first: the tracklets of the device's YOLO, live and through the
+        # clip camera (a replay's where the recording holds them, `_expect_held_tracklets`), and the poses of each image
+        # set; a recording without tracklets has no players in a replay and plays through the OAK-D (-sim, replay off). The tracklets go through the uploader, which straightens
         # and mirrors them as their frame; the OAK-D's warp on the device delivers them straight already
         replaying: bool = self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay
-        camera_detecting: bool = self.settings.setup.camera.model_chain != ModelChain.OFF and not replaying
         for i in range(num_cams):
-            self.video_recorder.expect_tracks(i, tracklets=camera_detecting or self._host_detecting(), poses=True)
-        if self.player is not None and replaying and not self._host_detecting():
+            self.video_recorder.expect_tracks(i, tracklets=not replaying, poses=True)
+        if self.player is not None and replaying:
             self.player.add_jump_callback(partial(self._expect_held_tracklets, self.player))
 
         # DETECTION
@@ -166,8 +156,8 @@ class HDTrioMain:
         self.uploader.add_snapshot_callback(self.perception.submit)
         # The segmentation, the board and the perception frame join read the segmentation's crops, cut from the same
         # images and boxes as the pose model's
-        self.crops.add_image_callback(self.segmenter.submit, pc.segmentation)
-        self.crops.add_finished_image_callback(self._on_crops, pc.segmentation)
+        self.crops.add_image_callback(self.segmenter.submit, pc.person_segmenter)
+        self.crops.add_finished_image_callback(self._on_crops, pc.person_segmenter)
         self.segmenter.add_segmentation_callback(self._on_masks)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
@@ -213,8 +203,6 @@ class HDTrioMain:
         self.panel_server.start()
 
         # The models before perception, perception before the uploader: each stage's inputs come once it runs
-        if self.person_detector is not None:
-            self.person_detector.start()
         self.pose_detector.start()
         self.segmenter.start()
         self.pipeline.start()
@@ -241,22 +229,9 @@ class HDTrioMain:
 
         self.is_running = True
 
-    def _host_detecting(self) -> bool:
-        return self.person_detector is not None
-
     def _on_camera_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """The camera's tracklets (a replay's recorded ones in -sim), straightened as the images are, on the uploader's
-        thread, unless the PC detector is on."""
-        if not self._host_detecting():
-            self._hand_over_tracklets(cam_tracklets)
-
-    def _on_detected_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The OC-SORT trackers' tracklets, on the detector's thread, while the PC detector is on."""
-        if self._host_detecting():
-            self._hand_over_tracklets(cam_tracklets)
-
-    def _hand_over_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The tracklets to the tracker, the board, the tracklets' sync and the recorder."""
+        thread, to the tracker, the board, the tracklets' sync and the recorder."""
         self.tracker.submit_cam_tracklets(cam_tracklets)
         self.board.set_camera_tracklets(cam_tracklets)
         self.tracklet_sync.submit(cam_tracklets)
@@ -271,7 +246,7 @@ class HDTrioMain:
         """A set's poses for one camera, on perception's thread: the perception frame join hears whether
         poses, crops and masks come for the camera's image, so a frame without a player does not wait."""
         taken: bool = asked is not None
-        self.perception_frame_join.expect(cam_id, timestamp, taken and bool(asked) and self.settings.setup.pc.segmentation.enabled)
+        self.perception_frame_join.expect(cam_id, timestamp, taken and bool(asked) and self.settings.setup.pc.person_segmenter.enabled)
 
     def _on_crops(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
         """The segmentation's crops, written, on perception's thread, to the perception frame join, and to the board, which
@@ -346,8 +321,6 @@ class HDTrioMain:
         self.session_osc.stop()
 
         self.pose_detector.stop()
-        if self.person_detector is not None:
-            self.person_detector.stop()
         self.segmenter.stop()
         self.window_similarity.stop()
         self.window_correlator.stop()

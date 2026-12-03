@@ -11,9 +11,9 @@ hd_trio's input is white_space's: the cameras' frames of one moment travel as on
 ([INPUT_THREADS.md](../../modules/flow/INPUT_THREADS.md)). The tracker is `PerCamTracker`: one player per
 camera. The camera's thread only hands its frames and tracklets over; every receiver works on its own thread.
 
-The crops are two, cut by the crop step (`CropExtractor`) in one pass from the same images and boxes: the pose model's (padding in `pc.pose`) at its input
+The crops are two, cut by the crop step (`CropExtractor`) in one pass from the same images and boxes: the pose model's (padding in `pc.pose_detector`) at its input
 size (288 × 384), one antialiased resample from the camera frame rather than a larger crop the runner scales down
-again, and the segmentation's (padding in `pc.segmentation`) at RVM's (768 × 1024), for the segmentation and the board. Both are 3:4, so they
+again, and the segmentation's (padding in `pc.person_segmenter`) at RVM's (768 × 1024), for the segmentation and the board. Both are 3:4, so they
 cover one region, and the mask lines up with the pose's box (`SourceSpace.CROP`). Its motion is the 2D flow on the
 centered mask.
 
@@ -35,11 +35,10 @@ unsynced, so at a cut one pose of an entry can belong to the video chunk on the 
 **(deduction)**, which its capture time says. With the video recorder switched off the poses record alone, by the same
 buttons; a video recorder that fails to start records no poses.
 
-A recording holds the poses, and the tracklets with the device's detector or the PC detector on
-(`Recorder.expect_tracks`); a replay plays the tracklets. The recordings of [version
-1](../../modules/recording/RECORDING.md#the-versions) hold neither, so with them `-sim` finds the players with the PC
-detector (`camera.replay` and `pc.person_detector_enabled` on, the detector on TensorRT; the settings files leave it off,
-so such a replay plays no players until it is switched on). The replay hands the frames on as stored.
+The OAK-D finds the players, its YOLOv8n and its tracker (`PERSONS`, chosen in code). A recording holds the poses and
+the device's tracklets (`Recorder.expect_tracks`); a replay plays the tracklets. The recordings of [version
+1](../../modules/recording/RECORDING.md#the-versions) hold neither, so a replay of one plays no players: such a
+recording plays through the OAK-D (`-sim`, `camera.replay` off). The replay hands the frames on as stored.
 
 ## The show
 

@@ -74,8 +74,8 @@ their results (NaN points, masks and crops None) in capture order.
   ([the camera's poses](#the-cameras-poses)).
 - A tracker annotation (`TrackerAnnotation`) adds `BBoxAzimuth` from its `world_angle`, and `Distance` from its
   `zone_distance` when that is a reading.
-- With the PC detector (a `PersonDetector` given; white_space and hd_trio build it when its `enabled` is on, INIT, live
-  and in playback, low_flow unless the poses are the camera's, and no model is loaded without it), the detector is the last model: after the
+- With the PC detector (a `PersonDetector` given; low_flow builds it on `device` `PC`, live and in playback, and no
+  model is loaded without it), the detector is the last model: after the
   crops, each image of a set that is due goes to it (a None image of a dropped set to none), on the same upload and in submission order
   behind the crop models. A set is due every `interval`-th time, shifted by `offset` (`ScheduledRunner.is_due`), by the stage's one count of its
   sets, dropped ones included, which the crop step reads too. A set that is not due sends the detector and the tracker
@@ -243,7 +243,7 @@ matte back to the crop's size, guided by the full crop. Only the matte is an out
 from it. The engine's one optimization profile spans crops from 384x512 to 1080x1440
 ([TIMING.md](TIMING.md#the-mask-at-the-crops-size)).
 (3) The PC detector runs the camera's model, so the PC's tracker sees the boxes the camera's would: YOLOv8n at the
-OAK-D's size (hd_trio, white_space), YOLO26n at the OAK4's (low_flow), the app's pick in code. YOLO26n is
+OAK-D's size (no app runs it: hd_trio and white_space find their players on the OAK-D), YOLO26n at the OAK4's (low_flow), the app's pick in code. YOLO26n is
 exported with the camera's one-to-one head (`tools/models/export_yolo_to_onnx.py`), its boxes as corners, and
 each model's card (`models.py`) gives its box layout; the suppression runs on both. YOLO26n-seg, the camera's mask
 model, is exported with that head, its candidates' mask coefficients and its prototypes; its card says `masks`, and the

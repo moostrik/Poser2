@@ -5,7 +5,6 @@
     "input_fps": 23.0,
     "render_fps": 65.0,
     "camera": {
-      "model_chain": "PERSONS",
       "color": true,
       "square": true,
       "resolution": "P720",
@@ -102,7 +101,7 @@
         "video_decoder": "iGPU",
         "folder": "intro_1"
       },
-      "person_detector": {
+      "camera_person_detector": {
         "confidence": 0.5,
         "overlap": 0.5
       },
@@ -186,15 +185,10 @@
       "onnx_path": "data/models",
       "engine_path": "apps/hd_trio/data/models",
       "verbose": false,
-      "person_detector_enabled": false,
-      "person_detector": {
-        "confidence": 0.5,
-        "overlap": 0.5
-      },
-      "pose": {
+      "pose_detector": {
         "padding": 0.1
       },
-      "segmentation": {
+      "person_segmenter": {
         "enabled": true,
         "padding": 0.1,
         "reset_enabled": false,
