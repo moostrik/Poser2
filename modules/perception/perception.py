@@ -28,7 +28,7 @@ import numpy as np
 
 from modules.pose import BBox, BBoxAzimuth, Distance, Frame, FrameDict, FrameDictCallback
 from modules.settings import BaseSettings, Field, Widget
-from modules.tracker import TrackerAnnotation, Tracklet
+from modules.camera import TrackerAnnotation, Tracklet
 from modules.utils import Broadcast, BoxKalmanFilter, Rect, Stage
 
 from .pose import PoseSetCallback

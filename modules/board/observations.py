@@ -4,7 +4,8 @@ from threading import Lock
 from typing import Protocol, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from modules.tracker import PanoramicAnnotation, Tracklet
+    from modules.camera import Tracklet
+    from modules.tracker import PanoramicAnnotation
 
 
 class HasObservations(Protocol):

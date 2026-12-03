@@ -13,9 +13,8 @@ import numpy as np
 
 from modules.camera import CameraCrop
 from modules.camera.oak4.pose_crop import CROP_FORMAT, CROP_FRAMES, CROPS, FRAMES, LAST_POSES, POSE_FORMAT, \
-    SETTINGS, TRACKLETS, CameraPoseCropSettings, PickerFunctions, crop_rectangle, crop_script, pack_settings, unpack_crops
+    SETTINGS, TRACKLETS, CameraPoseCropSettings, crop_rectangle, crop_script, pack_settings, unpack_crops
 from modules.pose import NUM_KEYPOINTS
-from modules.tracker import expired_slots, first_stamps, pick_players, player_slots
 from modules.utils import Rect
 
 FRAME: tuple[int, int] = (992, 800)
@@ -26,7 +25,6 @@ BOXES: list[Rect] = [Rect(0.35, 0.15, 0.2, 0.8),        # standing: the height c
                      Rect(0.77, 0.14, 0.23, 0.86),      # at the frame's edge, its crop past it
                      Rect(0.0, 0.0, 1.0, 1.0),
                      Rect(0.5, 0.5, 0.01, 0.015)]
-PICKER = PickerFunctions(player_slots, first_stamps, pick_players, expired_slots)     # the app's
 
 
 def rectangle(box: Rect) -> tuple[float, float, float, float]:
@@ -50,7 +48,7 @@ class CropRectangleTest(unittest.TestCase):
         self.assertAlmostEqual(rectangle(BOXES[0])[3], 0.8 * FRAME[1] * 1.25)
 
     def test_the_script_runs_the_function_tested(self) -> None:
-        source: str = crop_script(*CROP, dai.ImgFrame.Type.BGR888i, 0, 1, PICKER)
+        source: str = crop_script(*CROP, dai.ImgFrame.Type.BGR888i, 0, 1)
         compile(source, 'script', 'exec')
         scope: dict = {}
         exec(source[:source.index('try:')], scope)          # what the device defines before its loop
@@ -137,7 +135,7 @@ class CropScriptTest(unittest.TestCase):
         outputs[CROPS].send = on_crops
         errors: list[str] = []
         node = SimpleNamespace(inputs=inputs, outputs=outputs, error=errors.append)
-        exec(crop_script(*CROP, dai.ImgFrame.Type.BGR888i, 0, max_players, PICKER),
+        exec(crop_script(*CROP, dai.ImgFrame.Type.BGR888i, 0, max_players),
              {'node': node, 'Tracklet': dai.Tracklet, 'Buffer': MagicMock, 'ImageManipConfig': MagicMock(),
               'RotatedRect': MagicMock(), 'Point2f': MagicMock(), 'Size2f': MagicMock(), 'ImgFrame': MagicMock()})
         self.assertEqual(errors, [''])              # the frames ran out, and nothing else went wrong

@@ -10,12 +10,12 @@ are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
   [TRACKING.md](../../apps/white_space/docs/TRACKING.md).
 - Every length is a radius from the fixture axis, the physical center the installation is taped from.
 
-| app         | tracker            | players                            |
-|-------------|--------------------|------------------------------------|
-| hd_trio     | `PerCamTracker`    | one per camera                     |
-| deep_flow   | `PerCamTracker`    | one per camera                     |
-| low_flow    | `PerCamTracker`    | up to `max_players` per camera     |
-| white_space | `PanoramicTracker` | up to `max_players` across the rig |
+| app         | tracker                                          | players                            |
+|-------------|--------------------------------------------------|------------------------------------|
+| hd_trio     | `PerCamTracker`                                  | one per camera                     |
+| deep_flow   | the camera's own                                 | one per camera                     |
+| low_flow    | `PerCamTracker`, or the camera's own at `CAMERA` | up to `max_players` per camera     |
+| white_space | `PanoramicTracker`                               | up to `max_players` across the rig |
 
 ---
 
@@ -40,7 +40,7 @@ measured live.
 
 Both host trackers run one thread. A camera's message is queued (`submit_cam_tracklets`); the tracklet bang (`update`) wakes it for a tick at the time of the message that triggered
 it. A tick takes the queued messages through the intake, expires, and emits a `TrackletDict` keyed by player slot.
-`Tracklet.track_id` is that slot. A `Tracklet` is generic over its annotation: `Tracklet[None]` as the camera
+`Tracklet` (`modules/camera`'s contract, as a camera that picks its players hands them on the same message) has the slot as `track_id`. A `Tracklet` is generic over its annotation: `Tracklet[None]` as the camera
 reports it and in the per-camera tracker, `Tracklet[PanoramicAnnotation]` in the panoramic store and on its
 channels; perception takes either, reading only the `TrackerAnnotation` protocol.
 
@@ -66,10 +66,11 @@ player not detected for `stay.timeout` is removed, which in deep_flow and low_fl
 has no timeout of its own there. Its range ends at `LOST_TIME`, as the device's or the OC-SORT tracker's REMOVED ends a
 player whatever it says. A person past `max_players` is ignored until a slot is free.
 
-Each chain has one decision. With `camera_picks` the OAK4 picks, before its crops, with the same function on the same
-thresholds ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)): its tracklets name their slots (`CameraTracklet.track_id`), of its
-crop list, with or without a pose of the frame, and the tracker takes those. A player whose tracklet names none is LOST, and one whose slot names another track is
-removed, its slot taken with the next message. deep_flow's does so, low_flow's with `pose_producer` `CAMERA`; a recording played on the PC names no slots, so there the tracker picks.
+Each device runs one tracker. Where the OAK4 picks its players, before its crops ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)),
+its own tracking is the only tracker: the camera hands on its players itself, and the PC runs none. That is deep_flow,
+and low_flow live or fed with `pose_producer` `CAMERA`; a replay of deep_flow hands on the recorded players
+([RECORDING.md](../recording/RECORDING.md#the-replay-camera)), one of low_flow runs this tracker. The camera's picker
+follows this one's rule, as its own copy.
 
 ## The OC-SORT tracker
 
@@ -100,7 +101,7 @@ last:
 | `INERTIA`         | 0.3941737 | fixed in `OCSTracker::init`                                     | the weight of the momentum           |
 | `COST_LIMIT`      | 0.01      | fixed, `execLapjv`                                              | the cost a pair is left at           |
 | `FRAME`           | 640 x 512 | the frame the OAK4's tracker sees, the network's **(deduction)** | the pixels the filter counts in      |
-| `LOST_TIME`       | 2 s       | `trackletMaxLifespan`, set to `LOST_TIME` at the OAK4's `fps`   | how long a track is LOST             |
+| `LOST_TIME`       | 2 s       | `trackletMaxLifespan`, at the camera's own `LOST_TIME`, equal   | how long a track is LOST             |
 
 Constants not listed are the algorithm's own (the filter's noise) or have no effect here: depthai's `trackerThreshold`
 (0), its maximum of 60 objects, and its BYTE round, which its detection threshold of 0 leaves without boxes.

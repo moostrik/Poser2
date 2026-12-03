@@ -8,13 +8,13 @@ OAK4, their depth beside it.
 import time
 from functools import partial
 
-from modules.camera import CameraSource, CameraHealth, CameraTracklets, ReprojectionPlacement, TiltCorrection
-from modules.camera.oak4 import Camera, DepthModel, ModelChain, PickerFunctions
+from modules.camera import CameraSource, CameraHealth, CameraTracklets, ReprojectionPlacement, TiltCorrection, TrackletDict
+from modules.camera.oak4 import Camera, DepthModel, ModelChain, picker_gates
 from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
-from modules.tracker import PerCamTracker, expired_slots, first_stamps, pick_players, player_slots
+from modules.tracker import PlayerGates
 from modules.pose import pipeline, FrameDict, configure_features
 from modules.perception import CameraPoseProducer, GpuDepth, GpuImage, Depth, PerceptionFrameJoin, SerialUploader
 from modules.utils import PerformanceTimer
@@ -75,11 +75,8 @@ class DeepFlowMain:
             for i in range(num_cams):           # live, or in -sim fed the recordings, their depth beside
                 cam = self.settings.setup.camera.cameras[i]
                 self.cameras.append(Camera(cam, cam_id=i, depth_model=DepthModel.NEURAL_480, depth=cam.depth, clips=self.player,
-                                           model_chain=ModelChain.POSES_L, detector=perception.person_detector, crop=perception.pose_crop,
-                                           picker=PickerFunctions(player_slots, first_stamps, pick_players, expired_slots), max_players=max_players,
+                                           model_chain=ModelChain.POSES_L, detector=perception.person_detector, crop=perception.pose_crop, max_players=max_players,
                                            reprojection_placement=ReprojectionPlacement.CAMERA))
-        self.tracker = PerCamTracker(perception.tracker, num_cams, max_players,
-                                     camera_picks=not replaying)       # a replay's tracklets name no slots
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # POSES — the camera's, in a replay the recording's as the camera's, made into the pose pipeline's frames
         self.pose_producer = CameraPoseProducer(max_players)
@@ -89,26 +86,24 @@ class DeepFlowMain:
         self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join,(Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
 
         # The camera's thread only hands its frames and tracklets over: the frames to the uploader and to the recorder
-        # as they came, the tracklets to the uploader, which straightens them with their frame and hands them to the
-        # tracker, the board and the recorder.
+        # as they came, the tracklets to the uploader, which straightens them with their frame and hands them, with the
+        # players the camera holds, to the board and the recorder. The camera's tracking is the only one: no tracker here.
         for source in self.cameras:
             source.add_frame_callback(self.uploader.submit_frame)           # the live path first, the recorder after it
             source.add_frame_callback(self.recorder.submit_frame)
             source.add_tracklet_callback(self.uploader.submit_tracklets)
-        # What each camera's frames wait for from the first: tracklets, of a replay where the recording holds them
-        # (`_expect_held_tracks`), and the poses, of a replay so too
+        # What each camera's frames wait for from the first: tracklets with the players held, of a replay where the
+        # recording holds them (`_expect_held_tracks`), and the poses, of a replay so too
         for i in range(num_cams):
-            self.recorder.expect_tracks(i, tracklets=not replaying, poses=not replaying)
+            self.recorder.expect_tracks(i, tracklets=not replaying, poses=not replaying, players=not replaying)
         if self.player is not None and replaying:
             self.player.add_jump_callback(partial(self._expect_held_tracks, self.player))
-        # The tracklets in the straight image: to the tracker, the board, the tracker's update and the recorder
-        self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
+        # The tracklets in the straight image: to the board, their players to it for the perception monitor, and to
+        # the recorder
+        self._players: dict[int, TrackletDict[None]] = {}          # each camera's newest, on the uploader's thread
         self.uploader.add_tracklet_callback(self.board.set_camera_tracklets)
         self.uploader.add_tracklet_callback(self._on_tracklets)
         self.uploader.add_tracklet_callback(self.recorder.submit_tracklets)
-
-        # The tracker's players to the board, for the perception monitor
-        self.tracker.add_tracklet_callback(self.board.set_tracklets)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. The producer's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames
@@ -137,7 +132,7 @@ class DeepFlowMain:
 
         # RENDER
         self.render = DeepFlowRender(self.board, self.settings.setup.render, self.settings.setup.flow, self.settings.setup.render.window, self.settings.setup.render.recorder, f'{DATA_PATH}/screen_recordings',
-                                     perception.tracker, num_cams=len(self.cameras), max_players=max_players)
+                                     lambda: PlayerGates(*picker_gates(perception.pose_crop)), num_cams=len(self.cameras), max_players=max_players)
         self.render.add_exit_callback(self.stop)
         for source in self.cameras:
             self.render.add_update_callback(source.update)
@@ -161,7 +156,6 @@ class DeepFlowMain:
         self.pipeline.start()
         self.pose_producer.start()
         self.perception_frame_join.start()
-        self.tracker.start()
         self.uploader.start()
         for camera in self.cameras:
             camera.start()
@@ -187,14 +181,19 @@ class DeepFlowMain:
         self.recorder.submit_poses(poses, timestamps, time.perf_counter())
 
     def _expect_held_tracks(self, player: Player) -> None:
-        """A recording starts to play, on the player's thread: the recorder hears whether tracklets and poses come, which
-        they do where the recording holds them."""
+        """A recording starts to play, on the player's thread: the recorder hears whether tracklets, poses and players
+        come, which they do where the recording holds them."""
         for source in self.cameras:
-            self.recorder.expect_tracks(source.cam_id, tracklets=Track.TRACKLETS in player.held, poses=Track.POSES in player.held)
+            self.recorder.expect_tracks(source.cam_id, tracklets=Track.TRACKLETS in player.held, poses=Track.POSES in player.held,
+                                        players=Track.PLAYERS in player.held)
 
     def _on_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The tracklets have reached the tracker's queue: its update, at their capture time."""
-        self.tracker.update(cam_tracklets.timestamp)
+        """A camera's tracklets in the straight image, on the uploader's thread: the players it holds, with every other
+        camera's newest, to the board; none of a replay whose recording holds no players."""
+        if cam_tracklets.players is None:
+            return
+        self._players[cam_tracklets.cam_id] = cam_tracklets.players
+        self.board.set_tracklets({slot: player for players in self._players.values() for slot, player in players.items()})
 
     def _on_depth(self, depth: GpuDepth) -> None:
         """An uploaded depth, on the uploader's thread, to the perception frame join."""
@@ -228,7 +227,6 @@ class DeepFlowMain:
         self.chunk_timer.stop()
         self.recorder.stop()
 
-        self.tracker.stop()
         self.osc_sound.stop()
 
         self.pose_producer.stop()

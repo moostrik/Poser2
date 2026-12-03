@@ -10,7 +10,7 @@ import logging
 import depthai as dai
 
 
-from .. import LOST_TIME, Projection, ReprojectionPlacement, require_placement
+from .. import Projection, ReprojectionPlacement, require_placement
 from .depth_match import CAPTURE_TOLERANCE
 from ..oak_device import add_system_logger, CameraPersonDetectorSettings, IMU_RATE_HZ, TRACKER_PERSON_LABEL
 from ..geometry import CameraResolution, MountConfig, frame_size, mode_size, WARP_MESH, warp_mesh, warp_reprojection_of
@@ -20,7 +20,7 @@ from .color_warp import ColorWarpNodes
 from .models import CHAINS, ChainModels, ModelChain, nn_frame_type, check_keypoints, TRACKER_TYPE
 from .nms import add_nms, NmsNodes
 from .player_masks import add_player_masks
-from .pose_crop import add_pose_crop, PickerFunctions, PoseCropNodes
+from .pose_crop import LOST_TIME, add_pose_crop, PoseCropNodes
 from .pose_gather import add_pose_gather
 from .sensor import SENSOR_SOCKET, STEREO_SOCKETS, STEREO_SIZE, DEPTH_MODELS, DepthModel, direct_size
 
@@ -151,12 +151,11 @@ def build_pipeline(
     cam_id: int = 0,
     max_players: int = 1,
     detector: CameraPersonDetectorSettings | None = None,
-    picker: PickerFunctions | None = None,
 ) -> PipelineOutputs:
     """Build the camera's pipeline into `pipeline`, the one bound to its device, on the frames of its source
     (`add_camera`), whose sensor `control` sets, or of a recording (`add_clips`), `control` None: no sensor and so no
     IMU; on `model_frames`, the same frames or straightened (`add_color_warp`), the `model_chain` with its archives from
-    `models` (`CHAINS`), its pose model on up to `max_players` players, its detector with the thresholds of `detector`, its players picked by `picker`;
+    `models` (`CHAINS`), its pose model on up to `max_players` players, its detector with the thresholds of `detector`;
     and the depth of `depth_model`, none for OFF."""
     chain_models: ChainModels | None = CHAINS.get(model_chain)
     logger.info("OAK4 pipeline: %s%s", f'model chain {model_chain.name}',
@@ -166,9 +165,8 @@ def build_pipeline(
     if chain_models is not None:
         assert detector is not None
         if chain_models.pose is not None:
-            assert picker is not None
             chain = add_pose_chain(pipeline, model_frames, models / chain_models.detector, models / chain_models.pose,
-                                   detector, picker, cam_id, max_players, fps, masks=chain_models.masks)
+                                   detector, cam_id, max_players, fps, masks=chain_models.masks)
         else:
             chain = add_detector_chain(pipeline, model_frames, models / chain_models.detector, detector, fps)
     depth: dai.Node.Output | None = None
@@ -240,8 +238,7 @@ def add_tracker(pipeline: dai.Pipeline, frames: dai.Node.Output, detections: dai
 
 
 def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, detector_archive: Path,
-                   pose_archive: Path, detector: CameraPersonDetectorSettings, picker: PickerFunctions, cam_id: int,
-                   max_players: int, fps: float,
+                   pose_archive: Path, detector: CameraPersonDetectorSettings, cam_id: int, max_players: int, fps: float,
                    masks: bool = False) -> ModelChainOutputs:
     """A pose chain, all on the device: the detector and its tracker, and beside them a crop of each picked player
     as the PC's crop step cuts it, by the tracker's last box or the last pose (`add_pose_crop`, which the gathered poses
@@ -252,7 +249,7 @@ def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, detector_arc
     detection = add_detector(pipeline, frames, dai.NNArchive(detector_archive), detector)
     nms: NmsNodes = add_nms(pipeline, detection.out, detector.overlap)
     tracklets: dai.Node.Output = add_tracker(pipeline, detection.passthrough, nms.kept, fps)
-    crop: PoseCropNodes = add_pose_crop(pipeline, frames, tracklets, pose_archive, cam_id, max_players, picker)
+    crop: PoseCropNodes = add_pose_crop(pipeline, frames, tracklets, pose_archive, cam_id, max_players)
     archive = dai.NNArchive(pose_archive)
     check_keypoints(archive)
     network: dai.node.NeuralNetwork = pipeline.create(dai.node.NeuralNetwork).build(crop.pictures, archive)

@@ -7,12 +7,12 @@ import math
 import time
 from dataclasses import replace
 from pathlib import Path
-from threading import Thread, Event
+from threading import Event, Lock, Thread
 
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrop, CameraMasks, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraMasksCallback, CameraPosesCallback, \
+from .. import CameraPlayers, TrackletDict, CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrop, CameraMasks, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraMasksCallback, CameraPosesCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ClipFrame, ClipInfo, ClipSource
 from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report
 from ..oak_device import OakReadings, clock_offset, capture_time, read_lens_calibration, lens_report, \
@@ -31,7 +31,7 @@ from .models import ModelChain
 from .player_masks import unpack_masks
 from .sensor import SENSOR_SOCKET, DepthModel
 from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, delivered_size, ModelChainOutputs, PipelineOutputs
-from .pose_crop import CameraPoseCropSettings, PickerFunctions, unpack_crops
+from .pose_crop import CameraPoseCropSettings, unpack_crops
 from .pose_gather import unpack_poses
 from .slot_join import SlotJoin
 from .lost_poses import LostPoses
@@ -56,14 +56,14 @@ class Camera(Thread):
     def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth_model: DepthModel = DepthModel.OFF,
                  depth: DepthSettings | None = None, warp: WarpSettings | None = None, clips: ClipSource | None = None,
                  model_chain: ModelChain = ModelChain.OFF, detector: CameraPersonDetectorSettings | None = None,
-                 crop: CameraPoseCropSettings | None = None, picker: PickerFunctions | None = None, max_players: int = 1,
+                 crop: CameraPoseCropSettings | None = None, max_players: int = 1,
                  reprojection_placement: ReprojectionPlacement = ReprojectionPlacement.PC) -> None:
         """`depth_model`: the camera delivers depth, its own Neural Depth or with `clips` the recording's, by the live
         filters of `depth`; OFF, no depth. `warp`: the app's
         device warp calibration and Straighten, for a grey camera; None, the warp at 0 and 0 with no Straighten.
         `model_chain`: the models that run on the camera, its detector with the thresholds of `detector`, a mask chain
         with each frame's player masks (`add_masks_callback`); a pose chain picks the up to `max_players` players it
-        poses with the app's `picker` by the gates of `crop`, and cuts their crops by its padding. `reprojection_placement`: where
+        poses by the gates of `crop`, and cuts their crops by its padding. `reprojection_placement`: where
         the grey frame, or the color frame's models' copy, is straightened."""
         if depth_model != DepthModel.OFF and depth is None:
             raise ValueError(f'the OAK4: depth_model {depth_model.name} takes the filters of a depth group, which this '
@@ -71,12 +71,11 @@ class Camera(Thread):
         if model_chain != ModelChain.OFF and detector is None:
             raise ValueError(f'the OAK4: model_chain {model_chain.name} takes the thresholds of a detector, which this '
                              f'app has not')
-        if model_chain.poses and (crop is None or picker is None):
+        if model_chain.poses and crop is None:
             raise ValueError(f'the OAK4: model_chain {model_chain.name} picks and cuts its players by the settings '
-                             f'of a pose crop and a picker, which this app has not')
+                             f'of a pose crop, which this app has not')
         self.detector: CameraPersonDetectorSettings | None = detector
         self.crop: CameraPoseCropSettings | None = crop
-        self.picker: PickerFunctions | None = picker
         self.max_players: int = max_players
         self.warp: WarpSettings | None = warp
         super().__init__()
@@ -134,6 +133,8 @@ class Camera(Thread):
         self.depth_drops: DropWarning = DropWarning(stage, 'depth')
 
         self.slot_join: SlotJoin | None = SlotJoin(on_dropped=self.tracklet_drops.add) if model_chain.poses else None
+        self.players: CameraPlayers | None = CameraPlayers() if model_chain.poses else None
+        self._join_lock: Lock = Lock()          # the join's two threads hand its frames on one at a time, in order
 
         self.lost_poses: LostPoses | None = LostPoses() if model_chain.poses else None
 
@@ -323,10 +324,12 @@ class Camera(Thread):
             outputs: PipelineOutputs = build_pipeline(self.pipeline, frames, warp.out if warp is not None else frames, control,
                                                       self.fps, self.model_chain, Path(self.model_path),
                                                       depth_model=self.depth_model, cam_id=self.cam_id,
-                                                      max_players=self.max_players, detector=self.detector,
-                                                      picker=self.picker)
+                                                      max_players=self.max_players, detector=self.detector)
             if self.slot_join is not None:
                 self.slot_join.clear()        # the new pipeline numbers its frames anew
+            if self.players is not None:
+                with self._join_lock:
+                    self.players.clear()
             if self.lost_poses is not None:
                 self.lost_poses.clear()
             self._setup_queues(outputs, clips)
@@ -639,8 +642,9 @@ class Camera(Thread):
             self.tracklet_drops.warn(arrival)
             self._emit_tracklets(tracklets, timestamp, arrival)
             return
-        for frame_time, joined in self.slot_join.put_tracklets(msg.getSequenceNum(), timestamp, tracklets):
-            self._emit_tracklets(joined, frame_time, arrival)
+        with self._join_lock:
+            for frame_time, joined, crops in self.slot_join.put_tracklets(msg.getSequenceNum(), timestamp, tracklets):
+                self._emit_tracklets(joined, frame_time, arrival, crops)
         self.tracklet_drops.warn(arrival)
 
     def _crops_callback(self, name: str, msg: dai.Buffer) -> None:
@@ -652,8 +656,9 @@ class Camera(Thread):
         self.crop_drops.warn(arrival)
         crops: list[CameraCrop] = unpack_crops(bytes(msg.getData()))
         if self.slot_join is not None:
-            for frame_time, joined in self.slot_join.put_crops(msg.getSequenceNum(), timestamp, crops):
-                self._emit_tracklets(joined, frame_time, arrival)
+            with self._join_lock:
+                for frame_time, joined, held in self.slot_join.put_crops(msg.getSequenceNum(), timestamp, crops):
+                    self._emit_tracklets(joined, frame_time, arrival, held)
             self.tracklet_drops.warn(arrival)
 
     def _poses_callback(self, name: str, msg: dai.Buffer) -> None:
@@ -707,11 +712,14 @@ class Camera(Thread):
                                          confidence=confidence, source_frame=sent.source_frame if sent is not None else None,
                                          straightened=self.straightened and kind != FrameType.DEPTH))
 
-    def _emit_tracklets(self, tracklets: list[CameraTracklet], timestamp: float, arrival: float) -> None:
+    def _emit_tracklets(self, tracklets: list[CameraTracklet], timestamp: float, arrival: float,
+                        crops: list[CameraCrop] | None = None) -> None:
+        """A frame's tracklets to every callback; of a pose chain with the players it holds, made with its crop list."""
         if not self.running:
             return
+        players: TrackletDict[None] | None = self.players.update(tracklets, crops) if self.players is not None else None
         self._tracklet_callbacks(CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets,
-                                                arrival=arrival, straightened=self.models_straight))
+                                                arrival=arrival, straightened=self.models_straight, players=players))
 
     def _emit_poses(self, poses: list[CameraPose], timestamp: float) -> None:
         if not self.running:

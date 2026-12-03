@@ -6,8 +6,8 @@ import time
 import unittest
 from pathlib import Path
 
-from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus
-from modules.tracker import PanoramicAnnotation, Tracklet
+from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus, Tracklet
+from modules.tracker import PanoramicAnnotation
 from modules.utils import DropWarning, Rect
 
 from apps.white_space.tracker_journal import (

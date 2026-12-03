@@ -8,11 +8,11 @@ import time
 import unittest
 from dataclasses import replace
 
-from modules.camera import CameraResolution, CameraTracklet, CameraTracklets, TrackingStatus, frame_coverage, frame_size, \
+from modules.camera import CameraResolution, CameraTracklet, CameraTracklets, TrackingStatus, Tracklet, TrackletDict, frame_coverage, frame_size, \
     frame_window, mode_size, warp_reprojection, warp_mesh
 from modules.tracker import (
     PanoramicTracker, PanoramicTrackerSettings, PanoramicAnnotation, Rejection,
-    Tracklet, TrackletDict, camera_bearing, camera_local_to_azimuth, focus_distance,
+    camera_bearing, camera_local_to_azimuth, focus_distance,
     row_from_elevation, row_model, wrap180,
 )
 from modules.tracker.panoramic.players import PlayerSlots

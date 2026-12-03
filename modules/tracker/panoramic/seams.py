@@ -3,7 +3,7 @@ import math
 from itertools import combinations
 
 # Local application imports
-from ..tracklet import Tracklet
+from modules.camera import Tracklet
 from .panoramic_annotation import PanoramicAnnotation
 from .observations import ObservationStore
 from .rig import Rig, height_is_measured

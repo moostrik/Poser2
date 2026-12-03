@@ -11,8 +11,8 @@ from unittest.mock import patch
 import numpy as np
 
 from modules import video
-from modules.camera import CameraTracklet, DepthAlignment, FrameReadings, SourceFrame, TrackingStatus
-from modules.recording.chunk import IMAGE_TRACKS, VERSION, ChunkInfo, Track, FrameMetadata, RefusedError, VersionError, finish_unmerged, frame_line, info_line, \
+from modules.camera import CameraTracklet, DepthAlignment, FrameReadings, SourceFrame, Tracklet, TrackingStatus
+from modules.recording.chunk import IMAGE_TRACKS, VERSION, ChunkInfo, Track, FrameMetadata, chunk_tracks, RefusedError, VersionError, finish_unmerged, frame_line, info_line, \
     info_values, make_chunk_name, make_file_name, make_folder_name, make_metadata_name, merge_chunk, parse_metadata, read_metadata, tags_info
 from modules.recording.player.chunk_readers import ChunkReaders, Decoding
 from modules.recording.player.recording_folder import RecordingFolder
@@ -64,6 +64,20 @@ class MetadataTest(unittest.TestCase):
             + frame_line(1, FrameMetadata(1.6))
         self.assertEqual([frame.source_frame for frame in parse_metadata(text).frames], [SourceFrame(1, 42), None])
 
+    def test_the_players_read_back_and_their_track_is_held(self) -> None:
+        players = {1: Tracklet(0, 1, timestamp=1.5, created_at=1.25, last_active=1.5, status=TrackingStatus.TRACKED,
+                               roi=Rect(0.25, 0.1875, 0.5, 0.125), device_id=7, device_age=12)}
+        text = info_line(ChunkInfo(900, 720, LENS, True, 60.0, players=True)) + frame_line(0, FrameMetadata(1.5, players=players)) \
+            + frame_line(1, FrameMetadata(1.6, players={})) + frame_line(2, FrameMetadata(1.7))
+        metadata = parse_metadata(text)
+        self.assertEqual([frame.players for frame in metadata.frames], [players, {}, None])
+        self.assertIn(Track.PLAYERS, chunk_tracks(metadata.info))
+
+    def test_a_tracklet_reads_back_with_its_slot(self) -> None:
+        tracklet = CameraTracklet(0, 4, TrackingStatus.TRACKED, Rect(0.25, 0.1875, 0.5, 0.125), 9, 1.5, track_id=2)
+        text = info_line(ChunkInfo(900, 720, LENS, True, 60.0, tracklets=True)) + frame_line(0, FrameMetadata(1.5, tracklets=[tracklet]))
+        self.assertEqual(parse_metadata(text).frames[0].tracklets, [tracklet])
+
     def test_the_depth_alignment_reads_back(self) -> None:
         alignment = DepthAlignment([[212.4, 0.0, 240.6], [0.0, 212.4, 149.4], [0.0, 0.0, 1.0]], LENS, (896, 720),
                                    [[1.0, 0.0, 0.0, -0.0376], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]])
@@ -104,7 +118,7 @@ class MissingNumberTest(unittest.TestCase):
         self.check(line)
 
     def test_the_nan_of_a_chunk_written_before_is_read(self) -> None:
-        self.check(frame_line(0, self.frame()).replace(', "source_frame": null', '').replace('null', 'NaN'))
+        self.check(frame_line(0, self.frame()).replace(', "track_id": null', '').replace(', "source_frame": null, "players": null', '').replace('null', 'NaN'))
 
     def test_the_writer_refuses_a_nan(self) -> None:
         with self.assertRaises(ValueError):

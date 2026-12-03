@@ -47,5 +47,6 @@ def plays_poses(producer: PoseProducerType, replaying: bool) -> bool:
 
 
 def camera_picks(producer: PoseProducerType, replaying: bool) -> bool:
-    """Whether the camera picks the players: with its poses. A recording played on the PC names no slots."""
+    """Whether the camera picks the players, its tracking the only one: with its poses, live or fed. A replay's players
+    are the PC tracker's, of the recorded tracklets."""
     return producer == PoseProducerType.CAMERA and not replaying

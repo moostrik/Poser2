@@ -2,9 +2,8 @@
 
 import unittest
 
-from modules.camera import CameraTracklet, TrackingStatus
+from modules.camera import CameraTracklet, TrackingStatus, Tracklet
 from modules.render.shared.perception_monitor_layer import FOUND, LOST, NOBODY, tracklet_color
-from modules.tracker import Tracklet
 from modules.utils import Color, Rect
 
 

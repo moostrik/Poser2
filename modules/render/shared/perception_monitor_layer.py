@@ -2,16 +2,17 @@
 the color, and over them the tracker's boxes and areas and a stage's pose points."""
 
 from enum import IntEnum
+from collections.abc import Callable
 from typing import Protocol
 
 from OpenGL.GL import GL_RGBA16F
 
 from modules.board import HasCameraTracklets, HasFrames, HasTracklets
-from modules.camera import CameraTracklet, TrackingStatus
+from modules.camera import CameraTracklet, TrackingStatus, Tracklet
 from modules.gl import BlendState, Colormap, Fbo, Texture, clear_color
 from modules.pose import FrameDict
 from modules.settings import BaseSettings, Field
-from modules.tracker import PerCamTrackerSettings, PlayerGates, Tracklet, player_gates
+from modules.tracker import PlayerGates
 from modules.utils import Color
 from ..layer_base import LayerBase
 from ..modules.flow import DepthColormap, DepthDrawMode
@@ -67,11 +68,11 @@ def tracklet_color(tracklet: CameraTracklet, player: Tracklet[None] | None) -> C
 class PerceptionMonitorLayer(LayerBase):
     """The perception frame's `image` and `depth` as `settings.show` says, the depth on a log scale over `depth_range`
     (without a depth, the image), and over them, as `settings` says, camera `cam_id`'s boxes, the pose's points and the
-    areas of the `tracker`'s settings; drawn again with each new frame, with new tracklets, players and poses, and with
+    areas of the picker's `gates`, the camera's or the PC tracker's as they are now; drawn again with each new frame, with new tracklets, players and poses, and with
     a changed setting."""
 
     def __init__(self, cam_id: int, board: PerceptionMonitorBoard, image: PerceptionImageLayer, settings: PerceptionMonitorSettings,
-                 tracker: PerCamTrackerSettings, *, depth: PerceptionDepthLayer | None = None,
+                 gates: Callable[[], PlayerGates], *, depth: PerceptionDepthLayer | None = None,
                  depth_range: DepthRange | None = None) -> None:
         self._cam_id: int = cam_id
         self._board: PerceptionMonitorBoard = board
@@ -79,7 +80,7 @@ class PerceptionMonitorLayer(LayerBase):
         self._depth: PerceptionDepthLayer | None = depth
         self._depth_range: DepthRange | None = depth_range
         self.settings: PerceptionMonitorSettings = settings
-        self._tracker: PerCamTrackerSettings = tracker
+        self._gates: Callable[[], PlayerGates] = gates
         self._fbo: Fbo = Fbo()
         self._tracklets: TrackletDraw = TrackletDraw(cam_id, board, self._tracklet_color)
         self._pose: PoseDraw = PoseDraw(cam_id, board, PoseDrawSettings(), line_width=POSE_LINE_WIDTH)
@@ -123,7 +124,7 @@ class PerceptionMonitorLayer(LayerBase):
         show: PerceptionMonitorView = PerceptionMonitorView(s.show)
         depth_range: DepthRange | None = self._depth_range
         near, far = (depth_range.near, depth_range.far) if depth_range is not None else (0.0, 0.0)
-        gates: PlayerGates | None = player_gates(self._tracker) if s.areas else None
+        gates: PlayerGates | None = self._gates() if s.areas else None
         drawn: tuple = (self._image.timestamp, show, s.colormap, near, far, s.tracklets, gates, stage)
         if (drawn == self._drawn and tracklets is self._drawn_tracklets and players is self._drawn_players
                 and poses is self._drawn_poses) or not self._fbo.allocated:

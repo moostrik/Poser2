@@ -84,7 +84,7 @@ class LostPosesTest(unittest.TestCase):
 class LostPosesOfACameraTest(unittest.TestCase):
     def test_a_lost_frame_goes_out_ahead_of_the_next_poses_at_its_capture(self) -> None:
         camera = Camera(Oak4CameraSettings(), model_chain=ModelChain.POSES_L, detector=MagicMock(),
-                        crop=MagicMock(), picker=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
+                        crop=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
         assert camera.lost_poses is not None
         camera.running = True
         out: list[CameraPoses] = []

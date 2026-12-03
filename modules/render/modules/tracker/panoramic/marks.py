@@ -13,8 +13,8 @@ import math
 from dataclasses import dataclass
 
 # Local application imports
-from modules.camera import TrackingStatus
-from modules.tracker import PanoramicAnnotation, Rejection, Tracklet, camera_azimuth, \
+from modules.camera import TrackingStatus, Tracklet
+from modules.tracker import PanoramicAnnotation, Rejection, camera_azimuth, \
     camera_local_to_azimuth, center_distance, elevation_from_row, focus_distance, wrap180
 
 from .strip import center_elevation, strip_y

@@ -13,9 +13,9 @@ from dataclasses import replace
 
 from modules.render.modules.tracker.panoramic.marks import Mark, MarkContext, build_marks
 from modules.render.modules.tracker.panoramic.strip import strip_spans, strip_y
-from modules.camera import TrackingStatus
+from modules.camera import TrackingStatus, Tracklet
 from modules.tracker import PanoramicAnnotation, PanoramicTracker, PanoramicTrackerSettings, Rejection, \
-    Tracklet, row_from_elevation
+    row_from_elevation
 from modules.utils import Rect
 
 

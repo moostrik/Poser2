@@ -181,9 +181,12 @@ of results that have arrived (`SlotJoin`). The depthai-nodes library is not used
 one between two steps of the camera is a trip to it and back.
 
 The pose chain picks its players on the camera, before the crops, as each crop costs a pose: the crop `Script` holds the
-picker the app hands in (`PickerFunctions`, the per-camera tracker's,
+camera's own picker ([player_picker.py](player_picker.py), to the per-camera tracker's rule,
 [TRACKER.md](../../tracker/TRACKER.md#the-per-camera-tracker)), whose source is in it, and its `max_players` slots, and
-picks from every tracklet message. Every tracklet still goes to the PC.
+picks from every tracklet message. Every tracklet still goes to the PC. The camera is the tracker of its players: the PC
+makes them of each frame's crop list and tracklets (`CameraPlayers` in `modules/camera`), NEW as a slot is taken,
+TRACKED while its track is found, LOST while not, REMOVED once as the slot leaves the list, and hands them on with the
+tracklets (`CameraTracklets.players`), in the message a PC tracker sends.
 
 Both chains run on the camera's own settings, passed to the camera's constructor: `CameraPersonDetectorSettings`
 (`confidence`, `overlap`) and, for a pose chain, `CameraPoseCropSettings` (`padding`, the picker's `enter` and `stay`).
@@ -192,8 +195,8 @@ and on each change, to inputs the nodes read without waiting; nobody is picked b
 boxes in the frame as it is on the camera: straight at `CAMERA`, as the sensor took it at `PC`. A pose chain is refused at
 `PC`: its poses are in the straight image.
 
-The device's tracker ends a lost track after the OC-SORT tracker's `LOST_TIME`, 2.0 s
-([TRACKER.md](../../tracker/TRACKER.md#the-oc-sort-tracker)): `add_tracker` sets `trackletMaxLifespan` to it at the camera's
+The device's tracker ends a lost track after the camera's `LOST_TIME` ([pose_crop.py](pose_crop.py)), 2.0 s, equal to the
+OC-SORT tracker's ([TRACKER.md](../../tracker/TRACKER.md#the-oc-sort-tracker)): `add_tracker` sets `trackletMaxLifespan` to it at the camera's
 `fps`, as depthai counts the tracker's messages, one per detector run. A detector run the chain skips makes it longer. low_flow
 fed `20261130-170446_LowMeasure` at 50 fps, `CAMERA`, two tracks of one loss, no message dropped, 2026-12-01:
 

@@ -6,15 +6,16 @@ OAK4.
 """
 
 import time
+from collections.abc import Callable
 from functools import partial
 
-from modules.camera import CameraSource, CameraHealth, CameraTracklets, TiltCorrection
-from modules.camera.oak4 import Camera, DETECTOR_SIZE, PickerFunctions, delivered_size
+from modules.camera import CameraSource, CameraHealth, CameraTracklets, TiltCorrection, TrackletDict
+from modules.camera.oak4 import Camera, DETECTOR_SIZE, delivered_size, picker_gates
 from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
-from modules.tracker import PerCamTracker, OcSortTracker, expired_slots, first_stamps, pick_players, player_slots
+from modules.tracker import PerCamTracker, OcSortTracker, PlayerGates, player_gates
 from modules.pose import pipeline, FrameDict, configure_features
 from modules.perception import pose, person, segmentation, CameraPoseProducer, CropExtractor, GpuImage, Perception, PerceptionFrameJoin, Masks, PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, SerialUploader
 from modules.utils import PerformanceTimer
@@ -24,7 +25,7 @@ from .series import Series, TIMER_SERIES
 from .pose.pipeline import pipeline_spec
 from .pose.producer_type import camera_masks, camera_picks, host_detects, model_chain, plays_poses, reprojection_placement, \
     running_producer_type
-from .settings import PoseProducerType, Settings, Stage
+from .settings import PerceptionGroup, PoseProducerType, Settings, Stage
 from .render import LowFlowRender
 
 DATA_PATH = 'apps/low_flow/data'
@@ -84,11 +85,13 @@ class LowFlowMain:
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player,
-                                           model_chain=model_chain(producer_type), detector=perception.person_detector, crop=perception.pose_crop,
-                                           picker=PickerFunctions(player_slots, first_stamps, pick_players, expired_slots), max_players=max_players,
+                                           model_chain=model_chain(producer_type), detector=perception.person_detector, crop=perception.pose_crop, max_players=max_players,
                                            reprojection_placement=reprojection_placement(producer_type)))
-        self.tracker = PerCamTracker(perception.tracker, num_cams, max_players,
-                                     camera_picks=camera_picks(producer_type, replaying))
+        # The players: the camera's own where it picks them, its tracking the only one; else the PC tracker's
+        self.tracker: PerCamTracker | None = None
+        if not camera_picks(producer_type, replaying):
+            self.tracker = PerCamTracker(perception.tracker, num_cams, max_players)
+        self._players: dict[int, TrackletDict[None]] = {}      # each camera's newest of its own, on the uploader's thread
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # PERCEPTION — each uploaded image and the tracker's players, through the crop step (the pose model's crops and
         # the segmentation's, each at its model's turn, in one pass, from the same images and boxes) to the models
@@ -152,19 +155,22 @@ class LowFlowMain:
         recorded_tracklets: bool = replaying and not host_detects(producer_type)
         recorded_poses: bool = plays_poses(producer_type, replaying)
         for i in range(num_cams):
-            self.recorder.expect_tracks(i, tracklets=not recorded_tracklets, poses=not recorded_poses)
+            self.recorder.expect_tracks(i, tracklets=not recorded_tracklets, poses=not recorded_poses,
+                                        players=camera_picks(producer_type, replaying))
         if self.player is not None and recorded_poses:
             self.player.add_jump_callback(partial(self._expect_held_tracks, self.player, recorded_tracklets))
-        # The tracklets in the straight image: to the tracker, the board, the tracker's update and the recorder
-        self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
+        # The tracklets in the straight image: to the tracker, the board, the tracker's update or the camera's players,
+        # and the recorder
+        if self.tracker is not None:
+            self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
         self.uploader.add_tracklet_callback(self.board.set_camera_tracklets)
         self.uploader.add_tracklet_callback(self._on_tracklets)
         self.uploader.add_tracklet_callback(self.recorder.submit_tracklets)
 
-        # The tracker's players to perception, and to the board for the perception monitor; the crop step, on perception's
+        # The players to perception, and to the board for the perception monitor; the crop step, on perception's
         # thread, tells the masks asked to the perception frame join
-        self.tracker.add_tracklet_callback(self.perception.set_tracklets)
-        self.tracker.add_tracklet_callback(self.board.set_tracklets)
+        if self.tracker is not None:
+            self.tracker.add_tracklet_callback(self._on_players)
         self.crops.add_asked_callback(self._on_masks_asked, segmentation_crop[0])
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
@@ -194,7 +200,7 @@ class LowFlowMain:
 
         # RENDER
         self.render = LowFlowRender(self.board, self.settings.setup.render, self.settings.setup.flow, self.settings.setup.render.window, self.settings.setup.render.recorder, f'{DATA_PATH}/screen_recordings',
-                                            perception.tracker, num_cams=len(self.cameras), max_players=max_players)
+                                            self._gates(perception), num_cams=len(self.cameras), max_players=max_players)
         self.render.add_exit_callback(self.stop)
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)
@@ -222,7 +228,8 @@ class LowFlowMain:
         self.pipeline.start()
         self.perception.start()
         self.perception_frame_join.start()
-        self.tracker.start()
+        if self.tracker is not None:
+            self.tracker.start()
         self.uploader.start()
         for camera in self.cameras:
             camera.start()
@@ -264,8 +271,24 @@ class LowFlowMain:
                                         poses=Track.POSES in player.held)
 
     def _on_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The camera's tracklets have reached the tracker's queue: its update, at their capture time."""
-        self.tracker.update(cam_tracklets.timestamp)
+        """The camera's tracklets, on the uploader's thread: the tracker's update at their capture time, once they have
+        reached its queue; without a tracker the players the camera holds, with every other camera's newest."""
+        if self.tracker is not None:
+            self.tracker.update(cam_tracklets.timestamp)
+        elif cam_tracklets.players is not None:
+            self._players[cam_tracklets.cam_id] = cam_tracklets.players
+            self._on_players({slot: player for players in self._players.values() for slot, player in players.items()})
+
+    def _on_players(self, players: TrackletDict[None]) -> None:
+        """The players, the tracker's or the camera's: to perception, and to the board for the perception monitor."""
+        self.perception.set_tracklets(players)
+        self.board.set_tracklets(players)
+
+    def _gates(self, perception: PerceptionGroup) -> Callable[[], PlayerGates]:
+        """The picker's gates the perception monitor draws: the camera's where it picks, else the PC tracker's."""
+        if self.tracker is None:
+            return lambda: PlayerGates(*picker_gates(perception.pose_crop))
+        return lambda: player_gates(perception.tracker)
 
     def _on_timer_sample(self, name: str, time_ms: float, timestamp: float) -> None:
         series: Series | None = TIMER_SERIES.get(name)
@@ -296,7 +319,8 @@ class LowFlowMain:
         self.chunk_timer.stop()
         self.recorder.stop()
 
-        self.tracker.stop()
+        if self.tracker is not None:
+            self.tracker.stop()
         self.osc_sound.stop()
 
         self.pose_producer.stop()

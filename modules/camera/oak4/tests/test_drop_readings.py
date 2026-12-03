@@ -44,7 +44,7 @@ class DropReadingsTest(unittest.TestCase):
 
     def test_a_frame_the_join_drops_shows_in_the_readings(self) -> None:
         camera = Camera(Oak4CameraSettings(), model_chain=ModelChain.POSES_L, detector=MagicMock(),
-                        crop=MagicMock(), picker=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
+                        crop=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
         assert camera.slot_join is not None
         camera.slot_join.put_tracklets(1, 0.0, [])              # its crop list never comes
         camera.slot_join.put_crops(2, 1.0, [])
@@ -52,7 +52,7 @@ class DropReadingsTest(unittest.TestCase):
 
     def test_a_lost_pose_message_is_counted_and_the_tracklets_keep_their_slots(self) -> None:
         camera = Camera(Oak4CameraSettings(), model_chain=ModelChain.POSES_L, detector=MagicMock(),
-                        crop=MagicMock(), picker=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
+                        crop=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
         tracklets: list[CameraTracklets] = []
         poses: list[CameraPoses] = []
         camera.add_tracklet_callback(tracklets.append)

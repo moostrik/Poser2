@@ -26,15 +26,16 @@ class SlotJoinTest(unittest.TestCase):
     def test_the_tracklet_takes_the_slot_of_its_player(self) -> None:
         join = SlotJoin(on_dropped=self.counts.append)
         self.assertEqual(join.put_tracklets(7, 0.7, [tracklet(2), tracklet(1), tracklet(9)]), [])
-        [(timestamp, joined)] = join.put_crops(7, 0.7, [crop(1), crop(2, 1), crop(5, 2)])
-        self.assertEqual((timestamp, [t.id for t in joined]), (0.7, [2, 1, 9]))
+        crops = [crop(1), crop(2, 1), crop(5, 2)]
+        [(timestamp, joined, held)] = join.put_crops(7, 0.7, crops)
+        self.assertEqual((timestamp, [t.id for t in joined], held), (0.7, [2, 1, 9], crops))
         self.assertEqual([t.track_id for t in joined], [1, 0, None])    # 9 is nobody's
         self.assertEqual(join.frames, {})
 
     def test_crops_first(self) -> None:
         join = SlotJoin(on_dropped=self.counts.append)
         self.assertEqual(join.put_crops(1, 0.1, [crop(1)]), [])
-        [(timestamp, joined)] = join.put_tracklets(1, 0.1, [tracklet(1)])
+        [(timestamp, joined, _)] = join.put_tracklets(1, 0.1, [tracklet(1)])
         self.assertEqual((timestamp, joined[0].track_id), (0.1, 0))
 
     def test_a_frame_whose_crops_were_overtaken_goes_out_at_once_without_slots_and_counts_one(self) -> None:
@@ -42,20 +43,21 @@ class SlotJoinTest(unittest.TestCase):
         join.put_tracklets(1, 0.1, [tracklet(1)])
         join.put_tracklets(2, 0.2, [tracklet(1)])
         out = join.put_crops(2, 0.2, [crop(1)])
-        self.assertEqual([(t, [tr.track_id for tr in tracklets]) for t, tracklets in out], [(0.1, [None]), (0.2, [0])])
+        self.assertEqual([(t, [tr.track_id for tr in tracklets], held is None) for t, tracklets, held in out],
+                         [(0.1, [None], True), (0.2, [0], False)])
         self.assertEqual(self.counts, [1])
 
     def test_a_frame_whose_tracklets_were_overtaken_goes_out_with_nothing_and_counts_none(self) -> None:
         join = SlotJoin(on_dropped=self.counts.append)
         join.put_crops(1, 0.1, [])
         join.put_crops(2, 0.2, [])
-        self.assertEqual([t for t, _ in join.put_tracklets(2, 0.2, [])], [0.2])
+        self.assertEqual([t for t, _, _ in join.put_tracklets(2, 0.2, [])], [0.2])
         self.assertEqual((sum(self.counts), join.frames), (0, {}))
 
     def test_a_frame_goes_out_once_its_other_stream_is_silent_for_too_long(self) -> None:
         join = SlotJoin(keep=2, on_dropped=self.counts.append)
         out = [each for seq in range(1, 5) for each in join.put_tracklets(seq, seq / 10, [tracklet(1)])]
-        self.assertEqual([t for t, _ in out], [0.1])    # frame 1 is older than 2 newer ones
+        self.assertEqual([t for t, _, _ in out], [0.1])    # frame 1 is older than 2 newer ones
         self.assertEqual((sum(self.counts), set(join.frames)), (1, {2, 3, 4}))
 
     def test_a_half_after_its_frame_went_out_is_turned_away(self) -> None:

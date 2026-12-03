@@ -84,17 +84,20 @@ The metadata, attached or beside, is the same lines:
 | info line  | width, height, the lens (`intrinsics`), `fps`, the depth's alignment                     |
 | info line  | `depth_step_mm`: the unit of the depth track's values; 3 in a chunk without it           |
 | info line  | `depth`, `confidence`: the chunk holds a depth track, and its confidence                 |
-| info line  | `tracklets`, `poses`: the chunk holds those tracks (`Recorder.expect_tracks`)            |
+| info line  | `tracklets`, `poses`, `players`: the chunk holds those tracks (`Recorder.expect_tracks`) |
 | info line  | `mirror`: still to be mirrored, as in `CameraFrame`                                      |
 | info line  | `straightened`: the video was straightened when delivered                                |
 | per frame  | its number, `timestamp` (the capture)                                                    |
 | per frame  | tilt and roll (°), exposure (µs), ISO (`FrameReadings`)                                  |
 | per frame  | `video_latency` (s): the frame's arrival minus its capture                               |
-| per frame  | the tracklets: `id`, `status`, `roi`, `age`; an old recording's `keypoints` are skipped  |
+| per frame  | the tracklets: `id`, `status`, `roi`, `age`, `track_id` (the slot, or null); an old      |
+|            | recording's `keypoints` are skipped                                                      |
 | per frame  | `tracklet_latency` (s): their arrival minus their frame's capture                        |
 | per frame  | `poses`: per `track_id`, the box (x, y, width, height) and the points (17 × x, y, score) |
 | per frame  | `pose_latency` (s): the poses' arrival minus the frame's capture                         |
 | per frame  | `source_frame`: the chunk and number of the recorded frame it is, from a camera fed one  |
+| per frame  | `players`: per slot, the players a camera that picks its players held: `track_id`,       |
+|            | `status`, `roi`, `timestamp`, `created_at`, `last_active`, `device_id`, `device_age`     |
 
 - One line per frame, always, so a line's place is its frame's number.
 - The info line declares the chunk's tracks at its first frame, as a container declares its tracks at its start: a
@@ -263,7 +266,9 @@ fed the clips gets them at their captures, 20 ms apart in a recording of 50 fps,
 the frames that wait, as it does the tracklets.
 
 Its tracklets are the recorded ones, at their frame's stamp plus their `tracklet_latency`: the same messages at the
-same timing as live, marked `straightened` ([What is recorded](#what-is-recorded)). The frames and the tracklets go out from the camera's own thread, so nothing but the hand-over runs on the player's. It
+same timing as live, marked `straightened` ([What is recorded](#what-is-recorded)). Of a chunk with the players track
+they come with the players the camera held, as recorded, their times moved onto the play's clock as the frame's: the
+replay runs nothing of the camera's, so its players start and end where the camera's did. The frames and the tracklets go out from the camera's own thread, so nothing but the hand-over runs on the player's. It
 makes no data of its own and does not know what is used: an app with the PC detector
 hands its tracker the OC-SORT trackers' tracklets in their place ([PERCEPTION.md](../perception/PERCEPTION.md#the-perception-stage),
 [TRACKER.md](../tracker/TRACKER.md#the-oc-sort-tracker)), another model, timing and GPU load than live.
@@ -283,8 +288,8 @@ unless `pose_producer` is `CAMERA`), the PC's poses or the recorded ones (low_fl
   message, which ends the player as live; a pose recorded as missing goes on without box and points.
 - A recording without the poses track has none, so nobody has a pose.
 - A jump drops the messages that wait.
-- The poses are by the recorded `track_id`. The host tracker's players, on the recorded tracklets, have the same ones, as
-  it is the same tracker on the same messages as live **(deduction)**.
+- The poses are by the recorded `track_id`, as are the recorded players. A host tracker's players, on the recorded
+  tracklets, have the same ones, as it is the same tracker on the same messages as live **(deduction)**.
 
 The pose recorder of `modules/pose` (`PoseRecorder`, HDF5 per stage) is another thing: it records
 a stage's features, for the show to play or as data. In hd_trio it records with the video: the recorder hands it the

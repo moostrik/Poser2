@@ -78,7 +78,7 @@ class Version2Test(unittest.TestCase):
                 camera.stop()
                 camera.join()
 
-        self.assertEqual((held.chunk_frames, held.tracks), ([COUNT], set(Track)))
+        self.assertEqual((held.chunk_frames, held.tracks), ([COUNT], set(Track) - {Track.PLAYERS}))     # kept before the players
         colors = [f for f in frames if f.kind == FrameType.VIDEO][:COUNT]
         depths = [f for f in frames if f.kind == FrameType.DEPTH][:COUNT]
         self.assertEqual((len(colors), len(depths)), (COUNT, COUNT))

@@ -4,11 +4,11 @@ import time
 from dataclasses import replace
 
 # Local application imports
-from modules.camera import LOST_TIME, CameraTracklets, TrackingStatus
+from modules.camera import CameraTracklets, TrackingStatus, Tracklet, TrackletDict, TrackletDictCallback
 from modules.settings import BaseSettings, Field, Group
 from modules.utils import Broadcast, PerformanceTimer, Rect, Stage
+from .oc_sort_tracker import LOST_TIME
 from .player_picker import PlayerGates, expired_slots, first_stamps, pick_players, player_slots
-from .tracklet import Tracklet, TrackletDict, TrackletDictCallback
 
 logger = logging.getLogger(__name__)
 
@@ -50,12 +50,11 @@ def player_gates(settings: PerCamTrackerSettings) -> PlayerGates:
 
 
 class PerCamTracker:
-    """Up to `max_players` players per camera, as the picker picks them (`pick_players`), here or with `camera_picks` on
-    the camera, whose tracklets then name their slots; on its own thread (`utils.Stage`, unbounded: a tracker needs every
+    """Up to `max_players` players per camera, as the picker picks them (`pick_players`); on its own thread (`utils.Stage`, unbounded: a tracker needs every
     message): each wake takes every waiting message into the intake, and ticks at the newest bang's time when a bang
     came."""
 
-    def __init__(self, settings: PerCamTrackerSettings, num_cams: int, max_players: int, camera_picks: bool = False) -> None:
+    def __init__(self, settings: PerCamTrackerSettings, num_cams: int, max_players: int) -> None:
         # each camera's messages as they came, and the bangs (their time), converted on this thread
         self._stage: Stage[CameraTracklets | float] = Stage('PerCamTracker', batch=self._run, size=None)
         # One tick: the intake, the expiry and the emission (its callbacks only store)
@@ -64,7 +63,6 @@ class PerCamTracker:
 
         self._num_cams: int = num_cams
         self._max_players: int = max_players
-        self._camera_picks: bool = camera_picks
         self.settings: PerCamTrackerSettings = settings
 
         # The players, keyed by track id; touched only on the tracker thread.
@@ -110,14 +108,11 @@ class PerCamTracker:
         slots = {track_id: held for track_id, held in self._slots(cam_id).items()
                  if track_id not in self._tracklets or not self._tracklets[track_id].is_removed}
         by_id: dict[int, Tracklet[None]] = {t.device_id: t for t in tracklets}
-        if self._camera_picks:
-            picked, found = _named_players(slots, tracklets)
-        else:
-            tracks: list[TrackValues] = [_track(t) for t in tracklets]
-            now: float = tracklets[0].timestamp
-            stamps: dict[int, float] = first_stamps(self._first_stamps.get(cam_id, {}), tracks, now)
-            self._first_stamps[cam_id] = stamps
-            picked, found = pick_players(slots, tracks, stamps, player_gates(self.settings), now)
+        tracks: list[TrackValues] = [_track(t) for t in tracklets]
+        now: float = tracklets[0].timestamp
+        stamps: dict[int, float] = first_stamps(self._first_stamps.get(cam_id, {}), tracks, now)
+        self._first_stamps[cam_id] = stamps
+        picked, found = pick_players(slots, tracks, stamps, player_gates(self.settings), now)
         for track_id, held in slots.items():
             if track_id in found:
                 self._take(track_id, by_id[found[track_id][0]])
@@ -167,24 +162,6 @@ class PerCamTracker:
     def submit_cam_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """A camera's tracklet message, queued as it came; the tracker's thread converts it."""
         self._stage.submit(cam_tracklets)
-
-
-def _named_players(slots: dict[int, tuple[int, float] | None], tracklets: list[Tracklet[None]]) \
-        -> tuple[dict[int, tuple[int, float] | None], dict[int, TrackValues]]:
-    """What `pick_players` returns, of the slots the camera named on its tracklets. A player ends where its track is
-    removed or where the camera gave its slot to another track, which takes it with the next message."""
-    named: dict[int, Tracklet[None]] = {t.track_id: t for t in tracklets if t.track_id is not None and t.is_active}
-    removed: set[int] = {t.device_id for t in tracklets if t.is_removed}
-    picked: dict[int, tuple[int, float] | None] = dict(slots)
-    found: dict[int, TrackValues] = {}
-    for track_id, held in slots.items():
-        tracklet: Tracklet[None] | None = named.get(track_id)
-        if held is not None and (held[0] in removed or (tracklet is not None and tracklet.device_id != held[0])):
-            picked[track_id] = None
-        elif tracklet is not None:
-            picked[track_id] = tracklet.device_id, tracklet.timestamp
-            found[track_id] = _track(tracklet)
-    return picked, found
 
 
 def _track(tracklet: Tracklet[None]) -> TrackValues:

@@ -57,7 +57,7 @@ sys.path.insert(0, str(ROOT))
 from modules.camera import CameraFrame, CameraPoses, CameraResolution, DepthReadings, CameraTracklet, CameraTracklets, ClipFrame, \
     ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameReadings, FrameType, ReprojectionPlacement, \
     Rotation, SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
-from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPoseCropSettings, PickerFunctions, DepthModel, DepthSettings, ModelChain, Oak4CameraSettings, OakReadings, \
+from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPoseCropSettings, DepthModel, DepthSettings, ModelChain, Oak4CameraSettings, OakReadings, \
     get_device_list  # noqa: E402
 from modules.camera.geometry import MountConfig  # noqa: E402
 from modules.camera.oak4 import camera as oak4_camera  # noqa: E402
@@ -72,7 +72,7 @@ from modules.pose import FrameDict, configure_features, decode_simcc, has_points
 from modules.recording import read_metadata  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
 from modules.settings import Group, SettingsStore  # noqa: E402
-from modules.tracker import PerCamTracker, OcSortTracker, expired_slots, first_stamps, pick_players, player_slots  # noqa: E402
+from modules.tracker import PerCamTracker, OcSortTracker  # noqa: E402
 from modules.utils import Broadcast, PerformanceTimer, Rect, Waker  # noqa: E402
 from scripts.drop_tally import DropTally  # noqa: E402
 from modules.video import Hardware, StreamReader  # noqa: E402
@@ -287,18 +287,16 @@ def pc_model_settings(app: str, setup, pose_model: PoseDetectorModel) -> PcModel
 
 
 class ChainSettings(TypedDict):
-    """What a model chain runs by, as the camera takes it: the app's camera detector and pose crop settings, the
-    tracker's picker and its `max_players`."""
+    """What a model chain runs by, as the camera takes it: the app's camera detector and pose crop settings and its
+    `max_players`."""
     detector: CameraPersonDetectorSettings
     crop: CameraPoseCropSettings
-    picker: PickerFunctions
     max_players: int
 
 
 def chain_settings(setup) -> ChainSettings:
     perception = setup.perception
     return ChainSettings(detector=perception.person_detector, crop=perception.pose_crop,
-                         picker=PickerFunctions(player_slots, first_stamps, pick_players, expired_slots),
                          max_players=setup.max_players)
 
 

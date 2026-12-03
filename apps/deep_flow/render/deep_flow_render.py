@@ -11,7 +11,7 @@ from modules.video import ScreenRecorderSettings
 from modules.flow import Port, hold_tick
 from modules.perception import PerceptionFrame
 from modules.pose import SCALAR_FEATURES
-from modules.tracker import PerCamTrackerSettings
+from modules.tracker import PlayerGates
 from modules import render
 from modules.utils import Color, Rect, Point2f, fit
 
@@ -30,9 +30,9 @@ BORDER_WIDTH: float = 2.0       # px
 
 class DeepFlowRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, window: DeepFlowWindowManagerSettings, recorder_settings: ScreenRecorderSettings, screen_recordings: str,
-                 tracker: PerCamTrackerSettings, num_cams: int = 1, max_players: int = 1) -> None:
+                 gates: Callable[[], PlayerGates], num_cams: int = 1, max_players: int = 1) -> None:
         """`flow` is the flow chain's settings; `recorder_settings` the screen recorder's, `screen_recordings` the folder its recordings go to;
-        `tracker` the tracker's, whose areas the perception monitor shows."""
+        `gates` the picker's, whose areas the perception monitor shows."""
         super().__init__(window)
         self.max_players: int = max_players
         self.num_cams: int = num_cams
@@ -55,7 +55,7 @@ class DeepFlowRender(Render):
             self.L[ChainLayers.fluid][i] =                       render.Fluid3DLayer(        flow.fluid)
 
         # What the viewports show: the monitors, each stage's two, beside the chain's layers
-        self.viewports: render.Viewports[Monitor] = render.Viewports(settings.viewports, self._make_monitors(tracker))
+        self.viewports: render.Viewports[Monitor] = render.Viewports(settings.viewports, self._make_monitors(gates))
 
         # The viewports' panels, in the grid that shows what they hold largest
         self._window_size: tuple[int, int]                  # window 0's, from allocate on
@@ -93,7 +93,7 @@ class DeepFlowRender(Render):
         # The screen recording: the output's viewport, or the main window
         self.screen_recording: render.ScreenRecordingCompositor = render.ScreenRecordingCompositor(recorder_settings, screen_recordings)
 
-    def _make_monitors(self, tracker: PerCamTrackerSettings) -> dict[Monitor, render.Monitor]:
+    def _make_monitors(self, gates: Callable[[], PlayerGates]) -> dict[Monitor, render.Monitor]:
         """What the viewports can show, by its name, in the chain's order: the perception's monitors, each stage's two,
         the show, the timings and the pose's."""
         flow: FlowSettings = self.flow
@@ -109,7 +109,7 @@ class DeepFlowRender(Render):
         monitors: dict[Monitor, render.Monitor] = {}
         for name, look in ((Monitor.PERCEPTION_0, looks.perception_0), (Monitor.PERCEPTION_1, looks.perception_1)):
             monitors[name] = render.Monitor(place=ChainLayers.perception_monitor, layers={
-                i: render.PerceptionMonitorLayer(i, self.frozen_board, image(i), look, tracker, depth=depth(i), depth_range=flow.view.crop) for i in cams})
+                i: render.PerceptionMonitorLayer(i, self.frozen_board, image(i), look, gates, depth=depth(i), depth_range=flow.view.crop) for i in cams})
         for place, stage, pair in ((ChainLayers.view_monitor, render.FlowStage.VIEW, ((Monitor.VIEW_0, looks.view_0), (Monitor.VIEW_1, looks.view_1))),
                                    (ChainLayers.color_monitor, render.FlowStage.COLOR, ((Monitor.COLOR_0, looks.color_0), (Monitor.COLOR_1, looks.color_1))),
                                    (ChainLayers.motion_monitor, render.FlowStage.MOTION, ((Monitor.MOTION_0, looks.motion_0), (Monitor.MOTION_1, looks.motion_1))),

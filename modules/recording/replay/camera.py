@@ -12,7 +12,8 @@ what was recorded.
 
 A recording that keeps the tracklets plays them: each frame's after its recorded latency, stamped with the frame's
 capture, marked `straightened`: they are in the straight image, so nothing straightens
-them again. A recording that keeps the poses plays them too, as a camera that poses its players hands them over: each
+them again. One that keeps the players a camera that picks its players held hands them on with them, as recorded,
+their times on the play's clock: it runs nothing of the camera's. A recording that keeps the poses plays them too, as a camera that poses its players hands them over: each
 frame's after its recorded latency, no sooner than the frame's before it, none for a frame recorded without. The frames,
 the tracklets and the poses go out from this camera's own thread. It makes no data of its own: whether an app uses them or its host detection's is the app's choice.
 """
@@ -28,7 +29,7 @@ from typing import Callable, Protocol
 import numpy as np
 
 from modules.camera import CameraFrame, CameraPose, CameraPoses, CameraPosesCallback, CameraTracklet, ClipFrame, ClipFrameCallback, CameraTracklets, CameraFrameCallback, DepthAlignment, FrameReadings, FrameType, \
-    CameraRates, RigCameraReadings, TiltCorrection, CameraTrackletCallback, Reprojection, rotation_reprojection
+    CameraRates, RigCameraReadings, TiltCorrection, CameraTrackletCallback, Reprojection, rotation_reprojection, TrackletDict
 from modules.utils import Broadcast, Rect, Waker
 
 from ..chunk import ChunkInfo, FrameMetadata, PoseArrays
@@ -225,12 +226,18 @@ class Camera:
 
     def _queue_recorded(self, metadata: FrameMetadata, timestamp: float) -> None:
         """The frame's recorded tracklets and poses, due their recorded latency after its stamp; none for a frame none
-        came for."""
+        came for. The tracklets come with the players the camera held, where the chunk keeps them, as recorded: their
+        times moved onto the play's clock as the frame's."""
         with self._lock:
             if metadata.tracklets is not None:
-                tracklets: list[CameraTracklet] = [CameraTracklet(cam_id=self.cam_id, id=t.id, status=t.status, roi=t.roi, age=t.age,
-                                                                  timestamp=timestamp) for t in metadata.tracklets]
-                message = CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets, straightened=True)
+                tracklets: list[CameraTracklet] = [replace(t, cam_id=self.cam_id, timestamp=timestamp) for t in metadata.tracklets]
+                shift: float = timestamp - metadata.timestamp
+                players: TrackletDict[None] | None = None
+                if metadata.players is not None:
+                    players = {slot: replace(p, cam_id=self.cam_id, timestamp=p.timestamp + shift, created_at=p.created_at + shift,
+                                             last_active=p.last_active + shift) for slot, p in metadata.players.items()}
+                message = CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets, straightened=True,
+                                          players=players)
                 self._push(timestamp + (metadata.tracklet_latency or 0.0), message)
             if metadata.poses is not None:
                 poses = CameraPoses(self.cam_id, timestamp, recorded_poses(metadata.poses), straightened=True)

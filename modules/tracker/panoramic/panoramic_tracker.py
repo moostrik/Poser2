@@ -5,9 +5,8 @@ from dataclasses import replace
 from threading import Event
 
 # Local application imports
-from modules.camera import CameraTracklets, TrackingStatus
+from modules.camera import CameraTracklets, TrackingStatus, Tracklet, TrackletDict, TrackletDictCallback, TrackletListCallback
 from modules.utils import Broadcast, PerformanceTimer, Stage
-from ..tracklet import Tracklet, TrackletDict, TrackletDictCallback, TrackletListCallback
 from .panoramic_annotation import PanoramicAnnotation, Rejection
 from .observations import ObservationStore
 from .rig import Rig

@@ -1,13 +1,11 @@
 """The two-model chain's crop of each player, as the PC's crop step cuts it: the tracker's last box, or a lost player's
 pose box, enlarged and filled out to the pose model's aspect with picture, made on the device by a `Script` and an
-`ImageManip`. The Script picks the players with the tracker's picker (OAK4.md, pose chains)."""
+`ImageManip`. The Script picks the players with the camera's picker (`player_picker.py`; OAK4.md, pose chains)."""
 
 import inspect
 import struct
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NamedTuple
 
 import depthai as dai
 
@@ -15,8 +13,11 @@ from modules.pose import NUM_KEYPOINTS, pose_box
 from modules.settings import BaseSettings, Field, Group
 from modules.utils import Rect
 
-from .. import LOST_TIME, CameraCrop
+from .. import CameraCrop
 from .models import nn_frame_type
+from .player_picker import expired_slots, first_stamps, pick_players, player_slots
+
+LOST_TIME: float = 2.0                  # s a lost track is kept, by the device's tracker and the picker
 
 CROP_FORMAT: str = '<ii4f'              # a player in the list: the slot, the device id, and the crop's center and size, normalized to the frame
 POSE_FORMAT: str = f'{CROP_FORMAT}{NUM_KEYPOINTS * 3}f'     # a player's gathered pose: its crop as in the list, and the points
@@ -65,15 +66,6 @@ class CameraPoseCropSettings(BaseSettings):
     stay:  Group[CameraStaySettings]  = Group(CameraStaySettings, description="What a player needs to stay one")
 
 
-class PickerFunctions(NamedTuple):
-    """The picker the crop Script runs, embedded by its source and called by these names: the app hands in the
-    tracker's."""
-    player_slots: Callable[..., Any]
-    first_stamps: Callable[..., Any]
-    pick_players: Callable[..., Any]
-    expired_slots: Callable[..., Any]
-
-
 @dataclass
 class PoseCropNodes:
     """The crop's ends in the pipeline: the crops' pictures, one message a frame that lists its players and their crops,
@@ -94,20 +86,15 @@ def crop_rectangle(x0, y0, x1, y1, frame_width, frame_height, crop_width, crop_h
     return (x0 + x1) / 2.0 * frame_width, (y0 + y1) / 2.0 * frame_height, crop_width * scale, crop_height * scale
 
 
-def pack_settings(settings: CameraPoseCropSettings) -> bytes:
-    """The picker's gates, the stay timeout and the crop's padding, as the crop Script takes them: the gates in the
-    order the picker takes them."""
+def picker_gates(settings: CameraPoseCropSettings) -> tuple[float, float, float, float, float, float]:
+    """The picker's gates as the panel has them now, in the order the picker takes them (`player_picker.py`)."""
     enter, stay = settings.enter, settings.stay
-    return struct.pack(SETTINGS_FORMAT, enter.delay, enter.center, enter.height, enter.bottom, stay.center, stay.height,
-                       stay.timeout, settings.padding)
+    return enter.delay, enter.center, enter.height, enter.bottom, stay.center, stay.height
 
 
-def picker_source(picker: PickerFunctions) -> str:
-    """The picker's functions' source, each under the name the Script calls it by."""
-    for name, function in picker._asdict().items():
-        if function.__name__ != name:
-            raise ValueError(f'the crop Script calls {name}, not {function.__name__}')
-    return '\n\n'.join(inspect.getsource(function) for function in picker)
+def pack_settings(settings: CameraPoseCropSettings) -> bytes:
+    """The picker's gates, the stay timeout and the crop's padding, as the crop Script takes them."""
+    return struct.pack(SETTINGS_FORMAT, *picker_gates(settings), settings.stay.timeout, settings.padding)
 
 
 def crop_box(x: float, y: float, width: float, height: float) -> Rect:
@@ -121,8 +108,7 @@ def unpack_crops(data: bytes) -> list[CameraCrop]:
             for slot, device_id, x, y, width, height in struct.iter_unpack(CROP_FORMAT, data)]
 
 
-def crop_script(width: int, height: int, frame_type: dai.ImgFrame.Type, cam_id: int, max_players: int,
-                picker: PickerFunctions) -> str:
+def crop_script(width: int, height: int, frame_type: dai.ImgFrame.Type, cam_id: int, max_players: int) -> str:
     """The Script's source: for each frame a list of the players held since the last tracklets, without a wait for that
     frame's own, stamped and numbered as the frame, their crops, and for each the frame and the config that cuts it. A player found in the last tracklets is cut at the box found; a lost one at the box around
     the last pose's points, or without a pose at the last box found. It picks nobody before its first settings."""
@@ -133,7 +119,13 @@ import struct
 
 {inspect.getsource(pose_box)}
 
-{picker_source(picker)}
+{inspect.getsource(player_slots)}
+
+{inspect.getsource(first_stamps)}
+
+{inspect.getsource(pick_players)}
+
+{inspect.getsource(expired_slots)}
 
 try:
     slots = player_slots({cam_id}, {max_players})
@@ -203,14 +195,14 @@ except Exception as e:
 
 
 def add_pose_crop(pipeline: dai.Pipeline, frames: dai.Node.Output, tracklets: dai.Node.Output,
-                  archive_path: Path, cam_id: int, max_players: int, picker: PickerFunctions) -> PoseCropNodes:
+                  archive_path: Path, cam_id: int, max_players: int) -> PoseCropNodes:
     """The crops of the picked players, at the input size and type of the model at `archive_path`."""
     archive = dai.NNArchive(archive_path)
     size: tuple[int, int] | None = archive.getInputSize()
     if size is None:
         raise ValueError(f'{archive_path.name} names no input size')
     script: dai.node.Script = pipeline.create(dai.node.Script)
-    script.setScript(crop_script(*size, nn_frame_type(archive), cam_id, max_players, picker))
+    script.setScript(crop_script(*size, nn_frame_type(archive), cam_id, max_players))
     for name, waiting in ((FRAMES, 1), (SETTINGS, 1), (TRACKLETS, TRACKLETS_WAITING), (LAST_POSES, POSES_WAITING)):     # the newest, none waited for
         script.inputs[name].setBlocking(False)
         script.inputs[name].setMaxSize(waiting)

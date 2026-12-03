@@ -29,25 +29,7 @@ step runs only the tests it needs and its app; nothing needs a player.
 
 ## A. The camera
 
-A1. **One tracker per device** (P1, P2). Today `PerCamTracker` serves both routes by its `camera_picks` flag. The
-   camera's crop Script ends a slot itself (`pose_crop.py`: its track removed, or the stay timeout), but never tells
-   the PC, so `PerCamTracker` ends it again with its own copy of the timeout. Instead the camera's own tracking (the
-   device's tracker and the crop Script's picking and timeout) is the only tracker on the camera route: the camera
-   hands on, with each frame, the players it holds (its crop list) in the same player message the PC's tracker sends,
-   so nothing downstream can tell the routes apart. On the camera route the PC runs no tracker; `PerCamTracker` keeps
-   only the PC's route (its own picking and `stay.timeout`, `OcSortTracker` beside it) and its `camera_picks` path
-   goes. Where the PC tracker's message cannot carry the camera's list as it is, the contract (`modules/camera`'s
-   types) changes, not the camera importing the tracker. The camera owns its picker: the functions that choose which
-   tracks get a pose crop (the gates, then oldest, nearest the center, lowest device id) sit in oak4 as plain
-   functions the crop Script embeds, beside `CameraPoseCropSettings`; the app no longer hands the tracker's to the
-   camera. The PC's route keeps its own picker in `modules/tracker`. Both follow the same rule. The recording holds what
-   the camera hands over at its boundary, not its internals: the camera's player message (the players with
-   NEW/TRACKED/LOST/REMOVED, as its host side builds them) as a players track of its own, and each tracklet's slot
-   (format version 2 kept, as a track and a field are added; an old recording keeps its tracklets track). A replay hands
-   that track back exactly as recorded and runs no camera code, so the PC runs no tracker anywhere on the camera
-   route. deep_flow's default recording is
-   remade by feeding its archive (`archive/20261130-170746`) through the OAK4, the old one kept in `old/`.
-A2. **oak4 imports nothing from `modules/pose`** (P1, P2). Today oak4 takes `NUM_KEYPOINTS` and `pose_box` from
+A1. **oak4 imports nothing from `modules/pose`** (P1, P2). Today oak4 takes `NUM_KEYPOINTS` and `pose_box` from
    `modules/pose`. The camera reads its keypoint count from its own chain list (`CHAINS`), and owns its crop box
    around a lost player's last pose: a plain function in oak4 the crop Script embeds, as the picker. The PC keeps its
    own `pose_box` in `modules/pose`. The guard test covers `modules/pose` for the camera backends too.
@@ -109,9 +91,7 @@ D1. **Parity guards** (P1, P2). Today nothing fails when the two copies of a rul
      run when either side's model or values change
 
 Checks, per step:
-- A1, A2: the guard test, the tracker's tests and oak4's tests; low_flow `-sim` on CAMERA, fed.
-- A1: deep_flow `-sim` on its default recording: the players start and end at the same moments as before, and the
-  timings are unchanged.
+- A1: the guard test, the tracker's tests and oak4's tests; low_flow `-sim` on CAMERA, fed.
 - B1: the render's tests; low_flow on CAMERA: the mask's time against today's, its edges judged by eye (Matthias).
 - B2: a probe on one recording: the PC's YOLO26n-seg masks against the camera's (mask IoU, time).
 - C1, C2: each app's settings-file test; low_flow on both devices, deep_flow, white_space and hd_trio

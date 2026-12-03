@@ -12,10 +12,9 @@ from modules.board import HasCameraTracklets, HasFrames, HasPerceptionFrames, Ha
 
 if TYPE_CHECKING:
     import numpy as np
-    from modules.camera import CameraTracklet, CameraTracklets
+    from modules.camera import CameraTracklet, CameraTracklets, Tracklet
     from modules.perception import PerceptionFrame
     from modules.pose import BaseFeature, FeatureWindow, Frame
-    from modules.tracker import Tracklet
 
 
 class FreezableBoard(HasFrames, HasWindows, HasCameraTracklets, HasTracklets[None], HasTimeSeries, HasPerceptionFrames, Protocol):

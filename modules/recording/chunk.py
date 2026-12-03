@@ -30,7 +30,7 @@ from typing import TypeAlias, overload
 
 import numpy as np
 
-from modules.camera import CameraTracklet, DepthAlignment, FrameReadings, SourceFrame, TrackingStatus
+from modules.camera import CameraTracklet, DepthAlignment, FrameReadings, SourceFrame, Tracklet, TrackletDict, TrackingStatus
 from modules.utils import Rect
 from modules.video import popen, read_attachment
 
@@ -46,12 +46,14 @@ DEPTH_SUFFIX: str = '.mkv'      # the depth's and the confidence's file while th
 
 class Track(IntEnum):
     """The tracks of a chunk: its image tracks, each its stream index in the `.mkv` (the color, the depth, and the
-    depth's confidence), and its timed metadata tracks in the per-frame lines (the tracklets, the poses)."""
+    depth's confidence), and its timed metadata tracks in the per-frame lines (the tracklets, the poses, and the players
+    a camera that picks its players holds, as it hands them on)."""
     VIDEO = 0
     DEPTH = 1
     CONFIDENCE = 2
     TRACKLETS = 3
     POSES = 4
+    PLAYERS = 5
 
 
 IMAGE_TRACKS: tuple[Track, ...] = (Track.VIDEO, Track.DEPTH, Track.CONFIDENCE)     # in the `.mkv`'s order
@@ -117,7 +119,7 @@ class ChunkInfo:
     """What stays the same through a chunk: the first line of its metadata, and its tags.
     `depth_alignment` is the depth's, as the camera gave it; None for depth recorded on the video's
     view already. `depth` says the chunk holds a depth track, `confidence` that it holds the depth's
-    confidence too; `tracklets` and `poses` that it holds those tracks, set at its start from what the
+    confidence too; `tracklets`, `poses` and `players` that it holds those tracks, set at its start from what the
     recorder takes, however many came (`chunk_tracks`). `straightened` says whether the video was straightened when
     delivered, its first frame's (`CameraFrame.straightened`); the tracklets and poses are in the straight image either way. `depth_step_mm` is the unit of the depth track's
     values; a chunk without it was recorded in 3 mm."""
@@ -133,6 +135,7 @@ class ChunkInfo:
     poses: bool = False
     straightened: bool = False
     depth_step_mm: int = 3
+    players: bool = False
 
 
 def chunk_tracks(info: ChunkInfo | None) -> set[Track]:
@@ -141,7 +144,7 @@ def chunk_tracks(info: ChunkInfo | None) -> set[Track]:
     if info is None:
         return {Track.VIDEO, Track.DEPTH}
     held: dict[Track, bool] = {Track.VIDEO: True, Track.DEPTH: info.depth, Track.CONFIDENCE: info.depth and info.confidence,
-                               Track.TRACKLETS: info.tracklets, Track.POSES: info.poses}
+                               Track.TRACKLETS: info.tracklets, Track.POSES: info.poses, Track.PLAYERS: info.players}
     return {track for track, holds in held.items() if holds}
 
 
@@ -155,9 +158,10 @@ class FrameMetadata:
     """What a chunk keeps of one frame beside its images: its capture time, the camera's readings,
     the frame's latency (its arrival minus its capture, s), the camera's tracklets of it as the
     camera gave them and their latency, the host's poses of it and their latency, and the recorded frame
-    it is where the camera was fed a recording. None is a value
-    not there: `tracklets` None is a frame no tracklets came for, `poses` None a frame nobody asked poses
-    for; an empty one is a frame sampled with no player in it. A missing number is NaN."""
+    it is where the camera was fed a recording, and the players a camera that picks its players held, by slot, as they
+    came with its tracklets. None is a value not there: `tracklets` None is a frame no tracklets came for, `poses` None a
+    frame nobody asked poses for, `players` None a frame no tracklets came for or a camera that picks nobody; an empty
+    one is a frame with no player held. A missing number is NaN."""
     timestamp: float
     readings: FrameReadings | None = None
     video_latency: float | None = None
@@ -166,6 +170,7 @@ class FrameMetadata:
     poses: PoseArrays | None = None
     pose_latency: float | None = None
     source_frame: SourceFrame | None = None
+    players: TrackletDict[None] | None = None
 
 
 @dataclass(frozen=True)
@@ -224,8 +229,10 @@ INFO_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(ChunkInfo
 ALIGNMENT_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(DepthAlignment))
 READINGS_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(FrameReadings))
 FRAME_FIELDS: frozenset[str] = frozenset({'frame'} | {entry.name for entry in fields(FrameMetadata)})
-TRACKLET_FIELDS: frozenset[str] = frozenset({'id', 'status', 'roi', 'age', 'keypoints'})     # an old recording's keypoints are skipped
+TRACKLET_FIELDS: frozenset[str] = frozenset({'id', 'status', 'roi', 'age', 'track_id', 'keypoints'})     # an old recording's keypoints are skipped
 POSE_FIELDS: frozenset[str] = frozenset({'box', 'points'})
+PLAYER_FIELDS: frozenset[str] = frozenset({'track_id', 'status', 'roi', 'timestamp', 'created_at', 'last_active', 'device_id',
+                                           'device_age'})
 SOURCE_FRAME_FIELDS: frozenset[str] = frozenset(entry.name for entry in fields(SourceFrame))
 
 
@@ -285,14 +292,21 @@ def frame_line(number: int, frame: FrameMetadata) -> str:
         readings = {name: _nullable(value) for name, value in asdict(frame.readings).items()}
     tracklets: list[dict] | None = None
     if frame.tracklets is not None:
-        tracklets = [{'id': t.id, 'status': t.status.name, 'roi': [_nullable(v) for v in t.roi], 'age': t.age} for t in frame.tracklets]
+        tracklets = [{'id': t.id, 'status': t.status.name, 'roi': [_nullable(v) for v in t.roi], 'age': t.age, 'track_id': t.track_id}
+                     for t in frame.tracklets]
+    players: dict[str, dict] | None = None
+    if frame.players is not None:
+        players = {str(slot): {'track_id': p.track_id, 'status': p.status.name, 'roi': [_nullable(v) for v in p.roi],
+                               'timestamp': p.timestamp, 'created_at': p.created_at, 'last_active': p.last_active,
+                               'device_id': p.device_id, 'device_age': p.device_age} for slot, p in frame.players.items()}
     poses: dict[str, dict] | None = None
     if frame.poses is not None:
         poses = {str(track_id): {'box': _rounded(box), 'points': _rounded(points)} for track_id, (box, points) in frame.poses.items()}
     return json.dumps({'frame': number, 'timestamp': frame.timestamp, 'readings': readings, 'video_latency': frame.video_latency,
                        'tracklets': tracklets, 'tracklet_latency': frame.tracklet_latency,
                        'poses': poses, 'pose_latency': frame.pose_latency,
-                       'source_frame': asdict(frame.source_frame) if frame.source_frame is not None else None}, allow_nan=False) + '\n'
+                       'source_frame': asdict(frame.source_frame) if frame.source_frame is not None else None,
+                       'players': players}, allow_nan=False) + '\n'
 
 
 def _nullable(value: float) -> float | None:
@@ -333,6 +347,9 @@ def _frame(values: dict, cam_id: int) -> FrameMetadata:
     tracklets: list[dict] | None = values.get('tracklets')
     poses: dict[str, dict] | None = values.get('poses')
     source_frame: dict | None = values.get('source_frame')
+    players: dict[str, dict] | None = values.get('players')
+    for player in (players or {}).values():
+        _known(player, PLAYER_FIELDS, 'player')
     for tracklet in tracklets or ():
         _known(tracklet, TRACKLET_FIELDS, 'tracklet')
     for pose in (poses or {}).values():
@@ -341,13 +358,20 @@ def _frame(values: dict, cam_id: int) -> FrameMetadata:
         timestamp,
         _readings(readings) if readings is not None else None,
         values.get('video_latency'),
-        [CameraTracklet(cam_id=cam_id, id=t['id'], status=TrackingStatus[t['status']], roi=Rect(*(_number(v) for v in t['roi'])), age=t['age'], timestamp=timestamp)
-         for t in tracklets] if tracklets is not None else None,
+        [CameraTracklet(cam_id=cam_id, id=t['id'], status=TrackingStatus[t['status']], roi=Rect(*(_number(v) for v in t['roi'])), age=t['age'], timestamp=timestamp,
+                        track_id=t.get('track_id')) for t in tracklets] if tracklets is not None else None,
         values.get('tracklet_latency'),
         {int(track_id): (np.array(p['box'], dtype=np.float32), np.array(p['points'], dtype=np.float32)) for track_id, p in poses.items()}
         if poses is not None else None,
         values.get('pose_latency'),
-        SourceFrame(**_known(source_frame, SOURCE_FRAME_FIELDS, 'source frame')) if source_frame is not None else None)
+        SourceFrame(**_known(source_frame, SOURCE_FRAME_FIELDS, 'source frame')) if source_frame is not None else None,
+        {int(slot): _player(p, cam_id) for slot, p in players.items()} if players is not None else None)
+
+
+def _player(values: dict, cam_id: int) -> Tracklet[None]:
+    return Tracklet(cam_id, values['track_id'], timestamp=values['timestamp'], created_at=values['created_at'],
+                    last_active=values['last_active'], status=TrackingStatus[values['status']],
+                    roi=Rect(*(_number(v) for v in values['roi'])), device_id=values['device_id'], device_age=values['device_age'])
 
 
 class FrameLines(Sequence[FrameMetadata]):

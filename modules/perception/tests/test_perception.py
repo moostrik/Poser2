@@ -12,10 +12,10 @@ from dataclasses import replace
 import numpy as np
 
 from modules.pose import Azimuth, BBox, BBoxAzimuth, Distance, Frame, FrameDict, Points2D
-from modules.camera import TrackingStatus
+from modules.camera import TrackingStatus, Tracklet
 from modules.perception import Perception, PerceptionSettings
 from modules.perception.pose.pose_set import PoseSetCallbackMixin
-from modules.tracker import PanoramicAnnotation, Tracklet
+from modules.tracker import PanoramicAnnotation
 from modules.utils import Rect
 
 SIZES: dict[int, tuple[int, int]] = {0: (640, 480), 1: (640, 480)}

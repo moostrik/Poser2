@@ -4,7 +4,8 @@ from typing import Protocol
 # Local application imports
 from modules.board import HasObservations, HasTracklets
 from modules.gl import Fbo, BlendState, Texture, clear_color
-from modules.tracker import PanoramicAnnotation, PanoramicTrackerSettings, Tracklet, row_model
+from modules.camera import Tracklet
+from modules.tracker import PanoramicAnnotation, PanoramicTrackerSettings, row_model
 
 from ....layer_base import LayerBase
 from ....color_settings import ColorSettings

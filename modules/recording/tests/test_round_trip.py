@@ -1,6 +1,6 @@
 """One camera recorded and played back through the real encoders, the merge and the player, where the
 iGPU is there: a split, the recorded time, color only, two recordings, a chunk's tracks, the straight image's
-tracklets and flag, the depth's unit, captures dropped for the bound."""
+tracklets and flag, the players a camera held, the depth's unit, captures dropped for the bound."""
 
 import json
 import tempfile
@@ -14,7 +14,7 @@ from unittest.mock import patch
 import numpy as np
 
 from modules import video
-from modules.camera import CameraFrame, CameraTracklets, ClipFrame, ClipInfo, FrameReadings, FrameType, RigCameraReadings, \
+from modules.camera import CameraFrame, CameraTracklets, ClipFrame, Tracklet, TrackingStatus, ClipInfo, FrameReadings, FrameType, RigCameraReadings, \
     TiltCorrection
 from modules.recording import Container, Track, Player, PlayerSettings, Recorder, RecorderSettings, read_metadata, replay
 from modules.recording.chunk import ChunkInfo, info_values, make_chunk_name, make_file_name, parse_metadata
@@ -428,6 +428,62 @@ class StraightImageTest(unittest.TestCase):
                          [FrameReadings(15.0 + i, -1.0, 8000, 400) for i in range(10)])
         self.assertEqual(events[0], ClipInfo(0, True, FrameReadings(15.0, -1.0, 8000, 400), (320, 240), None, False))
         self.assertTrue(all(isinstance(event, ClipFrame) for event in events[1:]))
+
+
+@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+class PlayersTest(unittest.TestCase):
+    def test_the_players_play_back_as_recorded_on_the_play_clock(self) -> None:
+        """The players a camera held come back with each frame's tracklets as they were recorded: their slot, status
+        and box, and their times as far from the message's as they were."""
+        def held(t: float) -> dict[int, Tracklet[None]]:
+            return {2: Tracklet(0, 2, timestamp=t, created_at=100.0, last_active=t, status=TrackingStatus.TRACKED,
+                                roi=cam_tracklets(0, t).tracklets[0].roi, device_id=1, device_age=3)}
+
+        def feed(rec: Recorder) -> None:
+            for i in range(20):
+                t: float = 100.0 + i / FPS
+                rec.submit_frame(cam_frame(0, 40, t, True))
+                message = cam_tracklets(0, t)
+                rec.submit_tracklets(replace(message, tracklets=[replace(message.tracklets[0], track_id=2)], players=held(t)))
+                time.sleep(0.003)
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            root = Path(folder)
+            recording = record(root, [Track.VIDEO], 1, feed, 'players', expect=(True, False, True))
+            info = read_metadata(recording / make_chunk_name(0, 0)).info
+            play = player(root, 1)
+            play.settings.folder = recording.name
+            readings = RigCameraReadings()
+            readings.initialize()
+            camera = replay.Camera(play, readings, 0)
+            messages: list[CameraTracklets] = []
+            camera.add_tracklet_callback(messages.append)
+            camera.start()
+            play.start()
+            try:
+                deadline = time.perf_counter() + 10.0
+                while len(messages) < 10 and time.perf_counter() < deadline:
+                    time.sleep(0.01)
+            finally:
+                play.settings.stop = True
+                play.stop()
+                camera.stop()
+                camera.join(1.0)
+
+        assert info is not None
+        self.assertTrue(info.players)
+        self.assertGreaterEqual(len(messages), 10)
+        for m in messages:
+            assert m.players is not None
+            self.assertEqual([t.track_id for t in m.tracklets], [2])
+            player_2 = m.players[2]
+            self.assertEqual((player_2.track_id, player_2.status, player_2.roi, player_2.device_id),
+                             (2, TrackingStatus.TRACKED, m.tracklets[0].roi, 1))
+            self.assertAlmostEqual(player_2.timestamp, m.timestamp, places=6)
+            self.assertAlmostEqual(player_2.last_active, m.timestamp, places=6)
+        first, last = messages[0].players, messages[-1].players
+        assert first is not None and last is not None
+        self.assertAlmostEqual(first[2].created_at, last[2].created_at, places=6)
 
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')

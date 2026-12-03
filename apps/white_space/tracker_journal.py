@@ -24,10 +24,10 @@ from queue import Empty, Full, Queue
 from threading import Lock, Thread
 from typing import Callable
 
-from modules.camera import CameraTracklets
+from modules.camera import CameraTracklets, Tracklet, TrackletDict
 from modules.recording import make_folder_name
 from modules.settings import BaseSettings, Field, Widget
-from modules.tracker import PanoramicAnnotation, Tracklet, TrackletDict
+from modules.tracker import PanoramicAnnotation
 from modules.utils import DropWarning
 
 logger = logging.getLogger(__name__)

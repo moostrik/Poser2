@@ -3,8 +3,7 @@
 import unittest
 from dataclasses import replace
 
-from modules.camera import CameraTracklet, TrackingStatus
-from modules.tracker import Tracklet
+from modules.camera import CameraTracklet, TrackingStatus, Tracklet
 from modules.utils import Rect
 
 

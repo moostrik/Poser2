@@ -116,7 +116,7 @@ class Recorder(Thread):
         self.metadata: dict[int, TextIO] = {}
         self.metadata_frames: dict[int, int] = {}       # the frames of each camera's chunk so far
         self.chunks: dict[int, int] = {}                # each camera's chunk
-        self.expected: dict[int, tuple[bool, bool]] = {}    # each camera's tracklet and pose tracks (`expect_tracks`)
+        self.expected: dict[int, tuple[bool, bool, bool]] = {}  # each camera's tracklet, pose and player tracks (`expect_tracks`)
         self.folder_path: Path | None = None
 
         for c in range(num_cams):
@@ -423,10 +423,10 @@ class Recorder(Thread):
         if count == 0:
             height: int = frame.image.shape[0] * 2 // 3 if frame.nv12 else frame.image.shape[0]
             alignment = capture.depth.alignment if capture.depth is not None else None
-            with_tracklets, with_poses = self.expected.get(cam_id, (False, False))
+            with_tracklets, with_poses, with_players = self.expected.get(cam_id, (False, False, False))
             file.write(info_line(ChunkInfo(frame.image.shape[1], height, frame.intrinsics, frame.mirror, self.settings.fps,
                                            alignment, capture.depth is not None, capture.depth is not None,
-                                           with_tracklets, with_poses, frame.straightened, DEPTH_STEP_MM)))
+                                           with_tracklets, with_poses, frame.straightened, DEPTH_STEP_MM, with_players)))
         tracklets: CameraTracklets | None = capture.tracklets
         poses: FramePoses | None = capture.poses
         file.write(frame_line(count, FrameMetadata(
@@ -435,7 +435,8 @@ class Recorder(Thread):
             _latency(tracklets.arrival, tracklets.timestamp) if tracklets is not None else None,
             poses.poses if poses is not None else None,
             _latency(poses.arrival, frame.timestamp) if poses is not None else None,
-            frame.source_frame)))
+            frame.source_frame,
+            tracklets.players if tracklets is not None else None)))
         self.metadata_frames[cam_id] = count + 1
 
     def _get_state(self) -> RecState:
@@ -469,10 +470,10 @@ class Recorder(Thread):
         if self._taking_parts():
             self.recording_join.submit_tracklets(cam_tracklets)
 
-    def expect_tracks(self, cam_id: int, tracklets: bool, poses: bool) -> None:
-        """Whether the camera sends tracklets and the app hands on its images' poses (`submit_poses`): said before a recording starts, so its first frame waits for them as every later one does. A chunk of the
+    def expect_tracks(self, cam_id: int, tracklets: bool, poses: bool, players: bool = False) -> None:
+        """Whether the camera sends tracklets, with them the players it holds (`CameraTracklets.players`), and the app hands on its images' poses (`submit_poses`): said before a recording starts, so its first frame waits for them as every later one does. A chunk of the
         camera then holds those tracks, its info line says so, however many came."""
-        self.expected[cam_id] = (tracklets, poses)
+        self.expected[cam_id] = (tracklets, poses, players)
         self.recording_join.expect_tracks(cam_id, tracklets, poses)
 
     def submit_poses(self, poses: FrameDict, timestamps: dict[int, float], arrival: float) -> None:

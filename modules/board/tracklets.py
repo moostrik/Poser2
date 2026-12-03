@@ -4,7 +4,7 @@ from threading import Lock
 from typing import Protocol, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from modules.tracker import Tracklet, TrackerAnnotation
+    from modules.camera import Tracklet, TrackerAnnotation
 
 
 class HasTracklets[A: TrackerAnnotation | None](Protocol):

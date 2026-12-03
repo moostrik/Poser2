@@ -480,7 +480,8 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `SourceFrame`, `DepthAlignment`,                |
 |                      | `straight_image`, `straight_corners`, `bgr_frame`                                            |
 | `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `CameraCrop`, `CameraMasks`, `NO_SLOT`, `CameraPose`,   |
-|                      | `CameraPoses`, `TrackingStatus`                                                              |
+|                      | `CameraPoses`, `TrackingStatus`, `Tracklet` (a player as a tracker hands it on)              |
+| `camera_players.py`  | `CameraPlayers`: the players a camera that picks its players holds, of its crop lists        |
 | `settings.py`        | `CameraSettings`, `RigCameraSettings` and their readings, `Rotation`, `Projection`,          |
 |                      | `ReprojectionPlacement`, `require_placement`                                                 |
 | `camera_rates.py`    | `CameraRates`                                                                                |

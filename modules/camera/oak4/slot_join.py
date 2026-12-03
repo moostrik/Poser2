@@ -1,21 +1,22 @@
 """The join of the two-model chain's tracklets and its crop lists per frame, which name the players' slots."""
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from threading import Lock
 
-from .. import CameraCrop, CameraTracklet
+from .. import CameraCrop, CameraTracklet, named_tracklets
 
-Joined = tuple[float, list[CameraTracklet]]  # a frame's capture time and its tracklets, each with its slot
+# a frame's capture time, its tracklets, each with its slot, and its crop list; None where the list never came
+Joined = tuple[float, list[CameraTracklet], list[CameraCrop] | None]
 
 
 @dataclass
 class _Halves:
-    """One frame's two streams as they come in: its tracklets, and its players' slots by device id; None until that
-    stream's message is in. `timestamp` is the frame's capture time, from either."""
+    """One frame's two streams as they come in: its tracklets, and its crop list; None until that stream's message is
+    in. `timestamp` is the frame's capture time, from either."""
     timestamp: float
     tracklets: list[CameraTracklet] | None = None
-    slots: dict[int, int] | None = None
+    crops: list[CameraCrop] | None = None
 
 
 class SlotJoin:
@@ -53,7 +54,7 @@ class SlotJoin:
             halves: _Halves | None = self._frame(seq, timestamp)
             if halves is None:
                 return []
-            halves.slots = {crop.device_id: crop.track_id for crop in crops}
+            halves.crops = crops
             self._newest_crops = max(self._newest_crops, seq)
             return self._release()
 
@@ -86,18 +87,18 @@ class SlotJoin:
         for s in sorted(self.frames):
             halves: _Halves = self.frames[s]
             waits: bool = ((halves.tracklets is None and self._newest_tracklets < s)
-                           or (halves.slots is None and self._newest_crops < s))
+                           or (halves.crops is None and self._newest_crops < s))
             if waits and s >= newest - self.keep:
                 break
             del self.frames[s]
             self._newest_out = s
             if halves.tracklets is None:
                 continue
-            slots: dict[int, int] | None = halves.slots
-            if slots is None:                           # its crop list never came: the tracklets go on without slots
+            crops: list[CameraCrop] | None = halves.crops
+            if crops is None:                           # its crop list never came: the tracklets go on without slots
                 self._count_dropped(1)
-                out.append((halves.timestamp, halves.tracklets))
+                out.append((halves.timestamp, halves.tracklets, None))
             else:
                 self.joined += 1
-                out.append((halves.timestamp, [replace(t, track_id=slots.get(t.id)) for t in halves.tracklets]))
+                out.append((halves.timestamp, named_tracklets(halves.tracklets, crops), crops))
         return out

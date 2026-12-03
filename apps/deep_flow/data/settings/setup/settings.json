@@ -68,7 +68,7 @@
       "simulator": {
         "video_path": "recordings",
         "video_decoder": "iGPU",
-        "folder": "20261201-190435_DeepMeasurement"
+        "folder": "20261203-114356_DeepMeasurement"
       },
       "uploader": {
         "depth_kernels": true
@@ -93,19 +93,6 @@
       "person_detector": {
         "confidence": 0.5,
         "overlap": 0.5
-      },
-      "tracker": {
-        "enter": {
-          "delay": 0.06,
-          "center": 0.25,
-          "height": 0.25,
-          "bottom": 1.0
-        },
-        "stay": {
-          "center": 0.35,
-          "height": 0.2,
-          "timeout": 2.0
-        }
       },
       "pose_crop": {
         "padding": 0.25,

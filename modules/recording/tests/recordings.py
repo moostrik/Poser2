@@ -105,9 +105,9 @@ def cam_tracklets(cam_id: int, timestamp: float, straightened: bool = True) -> C
 
 def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recorder], None], name: str = '',
            container: Container = Container.MKV, codec: video.ClipCodec = video.ClipCodec.H264,
-           expect: tuple[bool, bool] | None = None) -> Path:
+           expect: tuple[bool, bool] | tuple[bool, bool, bool] | None = None) -> Path:
     """A recording in `root`'s recordings, of what `feed` hands the recorder; its folder. `expect`: each camera's
-    tracklet and pose tracks, said before it starts (`Recorder.expect_tracks`)."""
+    tracklet, pose and player tracks, said before it starts (`Recorder.expect_tracks`)."""
     settings = RecorderSettings()
     settings.tracks = tracks
     settings.container = container

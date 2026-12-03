@@ -3,9 +3,8 @@ import logging
 from dataclasses import replace
 
 # Local application imports
-from modules.camera import TrackingStatus
+from modules.camera import TrackingStatus, Tracklet
 
-from ..tracklet import Tracklet
 from .panoramic_annotation import PanoramicAnnotation
 from .players import PlayerSlots
 
