@@ -532,7 +532,7 @@ class PointsOnPc:
         self._padding: float = crop_settings.padding
         self._size: tuple[int, int] = models['model'].card.width, models['model'].card.height
         self._model = pose.PoseDetector(models['model'], models['pose'], max_players)
-        self._model._prepare()
+        self._model.runner.prepare()
 
     def points(self, image: np.ndarray, box: Rect) -> np.ndarray:
         """The points (17, 3) of the player in `box` of the NV12 `image`: x and y normalized to it, and the score."""

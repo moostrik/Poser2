@@ -3,7 +3,7 @@ thresholds the device detector has."""
 
 from modules.settings import BaseSettings, Field
 
-from ..engine import Runtime, ScheduledWorkerSettings
+from ..engine import Runtime, ScheduledRunnerSettings
 
 
 class PersonDetectorThresholdSettings(BaseSettings):
@@ -13,7 +13,7 @@ class PersonDetectorThresholdSettings(BaseSettings):
     overlap:     Field[float] = Field(0.5, min=0.0, max=1.0, step=0.05, description="Boxes overlapping more than this (IoU) are one person")
 
 
-class PersonDetectorSettings(ScheduledWorkerSettings):
+class PersonDetectorSettings(ScheduledRunnerSettings):
     """The PC detector: a YOLO person detector on the host, live and in playback, in place of the camera's own."""
 
     runtime:  Field[Runtime]  = Field(Runtime.ONNX, access=Field.INIT, description="Runtime the model runs on")

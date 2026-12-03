@@ -51,7 +51,7 @@ class SegmenterTest(unittest.TestCase):
         segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, settings, 1, (6, 8))
         runner = FakeModel()
         states = States()
-        segmenter._setup = lambda: None
+        segmenter.setup = lambda stream: None
         segmenter._infer = runner.infer
         segmenter._states = states
         told: list[tuple[list[int], str]] = []
@@ -84,7 +84,7 @@ class SegmenterTest(unittest.TestCase):
         finally:
             segmenter.stop()
 
-        self.assertEqual(segmenter._stage.dropped, 1)
+        self.assertEqual(segmenter.runner.dropped, 1)
         self.assertEqual([ids for ids, _ in told], [[0], [1], [2]])     # the replaced one in its place
         self.assertEqual(empty, [[False], [True], [False]])                # its player's mask None
         self.assertTrue(all(name == 'PersonSegmenter' for _, name in told))
@@ -99,7 +99,7 @@ class SegmenterTest(unittest.TestCase):
 
         def fail(images, track_ids, births, ready) -> tuple[torch.Tensor, torch.Tensor, torch.cuda.Event]:
             raise ValueError("fails")
-        segmenter._setup = lambda: None
+        segmenter.setup = lambda stream: None
         segmenter._infer = fail
         told: list = []
         segmenter.add_segmentation_callback(lambda poses, masks: told.append(masks))
@@ -107,10 +107,10 @@ class SegmenterTest(unittest.TestCase):
         try:
             with self.assertLogs('modules.utils.stage', 'ERROR'):
                 segmenter.submit({0: Frame(track_id=0, cam_id=0, timestamp=1.0)}, {0: crop_image()})
-                self.assertTrue(segmenter._stage.settle())
+                self.assertTrue(segmenter.runner.settle())
         finally:
             segmenter.stop()
-        self.assertEqual((len(told), told[0][0].mask, segmenter._stage.dropped), (1, None, 1))
+        self.assertEqual((len(told), told[0][0].mask, segmenter.runner.dropped), (1, None, 1))
 
 
 class MemoryTest(unittest.TestCase):
@@ -122,7 +122,7 @@ class MemoryTest(unittest.TestCase):
         self.settings.reset_enabled = False
         self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, self.settings, 2, (6, 8))
         self.segmenter._infer = self.infer
-        self.segmenter._put = lambda key, item: self.segmenter._process({key: item})     # run at once, on this thread
+        self.segmenter.runner.put = lambda key, item: self.segmenter.process({key: item})     # run at once, on this thread
         self.remembered: list[dict[int, float | None]] = []     # per run: the births of the memories it went on from
 
     def infer(self, images: list[torch.Tensor], track_ids: list[int], births: list[float | None],

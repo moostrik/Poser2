@@ -23,7 +23,7 @@ class CropExtractorSettings(BaseSettings):
 
 
 class CropModel(Protocol):
-    """The model a crop is cut for, which says the sets of its turn (`ScheduledWorker`)."""
+    """The model a crop is cut for, which says the sets of its turn (`ScheduledRunner`)."""
     def is_due(self, index: int) -> bool: ...
 
 

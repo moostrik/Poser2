@@ -3,10 +3,10 @@ the pitch zero the head pose is measured from."""
 
 from modules.settings import Field
 
-from ..engine import Runtime, ModelWorkerSettings
+from ..engine import Runtime, RunnerSettings
 
 
-class FaceDetectorSettings(ModelWorkerSettings):
+class FaceDetectorSettings(RunnerSettings):
     runtime:  Field[Runtime] = Field(Runtime.ONNX, access=Field.INIT, description="Runtime the models run on")
     threshold:   Field[float] = Field(0.5, min=0.1, max=1.0, step=0.05, description="Minimum detector score of a face")
     pitch_zero:  Field[float] = Field(0.48, min=0.3, max=0.7, step=0.01, description="Nose position between eyes (0) and mouth (1) that reads as pitch 0", access=Field.READWRITE)

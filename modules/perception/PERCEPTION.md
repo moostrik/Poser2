@@ -1,7 +1,7 @@
 # Perception
 
 The camera frames on the GPU and the models that run on them. An app's cameras hand their frames to an uploader,
-which puts them on the GPU once; the crop step cuts each player's box from those images, and the model workers run
+which puts them on the GPU once; the crop step cuts each player's box from those images, and the models run
 on the crops or the whole images, each on its own thread and CUDA stream. The upload and the models are one package:
 every app uses them together, and the crop step and the detectors read the upload's images. What is not built is in
 [PERCEPTION_PLAN.md](PERCEPTION_PLAN.md), the models' times in [TIMING.md](TIMING.md); how the threads of an app hand
@@ -30,8 +30,8 @@ models share; each model has its package; the perception frame and its join, whi
 | `CameraSegmenter`                    | `segmentation/camera_segmenter.py`                  | its own        | the camera's masks, each player's at its crop, filtered            |
 | `PersonDetector`                     | `person/`                                           | its own        | the camera's YOLO, the players' boxes on the PC (the PC detector, perception's last model) |
 | `FaceDetector`                       | `face/`                                             | its own        | SCRFD and the 106 landmarks, the faces (smile)                     |
-| `ModelWorker`                        | `engine/model_worker.py`                            | its stage's    | the four workers' base, a `utils.Stage`                            |
-| `Engine` (`OnnxEngine`, `TrtEngine`) | `engine/`                                           | the worker's   | a model file run on GPU tensors, ONNX Runtime or TensorRT          |
+| `Runner`, `ScheduledRunner`          | `engine/runner.py`                                  | its stage's    | runs a model on its own thread and stream, a `utils.Stage`         |
+| `Engine` (`OnnxEngine`, `TrtEngine`) | `engine/`                                           | the runner's   | a model file run on GPU tensors, ONNX Runtime or TensorRT          |
 | `PoseDetectorModel` and the others   | `models.py`                                         |                | the PC's models, each with its card: files, input, box layout      |
 | `PerceptionFrameJoin`                | `perception_frame_join.py`, `perception_frame.py`   | its own        | an image and the results of one moment, as a `PerceptionFrame`     |
 
@@ -77,7 +77,7 @@ their results (NaN points, masks and crops None) in capture order.
 - With the PC detector (a `PersonDetector` given; white_space and hd_trio build it when its `enabled` is on, INIT, live
   and in playback, low_flow unless the poses are the camera's, and no model is loaded without it), the detector is the last model: after the
   crops, each image of a set that is due goes to it (a None image of a dropped set to none), on the same upload and in submission order
-  behind the crop models. A set is due every `interval`-th time, shifted by `offset` (`ScheduledWorker.is_due`), by the stage's one count of its
+  behind the crop models. A set is due every `interval`-th time, shifted by `offset` (`ScheduledRunner.is_due`), by the stage's one count of its
   sets, dropped ones included, which the crop step reads too. A set that is not due sends the detector and the tracker
   nothing: no miss, and the track's `age`, which counts its matches, stands still. The two can alternate
   (the detector's `interval` 2 and `offset` 1, the pose's `interval` 2): the pose runs on one frame and the detector on the next,
@@ -187,26 +187,28 @@ in any order unless they are synchronized so
   time, and the asked callbacks hear them asked, so their results come. Each crop carries the box it was cut at
   (`crop.Image.box`), and the segmentation's mask takes it (`segmentation.Image.box`), where the mask lies in the
   camera image.
-- Each model worker waits for the crops' event on its stream and runs there. The pose detector synchronizes once,
+- Each model waits for the crops' event on its stream and runs there. The pose detector synchronizes once,
   at the end, to decode its points on the CPU; the segmenter synchronizes once at the end too, so its
   masks are written when handed on, for readers outside the package. The decode stays on the CPU: on the GPU it
   gives the same points but takes longer, its kernel launches costing more than copying the model's outputs
   ([TIMING.md](TIMING.md#the-poses-decode)).
 
-### The model workers
+### The runners
 
 The models of the perception stage take turns: each has its `interval`, the frames from one run to the next, and its
-`offset` (`ScheduledWorkerSettings`), on the PC only, for a model that cannot keep up with the cameras; the camera poses every
+`offset` (`ScheduledRunnerSettings`), on the PC only, for a model that cannot keep up with the cameras; the camera poses every
 frame. The stage counts its sets, and asks the detector, as the crop step asks each crop's model, whether a set is its turn
-(`ScheduledWorker.is_due`).
+(`ScheduledRunner.is_due`).
 
-`ModelWorker` is a model on its own thread and stream, a stage of the data pipeline (`utils.Stage`). A worker queues
+A model class holds its model's steps; its runner (`Runner`, by composition) runs them on its own thread and stream, a
+stage of the data pipeline (`utils.Stage`). A runner queues
 an item under a key and returns: the newest item per key waits, and one it replaces is counted
-and handed to its `_drop` in its place, as is each item of a run that fails, so what it hands on
+and handed to the model's `drop` in its place, as is each item of a run that fails, so what it hands on
 stays in capture order and a failed run goes on as missing. A run hands its results on last, once all are made. The pose
-estimator and the segmenter keep one key, the batch of players; the detectors one per camera, each
+detector and the segmenter keep one key, the batch of players; the person and face detectors one per camera, each
 camera's newest image. The thread loads its model on its stream, runs it once at its largest batch so no kernel is
-made while running, and then runs every waiting item; items that come meanwhile wait. Each worker keeps its model's
+made while running (the model's `setup`), and then runs every waiting item (`process`); items that come meanwhile
+wait. Each model class keeps its model's
 own steps (the pose's ImageNet normalization and SimCC decode, the segmentation's recurrent states) and its callbacks.
 
 A player past the crop step's `max_players` or past the pose model's largest batch
@@ -222,9 +224,9 @@ cleared each `reset_interval` batches, a failsafe against a state gone wrong. Th
 manip does: nothing is cropped, nobody is lost at the edges, and its boxes map 1:1 onto the frame. It holds the
 images until its stream has synchronized, so the upload's memory is not reused while that stream reads it.
 
-The engines run a model's named GPU tensors on the worker's stream. `TrtEngine` gives each worker its own TensorRT
-execution context on the worker's thread, which needs no lock between contexts (TensorRT's thread-safety model,
-[`engine/trt_runtime.py`](engine/trt_runtime.py)), so the models run side by side. `OnnxEngine` runs ONNX Runtime's CUDA provider on the worker's stream
+The engines run a model's named GPU tensors on the runner's stream. `TrtEngine` gives each model its own TensorRT
+execution context on the runner's thread, which needs no lock between contexts (TensorRT's thread-safety model,
+[`engine/trt_runtime.py`](engine/trt_runtime.py)), so the models run side by side. `OnnxEngine` runs ONNX Runtime's CUDA provider on the runner's stream
 (`user_compute_stream`), so it waits no more than TensorRT; its outputs come out as torch tensors without a copy
 (DLPack). ONNX Runtime plans its kernels per shape, so the ONNX engine pads every batch to the size it was warmed up
 at and cuts the outputs back.
@@ -256,7 +258,7 @@ The models' ONNX files sit in `data/models`, in LFS; an engine is built from one
 per app at its batch, as an engine runs only on the TensorRT version and the GPU that built it. TensorRT 11 builds
 strongly typed: each layer's precision is its ONNX file's, so an FP16 engine is built from an FP16 ONNX file
 (`tools/models/export_rtm_onnx_to_trt.py`). A file's name says `_fp16` when it is FP16 and nothing when it is FP32,
-its engine's the same, and the workers log the file they load: the pose's and RVM's (`rvm_mobilenetv3_640x480_fp16`,
+its engine's the same, and the models log the file they load: the pose's and RVM's (`rvm_mobilenetv3_640x480_fp16`,
 named after its network's size) are FP16. RVM's is exported by `tools/models/export_rvm_to_onnx.py`, which needs
 torchvision, not one of the venvs' libraries: it runs only when the model is exported again. LFS therefore keeps what an engine is built from and the original it was
 made from: each pose model's FP32 original (`rtmpose-l_384x288.onnx`, `rtmpose-m_256x192.onnx`) and the FP16 file the
@@ -339,7 +341,7 @@ camera (the oldest dropped, and a dropped result matched with NaN or None).
 
 ## Checks
 
-- The package's tests (`tests/` and each model's `tests/`): the queues of the workers with a fake model, the crop
+- The package's tests (`tests/` and each model's `tests/`): the runners' queues with a fake model, the crop
   step, the uploaders, the camera sync and the join, the depth alignment, the detectors on stub and real models.
 - `scripts/model_benchmark.py`: an app's models without cameras, the crop models on seeded crops and the detectors on
   one uploaded photo, their times and their outputs against an earlier run, on ONNX or TensorRT.

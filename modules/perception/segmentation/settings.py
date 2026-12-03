@@ -1,9 +1,9 @@
 from modules.settings import BaseSettings, Field, Widget
 
-from ..engine import ScheduledWorkerSettings
+from ..engine import ScheduledRunnerSettings
 
 
-class PersonSegmenterSettings(ScheduledWorkerSettings):
+class PersonSegmenterSettings(ScheduledRunnerSettings):
     """The person segmentation's settings (RVM)."""
 
     enabled:        Field[bool] = Field(True)

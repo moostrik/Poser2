@@ -42,7 +42,7 @@ class PoseDetectorTest(unittest.TestCase):
         settings.initialize()
         estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings, 1)
         runner = FakeModel()
-        estimator._setup = lambda: None
+        estimator.setup = lambda stream: None
         estimator._infer = runner.infer
         told: list[tuple[list[int], str]] = []
         points: list[np.ndarray] = []
@@ -74,7 +74,7 @@ class PoseDetectorTest(unittest.TestCase):
         finally:
             estimator.stop()
 
-        self.assertEqual(estimator._stage.dropped, 1)
+        self.assertEqual(estimator.runner.dropped, 1)
         self.assertEqual([ids for ids, _ in told], [[0], [1], [2]])     # the replaced one in its place
         self.assertEqual(captures, [{0: 1.0}, {0: 1.1}, {0: 1.2}])      # each with its own set's captures
         self.assertTrue(all(name == 'PoseDetector' for _, name in told))
@@ -88,7 +88,7 @@ class PoseDetectorTest(unittest.TestCase):
 
         def fail(images, ready) -> tuple[np.ndarray, np.ndarray]:
             raise ValueError("fails")
-        estimator._setup = lambda: None
+        estimator.setup = lambda stream: None
         estimator._infer = fail
         told: list = []
         estimator.add_pose_set_callback(lambda frames, timestamps: told.append((frames, timestamps)))
@@ -97,10 +97,10 @@ class PoseDetectorTest(unittest.TestCase):
             with self.assertLogs('modules.utils.stage', 'ERROR'):
                 frame = Frame(track_id=0, cam_id=0, timestamp=1.0)
                 estimator.submit({0: frame}, {0: crop_image()}, {0: 1.0})
-                self.assertTrue(estimator._stage.settle())
+                self.assertTrue(estimator.runner.settle())
         finally:
             estimator.stop()
-        self.assertEqual((len(told), told[0][1], estimator._stage.dropped), (1, {0: 1.0}, 1))
+        self.assertEqual((len(told), told[0][1], estimator.runner.dropped), (1, {0: 1.0}, 1))
         self.assertTrue(np.all(np.isnan(told[0][0][0][Points2D].values)))
 
     def test_a_player_past_the_largest_batch_is_counted_and_goes_on_without_points(self) -> None:
@@ -109,7 +109,7 @@ class PoseDetectorTest(unittest.TestCase):
         estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings, 2)
         runner = FakeModel()
         runner.release.set()
-        estimator._setup = lambda: None
+        estimator.setup = lambda stream: None
         estimator._infer = runner.infer
         told: list = []
         done = threading.Event()

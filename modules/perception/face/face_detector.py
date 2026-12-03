@@ -18,7 +18,7 @@ import torch.nn.functional as F
 
 from modules.utils import Broadcast, PerformanceTimer
 
-from ..engine import Engine, ModelWorker, make_engine
+from ..engine import Engine, Runner, make_engine
 from ..models import FaceDetectorCard, FaceDetectorModel
 from ..preprocessing import GpuImage
 from .decode import decode
@@ -45,14 +45,28 @@ def landmark_matrix(face_box: np.ndarray, roll: float, size: int) -> np.ndarray:
     return matrix
 
 
-class FaceDetector(ModelWorker[GpuImage, FaceDetectorSettings]):
+class FaceDetector:
+    """The model's steps, run by its runner (`Runner`) on its own thread and stream."""
+
     def __init__(self, model: FaceDetectorModel, settings: FaceDetectorSettings) -> None:
-        super().__init__(settings, "FaceDetector")
+        self.settings: FaceDetectorSettings = settings
+        self.runner: Runner[GpuImage] = Runner(self, settings, "FaceDetector")
+        self._stream: torch.cuda.Stream | None = None
         self.card: FaceDetectorCard = model.card
         self._detection: Engine = make_engine(settings.runtime, settings.model_file(self.card.detection.name))
         self._landmarks: Engine = make_engine(settings.runtime, settings.model_file(self.card.landmarks.name))
         self._callbacks: Broadcast[[FaceFrame]] = Broadcast(name="face")
         self._timer: PerformanceTimer = PerformanceTimer(name="Face Detection", sample_count=200, report_interval=100, color='magenta', omit_init=10)
+
+    @property
+    def is_ready(self) -> bool:
+        return self.runner.is_ready
+
+    def start(self) -> None:
+        self.runner.start()
+
+    def stop(self) -> None:
+        self.runner.stop()
 
     def add_face_callback(self, callback: FaceFrameCallback) -> None:
         self._callbacks.add_callback(callback)
@@ -62,20 +76,20 @@ class FaceDetector(ModelWorker[GpuImage, FaceDetectorSettings]):
 
     def submit(self, image: GpuImage) -> None:
         """An uploaded image to look at; the newest per camera is kept."""
-        self._put(image.cam_id, image)
+        self.runner.put(image.cam_id, image)
 
-    def _process(self, items: dict[int, GpuImage]) -> None:
+    def process(self, items: dict[int, GpuImage]) -> None:
         frames: list[FaceFrame] = [self.detect(image) for image in items.values()]
         for frame in frames:
             self._callbacks(frame)
 
-    def _drop(self, key: int, item: GpuImage) -> None:
+    def drop(self, key: int, item: GpuImage) -> None:
         """A dropped image: its frame, without faces."""
         height, width = int(item.image.shape[1]), int(item.image.shape[2])
         self._callbacks(FaceFrame(cam_id=item.cam_id, timestamp=item.timestamp, width=width, height=height, faces=(), image=item))
 
-    def _setup(self) -> None:
-        assert self._stream is not None
+    def setup(self, stream: torch.cuda.Stream) -> None:
+        self._stream = stream
         self._detection.setup(self._stream)
         self._landmarks.setup(self._stream)
         with torch.cuda.stream(self._stream):
@@ -88,7 +102,7 @@ class FaceDetector(ModelWorker[GpuImage, FaceDetectorSettings]):
     def detect(self, image: GpuImage) -> FaceFrame:
         """The faces of one uploaded image, on this thread (or a caller's, before `start`, for a test)."""
         if self._stream is None:
-            self._prepare()
+            self.runner.prepare()
         assert self._stream is not None
         start: float = time.perf_counter()
         height, width = int(image.image.shape[1]), int(image.image.shape[2])

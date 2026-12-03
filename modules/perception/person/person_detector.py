@@ -17,9 +17,9 @@ import torch.nn.functional as F
 
 from modules.utils import Broadcast, PerformanceTimer, Rect
 
-from ..engine import Engine, ScheduledWorker, make_engine
-from ..preprocessing import GpuImage
+from ..engine import Engine, ScheduledRunner, make_engine
 from ..models import BoxLayout, PersonDetectorCard, PersonDetectorModel
+from ..preprocessing import GpuImage
 from .decode import PERSON_ROWS, normalize, person_boxes
 from .detection import Detection, DetectionCallback
 from .settings import PersonDetectorSettings, PersonDetectorThresholdSettings
@@ -27,9 +27,13 @@ from .settings import PersonDetectorSettings, PersonDetectorThresholdSettings
 logger = logging.getLogger(__name__)
 
 
-class PersonDetector(ScheduledWorker[GpuImage, PersonDetectorSettings]):
+class PersonDetector:
+    """The model's steps, run by its runner (`ScheduledRunner`) on its own thread and stream."""
+
     def __init__(self, model: PersonDetectorModel, thresholds: PersonDetectorThresholdSettings, settings: PersonDetectorSettings) -> None:
-        super().__init__(settings, "PersonDetector")
+        self.settings: PersonDetectorSettings = settings
+        self.runner: ScheduledRunner[GpuImage] = ScheduledRunner(self, settings, "PersonDetector")
+        self._stream: torch.cuda.Stream | None = None
         self.thresholds: PersonDetectorThresholdSettings = thresholds
         self.card: PersonDetectorCard = model.card
         self.width: int = self.card.width
@@ -41,26 +45,39 @@ class PersonDetector(ScheduledWorker[GpuImage, PersonDetectorSettings]):
 
         self._timer: PerformanceTimer = PerformanceTimer(name="Person Detection", sample_count=1000, report_interval=100, color='magenta', omit_init=25)
 
+    @property
+    def is_ready(self) -> bool:
+        return self.runner.is_ready
+
+    def start(self) -> None:
+        self.runner.start()
+
+    def stop(self) -> None:
+        self.runner.stop()
+
+    def is_due(self, index: int) -> bool:
+        return self.runner.is_due(index)
+
     def add_detection_callback(self, callback: DetectionCallback) -> None:
         self._callbacks.add_callback(callback)
 
     def submit(self, image: GpuImage) -> None:
         """An uploaded image to look at (from the perception stage, after its crops); the newest per camera is kept."""
-        self._put(image.cam_id, image)
+        self.runner.put(image.cam_id, image)
 
-    def _drop(self, key: int, item: GpuImage) -> None:
+    def drop(self, key: int, item: GpuImage) -> None:
         """A dropped image: its detection, empty."""
         self._callbacks(Detection(cam_id=item.cam_id, timestamp=item.timestamp))
 
-    def _setup(self) -> None:
-        assert self._stream is not None
-        self._engine.setup(self._stream)
+    def setup(self, stream: torch.cuda.Stream) -> None:
+        self._stream = stream
+        self._engine.setup(stream)
         with torch.cuda.stream(self._stream):
             warm_up: torch.Tensor = torch.zeros((1, 3, self.height, self.width), dtype=torch.float32, device='cuda')
         self._infer(warm_up)
         logger.info("Person detector: %s ready", self.card.name)
 
-    def _process(self, items: dict[int, GpuImage]) -> None:
+    def process(self, items: dict[int, GpuImage]) -> None:
         """The waiting images, one per camera, as one batch. They are held until the model has synchronized its
         stream."""
         start: float = time.perf_counter()

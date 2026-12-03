@@ -9,7 +9,7 @@ import torch
 from modules.pose import Frame, Points2D, replace, FrameDict, decode_simcc
 from modules.utils import DropWarning, PerformanceTimer
 
-from ..engine import Engine, Runtime, ScheduledWorker, make_engine
+from ..engine import Engine, Runtime, ScheduledRunner, make_engine
 from ..models import ModelCard, PoseDetectorModel
 from ..preprocessing import crop
 from .missing_points import without_points
@@ -29,18 +29,21 @@ def _all_without_points(poses: FrameDict) -> FrameDict:
     return {track_id: without_points(frame) for track_id, frame in poses.items()}
 
 
-class PoseDetector(ScheduledWorker[Batch, PoseDetectorSettings], PoseSetCallbackMixin):
-    """2D pose points (RTMPose) for the crops of a batch of poses, on its own thread.
+class PoseDetector(PoseSetCallbackMixin):
+    """2D pose points (RTMPose) for the crops of a batch of poses, run by its runner (`ScheduledRunner`) on its own
+    thread and stream.
 
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted,
-    and its poses go to the callbacks without points (NaN, score 0.0), from this thread in their place, as do the poses
-    of a batch without crops (a set dropped before the model). A batch runs at most `max_batch` players; those past
-    it go on without points too, counted.
+    and its poses go to the callbacks without points (NaN, score 0.0), from the runner's thread in their place, as do
+    the poses of a batch without crops (a set dropped before the model). A batch runs at most `max_batch` players;
+    those past it go on without points too, counted.
     """
 
     def __init__(self, model: PoseDetectorModel, settings: PoseDetectorSettings, max_players: int) -> None:
-        ScheduledWorker.__init__(self, settings, "PoseDetector")
         PoseSetCallbackMixin.__init__(self)
+        self.settings: PoseDetectorSettings = settings
+        self.runner: ScheduledRunner[Batch] = ScheduledRunner(self, settings, "PoseDetector")
+        self._stream: torch.cuda.Stream | None = None
 
         self.max_batch: int = min(max_players, 8)
         self._cut_warning: DropWarning = DropWarning('PoseDetector', f'players past the largest batch ({self.max_batch})')
@@ -52,6 +55,19 @@ class PoseDetector(ScheduledWorker[Batch, PoseDetectorSettings], PoseSetCallback
         self._std: torch.Tensor
 
         self._process_timer = PerformanceTimer(name="Pose Detection", sample_count=1000, report_interval=100, color='yellow', omit_init=25)
+
+    @property
+    def is_ready(self) -> bool:
+        return self.runner.is_ready
+
+    def start(self) -> None:
+        self.runner.start()
+
+    def stop(self) -> None:
+        self.runner.stop()
+
+    def is_due(self, index: int) -> bool:
+        return self.runner.is_due(index)
 
     def submit(self, poses: FrameDict, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
         """The poses and their crops on the GPU, keyed by track id, with their set's capture times by camera, to run;
@@ -74,9 +90,9 @@ class PoseDetector(ScheduledWorker[Batch, PoseDetectorSettings], PoseSetCallback
         for frame in poses.values():            # the warning paced by the poses' capture time
             self._cut_warning.warn(frame.timestamp)
             break
-        self._put(0, (poses, timestamps, track_ids, images, ready))
+        self.runner.put(0, (poses, timestamps, track_ids, images, ready))
 
-    def _process(self, items: dict[int, Batch]) -> None:
+    def process(self, items: dict[int, Batch]) -> None:
         poses, timestamps, track_ids, images, ready = items[0]
         if not images:      # no players, or a set dropped before the model
             self._notify_pose_set_callbacks(_all_without_points(poses), timestamps)
@@ -95,13 +111,13 @@ class PoseDetector(ScheduledWorker[Batch, PoseDetectorSettings], PoseSetCallback
                 results[track_id] = replace(poses[track_id], {Points2D: Points2D(values=keypoints[i], scores=scores[i])})
         self._notify_pose_set_callbacks(results, timestamps)
 
-    def _drop(self, key: int, item: Batch) -> None:
+    def drop(self, key: int, item: Batch) -> None:
         """A dropped batch: its poses without points."""
         poses, timestamps, *_ = item
         self._notify_pose_set_callbacks(_all_without_points(poses), timestamps)
 
-    def _setup(self) -> None:
-        assert self._stream is not None
+    def setup(self, stream: torch.cuda.Stream) -> None:
+        self._stream = stream
         self._engine.setup(self._stream)
         dtype: torch.dtype = self._engine.dtype(self._engine.input_names[0])
         with torch.cuda.stream(self._stream):

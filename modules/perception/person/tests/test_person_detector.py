@@ -110,7 +110,7 @@ class PersonDetectorTest(unittest.TestCase):
         self.assertTrue(np.allclose(red[:, :half - 1], 1.0) and np.allclose(red[:, half + 1:], 0.0))
 
     def test_a_dropped_image_goes_on_as_an_empty_detection(self) -> None:
-        self.detector._drop(0, uploaded(0, 448, 512, 1.0))      # as its stage hands on a dropped one
+        self.detector.drop(0, uploaded(0, 448, 512, 1.0))      # as its stage hands on a dropped one
         self.assertEqual([(d.cam_id, d.timestamp, d.boxes) for d in self.detections], [(0, 1.0, [])])
 
     def test_a_failed_run_is_counted_and_ticks_the_tracker_with_no_boxes(self) -> None:
@@ -127,7 +127,7 @@ class PersonDetectorTest(unittest.TestCase):
             self.detector.submit(uploaded(0, 448, 512, 1.0))
             self.assertTrue(wait_for(lambda: len(heard) == 1))
         self.detector._infer = infer
-        self.assertEqual((heard, len(self.detections), self.detector._stage.dropped), ([(1.0, 0)], 1, 1))
+        self.assertEqual((heard, len(self.detections), self.detector.runner.dropped), ([(1.0, 0)], 1, 1))
 
     def test_the_threshold_is_read_at_use(self) -> None:
         self.thresholds.confidence = 0.1
@@ -167,7 +167,7 @@ class MissingModelTest(unittest.TestCase):
         detector = PersonDetector(PersonDetectorModel.YOLOV8N, PersonDetectorThresholdSettings(), settings)
         with self.assertLogs('modules.utils.stage', level='ERROR') as logs:
             detector.start()
-            thread = detector._stage._thread
+            thread = detector.runner._stage._thread
             assert thread is not None
             thread.join(timeout=5.0)
         self.assertFalse(detector.is_ready)

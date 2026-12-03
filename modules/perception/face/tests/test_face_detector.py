@@ -101,9 +101,9 @@ class FaceDetectorTest(unittest.TestCase):
         faces.detect = detect
         opened = threading.Event()
 
-        def held_setup() -> None:                       # both images in one batch
+        def held_setup(stream: torch.cuda.Stream) -> None:     # both images in one batch
             opened.wait(5.0)
-        faces._setup = held_setup
+        faces.setup = held_setup
         faces.start()
         try:
             with self.assertLogs('modules.utils.stage', 'ERROR'):
@@ -116,23 +116,23 @@ class FaceDetectorTest(unittest.TestCase):
         finally:
             faces.stop()
         self.assertEqual([(frame.cam_id, frame.timestamp, frame.faces) for frame in frames], [(0, 1.0, ()), (1, 2.0, ())])
-        self.assertEqual(faces._stage.dropped, 2)
+        self.assertEqual(faces.runner.dropped, 2)
 
     def test_a_newer_image_drops_one_waiting_which_goes_on_without_faces(self) -> None:
         faces = detector(Runtime.ONNX)
-        setup, opened = faces._setup, threading.Event()
+        setup, opened = faces.setup, threading.Event()
 
-        def held_setup() -> None:                       # the items come while the model is set up
+        def held_setup(stream: torch.cuda.Stream) -> None:     # the items come while the model is set up
             opened.wait(5.0)
-            setup()
-        faces._setup = held_setup
+            setup(stream)
+        faces.setup = held_setup
         frames: list[FaceFrame] = []
         faces.add_face_callback(frames.append)
         faces.start()
         try:
             faces.submit(uploaded(self.image, 1.0))
             faces.submit(uploaded(self.image, 2.0))
-            self.assertEqual(faces._stage.dropped, 1)
+            self.assertEqual(faces.runner.dropped, 1)
             opened.set()
             end = time.perf_counter() + 30.0
             while len(frames) < 2 and time.perf_counter() < end:
