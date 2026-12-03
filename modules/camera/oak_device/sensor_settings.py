@@ -24,7 +24,6 @@ class AntiBanding(IntEnum):
     OFF = 0
     MAINS_50_HZ = 1
     MAINS_60_HZ = 2
-    AUTO = 3
 
 
 class SensorSettings(BaseSettings):

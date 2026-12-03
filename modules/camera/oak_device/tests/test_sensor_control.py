@@ -163,6 +163,13 @@ class SensorRegionTest(unittest.TestCase):
     def test_every_anti_banding_mode_has_its_depthai_mode(self) -> None:
         self.assertEqual(set(ANTI_BANDING_MODES), set(AntiBanding))
 
+    def test_the_mains_is_chosen_never_detected_and_a_file_with_auto_gets_50_hz(self) -> None:
+        self.assertEqual([mode.name for mode in AntiBanding], ['OFF', 'MAINS_50_HZ', 'MAINS_60_HZ'])
+        settings = SensorSettings()
+        with self.assertLogs('modules.settings', 'WARNING'):
+            settings.update_from_dict({'anti_banding': 'AUTO'})
+        self.assertEqual(settings.anti_banding, AntiBanding.MAINS_50_HZ)
+
 
 if __name__ == '__main__':
     unittest.main()

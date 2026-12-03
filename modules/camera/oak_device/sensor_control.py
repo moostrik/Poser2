@@ -18,7 +18,6 @@ ANTI_BANDING_MODES: dict[AntiBanding, dai.CameraControl.AntiBandingMode] = {
     AntiBanding.OFF: dai.CameraControl.AntiBandingMode.OFF,
     AntiBanding.MAINS_50_HZ: dai.CameraControl.AntiBandingMode.MAINS_50_HZ,
     AntiBanding.MAINS_60_HZ: dai.CameraControl.AntiBandingMode.MAINS_60_HZ,
-    AntiBanding.AUTO: dai.CameraControl.AntiBandingMode.AUTO,
 }
 
 ToSensor = Callable[[float, float], tuple[float, float]]     # a fraction of the delivered frame to the sensor's pixels
