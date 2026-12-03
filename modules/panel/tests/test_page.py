@@ -129,6 +129,38 @@ class TestPage(unittest.TestCase):
                 self.page.wait_for_timeout(300)        # a second flip would come in this time
                 self.assertEqual(toggle.get_attribute("aria-checked"), expected)
 
+    def width(self, description: str) -> float:
+        """The width of the box of the field with *description*."""
+        return self.page.evaluate(f"""() => document.querySelector('.poser-field[data-description={description}]')
+            .firstElementChild.getBoundingClientRect().width""")
+
+    def test_widths_hold_while_editing_and_when_a_value_changes(self) -> None:
+        for description in ("rect", "number"):
+            with self.subTest(description=description):
+                before = self.width(description)
+                digit = self.page.locator(f".poser-field[data-description={description}] [data-index='0']").first
+                digit.click()
+                self.page.wait_for_selector(f".poser-field[data-description={description}] .poser-number-editor")
+                self.assertEqual(self.width(description), before)
+                self.page.keyboard.press("Escape")
+                box = digit.bounding_box()
+                assert box is not None
+                x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+                self.page.mouse.move(x, y)
+                self.page.mouse.down()
+                self.page.mouse.move(x, y - 10 * PIXELS - 2, steps=4)        # a rect's x 0.000 becomes 10.000
+                self.page.mouse.up()
+                self.page.wait_for_timeout(300)
+                self.assertEqual(self.width(description), before)
+        self.page.wait_for_selector(".poser-status.poser-light-ok")
+        before = self.width("status")
+        pill = self.page.locator(".poser-field[data-description=switch] .q-toggle__inner")
+        pill.click(force=True)          # through the box's click target laid over it, as a user's click
+        self.page.wait_for_selector(".poser-status.poser-light-error")
+        self.assertEqual(self.width("status"), before)
+        pill.click(force=True)
+        self.page.wait_for_selector(".poser-status.poser-light-ok")
+
 
 if __name__ == "__main__":
     unittest.main()

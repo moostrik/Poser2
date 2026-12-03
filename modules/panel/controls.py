@@ -339,7 +339,8 @@ VERDICT_WORDS: dict[str, str] = {Verdict.GREY.name: "", Verdict.GREEN.name: "OK"
 
 class Status(Control):
     """A status light: its name, the verdict's word or, with ``options`` naming the field of its value, that value,
-    and a flat lamp at the right in its verdict's color (`Verdict`), the box's edge in that color."""
+    and a flat lamp at the right in its verdict's color (`Verdict`), the box's edge in that color. Its verdict's words
+    all lie in one place, only the verdict's shown, so the light keeps the width of its widest word."""
     widget = Widget.status
     natural = True
 
@@ -355,14 +356,25 @@ class Status(Control):
         return super().value(), [getattr(self.settings, field.name) for field in self._values]
 
     def build(self) -> None:
+        self.words: dict[str, ui.label] = {}
         with self.box("poser-status"):
-            self.text = ui.label().classes("poser-value")
+            if self._values:
+                self.text = ui.label().classes("poser-value")
+            else:
+                with ui.element("span").classes("poser-words"):
+                    self.words = {name: ui.label(word).classes("poser-value") for name, word in VERDICT_WORDS.items()}
             ui.element("span").classes("poser-lamp")
         self.show(self.shown)
 
     def show(self, value: Any) -> None:
         verdict, values = value
-        self.text.set_text(format_readout(values[0]) if self._values else VERDICT_WORDS[verdict.name])
+        if self._values:
+            self.text.set_text(format_readout(values[0]))
+        for name, word in self.words.items():
+            if name == verdict.name:
+                word.classes(add="poser-word-shown")
+            else:
+                word.classes(remove="poser-word-shown")
         self.box_element.classes(add=VERDICT_CLASSES[verdict.name],
                                  remove=" ".join(c for name, c in VERDICT_CLASSES.items() if name != verdict.name))
 
@@ -544,6 +556,16 @@ def log_decimals(value: float) -> int:
     return max(0, 2 - math.floor(math.log10(value))) if value > 0 else 2
 
 
+def log_width(low: float, high: float) -> int:
+    """The characters of the widest text a log slider's value between *low* and *high* shows: its ends and each
+    decade's widest, 9.99 of it, between them."""
+    values: list[float] = [low, high]
+    if low > 0:
+        values += [9.99 * 10.0 ** k for k in range(math.floor(math.log10(low)), math.floor(math.log10(high)) + 1)
+                   if low <= 9.99 * 10.0 ** k <= high]
+    return max(len(f"{v:.{log_decimals(v)}f}") for v in values)
+
+
 class LogSlider(Control):
     """A slider over log10(min)..log10(max), its track tapered, with the real value beside it, dragged per digit."""
     widget = Widget.log_slider
@@ -557,7 +579,8 @@ class LogSlider(Control):
                                     value=log_position(value)).props("dense" + self.lock()).classes(
                                         "poser-slider poser-log-slider")
             self.number = DragNumber(self.shown, min=field.min, max=field.max, step=0.001,
-                                     decimals=log_decimals(value), readonly=self.locked)
+                                     decimals=log_decimals(value), readonly=self.locked,
+                                     width=log_width(field.min, field.max))
         self.fit(self.box_element, SLIDER_ROOM)
         if self.locked:
             return

@@ -175,11 +175,11 @@ body { color: var(--poser-text); }
    filled in the hue from the bottom. */
 .poser-number { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--poser-text);
     font-variant-numeric: tabular-nums; white-space: nowrap; }
-.poser-digits { touch-action: none; user-select: none; }
+.poser-digits { display: inline-block; text-align: right; touch-action: none; user-select: none; }
 .poser-number-readonly .poser-digits { cursor: default; }
 .poser-digit-held { color: var(--q-primary); }
-.poser-number-editor { width: 9ch; min-width: 0; font: inherit; color: inherit; text-align: right; background: none;
-    border: none; outline: none; padding: 0; }
+.poser-number-editor { box-sizing: content-box; min-width: 0; font: inherit; color: inherit; text-align: right;
+    background: none; border: none; outline: none; padding: 0; }
 .poser-range { position: relative; width: 4px; height: 24px; border-radius: 2px; background: var(--poser-field-border);
     flex: none; overflow: hidden; }
 .poser-range-fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--q-primary); }
@@ -205,6 +205,10 @@ body { color: var(--poser-text); }
 
 /* A status light: a flat lamp at the right of its box, in its verdict's color with a glow, the box's edge in that
    color; grey when the verdict is unknown. */
+/* A light's words lie in one cell, only its verdict's shown, so the light is as wide as its widest word. */
+.poser-words { display: inline-grid; justify-items: end; }
+.poser-words > * { grid-area: 1 / 1; visibility: hidden; }
+.poser-words > .poser-word-shown { visibility: visible; }
 .poser-lamp { width: 20px; height: 20px; border-radius: 50%; flex: none; background: var(--poser-light-unknown); }
 /* A read-only bool's lamp: dark off, the hue on. */
 .poser-bool-lamp { background: var(--poser-field-edge); }

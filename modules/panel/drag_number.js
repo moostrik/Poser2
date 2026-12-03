@@ -7,7 +7,8 @@
 // It emits "change" on every new value while the user changes it; the server throttles these. It shows its own
 // value while the user is busy with it; the server answers every change, and every external change, with a new
 // "revision", after which it shows the server's value again. With `bar` and a min and a max, a small upright bar
-// beside the value is filled from the bottom to where the value sits in its range.
+// beside the value is filled from the bottom to where the value sits in its range. The digits and the editor are both
+// `width` characters wide, right-aligned, so neither a new value nor an edit changes the number's width.
 
 const PIXELS = 8;           // pointer travel per step of the held place
 const SLOP = 3;             // pointer travel under which a press is a click
@@ -15,13 +16,13 @@ const SLOP = 3;             // pointer travel under which a press is a click
 export default {
   template: `
     <div class="poser-number" :class="{ 'poser-number-readonly': readonly, 'poser-number-dragging': held !== null }">
-      <span v-if="!editing" class="poser-digits"
+      <span v-if="!editing" class="poser-digits" :style="{ width: width + 'ch' }"
             @pointerdown="onPointerDown" @pointermove="onPointerMove"
             @pointerup="onPointerUp" @pointercancel="onPointerUp">
         <span v-for="(c, i) in chars" :key="i" :data-index="i"
               :class="{ 'poser-digit-held': i === heldIndex }">{{ c }}</span>
       </span>
-      <input v-else ref="editor" class="poser-number-editor"
+      <input v-else ref="editor" class="poser-number-editor" :style="{ width: width + 'ch' }"
              @keydown.enter.prevent="finishEdit(true)" @keydown.esc.prevent="finishEdit(false)"
              @blur="finishEdit(true)" />
       <span v-if="bar" class="poser-range"><span class="poser-range-fill" :style="{ height: fill + '%' }"></span></span>
@@ -38,6 +39,7 @@ export default {
     readonly: Boolean,
     bar: Boolean,
     revision: Number,
+    width: Number,          // the characters of its widest text, which the digits and the editor both take
   },
   data() {
     return {

@@ -11,6 +11,16 @@ from nicegui.element import Element
 
 
 CHANGE_THROTTLE = 0.05  # seconds between changes sent while dragging; the last one always arrives
+UNBOUNDED_DIGITS = 4    # the whole digits a number without a min or a max has room for, besides its sign
+
+
+def widest_text(min: float | None, max: float | None, decimals: int) -> int:
+    """The characters of the widest text a number between *min* and *max* shows with *decimals*; an open end has
+    room for a sign and `UNBOUNDED_DIGITS` whole digits."""
+    unbounded: int = 1 + UNBOUNDED_DIGITS + (decimals + 1 if decimals else 0)
+    low: int = len(f"{min:.{decimals}f}") if min is not None else unbounded
+    high: int = len(f"{max:.{decimals}f}") if max is not None else unbounded
+    return low if low > high else high
 
 
 class DragNumber(Element, component="drag_number.js"):
@@ -18,11 +28,12 @@ class DragNumber(Element, component="drag_number.js"):
 
     The client shows its own value while the user changes it; ``set_value`` both updates the shown value and tells
     the client to drop its own, so answer every change with ``set_value``. With *bar*, a min and a max, a small
-    upright bar beside the value shows where it sits in its range.
+    upright bar beside the value shows where it sits in its range. Its digits and its editor are *width* characters
+    wide, by default its widest text (`widest_text`), so neither a new value nor an edit changes its width.
     """
 
     def __init__(self, value: float, *, min: float | None, max: float | None, step: float, decimals: int,
-                 readonly: bool, bar: bool = False) -> None:
+                 readonly: bool, bar: bool = False, width: int | None = None) -> None:
         super().__init__()
         self._props["value"] = value
         self._props["min"] = min
@@ -32,6 +43,7 @@ class DragNumber(Element, component="drag_number.js"):
         self._props["readonly"] = readonly
         self._props["bar"] = bar and min is not None and max is not None
         self._props["revision"] = 0
+        self._props["width"] = width if width is not None else widest_text(min, max, decimals)
 
     def set_value(self, value: float) -> None:
         """Show *value* and drop any value the client holds from the user's last change."""

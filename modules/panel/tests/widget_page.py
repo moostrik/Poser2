@@ -1,6 +1,6 @@
 """A bare panel page with one field of every widget, open, for the browser tests: `python -m
 modules.panel.tests.widget_page <port> <state file>`. Each field's description is its name; the status light is
-pinned too, and turns green half a second after the page is drawn."""
+pinned too, and turns green half a second after the page is drawn, then red while the switch is off."""
 
 import sys
 from enum import Enum
@@ -93,6 +93,9 @@ def main() -> None:
             body(root, [], state, depth=0, expansions=[], path="")
         # the light's word comes after the page is drawn, as a camera's verdict does
         ui.timer(0.5, lambda: setattr(root.widgets, "status", Verdict.GREEN), once=True)
+
+    # the light's word follows the switch after that: OK on, ERROR off
+    root.widgets.bind(Widgets.switch, lambda on: setattr(root.widgets, "status", Verdict.GREEN if on else Verdict.RED))
 
     ui.run(port=port, show=False, reload=False, title="widgets")
 
