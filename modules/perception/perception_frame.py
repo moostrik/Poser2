@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING, Callable, Iterable, Self, TypeAlias, TypeVar, 
 from modules.pose import FrameDict, Points2D
 from modules.pose import replace as replace_frame
 
-from .preprocessing import GpuDepth, GpuImage, crop
+from . import crop
+from .upload import GpuDepth, GpuImage
 
 if TYPE_CHECKING:
     from .segmentation import ImageDict

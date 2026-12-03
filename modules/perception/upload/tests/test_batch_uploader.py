@@ -90,7 +90,7 @@ class BatchUploaderTest(unittest.TestCase):
         self.uploader.add_finished_gpu_image_callback(finished.append)
         self.uploader._stream = FailingStream()
         self.uploader.start()
-        with self.assertLogs('modules.perception.preprocessing.batch_uploader', 'ERROR'):
+        with self.assertLogs('modules.perception.upload.batch_uploader', 'ERROR'):
             self.uploader.submit_set(_set(1.0, cams=2))
             self.assertTrue(self.uploader._stage.settle())
         self.assertEqual((len(self.snapshots), len(self.images), finished), (1, 2, []))

@@ -10,7 +10,7 @@ import torch.nn.functional as F
 from modules.pose import BBox, FrameDict, Points2D, pose_box, replace
 from modules.settings import Field
 from .crop import AskedCallback, Image, CropImageDict, ImageCallback, SetCallback
-from .source import ImageSnapshot
+from .upload import ImageSnapshot
 from modules.utils import Broadcast, DropWarning, PerformanceTimer, Rect, Point2f
 
 logger = logging.getLogger(__name__)

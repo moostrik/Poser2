@@ -1,4 +1,4 @@
-"""Does the torch depth alignment (`modules.perception.preprocessing.depth_align`) give what the GL `DepthAlign` gives?
+"""Does the torch depth alignment (`modules.perception.upload.depth_align`) give what the GL `DepthAlign` gives?
 
 Takes depth frames of a recording with their recorded alignment, mirrored as the replay mirrors it, runs each through
 both, level and straightened by the recorded tilt (and once by a steeper one), and compares them pixel for pixel; then
@@ -24,9 +24,9 @@ from modules.camera import (DepthAlignment, FrameType, Reprojection, TiltCorrect
                            depth_projection)
 from modules.recording import read_metadata  # noqa: E402
 from modules.gl import Image, Texture  # noqa: E402
-from modules.perception.preprocessing import DepthAligner, depth_meters  # noqa: E402
-from modules.perception.preprocessing.map_mesh import straight_mesh  # noqa: E402
-from modules.perception.preprocessing.shaders import DepthAlign  # noqa: E402
+from modules.perception import DepthAligner, depth_meters  # noqa: E402
+from modules.perception.upload.map_mesh import straight_mesh  # noqa: E402
+from modules.perception.upload.shaders import DepthAlign  # noqa: E402
 from modules.video import StreamReader  # noqa: E402
 
 RECORDINGS = Path('apps/deep_flow/data/recordings')

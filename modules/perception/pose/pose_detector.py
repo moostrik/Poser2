@@ -9,9 +9,9 @@ import torch
 from modules.pose import Frame, Points2D, replace, FrameDict, decode_simcc
 from modules.utils import DropWarning, PerformanceTimer
 
-from ..engine import Engine, Runtime, ScheduledRunner, ScheduledRunnerSettings, make_engine
+from ..runner import Engine, Runtime, ScheduledRunner, ScheduledRunnerSettings, make_engine
 from ..models import ModelCard, PoseDetectorModel
-from ..preprocessing import crop
+from .. import crop
 from .missing_points import without_points
 from .pose_set import PoseSetCallbackMixin
 from .settings import PoseDetectorSettings

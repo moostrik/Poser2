@@ -31,7 +31,7 @@ from modules.settings import BaseSettings, Field
 from modules.utils import FPS, Broadcast, CaptureStream, Latency, Stage
 
 from .perception_frame import Depth, PerceptionFrame, PerceptionFrameCallback, PerceptionResult
-from .preprocessing import GpuImage
+from .upload import GpuImage
 
 logger = logging.getLogger(__name__)
 

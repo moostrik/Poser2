@@ -269,7 +269,7 @@ the lens's focal, its center row where the camera looks (`cylindrical_view`), it
 turns a distance along the tilted axis into the one the straight image keeps. Boxes and keypoints move by the map's
 points, a box to the box round its moved edge points (`corrected_roi`, `corrected_keypoints`). The uploader reads the
 map at a mesh of nodes 8 px apart, in homogeneous uv, so a perspective of a flat frame comes out exact between the
-nodes, as a homography does, and a cylinder within 0.05 px (`perception/preprocessing/map_mesh.py`). The tilt or the roll must move `TILT_STEP`
+nodes, as a homography does, and a cylinder within 0.05 px (`perception/upload/map_mesh.py`). The tilt or the roll must move `TILT_STEP`
 (0.25°) before the frames are straightened anew: the reading is noisy, and a picture that followed it would shimmer. How the OAK4 uses it is in [OAK4.md](oak4/OAK4.md#tilt-correction).
 
 ## The depth's alignment

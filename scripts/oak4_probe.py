@@ -67,7 +67,7 @@ from modules.camera.oak_device import IrLightControl, capture_time, clock_offset
 from modules.camera.oak4.slot_join import Joined, SlotJoin  # noqa: E402
 from modules.perception import CropExtractor, GpuImage, Perception, PersonDetectorSettings, PersonDetectorModel, \
     PoseDetectorModel, PoseDetectorSettings, ScheduledRunnerSettings, SerialUploader, person, pose  # noqa: E402
-from modules.perception.preprocessing.image_upload import nv12_to_rgb  # noqa: E402
+from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import FrameDict, configure_features, decode_simcc, has_points  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402

@@ -17,9 +17,9 @@ import torch.nn.functional as F
 
 from modules.utils import Broadcast, PerformanceTimer, Rect
 
-from ..engine import Engine, ScheduledRunner, ScheduledRunnerSettings, make_engine
+from ..runner import Engine, ScheduledRunner, ScheduledRunnerSettings, make_engine
 from ..models import BoxLayout, PersonDetectorCard, PersonDetectorModel
-from ..preprocessing import GpuImage
+from ..upload import GpuImage
 from .decode import PERSON_ROWS, normalize, person_boxes
 from .detection import Detection, DetectionCallback
 from .settings import PersonDetectorSettings

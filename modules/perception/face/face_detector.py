@@ -18,9 +18,9 @@ import torch.nn.functional as F
 
 from modules.utils import Broadcast, PerformanceTimer
 
-from ..engine import Engine, Runner, RunnerSettings, make_engine
+from ..runner import Engine, Runner, RunnerSettings, make_engine
 from ..models import FaceDetectorCard, FaceDetectorModel
-from ..preprocessing import GpuImage
+from ..upload import GpuImage
 from .decode import decode
 from .face_frame import Face, FaceFrame, FaceFrameCallback
 from .measures import eye_distance, eye_openness, head_pose

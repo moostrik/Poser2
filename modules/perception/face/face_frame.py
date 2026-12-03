@@ -3,7 +3,7 @@ from typing import Callable, TypeAlias
 
 import numpy as np
 
-from ..preprocessing import GpuImage
+from ..upload import GpuImage
 from .measures import HeadPose
 
 

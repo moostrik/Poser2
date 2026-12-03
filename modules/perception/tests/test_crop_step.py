@@ -197,7 +197,7 @@ class CropStepTest(unittest.TestCase):
         crops.add_image_callback(lambda frames, images: cut.append(images))
         crops.add_finished_image_callback(lambda frames, images: finished.append((set(frames), images[0].crop)))
         crops._stream = FailingStream()
-        with self.assertLogs('modules.perception.preprocessing.crop_extractor', 'ERROR'):
+        with self.assertLogs('modules.perception.crop_extractor', 'ERROR'):
             crops.process({0: self.pose}, self.upload_two())
         self.assertEqual((len(cut), cut[0][0].crop is None, finished), (1, False, [({0}, None)]))
 

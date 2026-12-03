@@ -19,7 +19,7 @@ from modules.camera import CameraMasks
 from modules.pose import FrameDict
 from modules.utils import Broadcast, DropWarning, PerformanceTimer, Rect, Stage
 
-from ..preprocessing import crop
+from .. import crop
 from .settings import CameraSegmenterSettings
 from .guided_filter import guided_filter
 from .image import Image, ImageDict, ImageCallback

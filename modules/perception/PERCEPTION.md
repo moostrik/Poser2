@@ -12,26 +12,27 @@ No code in the package is one app's: the face model is smile's alone, the segmen
 
 ## The parts
 
-`preprocessing/` makes the input ready for the models, the upload and the crop step; `engine/` holds what the
-models share; each model has its package; the perception frame and its join, which come after the models, sit at the root.
+`upload/` puts the cameras' frames on the GPU (the uploaders, depth alignment, camera sync, tracklet straightening);
+`runner/` holds what the models share; each model has its package; the perception stage, the crop step, the perception
+frame and its join sit at the root.
 
 | Part                                 | File                                                | Its thread     | Does                                                               |
 |--------------------------------------|-----------------------------------------------------|----------------|--------------------------------------------------------------------|
-| `SerialUploader`                     | `preprocessing/serial_uploader.py`                  | its own        | each frame of one camera onto the GPU, the moment it comes         |
-| `CameraSync`, `BatchUploader`        | `preprocessing/camera_sync.py`, `batch_uploader.py` | its own, each  | several cameras' frames of one moment, as one set, onto the GPU    |
-| `TrackletStraightening`              | `preprocessing/tracklet_straightening.py`           | its reader's   | tracklets straightened as their frame                              |
-| `ImageUpload`                        | `preprocessing/image_upload.py`                     | the uploader's | the GPU work both uploaders share                                  |
-| `DepthAligner`                       | `preprocessing/depth_align.py`, `cuda_kernels.py`   | the uploader's | the depth moved onto the color's view                              |
+| `SerialUploader`                     | `upload/serial_uploader.py`                         | its own        | each frame of one camera onto the GPU, the moment it comes         |
+| `CameraSync`, `BatchUploader`        | `upload/camera_sync.py`, `batch_uploader.py`        | its own, each  | several cameras' frames of one moment, as one set, onto the GPU    |
+| `TrackletStraightening`              | `upload/tracklet_straightening.py`                  | its reader's   | tracklets straightened as their frame                              |
+| `ImageUpload`                        | `upload/image_upload.py`                            | the uploader's | the GPU work both uploaders share                                  |
+| `DepthAligner`                       | `upload/depth_align.py`, `cuda_kernels.py`          | the uploader's | the depth moved onto the color's view                              |
 | `Perception`                         | `perception.py`                                     | its own        | each image set and the players: a frame each, their boxes, the crops |
-| `CropExtractor`                      | `preprocessing/crop_extractor.py`, `crop.py`        | perception's   | every player's box cut at every size, in one pass                  |
+| `CropExtractor`                      | `crop_extractor.py`, `crop.py`                      | perception's   | every player's box cut at every size, in one pass                  |
 | `PoseDetector`                       | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
 | `CameraPoseProducer`                 | `pose/camera_pose_producer.py`                      | its own        | the poses a camera makes, live or recorded, as pose sets           |
 | `PersonSegmenter`                    | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
 | `CameraSegmenter`                    | `segmentation/camera_segmenter.py`                  | its own        | the camera's masks, each player's at its crop, filtered            |
 | `PersonDetector`                     | `person/`                                           | its own        | the camera's YOLO, the players' boxes on the PC (the PC detector, perception's last model) |
 | `FaceDetector`                       | `face/`                                             | its own        | SCRFD and the 106 landmarks, the faces (smile)                     |
-| `Runner`, `ScheduledRunner`          | `engine/runner.py`                                  | its stage's    | runs a model on its own thread and stream, a `utils.Stage`         |
-| `Engine` (`OnnxEngine`, `TrtEngine`) | `engine/`                                           | the runner's   | a model file run on GPU tensors, ONNX Runtime or TensorRT          |
+| `Runner`, `ScheduledRunner`          | `runner/runner.py`                                  | its stage's    | runs a model on its own thread and stream, a `utils.Stage`         |
+| `Engine` (`OnnxEngine`, `TrtEngine`) | `runner/`                                           | the runner's   | a model file run on GPU tensors, ONNX Runtime or TensorRT          |
 | `PoseDetectorModel` and the others   | `models.py`                                         |                | the PC's models, each with its card: files, input, box layout      |
 | `PerceptionFrameJoin`                | `perception_frame_join.py`, `perception_frame.py`   | its own        | an image and the results of one moment, as a `PerceptionFrame`     |
 
@@ -163,7 +164,7 @@ in any order unless they are synchronized so
 **(site fact: [CUDA streams](https://docs.pytorch.org/docs/stable/notes/cuda.html#cuda-streams))**.
 
 - The uploader hands each image on as a `GpuImage` with its `ready` event, and as an `ImageSnapshot`: each
-  camera's image, their capture times, the event (`preprocessing/source.py`). Then, for the readers outside the
+  camera's image, their capture times, the event (`upload/source.py`). Then, for the readers outside the
   package, it waits for its stream and hands the images and the depth on written (`add_finished_gpu_image_callback`,
   `add_finished_gpu_depth_callback`), only when such a callback is registered. The readers in the package are queued
   before that wait, so none of them waits for it. A wait that fails is logged, and the finished callbacks get the item
@@ -226,7 +227,7 @@ images until its stream has synchronized, so the upload's memory is not reused w
 
 The engines run a model's named GPU tensors on the runner's stream. `TrtEngine` gives each model its own TensorRT
 execution context on the runner's thread, which needs no lock between contexts (TensorRT's thread-safety model,
-[`engine/trt_runtime.py`](engine/trt_runtime.py)), so the models run side by side. `OnnxEngine` runs ONNX Runtime's CUDA provider on the runner's stream
+[`runner/trt_runtime.py`](runner/trt_runtime.py)), so the models run side by side. `OnnxEngine` runs ONNX Runtime's CUDA provider on the runner's stream
 (`user_compute_stream`), so it waits no more than TensorRT; its outputs come out as torch tensors without a copy
 (DLPack). ONNX Runtime plans its kernels per shape, so the ONNX engine pads every batch to the size it was warmed up
 at and cuts the outputs back.
@@ -309,7 +310,7 @@ the cameras' phases so a set holds the messages closest together in time, which 
 GPU as one stack (one copy, one round of kernels, when the frames share a size). It stays in this package: it
 groups the frames for the upload, the input's first step, and holds nothing of a camera.
 
-The kernels are CUDA C compiled at runtime by the NVRTC torch ships (`preprocessing/cuda_kernels.py`, through ctypes, no extra
+The kernels are CUDA C compiled at runtime by the NVRTC torch ships (`upload/cuda_kernels.py`, through ctypes, no extra
 package, no CUDA toolkit or compiler). `camera.uploader.depth_kernels` off, or kernels that cannot be compiled or loaded (logged once), run the
 same in torch ops, the reference the tests and the harness hold the kernels to; the depth's then run as one CUDA
 graph per lens, reprojection and size, with the depth and the confidence its inputs. The torch ops are about a hundred small kernels; launched one by one they held

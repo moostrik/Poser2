@@ -6,7 +6,7 @@ from typing import TypeAlias
 from modules.camera import CameraMasks
 from modules.pose import FrameDict
 
-from ..preprocessing import crop
+from .. import crop
 
 Joined: TypeAlias = tuple[FrameDict, crop.CropImageDict, dict[int, CameraMasks | None]]    # the poses, their crops, each camera's masks; None missing
 

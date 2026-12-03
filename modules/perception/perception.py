@@ -32,7 +32,7 @@ from modules.tracker import TrackerAnnotation, Tracklet
 from modules.utils import Broadcast, BoxKalmanFilter, Rect, Stage
 
 from .pose import PoseSetCallback
-from .preprocessing import GpuImage, ImageSnapshot
+from .upload import GpuImage, ImageSnapshot
 
 logger = logging.getLogger(__name__)
 

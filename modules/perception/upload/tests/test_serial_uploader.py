@@ -147,7 +147,7 @@ class HandOffTest(unittest.TestCase):
         finished: list[GpuDepth] = []
         self.uploader.add_gpu_depth_callback(depths.append)
         self.uploader.add_finished_gpu_depth_callback(finished.append)
-        with self.assertLogs('modules.perception.preprocessing.serial_uploader', 'ERROR') as logs:
+        with self.assertLogs('modules.perception.upload.serial_uploader', 'ERROR') as logs:
             self.uploader.start()
             for t in (1.0, 2.0, 3.0, 4.0):
                 self.uploader.submit_frame(_depth(t) if t in (1.0, 4.0) else
@@ -193,7 +193,7 @@ class HandOffTest(unittest.TestCase):
         self.uploader.add_finished_gpu_depth_callback(finished_depths.append)
         self.uploader._stream = FailingStream()
         self.uploader.start()
-        with self.assertLogs('modules.perception.preprocessing.serial_uploader', 'ERROR'):
+        with self.assertLogs('modules.perception.upload.serial_uploader', 'ERROR'):
             self.uploader.submit_frame(_color(1.0))
             self.uploader.submit_frame(_depth(1.0))
             self.assertTrue(self.uploader._stage.settle())

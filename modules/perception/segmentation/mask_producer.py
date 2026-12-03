@@ -3,7 +3,7 @@ from typing import Protocol
 from modules.pose import FrameDict
 from modules.settings import Field
 
-from ..preprocessing import crop
+from .. import crop
 from .image import ImageCallback
 
 

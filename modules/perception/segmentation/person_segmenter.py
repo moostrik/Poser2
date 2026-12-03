@@ -8,9 +8,9 @@ import torch
 from modules.pose import FrameDict
 from modules.utils import Broadcast, PerformanceTimer, Rect
 
-from ..engine import Engine, Runtime, ScheduledRunner, ScheduledRunnerSettings, make_engine
+from ..runner import Engine, Runtime, ScheduledRunner, ScheduledRunnerSettings, make_engine
 from ..models import ModelCard, PersonSegmenterModel
-from ..preprocessing import crop
+from .. import crop
 from .image import Image, ImageDict, ImageCallback
 from .recurrent_state import RecurrentState
 from .settings import PersonSegmenterSettings
