@@ -40,9 +40,12 @@ A1. **One tracker per device** (P1, P2). Today `PerCamTracker` serves both route
    types) changes, not the camera importing the tracker. The camera owns its picker: the functions that choose which
    tracks get a pose crop (the gates, then oldest, nearest the center, lowest device id) sit in oak4 as plain
    functions the crop Script embeds, beside `CameraPoseCropSettings`; the app no longer hands the tracker's to the
-   camera. The PC's route keeps its own picker in `modules/tracker`. Both follow the same rule. The recording holds the camera's
-   held players (its crop list) as a track of its own (format version 2 kept, as a track is added), and a replay hands
-   it on as the camera did, so the PC runs no tracker anywhere on the camera route. deep_flow's default recording is
+   camera. The PC's route keeps its own picker in `modules/tracker`. Both follow the same rule. The recording holds what
+   the camera hands over at its boundary, not its internals: the camera's player message (the players with
+   NEW/TRACKED/LOST/REMOVED, as its host side builds them) as a players track of its own, and each tracklet's slot
+   (format version 2 kept, as a track and a field are added; an old recording keeps its tracklets track). A replay hands
+   that track back exactly as recorded and runs no camera code, so the PC runs no tracker anywhere on the camera
+   route. deep_flow's default recording is
    remade by feeding its archive (`archive/20261130-170746`) through the OAK4, the old one kept in `old/`.
 A2. **oak4 imports nothing from `modules/pose`** (P1, P2). Today oak4 takes `NUM_KEYPOINTS` and `pose_box` from
    `modules/pose`. The camera reads its keypoint count from its own chain list (`CHAINS`), and owns its crop box
