@@ -64,6 +64,7 @@ class StateMachine:
         self._settings = settings
         self._board = board
         self._pose_stage = pose_stage
+        self._current: StateId = StateId.OFF     # the show state last written
 
         from .states import STATES   # local import: states.py imports from this module
         states = [cls(id, settings, light, reset_layers, set_mix, set_motor) for id, cls in STATES.items()]
@@ -122,9 +123,10 @@ class StateMachine:
         return ctx.blackout and self._sequencer.state != StateId.OFF
 
     def _on_state(self, state: SequencerState) -> None:
-        if self._settings.current != state.state:
-            logger.debug("show state %s → %s", StateId(int(self._settings.current)).name, StateId(state.state).name)
-        self._settings.current = StateId(state.state)
+        if self._current != state.state:
+            logger.debug("show state %s → %s", self._current.name, StateId(state.state).name)
+        self._current = StateId(state.state)
+        self._settings.current = self._current
         self._settings.progress = state.state_progress
 
     # -- State callbacks -------------------------------------------------------

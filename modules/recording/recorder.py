@@ -116,6 +116,7 @@ class Recorder(Thread):
         self._queued_bytes: int = 0                     # what the queues here hold
         self._drop_warning: DropWarning = DropWarning('Recorder captures')
         self._queue_warned: bool = False                # the join's inbox was warned of, this recording
+        self._join_queued: int = 0                      # the join's inbox as last shown on the panel
         self._fault_logged: bool = False                # a depth without a confidence was logged, this recording
         self._unmerged: Thread | None = None            # what a crash left, merged beside the recording
         self.recording_join: RecordingJoin = RecordingJoin(self.with_depth)
@@ -379,7 +380,8 @@ class Recorder(Thread):
         holds more than a `KEPT` window of every camera's items."""
         self._drop_warning.warn(time.perf_counter())
         queued: int = self.recording_join.queued
-        if self.settings.join_queued != queued:
+        if self._join_queued != queued:
+            self._join_queued = queued
             self.settings.join_queued = queued
         limit: int = QUEUED_PER_FRAME * KEPT * self.num_cams
         if queued > limit and not self._queue_warned:

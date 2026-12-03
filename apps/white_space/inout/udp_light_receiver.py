@@ -34,6 +34,7 @@ class UdpLightReceiver:
         self._bindings: dict[str, list[Callable]] = {}
         self._running  = False
         self._thread: Thread | None = None
+        self._counter: int = 0              # messages received, modulo 100000
 
     @property
     def running(self) -> bool:
@@ -86,7 +87,8 @@ class UdpLightReceiver:
                                 + ("" if bound else " (no binding)"))
 
                 now = time()
-                self.settings.counter      = (self.settings.counter + 1) % 100000
+                self._counter              = (self._counter + 1) % 100000
+                self.settings.counter      = self._counter
                 self.settings.last_address = address
                 if prev_time:
                     self.settings.interval = now - prev_time

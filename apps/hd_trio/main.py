@@ -356,7 +356,7 @@ class HDTrioMain:
 
         if entering and intro.arm_record:
             PoseRecorderSettings.start.fire(intro.recorder)
-        elif leaving and intro.recorder.recording:
+        elif leaving and self.intro_recorder.recording:
             PoseRecorderSettings.stop.fire(intro.recorder)
             intro.arm_record = False
 

@@ -194,6 +194,7 @@ class ScreenRecorder:
         self._ticks: int = 0
         self._capture_now: bool = False
         self._fps: float = DEFAULT_FPS
+        self._max_duration: float = 0.0     # s the free RAM holds, from the last estimate; 0 before one
         self._last_timestamp: float | None = None
         self._shown_at: float = 0.0
         self._error_logged: bool = False
@@ -430,7 +431,7 @@ class ScreenRecorder:
         self._duration = self.settings.record.duration
         self._frame_step = self.settings.quality.frame_step
         self._ticks = 0
-        maximum = self.settings.quality.max_duration
+        maximum = self._max_duration
         limit = self._duration if self._duration > 0.0 and (maximum <= 0.0 or self._duration <= maximum) else 0.0
         target = frames_for(limit * LOOK_BACK_MARGIN, self._fps, self._frame_step) if look_back and limit else 0
         self._store.clear(self._format.shape, self._format.dtype)
@@ -744,7 +745,8 @@ class ScreenRecorder:
             return
         usable = max(0, free + self._store.nbytes - int(self.settings.record.ram_reserve * GB))
         rate = frame_bytes * self._fps / max(1, self.settings.quality.frame_step)
-        self.settings.quality.max_duration = round(usable / rate, 1)
+        self._max_duration = round(usable / rate, 1)
+        self.settings.quality.max_duration = self._max_duration
 
     def _write(self, take: _Take) -> bool:
         """Encode the take at the rate it was recorded at; whether the file is written."""

@@ -108,6 +108,12 @@ class PoseRecorder:
 
     # ── The recording ────────────────────────────────────────────────────
 
+    @property
+    def recording(self) -> bool:
+        """Whether a recording runs."""
+        with self._lock:
+            return self._recording is not None
+
     def start(self, folder: Path, by_button: bool = False) -> None:
         """Start a recording into `folder`, with the recorder enabled; one that runs goes on."""
         if not self.settings.enabled:

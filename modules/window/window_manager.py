@@ -55,6 +55,7 @@ class WindowManager:
         self._sizes: list[tuple[int, int]] = []     # each window's framebuffer size, as the renderer knows it
         self._monitors: list[Monitor] = []          # the connected monitors, in MonitorId order
         self._monitors_changed: bool = False        # a hot-plug, handled at the top of the next frame
+        self._shown_windows: list[str] | None = None    # the shown windows' names, as last written; None before the first
         self._monitor_cb: Callable[[glfw._GLFWmonitorPointerT, int], None] | None = None    # kept: GLFW holds no reference
         self._swap_intervals: tuple[bool, int] | None = None    # (v_sync, v_sync_window) as applied
         self._waker = Waker()                       # the frame pacing's wait, ended at once by stop() and a new limit
@@ -209,8 +210,7 @@ class WindowManager:
         if self._monitors_changed:
             self._monitors_changed = False
             self._monitors = Monitor.connected()
-            self._write_monitors()
-            logger.info("Monitors changed: %s", self.settings.monitors)
+            logger.info("Monitors changed: %s", self._write_monitors())
         if self._place_default:
             self._place_default = False
             for settings in self.window_settings:
@@ -220,7 +220,8 @@ class WindowManager:
             window.write_move(self._monitors, mouse)
             window.apply(window.placement(self._monitors, mouse))
         shown: list[str] = [self._window_names[w.index] for w in self._windows if w.shown]
-        if shown != self.settings.shown_windows:
+        if shown != self._shown_windows:
+            self._shown_windows = shown
             self.settings.shown_windows = shown
         self._apply_swap_intervals()
         for index, window in enumerate(self._windows):
@@ -390,5 +391,8 @@ class WindowManager:
         settings.width = WindowSettings.width.default
         settings.height = WindowSettings.height.default
 
-    def _write_monitors(self) -> None:
-        self.settings.monitors = ", ".join(f"M{i} {m.name} {m.width}×{m.height}" for i, m in enumerate(self._monitors))
+    def _write_monitors(self) -> str:
+        """The connected monitors' text, written to the panel."""
+        text: str = ", ".join(f"M{i} {m.name} {m.width}×{m.height}" for i, m in enumerate(self._monitors))
+        self.settings.monitors = text
+        return text

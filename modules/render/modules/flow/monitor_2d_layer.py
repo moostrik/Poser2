@@ -111,6 +111,7 @@ class Monitor2DLayer(LayerBase):
         self._z_position_view: ZPositionView = ZPositionView()  # a z position drawn as itself and its weight
         self._shown: Texture | None = None          # what it rendered last when the visualizer did not: a depth, a volume
         self._allocated: bool = False
+        self._names: list[str] | None = None        # the stage's texture names, as last written; None before the first
 
     def set_input(self, input: MonitorInput) -> None:
         """Every stage's ports, for the next draw."""
@@ -170,7 +171,8 @@ class Monitor2DLayer(LayerBase):
         self._strip_stepped = False
         self._drawn_size.tick()
         names: list[str] = list(self._ports()) or [""]
-        if names != self.settings.names:
+        if names != self._names:
+            self._names = names
             self.settings.names = names
 
     def _render(self) -> None:

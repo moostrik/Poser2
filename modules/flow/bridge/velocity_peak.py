@@ -72,6 +72,7 @@ class VelocityPeak:
         self._pixels: PixelBufferPool = PixelBufferPool(GL_PIXEL_PACK_BUFFER)     # the copies of the bins
         self._next: int = 0                             # the buffer the next copy goes into
         self._elapsed: float = 0.0                      # s the bins have counted
+        self._speed: float = 0.0                        # the last p99 speed written (widths/s)
         self._zero: np.ndarray = np.zeros(1, dtype=np.uint32)
 
     @property
@@ -94,8 +95,9 @@ class VelocityPeak:
         if not self.allocated or not velocity.allocated:
             return
         if not self.settings.enabled:
-            if self._elapsed > 0.0 or self.settings.speed != 0.0:
+            if self._elapsed > 0.0 or self._speed != 0.0:
                 self._restart()
+                self._speed = 0.0
                 self.settings.speed = 0.0
             return
         self._collect()
@@ -123,7 +125,8 @@ class VelocityPeak:
                 continue
             counts = np.zeros(BINS, dtype=np.uint32)
             self._pixels.read(slot, counts)
-            self.settings.speed = round(speed_percentile(counts), 3)
+            self._speed = round(speed_percentile(counts), 3)
+            self.settings.speed = self._speed
 
     def _clear_bins(self) -> None:
         glClearTexImage(self._bins.tex_id, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, self._zero)

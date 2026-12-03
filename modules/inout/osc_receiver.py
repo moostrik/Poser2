@@ -42,6 +42,8 @@ class OscReceiver:
         self._server_lock: Lock = Lock()     # the server, and the bindings it maps
         self._server: BlockingOSCUDPServer | None = None
         self._running: bool = False
+        self._counter: int = 0              # messages received, modulo 100000
+        self._unbound_counter: int = 0      # messages received on an address nothing is bound to, modulo 100000
 
     def start(self) -> None:
         self._on_out_change()
@@ -77,7 +79,8 @@ class OscReceiver:
     def _handle(self, address: str, *args) -> None:
         if self.settings.verbose:
             logger.info(f"{address} {args}")
-        self.settings.counter      = (self.settings.counter + 1) % 100000
+        self._counter              = (self._counter + 1) % 100000
+        self.settings.counter      = self._counter
         self.settings.last_address = address
         callbacks: Broadcast[...] | None = self._bindings.get(address)
         if callbacks is not None:
@@ -105,7 +108,8 @@ class OscReceiver:
         if address not in self._warned_unbound:
             self._warned_unbound.add(address)
             logger.warning(f"Received '{address}' but nothing is bound to it; bound: {sorted(self._bindings)}")
-        self.settings.unbound_counter = (self.settings.unbound_counter + 1) % 100000
+        self._unbound_counter         = (self._unbound_counter + 1) % 100000
+        self.settings.unbound_counter = self._unbound_counter
         self.settings.last_unbound    = address
 
     def _start_server(self, port: int) -> BlockingOSCUDPServer:
