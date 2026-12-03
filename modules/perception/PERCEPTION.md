@@ -346,3 +346,9 @@ camera (the oldest dropped, and a dropped result matched with NaN or None).
 - `scripts/model_benchmark.py`: an app's models without cameras, the crop models on seeded crops and the detectors on
   one uploaded photo, their times and their outputs against an earlier run, on ONNX or TensorRT.
 - `scripts/gpu_input_timing.py` and `scripts/depth_align_check.py`: the upload's kernels against torch ops and GL.
+- The parity guards: the camera's pipeline and the PC's each run their own copy of the picker, the player's end, the
+  crop and the lost player's crop box. `tests/test_parity.py` runs the same players and boxes through both, the
+  camera's from its crop Script's source, and holds their default values equal. `scripts/perception_parity.py` feeds a
+  recording to the OAK4 and through the PC's stages and reports how far apart the device-only stages are: the
+  detector, the tracker, the pose model and the masks ([TIMING.md](TIMING.md#the-cameras-chain-against-the-pcs));
+  run it when either side's model or values change.

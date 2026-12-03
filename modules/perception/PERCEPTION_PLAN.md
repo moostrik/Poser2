@@ -15,36 +15,13 @@ from one of them:
   per component it runs; the PC's pipeline has its own in perception. No settings object goes from one pipeline to
   the other: an app with one pipeline shows only its groups, and low_flow, which holds both, shows both. The
   backends (oak4, oakd) import neither perception, the tracker nor `modules/pose`; perception and the tracker import
-  the camera contract. Where both pipelines run the same rule, each holds its own copy, and the parity guards (A1)
-  keep them equal.
+  the camera contract. Where both pipelines run the same rule, each holds its own copy, and the parity guards
+  (`tests/test_parity.py`) keep them equal.
 - **P3. Structure is wiring, a component's values are settings.** Which components, stages and models an app has is
   chosen in its code (its composition root) and passed through constructors; a component's own values, live or
   `Field.INIT`, are its settings. An app shows a structure choice only on purpose, as one setting (`device`).
 - **P4. One settings class per component**, one panel group, in pipeline order; the runner is a component of its own,
   by composition.
-
-## A. Parity
-
-Both pipelines run the same parts, each its own copy: the person detector (YOLO26n, its confidence and overlap, the
-suppression), the tracker (the device's against `OcSortTracker`, each its own `LOST_TIME`), the picker (its gates and order), a
-player's end (the stay timeout, a removed track), the crop (`crop_rectangle` against `CropExtractor`: padding, the
-model's aspect), the lost player's crop box (oak4's against `pose_box`), the pose model (RTMPose-L, the camera's
-w8a16 against the PC's FP16), and the mask model (YOLO26n-seg). The straightening shares one source
-(`modules/camera`'s geometry) and needs no guard.
-
-A1. **Parity guards** (P1, P2). Today nothing fails when the two copies of a rule drift apart. In the top-level
-   `tests/`, beside the layering and glossary guards, no app involved:
-   - a differential test that feeds the same scripted players (new, lost, near the edge, ending) to the camera's and
-     the PC's version of each plain rule (picker, crop rectangle, lost player's crop box, player end), the camera's run
-     from the Script's source as the device runs it, and fails on any difference; it also checks that both sides'
-     default values (gates, timeout, padding, confidence, overlap) and their `LOST_TIME` are equal
-   - a comparison script (`scripts/`) that feeds one recording through the camera's chain and through the PC's
-     pipeline, modules only, and reports how far apart the boxes, the keypoints and the players' start and end are;
-     run when either side's model or values change
-
-Checks, per step:
-- A1: the differential test in the full suite; the comparison script once on LowMeasure, its figures in TIMING.md.
-- End: the full suite and pyright in both venvs; he judges the panels.
 
 LowMeasure holds PC poses, unstraightened, and is to be re-recorded through the OAK4; until then the CAMERA runs feed it
 to the camera.

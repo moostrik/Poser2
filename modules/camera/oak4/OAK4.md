@@ -113,6 +113,8 @@ Measure before changing the path. A held frame rate says nothing about latency. 
 `--recording FOLDER` feeds the camera a recording at `--fps` in place of its sensor, so every run sees the same video
 ([Fed a recording](#fed-a-recording)).
 
+The OAK4 can start wrong when it is opened again within 5 s of the last run's end: leave 5 s between runs **(site fact)**.
+
 ## Latency
 
 Latency is the arrival minus the message's capture time (`capture_time`), on `perf_counter`.

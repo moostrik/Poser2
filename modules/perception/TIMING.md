@@ -768,3 +768,39 @@ mask that overlaps it most. One run **(seen)**:
 - The 8 % between them is the two precisions (the camera's w8a16, the PC's FP16) and the parsers' resampling of the
   logits, not measured apart **(deduction)**
 - The masks' p95 of 5 ms is the wait for the stream at their read back **(deduction)**
+
+## The camera's chain against the PC's
+
+`scripts/perception_parity.py`, 2026-12-03: all 1734 frames of `20261201-210819_LowMeasure` fed to the OAK4 at 50 fps
+(USB, its models w8a16), the chain straightened on the camera, `max_players` 1; every frame its tracker ran on then
+through the PC's stages on one thread, straightened as the uploader does it: the detector, `OcSortTracker`,
+`PerCamTracker` and RTMPose-L (TensorRT FP16, low_flow's engines). Both sides on the modules' default settings. Boxes
+pair at IoU 0.3 or more; keypoints count where scored 0.5 or more on both, apart in % of the crop's height. One run
+each **(seen)**:
+
+| Measure                                | `POSES_L` (YOLO26n)   | `POSES_MASKS_L` (YOLO26n-seg)      |
+|----------------------------------------|-----------------------|------------------------------------|
+| Frames compared                        | 1734                  | 1734                               |
+| Box IoU mean / p5 / lowest             | 0.976 / 0.951 / 0.487 | 0.976 / 0.956 / 0.668              |
+| Paired boxes                           | 1313                  | 1312                               |
+| Boxes on the camera / PC alone         | 20 / 7                | 11 / 4                             |
+| Paired boxes, status differs           | 3                     | 1                                  |
+| Track partner changes                  | 0                     | 0                                  |
+| Frames whose held slots differ         | 2                     | 5                                  |
+| Players camera / PC                    | 1 / 1                 | 1 / 1                              |
+| Frames with the player held            | 390 / 390             | 387 / 384                          |
+| Player start / end apart, frames       | 1 / 1                 | 1 / 4                              |
+| Keypoints, same crop, mean / p95 / max | 0.31 / 0.92 / 7.96    | 0.31 / 0.92 / 4.70                 |
+| Keypoints, own crops, mean / p95 / max | 0.36 / 1.01 / 7.14    | 0.35 / 0.93 / 4.09                 |
+| Mask IoU mean / p5 / lowest            |                       | 0.920 / 0.869 / 0.777 (281 frames) |
+| Frames with a mask on one side         |                       | 6                                  |
+
+- Same crop: the PC's RTMPose-L on the camera's own crop, so the two models alone; own crops: each side's crop of a
+  player found on both, the camera's cut at the box of the tracklets before the frame, the PC's at its own
+- A track is found in about 1310 frames; the player, picked from it by the enter gates, is held in about 390 **(seen)**
+- `POSES_L` gave the same figures in two runs. `POSES_MASKS_L` dropped one tracklet, crop and pose message at its start
+  in two runs of three, and its figures moved by a frame or a pose between runs (387 or 388 poses, slots differing in 5
+  or 6 frames, the end 4 or 5 frames apart) **(seen)**
+- The keypoints differ by a third of a percent of the crop's height at the mean, and the masks agree at 0.92 IoU, as the
+  PC's own mask probe found ("YOLO26n-seg on the PC"); the camera's w8a16 against the PC's FP16 is the likely cause
+  **(deduction)**
