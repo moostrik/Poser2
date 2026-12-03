@@ -40,13 +40,15 @@ A1. **The camera's pipeline owns its settings** (P2, P4). Today the camera reads
    `pose_box`), whose source the crop Script embeds (`inspect.getsource`). deep_flow, hd_trio and white_space show
    these groups for their camera's pipeline; low_flow shows both pipelines' and may share their values by path. A
    guard test in `tests/test_layering.py` fails when a camera backend imports perception or the tracker.
-A2. **Two trackers, one per route** (P2, P3). Today `PerCamTracker` serves both routes by its `camera_picks` flag:
-   it picks the players with its gates, or takes the camera's picks, and reads `PerCamTrackerSettings` either way.
-   Instead `PerCamTracker` picks the players (the PC's route, its gates in `PerCamTrackerSettings`), and a small
-   `CameraPlayerTracker` takes the camera's picked players and ends them on the timeout (the camera's route, its
-   timeout in `CameraPoseCropSettings`). What both do (slots, statuses, the timeout, handing tracklets on) is written
-   once and used by both. Each app builds the one its pipeline needs. `pick_players` stays in the tracker, handed to
-   the camera by the app; `OcSortTracker` is unchanged.
+A2. **Two trackers, one per route** (P2, P3). Today `PerCamTracker` serves both routes by its `camera_picks` flag.
+   The camera's crop Script ends a slot itself (`pose_crop.py`: its track removed, or the stay timeout), but never
+   tells the PC, so `PerCamTracker` ends it again with its own copy of the timeout. Instead `slot_join` hands on, with
+   each frame, the set of slots the camera still holds (its crop list) beside the named tracklets, and
+   `CameraPlayerTracker` (in `modules/tracker`) follows that set: a slot in it is a player, a slot that leaves it has
+   ended. It has no timeout, no settings and no protocol; the timeout is the camera's alone (`CameraPoseCropSettings`),
+   so the tracker never imports oak4. `PerCamTracker` keeps only the PC's route (its own picking and `stay.timeout`);
+   its `camera_picks` path goes. Each app builds the one its pipeline needs. `pick_players` stays in the tracker,
+   handed to the camera by the app; `OcSortTracker` is unchanged.
 A3. **oak4 imports nothing from `modules/pose`** (P1, P2). Today oak4 takes `NUM_KEYPOINTS` and `pose_box` from
    `modules/pose`. The camera reads its keypoint count from its own chain list (`CHAINS`), and the app hands it
    `pose_box` with the picker's functions; `pose_box` stays in `modules/pose`. The guard test covers `modules/pose`
@@ -93,6 +95,8 @@ C2. **The other apps follow** (P2, P3, P4). deep_flow: `camera_person_detector`,
 Checks, per step:
 - A1 to A3: the new guard test, the tracker's tests and oak4's `test_control`; low_flow `-sim` on CAMERA, fed: the
   camera's confidence and padding changed in the panel reach the camera (its control log).
+- A2: deep_flow `-sim` on its default recording: the players start and end at the same moments as before, and the
+  timings are unchanged.
 - B1: the render's tests; low_flow on CAMERA: the mask's time against today's, its edges judged by eye (Matthias).
 - B2: a probe on one recording: the PC's YOLO26n-seg masks against the camera's (mask IoU, time).
 - C1, C2: each app's settings-file test; low_flow on both devices, deep_flow, white_space and hd_trio
