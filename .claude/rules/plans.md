@@ -5,6 +5,7 @@ paths:
 ---
 # Plans
 
+- A plan starts from who owns the data or the decision, not from the list of places that show the problem
 - A step states the problem it solves in the code or in use, then what is to do and how
 - A plan is short and concise
 - Avoid repetition and essays
