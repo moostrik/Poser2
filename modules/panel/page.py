@@ -19,7 +19,7 @@ from nicegui import ui
 from modules.utils import LogRingBuffer
 from modules.settings import SETUP, BaseSettings, Field, Access, Group, SettingsStore, Widget
 
-from .controls import ActionButton, Control, Layers, PinnedReadout, access_css_class, build_control, build_entry, card_row, generate_label
+from .controls import ActionButton, Control, Foldable, GroupBox, Layers, PinnedReadout, access_css_class, build_control, build_entry, card_row, generate_label
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .file_controls import SettingsLink, file_controls
 from .state import PanelState
@@ -102,7 +102,7 @@ def tab_entries(root: BaseSettings) -> list[TabEntry]:
 # -- cards -------------------------------------------------------------------------------
 
 def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
-         depth: int, expansions: list[ui.expansion], path: str, layers: Layers | None = None) -> None:
+         depth: int, expansions: list[Foldable], path: str, layers: Layers | None = None) -> None:
     """The controls of one settings instance, in declaration order in one wrapping row, then a
     card per child with visible content but a child of layers (`Group(layers=True)`).
 
@@ -136,12 +136,29 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
 
 
 def _child_card(owner: BaseSettings, name: str, child: BaseSettings, controls: list[Control], state: PanelState, *,
-                depth: int, expansions: list[ui.expansion], path: str, layers: Layers | None) -> None:
-    """The card of *owner*'s child *name*, with its group's description, in an inner box."""
+                depth: int, expansions: list[Foldable], path: str, layers: Layers | None) -> None:
+    """The group box of *owner*'s child *name*, with its group's description."""
     group = getattr(type(owner), name, None)
     description: str = group.description if isinstance(group, Group) else ""
-    card(name, child, controls, state, depth=depth, expansions=expansions, path=path, description=description,
-         layers=layers, surface="poser-box")
+    group_box(name, child, controls, state, depth=depth, expansions=expansions, path=path, description=description,
+              layers=layers)
+
+
+def group_box(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
+              depth: int, expansions: list[Foldable], path: str, description: str = "",
+              layers: Layers | None = None) -> None:
+    """One settings instance as a group box (`controls.GroupBox`): its name small in the box's top line, its group's
+    `description` as the name's tooltip, its body inside, greyed and locked when it is inactive. The state remembers
+    whether it is open."""
+    key = state.card_key(path, name)
+    access_class = ACCESS_CLASS.get(content_access_types(settings), "")
+    box = GroupBox(generate_label(name), open=state.card_open(key), description=description,
+                   on_fold=lambda open: state.set_card_open(key, open))
+    box.element.classes(("w-full" + (f" {access_class}" if access_class else "")
+                         + (" poser-inactive" if settings.inactive else "")))
+    expansions.append(box)
+    with box.body:
+        body(settings, controls, state, depth=depth + 1, expansions=expansions, path=key, layers=layers)
 
 
 def _layer_card(name: str, settings: BaseSettings | None, header: Callable[[], None], controls: list[Control], *,
@@ -151,20 +168,19 @@ def _layer_card(name: str, settings: BaseSettings | None, header: Callable[[], N
     if settings is None:
         card_row(generate_label(name), header, foldable=False).classes("w-full rounded poser-card")
         return
-    card(name, settings, controls, state, depth=depth, expansions=[], path=path, header=header, surface="poser-card")
+    card(name, settings, controls, state, depth=depth, expansions=[], path=path, header=header)
 
 
 def card(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
-         depth: int, expansions: list[ui.expansion], path: str, surface: str, description: str = "",
+         depth: int, expansions: list[Foldable], path: str, description: str = "",
          layers: Layers | None = None, header: Callable[[], None] | None = None) -> None:
-    """One settings instance as a collapsible card: a header with its name, its group's
-    `description` as the name's tooltip, what `header` builds, and, when it has children, an expand/collapse-all
-    button; its body inside, on `surface` (a palette class), greyed and locked when it is inactive. The state
-    remembers whether it is open.
+    """A layer row's settings as a collapsible card: a header with its name, its group's `description` as the name's
+    tooltip, what `header` builds, and, when it has children, an expand/collapse-all button; its body inside, its
+    children as group boxes, greyed and locked when it is inactive. The state remembers whether it is open.
     """
     key = state.card_key(path, name)
     access_class = ACCESS_CLASS.get(content_access_types(settings), "")
-    children: list[ui.expansion] = []
+    children: list[Foldable] = []
     all_open = [False]
 
     def toggle_children() -> None:
@@ -188,7 +204,7 @@ def card(name: str, settings: BaseSettings, controls: list[Control], state: Pane
             button.on("click.stop", lambda: None)   # the click does not toggle the card itself
 
     exp = card_row(generate_label(name), rest_of_header, open=state.card_open(key), description=description).classes(
-        f"w-full rounded {surface}" + (f" {access_class}" if access_class else "")
+        "w-full rounded poser-card" + (f" {access_class}" if access_class else "")
         + (" poser-inactive" if settings.inactive else ""))
     exp.on("show", lambda: state.set_card_open(key, True))
     exp.on("hide", lambda: state.set_card_open(key, False))
@@ -360,7 +376,7 @@ class TabBar:
         self.state = state
         self.active = state.active_tab([entry.path for entry in entries])
         self.panels: dict[str, ui.tab_panel] = {}
-        self.expansions: dict[str, list[ui.expansion]] = {}
+        self.expansions: dict[str, list[Foldable]] = {}
         self.all_open: dict[str, bool] = {}
         self.tab_of: dict[str, ui.tab] = {}
         self.buttons: dict[HideToggle, ui.button] = {}
@@ -396,7 +412,7 @@ class TabBar:
                     for toggle in TOGGLES:
                         if self.state.hidden(name, toggle.key, toggle.default):
                             panel.classes(add=toggle.css)
-                    expansions: list[ui.expansion] = []
+                    expansions: list[Foldable] = []
                     body(settings, controls, self.state, depth=0, expansions=expansions, path=name)
                 self.panels[name] = panel
                 self.expansions[name] = expansions

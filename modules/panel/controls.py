@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from enum import Enum
-from typing import Any, Callable, ClassVar, NamedTuple, TypeVar, cast, get_args
+from typing import Any, Callable, ClassVar, NamedTuple, Protocol, TypeVar, cast, get_args
 
 from nicegui import ui
 
@@ -1154,6 +1154,58 @@ class SwitchList(Control):
             return
         for switch, on in zip(self.switches, value):
             switch.set_value(on)
+
+
+class Foldable(Protocol):
+    """What opens and folds: a card (`ui.expansion`) or a group box; the tab's expand/collapse-all holds them."""
+
+    def open(self) -> Any: ...
+
+    def close(self) -> Any: ...
+
+
+class GroupBox:
+    """A group's box, built in the current slot: a thin edge with its title small in the top line and the fold arrow
+    beside it (HTML's `fieldset` and `legend`); folded, one thin line with its title. `on_fold` is told each open and
+    fold; `body` is where its content goes."""
+
+    def __init__(self, label: str, *, open: bool = False, description: str = "",
+                 on_fold: Callable[[bool], None] | None = None) -> None:
+        self.on_fold: Callable[[bool], None] | None = on_fold
+        self.element: ui.element = ui.element("fieldset").classes("poser-group")
+        with self.element:
+            with ui.element("legend").classes("poser-group-legend") as legend:
+                title = ui.label(label)
+                if description:
+                    title.tooltip(description)
+                self.arrow: ui.icon = ui.icon("expand_more").classes("poser-group-arrow")
+            legend.on("click", self.toggle)
+            self.body: ui.column = ui.column().classes("poser-group-body w-full gap-2")
+        self.is_open: bool = open
+        self._show()
+
+    def open(self) -> None:
+        self._set(True)
+
+    def close(self) -> None:
+        self._set(False)
+
+    def toggle(self) -> None:
+        self._set(not self.is_open)
+
+    def _set(self, open: bool) -> None:
+        if open == self.is_open:
+            return
+        self.is_open = open
+        self._show()
+        if self.on_fold is not None:
+            self.on_fold(open)
+
+    def _show(self) -> None:
+        if self.is_open:
+            self.element.classes(remove="poser-group--folded")
+        else:
+            self.element.classes(add="poser-group--folded")
 
 
 def card_row(label: str, header: Callable[[], None], *, open: bool = False, description: str = "",

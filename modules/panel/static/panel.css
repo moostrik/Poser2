@@ -103,6 +103,17 @@ body { color: var(--poser-text); }
 .poser-layer-list > .poser-layer-list-body { flex: 1 1 auto; }
 .poser-layer-list-rows { flex: 1 1 auto; }
 
+/* A group box (`controls.GroupBox`): a thin edge, its title small in the top line with the fold arrow beside it; the
+   same box at every level of nesting. Folded, one thin line with its title. */
+fieldset.poser-group { margin: 0; min-width: 0; box-sizing: border-box; padding: 2px 8px 8px;
+    background: var(--poser-box); border: 1px solid var(--poser-border); border-radius: 6px; }
+.poser-group-legend { display: flex; align-items: center; gap: 2px; padding: 0 4px; cursor: pointer; user-select: none;
+    font-size: 12px; line-height: 16px; color: var(--poser-text-muted); }
+.poser-group-arrow { font-size: 16px; color: var(--poser-button); transition: none; }
+fieldset.poser-group--folded { padding-bottom: 0; }
+.poser-group--folded > .poser-group-body { display: none; }
+.poser-group--folded > .poser-group-legend > .poser-group-arrow { transform: rotate(-90deg); }
+
 /* A card row that does not fold (`card_row`): the fold arrow keeps its place, unseen and not clickable. */
 .poser-no-fold .q-item__section--side.q-focusable { visibility: hidden; }
 

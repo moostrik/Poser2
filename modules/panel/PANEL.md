@@ -91,6 +91,19 @@ light is a filled label with white text, a log level, a mark or a button keeps i
 uses a brand name (`color=primary`) or a palette class, never a hex, a Tailwind grey or a Quasar color by name; a
 setting brings no color of its own. A color field shows its own value. `tests/test_colors.py` holds the panel to this.
 
+## Groups
+
+A group in a tab is a group box (`controls.GroupBox`, built by `page.group_box`): a thin edge with its title small in
+the top line and the fold arrow beside it, the way HTML draws a `fieldset` with its `legend`, so a group of one field
+is not mostly header. Folded, it is one thin line with its title. Every level of nesting is the same box inside the
+last, and the edges show the nesting. Its open state is kept under its path in the panel's state file, its group's
+description is its title's tooltip, and it hides and greys as a card did. The tab row's expand/collapse-all opens or
+folds every group of the tab; a group has no button of its own.
+
+A layer list's row is not a group but an item of the list: it stays a card (`page.card`, `controls.card_row`) with its
+arrows and remove button in its header, and an expand/collapse-all button there when it has groups inside, which are
+group boxes.
+
 ## The controls
 
 `controls.py` holds one `Control` class per `Widget`. Their layout follows these principles:
