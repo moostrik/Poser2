@@ -9,7 +9,7 @@ from enum import IntEnum, auto
 from modules.settings import Pinned, BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oak4 import Oak4CameraSettings
+from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, Oak4CameraSettings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -130,9 +130,9 @@ class PerceptionGroup(BaseSettings):
     and on the PC, and what only the PC runs by."""
     pose_producer:      Field[PoseProducerType]     = Field(PoseProducerType.PC, access=Field.INIT, description="Where the pose pipeline runs: on the PC, on the camera, or the recording's poses in replay")
 
-    person_detector     : Group[PersonDetectorSettings]     = Group(PersonDetectorSettings, description="The camera's person detector")
+    person_detector     : Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
     tracker             : Group[PerCamTrackerSettings]      = Group(PerCamTrackerSettings)
-    pose_crop           : Group[PoseDetectorSettings]       = Group(PoseDetectorSettings, description="The camera's pose crop")
+    pose_crop           : Group[CameraPoseCropSettings]     = Group(CameraPoseCropSettings, description="The camera's pose crop")
     pc                  : Group[PcGroup]                    = Group(PcGroup, description="What only the PC runs by")
     perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
 

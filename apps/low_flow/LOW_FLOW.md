@@ -9,7 +9,7 @@ on the PC, and how the camera's poses are made, is in
 
 ## The producers of poses compared
 
-Both ways run on one set of settings (the detector's thresholds, the tracker's, the crop's padding, the pose model), so
+Both ways run on the same values (the detector's thresholds, the tracker's, the crop's padding, the pose model), so
 they compare. The measurements below are of a pipeline since changed: the frame straightened on the camera in both ways
 and sent so to the PC, the camera's detector in both, the box predicted on the PC, a lost player posed only on the PC, the camera's points in
 the PC's crops, and Lite-HRNet on the camera.

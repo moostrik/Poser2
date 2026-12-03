@@ -9,12 +9,12 @@ import time
 from functools import partial
 
 from modules.camera import CameraSource, CameraHealth, CameraTracklets, ReprojectionPlacement, TiltCorrection
-from modules.camera.oak4 import Camera, DepthModel, ModelChain
+from modules.camera.oak4 import Camera, DepthModel, ModelChain, PickerFunctions
 from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
-from modules.tracker import PerCamTracker
+from modules.tracker import PerCamTracker, expired_slots, first_stamps, pick_players, player_slots
 from modules.pose import pipeline, FrameDict, configure_features
 from modules.perception import CameraPoseProducer, GpuDepth, GpuImage, Depth, PerceptionFrameJoin, SerialUploader
 from modules.utils import PerformanceTimer
@@ -75,7 +75,8 @@ class DeepFlowMain:
             for i in range(num_cams):           # live, or in -sim fed the recordings, their depth beside
                 cam = self.settings.setup.camera.cameras[i]
                 self.cameras.append(Camera(cam, cam_id=i, depth_model=DepthModel.NEURAL_480, depth=cam.depth, clips=self.player,
-                                           model_chain=ModelChain.POSES_L, detector=perception.person_detector, tracker=perception.tracker, crop=perception.pose_crop, max_players=max_players,
+                                           model_chain=ModelChain.POSES_L, detector=perception.person_detector, crop=perception.pose_crop,
+                                           picker=PickerFunctions(player_slots, first_stamps, pick_players, expired_slots), max_players=max_players,
                                            reprojection_placement=ReprojectionPlacement.CAMERA))
         self.tracker = PerCamTracker(perception.tracker, num_cams, max_players,
                                      camera_picks=not replaying)       # a replay's tracklets name no slots

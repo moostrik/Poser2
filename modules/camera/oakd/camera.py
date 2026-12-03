@@ -16,7 +16,7 @@ from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
 from ..oak_device import OakReadings, clock_offset, capture_time, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, SensorControl, ColorSensorControl, ColorSensorSettings, WarpSettings, IrLightControl, \
-    has_ir_lights, DetectorSettings, MountReadout, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
+    has_ir_lights, CameraPersonDetectorSettings, MountReadout, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
     calibrate
 from modules.utils import Broadcast, DropWarning, Waker
 
@@ -42,7 +42,7 @@ class Camera(Thread):
 
     def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None,
                  color_sensor: ColorSensorSettings | None = None, warp: WarpSettings | None = None,
-                 model_chain: ModelChain = ModelChain.OFF, detector: DetectorSettings | None = None) -> None:
+                 model_chain: ModelChain = ModelChain.OFF, detector: CameraPersonDetectorSettings | None = None) -> None:
         """`color_sensor`: the app's color controls, for a color camera; None, the sensor's controls alone. `warp`:
         the app's device warp calibration and Straighten, at CAMERA; None, the warp at 0 and 0 with no Straighten.
         `model_chain`: the models that run on the camera, its detector with the thresholds of `detector`, read at
@@ -69,7 +69,7 @@ class Camera(Thread):
         self.tilt_correction: bool =    settings.tilt_correction
         self.color_sensor: ColorSensorSettings | None = color_sensor
         self.warp: WarpSettings | None = warp
-        self.detector: DetectorSettings | None = detector
+        self.detector: CameraPersonDetectorSettings | None = detector
         self.clips: ClipSource | None = clips
         self.clip_info: ClipInfo | None = None      # with clips, the recording's, before the first open
         self._wake: Waker = Waker()                 # set by `stop()`, by the clip info and by Straighten

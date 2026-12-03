@@ -9,14 +9,13 @@ from enum import IntEnum, auto
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, DepthReadings
-from modules.camera.oak4 import DepthSettings, Oak4CameraSettings, OakReadings
+from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, DepthSettings, Oak4CameraSettings, OakReadings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
-from modules.perception import PerceptionFrameJoinSettings, PersonDetectorSettings, PoseDetectorSettings, \
-    SerialUploaderSettings
+from modules.perception import PerceptionFrameJoinSettings, SerialUploaderSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
 
@@ -111,9 +110,9 @@ class MotionFeature(BaseSettings):
 
 class PerceptionGroup(BaseSettings):
     """The perception pipeline, from the image to the raw pose, in its order."""
-    person_detector     : Group[PersonDetectorSettings]     = Group(PersonDetectorSettings, description="The camera's person detector")
+    person_detector     : Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
     tracker             : Group[PerCamTrackerSettings]      = Group(PerCamTrackerSettings)
-    pose_crop           : Group[PoseDetectorSettings]       = Group(PoseDetectorSettings, description="The camera's pose crop")
+    pose_crop           : Group[CameraPoseCropSettings]     = Group(CameraPoseCropSettings, description="The camera's pose crop")
     perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
 
 

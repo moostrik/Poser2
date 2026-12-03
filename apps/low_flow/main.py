@@ -9,12 +9,12 @@ import time
 from functools import partial
 
 from modules.camera import CameraSource, CameraHealth, CameraTracklets, TiltCorrection
-from modules.camera.oak4 import Camera, DETECTOR_SIZE, delivered_size
+from modules.camera.oak4 import Camera, DETECTOR_SIZE, PickerFunctions, delivered_size
 from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
-from modules.tracker import PerCamTracker, OcSortTracker
+from modules.tracker import PerCamTracker, OcSortTracker, expired_slots, first_stamps, pick_players, player_slots
 from modules.pose import pipeline, FrameDict, configure_features
 from modules.perception import pose, person, segmentation, CameraPoseProducer, CropExtractor, GpuImage, Perception, PerceptionFrameJoin, Masks, PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, SerialUploader
 from modules.utils import PerformanceTimer
@@ -84,7 +84,8 @@ class LowFlowMain:
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player,
-                                           model_chain=model_chain(producer_type), detector=perception.person_detector, tracker=perception.tracker, crop=perception.pose_crop, max_players=max_players,
+                                           model_chain=model_chain(producer_type), detector=perception.person_detector, crop=perception.pose_crop,
+                                           picker=PickerFunctions(player_slots, first_stamps, pick_players, expired_slots), max_players=max_players,
                                            reprojection_placement=reprojection_placement(producer_type)))
         self.tracker = PerCamTracker(perception.tracker, num_cams, max_players,
                                      camera_picks=camera_picks(producer_type, replaying))

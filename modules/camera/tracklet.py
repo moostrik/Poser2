@@ -16,6 +16,9 @@ class TrackingStatus(Enum):
     REMOVED = 3
 
 
+LOST_TIME: float = 2.0          # s a lost track is kept, by the camera's tracker and the PC's alike
+
+
 @dataclass(frozen=True)
 class CameraTracklet:
     """What a camera's own tracker says about one player in one frame."""

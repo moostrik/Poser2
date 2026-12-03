@@ -437,7 +437,7 @@ OAK4's color frame; it has no Straighten. The exposure region is in the sensor's
 has its own `ModelChain`, which its app passes to the constructor. The OAK-D's runs `OFF` or `PERSONS`, its YOLOv8n
 and the device's tracker, `square` picking the blob; the OAK4's chains follow from where the poses are made
 ([OAK4.md](oak4/OAK4.md#the-backend)). A chain's detector takes its confidence and its
-overlap (IoU) from the app's person detector settings (`DetectorSettings`), the PC detector's: the OAK-D at each open,
+overlap (IoU) from the camera's person detector settings (`CameraPersonDetectorSettings`): the OAK-D at each open,
 as depthai 2 fixes them in the pipeline, the OAK4 live. The wide blobs are built on tools.luxonis.com from the stock ultralytics yolov8n weights,
 OpenVINO 2022.1, at 512 x 448 for the tall cylindrical frame (1280 x 1152 at P800 is 1.111; 512 x 448 is 1.143; the
 P720 frame of 1280 x 960 is 1.333, a 17 % mismatch a 512 x 384 blob would close). They have the pixel count of the

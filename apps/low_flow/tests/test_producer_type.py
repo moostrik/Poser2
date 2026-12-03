@@ -28,7 +28,7 @@ class ProducerTypeTest(unittest.TestCase):
 
     def test_the_camera_s_arguments_hold_no_field_of_the_pc_s(self) -> None:
         perception = Settings().setup.perception
-        given = (perception.person_detector, perception.tracker, perception.pose_crop)
+        given = (perception.person_detector, perception.pose_crop)
         fields = {name for group in given for settings in (group, *group.children.values()) for name in settings.fields}
         self.assertFalse(fields & {'runtime', 'onnx_path', 'engine_path', 'verbose', 'interval', 'offset', 'enabled', 'resolution'})
 

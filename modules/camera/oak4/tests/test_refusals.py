@@ -9,7 +9,6 @@ from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.models import ModelChain
 from modules.camera.oak4.sensor import DepthModel
 from modules.camera.oak4.settings import Oak4CameraSettings
-from modules.tracker import PerCamTrackerSettings
 
 
 class RefusalTest(unittest.TestCase):
@@ -25,10 +24,9 @@ class RefusalTest(unittest.TestCase):
         for chain in (ModelChain.PERSONS, pose_chain):
             with self.assertRaisesRegex(ValueError, f'{chain.name} takes the thresholds of a detector'):
                 Camera(settings, model_chain=chain)
-        with self.assertRaisesRegex(ValueError, 'POSES_L picks its players'):
-            Camera(settings, model_chain=pose_chain, detector=MagicMock())
-        with self.assertRaisesRegex(ValueError, 'POSES_L cuts its players'):
-            Camera(settings, model_chain=pose_chain, detector=MagicMock(), tracker=PerCamTrackerSettings())
+        for given in ({}, {'crop': MagicMock()}, {'picker': MagicMock()}):
+            with self.assertRaisesRegex(ValueError, 'POSES_L picks and cuts its players'):
+                Camera(settings, model_chain=pose_chain, detector=MagicMock(), **given)
 
     def test_depth_refuses_an_app_without_its_filters(self) -> None:
         with self.assertRaisesRegex(ValueError, 'NEURAL_480 takes the filters of a depth group'):
@@ -37,7 +35,7 @@ class RefusalTest(unittest.TestCase):
     def test_a_pose_chain_refuses_frames_that_are_not_straight(self) -> None:
         with self.assertRaisesRegex(ValueError, 'POSES_MASKS_M with reprojection_placement PC'):
             Camera(Oak4CameraSettings(device_id='A'), model_chain=ModelChain.POSES_MASKS_M, detector=MagicMock(),
-                   tracker=PerCamTrackerSettings(), crop=MagicMock())
+                   crop=MagicMock(), picker=MagicMock())
 
     def test_a_camera_without_ir_lights_has_no_ir_stage(self) -> None:
         for drivers, staged in (([], False), ([('LM3644', 2, 0x63)], True)):

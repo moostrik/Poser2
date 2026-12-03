@@ -8,7 +8,7 @@ from enum import IntEnum, auto
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oakd import ModelChain, OakCameraSettings, WarpSettings
+from modules.camera.oakd import CameraPersonDetectorSettings, ModelChain, OakCameraSettings, WarpSettings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -116,7 +116,7 @@ class OakGroup(BaseSettings):
     cam_3     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]   = Group(CameraHealthSettings)
     simulator : Group[PlayerSettings]         = Group(PlayerSettings, defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
-    person_detector  : Group[PersonDetectorSettings] = Group(PersonDetectorSettings, description="The camera's person detector")
+    person_detector  : Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
     frame_sync: Group[CameraSyncSettings]         = Group(CameraSyncSettings)
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings)
 

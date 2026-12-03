@@ -1,5 +1,5 @@
-"""What the OAK4's own live controls send, without a device: the depth config, the tracker's thresholds with the pose
-crop's settings, the detector's thresholds and the highest ISO. Runs on a depthai 3 install."""
+"""What the OAK4's own live controls send, without a device: the depth config, the pose crop's
+settings, the detector's thresholds and the highest ISO. Runs on a depthai 3 install."""
 
 import struct
 import unittest
@@ -7,11 +7,10 @@ from unittest.mock import MagicMock, patch
 
 from modules.camera.oak4.control import DepthControl, DetectorControl, Oak4SensorControl, PoseCropControl
 from modules.camera.oak4.nms import SETTINGS_FORMAT as NMS_FORMAT
-from modules.camera.oak4.pose_crop import SETTINGS_FORMAT
+from modules.camera.oak4.pose_crop import SETTINGS_FORMAT, CameraPoseCropSettings
 from modules.camera.oak4.sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM
 from modules.camera.oak4.settings import DepthSettings, Oak4CameraSettings
 from modules.settings import BaseSettings, Field, Group
-from modules.tracker import PerCamTrackerSettings
 from modules.utils import Rect
 
 
@@ -74,15 +73,15 @@ class PcSettings(BaseSettings):
 
 class PoseCropControlTest(unittest.TestCase):
     def test_the_thresholds_and_the_crop_go_out_at_the_open_and_on_each_change_until_closed(self) -> None:
-        tracker, crop = PerCamTrackerSettings(), PcSettings()
+        settings = CameraPoseCropSettings()
         queue = FakeQueue()
-        control = PoseCropControl(tracker, crop, queue)        # pyright: ignore[reportArgumentType]
-        tracker.enter.center = 0.45
-        tracker.stay.timeout = 1.5
-        crop.padding = 0.5
+        control = PoseCropControl(settings, queue)        # pyright: ignore[reportArgumentType]
+        settings.enter.center = 0.45
+        settings.stay.timeout = 1.5
+        settings.padding = 0.5
         control.close()
-        tracker.enter.delay = 0.2
-        crop.padding = 0.1
+        settings.enter.delay = 0.2
+        settings.padding = 0.1
         sent = [struct.unpack(SETTINGS_FORMAT, bytes(message.getData())) for message in queue.sent]
         self.assertEqual([(each[0], each[1], *each[6:]) for each in sent],
                          [(0.06, 0.15, 2.0, 0.25), (0.06, 0.45, 2.0, 0.25), (0.06, 0.45, 1.5, 0.25), (0.06, 0.45, 1.5, 0.5)])

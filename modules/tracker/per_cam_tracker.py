@@ -4,10 +4,9 @@ import time
 from dataclasses import replace
 
 # Local application imports
-from modules.camera import CameraTracklets, TrackingStatus
+from modules.camera import LOST_TIME, CameraTracklets, TrackingStatus
 from modules.settings import BaseSettings, Field, Group
 from modules.utils import Broadcast, PerformanceTimer, Rect, Stage
-from .oc_sort_tracker import LOST_TIME
 from .player_picker import PlayerGates, expired_slots, first_stamps, pick_players, player_slots
 from .tracklet import Tracklet, TrackletDict, TrackletDictCallback
 

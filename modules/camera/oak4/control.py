@@ -1,5 +1,5 @@
 """The OAK4's own live controls: its color sensor's, both OAKs' with what only the OAK4 sets, the depth fields written
-to Neural Depth, the tracker's thresholds and the pose crop's settings to the crop Script, and the detector's thresholds
+to Neural Depth, the pose crop's settings to the crop Script, and the detector's thresholds
 to its parser and its suppression."""
 
 import logging
@@ -8,12 +8,11 @@ from typing import Any
 import depthai as dai
 
 from modules.settings import BaseSettings, Field
-from modules.tracker import PerCamTrackerSettings
 
-from ..oak_device import ColorSensorControl, ColorSensorSettings, DetectorSettings, ToSensor
+from ..oak_device import ColorSensorControl, ColorSensorSettings, CameraPersonDetectorSettings, ToSensor
 
 from .nms import pack_overlap
-from .pose_crop import CropSettings, pack_settings
+from .pose_crop import CameraPoseCropSettings, pack_settings
 from .sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM
 from .settings import DepthSettings, Oak4SensorSettings
 
@@ -97,29 +96,28 @@ class DepthControl:
 
 
 class PoseCropControl:
-    """Binds the tracker's thresholds and the pose crop's padding for as long as the device is open: every change sends
-    all of them in one message to the crop Script, which picks the players and cuts their crops by them. The callbacks
-    run on the panel's thread."""
+    """Binds the pose crop's settings for as long as the device is open: every change sends all of them in one message
+    to the crop Script, which picks the players and cuts their crops by them. The callbacks run on the panel's
+    thread."""
 
-    def __init__(self, tracker: PerCamTrackerSettings, crop: CropSettings, queue: dai.InputQueue) -> None:
-        self.tracker: PerCamTrackerSettings = tracker
-        self.crop: CropSettings = crop
+    def __init__(self, settings: CameraPoseCropSettings, queue: dai.InputQueue) -> None:
+        self.settings: CameraPoseCropSettings = settings
         self.queue: dai.InputQueue = queue
-        self._fields: list[tuple[BaseSettings | CropSettings, Field[Any]]] = [
-            *((group, field) for group in (tracker.enter, tracker.stay) for field in group.fields.values()),
-            (crop, crop.fields['padding'])]
-        for settings, field in self._fields:
-            settings.bind(field, self._send)
+        self._fields: list[tuple[BaseSettings, Field[Any]]] = [
+            (settings, settings.fields['padding']),
+            *((group, field) for group in (settings.enter, settings.stay) for field in group.fields.values())]
+        for group, field in self._fields:
+            group.bind(field, self._send)
         self._send()
 
     def close(self) -> None:
-        for settings, field in self._fields:
-            settings.unbind(field, self._send)
+        for group, field in self._fields:
+            group.unbind(field, self._send)
         self._fields = []
 
     def _send(self, value=None) -> None:
         message = dai.Buffer()
-        message.setData(pack_settings(self.tracker, self.crop))
+        message.setData(pack_settings(self.settings))
         try:
             self.queue.send(message)
         except Exception as exc:                    # a closing device; the next open applies again
@@ -131,8 +129,8 @@ class DetectorControl:
     is what the detection parser takes, and the overlap to the suppression (`nms`). The callbacks run on the panel's
     thread."""
 
-    def __init__(self, settings: DetectorSettings, queue: dai.InputQueue, nms: dai.InputQueue) -> None:
-        self.settings: DetectorSettings = settings
+    def __init__(self, settings: CameraPersonDetectorSettings, queue: dai.InputQueue, nms: dai.InputQueue) -> None:
+        self.settings: CameraPersonDetectorSettings = settings
         self.queue: dai.InputQueue = queue
         self.nms: dai.InputQueue = nms
         self._fields: list[Field[Any]] = [settings.fields[name] for name in ('confidence', 'overlap')]

@@ -29,18 +29,7 @@ step runs only the tests it needs and its app; nothing needs a player.
 
 ## A. The camera
 
-A1. **The camera's pipeline owns its settings** (P2, P4). Today the camera reads the PC's objects: the detector's
-   thresholds through the `DetectorSettings` protocol, the crop's padding through `CropSettings`, and oak4 imports
-   `PerCamTrackerSettings` with the picker's functions from `modules/tracker` (a package loop). The camera package
-   holds a settings class per component it runs, as a reader of the device:
-   - `CameraPersonDetectorSettings` (`oak_device`, both OAKs detect): confidence, overlap
-   - `CameraPoseCropSettings` (oak4, `pose_crop.py`): padding, the picker's gates and its timeout
-
-   The protocols and oak4's tracker import go. The app still hands in the tracker's picker functions (and
-   `pose_box`), whose source the crop Script embeds (`inspect.getsource`). deep_flow, hd_trio and white_space show
-   these groups for their camera's pipeline; low_flow shows both pipelines'. A
-   guard test in `tests/test_layering.py` fails when a camera backend imports perception or the tracker.
-A2. **One tracker per device** (P1, P2). Today `PerCamTracker` serves both routes by its `camera_picks` flag. The
+A1. **One tracker per device** (P1, P2). Today `PerCamTracker` serves both routes by its `camera_picks` flag. The
    camera's crop Script ends a slot itself (`pose_crop.py`: its track removed, or the stay timeout), but never tells
    the PC, so `PerCamTracker` ends it again with its own copy of the timeout. Instead the camera's own tracking (the
    device's tracker and the crop Script's picking and timeout) is the only tracker on the camera route: the camera
@@ -52,7 +41,7 @@ A2. **One tracker per device** (P1, P2). Today `PerCamTracker` serves both route
    tracks get a pose crop (the gates, then oldest, nearest the center, lowest device id) sit in oak4 as plain
    functions the crop Script embeds, beside `CameraPoseCropSettings`; the app no longer hands the tracker's to the
    camera. The PC's route keeps its own picker in `modules/tracker`. Both follow the same rule.
-A3. **oak4 imports nothing from `modules/pose`** (P1, P2). Today oak4 takes `NUM_KEYPOINTS` and `pose_box` from
+A2. **oak4 imports nothing from `modules/pose`** (P1, P2). Today oak4 takes `NUM_KEYPOINTS` and `pose_box` from
    `modules/pose`. The camera reads its keypoint count from its own chain list (`CHAINS`), and owns its crop box
    around a lost player's last pose: a plain function in oak4 the crop Script embeds, as the picker. The PC keeps its
    own `pose_box` in `modules/pose`. The guard test covers `modules/pose` for the camera backends too.
@@ -114,9 +103,8 @@ D1. **Parity guards** (P1, P2). Today nothing fails when the two copies of a rul
      run when either side's model or values change
 
 Checks, per step:
-- A1 to A3: the new guard test, the tracker's tests and oak4's `test_control`; low_flow `-sim` on CAMERA, fed: the
-  camera's confidence and padding changed in the panel reach the camera (its control log).
-- A2: deep_flow `-sim` on its default recording: the players start and end at the same moments as before, and the
+- A1, A2: the guard test, the tracker's tests and oak4's tests; low_flow `-sim` on CAMERA, fed.
+- A1: deep_flow `-sim` on its default recording: the players start and end at the same moments as before, and the
   timings are unchanged.
 - B1: the render's tests; low_flow on CAMERA: the mask's time against today's, its edges judged by eye (Matthias).
 - B2: a probe on one recording: the PC's YOLO26n-seg masks against the camera's (mask IoU, time).

@@ -22,12 +22,10 @@ from typing import Protocol
 
 import numpy as np
 
-from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus, CameraTrackletCallback
+from modules.camera import LOST_TIME, CameraTracklet, CameraTracklets, TrackingStatus, CameraTrackletCallback
 from modules.utils import Broadcast, Rect
 
 from .oc_sort_filter import OcSortFilter
-
-LOST_TIME: float = 2.0          # s a lost track is kept, here and on the OAK4
 
 # depthai 3.12.2's, as the OAK4's tracker runs with them
 IOU_THRESHOLD: float = 0.2      # `occlusionRatioThreshold`: a detection and a track overlapping less are never matched

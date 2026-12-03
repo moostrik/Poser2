@@ -7,7 +7,7 @@ import logging
 import depthai as dai
 
 from ..geometry import CameraResolution, MountConfig, mode_size, frame_size
-from ..oak_device import add_system_logger, DetectorSettings, IMU_RATE_HZ, TRACKER_PERSON_LABEL
+from ..oak_device import add_system_logger, CameraPersonDetectorSettings, IMU_RATE_HZ, TRACKER_PERSON_LABEL
 
 from .models import ModelChain, YOLOV8_WIDE_6S, YOLOV8_WIDE_7S, YOLOV8_SQUARE_6S, YOLOV8_SQUARE_7S, detector_input_size, \
     TRACKER_TYPE
@@ -47,7 +47,7 @@ def build_pipeline(
     frame_height: int = 0,
     clips: bool = False,
     warp: bool = True,
-    detector: DetectorSettings | None = None,
+    detector: CameraPersonDetectorSettings | None = None,
 ) -> None:
     """Build the camera's pipeline into `pipeline`; `detector` is the detector's thresholds, with a detector; `clips` takes the frames from the host; `warp` straightens them on
     the device (CAMERA, or a raw clip at CAMERA), else they go out as they come, for the PC to straighten (PC) or
@@ -127,7 +127,7 @@ def add_video_output(pipeline: dai.Pipeline, frames: dai.Node.Output) -> None:
     frames.link(video.input)
 
 
-def add_detector(pipeline: dai.Pipeline, frames: dai.Node.Output, square: bool, blob: Path, detector: DetectorSettings) -> None:
+def add_detector(pipeline: dai.Pipeline, frames: dai.Node.Output, square: bool, blob: Path, detector: CameraPersonDetectorSettings) -> None:
     """The detector branch: the frame stretched into the blob (a square one kept), YOLO with the thresholds as they are
     now, the device's object tracker on the network's passthrough, so only on inferred frames, and the tracklet
     output."""

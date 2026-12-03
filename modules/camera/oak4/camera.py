@@ -17,8 +17,7 @@ from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, Frame
 from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report
 from ..oak_device import OakReadings, clock_offset, capture_time, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
-    system_readings, device_warp_orientation, calibrate, DetectorSettings, SequenceGaps, WarpSettings
-from modules.tracker import PerCamTrackerSettings
+    system_readings, device_warp_orientation, calibrate, CameraPersonDetectorSettings, SequenceGaps, WarpSettings
 from modules.utils import Broadcast, DropWarning, Waker
 
 from .calibration import read_frame_lens
@@ -32,7 +31,7 @@ from .models import ModelChain
 from .player_masks import unpack_masks
 from .sensor import SENSOR_SOCKET, DepthModel
 from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, delivered_size, ModelChainOutputs, PipelineOutputs
-from .pose_crop import CropSettings, unpack_crops
+from .pose_crop import CameraPoseCropSettings, PickerFunctions, unpack_crops
 from .pose_gather import unpack_poses
 from .slot_join import SlotJoin
 from .lost_poses import LostPoses
@@ -56,15 +55,15 @@ class Camera(Thread):
 
     def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth_model: DepthModel = DepthModel.OFF,
                  depth: DepthSettings | None = None, warp: WarpSettings | None = None, clips: ClipSource | None = None,
-                 model_chain: ModelChain = ModelChain.OFF, detector: DetectorSettings | None = None,
-                 tracker: PerCamTrackerSettings | None = None, crop: CropSettings | None = None, max_players: int = 1,
+                 model_chain: ModelChain = ModelChain.OFF, detector: CameraPersonDetectorSettings | None = None,
+                 crop: CameraPoseCropSettings | None = None, picker: PickerFunctions | None = None, max_players: int = 1,
                  reprojection_placement: ReprojectionPlacement = ReprojectionPlacement.PC) -> None:
         """`depth_model`: the camera delivers depth, its own Neural Depth or with `clips` the recording's, by the live
         filters of `depth`; OFF, no depth. `warp`: the app's
         device warp calibration and Straighten, for a grey camera; None, the warp at 0 and 0 with no Straighten.
         `model_chain`: the models that run on the camera, its detector with the thresholds of `detector`, a mask chain
         with each frame's player masks (`add_masks_callback`); a pose chain picks the up to `max_players` players it
-        poses by the thresholds of the app's `tracker` and cuts their crops by `crop`. `reprojection_placement`: where
+        poses with the app's `picker` by the gates of `crop`, and cuts their crops by its padding. `reprojection_placement`: where
         the grey frame, or the color frame's models' copy, is straightened."""
         if depth_model != DepthModel.OFF and depth is None:
             raise ValueError(f'the OAK4: depth_model {depth_model.name} takes the filters of a depth group, which this '
@@ -72,15 +71,12 @@ class Camera(Thread):
         if model_chain != ModelChain.OFF and detector is None:
             raise ValueError(f'the OAK4: model_chain {model_chain.name} takes the thresholds of a detector, which this '
                              f'app has not')
-        if model_chain.poses and tracker is None:
-            raise ValueError(f'the OAK4: model_chain {model_chain.name} picks its players by the thresholds of a '
-                             f'per-camera tracker, which this app has not')
-        if model_chain.poses and crop is None:
-            raise ValueError(f'the OAK4: model_chain {model_chain.name} cuts its players by the settings of a pose '
-                             f'crop, which this app has not')
-        self.detector: DetectorSettings | None = detector
-        self.crop: CropSettings | None = crop
-        self.tracker: PerCamTrackerSettings | None = tracker
+        if model_chain.poses and (crop is None or picker is None):
+            raise ValueError(f'the OAK4: model_chain {model_chain.name} picks and cuts its players by the settings '
+                             f'of a pose crop and a picker, which this app has not')
+        self.detector: CameraPersonDetectorSettings | None = detector
+        self.crop: CameraPoseCropSettings | None = crop
+        self.picker: PickerFunctions | None = picker
         self.max_players: int = max_players
         self.warp: WarpSettings | None = warp
         super().__init__()
@@ -327,7 +323,8 @@ class Camera(Thread):
             outputs: PipelineOutputs = build_pipeline(self.pipeline, frames, warp.out if warp is not None else frames, control,
                                                       self.fps, self.model_chain, Path(self.model_path),
                                                       depth_model=self.depth_model, cam_id=self.cam_id,
-                                                      max_players=self.max_players, detector=self.detector)
+                                                      max_players=self.max_players, detector=self.detector,
+                                                      picker=self.picker)
             if self.slot_join is not None:
                 self.slot_join.clear()        # the new pipeline numbers its frames anew
             if self.lost_poses is not None:
@@ -496,8 +493,8 @@ class Camera(Thread):
             masks.addCallback(self._masks_callback)
             self.queues.append(masks)
         if chain.crop_settings is not None:
-            assert self.tracker is not None and self.crop is not None
-            self.crop_control = PoseCropControl(self.tracker, self.crop, chain.crop_settings.createInputQueue())
+            assert self.crop is not None
+            self.crop_control = PoseCropControl(self.crop, chain.crop_settings.createInputQueue())
 
     def _log_frame_geometry(self) -> None:
         """The window the grey frame's warp delivers and where the sensor covers it, pure geometry

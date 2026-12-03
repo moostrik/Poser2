@@ -2,7 +2,7 @@ from .source import         CameraSource, CameraFrameCallback, CameraTrackletCal
                             ClipInfo, ClipInfoCallback
 from .frame import          FrameType, FrameReadings, SourceFrame, DepthAlignment, CameraFrame, \
                             bgr_frame, straight_image, straight_corners
-from .tracklet import       TrackingStatus, CameraTracklet, CameraTracklets, CameraCrop, CameraMasks, CameraPose, CameraPoses, NO_SLOT
+from .tracklet import       LOST_TIME, TrackingStatus, CameraTracklet, CameraTracklets, CameraCrop, CameraMasks, CameraPose, CameraPoses, NO_SLOT
 from .settings import       CameraSettings, CameraReadings, RigCameraSettings, RigCameraReadings, DepthReadings, Rotation, Projection, \
                             ReprojectionPlacement, require_placement
 from .camera_rates import   CameraRates

@@ -13,10 +13,9 @@ import numpy as np
 
 from modules.camera import CameraCrop
 from modules.camera.oak4.pose_crop import CROP_FORMAT, CROP_FRAMES, CROPS, FRAMES, LAST_POSES, POSE_FORMAT, \
-    SETTINGS, TRACKLETS, crop_rectangle, crop_script, pack_settings, unpack_crops
+    SETTINGS, TRACKLETS, CameraPoseCropSettings, PickerFunctions, crop_rectangle, crop_script, pack_settings, unpack_crops
 from modules.pose import NUM_KEYPOINTS
-from modules.settings import BaseSettings, Field
-from modules.tracker import PerCamTrackerSettings
+from modules.tracker import expired_slots, first_stamps, pick_players, player_slots
 from modules.utils import Rect
 
 FRAME: tuple[int, int] = (992, 800)
@@ -27,6 +26,7 @@ BOXES: list[Rect] = [Rect(0.35, 0.15, 0.2, 0.8),        # standing: the height c
                      Rect(0.77, 0.14, 0.23, 0.86),      # at the frame's edge, its crop past it
                      Rect(0.0, 0.0, 1.0, 1.0),
                      Rect(0.5, 0.5, 0.01, 0.015)]
+PICKER = PickerFunctions(player_slots, first_stamps, pick_players, expired_slots)     # the app's
 
 
 def rectangle(box: Rect) -> tuple[float, float, float, float]:
@@ -50,7 +50,7 @@ class CropRectangleTest(unittest.TestCase):
         self.assertAlmostEqual(rectangle(BOXES[0])[3], 0.8 * FRAME[1] * 1.25)
 
     def test_the_script_runs_the_function_tested(self) -> None:
-        source: str = crop_script(*CROP, dai.ImgFrame.Type.BGR888i, 0, 1)
+        source: str = crop_script(*CROP, dai.ImgFrame.Type.BGR888i, 0, 1, PICKER)
         compile(source, 'script', 'exec')
         scope: dict = {}
         exec(source[:source.index('try:')], scope)          # what the device defines before its loop
@@ -85,20 +85,16 @@ def tracklets(seconds: float, *found):
     return SimpleNamespace(tracklets=list(found), getTimestamp=lambda: timedelta(seconds=seconds))
 
 
-class PoseCropSettings(BaseSettings):
-    """The PC's pose crop's settings, as an app's hold them."""
-    padding: Field[float] = Field(PADDING)
-
-
-def tracker_settings(delay: float = 0.0) -> PerCamTrackerSettings:
-    """The tracker's settings with which a track enters `delay` seconds after its first frame, by default in it."""
-    settings = PerCamTrackerSettings()
+def tracker_settings(delay: float = 0.0, padding: float = PADDING) -> CameraPoseCropSettings:
+    """The pose crop's settings with which a track enters `delay` seconds after its first frame, by default in it."""
+    settings = CameraPoseCropSettings()
     settings.enter.delay = delay
+    settings.padding = padding
     return settings
 
 
-def gates(tracker: PerCamTrackerSettings, crop: PoseCropSettings = PoseCropSettings()):
-    data: bytes = pack_settings(tracker, crop)
+def gates(settings: CameraPoseCropSettings):
+    data: bytes = pack_settings(settings)
     return SimpleNamespace(input=SETTINGS, getData=lambda: data)
 
 
@@ -141,7 +137,7 @@ class CropScriptTest(unittest.TestCase):
         outputs[CROPS].send = on_crops
         errors: list[str] = []
         node = SimpleNamespace(inputs=inputs, outputs=outputs, error=errors.append)
-        exec(crop_script(*CROP, dai.ImgFrame.Type.BGR888i, 0, max_players),
+        exec(crop_script(*CROP, dai.ImgFrame.Type.BGR888i, 0, max_players, PICKER),
              {'node': node, 'Tracklet': dai.Tracklet, 'Buffer': MagicMock, 'ImageManipConfig': MagicMock(),
               'RotatedRect': MagicMock(), 'Point2f': MagicMock(), 'Size2f': MagicMock(), 'ImgFrame': MagicMock()})
         self.assertEqual(errors, [''])              # the frames ran out, and nothing else went wrong
@@ -150,8 +146,7 @@ class CropScriptTest(unittest.TestCase):
 
     def test_a_changed_padding_changes_the_next_crop(self) -> None:
         found = tracklets(0.0, tracklet(1))
-        tracker = tracker_settings()
-        sent = self.lists([[gates(tracker), found], [gates(tracker, PoseCropSettings(padding=0.5))]])
+        sent = self.lists([[gates(tracker_settings()), found], [gates(tracker_settings(padding=0.5))]])
         heights = [players[0][5] for players in sent]
         self.assertAlmostEqual(heights[0], 0.7 * 1.25, places=5)
         self.assertAlmostEqual(heights[1], 0.7 * 1.5, places=5)

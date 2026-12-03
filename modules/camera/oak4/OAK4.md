@@ -181,11 +181,12 @@ of results that have arrived (`SlotJoin`). The depthai-nodes library is not used
 one between two steps of the camera is a trip to it and back.
 
 The pose chain picks its players on the camera, before the crops, as each crop costs a pose: the crop `Script` holds the
-per-camera tracker's picker ([TRACKER.md](../../tracker/TRACKER.md#the-per-camera-tracker)), whose source is in it, and its
-`max_players` slots, and picks from every tracklet message. Every tracklet still goes to the PC.
+picker the app hands in (`PickerFunctions`, the per-camera tracker's,
+[TRACKER.md](../../tracker/TRACKER.md#the-per-camera-tracker)), whose source is in it, and its `max_players` slots, and
+picks from every tracklet message. Every tracklet still goes to the PC.
 
-Both chains run on the settings the PC's stages run on too, passed to the camera's constructor: the person
-detector's `confidence` and `overlap`, the tracker's `enter` and `stay`, and the pose crop's `padding`.
+Both chains run on the camera's own settings, passed to the camera's constructor: `CameraPersonDetectorSettings`
+(`confidence`, `overlap`) and, for a pose chain, `CameraPoseCropSettings` (`padding`, the picker's `enter` and `stay`).
 A chain without the settings it needs is refused. `DetectorControl` and `PoseCropControl` send them at the open
 and on each change, to inputs the nodes read without waiting; nobody is picked before they come. The thresholds judge the
 boxes in the frame as it is on the camera: straight at `CAMERA`, as the sensor took it at `PC`. A pose chain is refused at

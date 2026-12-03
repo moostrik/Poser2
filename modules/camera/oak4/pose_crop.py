@@ -7,16 +7,15 @@ import struct
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, NamedTuple
 
 import depthai as dai
 
 from modules.pose import NUM_KEYPOINTS, pose_box
-from modules.settings import Field
-from modules.tracker import PerCamTrackerSettings, expired_slots, first_stamps, pick_players, player_gates, player_slots
+from modules.settings import BaseSettings, Field, Group
 from modules.utils import Rect
 
-from .. import CameraCrop
+from .. import LOST_TIME, CameraCrop
 from .models import nn_frame_type
 
 CROP_FORMAT: str = '<ii4f'              # a player in the list: the slot, the device id, and the crop's center and size, normalized to the frame
@@ -35,17 +34,44 @@ TRACKLETS_WAITING: int = 8              # tracklet messages kept for the next fr
 POSES_WAITING: int = 4                  # gathered messages kept for the next frame, which takes each player's newest
 
 
-class CropSettings(Protocol):
-    """The pose crop's settings, the app's one set for the camera's crops and the PC's: the margin around the box (a
-    fraction of it)."""
-    padding:  Field[float]
+class CameraEnterSettings(BaseSettings):
+    """What a track needs to become a player."""
+    delay:  Field[float] = Field(0.06, min=0.0, max=0.5, step=0.01,
+                                 description="Time from a track's first detection until it can become a player (s)")
+    center: Field[float] = Field(0.15, min=0.0, max=1.0, step=0.05,
+                                 description="Largest offset of a new player's box center from the frame center (fraction of width)")
+    height: Field[float] = Field(0.5,  min=0.0, max=1.0, step=0.05,
+                                 description="Minimum box height of a new player (fraction of frame)")
+    bottom: Field[float] = Field(0.2,  min=0.0, max=1.0, step=0.05,
+                                 description="Largest gap from a new player's box bottom to the frame's bottom (fraction of frame)")
 
-    @property
-    def fields(self) -> dict[str, Field]: ...
 
-    def bind(self, field: Field, callback: Callable[[Any], None]) -> None: ...
+class CameraStaySettings(BaseSettings):
+    """What a player needs to stay one, looser than to become one."""
+    center:  Field[float] = Field(0.3,  min=0.0, max=1.0, step=0.05,
+                                  description="Largest offset of a tracked player's box center from the frame center (fraction of width)")
+    height:  Field[float] = Field(0.25, min=0.0, max=1.0, step=0.05,
+                                  description="Minimum box height of a tracked player (fraction of frame)")
+    timeout: Field[float] = Field(LOST_TIME, min=1.0, max=LOST_TIME, step=0.1,
+                                  description="Seconds a player is remembered after their last detection")
 
-    def unbind(self, field: Field, callback: Callable[[Any], None]) -> None: ...
+
+class CameraPoseCropSettings(BaseSettings):
+    """The camera's pose crop: the picker's gates, a hysteresis (strict to become a player, looser to stay one), and the
+    margin around each player's box."""
+    padding: Field[float] = Field(0.25, min=0.0, max=1.0, step=0.05,
+                                  description="Margin added around the box before cropping (fraction of the box)")
+    enter: Group[CameraEnterSettings] = Group(CameraEnterSettings, description="What a track needs to become a player")
+    stay:  Group[CameraStaySettings]  = Group(CameraStaySettings, description="What a player needs to stay one")
+
+
+class PickerFunctions(NamedTuple):
+    """The picker the crop Script runs, embedded by its source and called by these names: the app hands in the
+    tracker's."""
+    player_slots: Callable[..., Any]
+    first_stamps: Callable[..., Any]
+    pick_players: Callable[..., Any]
+    expired_slots: Callable[..., Any]
 
 
 @dataclass
@@ -68,9 +94,20 @@ def crop_rectangle(x0, y0, x1, y1, frame_width, frame_height, crop_width, crop_h
     return (x0 + x1) / 2.0 * frame_width, (y0 + y1) / 2.0 * frame_height, crop_width * scale, crop_height * scale
 
 
-def pack_settings(tracker: PerCamTrackerSettings, crop: CropSettings) -> bytes:
-    """The picker's gates, the stay timeout and the crop's padding, as the crop Script takes them."""
-    return struct.pack(SETTINGS_FORMAT, *player_gates(tracker), tracker.stay.timeout, crop.padding)
+def pack_settings(settings: CameraPoseCropSettings) -> bytes:
+    """The picker's gates, the stay timeout and the crop's padding, as the crop Script takes them: the gates in the
+    order the picker takes them."""
+    enter, stay = settings.enter, settings.stay
+    return struct.pack(SETTINGS_FORMAT, enter.delay, enter.center, enter.height, enter.bottom, stay.center, stay.height,
+                       stay.timeout, settings.padding)
+
+
+def picker_source(picker: PickerFunctions) -> str:
+    """The picker's functions' source, each under the name the Script calls it by."""
+    for name, function in picker._asdict().items():
+        if function.__name__ != name:
+            raise ValueError(f'the crop Script calls {name}, not {function.__name__}')
+    return '\n\n'.join(inspect.getsource(function) for function in picker)
 
 
 def crop_box(x: float, y: float, width: float, height: float) -> Rect:
@@ -84,7 +121,8 @@ def unpack_crops(data: bytes) -> list[CameraCrop]:
             for slot, device_id, x, y, width, height in struct.iter_unpack(CROP_FORMAT, data)]
 
 
-def crop_script(width: int, height: int, frame_type: dai.ImgFrame.Type, cam_id: int, max_players: int) -> str:
+def crop_script(width: int, height: int, frame_type: dai.ImgFrame.Type, cam_id: int, max_players: int,
+                picker: PickerFunctions) -> str:
     """The Script's source: for each frame a list of the players held since the last tracklets, without a wait for that
     frame's own, stamped and numbered as the frame, their crops, and for each the frame and the config that cuts it. A player found in the last tracklets is cut at the box found; a lost one at the box around
     the last pose's points, or without a pose at the last box found. It picks nobody before its first settings."""
@@ -95,13 +133,7 @@ import struct
 
 {inspect.getsource(pose_box)}
 
-{inspect.getsource(player_slots)}
-
-{inspect.getsource(first_stamps)}
-
-{inspect.getsource(pick_players)}
-
-{inspect.getsource(expired_slots)}
+{picker_source(picker)}
 
 try:
     slots = player_slots({cam_id}, {max_players})
@@ -171,14 +203,14 @@ except Exception as e:
 
 
 def add_pose_crop(pipeline: dai.Pipeline, frames: dai.Node.Output, tracklets: dai.Node.Output,
-                  archive_path: Path, cam_id: int, max_players: int) -> PoseCropNodes:
+                  archive_path: Path, cam_id: int, max_players: int, picker: PickerFunctions) -> PoseCropNodes:
     """The crops of the picked players, at the input size and type of the model at `archive_path`."""
     archive = dai.NNArchive(archive_path)
     size: tuple[int, int] | None = archive.getInputSize()
     if size is None:
         raise ValueError(f'{archive_path.name} names no input size')
     script: dai.node.Script = pipeline.create(dai.node.Script)
-    script.setScript(crop_script(*size, nn_frame_type(archive), cam_id, max_players))
+    script.setScript(crop_script(*size, nn_frame_type(archive), cam_id, max_players, picker))
     for name, waiting in ((FRAMES, 1), (SETTINGS, 1), (TRACKLETS, TRACKLETS_WAITING), (LAST_POSES, POSES_WAITING)):     # the newest, none waited for
         script.inputs[name].setBlocking(False)
         script.inputs[name].setMaxSize(waiting)
