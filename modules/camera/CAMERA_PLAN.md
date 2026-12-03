@@ -8,6 +8,42 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 **(seen)** is read in the code, **(deduction)** inferred.
 
+## A. The OAK-D's orientation
+
+- **A1. Each camera keeps what it corrected for; the camera light asks it.** Problem **(seen)**: `tilt_corrected` and
+  `roll_corrected` are readings that copy what each camera's own correction holds (the OAK4's and replay's
+  `TiltCorrection`, the OAK-D's `mount_config`), and they are how two components talk: the OAK-D's `_follow_imu` reads
+  `tilt_corrected` back as its own memory, and `CameraHealth`'s mount check (`mount_deviation`) reads both from the
+  readings. Settings connect the user and a component, not two components. To do:
+  - The OAK-D keeps its correction in itself (`mount_config`, as the OAK4's `tilt_correction`); `_follow_imu` reads
+    that. `straighten.py`'s `device_warp_orientation` stops writing readings.
+  - Each camera answers its mount deviation itself, the measured reading less its correction, NaN without either; a
+    `Protocol` in the contract says what `CameraHealth` needs, and the apps hand `CameraHealth` their cameras for the
+    mount check (deep_flow, low_flow, hd_trio, white_space `main.py`). `tilt_measured` and `roll_measured` stay.
+  - The two fields go from `RigCameraReadings`, with every write (oakd, oak4, oak_device, replay), the tests,
+    CAMERA.md and white_space's CALIBRATION.md.
+
+  Check: unit tests (camera health, the OAK-D and OAK4 pipelines, Straighten, replay); every settings file loads with
+  no unknown key.
+- **A2. The IMU's offset is white_space's, in tilt and roll.** Problem **(seen)**: `roll_offset` sits alone on the shared
+  `RigCameraSettings`, so it is in every app's camera panel. Only the OAK-D's device warp reads it
+  (`oak_device/straighten.py`, `mount_readout.py`); on the OAK4 (deep_flow, low_flow, smile) it does nothing. Only
+  white_space sets it (−0.7 to −2.2° a unit); hd_trio's are all 0. It has no tilt, so a unit whose IMU sits off in
+  tilt straightens to a wrong horizon, and `view_tilt`, the installation's wanted tilt for all four, cannot fix one
+  unit (Matthias). To do:
+  - `ImuAlignmentSettings` in `oak_device`: `tilt` and `roll` (°, what this unit's IMU reads when the camera is level;
+    number boxes, no min/max). The OAK-D `Camera` takes it as `alignment: ImuAlignmentSettings | None`, beside `warp`;
+    None is 0 and 0.
+  - `calibrated_orientation` and `MountReadout` subtract both; `tilt_measured` and `roll_measured` follow, their
+    descriptions naming the alignment.
+  - white_space's cameras each get an `alignment` group, passed in its `main.py`; its `public.json` and `studio.json`
+    carry the roll values over, tilt 0. hd_trio passes none.
+  - `roll_offset` goes from `RigCameraSettings` and every app's settings files; CAMERA.md, the `imu.py` comment and
+    the tests follow.
+
+  Check: unit tests of the orientation, Straighten and the mount readout; every settings file loads with no unknown
+  key; at tilt 0, white_space's warp is the same as before for the same values.
+
 ## Open
 
 - On location, hd_trio (OAK-1 W, IMX378 at `P1080`): the lens intrinsics are asked at the mode's size from the full sensor
@@ -96,5 +132,5 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 - A stage inside the data pipeline has its own thread only when it blocks or would hold up the others
 - Name public data-flow methods by execution timing
 - Prefer a description for every field and panel shown to the user
-- The camera pipeline stays fixed (A2 sets the OAK4's lost time, decided)
+- The camera pipeline stays fixed
 - A value derived from pose data, a threshold on it included, is the pipeline's and so are its settings
