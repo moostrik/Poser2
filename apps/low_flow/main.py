@@ -16,7 +16,7 @@ from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.tracker import PerCamTracker, OcSortTracker
 from modules.pose import pipeline, FrameDict, configure_features
-from modules.perception import pose, person, segmentation, CameraPoseProducer, CropExtractor, GpuImage, Perception, PerceptionFrameJoin, Masks, SerialUploader
+from modules.perception import pose, person, segmentation, CameraPoseProducer, CropExtractor, GpuImage, Perception, PerceptionFrameJoin, Masks, PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, SerialUploader
 from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
@@ -69,7 +69,7 @@ class LowFlowMain:
         self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of perception
         self.oc_sort_trackers: list[OcSortTracker] = []                     # its boxes into each camera's tracklets
         if host_detects(producer_type):
-            self.person_detector = person.PersonDetector(perception.person_detector, perception.pc.person_detector, person.Resolution.R640X512)     # the OAK4's
+            self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, perception.person_detector, perception.pc.person_detector)     # the OAK4's
             self.oc_sort_trackers = [OcSortTracker(i) for i in range(num_cams)]
             for oc_sort_tracker in self.oc_sort_trackers:
                 self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
@@ -110,7 +110,7 @@ class LowFlowMain:
             segmentation_crop = (perception.pc.segmentation_crop, *camera_segmenter.crop_size, None)
             perception.pc.segmentation.set_inactive()           # RVM is not loaded
         else:
-            rvm = segmentation.PersonSegmenter(perception.pc.segmentation, max_players, segmentation.crop_size(rows))
+            rvm = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, perception.pc.segmentation, max_players, segmentation.crop_size(rows))
             self.segmenter = rvm
             segmentation_crop = (perception.pc.segmentation_crop, *rvm.crop_size, rvm)
             perception.pc.camera_segmentation.set_inactive()
@@ -122,8 +122,8 @@ class LowFlowMain:
             self.pose_producer = self.camera_pose_producer
             self.crops = CropExtractor(segmentation_crop, max_players=max_players)
         else:
-            pose_detector = pose.PoseDetector(perception.pose, perception.pc.pose, max_players)
-            self.crops = CropExtractor((perception.pose_crop, perception.pose.width, perception.pose.height, pose_detector), segmentation_crop, max_players=max_players)
+            pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, perception.pc.pose, max_players)
+            self.crops = CropExtractor((perception.pose_crop, pose_detector.card.width, pose_detector.card.height, pose_detector), segmentation_crop, max_players=max_players)
             self.crops.add_set_callback(pose_detector.submit)
             pose_detector.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
             self.pose_producer = pose_detector

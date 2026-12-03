@@ -347,9 +347,6 @@
       "pose": {}
     },
     "pose": {
-      "pose": {
-        "pose_model": "RTMPOSE_L"
-      },
       "perception": {
         "detection_timeout": 1.0
       },

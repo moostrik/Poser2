@@ -16,7 +16,7 @@ import torch
 
 from modules.camera import CameraFrame, FrameType
 
-from ... import GpuImage, ImageUpload, Runtime
+from ... import FaceDetectorModel, GpuImage, ImageUpload, Runtime
 from .. import FaceDetector, FaceDetectorSettings, FaceFrame
 from ..face_detector import landmark_matrix
 
@@ -29,7 +29,7 @@ def detector(runtime: Runtime) -> FaceDetector:
     settings.runtime = runtime
     settings.engine_path = ENGINES
     settings.initialize()
-    return FaceDetector(settings)
+    return FaceDetector(FaceDetectorModel.SCRFD_10G, settings)
 
 
 def uploaded(image: np.ndarray, timestamp: float = 1.0) -> GpuImage:
@@ -75,7 +75,7 @@ class FaceDetectorTest(unittest.TestCase):
         frame = faces.detect(image)
         self.assertEqual(len(frame.faces), 2)
         pixels: torch.Tensor = image.image.unsqueeze(0).float() * 255.0
-        matrices = [landmark_matrix(face.bbox, face.pose.roll) for face in frame.faces]
+        matrices = [landmark_matrix(face.bbox, face.pose.roll, FaceDetectorModel.SCRFD_10G.card.landmarks.width) for face in frame.faces]
         together = faces._landmark_points(pixels, matrices, 1024, 640)
         for matrix, points in zip(matrices, together):
             np.testing.assert_allclose(faces._landmark_points(pixels, [matrix], 1024, 640)[0], points, atol=0.05)

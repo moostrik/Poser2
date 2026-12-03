@@ -7,13 +7,13 @@ import unittest
 import numpy as np
 import torch
 
-from modules.perception import Runtime, crop, pose
-from modules.pose import BBox, Frame, Points2D, PoseModel, NUM_KEYPOINTS
+from modules.perception import PoseDetectorModel, Runtime, crop, pose
+from modules.pose import BBox, Frame, Points2D, NUM_KEYPOINTS
 from modules.utils import Rect
 
 
 class FakeModel:
-    """The estimator's model steps without a GPU: its `_infer`, blocking until released."""
+    """The detector's model steps without a GPU: its `_infer`, blocking until released."""
     model_width = 288
     model_height = 384
 
@@ -40,7 +40,7 @@ class PoseDetectorTest(unittest.TestCase):
     def test_a_batch_replaced_while_the_model_runs_is_counted_and_goes_on_with_nan_points(self) -> None:
         settings = pose.PoseDetectorSettings(runtime=Runtime.ONNX)
         settings.initialize()
-        estimator = pose.PoseDetector(pose.PoseModelSettings(), settings, 1)
+        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings, 1)
         runner = FakeModel()
         estimator._setup = lambda: None
         estimator._infer = runner.infer
@@ -84,7 +84,7 @@ class PoseDetectorTest(unittest.TestCase):
     def test_a_failed_run_is_counted_and_goes_on_once_with_nan_points(self) -> None:
         settings = pose.PoseDetectorSettings(runtime=Runtime.ONNX)
         settings.initialize()
-        estimator = pose.PoseDetector(pose.PoseModelSettings(), settings, 1)
+        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings, 1)
 
         def fail(images, ready) -> tuple[np.ndarray, np.ndarray]:
             raise ValueError("fails")
@@ -106,7 +106,7 @@ class PoseDetectorTest(unittest.TestCase):
     def test_a_player_past_the_largest_batch_is_counted_and_goes_on_without_points(self) -> None:
         settings = pose.PoseDetectorSettings(runtime=Runtime.ONNX)
         settings.initialize()
-        estimator = pose.PoseDetector(pose.PoseModelSettings(), settings, 2)
+        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings, 2)
         runner = FakeModel()
         runner.release.set()
         estimator._setup = lambda: None
@@ -140,16 +140,16 @@ class PoseDetectorTest(unittest.TestCase):
 
 class ModelFileTest(unittest.TestCase):
     def test_each_model_its_size_and_its_name(self) -> None:
-        for model, size, name in ((PoseModel.RTMPOSE_L, (288, 384), 'rtmpose-l_384x288_fp16'),
-                                  (PoseModel.RTMPOSE_M, (192, 256), 'rtmpose-m_256x192_fp16')):
-            settings = pose.PoseModelSettings(pose_model=model)
-            self.assertEqual((settings.width, settings.height, settings.model), (*size, name))
+        for model, size, name in ((PoseDetectorModel.RTMPOSE_L, (288, 384), 'rtmpose-l_384x288_fp16'),
+                                  (PoseDetectorModel.RTMPOSE_M, (192, 256), 'rtmpose-m_256x192_fp16')):
+            card = model.card
+            self.assertEqual((card.width, card.height, card.name), (*size, name))
 
     def test_its_file_in_each_folder(self) -> None:
-        settings, model = pose.PoseDetectorSettings(onnx_path='onnx_folder', engine_path='engine_folder'), pose.PoseModelSettings()
-        self.assertEqual(settings.model_file(model.model), 'engine_folder/rtmpose-l_384x288_fp16.trt')
+        settings, card = pose.PoseDetectorSettings(onnx_path='onnx_folder', engine_path='engine_folder'), PoseDetectorModel.RTMPOSE_L.card
+        self.assertEqual(settings.model_file(card.name), 'engine_folder/rtmpose-l_384x288_fp16.trt')
         settings.runtime = Runtime.ONNX
-        self.assertEqual(settings.model_file(model.model), 'onnx_folder/rtmpose-l_384x288_fp16.onnx')
+        self.assertEqual(settings.model_file(card.name), 'onnx_folder/rtmpose-l_384x288_fp16.onnx')
 
 if __name__ == '__main__':
     unittest.main()

@@ -66,9 +66,9 @@ from modules.camera.oak4.pipeline import CONFIDENCE_STREAM, DEPTH_STREAM, add_ca
 from modules.camera.oak_device import IrLightControl, capture_time, clock_offset, has_ir_lights  # noqa: E402
 from modules.camera.oak4.slot_join import Joined, SlotJoin  # noqa: E402
 from modules.perception import CropExtractor, CropExtractorSettings, GpuImage, Perception, PersonDetectorSettings, \
-    PersonDetectorThresholdSettings, PoseDetectorSettings, PoseModelSettings, SerialUploader, person, pose  # noqa: E402
+    PersonDetectorModel, PersonDetectorThresholdSettings, PoseDetectorModel, PoseDetectorSettings, SerialUploader, person, pose  # noqa: E402
 from modules.perception.preprocessing.image_upload import nv12_to_rgb  # noqa: E402
-from modules.pose import FrameDict, PoseModel, configure_features, decode_simcc, has_points  # noqa: E402
+from modules.pose import FrameDict, configure_features, decode_simcc, has_points  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
 from modules.settings import Group, SettingsStore  # noqa: E402
@@ -257,13 +257,11 @@ class ChainOutputs:
         return len(found), sum(not any(np.isfinite(points).any() for points in self.poses.get(stamp, {}).values()) for stamp in found)
 
 
-def app_setup(app: str, pose_model: PoseModel, interval: int | None):
-    """The setup settings of `app`, from its startup settings file, with this pose model on the PC where it has one and,
-    where given, this interval of the PC's pose model."""
+def app_setup(app: str, interval: int | None):
+    """The setup settings of `app`, from its startup settings file, with, where given, this interval of the PC's pose
+    model."""
     settings = import_module(f'apps.{app}.settings').Settings()
     SettingsStore(ROOT / f'apps/{app}/data/settings', 'settings').load_startup(settings)
-    if 'pose' in settings.setup.perception.children:
-        settings.setup.perception.pose.pose_model = pose_model
     settings.initialize()
     if interval is not None:
         settings.setup.perception.pc.pose.interval = interval
@@ -271,20 +269,20 @@ def app_setup(app: str, pose_model: PoseModel, interval: int | None):
 
 
 class PcModelSettings(TypedDict):
-    """The PC's two models' settings, those the camera reads too and the PC's own."""
+    """The PC's two models' settings, those the camera reads too and the PC's own, and the pose model."""
     thresholds: PersonDetectorThresholdSettings
     detector: PersonDetectorSettings
-    model: PoseModelSettings
+    model: PoseDetectorModel
     pose: PoseDetectorSettings
 
 
-def pc_model_settings(app: str, setup, pose_model: PoseModel) -> PcModelSettings:
+def pc_model_settings(app: str, setup, pose_model: PoseDetectorModel) -> PcModelSettings:
     """The PC's models of `app`, of its `setup`; low_flow's for deep_flow, which has none."""
     if app == 'deep_flow':
-        setup = app_setup('low_flow', pose_model, None)
+        setup = app_setup('low_flow', None)
     perception = setup.perception
     return PcModelSettings(thresholds=perception.person_detector, detector=perception.pc.person_detector,
-                           model=perception.pose, pose=perception.pc.pose)
+                           model=pose_model, pose=perception.pc.pose)
 
 
 class ChainSettings(TypedDict):
@@ -313,12 +311,12 @@ class PcChain:
         self._arrivals: dict[str, list[tuple[float, float]]] = {}       # by stage: the frame's stamp and its latency (s)
         self._kernels: list[tuple[float, torch.cuda.Event, torch.cuda.Event]] = []
         self._interval: int = models['pose'].interval
-        self.detector = person.PersonDetector(models['thresholds'], models['detector'], person.Resolution.R640X512)
+        self.detector = person.PersonDetector(PersonDetectorModel.YOLO26N, models['thresholds'], models['detector'])
         self.oc_sort = OcSortTracker(0)
         self.tracker = PerCamTracker(poses.tracker,1, setup.max_players)
         self.uploader = SerialUploader(setup.camera.uploader)
         self.poses = pose.PoseDetector(models['model'], models['pose'], setup.max_players)
-        self.crops = CropExtractor((poses.pose_crop, models['model'].width, models['model'].height, self.poses), max_players=setup.max_players)
+        self.crops = CropExtractor((poses.pose_crop, self.poses.card.width, self.poses.card.height, self.poses), max_players=setup.max_players)
         self.perception = Perception(setup.max_players, self.crops, self.poses, self.detector)
         self._stages = (self.detector, self.poses, self.perception, self.tracker, self.uploader)
 
@@ -532,7 +530,7 @@ class PointsOnPc:
 
     def __init__(self, crop_settings: CropExtractorSettings, models: PcModelSettings, max_players: int) -> None:
         self._padding: float = crop_settings.padding
-        self._size: tuple[int, int] = models['model'].width, models['model'].height
+        self._size: tuple[int, int] = models['model'].card.width, models['model'].card.height
         self._model = pose.PoseDetector(models['model'], models['pose'], max_players)
         self._model._prepare()
 
@@ -785,7 +783,7 @@ def main(argv: list[str] | None = None) -> int:
     times.add_argument('--node-times', action='store_true', help="with --recording, report the time each of the camera's nodes takes")
     parser.add_argument('--model-chain', choices=[c.name for c in ModelChain], default=ModelChain.PERSONS.name,
                         help='the models on the device')
-    parser.add_argument('--pose-model', choices=[m.name for m in PoseModel], default=PoseModel.RTMPOSE_L.name,
+    parser.add_argument('--pose-model', choices=[m.name for m in PoseDetectorModel], default=PoseDetectorModel.RTMPOSE_L.name,
                         help="the PC's pose model")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
@@ -809,13 +807,13 @@ def main(argv: list[str] | None = None) -> int:
     settings.tilt_correction = args.view_tilt is not None
     settings.view_tilt = args.view_tilt or 0.0
     settings.initialize()
-    pose_model = PoseModel[args.pose_model]
+    pose_model = PoseDetectorModel[args.pose_model]
     model_chain: ModelChain = ModelChain[args.model_chain]
     placement: ReprojectionPlacement = (ReprojectionPlacement[args.placement] if args.placement
                                         else ReprojectionPlacement.CAMERA if args.grey or model_chain.poses else ReprojectionPlacement.PC)
     if args.pc:
         placement, model_chain = ReprojectionPlacement.PC, ModelChain.OFF
-    setup = app_setup(args.app, pose_model, args.interval)
+    setup = app_setup(args.app, args.interval)
     if args.recording:
         sensors: LiveSensors | None = None
         if args.live_sensor or args.live_depth:

@@ -101,9 +101,6 @@
       "pose_crop": {
         "padding": 0.25
       },
-      "pose": {
-        "pose_model": "RTMPOSE_L"
-      },
       "pc": {
         "runtime": "TRT",
         "onnx_path": "data/models",

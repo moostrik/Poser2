@@ -2,7 +2,7 @@
 Runtime.
 
 It takes the uploaded images (`GpuImage`), so nothing of an image is worked on the CPU: it is fitted into SCRFD's
-640 input on the GPU (scaled to fit, top left, as insightface letterboxes it), and each face's square crop of 1.5
+square input on the GPU (scaled to fit, top left, as insightface letterboxes it), and each face's square crop of 1.5
 times its box, leveled by its roll, is cut for the landmarks on the GPU too, all of an image's faces as one batch.
 Out goes a `FaceFrame` per image: its faces with what their points measure (`measures`), and the image they were
 found in, carried unread. A newer image of a camera drops one still waiting, and the dropped one's frame goes on
@@ -19,37 +19,38 @@ import torch.nn.functional as F
 from modules.utils import Broadcast, PerformanceTimer
 
 from ..engine import Engine, ModelWorker, make_engine
+from ..models import FaceDetectorCard, FaceDetectorModel
 from ..preprocessing import GpuImage
-from .decode import INPUT_SIZE, decode
+from .decode import decode
 from .face_frame import Face, FaceFrame, FaceFrameCallback
 from .measures import eye_distance, eye_openness, head_pose
-from .settings import DETECTION_MODEL, LANDMARKS_MODEL, FaceDetectorSettings
+from .settings import FaceDetectorSettings
 
 logger = logging.getLogger(__name__)
 
 INPUT_MEAN: float = 127.5
 INPUT_STD: float = 128.0
-LANDMARKS_SIZE: int = 192
 CROP_SCALE: float = 1.5
 
 
-def landmark_matrix(face_box: np.ndarray, roll: float) -> np.ndarray:
+def landmark_matrix(face_box: np.ndarray, roll: float, size: int) -> np.ndarray:
     """The affine (2 x 3) from the image to a face's landmark input: the square of `CROP_SCALE` times the box, about
-    its center, rotated by `roll` degrees to level the eyes, `LANDMARKS_SIZE` wide."""
+    its center, rotated by `roll` degrees to level the eyes, `size` wide."""
     x0, y0, x1, y1 = face_box
     center: tuple[float, float] = (float(x0 + x1) * 0.5, float(y0 + y1) * 0.5)
-    scale: float = LANDMARKS_SIZE / (max(float(x1 - x0), float(y1 - y0)) * CROP_SCALE)
+    scale: float = size / (max(float(x1 - x0), float(y1 - y0)) * CROP_SCALE)
     matrix: np.ndarray = cv2.getRotationMatrix2D(center, roll, scale)
-    matrix[0, 2] += LANDMARKS_SIZE * 0.5 - center[0]
-    matrix[1, 2] += LANDMARKS_SIZE * 0.5 - center[1]
+    matrix[0, 2] += size * 0.5 - center[0]
+    matrix[1, 2] += size * 0.5 - center[1]
     return matrix
 
 
 class FaceDetector(ModelWorker[GpuImage, FaceDetectorSettings]):
-    def __init__(self, settings: FaceDetectorSettings) -> None:
+    def __init__(self, model: FaceDetectorModel, settings: FaceDetectorSettings) -> None:
         super().__init__(settings, "FaceDetector")
-        self._detection: Engine = make_engine(settings.runtime, settings.model_file(DETECTION_MODEL))
-        self._landmarks: Engine = make_engine(settings.runtime, settings.model_file(LANDMARKS_MODEL))
+        self.card: FaceDetectorCard = model.card
+        self._detection: Engine = make_engine(settings.runtime, settings.model_file(self.card.detection.name))
+        self._landmarks: Engine = make_engine(settings.runtime, settings.model_file(self.card.landmarks.name))
         self._callbacks: Broadcast[[FaceFrame]] = Broadcast(name="face")
         self._timer: PerformanceTimer = PerformanceTimer(name="Face Detection", sample_count=200, report_interval=100, color='magenta', omit_init=10)
 
@@ -78,11 +79,11 @@ class FaceDetector(ModelWorker[GpuImage, FaceDetectorSettings]):
         self._detection.setup(self._stream)
         self._landmarks.setup(self._stream)
         with torch.cuda.stream(self._stream):
-            warm_up: torch.Tensor = torch.zeros((1, 3, INPUT_SIZE, INPUT_SIZE), dtype=torch.float32, device='cuda')
-            warm_up_landmarks: torch.Tensor = torch.zeros((1, 3, LANDMARKS_SIZE, LANDMARKS_SIZE), dtype=torch.float32, device='cuda')
+            warm_up: torch.Tensor = torch.zeros((1, 3, self.card.detection.height, self.card.detection.width), dtype=torch.float32, device='cuda')
+            warm_up_landmarks: torch.Tensor = torch.zeros((1, 3, self.card.landmarks.height, self.card.landmarks.width), dtype=torch.float32, device='cuda')
         self._infer(self._detection, warm_up)
         self._infer(self._landmarks, warm_up_landmarks)
-        logger.info("Face detector: %s and %s ready (%s)", DETECTION_MODEL, LANDMARKS_MODEL, self.settings.runtime.name)
+        logger.info("Face detector: %s and %s ready (%s)", self.card.detection.name, self.card.landmarks.name, self.settings.runtime.name)
 
     def detect(self, image: GpuImage) -> FaceFrame:
         """The faces of one uploaded image, on this thread (or a caller's, before `start`, for a test)."""
@@ -94,17 +95,17 @@ class FaceDetector(ModelWorker[GpuImage, FaceDetectorSettings]):
         with torch.cuda.stream(self._stream):
             self._stream.wait_event(image.ready)
             pixels: torch.Tensor = image.image.unsqueeze(0).float() * 255.0      # RGB, 0 to 255, as the models take it
-            scale: float = INPUT_SIZE / max(height, width)
+            scale: float = self.card.detection.width / max(height, width)
             fitted: torch.Tensor = F.interpolate(pixels, size=(int(height * scale), int(width * scale)), mode='bilinear', align_corners=False)
-            detection_input: torch.Tensor = torch.zeros((1, 3, INPUT_SIZE, INPUT_SIZE), dtype=torch.float32, device='cuda')
+            detection_input: torch.Tensor = torch.zeros((1, 3, self.card.detection.height, self.card.detection.width), dtype=torch.float32, device='cuda')
             detection_input[:, :, :fitted.shape[2], :fitted.shape[3]] = fitted
             detection_input = (detection_input - INPUT_MEAN) / INPUT_STD
-        found = decode(self._infer(self._detection, detection_input), scale, self.settings.threshold)
+        found = decode(self._infer(self._detection, detection_input), self.card.detection.width, scale, self.settings.threshold)
 
         faces: list[Face] = []
         if found:
             poses = [head_pose(kps, self.settings.pitch_zero) for _, _, kps in found]
-            matrices: list[np.ndarray] = [landmark_matrix(box, pose.roll) for (box, _, _), pose in zip(found, poses)]
+            matrices: list[np.ndarray] = [landmark_matrix(box, pose.roll, self.card.landmarks.width) for (box, _, _), pose in zip(found, poses)]
             landmarks: list[np.ndarray] = self._landmark_points(pixels, matrices, width, height)
             for (box, score, kps), pose, points in zip(found, poses, landmarks):
                 faces.append(Face(bbox=box, score=score, kps=kps, landmarks=points, pose=pose,
@@ -117,7 +118,7 @@ class FaceDetector(ModelWorker[GpuImage, FaceDetectorSettings]):
         matrix (a pixel center in the crop looks up where it came from, as `cv2.warpAffine` does), all faces as one
         batch."""
         assert self._stream is not None
-        size: int = LANDMARKS_SIZE
+        size: int = self.card.landmarks.width
         inverses: list[np.ndarray] = [cv2.invertAffineTransform(matrix) for matrix in matrices]
         with torch.cuda.stream(self._stream):
             ys, xs = torch.meshgrid(torch.arange(size, device='cuda', dtype=torch.float32),

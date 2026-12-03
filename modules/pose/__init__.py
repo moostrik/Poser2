@@ -9,6 +9,5 @@ from .features import BaseFeature, BaseScalarFeature, BaseVectorFeature, Normali
                       LegDeviation, TorsoTilt, GroupSimilarity, GroupSync, FEATURES, Feature, FEATURE_CLASS, SCALAR_FEATURES, TRACK_FEATURES, \
                       configure_features
 from .pose_box import pose_box
-from .pose_model import PoseModel
 from .simcc import decode_simcc, NUM_KEYPOINTS
 from .recorder import PoseRecorder, PoseRecorderSettings, Player, write_chunk, read_chunk

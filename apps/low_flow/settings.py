@@ -16,7 +16,7 @@ from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
 from modules.perception import CameraSegmenterSettings, CropExtractorSettings, PerceptionFrameJoinSettings, Runtime, PersonDetectorSettings, \
-    PersonDetectorThresholdSettings, PoseDetectorSettings, PoseModelSettings, PersonSegmenterSettings, SerialUploaderSettings
+    PersonDetectorThresholdSettings, PoseDetectorSettings, PersonSegmenterSettings, SerialUploaderSettings
 from modules.gl import Colormap
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
@@ -131,7 +131,6 @@ class PerceptionGroup(BaseSettings):
     person_detector     : Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The person detector's thresholds")
     tracker             : Group[PerCamTrackerSettings]      = Group(PerCamTrackerSettings)
     pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings)
-    pose                : Group[PoseModelSettings]          = Group(PoseModelSettings, description="The pose model")
     pc                  : Group[PcGroup]                    = Group(PcGroup, description="What only the PC runs by")
     perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
 

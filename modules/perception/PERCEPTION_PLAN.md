@@ -21,24 +21,17 @@ from one of them:
   by composition.
 
 Every step updates its call sites in the apps, and a field it removes leaves the saved files in that step; only the
-apps' group names and the moves between groups wait for D1 and D2, which move them once. Build order: A1 to A4, B1, C, D. Each step runs only the tests it needs and
+apps' group names and the moves between groups wait for D1 and D2, which move them once. Build order: A1 to A3, B1, C, D. Each step runs only the tests it needs and
 its app; nothing needs a player.
 
 ## A. Perception's models and settings
 
-A1. **The PC's models in one registry** (P1, P3). Today the PC's model facts are spread: `PoseModel` in `modules/pose`
-   (put there so the camera could import it), its sizes in `perception/pose/settings.py` (`_MODELS`), the detector as
-   `Resolution` with a box layout guessed from a file name; and the model is a panel setting (`PoseModelSettings`).
-   `modules/perception/models.py` holds `PersonDetectorModel` (YOLOV8N, YOLO26N, YOLO26N_SEG), `PoseDetectorModel`
-   (RTMPOSE_L, RTMPOSE_M), `PersonSegmenterModel` (RVM) and `FaceDetectorModel`, each entry a card: input size, output
-   layout, ONNX and TRT names. `PoseModel` moves there by subject as `PoseDetectorModel`. Each model class takes its
-   model in its constructor from the app. `Resolution`, the guessed layout, `_MODELS` and `PoseModelSettings` go.
-A2. **The runner is a class of its own** (P4). Today each PC model subclasses `ScheduledWorker`/`ModelWorker` and its
+A1. **The runner is a class of its own** (P4). Today each PC model subclasses `ScheduledWorker`/`ModelWorker` and its
    settings `ScheduledWorkerSettings`, so a model's values and the PC's run values share a class. A model class does
    one inference on a batch; the runner runs it on its thread with its own settings, of two kinds as today: one that
    takes turns (`ScheduledRunnerSettings`: runtime, verbose, interval, offset) and one that runs every item, smile's
    face (`RunnerSettings`: runtime, verbose).
-A3. **One settings class per component** (P3, P4). Today the chains `ModelWorkerSettings` > `ScheduledWorkerSettings` >
+A2. **One settings class per component** (P3, P4). Today the chains `ModelWorkerSettings` > `ScheduledWorkerSettings` >
    `PersonDetectorSettings` > `OptionalPersonDetectorSettings` and `FreshnessSettings` > `BoxPredictionSettings` >
    `BoxPredictionPerceptionSettings`, the split-off `PersonDetectorThresholdSettings`, and low_flow's `share=` lists
    and `pc` box. Instead:
@@ -50,7 +43,7 @@ A3. **One settings class per component** (P3, P4). Today the chains `ModelWorker
 
    `CropExtractorSettings` goes: the crop step takes each crop's padding from its model's settings (MMPose sets it in
    the pose model's pipeline).
-A4. **Folders by what their files do** (CLAUDE.md Packages). Today `preprocessing/` holds the uploaders, depth alignment, camera sync and
+A3. **Folders by what their files do** (CLAUDE.md Packages). Today `preprocessing/` holds the uploaders, depth alignment, camera sync and
    tracklet straightening, none of which prepares a model's input, and the crop step. The package becomes `runner/`
    (was `engine/`), `person/`, `pose/`, `segmentation/`, `face/` and `upload/` (uploaders, depth alignment, camera
    sync, tracklet straightening); the crop step's two files (`crop.py`, `crop_extractor.py`) sit at the root beside
@@ -76,8 +69,8 @@ C1. **The guided filter is a render step** (where it belongs: the render holds t
    deep_flow's shader (settings there: enabled, radius, epsilon); RVM's per-crop matte passes as today.
    `CameraSegmenter`, `MaskJoin`, `guided_filter.py`, `MaskProducer` and `CameraSegmenterSettings` go.
 C2. **The PC runs YOLO26n-seg too** (P1: every model the camera runs exists on the PC). Export it with the camera's
-   one-to-one head and mask prototypes (as H2 did for YOLO26n), low_flow's three engines, masks decoded on the GPU as
-   the camera's. No app wires it yet: low_flow takes the camera's masks on CAMERA and RVM on PC.
+   one-to-one head and mask prototypes (as H2 did for YOLO26n), its card `YOLO26N_SEG` in `models.py`, low_flow's
+   three engines, masks decoded on the GPU as the camera's. No app wires it yet: low_flow takes the camera's masks on CAMERA and RVM on PC.
 
 ## D. The apps
 
@@ -90,19 +83,22 @@ D1. **low_flow shows one structure choice, `device`** (P3, P4). Today `pose_prod
    `person_segmenter`, `person_segmenter_runner`, `perception_frame_join`; CAMERA greys every runner group and
    `person_segmenter`. The saved keys move here, once. LOW_FLOW.md, PERCEPTION.md, RECORDING.md and TRACKER.md follow.
 D2. **The other apps follow** (P3, P4). deep_flow: `person_detector`, `tracker`, `pose_detector`, its chain and depth
-   model in code. hd_trio and white_space: today `model_chain` and the PC detector's `enabled` both pick where the
-   players are found and can disagree; one `device` setting (CAMERA, the OAK-D's YOLOv8n; PC, `PersonDetector`)
-   replaces them, then their models and runners (`person_segmenter` in hd_trio). smile: `FaceDetector` with its
-   runner. Each app's saved keys move here, once, checked by its settings-file test.
+   model in code. hd_trio and white_space have one pipeline each, the one their settings files run today (hd_trio
+   `studio`, `umu`; white_space `public`, `studio`: `model_chain` PERSONS, the PC detector off): the OAK-D finds the
+   players (YOLOv8n and its tracker), its `PERSONS` chain chosen in code. Today `model_chain` and the PC detector's
+   `enabled` both pick where the players are found and can disagree; `model_chain` leaves their settings, and their
+   PC person detector, its `enabled` and their OC-SORT trackers go (OC-SORT stays in `modules/tracker` for low_flow).
+   Then their models and runners (`person_segmenter` in hd_trio). smile: `FaceDetector` with its runner. Each app's
+   saved keys move here, once, checked by its settings-file test.
 
 Checks, per step:
-- A1 to A4: perception's and pose's unit tests; low_flow `-sim` on PC with LowMeasure: poses, RVM masks and model
+- A1 to A3: perception's and pose's unit tests; low_flow `-sim` on PC with LowMeasure: poses, RVM masks and model
   times against a run before the change.
 - B1: the new guard test and oak4's `test_control`; low_flow `-sim` on CAMERA, fed: confidence and padding changed in
   the panel reach the camera (its control log).
 - C1: the render's tests; low_flow on CAMERA: the mask's time against today's, its edges judged by eye (Matthias).
 - C2: a probe on one recording: the PC's YOLO26n-seg masks against the camera's (mask IoU, time).
-- D1, D2: each app's settings-file test; low_flow on both devices, deep_flow, white_space and hd_trio on both devices
+- D1, D2: each app's settings-file test; low_flow on both devices, deep_flow, white_space and hd_trio
   with their show recordings, smile start.
 - End: the full suite and pyright in both venvs; he judges the panels.
 

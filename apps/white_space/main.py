@@ -15,7 +15,7 @@ from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
 from modules.tracker import PanoramicTracker, OcSortTracker
 from modules.pose import FrameDict, features, pipeline
-from modules.perception import pose, person, crop, BatchUploader, CameraSync, CropExtractor, Perception
+from modules.perception import pose, person, crop, BatchUploader, CameraSync, CropExtractor, Perception, PersonDetectorModel, PoseDetectorModel
 
 from .board import RenderBoard
 from .pose import Dummy, dummy_id
@@ -73,7 +73,7 @@ class WhiteSpaceMain:
         self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of perception
         self.oc_sort_trackers: list[OcSortTracker] = []                     # its boxes into each camera's tracklets
         if self.settings.setup.pc.person_detector.enabled:
-            self.person_detector = person.PersonDetector(self.settings.setup.camera.person_detector, self.settings.setup.pc.person_detector, person.Resolution.R512X448)     # the OAK-D's
+            self.person_detector = person.PersonDetector(PersonDetectorModel.YOLOV8N, self.settings.setup.camera.person_detector, self.settings.setup.pc.person_detector)     # the OAK-D's
             self.oc_sort_trackers = [OcSortTracker(i) for i in range(num_cams)]
             for oc_sort_tracker in self.oc_sort_trackers:
                 self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
@@ -101,8 +101,8 @@ class WhiteSpaceMain:
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # PERCEPTION — each uploaded set and the tracker's players, through the crop step to the pose model
         # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
-        self.pose_detector = pose.PoseDetector(ps.pose, self.settings.setup.pc.pose, max_players)
-        self.crops = CropExtractor((ps.pose_crop, ps.pose.width, ps.pose.height, self.pose_detector), max_players=max_players)
+        self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, self.settings.setup.pc.pose, max_players)
+        self.crops = CropExtractor((ps.pose_crop, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector), max_players=max_players)
         self.crops.add_set_callback(self.pose_detector.submit)
         self.perception = Perception(max_players, self.crops, self.pose_detector, self.person_detector, ps.perception)
 

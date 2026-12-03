@@ -12,7 +12,8 @@ import torch
 from onnx import TensorProto, helper, numpy_helper
 
 from modules.perception import GpuImage, Runtime
-from modules.perception.person import PersonDetector, PersonDetectorSettings, PersonDetectorThresholdSettings, Resolution
+from modules.perception import BoxLayout, PersonDetectorModel
+from modules.perception.person import PersonDetector, PersonDetectorSettings, PersonDetectorThresholdSettings
 from modules.perception.tests.wait import wait_for
 from modules.tracker import OcSortTracker
 from modules.utils import Rect
@@ -59,16 +60,17 @@ def uploaded(cam_id: int, height: int, width: int, timestamp: float) -> GpuImage
 
 class PersonDetectorTest(unittest.TestCase):
     symbolic: bool = False
-    resolution: Resolution = Resolution.R512X448
+    model: PersonDetectorModel = PersonDetectorModel.YOLOV8N
 
     def setUp(self) -> None:
         self.folder = tempfile.mkdtemp()
-        write_stub_model(os.path.join(self.folder, f'{self.resolution.model}.onnx'), self.symbolic,
-                         self.resolution != Resolution.R512X448, self.resolution.width, self.resolution.height)
+        card = self.model.card
+        write_stub_model(os.path.join(self.folder, f'{card.name}.onnx'), self.symbolic,
+                         card.layout == BoxLayout.CORNERS, card.width, card.height)
         self.thresholds = PersonDetectorThresholdSettings()
         self.settings = PersonDetectorSettings(onnx_path=self.folder)
         self.settings.initialize()
-        self.detector = PersonDetector(self.thresholds, self.settings, self.resolution)
+        self.detector = PersonDetector(self.model, self.thresholds, self.settings)
         self.detections = []
         self.detector.add_detection_callback(self.detections.append)
         self.detector.start()
@@ -94,7 +96,7 @@ class PersonDetectorTest(unittest.TestCase):
         reaches the model scrambled."""
         batch = self.detector._batch([uploaded(0, 600, 800, 0.0), uploaded(1, 720, 896, 0.0)])
         torch.cuda.synchronize()
-        self.assertEqual(tuple(batch.shape), (2, 3, self.resolution.height, self.resolution.width))
+        self.assertEqual(tuple(batch.shape), (2, 3, self.model.card.height, self.model.card.width))
         self.assertEqual(batch.dtype, torch.float32)
         self.assertTrue(batch.is_contiguous())
 
@@ -104,7 +106,7 @@ class PersonDetectorTest(unittest.TestCase):
         batch = self.detector._batch([image])
         torch.cuda.synchronize()
         red = batch[0, 0].cpu().numpy()
-        half: int = self.resolution.width // 2
+        half: int = self.model.card.width // 2
         self.assertTrue(np.allclose(red[:, :half - 1], 1.0) and np.allclose(red[:, half + 1:], 0.0))
 
     def test_a_dropped_image_goes_on_as_an_empty_detection(self) -> None:
@@ -141,28 +143,28 @@ class SymbolicInputTest(PersonDetectorTest):
 
 class Yolo26Test(PersonDetectorTest):
     """YOLO26n at an OAK4 size, its boxes as corners."""
-    resolution = Resolution.R640X512
+    model = PersonDetectorModel.YOLO26N
 
 
 class ModelFileTest(unittest.TestCase):
-    def test_the_size_and_the_runtime_pick_the_file_each_in_its_own_folder(self) -> None:
+    def test_the_card_and_the_runtime_pick_the_file_each_in_its_own_folder(self) -> None:
         settings = PersonDetectorSettings(onnx_path='onnx_folder', engine_path='engine_folder')
-        resolution = Resolution.R640X512
-        self.assertEqual((resolution.width, resolution.height), (640, 512))
-        self.assertEqual(settings.model_file(resolution.model), 'onnx_folder/yolo26n_coco_640x512.onnx')
+        card = PersonDetectorModel.YOLO26N.card
+        self.assertEqual((card.width, card.height), (640, 512))
+        self.assertEqual(settings.model_file(card.name), 'onnx_folder/yolo26n_coco_640x512.onnx')
         settings.runtime = Runtime.TRT
-        self.assertEqual(settings.model_file(resolution.model), 'engine_folder/yolo26n_coco_640x512.trt')
+        self.assertEqual(settings.model_file(card.name), 'engine_folder/yolo26n_coco_640x512.trt')
 
-    def test_the_oak_d_size_is_yolov8n_and_the_oak4_sizes_yolo26n(self) -> None:
-        self.assertEqual([resolution.model for resolution in Resolution],
-                         ['yolov8n_coco_512x448', 'yolo26n_coco_480x384', 'yolo26n_coco_512x416', 'yolo26n_coco_640x512'])
+    def test_yolov8n_is_the_oak_d_s_with_centers_and_yolo26n_the_oak4_s_with_corners(self) -> None:
+        self.assertEqual([(m.card.name, m.card.layout) for m in PersonDetectorModel],
+                         [('yolov8n_coco_512x448', BoxLayout.CENTER), ('yolo26n_coco_640x512', BoxLayout.CORNERS)])
 
 
 class MissingModelTest(unittest.TestCase):
     def test_a_missing_file_fails_to_load_with_its_name(self) -> None:
         settings = PersonDetectorSettings(onnx_path=tempfile.mkdtemp())
         settings.initialize()
-        detector = PersonDetector(PersonDetectorThresholdSettings(), settings, Resolution.R512X448)
+        detector = PersonDetector(PersonDetectorModel.YOLOV8N, PersonDetectorThresholdSettings(), settings)
         with self.assertLogs('modules.utils.stage', level='ERROR') as logs:
             detector.start()
             thread = detector._stage._thread

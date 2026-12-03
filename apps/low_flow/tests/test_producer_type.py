@@ -13,21 +13,21 @@ LOGGER: str = 'apps.low_flow.pose.producer_type'
 
 
 class ProducerTypeTest(unittest.TestCase):
-    def test_the_setting_is_before_the_pose_model_s_and_the_pc_s_by_default(self) -> None:
+    def test_the_setting_is_before_the_groups_and_the_pc_s_by_default(self) -> None:
         perception = Settings().setup.perception
         self.assertEqual(perception.pose_producer, PoseProducerType.PC)
         names = list(perception.to_dict())
-        self.assertLess(names.index('pose_producer'), names.index('pose'))
+        self.assertLess(names.index('pose_producer'), names.index('person_detector'))
 
     def test_the_perception_s_groups_are_in_the_pipeline_s_order(self) -> None:
         self.assertEqual(list(Settings().setup.perception.children),
-                         ['person_detector', 'tracker', 'pose_crop', 'pose', 'pc', 'perception_frame_join'])
+                         ['person_detector', 'tracker', 'pose_crop', 'pc', 'perception_frame_join'])
         self.assertEqual(list(Settings().setup.perception.pc.children),
                          ['person_detector', 'pose', 'segmentation_crop', 'segmentation', 'camera_segmentation'])
 
     def test_the_camera_s_arguments_hold_no_field_of_the_pc_s(self) -> None:
         perception = Settings().setup.perception
-        given = (perception.person_detector, perception.tracker, perception.pose_crop, perception.pose)
+        given = (perception.person_detector, perception.tracker, perception.pose_crop)
         fields = {name for group in given for settings in (group, *group.children.values()) for name in settings.fields}
         self.assertFalse(fields & {'runtime', 'onnx_path', 'engine_path', 'verbose', 'interval', 'offset', 'enabled', 'resolution'})
 

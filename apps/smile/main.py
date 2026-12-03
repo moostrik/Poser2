@@ -6,7 +6,7 @@ from .view import cover
 from modules import recording
 from modules.recording import replay
 from modules.camera import CameraFrame, CameraSource, bgr_frame, straight_image, oak4, vimba, webcam
-from modules.perception import GpuImage, SerialUploader
+from modules.perception import FaceDetectorModel, GpuImage, SerialUploader
 from modules.perception.face import FaceDetector
 from .board import OnlineCell, RenderBoard
 from .face import FaceFinder, FaceObservations
@@ -103,7 +103,7 @@ class SmileMain():
         # the faces as the other apps find them: every camera frame uploaded (the render shows it from the board), the
         # faces found on the GPU while the camera states run, and smile's choice of a subject among them
         self.uploader: SerialUploader = SerialUploader(self.settings.setup.camera.uploader)
-        self.face_detector: FaceDetector = FaceDetector(self.settings.setup.camera.face_detector)
+        self.face_detector: FaceDetector = FaceDetector(FaceDetectorModel.SCRFD_10G, self.settings.setup.camera.face_detector)
         self.face_finder: FaceFinder =FaceFinder(self.settings.setup.camera.face, self.settings.setup.camera.face_detector, portrait_width, portrait_height,
                                            (self.width, self.height))
 

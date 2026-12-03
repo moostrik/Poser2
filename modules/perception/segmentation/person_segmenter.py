@@ -9,6 +9,7 @@ from modules.pose import FrameDict
 from modules.utils import Broadcast, PerformanceTimer, Rect
 
 from ..engine import Engine, Runtime, ScheduledWorker, make_engine
+from ..models import ModelCard, PersonSegmenterModel
 from ..preprocessing import crop
 from .image import Image, ImageDict, ImageCallback
 from .recurrent_state import RecurrentState
@@ -16,7 +17,6 @@ from .settings import PersonSegmenterSettings
 
 logger = logging.getLogger(__name__)
 
-MODEL: str = "rvm_mobilenetv3_640x480_fp16"     # the network at 480x640; its refiner brings the matte to the crop's size
 CROP_ASPECT: float = 3 / 4                      # a crop's width over its height
 STATE_INPUTS: tuple[str, ...] = ('r1i', 'r2i', 'r3i', 'r4i')
 STATE_OUTPUTS: tuple[str, ...] = ('r1o', 'r2o', 'r3o', 'r4o')
@@ -47,12 +47,13 @@ class PersonSegmenter(ScheduledWorker[Batch, PersonSegmenterSettings]):
     starts from zero, a player without a crop keeps it, and an id no longer among a batch's poses lets it go.
     """
 
-    def __init__(self, settings: PersonSegmenterSettings, max_players: int, crop_size: tuple[int, int]) -> None:
+    def __init__(self, model: PersonSegmenterModel, settings: PersonSegmenterSettings, max_players: int, crop_size: tuple[int, int]) -> None:
         super().__init__(settings, "PersonSegmenter")
 
         self.max_batch: int = min(max_players, 4)
         self.crop_size: tuple[int, int] = crop_size
-        self._engine: Engine = make_engine(settings.runtime, settings.model_file(MODEL),
+        self.card: ModelCard = model.card
+        self._engine: Engine = make_engine(settings.runtime, settings.model_file(self.card.name),
                                            self.max_batch if settings.runtime is Runtime.ONNX else None)
         self._states: dict[int, RecurrentState] = {}    # per track id: each player's memory of the earlier frames
         self._zero_states: list[torch.Tensor] = []      # (1, C, h, w) per recurrent input at the network's size, for a new player

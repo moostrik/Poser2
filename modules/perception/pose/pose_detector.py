@@ -10,10 +10,11 @@ from modules.pose import Frame, Points2D, replace, FrameDict, decode_simcc
 from modules.utils import DropWarning, PerformanceTimer
 
 from ..engine import Engine, Runtime, ScheduledWorker, make_engine
+from ..models import ModelCard, PoseDetectorModel
 from ..preprocessing import crop
 from .missing_points import without_points
 from .pose_set import PoseSetCallbackMixin
-from .settings import PoseDetectorSettings, PoseModelSettings
+from .settings import PoseDetectorSettings
 
 logger = logging.getLogger(__name__)
 
@@ -37,14 +38,15 @@ class PoseDetector(ScheduledWorker[Batch, PoseDetectorSettings], PoseSetCallback
     it go on without points too, counted.
     """
 
-    def __init__(self, model: PoseModelSettings, settings: PoseDetectorSettings, max_players: int) -> None:
+    def __init__(self, model: PoseDetectorModel, settings: PoseDetectorSettings, max_players: int) -> None:
         ScheduledWorker.__init__(self, settings, "PoseDetector")
         PoseSetCallbackMixin.__init__(self)
 
         self.max_batch: int = min(max_players, 8)
         self._cut_warning: DropWarning = DropWarning('PoseDetector', f'players past the largest batch ({self.max_batch})')
-        self._model_size: tuple[int, int] = (model.width, model.height)
-        self._engine: Engine = make_engine(settings.runtime, settings.model_file(model.model),
+        self.card: ModelCard = model.card
+        self._model_size: tuple[int, int] = (self.card.width, self.card.height)
+        self._engine: Engine = make_engine(settings.runtime, settings.model_file(self.card.name),
                                            self.max_batch if settings.runtime is Runtime.ONNX else None)
         self._mean: torch.Tensor
         self._std: torch.Tensor

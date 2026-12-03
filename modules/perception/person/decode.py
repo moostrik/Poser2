@@ -1,27 +1,16 @@
 """From the YOLO output to person boxes: pure numpy, so it is tested without a model or a GPU.
 
 The exported model gives one row per candidate, (4 + classes) x candidates: the box in input pixels, then a score per
-COCO class with the sigmoid applied. Person is class 0. The box is the model's layout (`BoxLayout`): YOLOv8's center x,
-center y, width and height, YOLO26's one-to-one head's x0, y0, x1, y1 (`tools/models/export_yolo_to_onnx.py`).
+COCO class with the sigmoid applied. Person is class 0. The box is the model's layout (its card's `BoxLayout`): YOLOv8's
+center x, center y, width and height, YOLO26's one-to-one head's x0, y0, x1, y1 (`tools/models/export_yolo_to_onnx.py`).
 """
-
-from enum import IntEnum
 
 import numpy as np
 
+from ..models import BoxLayout
+
 PERSON: int = 0
 PERSON_ROWS: int = 4 + PERSON + 1      # the rows the detector reads back: the box and the person's score
-
-
-class BoxLayout(IntEnum):
-    """How a model's output gives a box."""
-    CENTER = 0          # center x, center y, width, height: YOLOv8
-    CORNERS = 1         # x0, y0, x1, y1: YOLO26
-
-
-def box_layout(model: str) -> BoxLayout:
-    """The box layout of the model named `model` (`Resolution.model`)."""
-    return BoxLayout.CORNERS if model.startswith('yolo26') else BoxLayout.CENTER
 
 
 def person_boxes(output: np.ndarray, confidence: float, overlap: float,

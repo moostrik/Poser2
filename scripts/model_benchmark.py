@@ -4,8 +4,8 @@
     python scripts/model_benchmark.py --app hd_trio --runtime onnx --reference logs/<earlier>.npz
     python scripts/model_benchmark.py --app hd_trio --models person
 
-Loads the app's startup settings file for the models it enables, their resolutions and its batch size
-(the players), feeds the same seeded crops (or `--image`) at the model's size (the segmentation's at
+Loads the app's startup settings file for the models it enables and its batch size (the players), takes the models
+named by `--pose-model` and `--person-model` as an app picks them in code, feeds the same seeded crops (or `--image`) at the model's size (the segmentation's at
 `--segmentation-rows` by 3:4, as the app cuts them from its camera's rows) one batch at a time,
 and times every batch: the worker's own process time and the latency from submit to callback. The
 detectors (`person`, `face`, named with `--models`) take one uploaded camera image a run, `--detector-image`
@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import modules.perception as perception  # noqa: E402
 from modules.camera import CameraFrame, FrameType  # noqa: E402
-from modules.perception import GpuImage, ImageUpload, Runtime, crop, pose, segmentation  # noqa: E402
+from modules.perception import FaceDetectorModel, GpuImage, ImageUpload, PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, Runtime, crop, pose, segmentation  # noqa: E402
 from modules.pose import BBox, Frame, FrameDict, Points2D  # noqa: E402
 from modules.settings import BaseSettings, SettingsStore  # noqa: E402
 from modules.utils import PerformanceTimer, Rect, timing  # noqa: E402
@@ -71,18 +71,10 @@ def _face_output(frame: Any) -> dict[str, np.ndarray]:
             'landmarks': np.array([f.landmarks for f in frame.faces], np.float32).reshape(-1, 106, 2)}
 
 
-def _worker(package: Any, *names: str) -> type:
-    """The worker class by its name after E3, or before it, so the script times either commit."""
-    for name in names:
-        if hasattr(package, name):
-            return getattr(package, name)
-    raise AttributeError(names)
-
-
 # name, the worker class, how its results are registered and read
 MODELS: list[tuple[str, type, Callable[[Any, Callable[[Any], None]], None], Callable[[Any], dict[str, np.ndarray]]]] = [
-    ('pose', _worker(pose, 'PoseDetector', 'Predictor'), lambda p, cb: p.add_pose_set_callback(lambda poses, _timestamps: cb(poses)), _pose_output),
-    ('segmentation', _worker(segmentation, 'PersonSegmenter', 'Predictor'), lambda p, cb: p.add_segmentation_callback(lambda _poses, images: cb(images)), _segmentation_output),
+    ('pose', pose.PoseDetector, lambda p, cb: p.add_pose_set_callback(lambda poses, _timestamps: cb(poses)), _pose_output),
+    ('segmentation', segmentation.PersonSegmenter, lambda p, cb: p.add_segmentation_callback(lambda _poses, images: cb(images)), _segmentation_output),
 ]
 # name, the worker class, how its results are registered and read; on a whole image
 DETECTORS: list[tuple[str, type, Callable[[Any, Callable[[Any], None]], None], Callable[[Any], dict[str, np.ndarray]]]] = [
@@ -95,10 +87,10 @@ DETECTOR_IMAGE: Path = Path('modules/perception/face/tests/data/face.jpg')
 # An app's default startup file, where it is not studio
 DEFAULT_STARTUP: dict[str, str] = {'smile': 'Smile', 'low_flow': 'settings'}
 
-# The settings groups of a model, by its path in the app's setup: the one its model or its thresholds sit in, where it has
-# one, and the PC's
+# The settings groups of a model, by its path in the app's setup: the one its thresholds sit in, where it has one, and
+# the PC's
 GROUPS: dict[str, dict[str, tuple[str, ...]]] = {
-    'pose':         {'low_flow': ('perception.pose', 'perception.pc.pose'), '': ('pose.pose', 'pc.pose')},
+    'pose':         {'low_flow': ('perception.pc.pose',), '': ('pc.pose',)},
     'segmentation': {'low_flow': ('perception.pc.segmentation',), '': ('pc.segmentation',)},
     'person':       {'low_flow': ('perception.person_detector', 'perception.pc.person_detector'),
                      '': ('camera.person_detector', 'pc.person_detector')},
@@ -307,8 +299,10 @@ def main() -> None:
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--models', nargs='*', default=None, help='the models to run, enabled or not (pose, segmentation, person, face); default the enabled crop models')
     parser.add_argument('--segmentation-rows', type=int, default=800, help="the camera's rows the segmentation's crops are cut at (default 800, low_flow's)")
-    parser.add_argument('--person-resolution', default='R640X512', choices=[r.name for r in perception.person.Resolution],
-                        help="the person detector's input size")
+    parser.add_argument('--pose-model', default=PoseDetectorModel.RTMPOSE_L.name, choices=[m.name for m in PoseDetectorModel],
+                        help='the pose model')
+    parser.add_argument('--person-model', default=PersonDetectorModel.YOLO26N.name, choices=[m.name for m in PersonDetectorModel],
+                        help='the person detector')
     parser.add_argument('--detector-image', type=Path, default=DETECTOR_IMAGE, help='the photo the detectors run on')
     parser.add_argument('--reference', type=Path, default=None, help='an earlier .npz to compare the outputs with')
     args = parser.parse_args()
@@ -328,13 +322,13 @@ def main() -> None:
         max_players: int = app_settings.max_players      # the batch: the app's players
         crop_worker: Callable[..., Any]
         if name == 'segmentation':
-            model_name: str = segmentation.MODEL
+            model_name: str = PersonSegmenterModel.RVM.card.name
             crop_w, crop_h = segmentation.crop_size(args.segmentation_rows)
-            crop_worker = partial(worker_class, crop_size=(crop_w, crop_h))
+            crop_worker = partial(worker_class, PersonSegmenterModel.RVM, crop_size=(crop_w, crop_h))
         else:
-            model: Any = groups[0]          # the model's choice, with its size
-            model_name, crop_w, crop_h = model.model, model.width, model.height
-            crop_worker = partial(worker_class, model)
+            pose_model = PoseDetectorModel[args.pose_model]
+            model_name, crop_w, crop_h = pose_model.card.name, pose_model.card.width, pose_model.card.height
+            crop_worker = partial(worker_class, pose_model)
         logger.info("%s: %s, batch %d, crop %dx%d", name, model_name, max_players, crop_w, crop_h)
         model_outputs, memory_mb, model_stats = run_model(name, crop_worker, add_callback, read_output, settings, max_players, model_name,
                                                           crop_w, crop_h,
@@ -348,8 +342,8 @@ def main() -> None:
         if groups is None or args.models is None or name not in args.models:
             continue
         settings = detector_settings(groups[-1], runtime)
-        worker: Callable[..., Any] = partial(worker_class, groups[0], resolution=perception.person.Resolution[args.person_resolution]) \
-            if name == 'person' else worker_class
+        worker: Callable[..., Any] = partial(worker_class, PersonDetectorModel[args.person_model], groups[0]) \
+            if name == 'person' else partial(worker_class, FaceDetectorModel.SCRFD_10G)
         logger.info("%s: %s, image %s", name, type(settings).__name__, args.detector_image)
         model_outputs, memory_mb, model_stats = run_detector(name, worker, add_callback, read_output, settings,
                                                              args.warmup, args.iterations, args.detector_image)

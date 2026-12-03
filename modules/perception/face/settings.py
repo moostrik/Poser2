@@ -5,9 +5,6 @@ from modules.settings import Field
 
 from ..engine import Runtime, ModelWorkerSettings
 
-DETECTION_MODEL: str = 'scrfd_10g_bnkps'
-LANDMARKS_MODEL: str = '2d106det'
-
 
 class FaceDetectorSettings(ModelWorkerSettings):
     runtime:  Field[Runtime] = Field(Runtime.ONNX, access=Field.INIT, description="Runtime the models run on")

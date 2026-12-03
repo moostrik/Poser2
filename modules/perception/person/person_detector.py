@@ -19,23 +19,23 @@ from modules.utils import Broadcast, PerformanceTimer, Rect
 
 from ..engine import Engine, ScheduledWorker, make_engine
 from ..preprocessing import GpuImage
-from .decode import BoxLayout, PERSON_ROWS, box_layout, normalize, person_boxes
+from ..models import BoxLayout, PersonDetectorCard, PersonDetectorModel
+from .decode import PERSON_ROWS, normalize, person_boxes
 from .detection import Detection, DetectionCallback
-from .resolution import Resolution
 from .settings import PersonDetectorSettings, PersonDetectorThresholdSettings
 
 logger = logging.getLogger(__name__)
 
 
 class PersonDetector(ScheduledWorker[GpuImage, PersonDetectorSettings]):
-    def __init__(self, thresholds: PersonDetectorThresholdSettings, settings: PersonDetectorSettings, resolution: Resolution) -> None:
+    def __init__(self, model: PersonDetectorModel, thresholds: PersonDetectorThresholdSettings, settings: PersonDetectorSettings) -> None:
         super().__init__(settings, "PersonDetector")
         self.thresholds: PersonDetectorThresholdSettings = thresholds
-        self.resolution: Resolution = resolution
-        self.width: int = resolution.width
-        self.height: int = resolution.height
-        self.layout: BoxLayout = box_layout(resolution.model)
-        self._engine: Engine = make_engine(settings.runtime, settings.model_file(resolution.model))
+        self.card: PersonDetectorCard = model.card
+        self.width: int = self.card.width
+        self.height: int = self.card.height
+        self.layout: BoxLayout = self.card.layout
+        self._engine: Engine = make_engine(settings.runtime, settings.model_file(self.card.name))
 
         self._callbacks: Broadcast[[Detection]] = Broadcast(name="detection")
 
@@ -58,7 +58,7 @@ class PersonDetector(ScheduledWorker[GpuImage, PersonDetectorSettings]):
         with torch.cuda.stream(self._stream):
             warm_up: torch.Tensor = torch.zeros((1, 3, self.height, self.width), dtype=torch.float32, device='cuda')
         self._infer(warm_up)
-        logger.info("Person detector: %s ready", self.resolution.model)
+        logger.info("Person detector: %s ready", self.card.name)
 
     def _process(self, items: dict[int, GpuImage]) -> None:
         """The waiting images, one per camera, as one batch. They are held until the model has synchronized its

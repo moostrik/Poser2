@@ -6,22 +6,21 @@ import numpy as np
 
 from ..person import nms
 
-INPUT_SIZE: int = 640
 FEAT_STRIDES: tuple[int, ...] = (8, 16, 32)
 NUM_ANCHORS: int = 2
 NMS_THRESHOLD: float = 0.4
 
-_anchor_centers: dict[int, np.ndarray] = {}
+_anchor_centers: dict[tuple[int, int], np.ndarray] = {}
 
 
-def anchor_centers(stride: int) -> np.ndarray:
-    """The anchors' centers of one stride on the 640 input, (cells x anchors, 2)."""
-    if stride not in _anchor_centers:
-        size: int = INPUT_SIZE // stride
+def anchor_centers(stride: int, input_size: int) -> np.ndarray:
+    """The anchors' centers of one stride on the square input of `input_size` pixels, (cells x anchors, 2)."""
+    if (stride, input_size) not in _anchor_centers:
+        size: int = input_size // stride
         centers: np.ndarray = np.stack(list(np.mgrid[:size, :size][::-1]), axis=-1).astype(np.float32)
         centers = (centers * stride).reshape((-1, 2))
-        _anchor_centers[stride] = np.stack([centers] * NUM_ANCHORS, axis=1).reshape((-1, 2))
-    return _anchor_centers[stride]
+        _anchor_centers[(stride, input_size)] = np.stack([centers] * NUM_ANCHORS, axis=1).reshape((-1, 2))
+    return _anchor_centers[(stride, input_size)]
 
 
 def distance2bbox(points: np.ndarray, distance: np.ndarray) -> np.ndarray:
@@ -40,17 +39,17 @@ def distance2kps(points: np.ndarray, distance: np.ndarray) -> np.ndarray:
     return np.stack(preds, axis=-1).reshape((distance.shape[0], -1, 2))
 
 
-def decode(outputs: list[np.ndarray], scale: float, threshold: float) -> list[tuple[np.ndarray, float, np.ndarray]]:
+def decode(outputs: list[np.ndarray], input_size: int, scale: float, threshold: float) -> list[tuple[np.ndarray, float, np.ndarray]]:
     """The faces of one image from SCRFD's nine outputs (scores, boxes, keypoints per stride, the batch of one
-    dropped), in the image's pixels (`scale` the input's size over the image's), as (box, score, keypoints),
-    highest score first."""
+    dropped) on its square input of `input_size` pixels, in the image's pixels (`scale` the input's size over the
+    image's), as (box, score, keypoints), highest score first."""
     count: int = len(FEAT_STRIDES)
     scores_list, boxes_list, kps_list = [], [], []
     for index, stride in enumerate(FEAT_STRIDES):
         scores: np.ndarray = outputs[index].reshape(-1)
         box_distances: np.ndarray = outputs[index + count].reshape(-1, 4) * stride
         kps_distances: np.ndarray = outputs[index + count * 2].reshape(-1, 10) * stride
-        centers: np.ndarray = anchor_centers(stride)
+        centers: np.ndarray = anchor_centers(stride, input_size)
         kept: np.ndarray = np.where(scores >= threshold)[0]
         scores_list.append(scores[kept])
         boxes_list.append(distance2bbox(centers, box_distances)[kept])

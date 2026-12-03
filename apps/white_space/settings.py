@@ -15,7 +15,7 @@ from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics
 from modules.perception import CameraSyncSettings, CropExtractorSettings, BoxPredictionPerceptionSettings, Runtime, OptionalPersonDetectorSettings, \
-    PersonDetectorThresholdSettings, PoseDetectorSettings, PoseModelSettings
+    PersonDetectorThresholdSettings, PoseDetectorSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from .light import LightSettings, PoseInstrumentSettings
 from .inout import OscLightSenderSettings, UdpLightReceiverSettings
@@ -229,7 +229,6 @@ class PcGroup(BaseSettings):
 
 
 class PoseGroup(BaseSettings):
-    pose            : Group[PoseModelSettings]               = Group(PoseModelSettings, description="The pose model")
     perception      : Group[BoxPredictionPerceptionSettings] = Group(BoxPredictionPerceptionSettings)
     pose_crop       : Group[CropExtractorSettings]           = Group(CropExtractorSettings)
     pose_pipeline   : Group[pipeline.PosePipelineSettings]   = Group(pipeline.PosePipelineSettings)

@@ -14,7 +14,7 @@ from modules.utils import Color
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics, PoseRecorderSettings
 from modules.perception import CameraSyncSettings, CropExtractorSettings, PerceptionFrameJoinSettings, BoxPredictionPerceptionSettings, Runtime, \
-    OptionalPersonDetectorSettings, PersonDetectorThresholdSettings, PoseDetectorSettings, PoseModelSettings, PersonSegmenterSettings
+    OptionalPersonDetectorSettings, PersonDetectorThresholdSettings, PoseDetectorSettings, PersonSegmenterSettings
 from modules.gl import BlendState
 from modules.window import WindowManagerSettings, WindowSettings
 from .flow import GradientFlowSettings, Fluid2DSettings, bridge_2d
@@ -273,7 +273,6 @@ class PoseGroup(BaseSettings):
 
     _feature_share: list = [frequency, output_frequency]
 
-    pose            : Group[PoseModelSettings]                = Group(PoseModelSettings, description="The pose model")
     perception      : Group[BoxPredictionPerceptionSettings]  = Group(BoxPredictionPerceptionSettings)
     pose_crop       : Group[CropExtractorSettings]            = Group(CropExtractorSettings)
     perception_frame_join: Group[PerceptionFrameJoinSettings]   = Group(PerceptionFrameJoinSettings)
