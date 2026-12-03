@@ -24,25 +24,12 @@ from one of them:
   by composition.
 
 Every step updates its call sites in the apps, and a field it removes leaves the saved files in that step; only the
-apps' group names and the moves between groups wait for A1 and A2, which move them once. Build order: A, B. Each
+apps' group names and the moves between groups wait for A1, which moves them once. Build order: A, B. Each
 step runs only the tests it needs and its app; nothing needs a player.
 
 ## A. The apps
 
-A1. **low_flow shows one structure choice, `device`** (P3, P4). Today `pose_producer` names poses but picks where the
-   whole perception runs, and RECORDED is invalid live (`running_producer_type` falls back to PC) and adds in replay
-   only the PC re-finding players in recorded frames, against "replay behaves exactly like the camera". low_flow's
-   setting `device`, enum `PerceptionDevice` (PC, CAMERA), "Where the perception runs"; RECORDED,
-   `running_producer_type` and `producer_type.py`'s other switches go into the wiring. The tab: `device`, the camera's
-   `camera_person_detector` and `camera_pose_crop`, then the PC's `person_detector`, `person_detector_runner`, `tracker`,
-   `pose_detector`, `pose_detector_runner`, `person_segmenter`, `person_segmenter_runner`, `perception_frame_join`;
-   CAMERA greys the PC's runner groups and `person_segmenter`, PC the camera's groups. main asks `device` once and builds one of two lists, each reading top to bottom as one
-   pipeline: PC (the detector, the OC-SORT trackers, `PerCamTracker`, the crop step, the pose detector, RVM) or
-   CAMERA (the camera with its chain, its players, poses and masks, and no tracker on the PC); what both share is
-   built once outside them, and `producer_type.py`'s switches go. The saved keys move here, once. LOW_FLOW.md,
-   PERCEPTION.md, RECORDING.md and TRACKER.md follow.
-A2. **The other apps follow** (P2, P3, P4). deep_flow: `camera_person_detector`, `camera_pose_crop`, its
-   chain and depth model in code. hd_trio and white_space have one pipeline each, the one their settings files run
+A1. **The other apps follow** (P2, P3, P4). deep_flow: its chain and depth model in code. hd_trio and white_space have one pipeline each, the one their settings files run
    today (hd_trio `studio`, `umu`; white_space `public`, `studio`: `model_chain` PERSONS, the PC detector off): the
    OAK-D finds the players (YOLOv8n and its tracker), its `PERSONS` chain chosen in code, its thresholds in
    `camera_person_detector`. Today `model_chain` and the PC detector's `enabled` both pick where the players are
@@ -71,8 +58,7 @@ B1. **Parity guards** (P1, P2). Today nothing fails when the two copies of a rul
      run when either side's model or values change
 
 Checks, per step:
-- A1, A2: each app's settings-file test; low_flow on both devices, deep_flow, white_space and hd_trio
-  with their show recordings, smile start.
+- A1: each app's settings-file test; deep_flow, white_space and hd_trio with their show recordings, smile start.
 - B1: the differential test in the full suite; the comparison script once on LowMeasure, its figures in TIMING.md.
 - End: the full suite and pyright in both venvs; he judges the panels.
 

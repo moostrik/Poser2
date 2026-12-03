@@ -29,7 +29,7 @@ are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
    know, and the same-camera identity the device fails to settle.
 
 With the PC detector (live and in playback; white_space's and hd_trio's by `pc.person_detector_enabled`, low_flow's
-by where its poses are made), the first tier runs on the host instead: perception's person detector and the
+on `device` `PC`), the first tier runs on the host instead: perception's person detector and the
 OC-SORT tracker ([below](#the-oc-sort-tracker)) stand in for the camera's YOLO and `ObjectTracker`, and their tracklets
 take the camera's place. One rule holds live and in playback: the camera's tracklets are the source's boxes, the
 device's YOLO live and the recorded tracklets in playback, and the PC detector on wins over them. With both on, the
@@ -68,8 +68,8 @@ player whatever it says. A person past `max_players` is ignored until a slot is 
 
 Each device runs one tracker. Where the OAK4 picks its players, before its crops ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)),
 its own tracking is the only tracker: the camera hands on its players itself, and the PC runs none. That is deep_flow,
-and low_flow live or fed with `pose_producer` `CAMERA`; a replay of deep_flow hands on the recorded players
-([RECORDING.md](../recording/RECORDING.md#the-replay-camera)), one of low_flow runs this tracker. The camera's picker
+and low_flow on `device` `CAMERA`; their replays hand on the recorded players
+([RECORDING.md](../recording/RECORDING.md#the-replay-camera)). low_flow on `PC` runs this tracker. The camera's picker
 follows this one's rule, as its own copy.
 
 ## The OC-SORT tracker

@@ -99,41 +99,33 @@ class MotionFeature(BaseSettings):
 #  Pose pipeline group (no similarity — single player)
 # ---------------------------------------------------------------------------
 
-class PoseProducerType(IntEnum):
-    """Whose poses the app takes."""
-    PC =        0       # the PC's pose model
-    RECORDED =  1       # the recording's, in replay; live it is the PC's
-    CAMERA =    2       # the camera's own pose chain's, in replay the recording's on its tracklets
-
-
-class PcGroup(BaseSettings):
-    """The perception's stages on the PC, in the order they run: their models, their turns and the mask, RVM's or the
-    camera's filtered. The camera is given none of it."""
-    runtime:         Field[Runtime]            = Field(Runtime.TRT, access=Field.INIT, description="Runtime the models run on")
-    onnx_path:          Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
-    engine_path:        Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
-    verbose:            Field[bool]                 = Field(False, access=Field.INIT, description="Report each model's times")
-
-    _model_share: list = [runtime, onnx_path, engine_path, verbose]
-
-    person_detector        : Group[PersonDetectorSettings]  = Group(PersonDetectorSettings, description="The PC's person detector")
-    person_detector_runner : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's person detector's run")
-    pose                   : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, description="The PC's pose model")
-    pose_detector_runner   : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's pose model's run")
-    segmentation           : Group[PersonSegmenterSettings] = Group(PersonSegmenterSettings, description="The mask")
-    person_segmenter_runner: Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The mask's run")
+class PerceptionDevice(IntEnum):
+    """Where the perception runs."""
+    PC =        0       # the PC's detector, OC-SORT, tracker, pose model and RVM
+    CAMERA =    1       # the camera's chain: its players, poses and masks; in replay the recording's
 
 
 class PerceptionGroup(BaseSettings):
-    """The perception pipeline, from the image to the raw pose and the mask, in its order: what it runs by, on the camera
-    and on the PC, and what only the PC runs by."""
-    pose_producer:      Field[PoseProducerType]     = Field(PoseProducerType.PC, access=Field.INIT, description="Where the pose pipeline runs: on the PC, on the camera, or the recording's poses in replay")
+    """The perception pipeline, from the image to the raw pose and the mask, in its order: where it runs, the camera's
+    groups, then the PC's."""
+    device:             Field[PerceptionDevice]     = Field(PerceptionDevice.PC, access=Field.INIT, description="Where the perception runs")
+    runtime:            Field[Runtime]              = Field(Runtime.TRT, access=Field.INIT, description="Runtime the PC's models run on")
+    onnx_path:          Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
+    engine_path:        Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
+    verbose:            Field[bool]                 = Field(False, access=Field.INIT, description="Report each PC model's times")
 
-    person_detector     : Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
-    tracker             : Group[PerCamTrackerSettings]      = Group(PerCamTrackerSettings)
-    pose_crop           : Group[CameraPoseCropSettings]     = Group(CameraPoseCropSettings, description="The camera's pose crop")
-    pc                  : Group[PcGroup]                    = Group(PcGroup, description="What only the PC runs by")
-    perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
+    _model_share: list = [runtime, onnx_path, engine_path, verbose]
+
+    camera_person_detector : Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
+    camera_pose_crop       : Group[CameraPoseCropSettings]       = Group(CameraPoseCropSettings, description="The camera's pose crop")
+    person_detector        : Group[PersonDetectorSettings]       = Group(PersonDetectorSettings, description="The PC's person detector")
+    person_detector_runner : Group[ScheduledRunnerSettings]      = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's person detector's run")
+    tracker                : Group[PerCamTrackerSettings]        = Group(PerCamTrackerSettings, description="The PC's tracker")
+    pose_detector          : Group[PoseDetectorSettings]         = Group(PoseDetectorSettings, description="The PC's pose model")
+    pose_detector_runner   : Group[ScheduledRunnerSettings]      = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's pose model's run")
+    person_segmenter       : Group[PersonSegmenterSettings]      = Group(PersonSegmenterSettings, description="The PC's mask")
+    person_segmenter_runner: Group[ScheduledRunnerSettings]      = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's mask's run")
+    perception_frame_join  : Group[PerceptionFrameJoinSettings]  = Group(PerceptionFrameJoinSettings)
 
 
 class PoseGroup(BaseSettings):

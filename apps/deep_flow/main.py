@@ -75,7 +75,7 @@ class DeepFlowMain:
             for i in range(num_cams):           # live, or in -sim fed the recordings, their depth beside
                 cam = self.settings.setup.camera.cameras[i]
                 self.cameras.append(Camera(cam, cam_id=i, depth_model=DepthModel.NEURAL_480, depth=cam.depth, clips=self.player,
-                                           model_chain=ModelChain.POSES_L, detector=perception.person_detector, crop=perception.pose_crop, max_players=max_players,
+                                           model_chain=ModelChain.POSES_L, detector=perception.camera_person_detector, crop=perception.camera_pose_crop, max_players=max_players,
                                            reprojection_placement=ReprojectionPlacement.CAMERA))
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # POSES — the camera's, in a replay the recording's as the camera's, made into the pose pipeline's frames
@@ -132,7 +132,7 @@ class DeepFlowMain:
 
         # RENDER
         self.render = DeepFlowRender(self.board, self.settings.setup.render, self.settings.setup.flow, self.settings.setup.render.window, self.settings.setup.render.recorder, f'{DATA_PATH}/screen_recordings',
-                                     lambda: PlayerGates(*picker_gates(perception.pose_crop)), num_cams=len(self.cameras), max_players=max_players)
+                                     lambda: PlayerGates(*picker_gates(perception.camera_pose_crop)), num_cams=len(self.cameras), max_players=max_players)
         self.render.add_exit_callback(self.stop)
         for source in self.cameras:
             self.render.add_update_callback(source.update)

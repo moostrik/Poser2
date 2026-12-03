@@ -9,8 +9,8 @@ import time
 from collections.abc import Callable
 from functools import partial
 
-from modules.camera import CameraMasks, CameraSource, CameraHealth, CameraTracklets, TiltCorrection, TrackletDict
-from modules.camera.oak4 import Camera, delivered_size, picker_gates
+from modules.camera import CameraMasks, CameraSource, CameraHealth, CameraTracklets, ReprojectionPlacement, TiltCorrection, TrackletDict
+from modules.camera.oak4 import Camera, ModelChain, delivered_size, picker_gates
 from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
@@ -23,9 +23,7 @@ from modules.utils import PerformanceTimer
 from .board import RenderBoard
 from .series import Series, TIMER_SERIES
 from .pose.pipeline import pipeline_spec
-from .pose.producer_type import camera_masks, camera_picks, host_detects, model_chain, plays_poses, reprojection_placement, \
-    running_producer_type
-from .settings import PerceptionGroup, PoseProducerType, Settings, Stage
+from .settings import PerceptionDevice, PerceptionGroup, Settings, Stage
 from .render import LowFlowRender
 
 DATA_PATH = 'apps/low_flow/data'
@@ -48,7 +46,7 @@ class LowFlowMain:
         camera = self.settings.setup.camera
         replaying: bool = camera.sim_enabled and camera.replay      # a recording played on the PC, not fed to the OAK4
         perception = self.settings.setup.perception
-        producer_type = running_producer_type(perception.pose_producer, replaying)
+        on_camera: bool = perception.device == PerceptionDevice.CAMERA
         self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
 
         max_players: int = self.settings.setup.max_players
@@ -67,13 +65,6 @@ class LowFlowMain:
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, data_path=DATA_PATH)
         self.chunk_timer = ChunkTimer(self.settings.setup.camera.control)       # splits the recording into chunks
-        self.person_detector: person.PersonDetector | None = None      # the PC detector, live and in playback: the last model of perception
-        self.oc_sort_trackers: list[OcSortTracker] = []                     # its boxes into each camera's tracklets
-        if host_detects(producer_type):
-            self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, perception.pc.person_detector, perception.pc.person_detector_runner)     # the OAK4's
-            self.oc_sort_trackers = [OcSortTracker(i) for i in range(num_cams)]
-            for oc_sort_tracker in self.oc_sort_trackers:
-                self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, num_cams, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
         if self.player is not None and replaying:
@@ -83,93 +74,33 @@ class LowFlowMain:
                 correction = TiltCorrection(cam.tilt_correction, cam.view_tilt, int(cam.rotation), cam.projection)
                 self.cameras.append(replay.Camera(self.player, cam.readings, i, correction, int(cam.rotation)))
         else:
-            for i in range(num_cams):           # live, or in -sim fed the recordings
+            for i in range(num_cams):           # live, or in -sim fed the recordings: on CAMERA with its chain
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player,
-                                           model_chain=model_chain(producer_type), detector=perception.person_detector, crop=perception.pose_crop, max_players=max_players,
-                                           reprojection_placement=reprojection_placement(producer_type)))
-        # The players: the camera's own where it picks them, its tracking the only one; else the PC tracker's
-        self.tracker: PerCamTracker | None = None
-        if not camera_picks(producer_type, replaying):
-            self.tracker = PerCamTracker(perception.tracker, num_cams, max_players)
-        self._players: dict[int, TrackletDict[None]] = {}      # each camera's newest of its own, on the uploader's thread
+                                           model_chain=ModelChain.POSES_MASKS_L if on_camera else ModelChain.OFF,
+                                           detector=perception.camera_person_detector, crop=perception.camera_pose_crop, max_players=max_players,
+                                           reprojection_placement=ReprojectionPlacement.CAMERA if on_camera else ReprojectionPlacement.PC))
         self.uploader = SerialUploader(self.settings.setup.camera.uploader)    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
-        # PERCEPTION — each uploaded image and the tracker's players, through the crop step (the pose model's crops and
-        # the segmentation's, each at its model's turn, in one pass, from the same images and boxes) to the models
-        # The producer of the poses (`pose_producer`): the pose model, or the camera's, in a replay the recording's as the camera's
-        self.camera_pose_producer: CameraPoseProducer | None = None
-        if producer_type == PoseProducerType.CAMERA or plays_poses(producer_type, replaying):
-            self.camera_pose_producer = CameraPoseProducer(max_players)
-        # Each crop is cut at its model's input size: one antialiased resample from the camera frame
-        # The masks: with the camera's poses the camera's, as it found them, which the render's view refines; else RVM's,
-        # on its own crops, at the cameras' delivered rows: the largest a player can be
-        self.segmenter: segmentation.PersonSegmenter | None = None
-        segmentation_crops: tuple[Crop, ...] = ()
-        if camera_masks(producer_type, replaying):
-            for camera in self.cameras:
-                assert isinstance(camera, Camera)       # the OAK4's, live or fed
-                camera.add_masks_callback(self._on_camera_masks)
-            perception.pc.segmentation.set_inactive()           # RVM is not loaded
-            perception.pc.person_segmenter_runner.set_inactive()
-        else:
-            rows: int = max(delivered_size(cam.color, cam.resolution, cam.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
-            self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, perception.pc.segmentation, perception.pc.person_segmenter_runner,
-                                                          max_players, segmentation.crop_size(rows))
-            segmentation_crops = ((perception.pc.segmentation, *self.segmenter.crop_size, self.segmenter),)
-        self.pose_producer: pose.PoseDetector | CameraPoseProducer
-        if self.camera_pose_producer is not None:
-            for camera in self.cameras:
-                assert isinstance(camera, (Camera, replay.Camera))      # one that hands on poses
-                camera.add_poses_callback(self.camera_pose_producer.submit)
-            self.pose_producer = self.camera_pose_producer
-            self.crops = CropExtractor(*segmentation_crops, max_players=max_players)
-        else:
-            pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, perception.pc.pose, perception.pc.pose_detector_runner, max_players)
-            self.crops = CropExtractor((perception.pc.pose, pose_detector.card.width, pose_detector.card.height, pose_detector), *segmentation_crops, max_players=max_players)
-            self.crops.add_set_callback(pose_detector.submit)
-            pose_detector.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
-            self.pose_producer = pose_detector
-        if self.segmenter is not None:
-            self.crops.add_image_callback(self.segmenter.submit, perception.pc.segmentation)
-        self.perception = Perception(max_players, self.crops, self.pose_producer, self.person_detector)
-        # the image and the mask of one moment, for the render; the poses are not in it: the render takes the
-        # interpolated poses at its tick
-        self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join,
-                                                         (Masks,) if self.segmenter is not None else (FrameMasks,))
+        # The camera's thread only hands its frames over: to the uploader and to the recorder as they came
+        for source in self.cameras:
+            source.add_frame_callback(self.uploader.submit_frame)           # the live path first, the recorder after it
+            source.add_frame_callback(self.recorder.submit_frame)
 
-        # The camera's thread only hands its frames and tracklets over: the frames to the uploader and to the recorder
-        # as they came, the tracklets to the uploader, which straightens them with their frame and hands them to the
-        # tracker, the board and the recorder.
-        # The tracklets are the OC-SORT trackers', or with the camera's poses the camera's: the tracker gets one source
-        for camera in self.cameras:
-            camera.add_frame_callback(self.uploader.submit_frame)           # the live path first, the recorder after it
-            camera.add_frame_callback(self.recorder.submit_frame)
-            if not host_detects(producer_type):
-                camera.add_tracklet_callback(self.uploader.submit_tracklets)
-        for oc_sort_tracker in self.oc_sort_trackers:
-            oc_sort_tracker.add_tracklet_callback(self.uploader.submit_tracklets)
-        # What each camera's frames wait for from the first: tracklets, of a replay with the camera's poses where the
-        # recording holds them, and the poses, so too of a replay of the recording's (`_expect_held_tracks`)
-        recorded_tracklets: bool = replaying and not host_detects(producer_type)
-        recorded_poses: bool = plays_poses(producer_type, replaying)
-        for i in range(num_cams):
-            self.recorder.expect_tracks(i, tracklets=not recorded_tracklets, poses=not recorded_poses,
-                                        players=camera_picks(producer_type, replaying))
-        if self.player is not None and recorded_poses:
-            self.player.add_jump_callback(partial(self._expect_held_tracks, self.player, recorded_tracklets))
-        # The tracklets in the straight image: to the tracker, the board, the tracker's update or the camera's players,
-        # and the recorder
-        if self.tracker is not None:
-            self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
+        # PERCEPTION — where `device` says: on the PC or on the camera, each one pipeline from the image to the poses
+        # and the masks; the other's groups are greyed
+        self.person_detector: person.PersonDetector | None = None
+        self.tracker: PerCamTracker | None = None
+        self.segmenter: segmentation.PersonSegmenter | None = None
+        self._players: dict[int, TrackletDict[None]] = {}      # each camera's newest of its own, on the uploader's thread
+        self.pose_producer: pose.PoseDetector | CameraPoseProducer
+        if on_camera:
+            self._camera_perception(perception, replaying, max_players)
+        else:
+            self._pc_perception(perception, num_cams, max_players)
+        self.perception = Perception(max_players, self.crops, self.pose_producer, self.person_detector)
+        # The tracklets in the straight image: to the board, the tracker's update or the camera's players, and the recorder
         self.uploader.add_tracklet_callback(self.board.set_camera_tracklets)
         self.uploader.add_tracklet_callback(self._on_tracklets)
         self.uploader.add_tracklet_callback(self.recorder.submit_tracklets)
-
-        # The players to perception, and to the board for the perception monitor; the crop step, on perception's
-        # thread, tells RVM's masks asked to the perception frame join
-        if self.tracker is not None:
-            self.tracker.add_tracklet_callback(self._on_players)
-        if self.segmenter is not None:
-            self.crops.add_asked_callback(self._on_masks_asked, perception.pc.segmentation)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames
@@ -189,8 +120,6 @@ class LowFlowMain:
         self.uploader.add_finished_gpu_image_callback(self._on_image)
         self.uploader.add_snapshot_callback(self.perception.submit)
         # PERCEPTION FRAME JOIN — each uploaded image and its masks, as one frame on the board
-        if self.segmenter is not None:
-            self.segmenter.add_segmentation_callback(self._on_masks)
         self.perception_frame_join.add_frame_callback(self.board.set_perception_frame)
         self.perception_frame_join.add_latency_callback(partial(self.board.set_time_sample, Series.CAPTURE_LATENCY))
 
@@ -215,6 +144,64 @@ class LowFlowMain:
         # TIME SERIES — the timings the time series layer plots
         self._last_camera_frame: dict[int, float] = {}
         PerformanceTimer.add_sample_callback(self._on_timer_sample)
+
+    def _pc_perception(self, perception: PerceptionGroup, num_cams: int, max_players: int) -> None:
+        """The perception on the PC: the camera's YOLO26n finds the people in each image, OC-SORT tracks them per
+        camera, the tracker picks the players, the crop step cuts each player's crops, RTMPose finds the poses and RVM
+        the masks, at the cameras' delivered rows: the largest a player can be."""
+        perception.camera_person_detector.set_inactive()
+        perception.camera_pose_crop.set_inactive()
+        self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, perception.person_detector, perception.person_detector_runner)     # the OAK4's
+        for i in range(num_cams):
+            oc_sort_tracker = OcSortTracker(i)
+            self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
+            oc_sort_tracker.add_tracklet_callback(self.uploader.submit_tracklets)
+        self.tracker = PerCamTracker(perception.tracker, num_cams, max_players)
+        self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
+        self.tracker.add_tracklet_callback(self._on_players)
+        rows: int = max(delivered_size(cam.color, cam.resolution, cam.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
+        self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, perception.person_segmenter, perception.person_segmenter_runner,
+                                                      max_players, segmentation.crop_size(rows))
+        pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, perception.pose_detector, perception.pose_detector_runner, max_players)
+        # Each crop is cut at its model's input size: one antialiased resample from the camera frame
+        self.crops = CropExtractor((perception.pose_detector, pose_detector.card.width, pose_detector.card.height, pose_detector),
+                                   (perception.person_segmenter, *self.segmenter.crop_size, self.segmenter), max_players=max_players)
+        self.crops.add_set_callback(pose_detector.submit)
+        pose_detector.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
+        self.crops.add_image_callback(self.segmenter.submit, perception.person_segmenter)
+        self.pose_producer = pose_detector
+        # The image and RVM's masks of one moment, for the render; the crop step, on perception's thread, tells the
+        # join which images' masks come
+        self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join, (Masks,))
+        self.crops.add_asked_callback(self._on_masks_asked, perception.person_segmenter)
+        self.segmenter.add_segmentation_callback(self._on_masks)
+        for i in range(num_cams):
+            self.recorder.expect_tracks(i, tracklets=True, poses=True)
+
+    def _camera_perception(self, perception: PerceptionGroup, replaying: bool, max_players: int) -> None:
+        """The perception on the camera: its chain finds the people, tracks them, picks the players and finds their
+        poses and masks; the PC takes them as they come, with no tracker of its own. In a replay the recording's
+        players and poses come as the camera's; the recording holds no masks."""
+        for group in (perception.person_detector_runner, perception.pose_detector_runner, perception.person_segmenter,
+                      perception.person_segmenter_runner):
+            group.set_inactive()
+        self.pose_producer = CameraPoseProducer(max_players)
+        for source in self.cameras:
+            assert isinstance(source, (Camera, replay.Camera))      # one that hands on tracklets with its players, and poses
+            source.add_tracklet_callback(self.uploader.submit_tracklets)
+            source.add_poses_callback(self.pose_producer.submit)
+        self.crops = CropExtractor(max_players=max_players)
+        # The image and the camera's masks of one moment, for the render, which refines them
+        self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join, () if replaying else (FrameMasks,))
+        for source in self.cameras:
+            if isinstance(source, Camera):
+                source.add_masks_callback(self._on_camera_masks)
+        # What each camera's frames wait for from the first: its tracklets with the players held and the poses; of a
+        # replay those the recording holds (`_expect_held_tracks`)
+        for source in self.cameras:
+            self.recorder.expect_tracks(source.cam_id, tracklets=not replaying, poses=not replaying, players=not replaying)
+        if self.player is not None and replaying:
+            self.player.add_jump_callback(partial(self._expect_held_tracks, self.player))
 
     def start(self) -> None:
         self.panel_server.start()
@@ -268,12 +255,12 @@ class LowFlowMain:
         hand-over, stamped here; the recorder packs them on its own thread."""
         self.recorder.submit_poses(poses, timestamps, time.perf_counter())
 
-    def _expect_held_tracks(self, player: Player, recorded_tracklets: bool) -> None:
-        """A recording starts to play, on the player's thread: the recorder hears whether poses come, which they do where
-        the recording holds them, and tracklets, where they are the recording's."""
-        for camera in self.cameras:
-            self.recorder.expect_tracks(camera.cam_id, tracklets=not recorded_tracklets or Track.TRACKLETS in player.held,
-                                        poses=Track.POSES in player.held)
+    def _expect_held_tracks(self, player: Player) -> None:
+        """A recording starts to play on the camera's perception, on the player's thread: the recorder hears whether
+        tracklets, poses and players come, which they do where the recording holds them."""
+        for source in self.cameras:
+            self.recorder.expect_tracks(source.cam_id, tracklets=Track.TRACKLETS in player.held, poses=Track.POSES in player.held,
+                                        players=Track.PLAYERS in player.held)
 
     def _on_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """The camera's tracklets, on the uploader's thread: the tracker's update at their capture time, once they have
@@ -292,7 +279,7 @@ class LowFlowMain:
     def _gates(self, perception: PerceptionGroup) -> Callable[[], PlayerGates]:
         """The picker's gates the perception monitor draws: the camera's where it picks, else the PC tracker's."""
         if self.tracker is None:
-            return lambda: PlayerGates(*picker_gates(perception.pose_crop))
+            return lambda: PlayerGates(*picker_gates(perception.camera_pose_crop))
         return lambda: player_gates(perception.tracker)
 
     def _on_timer_sample(self, name: str, time_ms: float, timestamp: float) -> None:

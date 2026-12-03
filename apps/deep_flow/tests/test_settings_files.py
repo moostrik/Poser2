@@ -47,7 +47,7 @@ class SettingsFilesTest(unittest.TestCase):
 
     def test_the_perception_s_groups_are_in_the_pipeline_s_order(self) -> None:
         self.assertEqual(list(Settings().setup.perception.children),
-                         ['person_detector', 'pose_crop', 'perception_frame_join'])
+                         ['camera_person_detector', 'camera_pose_crop', 'perception_frame_join'])
 
     def test_every_monitor_but_the_show_has_its_settings_in_the_render(self) -> None:
         monitors = Settings().setup.render.monitors

@@ -264,7 +264,7 @@ def app_setup(app: str, interval: int | None):
     SettingsStore(ROOT / f'apps/{app}/data/settings', 'settings').load_startup(settings)
     settings.initialize()
     if interval is not None:
-        settings.setup.perception.pc.pose_detector_runner.interval = interval
+        settings.setup.perception.pose_detector_runner.interval = interval
     return settings.setup
 
 
@@ -282,8 +282,8 @@ def pc_model_settings(app: str, setup, pose_model: PoseDetectorModel) -> PcModel
     if app == 'deep_flow':
         setup = app_setup('low_flow', None)
     perception = setup.perception
-    return PcModelSettings(detector=perception.pc.person_detector, detector_runner=perception.pc.person_detector_runner,
-                           model=pose_model, pose=perception.pc.pose, pose_runner=perception.pc.pose_detector_runner)
+    return PcModelSettings(detector=perception.person_detector, detector_runner=perception.person_detector_runner,
+                           model=pose_model, pose=perception.pose_detector, pose_runner=perception.pose_detector_runner)
 
 
 class ChainSettings(TypedDict):
@@ -296,7 +296,7 @@ class ChainSettings(TypedDict):
 
 def chain_settings(setup) -> ChainSettings:
     perception = setup.perception
-    return ChainSettings(detector=perception.person_detector, crop=perception.pose_crop,
+    return ChainSettings(detector=perception.camera_person_detector, crop=perception.camera_pose_crop,
                          max_players=setup.max_players)
 
 
@@ -553,7 +553,7 @@ class PointsOnPc:
 
 def report_points(frames: list[tuple[CameraFrame, int]], outputs: ChainOutputs, setup, models: PcModelSettings) -> None:
     """The camera's points of `frames` against those of the same model on the PC, in % of the box's height."""
-    on_pc = PointsOnPc(setup.perception.pose_crop, models, setup.max_players)
+    on_pc = PointsOnPc(setup.perception.camera_pose_crop, models, setup.max_players)
     off: list[float] = []
     compared: int = 0
     invalid: int = 0

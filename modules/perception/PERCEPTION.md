@@ -109,20 +109,18 @@ matches nothing. A box is at the pose model's aspect, as the camera cuts it; the
   their players need their messages brought together as one set first, as `CameraSync` does the frames. No app has them.
 - When the poses stop while the frames go on, nothing is handed on, and the last pose stays.
 - deep_flow takes its poses no other way, against "Prefer a PC stage for every stage a camera runs on its device" on
-  purpose; it has no model on the PC. low_flow takes them with `pose_producer` `CAMERA`, to compare with the PC's model.
+  purpose; it has no model on the PC. low_flow takes them with `device` `CAMERA`, to compare with the PC's model.
 
-low_flow's `perception` holds what both ways run by, and its `pc` what only the PC does: the models' runtime and files,
-their turns, the mask. The camera is given nothing of `pc`. white_space and hd_trio have the same group, in `setup`.
+low_flow's `device` is the one choice of where its perception runs, and its main builds one of two pipelines from
+it, each read top to bottom: on `PC` the detector, OC-SORT, the tracker, the crop step, the pose model and RVM; on
+`CAMERA` the camera's chain with its players, poses and masks, and no tracker on the PC. Each pipeline has its own
+groups in `perception`, the camera's (`camera_person_detector`, `camera_pose_crop`) before the PC's, and the other
+pipeline's are greyed. The camera is given no group of the PC's.
 
-low_flow's `pose_producer` is the one choice of where its poses are made; all that goes with it follows
-(its `pose/producer_type.py`): the camera's model chain, the PC detector, where the models' frames are
-straightened, and who picks the players.
-
-| `pose_producer` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                            |
-|-----------------|-----------------------------------------------------------------|----------------------------------------------------|
-| `PC`            | no chain, the PC detector and the PC's model, RVM               | the same on the replayed video                     |
-| `CAMERA`        | `POSES_MASKS_L`, the camera's poses and masks                   | the recorded poses and tracklets, RVM              |
-| `RECORDED`      | as `PC`, with one warning                                       | the recorded poses, the PC detector's players, RVM |
+| `device` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                                  |
+|----------|-----------------------------------------------------------------|----------------------------------------------------------|
+| `PC`     | no chain, the PC detector and the PC's model, RVM               | the same on the replayed video                           |
+| `CAMERA` | `POSES_MASKS_L`, the camera's players, poses and masks          | the recorded players and poses as the camera's, no mask  |
 
 ## The camera's masks
 
@@ -133,7 +131,7 @@ head, whose boxes come 2 to 4 ms sooner than YOLO26n-seg's and whose poses no la
 
 With the camera's poses, live or fed, low_flow's masks are the camera's too: its YOLO26n-seg finds each frame's mask,
 each pixel the slot of the player it shows, at the detector's 640x512 ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)),
-and RVM is not loaded. A recording holds no masks, so a replay runs RVM. The camera's mask is coarse, its edge 4 px off
+and RVM is not loaded. A recording holds no masks, so a replay has none. The camera's mask is coarse, its edge 4 px off
 RVM's in the crop on average, and moves more from frame to frame ([TIMING.md](TIMING.md#lowflows-mask-from-the-camera-the-probe)).
 
 Perception hands the camera's masks on as they came, unfiltered: each frame's mask of slots is a result of its own

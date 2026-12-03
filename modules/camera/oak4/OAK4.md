@@ -779,7 +779,7 @@ video output takes it, and the model chain too, at `CAMERA` through the color wa
 It reads the frames, the tracklets and the IMU through queues on the node outputs, on depthai's callback thread,
 where they become the contract's and get their capture time. The device runs the model chain its app passes to the
 constructor, one of the camera's own list (`ModelChain`, each a list of its archives in `CHAINS` in [models.py](models.py)),
-which follows from where the poses are made: in deep_flow `POSES_L`, in low_flow `OFF` at `pose_producer` `PC` and
+which follows from where the perception runs: in deep_flow `POSES_L`, in low_flow `OFF` at `device` `PC` and
 `POSES_MASKS_L` at `CAMERA`; no setting of the camera says so beside it, so the two cannot disagree. `PERSONS` gives
 boxes only; in a pose chain a tracklet carries its player's slot, of the frame's crop list, put on it
 per frame by `SlotJoin`, by device id.
@@ -1028,7 +1028,7 @@ The iGPU decodes both `P720` streams together at more than 670 fps color and 170
 
 ### Detector in replay
 
-Replay finds players on the PC with [`PersonDetector`](../../perception/person/person_detector.py). Its resolution, which the app passes it, is that of `PERSON_DETECTOR_ARCHIVE` on the camera, and its `runtime` picks ONNX Runtime or TensorRT. It takes the uploaded images (`GpuImage`), so a frame goes to the GPU once: both runtimes stretch it into the model on the GPU and hand back only the box and person rows. The uploaded image is straightened, so the boxes are found in the straightened frame and need no `corrected_roi`, where the camera's detector looks at the frame before the correction.
+low_flow on `device` `PC` finds players on the PC with [`PersonDetector`](../../perception/person/person_detector.py). Its resolution, which the app passes it, is that of `PERSON_DETECTOR_ARCHIVE` on the camera, and its `runtime` picks ONNX Runtime or TensorRT. It takes the uploaded images (`GpuImage`), so a frame goes to the GPU once: both runtimes stretch it into the model on the GPU and hand back only the box and person rows. The uploaded image is straightened, so the boxes are found in the straightened frame and need no `corrected_roi`, where the camera's detector looks at the frame before the correction.
 
 Time per frame on an empty `P1080` frame, 500 runs each, batch 1, FP32, GPU otherwise idle, with the frame resized and converted on the CPU:
 

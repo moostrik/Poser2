@@ -90,11 +90,11 @@
       }
     },
     "perception": {
-      "person_detector": {
+      "camera_person_detector": {
         "confidence": 0.5,
         "overlap": 0.5
       },
-      "pose_crop": {
+      "camera_pose_crop": {
         "padding": 0.25,
         "enter": {
           "delay": 0.06,

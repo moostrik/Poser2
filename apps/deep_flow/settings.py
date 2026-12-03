@@ -109,8 +109,8 @@ class MotionFeature(BaseSettings):
 
 class PerceptionGroup(BaseSettings):
     """The perception pipeline, from the image to the raw pose, in its order."""
-    person_detector     : Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
-    pose_crop           : Group[CameraPoseCropSettings]     = Group(CameraPoseCropSettings, description="The camera's pose crop")
+    camera_person_detector: Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
+    camera_pose_crop      : Group[CameraPoseCropSettings]       = Group(CameraPoseCropSettings, description="The camera's pose crop")
     perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
 
 

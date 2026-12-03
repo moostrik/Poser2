@@ -80,10 +80,36 @@
       }
     },
     "perception": {
-      "pose_producer": "CAMERA",
+      "device": "CAMERA",
+      "runtime": "TRT",
+      "onnx_path": "data/models",
+      "engine_path": "apps/low_flow/data/models",
+      "verbose": false,
+      "camera_person_detector": {
+        "confidence": 0.5,
+        "overlap": 0.5
+      },
+      "camera_pose_crop": {
+        "padding": 0.25,
+        "enter": {
+          "delay": 0.06,
+          "center": 0.25,
+          "height": 0.25,
+          "bottom": 0.35
+        },
+        "stay": {
+          "center": 0.35,
+          "height": 0.35,
+          "timeout": 2.0
+        }
+      },
       "person_detector": {
         "confidence": 0.5,
         "overlap": 0.5
+      },
+      "person_detector_runner": {
+        "interval": 1,
+        "offset": 0
       },
       "tracker": {
         "enter": {
@@ -98,50 +124,22 @@
           "timeout": 2.0
         }
       },
-      "pose_crop": {
-        "padding": 0.25,
-        "enter": {
-          "delay": 0.06,
-          "center": 0.25,
-          "height": 0.25,
-          "bottom": 0.35
-        },
-        "stay": {
-          "center": 0.35,
-          "height": 0.35,
-          "timeout": 2.0
-        }
+      "pose_detector": {
+        "padding": 0.25
       },
-      "pc": {
-        "runtime": "TRT",
-        "onnx_path": "data/models",
-        "engine_path": "apps/low_flow/data/models",
-        "verbose": false,
-        "person_detector": {
-          "confidence": 0.5,
-          "overlap": 0.5
-        },
-        "person_detector_runner": {
-          "interval": 1,
-          "offset": 0
-        },
-        "pose": {
-          "padding": 0.25
-        },
-        "pose_detector_runner": {
-          "interval": 2,
-          "offset": 0
-        },
-        "segmentation": {
-          "enabled": true,
-          "padding": 0.1,
-          "reset_enabled": false,
-          "reset_interval": 60
-        },
-        "person_segmenter_runner": {
-          "interval": 1,
-          "offset": 0
-        }
+      "pose_detector_runner": {
+        "interval": 2,
+        "offset": 0
+      },
+      "person_segmenter": {
+        "enabled": true,
+        "padding": 0.1,
+        "reset_enabled": false,
+        "reset_interval": 60
+      },
+      "person_segmenter_runner": {
+        "interval": 1,
+        "offset": 0
       },
       "perception_frame_join": {}
     },
