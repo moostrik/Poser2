@@ -3,7 +3,7 @@
 import copy
 import logging
 import threading
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Iterator
 
 from modules.utils import Broadcast
 
@@ -39,8 +39,8 @@ class BaseSettings:
 
     def __init__(self, **kwargs):
         object.__setattr__(self, "_initialized", False)
-        object.__setattr__(self, "_share_down", {})     # parent_name → [(child, child_name), ...]
-        object.__setattr__(self, "_share_up", {})        # child_name → (parent, parent_name)
+        object.__setattr__(self, "_share_down", {})     # name → [(part, part's name, path from here), ...]
+        object.__setattr__(self, "_share_up", {})        # name → (owner, owner's name)
         object.__setattr__(self, "_fields", {})
         object.__setattr__(self, "_values", {})
         object.__setattr__(self, "_callbacks", {})
@@ -74,11 +74,24 @@ class BaseSettings:
             group_desc.validate_wiring(self)
             share_kwargs = group_desc.build_share_kwargs(self)
             child = group_desc.settings_type(**share_kwargs)
-            # Wire sharing: both directions
-            for parent_name, child_name in group_desc.share_map.items():
-                self._share_down.setdefault(parent_name, []).append((child, child_name))
-                child._share_up[child_name] = (self, parent_name)
             self._children[attr_name] = child
+            # Wire sharing both ways; a part inside the child gets its value now, the child got it as a kwarg
+            for parent_name, paths in group_desc.share_map.items():
+                for path in paths:
+                    *parts, part_name = path.split(".")
+                    part = child
+                    for name in parts:
+                        part = part._children[name]
+                    if part_name in part._share_up:
+                        source, source_name = part._share_up[part_name]
+                        raise TypeError(
+                            f"{type(self).__name__}.{attr_name}: share path '{path}' is shared already "
+                            f"from {type(source).__name__}.{source_name}"
+                        )
+                    self._share_down.setdefault(parent_name, []).append((part, part_name, f"{attr_name}.{path}"))
+                    part._share_up[part_name] = (self, parent_name)
+                    if parts:
+                        part._fields[part_name]._apply(part, self._values[parent_name], from_parent=True)
 
     # -- Attribute access guard ----------------------------------------------
 
@@ -158,13 +171,7 @@ class BaseSettings:
             parent_type = type(parent).__name__
             return f"Shared from {parent_type}.{parent_name}"
         if name in self._share_down:
-            targets = self._share_down[name]
-            child_to_attr = {id(c): a for a, c in self._children.items()}
-            parts = []
-            for child, child_name in targets:
-                attr = child_to_attr.get(id(child), "?")
-                parts.append(f"{attr}.{child_name}")
-            return f"Shares to {', '.join(parts)}"
+            return f"Shares to {', '.join(path for _, _, path in self._share_down[name])}"
         return None
 
     # -- Callback registration -----------------------------------------------
@@ -193,22 +200,27 @@ class BaseSettings:
 
     # -- Serialization -------------------------------------------------------
 
-    def to_dict(self, *, _exclude: set[str] | None = None) -> dict[str, Any]:
-        """The tree as plain values: every field but `READ` ones, buttons and `saved=False` ones, a child's shared
-        fields left to its parent."""
+    def to_dict(self) -> dict[str, Any]:
+        """The tree as plain values: every field but `READ` ones, buttons and `saved=False` ones, a field shared
+        from an owner inside the tree left to that owner."""
+        return self._to_dict(set(self._ids()))
+
+    def _ids(self) -> Iterator[int]:
+        yield id(self)
+        for child in self._children.values():
+            yield from child._ids()
+
+    def _to_dict(self, inside: set[int]) -> dict[str, Any]:
         result = {}
-        exclude = _exclude or set()
         for name, field in self._fields.items():
-            if name in exclude:
+            upward = self._share_up.get(name)
+            if upward is not None and id(upward[0]) in inside:
                 continue
             if field.access is Access.READ or field.widget == Widget.button or not field.saved:
                 continue
             result[name] = field.to_json_value(self)
         for name, child in self._children.items():
-            desc = type(self)._descriptors.get(name)
-            # Exclude shared child fields (parent owns them)
-            shared = set(desc.share_map.values()) if isinstance(desc, Group) else set()
-            result[name] = child.to_dict(_exclude=shared)
+            result[name] = child._to_dict(inside)
         return result
 
     def initialize(self) -> None:
@@ -268,11 +280,11 @@ class BaseSettings:
         if parent_name not in self._share_down or parent_name not in self._fields:
             return
         value = self._values[parent_name]
-        for child, child_name in self._share_down[parent_name]:
-            child_field = child._fields.get(child_name)
-            if child_field is None or (child_field.access is Access.INIT and child._initialized):
+        for part, part_name, _ in self._share_down[parent_name]:
+            part_field = part._fields.get(part_name)
+            if part_field is None or (part_field.access is Access.INIT and part._initialized):
                 continue
-            child_field._apply(child, value, from_parent=True)
+            part_field._apply(part, value, from_parent=True)
 
     def _propagate_upward_field(self, child_name: str) -> None:
         """A shared field's value written into the parent it is shared from, which shares it on with its other

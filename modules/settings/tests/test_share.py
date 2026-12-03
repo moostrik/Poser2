@@ -455,5 +455,125 @@ class TestSharedButtonOncePerPress(unittest.TestCase):
         self.assertEqual(counts, {"parent": 1, "first": 1, "second": 1})
 
 
+class _Recorder(BaseSettings):
+    fps = Field(30.0)
+    size = Field(4, access=Field.INIT)
+    folder = Field("")
+
+
+class _Simulator(BaseSettings):
+    rate = Field(30.0)
+
+
+class _Camera(BaseSettings):
+    fps = Field(30.0)
+    recorder = Group(_Recorder)
+    simulator = Group(_Simulator)
+
+
+class _Owner(BaseSettings):
+    input_fps = Field(60.0)
+    size = Field(8, access=Field.INIT)
+    camera = Group(_Camera, share=[input_fps.as_("fps"), input_fps.as_("recorder.fps"),
+                                   input_fps.as_("simulator.rate"), size.as_("recorder.size")])
+
+
+class TestShareByPath(unittest.TestCase):
+    """A share reaches a field inside the child's subtree by a path, and one parent field several targets."""
+
+    def test_the_parts_start_on_the_owners_value(self):
+        owner = _Owner(input_fps=25.0)
+        self.assertEqual(owner.camera.fps, 25.0)
+        self.assertEqual(owner.camera.recorder.fps, 25.0)
+        self.assertEqual(owner.camera.simulator.rate, 25.0)
+
+    def test_an_owner_write_reaches_every_part(self):
+        owner = _Owner()
+        owner.input_fps = 50.0
+        self.assertEqual((owner.camera.fps, owner.camera.recorder.fps, owner.camera.simulator.rate), (50.0,) * 3)
+
+    def test_a_part_write_reaches_the_owner_and_the_other_parts(self):
+        owner = _Owner()
+        owner.camera.recorder.fps = 12.0
+        self.assertEqual((owner.input_fps, owner.camera.fps, owner.camera.simulator.rate), (12.0,) * 3)
+
+    def test_a_load_reaches_the_parts(self):
+        owner = _Owner()
+        owner.update_from_dict({"input_fps": 15.0})
+        self.assertEqual(owner.camera.recorder.fps, 15.0)
+
+    def test_an_init_share_locks_with_initialize(self):
+        owner = _Owner(size=2)
+        self.assertEqual(owner.camera.recorder.size, 2)
+        owner.initialize()
+        with self.assertRaises(AttributeError):
+            owner.camera.recorder.size = 3
+
+    def test_the_owner_saves_it_once(self):
+        saved = _Owner().to_dict()
+        self.assertIn("input_fps", saved)
+        self.assertNotIn("fps", saved["camera"])
+        self.assertEqual(saved["camera"]["recorder"], {"folder": ""})
+        self.assertEqual(saved["camera"]["simulator"], {})
+
+    def test_a_part_saved_alone_keeps_a_value_shared_from_outside(self):
+        saved = _Owner().camera.to_dict()
+        self.assertIn("fps", saved)
+        self.assertIn("fps", saved["recorder"])
+
+    def test_the_wiring_names_both_ends(self):
+        owner = _Owner()
+        self.assertTrue(owner.camera.recorder.is_shared("fps"))
+        self.assertEqual(owner.camera.recorder.wiring_label("fps"), "Shared from _Owner.input_fps")
+        self.assertEqual(owner.wiring_label("input_fps"),
+                         "Shares to camera.fps, camera.recorder.fps, camera.simulator.rate")
+
+    def test_a_path_that_does_not_resolve_raises(self):
+        class Bad(BaseSettings):
+            input_fps = Field(60.0)
+            camera = Group(_Camera, share=[input_fps.as_("recorder.rate")])
+
+        with self.assertRaises(TypeError) as ctx:
+            Bad()
+        self.assertIn("does not resolve", str(ctx.exception))
+
+    def test_a_path_through_a_field_raises(self):
+        class Bad(BaseSettings):
+            input_fps = Field(60.0)
+            camera = Group(_Camera, share=[input_fps.as_("fps.rate")])
+
+        with self.assertRaises(TypeError):
+            Bad()
+
+    def test_a_path_type_mismatch_raises(self):
+        class Bad(BaseSettings):
+            name = Field("")
+            camera = Group(_Camera, share=[name.as_("recorder.fps")])
+
+        with self.assertRaises(TypeError):
+            Bad()
+
+    def test_a_path_access_mismatch_raises(self):
+        class Bad(BaseSettings):
+            count = Field(1)
+            camera = Group(_Camera, share=[count.as_("recorder.size")])
+
+        with self.assertRaises(TypeError):
+            Bad()
+
+    def test_a_field_shared_from_two_owners_raises(self):
+        class Middle(BaseSettings):
+            fps = Field(30.0)
+            recorder = Group(_Recorder, share=[fps])
+
+        class Top(BaseSettings):
+            input_fps = Field(60.0)
+            middle = Group(Middle, share=[input_fps.as_("recorder.fps")])
+
+        with self.assertRaises(TypeError) as ctx:
+            Top()
+        self.assertIn("shared already", str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

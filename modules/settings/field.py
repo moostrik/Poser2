@@ -15,9 +15,10 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class FieldAlias:
-    """A field shared to a child under another name, made by `Field.as_('child_name')` in a `Group`'s share list."""
+    """A field shared to another place, made by `Field.as_('path')` in a `Group`'s share list: a field of the child
+    by its name, or of a part inside it by a dotted path."""
     field: 'Field'
-    child_name: str
+    path: str
 
 T = TypeVar("T")
 
@@ -263,9 +264,9 @@ class Field(Generic[T]):
         children but the one it came from and, unless it came from the parent, with the parent, so each callback
         runs once per press."""
         obj._callbacks[self.name](True)
-        for child, child_name in obj._share_down.get(self.name, []):
-            if child is not from_child and child_name in child._fields:
-                child._fields[child_name].fire(child, from_parent=True)
+        for part, part_name, _ in obj._share_down.get(self.name, []):
+            if part is not from_child and part_name in part._fields:
+                part._fields[part_name].fire(part, from_parent=True)
         if not from_parent:
             upward = obj._share_up.get(self.name)
             if upward is not None:
@@ -327,6 +328,6 @@ class Field(Generic[T]):
             parts.append(f"widget={self.widget!r}")
         return f"Field({', '.join(parts)})"
 
-    def as_(self, child_name: str) -> FieldAlias:
-        """This field, shared to a child as *child_name*."""
-        return FieldAlias(self, child_name)
+    def as_(self, path: str) -> FieldAlias:
+        """This field, shared to the field *path* names in the child's subtree (`'fps'`, `'recorder.fps'`)."""
+        return FieldAlias(self, path)

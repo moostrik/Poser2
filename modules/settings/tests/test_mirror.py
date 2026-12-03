@@ -100,6 +100,24 @@ class TestDescribe(unittest.TestCase):
         self.assertEqual(child.wiring_label("rate"), tree.child.wiring_label("rate"))
         self.assertEqual(copy.wiring_label("rate"), tree.wiring_label("rate"))
 
+    def test_the_wiring_of_a_path_share(self):
+        class Leaf(BaseSettings):
+            fps = Field(30.0)
+
+        class Branch(BaseSettings):
+            leaf = Group(Leaf)
+
+        class Root(BaseSettings):
+            rate = Field(60.0)
+            branch = Group(Branch, share=[rate.as_("leaf.fps")])
+
+        tree = Root()
+        copy = mirror.build_mirror(mirror.describe(tree))
+        leaf = copy.children["branch"].children["leaf"]
+        self.assertTrue(leaf.is_shared("fps"))
+        self.assertEqual(leaf.wiring_label("fps"), "Shared from Root.rate")
+        self.assertEqual(copy.wiring_label("rate"), "Shares to branch.leaf.fps")
+
     def test_a_timeline_names_its_fields(self):
         _, copy = made()
         span = copy.fields["span"]

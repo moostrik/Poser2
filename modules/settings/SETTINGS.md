@@ -58,11 +58,17 @@ out of the pinned bar, and `layers=True` makes its children the layers of the la
 `defaults` gives the child's own fields their starting values in this place in place of the class defaults; the
 field's `default`, which the panel shows, stays the class's.
 
-`share` lists parent fields whose value the child holds too, under the same name or another (`field.as_('name')`).
-The share runs both ways: a write to the parent sets every child it is shared to, and a write to a child sets the
-parent, which sets the other children. The two fields must have compatible types and be both `INIT` or both not;
-`validate_wiring` raises `TypeError` at construction otherwise. A shared field is saved by its parent, under the
-parent's name, and left out of the child's dict.
+`share` lists parent fields whose value a field in the child's subtree holds too: the child's field of the same
+name, or by `field.as_('path')` the child's field of another name (`'fps'`) or a field of a part inside the child by a
+dotted path (`'recorder.fps'`). One parent field may go to several targets in one group, so the owner of a value
+shares it straight to every part that uses it and no group in between holds a copy. The share runs both ways: a
+write to the owner sets every target, and a write to a target sets the owner, which sets the other targets. A
+direct child gets the value as a constructor argument; a part inside it is built with the child and gets the value
+right after. The two fields must have compatible types and be both `INIT` or both not; `validate_wiring` raises
+`TypeError` at construction otherwise, and for a path that names no field. A field has one owner: a share to a
+field that is shared already raises. A shared field is saved by its owner, under the owner's name, and left out of
+the part's dict; a part saved alone keeps the values shared into it from outside. `wiring_label` names the owner on
+the part and the paths on the owner; the mirror carries it to the panel.
 
 A subclass lists its base's fields and groups first; a name it declares again keeps the base's place.
 
@@ -73,7 +79,7 @@ route of two). The app marks it at startup; it is not saved, and the panel shows
 
 `to_dict()` gives the tree as plain values: each field by `Field.encode` (an enum by its name, a value object as its
 dict), each child as a nested dict under its attribute name. It leaves out `READ` fields, buttons, `saved=False`
-fields and a child's shared fields; it keeps `INIT` fields.
+fields and a field shared from an owner inside the tree; it keeps `INIT` fields.
 
 `update_from_dict(data)` sets the instance's own fields first, so a count field is current before the children
 load, then each child's dict, then pushes the shared fields down again. An unknown key and a value that cannot be

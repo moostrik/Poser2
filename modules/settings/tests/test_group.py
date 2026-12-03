@@ -384,7 +384,7 @@ class TestValidateShare(unittest.TestCase):
                 fps = Field(30.0, access=Field.INIT)
                 item = Group(ChildWithoutFps, share=[fps])
             BadParent2()
-        self.assertIn("not found on child", str(ctx.exception))
+        self.assertIn("does not resolve", str(ctx.exception))
 
     def test_share_type_mismatch(self):
         with self.assertRaises(TypeError) as ctx:
