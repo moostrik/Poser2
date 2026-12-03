@@ -76,13 +76,10 @@ body { color: var(--poser-text); }
 .nicegui-content { padding-top: 0; }
 #popup.nicegui-error-popup { display: none !important; }
 
-/* The three toggles of a tab hide the fields of an access type. A block, a group or a layer's card hides when it
-   shows no field. */
+/* A tab's init toggle hides its init fields. A block, a group or a layer's card hides when it shows no field. */
 .hide-init .poser-init { display: none !important; }
-.hide-feedback .poser-feedback { display: none !important; }
-.hide-input .poser-input { display: none !important; }
-:is(.poser-block, fieldset.poser-group, .poser-layer):not(:has(.poser-field:not(
-    .hide-init .poser-init, .hide-feedback .poser-feedback, .hide-input .poser-input))) { display: none !important; }
+:is(.poser-block, fieldset.poser-group, .poser-layer):not(:has(.poser-field:not(.hide-init .poser-init))) {
+    display: none !important; }
 
 /* Type and spacing, one system for every field: 14 a group's title, 13 a label and a value, 11 a caption; a step
    of 8 between rows and inside a box, 16 between groups and between blocks. */

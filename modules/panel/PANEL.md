@@ -97,7 +97,7 @@ off and the show goes on; red, it does not. With `options` it shows the value of
 
 ## The tabs
 
-A tab's row has three toggles that hide fields by their access: the init, the feedback and the input fields. A
+A tab's row has a toggle that hides its init fields, which cannot change after startup. A
 field's entry carries `poser-field` and the classes it is hidden by (`controls.hide_css_class`); a block, a group or a
 layer's row that shows no field hides by one CSS rule (`:has()` in `static/panel.css`). The tab row's
 expand/collapse-all opens or folds every group of the tab, at every level, the layers' rows and their groups

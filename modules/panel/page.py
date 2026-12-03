@@ -34,7 +34,7 @@ NARROW = 560        # px, the width under which a group's grid has 4 columns, as
 
 
 class HideToggle(NamedTuple):
-    """One of the three toggles of a tab: hides the fields of one access type."""
+    """A toggle of a tab: hides the fields of one access type."""
     icon: str
     key: str        # the state key within the tab
     css: str        # the class on the tab's panel that hides the fields
@@ -44,8 +44,6 @@ class HideToggle(NamedTuple):
 
 TOGGLES = [
     HideToggle("construction",  "__hide_init__",     "hide-init",     "Init fields",     True),
-    HideToggle("monitor_heart", "__hide_feedback__", "hide-feedback", "Feedback fields", False),
-    HideToggle("tune",          "__hide_input__",    "hide-input",    "Input fields",    False),
 ]
 
 
