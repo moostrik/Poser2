@@ -2,36 +2,28 @@
 
 What is to be built in `modules/panel`: the settings panel, its process and its link to the app ([PANEL.md](PANEL.md)).
 
-Order: A first, then B on A's numbers.
+Order: A1, then A2. The layout is checked in the flow apps (deep_flow, low_flow); the other apps only keep starting and running, their look comes with their own app refactor.
 
-## A. The scan
+## A. The panel on the PC and a phone
 
-1. **A1 Screenshots and numbers, before the layout is built.** Problem: sizes and spacing feel off (group titles too small, widget text too big, too much vertical space), and the panel has never been seen on a phone.
-   - Runs, on the user's go, each stopped in a `finally`: deep_flow `-sim` (its default recording, `.venv`, about 10 minutes), white_space `-sim` (20261024-164009_ICK, `.venv-oakd`, about 10 minutes), and low_flow (`.venv`), hd_trio (`.venv-oakd`) and smile (20261121-194424_Oak Test_v2, `.venv`) about 3 minutes each. The panel at PC width (1280) and at 375 (the narrowest current iPhone).
-   - Looked at, top to bottom:
-     1. Header: title, log and connection buttons, file controls, exit; one line on the PC, how it wraps at 375; stays put while scrolling.
-     2. Pinned bar: lights and latencies the same height, the pinned controls, readable at 375.
-     3. Tab bar: do the tabs fit or scroll at 375; the active tab's row (hide toggles, file controls, expand/collapse-all), the same height on every tab, and whether it runs off at 375.
-     4. Group boxes: folded and open, nested, titles readable, the fold arrow easy to hit, the nested boxes' colors.
-     5. Fields: sliders, number boxes, selects, toggles, knobs, color fields, buttons; widths, anything cut off, fields too wide for a column, whether a knob (40 px dial and caption) and a color field fit one column; CSS `:has()` works on both screens.
-     6. Render tab: the viewport lists (side by side on the PC, stacked at 375), their rows, arrows, add menu, an opened row with its groups; the window and recorder groups.
-     7. Flow tab: the longest tab, fluid's many groups.
-     8. Log drawer: buttons, level colors, the handle, how much of a phone it covers.
-     9. Pop-ups: save as, delete, notifications, the menus, the shutdown overlay.
-     10. Touch (at 375): tap target sizes, descriptions without hover, a slider or knob drag against page scrolling, opening a select.
-     11. Scrolling: the top stays put, each tab keeps its scroll position.
-   - Judged at every step: fits or runs off the edge; readable; reachable; the palette's colors; text against widget size; vertical space between rows, fields and boxes; horizontal alignment, widths relative to the group; the max width (768 px today).
-   - Output: the screenshots in `/mnt/project-files/panel/scan/`, the reference for B's check; the numbers B needs (type scale, spacing step, column width, max width, breakpoint). No code changes.
+1. **A1 One file button per savable group, and a guarded off button.** Problem, seen in code (`file_controls.py`): each savable group shows a star, a dropdown and four buttons, a whole header line at 375 that pushes the title and off button onto lines of their own; picking a file loads it at once and drops unsaved changes; the dropdown is both what is loaded and where Save writes (empty after a Delete); nothing shows whether the values still match the file; the off button stops the show with one tap on a phone.
+   - One file button, the textbook preset or document menu: it shows the group and the loaded file's name ("setup: show_v2"), with a dot when the values differ from the file. The panel compares its own mirror of the tree with the file, so the app does nothing new (inferred: the mirror holds every saved value).
+   - Its menu: the files, a check on the loaded one and a star on the startup one; picking one loads it, asking "Discard changes?" first when there are any. Then Save, Save as…, Revert, Set as startup, Delete… (Delete asks first, as today).
+   - The header's rows and the tab row's file controls become this one button, from one function; the header fits one line at 375: title, lights, file button, log, connection, off.
+   - Off asks "Stop the app?" on a touch screen; on the PC it stops at once, as today.
+   - Docs: PANEL.md. Tests: panel tests for the menu's actions, the dot (values changed, saved, reverted) and the discard question.
 
-## B. The layout, on the PC and a phone
-
-1. **B1 Groups, grid and phone layout.** Built on A1's numbers.
-   - Groups: every group folds and starts folded; its fold is remembered per app between runs (`.ui_state.json`, as today). Depth counts from the nearest container, a tab or a viewport row (seen in code: a viewport row is a card, `page._layer_card`, its monitor's groups its children). Depth decides only the look: a tab's own groups are group boxes (edge, title in the top line), deeper groups are sections (a small title with a fold arrow, no box and no fill). A box is a step lighter than what it sits on, as in Primer: tab body `#181818`, group box `#1d1d1d` with its `#3a3a3a` edge, the viewport lists with it; the palette's variables are named by role (`--poser-tab`, `--poser-group`; today the tab body is `--poser-card`), so the swap is made there (today every nested box is the same `#181818`, darker than the tab, so sub-groups read as one black hole). A group that holds groups gets its expand/collapse-all again; the tab's reaches every level.
-   - Grid: fields lie on a column grid per group; a widget takes one column (slider, number, select, toggle) or the full row (list, layer list, timeline, vector, rect); a `width` hint (5 fields) becomes a column span. A block spans as many columns as it has fields (`grid-column: span N`); blocks share a line when they fit, a block that does not fit the rest of the line moves whole to the next, only a block longer than all columns wraps inside; its label takes one column. The width alone decides, no forced breaks; where a block with no label today only forced a break, fields may move up beside the previous block. A field too wide for its column is cut off with a tooltip. This departs from Blender's and Unreal's one property per line to save vertical space.
-   - Phone: one breakpoint (about 600 px); below it the tab's file controls get their own line, controls take the full width, tap targets are at least 32 px, a tap on a field's name shows its description, and the page keeps clear of the notch and home bar.
-   - Type scale, spacing step, column width, max width: from A1.
-   - Check: A1's runs again on the user's go, their screenshots compared with A1's; panel, settings and guard tests.
+2. **A2 Groups, grid, advanced fields and phone layout.** Problem, measured (deep_flow `-sim` at 1280 and 375, screenshots in `F:\_scratch\panel_scan\deep_flow\`): four text sizes (group title 12 below label and value 14, tab 16, title 24); gaps of 16 between fields and 40 at a block break; 3 sliders of 190 px per row in the 736 px body with 134 px unused, slider labels cut at 112 px; every nested box the tab's `#181818`; at 375 the header covers 36% of the screen and 3 of 6 tabs show; 158 of Flow's 330 tap targets are under 32 px; the tab row's advanced toggle hides fields far from where they sit, and nothing shows a group has any.
+   - Groups: every group folds and starts folded; its fold is remembered per app between runs (`.ui_state.json`, as today). Depth counts from the nearest container, a tab or a viewport row (seen in code: a viewport row is a card, `page._layer_card`, its monitor's groups its children). Depth decides only the look: a tab's own groups are group boxes (edge, title in the top line), deeper groups are sections (a small title with a fold arrow, no box and no fill). A box is a step lighter than what it sits on, as in Primer: tab body `#181818`, group box `#1d1d1d` with its `#3a3a3a` edge, the viewport lists with it; the palette's variables are named by role (`--poser-tab`, `--poser-group`; today the tab body is `--poser-card`), so the swap is made there. A group that holds groups gets its expand/collapse-all again; the tab's reaches every level.
+   - Grid: columns of one width that follow the width by themselves (`repeat(auto-fill, minmax(174px, 1fr))`: 4 at 768, 2 in a viewport row, 1 at 375). A widget fills one column (slider, number, select, toggle, knob, color) or the full row (list, layer list, timeline, vector, rect); the fixed widths in `controls.py` (`w-48`, `w-16`, `w-24`, `w-36`, `w-72`) go, and a `width` hint (5 fields) becomes a column span. A block is an element of its own: a wrapping row of its label and fields, each one column wide, so a field hidden by a toggle or the advanced line drops out and the block shrinks; blocks share a line when they fit, a block that does not fit moves whole to the next, one longer than the row wraps inside. The width alone decides, no forced breaks. A field too wide for its column is cut off with a tooltip. This departs from Blender's and Unreal's one property per line to save vertical space.
+   - The pinned bar keeps its one row, its controls one column wide.
+   - Advanced fields: a group with advanced fields of its own ends in a line "Advanced (n)" that shows or hides them in place, each at its own spot in its own block; its sub-groups have their own line; its state is remembered as a fold is. A group without them shows no line. The tab row's advanced toggle goes. The 3D monitor's `orbit` fields lose the mark: their own folded group already hides them, and a group of only advanced fields would vanish with its line under the `:has()` rule.
+   - One system for every field, in the shared CSS, nothing per field (proposed from the scan, his word pending): type scale 14 (group title, medium weight), 13 (label and value), 11 (caption); spacing step 8 (8 between rows and inside a box, 16 between groups; the block break 16).
+   - Phone: one breakpoint at 600 px; below it tap targets are at least 32 px, a tap on a field's name shows its description, and the page keeps clear of the notch and home bar. The tabs keep their scroll arrows.
+   - Docs: PANEL.md (the tabs, groups, grid, advanced line), SETTINGS.md (advanced), MONITOR.md (orbit). Tests: panel tests that a group with advanced fields has its line and one without has none; settings, guard tests; deep_flow and low_flow `test_settings_files`.
+   - Check: the deep_flow `-sim` scan again on the user's go, compared with the screenshots above; every other app starts and stops.
 
 Rules it touches:
-- CLAUDE.md Naming, one term everywhere: "group box" and "section" (B1).
-- CLAUDE.md Packages, code that does the same is written once: one grid, one group look per depth (B1).
+- CLAUDE.md Naming, one term everywhere: "group box", "section" (A2).
+- `.claude/rules/glossary.md`: "group box", "section" (A2).
+- CLAUDE.md Packages, code that does the same is written once: one file button (A1), one grid, one group look per depth (A2).
