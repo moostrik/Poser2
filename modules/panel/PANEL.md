@@ -201,9 +201,10 @@ home bar (`viewport-fit=cover` and the safe-area insets).
 
 ### The number
 
-A number (`Widget.number`, and a slider's value) is a `DragNumber` (`drag_number.py`, `drag_number.js`), as Blender's:
-a horizontal drag on a digit steps that digit's place, the ones, the tenths, …, once every 8 px, clamped to the min
-and the max, by pointer events, so a mouse and a touch alike; the held digit takes the group's hue. A click without a
+A number (`Widget.number`, and a slider's value) is a `DragNumber` (`drag_number.py`, `drag_number.js`): a vertical
+drag on a digit steps that digit's place, the ones, the tenths, …, once every 8 px, up raising it, clamped to the min
+and the max, by pointer events, so a mouse and a touch alike; the held digit takes the group's hue. The pointer leaves
+the digits' line at once, so it never covers them, and keeps its normal cursor. A click without a
 drag types the value. Quasar has no draggable number. A ranged number shows a small upright bar beside its value,
 filled to where the value sits in its range.
 

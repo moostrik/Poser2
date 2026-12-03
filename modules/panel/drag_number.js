@@ -1,5 +1,6 @@
-// Settings-panel number: its digits are dragged, as Blender's. A horizontal drag on a digit steps that digit's
-// place (the ones, the tenths, …) once every PIXELS, clamped to the min and the max; the held digit is drawn in the
+// Settings-panel number: its digits are dragged. A vertical drag on a digit steps that digit's place (the ones, the
+// tenths, …) once every PIXELS, up raising it, clamped to the min and the max; the pointer leaves the digits' line at
+// once, so it never covers them; the held digit is drawn in the
 // group's hue. A click without a drag types the value. It works by pointer events, a mouse and a touch alike; the
 // digits take no touch gesture of the page's (`touch-action: none` in panel.css).
 //
@@ -42,7 +43,7 @@ export default {
     return {
       local: null,          // value while the user is changing it; null shows the server's value
       held: null,           // the place of the held digit (1, 0.1, …) while it is dragged
-      startX: 0,
+      startY: 0,
       startValue: 0,
       moved: false,
       pressed: false,
@@ -102,16 +103,17 @@ export default {
       e.currentTarget.setPointerCapture(e.pointerId);
       this.pressed = true;
       this.moved = false;
-      this.startX = e.clientX;
+      this.startY = e.clientY;
       this.startValue = this.shown;
       this.held = this.place(digit ? Number(digit.dataset.index) : this.point - 1);
     },
     onPointerMove(e) {
       if (!this.pressed) return;
-      const dx = e.clientX - this.startX;
-      if (!this.moved && Math.abs(dx) < SLOP) return;
+      e.preventDefault();
+      const dy = this.startY - e.clientY;       // up is positive
+      if (!this.moved && Math.abs(dy) < SLOP) return;
       this.moved = true;
-      this.change(this.clamp(this.startValue + Math.trunc(dx / PIXELS) * this.held));
+      this.change(this.clamp(this.startValue + Math.trunc(dy / PIXELS) * this.held));
     },
     onPointerUp(e) {
       if (!this.pressed) return;

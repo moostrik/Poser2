@@ -95,15 +95,15 @@ class TestPage(unittest.TestCase):
             .map(box => box.closest('[data-description]')?.dataset.description || 'pinned')""")
         self.assertEqual(overlaps, [])
 
-    def drag(self, digit: int, dx: float) -> str:
-        """Drag the number field's *digit*-th character by *dx* px; its text after."""
+    def drag(self, digit: int, dy: float) -> str:
+        """Drag the number field's *digit*-th character up by *dy* px; its text after."""
         number = self.page.locator(".poser-field[data-description=number] .poser-digits")
         box = number.locator(f"[data-index='{digit}']").bounding_box()
         assert box is not None
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         self.page.mouse.move(x, y)
         self.page.mouse.down()
-        self.page.mouse.move(x + dx, y, steps=4)
+        self.page.mouse.move(x, y - dy, steps=4)
         self.page.mouse.up()
         return number.inner_text()
 

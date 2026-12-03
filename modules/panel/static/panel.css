@@ -41,7 +41,7 @@
     --poser-field-edge: #3d444d;        /* Primer borderColor-default: a widget's box edge */
 }
 
-html { overflow-y: scroll; }
+html { overflow-y: scroll; overflow-x: hidden; }
 /* A dialog fixes the body and gives it a scrollbar of its own, beside the page's, which shifts the page: the page's
    one is enough. */
 body.q-body--force-scrollbar-y { overflow-y: hidden; }
@@ -163,7 +163,7 @@ body { color: var(--poser-text); }
    filled in the hue from the bottom. */
 .poser-number { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--poser-text);
     font-variant-numeric: tabular-nums; white-space: nowrap; }
-.poser-digits { cursor: ew-resize; touch-action: none; user-select: none; }
+.poser-digits { touch-action: none; user-select: none; }
 .poser-number-readonly .poser-digits { cursor: default; }
 .poser-digit-held { color: var(--q-primary); }
 .poser-number-editor { width: 9ch; min-width: 0; font: inherit; color: inherit; text-align: right; background: none;
