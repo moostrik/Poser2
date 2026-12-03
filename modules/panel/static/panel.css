@@ -17,6 +17,7 @@
     --poser-hue-pink: 219, 97, 162;     /* #db61a2, Primer fgColor-sponsors */
     --poser-hue-orange: 219, 109, 40;   /* #db6d28, Primer fgColor-severe */
     --poser-hue-teal: 47, 181, 168;     /* #2fb5a8 */
+    --poser-hue: var(--poser-hue-blue); /* the root's hue, which a top group replaces with its own */
     --poser-box: #181818;               /* an inner box: a list, a menu */
     --poser-border: #3a3a3a;            /* a box's edge */
     --poser-separator: #333;
@@ -57,7 +58,7 @@ body { color: var(--poser-text); }
 
 /* The tabs: the selected one a filled block, the others muted text; no underline. */
 .q-tabs .q-tab { color: var(--poser-text-muted); border-radius: 4px; }
-.q-tabs .q-tab.q-tab--active { background: var(--poser-accent); color: var(--poser-on-emphasis); }
+.q-tabs .q-tab.q-tab--active { background: rgba(var(--poser-hue), 0.45); color: var(--poser-on-emphasis); }
 .q-tabs .q-tab__indicator { display: none; }
 
 /* A hidden toggle, an add icon with nothing to add: greyed. */
@@ -177,6 +178,8 @@ body { color: var(--poser-text); }
 /* A radio: its segments white text with no outline; the chosen one filled in the hue. */
 .poser-radio .q-btn-toggle { box-shadow: none; }
 .poser-radio .q-btn { color: var(--poser-text); padding: 2px 8px; min-height: 24px; }
+/* the chosen segment: Quasar fills it with --q-primary (bg-primary, an !important in its layer), set here */
+.poser-radio .q-btn.bg-primary { --q-primary: rgba(var(--poser-hue), 0.35); }
 
 /* A color: its chip, which opens the picker, then its code. */
 .poser-color .q-field__append .q-btn { width: 18px; height: 18px; min-height: 18px; padding: 0; border-radius: 3px;
@@ -186,7 +189,7 @@ body { color: var(--poser-text); }
 /* A button: a grey filled box, its white word centered, in the hue only while pressed. */
 .poser-button.q-btn { height: 40px; background: var(--poser-field); color: var(--poser-text);
     border: 1px solid var(--poser-text); border-radius: 4px; }
-.poser-button.q-btn:active { background: var(--q-primary); border-color: var(--q-primary); }
+.poser-button.q-btn:active { background: rgba(var(--poser-hue), 0.45); border-color: rgb(var(--poser-hue)); }
 .poser-button .q-focus-helper { display: none; }
 
 /* A status light: a flat lamp at the right of its box, in its verdict's color with a glow, the box's edge in that
@@ -263,8 +266,13 @@ body { color: var(--poser-text); }
 /* A group (`controls.GroupBox`): a box with a thin edge, its title and fold arrow in the top line, the way HTML draws a
    `fieldset` with its `legend`; its fill a step lighter at each depth from the container (`poser-group--depth-N`), so
    a nested group shows where it starts and ends. Folded, its top line alone. */
-fieldset.poser-group { margin: 0; min-width: 0; box-sizing: border-box; padding: 0 8px 8px;
+fieldset.poser-group { position: relative; margin: 0; min-width: 0; box-sizing: border-box; padding: 0 8px 8px;
     border: 1px solid var(--poser-border); border-radius: 6px; }
+/* The expand/collapse-all sits on the top edge at the right end, as the title does at the left: the legend is only as
+   wide as the title, so the icon is placed on the box, covering the edge with the box's fill. */
+.poser-group-legend { background: inherit; }
+.poser-group-legend > .poser-expand-all { position: absolute; top: 0; right: 8px;
+    padding: 0 4px; background: inherit; }
 .poser-group-legend { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 0; margin-bottom: 8px;
     cursor: pointer; user-select: none;
     font-size: 14px; font-weight: 600; line-height: 20px; color: var(--poser-text); }

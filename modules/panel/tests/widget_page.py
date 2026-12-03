@@ -64,6 +64,7 @@ class Looks(BaseSettings):
 
 class Viewport(BaseSettings):
     layer_list: Field[list[Mode]] = Field([Mode.A, Mode.B], widget=Widget.layer_list, description="layer_list")
+    inner = Group(Look)
 
 
 class Root(BaseSettings):
