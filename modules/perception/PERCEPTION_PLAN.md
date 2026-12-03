@@ -24,8 +24,8 @@ from one of them:
   by composition.
 
 Every step updates its call sites in the apps, and a field it removes leaves the saved files in that step; only the
-apps' group names and the moves between groups wait for D1 and D2, which move them once. Build order: A1 to A3, B1, C, D. Each step runs only the tests it needs and
-its app; nothing needs a player.
+apps' group names and the moves between groups wait for D1 and D2, which move them once. Build order: A1 to A3, B,
+C, D. Each step runs only the tests it needs and its app; nothing needs a player.
 
 ## A. Perception's models and settings
 
@@ -65,6 +65,17 @@ B1. **The camera's pipeline owns its settings** (P2, P4). Today the camera reads
    `pose_box`), whose source the crop Script embeds (`inspect.getsource`). deep_flow, hd_trio and white_space show
    these groups for their camera's pipeline; low_flow shows both pipelines' and may share their values by path. A
    guard test in `tests/test_layering.py` fails when a camera backend imports perception or the tracker.
+B2. **Two trackers, one per route** (P2, P3). Today `PerCamTracker` serves both routes by its `camera_picks` flag:
+   it picks the players with its gates, or takes the camera's picks, and reads `PerCamTrackerSettings` either way.
+   Instead `PerCamTracker` picks the players (the PC's route, its gates in `PerCamTrackerSettings`), and a small
+   `CameraPlayerTracker` takes the camera's picked players and ends them on the timeout (the camera's route, its
+   timeout in `CameraPoseCropSettings`). What both do (slots, statuses, the timeout, handing tracklets on) is written
+   once and used by both. Each app builds the one its pipeline needs. `pick_players` stays in the tracker, handed to
+   the camera by the app; `OcSortTracker` is unchanged.
+B3. **oak4 imports nothing from `modules/pose`** (P1, P2). Today oak4 takes `NUM_KEYPOINTS` and `pose_box` from
+   `modules/pose`. The camera reads its keypoint count from its own chain list (`CHAINS`), and the app hands it
+   `pose_box` with the picker's functions; `pose_box` stays in `modules/pose`. The guard test covers `modules/pose`
+   for the camera backends too.
 
 ## C. The masks
 
@@ -89,23 +100,26 @@ D1. **low_flow shows one structure choice, `device`** (P3, P4). Today `pose_prod
    `camera_person_detector` and `camera_pose_crop`, then the PC's `person_detector`, `person_detector_runner`, `tracker`,
    `pose_detector`, `pose_detector_runner`, `person_segmenter`, `person_segmenter_runner`, `perception_frame_join`;
    CAMERA greys the PC's runner groups and `person_segmenter`, PC the camera's groups; their thresholds and paddings
-   may be shared by path. The saved keys move here, once. LOW_FLOW.md, PERCEPTION.md, RECORDING.md and TRACKER.md
-   follow.
-D2. **The other apps follow** (P2, P3, P4). deep_flow: `camera_person_detector`, `camera_pose_crop`, `tracker`, its
+   may be shared by path. main asks `device` once and builds one of two lists, each reading top to bottom as one
+   pipeline: PC (the detector, the OC-SORT trackers, `PerCamTracker`, the crop step, the pose detector, RVM) or
+   CAMERA (the camera with its chain, `CameraPlayerTracker`, its tracklets, poses and masks); what both share is
+   built once outside them, and `producer_type.py`'s switches go. The saved keys move here, once. LOW_FLOW.md,
+   PERCEPTION.md, RECORDING.md and TRACKER.md follow.
+D2. **The other apps follow** (P2, P3, P4). deep_flow: `camera_person_detector`, `camera_pose_crop`, its
    chain and depth model in code. hd_trio and white_space have one pipeline each, the one their settings files run
    today (hd_trio `studio`, `umu`; white_space `public`, `studio`: `model_chain` PERSONS, the PC detector off): the
    OAK-D finds the players (YOLOv8n and its tracker), its `PERSONS` chain chosen in code, its thresholds in
    `camera_person_detector`. Today `model_chain` and the PC detector's `enabled` both pick where the players are
    found and can disagree; `model_chain` leaves their settings, and their PC person detector, its `enabled` and their
    OC-SORT trackers go (OC-SORT stays in `modules/tracker` for low_flow); a recording without tracklets plays through
-   the OAK-D (`-sim`, replay off). Then their models and runners (`person_segmenter` in hd_trio). smile: `FaceDetector` with its runner. Each app's
-   saved keys move here, once, checked by its settings-file test.
+   the OAK-D (`-sim`, replay off). Then their models and runners (`person_segmenter` in hd_trio). smile:
+   `FaceDetector` with its runner. Each app's saved keys move here, once, checked by its settings-file test.
 
 Checks, per step:
 - A1 to A3: perception's and pose's unit tests; low_flow `-sim` on PC with LowMeasure: poses, RVM masks and model
   times against a run before the change.
-- B1: the new guard test and oak4's `test_control`; low_flow `-sim` on CAMERA, fed: the camera's confidence and padding changed in
-  the panel reach the camera (its control log).
+- B1 to B3: the new guard test, the tracker's tests and oak4's `test_control`; low_flow `-sim` on CAMERA, fed: the
+  camera's confidence and padding changed in the panel reach the camera (its control log).
 - C1: the render's tests; low_flow on CAMERA: the mask's time against today's, its edges judged by eye (Matthias).
 - C2: a probe on one recording: the PC's YOLO26n-seg masks against the camera's (mask IoU, time).
 - D1, D2: each app's settings-file test; low_flow on both devices, deep_flow, white_space and hd_trio
