@@ -49,7 +49,7 @@ class Access(Enum):
     """Who writes a field, and whether the panel lets the user edit it (SETTINGS.md, Access)."""
     READ = "read"
     WRITE = "write"
-    READWRITE = "readwrite"
+    READWRITE = "readwrite"     # deprecated: two owners (SETTINGS.md, Access)
     INIT = "init"
 
 
