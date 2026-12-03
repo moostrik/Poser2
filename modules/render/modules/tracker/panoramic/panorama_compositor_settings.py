@@ -2,7 +2,7 @@
 from enum import IntEnum, auto
 
 # Local application imports
-from modules.settings import BaseSettings, Field, Widget
+from modules.settings import BaseSettings, Field
 from modules.utils import Color
 
 
@@ -43,7 +43,7 @@ class PanoramaCompositorSettings(BaseSettings):
                                        description="Grid spacing (°), the same on both axes")
     view_tilt: Field[float] = Field(0.0, access=Field.INIT,
                                     description="Where the straight images look (°), shared — shown in the footer; the rows come from the tracker")
-    show_all_observations: Field[bool] = Field(True, widget=Widget.switch,
+    show_all_observations: Field[bool] = Field(True,
                                               description="Draw every camera's own view, not just the primary")
 
 

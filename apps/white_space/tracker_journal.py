@@ -73,7 +73,7 @@ def emit_item(player: int, tracklet: Tracklet[PanoramicAnnotation]) -> list:
 
 
 class TrackerJournalSettings(BaseSettings):
-    enabled:     Field[bool] = Field(False, widget=Widget.switch,
+    enabled:     Field[bool] = Field(False,
                                      description="Capture a tracker diagnosis journal (toggles live; one folder per capture)")
     output_path: Field[str]  = Field("diagnosis", access=Field.INIT,
                                      description="Journal output directory, under the app's data path")

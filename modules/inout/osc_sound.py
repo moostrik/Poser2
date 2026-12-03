@@ -30,7 +30,7 @@ _NAN_BBOX: np.ndarray = _read_only(np.full(4, np.nan, dtype=np.float32))
 
 
 class OscSoundSettings(BaseSettings):
-    enabled: Field[bool]     = Field(True,                      widget=Widget.switch,       description="Send OSC to the sound; off sends one blackout")
+    enabled: Field[bool]     = Field(True,       description="Send OSC to the sound; off sends one blackout")
     ip: Field[str]           = Field("127.0.0.1",               widget=Widget.ip_field,     description="Target OSC IP address")
     port: Field[int]         = Field(9000, min=1024, max=65535, widget=Widget.number_field, description="Target OSC port")
     stage: Field[int]        = Field(0,                                                     description="Pipeline stage to read poses from")

@@ -38,7 +38,7 @@ class TestAccepts(unittest.TestCase):
             self.assertTrue(Widget.default.accepts(t))
 
     def test_bool_widgets(self):
-        for w in (Widget.switch, Widget.toggle, Widget.button):
+        for w in (Widget.switch, Widget.button):
             self.assertTrue(w.accepts(bool))
             self.assertFalse(w.accepts(int))
 
@@ -81,7 +81,7 @@ class TestResolve(unittest.TestCase):
 
     def test_picks_by_type(self):
         expected = {
-            "flag": Widget.toggle,
+            "flag": Widget.switch,
             "count": Widget.number,
             "ratio": Widget.slider,
             "name": Widget.input,
@@ -108,17 +108,17 @@ class TestWidgetClass(unittest.TestCase):
         self.assertEqual(Widget.button, Widget.button)
 
     def test_eq_different(self):
-        self.assertNotEqual(Widget.button, Widget.toggle)
+        self.assertNotEqual(Widget.button, Widget.switch)
 
     def test_eq_non_widget(self):
         self.assertNotEqual(Widget.button, "button")
 
     def test_hash_consistent(self):
         self.assertEqual(hash(Widget.button), hash(Widget.button))
-        self.assertNotEqual(hash(Widget.button), hash(Widget.toggle))
+        self.assertNotEqual(hash(Widget.button), hash(Widget.switch))
 
     def test_hash_usable_as_dict_key(self):
-        d = {Widget.button: "b", Widget.toggle: "t"}
+        d = {Widget.button: "b", Widget.switch: "s"}
         self.assertEqual(d[Widget.button], "b")
 
     def test_repr(self):
@@ -139,11 +139,10 @@ class TestWidgetClass(unittest.TestCase):
 
     def test_identity(self):
         self.assertIs(Widget.button, Widget.button)
-        self.assertIsNot(Widget.button, Widget.toggle)
+        self.assertIsNot(Widget.button, Widget.switch)
 
     def test_same_types_still_distinct(self):
         """Members with identical compatible types must remain separate."""
-        self.assertIsNot(Widget.switch, Widget.toggle)
         self.assertIsNot(Widget.switch, Widget.button)
         self.assertIsNot(Widget.slider, Widget.number)
         self.assertIsNot(Widget.select, Widget.radio)
@@ -171,10 +170,10 @@ class TestWidgetClass(unittest.TestCase):
 class TestWidgetResolve(unittest.TestCase):
     """Widget.resolve() maps Widget.default to a concrete widget."""
 
-    def test_bool_resolves_to_toggle(self):
+    def test_bool_resolves_to_switch(self):
         field = Field(True)
         field.__set_name__(None, "test")
-        self.assertEqual(Widget.resolve(field), Widget.toggle)
+        self.assertEqual(Widget.resolve(field), Widget.switch)
 
     def test_int_with_range_resolves_to_slider(self):
         field = Field(50, min=0, max=100)
@@ -212,9 +211,9 @@ class TestWidgetResolve(unittest.TestCase):
         self.assertEqual(Widget.resolve(field), Widget.checklist)
 
     def test_explicit_widget_returned_unchanged(self):
-        field = Field(True, widget=Widget.toggle)
+        field = Field(True, widget=Widget.button)
         field.__set_name__(None, "test")
-        self.assertEqual(Widget.resolve(field), Widget.toggle)
+        self.assertEqual(Widget.resolve(field), Widget.button)
 
 
 class TestWidgetValidation(unittest.TestCase):
@@ -231,7 +230,7 @@ class TestWidgetValidation(unittest.TestCase):
     def test_compatible_passes(self):
         # Should not raise
         Field("0.0.0.0", widget=Widget.ip_field)
-        Field(True, widget=Widget.toggle)
+        Field(True, widget=Widget.switch)
         Field(True, widget=Widget.button)
         Field(50, widget=Widget.slider, min=0, max=100)
         Field(RenderMode.SOLID, widget=Widget.radio)

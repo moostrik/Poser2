@@ -1,5 +1,5 @@
 from modules.camera import CameraResolution
-from modules.settings import BaseSettings, Field, Group, Widget
+from modules.settings import BaseSettings, Field, Group
 
 
 class SeamSettings(BaseSettings):
@@ -65,7 +65,7 @@ class PanoramicTrackerSettings(BaseSettings):
                                    description="Minimum device track age (matches) before a detection counts")
     height_filter: Field[float] = Field(0.25, min=0.0, max=1.0, step=0.05,
                                         description="Minimum box height (fraction of frame) before a detection counts")
-    zone_filter: Field[bool] = Field(True, widget=Widget.switch,
+    zone_filter: Field[bool] = Field(True,
                                      description="Ignore players past rig.zone_max_radius")
     foot_offset: Field[float] = Field(0.0, min=0.0, max=0.2, step=0.005,
                                       description="How far below the feet the detector's box bottom sits (frame heights)")

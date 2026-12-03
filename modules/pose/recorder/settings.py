@@ -10,7 +10,7 @@ class PoseRecorderSettings(BaseSettings):
     features:       Field[list] = Field([Feature["BBox"], Feature["Points2D"]], description="Features to include in recording")
 
     # ── Controls ──────────────────────────────────────────────────────
-    enabled:        Field[bool] = Field(True, widget=Widget.switch, description="Enable pose recording", block=True)
+    enabled:        Field[bool] = Field(True, description="Enable pose recording", block=True)
     start:          Field[bool] = Field(False, widget=Widget.button, description="Start recording")
     stop:           Field[bool] = Field(False, widget=Widget.button, description="Stop recording")
     recording:      Field[bool] = Field(False, access=Field.READ, description="Recording")

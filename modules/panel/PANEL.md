@@ -146,12 +146,12 @@ is a container, so its own groups are group boxes.
 A group's fields lie on a 12-column layout grid, Bootstrap's and Material's, its columns 8 px apart (the gutter); a
 box narrower than 560 px, a phone or a layer's card in a viewport row, has 4 columns, by a CSS container query on each
 group's `.poser-fields`. A widget kind spans a fixed count of columns (`controls.SPANS`): a slider and a select 4,
-three a row; a color 3; a toggle, a switch, a number and a knob 2; a button 1; a list, a timeline, a vector and a rect
+three a row; a color 3; a switch, a number and a knob 2; a button 1; a list, a timeline, a vector and a rect
 the whole row; a layer list 6, so the layer lists of one block sit two by two. A `width` hint gives the span. In 4
 columns a span of 1 or 2 stays and a wider one takes the row.
 
 A kind's span is a minimum: a widget grows column by column to the smallest span that fits its content, measured in
-the browser (`panel.fitSpans`), so it still snaps and its text is never cut. A button, a toggle, a
+the browser (`panel.fitSpans`), so it still snaps and its text is never cut. A button, a
 switch, a radio, a light and an init field fit their natural width (`Control.natural`); a slider fits its title; a
 select fits its longest option, as a native select sizes itself, so it does not change size with its value; a
 text box fits its title. A button and a light fill their cell, as a button in a Bootstrap column does, so neighbours

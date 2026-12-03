@@ -102,7 +102,7 @@ class OakGroup(BaseSettings):
     flood_light    : Field[float]           = Field(0.8, min=0.0, max=1.0, widget=Widget.slider, description="IR flood light")
     view_tilt         : Field[float]           = Field(0.0, access=Field.INIT, description="Where all four straight images look (°), positive = up")
     frame_height      : Field[int]             = Field(0, min=0, step=16, access=Field.INIT, description="Rows of all four frames (px); 0 = the sensor mode's rows")
-    auto_exposure    : Field[bool]            = Field(True, widget=Widget.switch, description="Auto exposure, all four cameras")
+    auto_exposure    : Field[bool]            = Field(True, description="Auto exposure, all four cameras")
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 

@@ -30,7 +30,7 @@ def artdmx_header(universe: int, size: int) -> bytes:
 
 
 class ArtNetSenderSettings(BaseSettings):
-    enabled:  Field[bool]  = Field(True, widget=Widget.switch, description="Send Art-Net to the lights; off is black")
+    enabled:  Field[bool]  = Field(True, description="Send Art-Net to the lights; off is black")
     ip:       Field[str]   = Field("127.0.0.1", widget=Widget.ip_field, description="Art-Net node IP address")
     universe: Field[int]   = Field(0, min=0, max=254, widget=Widget.number_field, description="Art-Net universe, the first of its universes")
     fps:      Field[float] = Field(40.0, min=1.0, max=MAX_FPS, step=1.0, description="Ticks per second; a tick sends what changed")

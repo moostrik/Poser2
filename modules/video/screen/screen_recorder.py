@@ -51,13 +51,13 @@ class ScreenRecorderState(Enum):
 
 
 class ScreenRecorderFrameSettings(BaseSettings):
-    main_window:  Field[bool]                = Field(False, widget=Widget.switch, description="Record the main window instead of the sources")
+    main_window:  Field[bool]                = Field(False, description="Record the main window instead of the sources")
     size:         Field[ScreenSize]          = Field(ScreenSize.UHD, description="Recording size preset", access=Field.READWRITE)
-    portrait:     Field[bool]                = Field(True, widget=Widget.switch, description="Upright: width and height swapped", access=Field.READWRITE)
+    portrait:     Field[bool]                = Field(True, description="Upright: width and height swapped", access=Field.READWRITE)
     width:        Field[int]                 = Field(2160, min=2, max=8192, step=2, description="Recording width (px); a change sets the preset to CUSTOM", access=Field.READWRITE)
     height:       Field[int]                 = Field(3840, min=2, max=8192, step=2, description="Recording height (px); a change sets the preset to CUSTOM", access=Field.READWRITE)
     snap:         Field[bool]                = Field(False, widget=Widget.button, description="Set the size to the first source's")
-    fill:         Field[bool]                = Field(False, widget=Widget.switch, description="Fill the frame and cut the overhang, instead of black bars")
+    fill:         Field[bool]                = Field(False, description="Fill the frame and cut the overhang, instead of black bars")
 
 
 class ScreenRecorderQualitySettings(BaseSettings):
@@ -70,7 +70,7 @@ class ScreenRecorderQualitySettings(BaseSettings):
 class ScreenRecorderRecordSettings(BaseSettings):
     start:        Field[bool]                = Field(False, widget=Widget.button, description="Start screen recording")
     stop:         Field[bool]                = Field(False, widget=Widget.button, description="Stop screen recording and hold the take")
-    look_back:    Field[bool]                = Field(False, widget=Widget.switch, description="Keep the last seconds all the time; Stop holds them")
+    look_back:    Field[bool]                = Field(False, description="Keep the last seconds all the time; Stop holds them")
     duration:     Field[float]               = Field(0.0, min=0.0, max=120.0, description="Recording length (s); 0 or above the maximum uses the maximum")
     ram_reserve:  Field[float]               = Field(8.0, min=1.0, max=64.0, description="RAM left free for Windows and the app (GB)")
     state:        Field[ScreenRecorderState] = Field(ScreenRecorderState.IDLE, access=Field.READ, description="Idle, recording, held, encoding or error")
@@ -83,7 +83,7 @@ class ScreenRecorderTakeSettings(BaseSettings):
     seek:         Field[float]               = Field(-1.0, visible=False, saved=False, description="Where the bar was pressed, as a fraction of the length; -1 otherwise")
     in_out:       Field[list[float]]         = Field([0.0, 1.0], widget=Widget.timeline, options=playhead, drag=scrub, seek=seek, saved=False,
                                                      label="In / Out", description="The part of the held take that save writes", access=Field.READWRITE)
-    play:         Field[bool]                = Field(False, widget=Widget.switch, saved=False, description="Play the held take between in and out, looped, over the main window; the show waits", access=Field.READWRITE)
+    play:         Field[bool]                = Field(False, saved=False, description="Play the held take between in and out, looped, over the main window; the show waits", access=Field.READWRITE)
     save:         Field[bool]                = Field(False, widget=Widget.button, description="Write the held take between in and out")
     discard:      Field[bool]                = Field(False, widget=Widget.button, description="Let the held take go")
     name:         Field[str]                 = Field("", widget=Widget.input, description="Added to the file name")

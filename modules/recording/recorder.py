@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 
 class RecorderSettings(BaseSettings):
-    enabled:            Field[bool]             = Field(True, widget=Widget.switch, block=True, description="Enable video recording")
+    enabled:            Field[bool]             = Field(True, block=True, description="Enable video recording")
     name:               Field[str]              = Field("", widget=Widget.input, description="Recording name")
     start:              Field[bool]             = Field(False, widget=Widget.button, description="Start recording")
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop recording")

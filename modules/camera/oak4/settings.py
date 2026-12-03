@@ -23,7 +23,7 @@ class DepthSettings(BaseSettings):
     """The camera's depth filters, live. A pixel that fails a filter reads 0, no depth."""
     confidence:    Field[int]   = Field(125, min=DEPTH_SCORE_RANGE[0], max=DEPTH_SCORE_RANGE[1], widget=Widget.slider, block=True, description="Drops depth the model is less sure of than this")
     edge:           Field[int]   = Field(10, min=DEPTH_SCORE_RANGE[0], max=DEPTH_SCORE_RANGE[1], widget=Widget.slider, description="Drops pixels with an edge magnitude below this")
-    temporal_filter: Field[bool] = Field(False, widget=Widget.switch, description="Average depth over time", block=True)
+    temporal_filter: Field[bool] = Field(False, description="Average depth over time", block=True)
     temporal_alpha: Field[float] = Field(0.4, min=0.0, max=1.0, widget=Widget.slider, description="Weight of the new frame; lower smooths more")
     temporal_delta: Field[int]   = Field(100, min=DEPTH_SCORE_RANGE[0], max=DEPTH_SCORE_RANGE[1], widget=Widget.slider, description="Disparity change above which a pixel is not averaged")
     near:           Field[float] = Field(0.0, min=0.0, max=FAR_LIMIT_M, step=0.05, widget=Widget.slider, description="Drops depth nearer than this (m)", block=True)

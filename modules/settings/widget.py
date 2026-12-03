@@ -27,7 +27,6 @@ class Widget(Enum):
     default = auto()
     # bool widgets
     switch = auto()
-    toggle = auto()
     button = auto()
     status = auto()         # read-only light: "<label> OK" or "<label> WARNING" in the color of a utils.Verdict; with
                             # `options` naming a field, the label and its value
@@ -112,9 +111,9 @@ class Widget(Enum):
                 return cls.switch_list
             return cls.checklist
 
-        # bool → toggle
+        # bool → switch
         if ft is bool:
-            return cls.toggle
+            return cls.switch
 
         # int / float with min+max → slider, otherwise → number
         if ft in (int, float):
@@ -153,7 +152,6 @@ class Widget(Enum):
 _TYPES: dict[Widget, tuple[type, ...] | None] = {
     Widget.default: None,
     Widget.switch: (bool,),
-    Widget.toggle: (bool,),
     Widget.button: (bool,),
     Widget.status: (Enum,),
     Widget.slider: (int, float),

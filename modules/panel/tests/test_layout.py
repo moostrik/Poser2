@@ -18,8 +18,7 @@ class Widths(BaseSettings):
     gain: Field[float] = Field(1.0, min=0.0, max=2.0)
     mode: Field[Mode] = Field(Mode.A)
     tint: Field[Color] = Field(Color(1.0, 1.0, 1.0, 1.0))
-    on: Field[bool] = Field(True, widget=Widget.toggle)
-    switch: Field[bool] = Field(True, widget=Widget.switch)
+    switch: Field[bool] = Field(True)
     count: Field[int] = Field(1, widget=Widget.number)
     knob: Field[float] = Field(1.0, min=0.0, max=2.0, widget=Widget.knob)
     go: Field[bool] = Field(False, widget=Widget.button)
@@ -45,8 +44,8 @@ class TestColumnSpan(unittest.TestCase):
     def test_a_color_spans_three(self) -> None:
         self.assertEqual(self.span("tint"), 3)
 
-    def test_a_toggle_switch_number_and_knob_span_two(self) -> None:
-        for name in ("on", "switch", "count", "knob"):
+    def test_a_switch_number_and_knob_span_two(self) -> None:
+        for name in ("switch", "count", "knob"):
             self.assertEqual(self.span(name), 2, name)
 
     def test_a_button_spans_one(self) -> None:
@@ -64,9 +63,9 @@ class TestColumnSpan(unittest.TestCase):
     def test_every_widget_has_a_span(self) -> None:
         self.assertEqual(set(Widget) - set(SPANS), {Widget.default})
 
-    def test_a_button_toggle_switch_radio_and_light_fit_their_natural_width(self) -> None:
+    def test_a_button_switch_radio_and_light_fit_their_natural_width(self) -> None:
         natural = {widget for widget, cls in CONTROLS.items() if cls.natural}
-        self.assertEqual(natural, {Widget.button, Widget.toggle, Widget.switch, Widget.radio, Widget.status,
+        self.assertEqual(natural, {Widget.button, Widget.switch, Widget.radio, Widget.status,
                                    Widget.default})
         self.assertTrue(InitField.natural)
 

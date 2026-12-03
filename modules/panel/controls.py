@@ -28,7 +28,7 @@ GROUP_HUES: int = 5         # the hues the top groups take in turn (panel.css, `
 # The columns a widget spans at least; the widgets that show a list or a line of values fill the row, a layer list
 # half of it, so two sit side by side
 SPANS: dict[Widget, int] = {
-    Widget.switch: 2, Widget.toggle: 2, Widget.button: 1, Widget.status: 2,
+    Widget.switch: 2, Widget.button: 1, Widget.status: 2,
     Widget.slider: 4, Widget.log_slider: 4, Widget.number: 2, Widget.knob: 2, Widget.number_field: 2,
     Widget.timeline: 12,
     Widget.select: 4, Widget.radio: 4,
@@ -347,24 +347,6 @@ class Status(Control):
             hidden.classes(add="invisible")
         self.badge.classes(add=VERDICT_CLASSES[verdict.name],
                            remove=" ".join(c for name, c in VERDICT_CLASSES.items() if name != verdict.name))
-
-
-class Toggle(Control):
-    widget = Widget.toggle
-    natural = True
-
-    def build(self) -> None:
-        self.button = self.tooltip(ui.button(self.label).props("dense" + self.lock(readonly=False)))
-        self.button.classes("w-full")
-        self.show(self.shown)
-        if not self.locked:
-            self.button.on_click(lambda: self.commit(not self.value()))
-
-    def show(self, value: Any) -> None:
-        if value:
-            self.button.props("color=primary", remove="outline").classes(remove="poser-muted")
-        else:
-            self.button.props("outline", remove="color").classes(add="poser-muted")
 
 
 class ActionButton(Control):
