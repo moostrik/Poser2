@@ -45,7 +45,7 @@ class PlayerSettings(BaseSettings):
     scrub:              Field[float]            = Field(-1.0, visible=False, saved=False, description="Where the dragged marker is, as a fraction of the length; -1 when none is")
     seek:               Field[float]            = Field(-1.0, visible=False, saved=False, description="Where the bar was pressed, as a fraction of the length; -1 otherwise")
     in_out:             Field[list[float]]      = Field([0.0, 1.0], widget=Widget.timeline, options=playhead, drag=scrub, seek=seek, saved=False, label="In / Out", block=True,
-                                                        description="In and out markers, fractions of the length (0-1); kept per recording", access=Field.READWRITE)
+                                                        description="In and out markers, fractions of the length (0-1); kept per recording")
     current_chunk:      Field[int]              = Field(0, access=Field.READ, block=True, description="Current chunk")
     max_chunks:         Field[int]              = Field(0, access=Field.READ, description="Total chunks")
     video_path:         Field[str]              = Field("recordings", access=Field.INIT, block=True, description="Video recordings directory")
