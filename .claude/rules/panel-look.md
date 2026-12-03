@@ -7,10 +7,10 @@ paths:
 # Panel look
 
 - The look is CSS written once, not set per control
-- A part takes the hue of the part it sits in
+- The hue comes from the panel or group the widget sits in
 - Grey text is a name
-- White is what you click, change or grab
-- The hue marks what is on, chosen or how much, and what you hold while you hold it; nothing else marks it
+- In the interface white is for values you can change
+- Hue marks what is on, chosen or how much, and what you hold while you hold it; nothing else marks it
 - A grey filled box is a button
 - Status colors mark only a status
 - Dim is what cannot be changed now
