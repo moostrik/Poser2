@@ -149,6 +149,7 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 - Start each Bash command with the program itself (no `cd`, env-var prefix or heredoc) so it matches the allow-rules in `.claude/settings.json`
 - Prefer Edit/Write over scripts for changing files
 - Run a test of the app or a GPU harness only on the user's go, and only what the plan names
+- Leave 5 s between two runs on an OAK4; restarted sooner it can start wrong
 - Before each run, say in one line what it measures and how long it takes
 - A run lasts only as long as the test needs
 - Stop a run at twice the time you stated, and say so
