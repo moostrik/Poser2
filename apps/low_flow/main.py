@@ -27,6 +27,7 @@ from .settings import PerceptionDevice, PerceptionGroup, Settings, Stage
 from .render import LowFlowRender
 
 DATA_PATH = 'apps/low_flow/data'
+TRACKS: list[Track] = [Track.VIDEO, Track.TRACKLETS, Track.POSES, Track.PLAYERS]     # what the app plays and records
 
 
 class LowFlowMain:
@@ -63,9 +64,9 @@ class LowFlowMain:
         self.cameras: list[CameraSource] = []
         self.player: Player | None = None
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
-        self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, data_path=DATA_PATH)
+        self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS)
         if self.settings.setup.camera.sim_enabled:
-            self.player = Player(self.settings.setup.camera.simulator, num_cams, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
+            self.player = Player(self.settings.setup.camera.simulator, num_cams, TRACKS, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
         if self.player is not None and replaying:
             # the recordings on the host, without a device
             for i in range(num_cams):
@@ -196,11 +197,11 @@ class LowFlowMain:
             if isinstance(source, Camera):
                 source.add_masks_callback(self._on_camera_masks)
         # What each camera's frames wait for from the first: its tracklets with the players held and the poses; of a
-        # replay those the recording holds (`_expect_held_tracks`)
+        # replay those the recording plays (`_expect_played_tracks`)
         for source in self.cameras:
             self.recorder.expect_tracks(source.cam_id, tracklets=not replaying, poses=not replaying, players=not replaying)
         if self.player is not None and replaying:
-            self.player.add_jump_callback(partial(self._expect_held_tracks, self.player))
+            self.player.add_jump_callback(partial(self._expect_played_tracks, self.player))
 
     def start(self) -> None:
         self.panel_server.start()
@@ -254,12 +255,13 @@ class LowFlowMain:
         hand-over, stamped here; the recorder packs them on its own thread."""
         self.recorder.submit_poses(poses, timestamps, time.perf_counter())
 
-    def _expect_held_tracks(self, player: Player) -> None:
+    def _expect_played_tracks(self, player: Player) -> None:
         """A recording starts to play on the camera's perception, on the player's thread: the recorder hears whether
-        tracklets, poses and players come, which they do where the recording holds them."""
+        tracklets, poses and players come, which they do where the camera's frames play them."""
         for source in self.cameras:
-            self.recorder.expect_tracks(source.cam_id, tracklets=Track.TRACKLETS in player.held, poses=Track.POSES in player.held,
-                                        players=Track.PLAYERS in player.held)
+            c: int = source.cam_id
+            self.recorder.expect_tracks(c, tracklets=player.plays(c, Track.TRACKLETS), poses=player.plays(c, Track.POSES),
+                                        players=player.plays(c, Track.PLAYERS))
 
     def _on_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """The camera's tracklets, on the uploader's thread: the tracker's update at their capture time, once they have

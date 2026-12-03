@@ -39,7 +39,7 @@ def feed(rec) -> None:
         frame = cam_frame(0, i * 20, t)
         assert frame.readings is not None
         rec.submit_frame(replace(frame, readings=replace(frame.readings, tilt=-20.0 + i)))
-        if Track.DEPTH in rec.settings.tracks:
+        if rec.with_depth:
             rec.submit_frame(CameraFrame(0, FrameType.DEPTH, np.full((120, 160), 3000, np.uint16), t,
                                          confidence=np.full((120, 160), 200, np.uint8), straightened=False))
         rec.submit_tracklets(cam_tracklets(0, t))

@@ -9,7 +9,7 @@ from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
 from modules.camera.oakd import CameraPersonDetectorSettings, OakCameraSettings, WarpSettings
-from modules.recording import PlayerSettings, RecorderSettings, Track
+from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
@@ -114,7 +114,7 @@ class OakGroup(BaseSettings):
     cam_2     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     cam_3     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]   = Group(CameraHealthSettings)
-    simulator : Group[PlayerSettings]         = Group(PlayerSettings, defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
+    simulator : Group[PlayerSettings]         = Group(PlayerSettings)
     camera_person_detector  : Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
     frame_sync: Group[CameraSyncSettings]         = Group(CameraSyncSettings)
     tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings)

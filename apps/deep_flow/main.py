@@ -26,6 +26,7 @@ from .settings import Settings, Stage
 from .render import DeepFlowRender
 
 DATA_PATH = 'apps/deep_flow/data'
+TRACKS: list[Track] = [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE, Track.TRACKLETS, Track.POSES, Track.PLAYERS]     # what the app plays and records
 
 
 class DeepFlowMain:
@@ -61,9 +62,9 @@ class DeepFlowMain:
         self.cameras: list[CameraSource] = []
         self.player: Player | None = None
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
-        self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, data_path=DATA_PATH)
+        self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS)
         if self.settings.setup.camera.sim_enabled:
-            self.player = Player(self.settings.setup.camera.simulator, num_cams, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
+            self.player = Player(self.settings.setup.camera.simulator, num_cams, TRACKS, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
         if self.player is not None and replaying:
             # the recordings on the host, without a device
             for i in range(num_cams):
@@ -92,11 +93,11 @@ class DeepFlowMain:
             source.add_frame_callback(self.recorder.submit_frame)
             source.add_tracklet_callback(self.uploader.submit_tracklets)
         # What each camera's frames wait for from the first: tracklets with the players held, of a replay where the
-        # recording holds them (`_expect_held_tracks`), and the poses, of a replay so too
+        # recording plays them (`_expect_played_tracks`), and the poses, of a replay so too
         for i in range(num_cams):
             self.recorder.expect_tracks(i, tracklets=not replaying, poses=not replaying, players=not replaying)
         if self.player is not None and replaying:
-            self.player.add_jump_callback(partial(self._expect_held_tracks, self.player))
+            self.player.add_jump_callback(partial(self._expect_played_tracks, self.player))
         # The tracklets in the straight image: to the board, their players to it for the perception monitor, and to
         # the recorder
         self._players: dict[int, TrackletDict[None]] = {}          # each camera's newest, on the uploader's thread
@@ -179,12 +180,13 @@ class DeepFlowMain:
         hand-over, stamped here; the recorder packs them on its own thread."""
         self.recorder.submit_poses(poses, timestamps, time.perf_counter())
 
-    def _expect_held_tracks(self, player: Player) -> None:
+    def _expect_played_tracks(self, player: Player) -> None:
         """A recording starts to play, on the player's thread: the recorder hears whether tracklets, poses and players
-        come, which they do where the recording holds them."""
+        come, which they do where the camera's frames play them."""
         for source in self.cameras:
-            self.recorder.expect_tracks(source.cam_id, tracklets=Track.TRACKLETS in player.held, poses=Track.POSES in player.held,
-                                        players=Track.PLAYERS in player.held)
+            c: int = source.cam_id
+            self.recorder.expect_tracks(c, tracklets=player.plays(c, Track.TRACKLETS), poses=player.plays(c, Track.POSES),
+                                        players=player.plays(c, Track.PLAYERS))
 
     def _on_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """A camera's tracklets in the straight image, on the uploader's thread: the players it holds, with every other

@@ -176,9 +176,6 @@
         "temp_path": "temp",
         "video_encoder": "iGPU",
         "video_codec": "H264",
-        "tracks": [
-          "VIDEO"
-        ],
         "enabled": true,
         "split_seconds": 60
       },

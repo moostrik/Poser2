@@ -27,6 +27,7 @@ from .render import HDTrioRender
 logger = logging.getLogger(__name__)
 
 DATA_PATH = 'apps/hd_trio/data'
+TRACKS: list[Track] = [Track.VIDEO, Track.TRACKLETS]     # what the app plays and records
 
 
 def connect_recorders(video_recorder: Recorder, pose_recorder: PoseRecorder) -> None:
@@ -67,7 +68,7 @@ class HDTrioMain:
         self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, max_players, extras=SoundExtras(self.sequencer))
         self.sequencer.add_state_callback(self.board.set_sequencer_state)
         self.sequencer.add_state_callback(self.osc_sound.set_sequencer_state)
-        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, data_path=DATA_PATH)
+        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS)
         self.pose_recorder = PoseRecorder(self.settings.setup.session.pose, data_path=DATA_PATH,
                                           called=lambda: self.settings.setup.session.video.enabled)
         connect_recorders(self.video_recorder, self.pose_recorder)
@@ -85,7 +86,7 @@ class HDTrioMain:
         self.cameras: list[CameraSource] = []
         self.player: Player | None = None
         if self.settings.setup.camera.sim_enabled:
-            self.player = Player(self.settings.setup.camera.simulator, num_cams, data_path=DATA_PATH)
+            self.player = Player(self.settings.setup.camera.simulator, num_cams, TRACKS, data_path=DATA_PATH)
             if self.settings.setup.camera.replay:
                 # the recordings on the host, without a device
                 for i in range(num_cams):
@@ -127,14 +128,14 @@ class HDTrioMain:
             camera.add_frame_callback(self.video_recorder.submit_frame)
             camera.add_tracklet_callback(self.uploader.submit_tracklets)
         # What each camera's captures wait for from the first: the tracklets of the device's YOLO, live and through the
-        # clip camera (a replay's where the recording holds them, `_expect_held_tracklets`), and the poses of each image
+        # clip camera (a replay's where the recording plays them, `_expect_played_tracklets`), and the poses of each image
         # set; a recording without tracklets has no players in a replay and plays through the OAK-D (-sim, replay off). The tracklets go through the uploader, which straightens
         # and mirrors them as their frame; the OAK-D's warp on the device delivers them straight already
         replaying: bool = self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay
         for i in range(num_cams):
             self.video_recorder.expect_tracks(i, tracklets=not replaying, poses=True)
         if self.player is not None and replaying:
-            self.player.add_jump_callback(partial(self._expect_held_tracklets, self.player))
+            self.player.add_jump_callback(partial(self._expect_played_tracklets, self.player))
 
         # DETECTION
         features.configure_features(max_players)
@@ -268,11 +269,11 @@ class HDTrioMain:
         hand-over, stamped here; the recorder packs them on its own thread."""
         self.video_recorder.submit_poses(poses, timestamps, time.perf_counter())
 
-    def _expect_held_tracklets(self, player: Player) -> None:
+    def _expect_played_tracklets(self, player: Player) -> None:
         """A recording starts to play, on the player's thread: the recorder hears whether tracklets come, which they do
-        where the recording holds them."""
+        where the camera's frames play them."""
         for camera in self.cameras:
-            self.video_recorder.expect_tracks(camera.cam_id, tracklets=Track.TRACKLETS in player.held, poses=True)
+            self.video_recorder.expect_tracks(camera.cam_id, tracklets=player.plays(camera.cam_id, Track.TRACKLETS), poses=True)
 
     def _update_poses(self, now: float) -> None:
         """The render tick drives the pipeline's output domain (LERP) at the frame's time."""

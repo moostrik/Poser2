@@ -102,9 +102,6 @@
         "video_codec": "H264",
         "container": "MP4",
         "video_quality": 0,
-        "tracks": [
-          "VIDEO"
-        ],
         "enabled": true,
         "split_seconds": 60,
         "output_path": "recordings",

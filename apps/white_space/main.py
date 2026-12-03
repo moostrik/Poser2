@@ -29,6 +29,7 @@ from .tracker_journal import TrackerJournal
 
 APP_NAME = 'white_space'
 DATA_PATH = 'apps/white_space/data'
+TRACKS: list[Track] = [Track.VIDEO, Track.TRACKLETS]     # what the app plays and records
 
 import logging
 logger = logging.getLogger(__name__)
@@ -64,7 +65,7 @@ class WhiteSpaceMain:
         # tick, so it is a pose like any other from there.
         self.dummy = Dummy(self.settings.setup.pose_instrument.dummy, ps.angle_extractor, ps.angle_calibrator, dummy_id(max_players),
                            Path(DATA_PATH) / "poses.json")
-        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, data_path=DATA_PATH)
+        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS)
 
         # CAMERA
         self.cameras: list[CameraSource] = []
@@ -72,7 +73,7 @@ class WhiteSpaceMain:
         if self.settings.setup.camera.sim_enabled:
             # The rig is uniform: mono cameras decode their clips straight to gray
             gray = not self.settings.setup.camera.cameras[0].color
-            self.player = Player(self.settings.setup.camera.simulator, num_cams, data_path=DATA_PATH, gray=gray)
+            self.player = Player(self.settings.setup.camera.simulator, num_cams, TRACKS, data_path=DATA_PATH, gray=gray)
             if self.settings.setup.camera.replay:
                 # the recordings on the host, without a device
                 for i in range(num_cams):
@@ -107,14 +108,14 @@ class WhiteSpaceMain:
             camera.add_frame_callback(self.video_recorder.submit_frame)
             camera.add_tracklet_callback(self.uploader.submit_tracklets)
         # What each camera's captures wait for from the first: the tracklets of the device's YOLO, live and through the
-        # clip camera (a replay's where the recording holds them, `_expect_held_tracklets`), and the poses of each image
+        # clip camera (a replay's where the recording plays them, `_expect_played_tracklets`), and the poses of each image
         # set; a recording without tracklets has no players in a replay and plays through the OAK-D (-sim, replay off). The tracklets go through the uploader, which straightens
         # and mirrors them as their frame; the OAK-D's warp on the device delivers them straight already
         replaying: bool = self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay
         for i in range(num_cams):
             self.video_recorder.expect_tracks(i, tracklets=not replaying, poses=True)
         if self.player is not None and replaying:
-            self.player.add_jump_callback(partial(self._expect_held_tracklets, self.player))
+            self.player.add_jump_callback(partial(self._expect_played_tracklets, self.player))
 
         # DETECTION
         features.configure_features(max_players)
@@ -266,11 +267,11 @@ class WhiteSpaceMain:
         hand-over, stamped here; the recorder packs them on its own thread."""
         self.video_recorder.submit_poses(poses, timestamps, time.perf_counter())
 
-    def _expect_held_tracklets(self, player: Player) -> None:
+    def _expect_played_tracklets(self, player: Player) -> None:
         """A recording starts to play, on the player's thread: the recorder hears whether tracklets come, which they do
-        where the recording holds them."""
+        where the camera's frames play them."""
         for camera in self.cameras:
-            self.video_recorder.expect_tracks(camera.cam_id, tracklets=Track.TRACKLETS in player.held, poses=True)
+            self.video_recorder.expect_tracks(camera.cam_id, tracklets=player.plays(camera.cam_id, Track.TRACKLETS), poses=True)
 
     def _column_to_azimuth(self, cam_id: int, x: float) -> float:
         """A camera column's world azimuth in radians, through the tracker's own geometry."""

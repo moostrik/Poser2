@@ -64,10 +64,7 @@
         "container": "MKV",
         "video_encoder": "iGPU",
         "temp_path": "temp",
-        "output_path": "recordings",
-        "tracks": [
-          "VIDEO"
-        ]
+        "output_path": "recordings"
       }
     },
     "perception": {

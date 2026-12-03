@@ -6,8 +6,8 @@ and, when a chunk ends, merged into one `<cam>_<chunk>.mkv` per camera with the 
 the chunk's info line and one line per frame.
 
 The items of one capture are brought together by a `RecordingJoin`, on its own thread, which this
-recorder's thread starts and stops: the color frame, its depth when
-DEPTH is in `tracks` and the camera sends it, the camera's tracklets and the host's poses,
+recorder's thread starts and stops: the color frame, its depth when the recorder records depth
+(`depth`) and the camera sends it, the camera's tracklets and the host's poses,
 each part settled by the order its track comes in. A camera that sends no depth is recorded color
 only. What waits for the encoders, queued here and in the writers, is bounded in bytes (`HELD`); beyond
 it a capture is dropped whole, before any part of it is written, so every track and the metadata of a
@@ -49,12 +49,12 @@ logger = logging.getLogger(__name__)
 
 class RecorderSettings(BaseSettings):
     enabled:            Field[bool]             = Field(True, block=True, description="Enable video recording")
+    recording:          Field[bool]             = Field(False, access=Field.READ, description="Whether a recording runs")
     name:               Field[str]              = Field("", widget=Widget.input, description="Recording name")
     start:              Field[bool]             = Field(False, widget=Widget.button, description="Start recording")
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop recording")
     split:              Field[bool]             = Field(False, widget=Widget.button, description="Split chunk")
     split_seconds:      Field[float]            = Field(60, min=1, max=60, widget=Widget.number, description="Length of a chunk (s)")
-    recording:          Field[bool]             = Field(False, access=Field.READ, description="Whether a recording runs")
     join_queued:        Field[int]              = Field(0, access=Field.READ, description="Items waiting in the join's inbox")
 
     video_codec:        Field[ClipCodec]        = Field(ClipCodec.H264, access=Field.INIT, block=True, description="The color's codec")
@@ -65,7 +65,6 @@ class RecorderSettings(BaseSettings):
     fps:                Field[float]            = Field(30.0, access=Field.INIT, description="Camera frame rate (fps)")
     temp_path:          Field[str]              = Field("temp", access=Field.INIT, description="Temporary files directory")
     output_path:        Field[str]              = Field("recordings", access=Field.INIT, description="Video recordings directory")
-    tracks:             Field[list[Track]]      = Field([Track.VIDEO], access=Field.INIT, visible=False, description="Image tracks to record")
 
 
 STOP_WAIT: float = 1.0          # s a stopping recording waits for the parts its last captures wait for
@@ -86,7 +85,8 @@ class RecState(Enum):
     STOP =  auto()
 
 class Recorder(Thread):
-    def __init__(self, settings: RecorderSettings, num_cams: int, data_path: str = "") -> None:
+    def __init__(self, settings: RecorderSettings, num_cams: int, data_path: str = "", depth: bool = False) -> None:
+        """``depth``: each camera's depth and its confidence are recorded beside its color, where it sends them."""
         super().__init__()
         self.temp_path: Path = Path(settings.temp_path)
         self.data_path: str = data_path
@@ -95,7 +95,7 @@ class Recorder(Thread):
         self.num_cams: int = num_cams
 
         self.container: Container = settings.container
-        self.with_depth: bool = Track.DEPTH in settings.tracks
+        self.with_depth: bool = depth
         if self.container == Container.MP4 and self.with_depth:
             logger.warning("An mp4 chunk holds no depth: recording color only")
             self.with_depth = False

@@ -27,7 +27,7 @@ class ReadoutsTest(unittest.TestCase):
     def setUp(self) -> None:
         settings = PlayerSettings()
         settings.fps = 30.0
-        self.player: Player = Player(settings, 1)
+        self.player: Player = Player(settings, 1, [Track.VIDEO, Track.DEPTH])
         self.player.timeline = Timeline.of([30, 30], [0.0, 1.0])
 
     def show(self, chunk: int, frame_id: int) -> None:
@@ -70,30 +70,22 @@ class ReadoutsTest(unittest.TestCase):
 
 
 class TracksTest(unittest.TestCase):
-    def test_what_the_app_or_the_recording_says_is_not_saved(self) -> None:
-        settings = PlayerSettings(expected_tracks=[Track.VIDEO, Track.DEPTH, Track.TRACKLETS])
-        settings.initialize()
-        settings.held_tracks = [Track.VIDEO, Track.DEPTH]
-        saved: dict = settings.to_dict()
-        self.assertNotIn('expected_tracks', saved)
-        self.assertNotIn('held_tracks', saved)
-
-    def test_an_old_tracks_key_is_ignored(self) -> None:
-        settings = PlayerSettings(expected_tracks=[Track.VIDEO, Track.DEPTH])
-        settings.update_from_dict({'tracks': ['VIDEO'], 'folder': 'take'})
+    def test_the_app_names_its_tracks_in_the_constructor_and_old_keys_are_ignored(self) -> None:
+        settings = PlayerSettings()
+        settings.update_from_dict({'tracks': ['VIDEO'], 'expected_tracks': ['VIDEO'], 'held_tracks': ['VIDEO'], 'folder': 'take'})
         settings.initialize()
         self.assertEqual(settings.folder, 'take')
-        self.assertNotIn('tracks', settings.to_dict())
-        self.assertEqual(Player(settings, 1).tracks, [Track.VIDEO, Track.DEPTH])
+        self.assertFalse({'tracks', 'expected_tracks', 'held_tracks'} & set(settings.to_dict()))
+        self.assertEqual(Player(settings, 1, [Track.VIDEO, Track.DEPTH]).tracks, [Track.VIDEO, Track.DEPTH])
 
 
 class HeldTracksTest(unittest.TestCase):
-    """The panel's list of the tracks the folder holds, through the player's thread; nothing is loaded."""
+    """The tracks the folder holds, probed on the player's thread when it opens; nothing is loaded."""
 
     def setUp(self) -> None:
-        settings = PlayerSettings(expected_tracks=[Track.VIDEO, Track.DEPTH])
+        settings = PlayerSettings()
         settings.initialize()
-        self.player: Player = Player(settings, 1)
+        self.player: Player = Player(settings, 1, [Track.VIDEO, Track.DEPTH])
         self.player.folders = {'take': RecordingFolder('take', Path('no such folder'), 0)}
         for name in ('_load', '_finished_loading'):
             patcher = patch.object(Player, name, return_value=False)
@@ -102,21 +94,19 @@ class HeldTracksTest(unittest.TestCase):
 
     def wait_held(self, held: list[Track]) -> None:
         deadline: float = time.perf_counter() + 2.0
-        while self.player.settings.held_tracks != held and time.perf_counter() < deadline:
+        while self.player.held != held and time.perf_counter() < deadline:
             time.sleep(0.01)
-        self.assertEqual(self.player.settings.held_tracks, held)
+        self.assertEqual(self.player.held, held)
 
-    def test_empty_before_a_folder_opens_and_at_a_stop_its_tracks_at_each_start(self) -> None:
+    def test_none_before_a_folder_opens_its_tracks_once_it_does(self) -> None:
         held: list[Track] = [Track.VIDEO, Track.DEPTH, Track.TRACKLETS]
-        self.assertEqual(self.player.settings.held_tracks, [])
+        self.assertEqual(self.player.held, [])
         with patch.object(RecordingFolder, 'probe', return_value=FolderProbe([30], set(held))) as probe:
             self.player.start()
             try:
-                self.assertEqual(self.player.settings.held_tracks, [])
                 self.player.settings.folder = 'take'
                 self.wait_held(held)
                 self.player.settings.stop = True
-                self.wait_held([])
                 PlayerSettings.start.fire(self.player.settings)
                 self.wait_held(held)
             finally:
@@ -133,12 +123,12 @@ class HeldTracksTest(unittest.TestCase):
 
 
 class MissingTracksTest(unittest.TestCase):
-    """A folder that opens names the expected tracks it does not hold, in one warning."""
+    """A folder that opens names the app's tracks it does not hold, in one warning."""
 
     def setUp(self) -> None:
-        settings = PlayerSettings(expected_tracks=[Track.VIDEO, Track.DEPTH, Track.POSES])
+        settings = PlayerSettings()
         settings.initialize()
-        self.player: Player = Player(settings, 1)
+        self.player: Player = Player(settings, 1, [Track.VIDEO, Track.DEPTH, Track.POSES])
         self.player.folders = {'take': RecordingFolder('take', Path('no such folder'), 0)}
 
     def open(self, held: set[Track]) -> None:
@@ -151,7 +141,7 @@ class MissingTracksTest(unittest.TestCase):
                 self.open({Track.VIDEO})
             self.assertEqual([r.getMessage() for r in logs.records], ['take holds no DEPTH, POSES track'])
 
-    def test_a_folder_with_every_expected_track_warns_of_none(self) -> None:
+    def test_a_folder_with_every_track_of_the_app_warns_of_none(self) -> None:
         with self.assertNoLogs('modules.recording.player.player', 'WARNING'):
             self.open({Track.VIDEO, Track.DEPTH, Track.POSES, Track.TRACKLETS})
 

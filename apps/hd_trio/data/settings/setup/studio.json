@@ -720,9 +720,6 @@
         "temp_path": "temp",
         "video_encoder": "iGPU",
         "video_codec": "H264",
-        "tracks": [
-          "VIDEO"
-        ],
         "container": "MP4",
         "enabled": false,
         "split_seconds": 10

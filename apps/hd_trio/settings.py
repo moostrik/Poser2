@@ -7,7 +7,7 @@ from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
 from modules.camera.oakd import CameraPersonDetectorSettings, ColorSensorSettings, OakCameraSettings, WarpSettings
-from modules.recording import PlayerSettings, RecorderSettings, Track
+from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
@@ -158,7 +158,7 @@ class OakGroup(BaseSettings):
     cam_1        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     cam_2        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]      = Group(CameraHealthSettings)
-    simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[fps], defaults={"expected_tracks": [Track.VIDEO, Track.TRACKLETS]})
+    simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[fps])
     camera_person_detector: Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
     tracker      : Group[PerCamTrackerSettings]  = Group(PerCamTrackerSettings)
     frame_sync   : Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])

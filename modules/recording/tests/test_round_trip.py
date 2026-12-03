@@ -102,12 +102,11 @@ class RoundTripTest(unittest.TestCase):
             self.assertAlmostEqual(metadata.frames[3].video_latency or 0.0, 0.01)
 
             settings = PlayerSettings()
-            settings.expected_tracks = list(Track)
             settings.video_decoder = video.Hardware.iGPU
             settings.video_path = 'recordings'
             settings.fps = 120.0
             settings.folder = chunks[0].parent.name
-            player = Player(settings, 1, str(root))
+            player = Player(settings, 1, list(Track), str(root))
             played: list[tuple[FrameType, int, FrameReadings | None]] = []
             moments: list[tuple[float, float | None]] = []      # when each color frame came, and its capture on the play's clock
             player.add_frame_callback(lambda clip: played.append((clip.kind, int(np.median(clip.image)),
@@ -192,12 +191,11 @@ class ConfidencePlaybackTest(unittest.TestCase):
             self.assertEqual(keyframes[1], keyframes[0])
 
             settings = PlayerSettings()
-            settings.expected_tracks = list(Track)
             settings.video_decoder = video.Hardware.iGPU
             settings.video_path = 'recordings'
             settings.fps = 30.0
             settings.folder = chunk.parent.name
-            play = Player(settings, 1, str(root))
+            play = Player(settings, 1, list(Track), str(root))
             depths: list[tuple[int, float | None]] = []      # each depth's frame, and its confidence's median
             play.add_frame_callback(lambda clip: depths.append(
                 (round((int(np.median(clip.image)) - 1000) / 30), float(np.median(clip.confidence)) if clip.confidence is not None else None))
@@ -432,9 +430,10 @@ class StraightImageTest(unittest.TestCase):
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
 class PlayersTest(unittest.TestCase):
-    def test_the_players_play_back_as_recorded_on_the_play_clock(self) -> None:
-        """The players a camera held come back with each frame's tracklets as they were recorded: their slot, status
-        and box, and their times as far from the message's as they were."""
+    @staticmethod
+    def play(tracks: list[Track] | None) -> tuple[ChunkInfo | None, list[CameraTracklets]]:
+        """A recording of a camera that held player 2, played by a player of `tracks` (every track for None): the
+        chunk's info and the tracklets the replay camera handed on."""
         def held(t: float) -> dict[int, Tracklet[None]]:
             return {2: Tracklet(0, 2, timestamp=t, created_at=100.0, last_active=t, status=TrackingStatus.TRACKED,
                                 roi=cam_tracklets(0, t).tracklets[0].roi, device_id=1, device_age=3)}
@@ -451,7 +450,7 @@ class PlayersTest(unittest.TestCase):
             root = Path(folder)
             recording = record(root, [Track.VIDEO], 1, feed, 'players', expect=(True, False, True))
             info = read_metadata(recording / make_chunk_name(0, 0)).info
-            play = player(root, 1)
+            play = player(root, 1, tracks)
             play.settings.folder = recording.name
             readings = RigCameraReadings()
             readings.initialize()
@@ -469,7 +468,12 @@ class PlayersTest(unittest.TestCase):
                 play.stop()
                 camera.stop()
                 camera.join(1.0)
+        return info, messages
 
+    def test_the_players_play_back_as_recorded_on_the_play_clock(self) -> None:
+        """The players a camera held come back with each frame's tracklets as they were recorded: their slot, status
+        and box, and their times as far from the message's as they were."""
+        info, messages = self.play(None)
         assert info is not None
         self.assertTrue(info.players)
         self.assertGreaterEqual(len(messages), 10)
@@ -484,6 +488,14 @@ class PlayersTest(unittest.TestCase):
         first, last = messages[0].players, messages[-1].players
         assert first is not None and last is not None
         self.assertAlmostEqual(first[2].created_at, last[2].created_at, places=6)
+
+    def test_an_app_that_does_not_name_the_players_plays_none(self) -> None:
+        """The recording holds players; an app that plays the tracklets but names no players gets the tracklets alone."""
+        _, messages = self.play([Track.VIDEO, Track.TRACKLETS])
+        self.assertGreaterEqual(len(messages), 10)
+        for m in messages:
+            self.assertEqual([t.track_id for t in m.tracklets], [2])
+            self.assertIsNone(m.players)
 
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')

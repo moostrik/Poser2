@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 # here: the generator answers by itself unless its thread is stuck, and then the flash would stay
 VISITOR_MARGIN: float = 30.0
 NO_CAMERA: str = 'no camera frames'
+TRACKS: list[recording.Track] = [recording.Track.VIDEO]     # what the app plays and records
 
 class CamType(Enum):
     VIMBA   = 2
@@ -112,7 +113,7 @@ class SmileMain():
         self.recording_player: recording.Player | None = None
         device: CameraSource
         if simulation:
-            self.recording_player = recording.Player(self.settings.setup.camera.simulator, 1, data_path=DATA)     # smile's one camera
+            self.recording_player = recording.Player(self.settings.setup.camera.simulator, 1, TRACKS, data_path=DATA)     # smile's one camera
             device = replay.Camera(self.recording_player, self.settings.setup.camera.replay,
                                    rotation=int(self.settings.setup.camera.rotation))
             device_name = 'replay'
@@ -128,7 +129,7 @@ class SmileMain():
             device_name = 'webcam'
         self.camera: Camera = Camera(self.settings.setup.camera, device, device_name)
         # the device's frames as they came, recorded after the live path took them, in chunks the recorder splits
-        self.recorder: recording.Recorder = recording.Recorder(self.settings.setup.camera.recorder, 1, data_path=DATA)     # smile's one camera
+        self.recorder: recording.Recorder = recording.Recorder(self.settings.setup.camera.recorder, 1, data_path=DATA, depth=recording.Track.DEPTH in TRACKS)     # smile's one camera
         self.camera.add_device_frame_callback(self.recorder.submit_frame)
 
         self.music_map: MusicMap = MusicMap(self.settings.setup.audio, f'{DATA}/audio/music_map.json')

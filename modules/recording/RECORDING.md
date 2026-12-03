@@ -54,7 +54,7 @@ recording of that second has the name already. Its chunks are in the recorder's 
 
 An `MP4` chunk's clip plays in any player, h264 at a constant `fps`; a frame lost live is a frame missing from it, so
 another player shows the rest a frame early **(deduction)**, while ours plays the recorded times from the `.jsonl`.
-With depth asked for, `MP4` records color and warns once. An `MKV` chunk holds:
+With depth asked for (the recorder's `depth`), `MP4` records color and warns once. An `MKV` chunk holds:
 
 | Track / part  | Holds                                                                                           |
 |---------------|-------------------------------------------------------------------------------------------------|
@@ -189,18 +189,18 @@ crash left unmerged is merged beside the next recording.
 ## Playback
 
 `Player` plays a recording folder between the panel's in and out markers, on one clock, the recorded time
-(`PlayClock`). An app declares the tracks it plays (`expected_tracks`, beside its player settings): deep_flow the
-images, the depth, its confidence, the tracklets and the poses; low_flow the images, the tracklets and the poses;
-white_space and hd_trio the images and the tracklets. When a folder opens, the player reads the tracks it holds from
-camera 0's chunks, an `.mkv`'s tags or an `.mp4`'s info line, with no scan (`RecordingFolder.probe`, `held_tracks`): a
-folder holds a track when one of its chunks does, and a chunk without it plays nothing for that track. What a folder
-holds is read anew each time it opens and never saved; one warning per open names the app's tracks it does not hold.
+(`PlayClock`). An app names the tracks it plays once, in its main, and hands them to the player's constructor:
+deep_flow the images, the depth, its confidence, the tracklets, the poses and the players; low_flow the images, the
+tracklets, the poses and the players; white_space and hd_trio the images and the tracklets; smile the images. When a
+folder opens, the player reads the tracks it holds from camera 0's chunks, an `.mkv`'s tags or an `.mp4`'s info line,
+with no scan (`RecordingFolder.probe`, `Player.held`): a folder holds a track when one of its chunks does, and a chunk
+without it plays nothing for that track. What a folder holds is read anew each time it opens and never saved; one
+warning per open names the app's tracks it does not hold.
 
-The panel shows them as a read-only list of every track, the held ones lit and the others dimmed; before a folder
-opens and after a stop none is lit. The player plays every track the app expects that a chunk holds: the readers decode
-the expected image tracks, the confidence only with its depth, and a frame's tracklets and poses are None where they
-are not expected (`ChunkReaders.frame`), as in a chunk without them. `Player.plays` says whether a camera's frames play
-a track: expected, and held by the chunk they play from. The rules it keeps, each with its reason:
+The player plays every track of the app's that a chunk holds: the readers decode the app's image tracks, the
+confidence only with its depth, the hand-over hands on those, and a frame's tracklets, poses and players are None
+where the app does not name them (`ChunkReaders.frame`), as in a chunk without them. `Player.plays` says whether a
+camera's frames play a track: the app's, and held by the chunk they play from. The rules it keeps, each with its reason:
 
 | Rule                                                                       | Why                                                                              |
 |----------------------------------------------------------------------------|----------------------------------------------------------------------------------|

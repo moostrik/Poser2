@@ -58,11 +58,11 @@ class ChunkReaders:
                  frame_callback: ChunkFrameCallback, decoding: Decoding, known: 'ChunkReaders | None' = None) -> None:
         """The readers of `folder`'s `chunk`, camera 0's frames `lo` up to `hi` (None: to its end) and every other
         camera's of the same moments, of the image `tracks` each camera has, each reader handing its frames to
-        `frame_callback` on its own thread; a frame's tracklets and poses are None where `tracks` has not those
-        tracks. `known`: readers of the same chunk of the same folder, whose metadata is taken instead of read again
+        `frame_callback` on its own thread; a frame's tracklets, poses and players are None where `tracks` has not
+        those tracks. `known`: readers of the same chunk of the same folder, whose metadata is taken instead of read again
         (a loop over one chunk, a seek in it)."""
         self.folder: RecordingFolder = folder
-        self._unplayed: set[Track] = {Track.TRACKLETS, Track.POSES} - set(tracks)      # left out of a frame's metadata
+        self._unplayed: set[Track] = {Track.TRACKLETS, Track.POSES, Track.PLAYERS} - set(tracks)      # left out of a frame's metadata
         tracks = image_tracks(tracks)
         self._fps: float = decoding.fps
         self.chunk: int = chunk
@@ -159,7 +159,8 @@ class ChunkReaders:
         if not self._unplayed:
             return frame
         return replace(frame, tracklets=None if Track.TRACKLETS in self._unplayed else frame.tracklets,
-                       poses=None if Track.POSES in self._unplayed else frame.poses)
+                       poses=None if Track.POSES in self._unplayed else frame.poses,
+                       players=None if Track.PLAYERS in self._unplayed else frame.players)
 
     def loaded(self) -> bool:
         """Every reader's load has ended, loaded or failed."""

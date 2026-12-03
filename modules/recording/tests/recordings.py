@@ -76,13 +76,12 @@ def stream_images(path: Path, stream: int) -> list[np.ndarray]:
 
 def recorder(tracks: list[Track], temp: str = 'temp', output: str = 'out', data_path: str = '', keyframe_interval: int = 1) -> Recorder:
     settings = RecorderSettings()
-    settings.tracks = tracks
     settings.video_encoder = video.Hardware.iGPU
     settings.temp_path = temp
     settings.output_path = output
     settings.fps = 60.0
     settings.keyframe_interval = keyframe_interval
-    rec = Recorder(settings, 1, data_path)
+    rec = Recorder(settings, 1, data_path, depth=Track.DEPTH in tracks)
     rec.recording_join._queue = rec.recording_join._take       # the tests match the items on their own thread, the join's work as it is
     return rec
 
@@ -109,7 +108,6 @@ def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recor
     """A recording in `root`'s recordings, of what `feed` hands the recorder; its folder. `expect`: each camera's
     tracklet, pose and player tracks, said before it starts (`Recorder.expect_tracks`)."""
     settings = RecorderSettings()
-    settings.tracks = tracks
     settings.container = container
     settings.video_encoder = video.Hardware.iGPU
     settings.video_codec = codec
@@ -118,7 +116,7 @@ def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recor
     settings.fps = 60.0
     settings.keyframe_interval = 1
     settings.name = name                # two recordings in one second have their own folders
-    rec = Recorder(settings, num_cams, str(root))
+    rec = Recorder(settings, num_cams, str(root), depth=Track.DEPTH in tracks)
     if expect is not None:
         for c in range(num_cams):
             rec.expect_tracks(c, *expect)
@@ -140,13 +138,13 @@ def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recor
     return folders.pop()
 
 
-def player(root: Path, num_cams: int) -> Player:
+def player(root: Path, num_cams: int, tracks: list[Track] | None = None) -> Player:
+    """A player of `root`'s recordings that plays `tracks`, every track for None."""
     settings = PlayerSettings()
-    settings.expected_tracks = list(Track)
     settings.video_decoder = video.Hardware.iGPU
     settings.video_path = 'recordings'
     settings.fps = 120.0
-    return Player(settings, num_cams, str(root))
+    return Player(settings, num_cams, tracks if tracks is not None else list(Track), str(root))
 
 
 # What a player hands over: (cam, kind, pixel value, recorded capture, capture on the play's clock, metadata)

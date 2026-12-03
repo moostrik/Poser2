@@ -10,7 +10,7 @@ from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, DepthReadings
 from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, DepthSettings, IrLightSettings, Oak4CameraSettings, OakReadings
-from modules.recording import PlayerSettings, RecorderSettings, Track
+from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.pose import nodes, pipeline, window
@@ -53,8 +53,7 @@ class Oak4Group(BaseSettings):
     camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings, description="Whether the camera runs as set")
     cam_0          : Group[DeepFlowCameraSettings] = Group(DeepFlowCameraSettings, defaults={"resolution": CameraResolution.P1080},
                                                                    description="The OAK4: its orientation, image and connection")
-    simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, description="-sim: the recording played in the camera's place",
-                                                                   defaults={"expected_tracks": [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE, Track.TRACKLETS, Track.POSES]})
+    simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, description="-sim: the recording played in the camera's place")
     recorder       : Group[RecorderSettings]               = Group(RecorderSettings, defaults={"keyframe_interval": 60},
                                                                    description="Records the camera's frames, tracklets and poses in chunks")
 
