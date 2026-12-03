@@ -234,6 +234,7 @@ at and cuts the outputs back.
 | RVM MobileNetV3     | `PersonSegmenter`      | the crop's (2)          | FP16       | players, up to 4       |
 | YOLOv8n             | `PersonDetector`       | 512x448 (3)             | the file's | one image per camera   |
 | YOLO26n             | `PersonDetector`       | 640x512 (3)             | the file's | one image per camera   |
+| YOLO26n-seg         | `PersonDetector`       | 640x512 (3)             | the file's | one image per camera   |
 | SCRFD 10G, 2d106det | `FaceDetector`         | 640x640, 192x192        | the file's | an image, its faces    |
 
 (1) The pose runs FP16 in every app, with its head's two ScaleNorms, its input and its output in FP32: half the time
@@ -246,7 +247,12 @@ from it. The engine's one optimization profile spans crops from 384x512 to 1080x
 (3) The PC detector runs the camera's model, so the PC's tracker sees the boxes the camera's would: YOLOv8n at the
 OAK-D's size (hd_trio, white_space), YOLO26n at the OAK4's (low_flow), the app's pick in code. YOLO26n is
 exported with the camera's one-to-one head (`tools/models/export_yolo_to_onnx.py`), its boxes as corners, and
-each model's card (`models.py`) gives its box layout; the suppression runs on both.
+each model's card (`models.py`) gives its box layout; the suppression runs on both. YOLO26n-seg, the camera's mask
+model, is exported with that head, its candidates' mask coefficients and its prototypes; its card says `masks`, and the
+detector makes each image's mask on the GPU as the camera's parser does (`person/mask.py`: the logits brought up to the
+input's size, cut at each kept box, above one half, the higher score's where they overlap) and hands it on with its
+boxes (`Detection.mask`, each pixel its box's index). No app runs it yet; its masks match the camera's at a mean IoU of
+0.92 ([TIMING.md](TIMING.md#yolo26n-seg-on-the-pc)).
 
 ### The models and their files
 

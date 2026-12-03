@@ -120,7 +120,7 @@ class PersonDetectorTest(unittest.TestCase):
         self.detector.add_detection_callback(tracker.submit_detection)
         infer = self.detector._infer
 
-        def fail(batch: torch.Tensor) -> np.ndarray:
+        def fail(batch: torch.Tensor) -> tuple[np.ndarray, None]:
             raise ValueError("fails")
         self.detector._infer = fail
         with self.assertLogs('modules.utils.stage', 'ERROR'):
@@ -155,9 +155,10 @@ class ModelFileTest(unittest.TestCase):
         settings.runtime = Runtime.TRT
         self.assertEqual(settings.model_file(card.name), 'engine_folder/yolo26n_coco_640x512.trt')
 
-    def test_yolov8n_is_the_oak_d_s_with_centers_and_yolo26n_the_oak4_s_with_corners(self) -> None:
-        self.assertEqual([(m.card.name, m.card.layout) for m in PersonDetectorModel],
-                         [('yolov8n_coco_512x448', BoxLayout.CENTER), ('yolo26n_coco_640x512', BoxLayout.CORNERS)])
+    def test_yolov8n_is_the_oak_d_s_with_centers_and_yolo26n_and_its_seg_the_oak4_s_with_corners(self) -> None:
+        self.assertEqual([(m.card.name, m.card.layout, m.card.masks) for m in PersonDetectorModel],
+                         [('yolov8n_coco_512x448', BoxLayout.CENTER, False), ('yolo26n_coco_640x512', BoxLayout.CORNERS, False),
+                          ('yolo26n_seg_coco_640x512', BoxLayout.CORNERS, True)])
 
 
 class MissingModelTest(unittest.TestCase):

@@ -14,14 +14,14 @@ PERSON_ROWS: int = 4 + PERSON + 1      # the rows the detector reads back: the b
 
 
 def person_boxes(output: np.ndarray, confidence: float, overlap: float,
-                 layout: BoxLayout = BoxLayout.CENTER) -> tuple[np.ndarray, np.ndarray]:
+                 layout: BoxLayout = BoxLayout.CENTER) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The person boxes of one image's output, (4 + classes, N), its boxes in `layout`, after the score threshold and
-    the non-maximum suppression: boxes (M, 4) as x0, y0, x1, y1 in input pixels, scores (M,), both sorted by score,
-    highest first."""
+    the non-maximum suppression: boxes (M, 4) as x0, y0, x1, y1 in input pixels, scores (M,) and each box's candidate,
+    its column in `output` (M,), all sorted by score, highest first."""
     scores: np.ndarray = output[4 + PERSON]
     keep: np.ndarray = scores >= confidence
     if not keep.any():
-        return np.empty((0, 4), dtype=np.float32), np.empty((0,), dtype=np.float32)
+        return np.empty((0, 4), dtype=np.float32), np.empty((0,), dtype=np.float32), np.empty((0,), dtype=np.int64)
     a, b, c, d = output[0, keep], output[1, keep], output[2, keep], output[3, keep]
     if layout == BoxLayout.CORNERS:
         boxes: np.ndarray = np.stack([a, b, c, d], axis=1).astype(np.float32)
@@ -29,7 +29,7 @@ def person_boxes(output: np.ndarray, confidence: float, overlap: float,
         boxes = np.stack([a - c / 2, b - d / 2, a + c / 2, b + d / 2], axis=1).astype(np.float32)
     scores = scores[keep].astype(np.float32)
     order: np.ndarray = nms(boxes, scores, overlap)
-    return boxes[order], scores[order]
+    return boxes[order], scores[order], np.flatnonzero(keep)[order]
 
 
 def nms(boxes: np.ndarray, scores: np.ndarray, overlap: float) -> np.ndarray:

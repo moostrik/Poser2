@@ -4,7 +4,7 @@ stamped with its image's capture time.
 
 It takes the uploaded images (`GpuImage`), so a frame goes to the GPU once and nothing of it is worked
 on the CPU: each image is stretched whole into the model's input on the GPU, as the device manip does, and
-only the person rows come back. The image is straightened and mirrored, so are its boxes. A newer image of a camera
+only the person rows come back, and with a mask model each image's mask, made on the GPU (`index_mask`). The image is straightened and mirrored, so are its boxes. A newer image of a camera
 drops one still waiting, as in the other models, and its detection goes on empty in its place.
 """
 
@@ -21,6 +21,7 @@ from ..runner import Engine, ScheduledRunner, ScheduledRunnerSettings, make_engi
 from ..models import BoxLayout, PersonDetectorCard, PersonDetectorModel
 from ..upload import GpuImage
 from .decode import PERSON_ROWS, normalize, person_boxes
+from .mask import index_mask
 from .detection import Detection, DetectionCallback
 from .settings import PersonDetectorSettings
 
@@ -73,7 +74,9 @@ class PersonDetector:
         self._engine.setup(stream)
         with torch.cuda.stream(self._stream):
             warm_up: torch.Tensor = torch.zeros((1, 3, self.height, self.width), dtype=torch.float32, device='cuda')
-        self._infer(warm_up)
+        _, masks = self._infer(warm_up)
+        if masks is not None:
+            self._masks(masks, [(np.array([[0, 0, self.width, self.height]], np.float32), np.ones(1, np.float32), np.zeros(1, np.int64))])
         logger.info("Person detector: %s ready", self.card.name)
 
     def process(self, items: dict[int, GpuImage]) -> None:
@@ -82,15 +85,18 @@ class PersonDetector:
         start: float = time.perf_counter()
         cam_ids: list[int] = list(items.keys())
         batch: torch.Tensor = self._batch([items[cam_id] for cam_id in cam_ids])
-        output: np.ndarray = self._infer(batch)
+        output, masks = self._infer(batch)
         confidence: float = self.settings.confidence
         overlap: float = self.settings.overlap
+        found: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = [person_boxes(output[i], confidence, overlap, self.layout)
+                                                                  for i in range(len(cam_ids))]
+        images: list[np.ndarray | None] = self._masks(masks, found) if masks is not None else [None] * len(cam_ids)
         detections: list[Detection] = []
         for i, cam_id in enumerate(cam_ids):
-            boxes, scores = person_boxes(output[i], confidence, overlap, self.layout)
+            boxes, scores, _ = found[i]
             rects: np.ndarray = normalize(boxes, self.width, self.height)
             detections.append(Detection(cam_id=cam_id, timestamp=items[cam_id].timestamp, boxes=[Rect(*map(float, r)) for r in rects],
-                                        scores=[float(s) for s in scores]))
+                                        scores=[float(s) for s in scores], mask=images[i]))
         self._timer.add_time((time.perf_counter() - start) * 1000.0, report=self.runner.settings.verbose)
         for detection in detections:
             self._callbacks(detection)
@@ -107,12 +113,28 @@ class PersonDetector:
                                              mode='bilinear', align_corners=False)[0])
             return torch.stack(resized)
 
-    def _infer(self, batch: torch.Tensor) -> np.ndarray:
+    def _infer(self, batch: torch.Tensor) -> tuple[np.ndarray, tuple[torch.Tensor, torch.Tensor] | None]:
         """The person rows (N, `PERSON_ROWS`, candidates) of an RGB batch (N, 3, height, width) in [0, 1] on this
-        detector's stream; only those rows come back to the CPU."""
+        detector's stream; only those rows come back to the CPU. With masks also the candidates' mask coefficients
+        (N, 32, candidates) and the prototypes (N, 32, h, w), left on the GPU."""
         assert self._stream is not None
         name: str = self._engine.input_names[0]
         with torch.cuda.stream(self._stream):
-            output: torch.Tensor = self._engine.run({name: batch.to(self._engine.dtype(name))})[self._engine.output_names[0]]
-            rows: torch.Tensor = output[:, :PERSON_ROWS].float().cpu()      # waits for the stream
-        return rows.numpy()
+            outputs: dict[str, torch.Tensor] = self._engine.run({name: batch.to(self._engine.dtype(name))})
+            rows: torch.Tensor = outputs[self._engine.output_names[0]][:, :PERSON_ROWS].float().cpu()      # waits for the stream
+        masks = (outputs['masks'], outputs['protos']) if self.card.masks else None
+        return rows.numpy(), masks
+
+    def _masks(self, masks: tuple[torch.Tensor, torch.Tensor], found: list[tuple[np.ndarray, np.ndarray, np.ndarray]]) -> list[np.ndarray | None]:
+        """Each image's mask of its kept boxes (`index_mask`), made on this detector's stream and brought to the CPU
+        together."""
+        assert self._stream is not None
+        coefficients, protos = masks
+        with torch.cuda.stream(self._stream):
+            images: list[torch.Tensor] = []
+            for i, (boxes, _, candidates) in enumerate(found):
+                kept: torch.Tensor = torch.from_numpy(candidates).to('cuda', non_blocking=True)
+                images.append(index_mask(coefficients[i][:, kept].T, protos[i], torch.from_numpy(boxes).to('cuda', non_blocking=True),
+                                         self.width, self.height))
+            stacked: np.ndarray = torch.stack(images).cpu().numpy()     # waits for the stream
+        return list(stacked)

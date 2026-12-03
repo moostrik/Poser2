@@ -22,27 +22,32 @@ def output(candidates: list[tuple[float, float, float, float, float, float]], cl
 class PersonBoxesTest(unittest.TestCase):
     def test_only_people_above_the_threshold_are_boxes(self) -> None:
         out = output([(100, 100, 40, 80, 0.9, 0.0), (300, 100, 40, 80, 0.3, 0.0), (200, 200, 40, 40, 0.0, 0.95)])
-        boxes, scores = person_boxes(out, confidence=0.5, overlap=0.5)
+        boxes, scores, _ = person_boxes(out, confidence=0.5, overlap=0.5)
         self.assertEqual(len(boxes), 1)
         np.testing.assert_allclose(boxes[0], (80, 60, 120, 140))
         self.assertAlmostEqual(float(scores[0]), 0.9, places=5)
 
     def test_overlapping_boxes_keep_the_best_one(self) -> None:
         out = output([(100, 100, 40, 80, 0.7, 0.0), (102, 101, 40, 80, 0.9, 0.0), (400, 100, 40, 80, 0.6, 0.0)])
-        boxes, scores = person_boxes(out, confidence=0.5, overlap=0.5)
+        boxes, scores, _ = person_boxes(out, confidence=0.5, overlap=0.5)
         self.assertEqual(len(boxes), 2)
         np.testing.assert_allclose(scores, (0.9, 0.6), rtol=1e-5)      # by score, the duplicate gone
         np.testing.assert_allclose(boxes[0], (82, 61, 122, 141))
 
     def test_yolo26_s_boxes_are_corners(self) -> None:
         out = output([(80, 60, 120, 140, 0.9, 0.0), (82, 61, 122, 141, 0.7, 0.0), (300, 100, 340, 180, 0.3, 0.0)])
-        boxes, scores = person_boxes(out, confidence=0.5, overlap=0.5, layout=BoxLayout.CORNERS)
+        boxes, scores, _ = person_boxes(out, confidence=0.5, overlap=0.5, layout=BoxLayout.CORNERS)
         self.assertEqual(len(boxes), 1)                                     # the duplicate gone, the third under the threshold
         np.testing.assert_allclose(boxes[0], (80, 60, 120, 140))
         self.assertAlmostEqual(float(scores[0]), 0.9, places=5)
 
+    def test_each_box_names_its_candidate(self) -> None:
+        out = output([(100, 100, 40, 80, 0.7, 0.0), (102, 101, 40, 80, 0.9, 0.0), (300, 100, 40, 80, 0.2, 0.0), (400, 100, 40, 80, 0.6, 0.0)])
+        _, _, candidates = person_boxes(out, confidence=0.5, overlap=0.5)
+        self.assertEqual(list(candidates), [1, 3])
+
     def test_nothing_gives_empty_arrays(self) -> None:
-        boxes, scores = person_boxes(output([(100, 100, 40, 80, 0.1, 0.0)]), confidence=0.5, overlap=0.5)
+        boxes, scores, _ = person_boxes(output([(100, 100, 40, 80, 0.1, 0.0)]), confidence=0.5, overlap=0.5)
         self.assertEqual(boxes.shape, (0, 4))
         self.assertEqual(scores.shape, (0,))
 

@@ -15,7 +15,7 @@ from one of them:
   per component it runs; the PC's pipeline has its own in perception. No settings object goes from one pipeline to
   the other: an app with one pipeline shows only its groups, and low_flow, which holds both, shows both. The
   backends (oak4, oakd) import neither perception, the tracker nor `modules/pose`; perception and the tracker import
-  the camera contract. Where both pipelines run the same rule, each holds its own copy, and the parity guards (C1)
+  the camera contract. Where both pipelines run the same rule, each holds its own copy, and the parity guards (B1)
   keep them equal.
 - **P3. Structure is wiring, a component's values are settings.** Which components, stages and models an app has is
   chosen in its code (its composition root) and passed through constructors; a component's own values, live or
@@ -24,18 +24,12 @@ from one of them:
   by composition.
 
 Every step updates its call sites in the apps, and a field it removes leaves the saved files in that step; only the
-apps' group names and the moves between groups wait for B1 and B2, which move them once. Build order: A, B, C. Each
+apps' group names and the moves between groups wait for A1 and A2, which move them once. Build order: A, B. Each
 step runs only the tests it needs and its app; nothing needs a player.
 
-## A. The masks
+## A. The apps
 
-A1. **The PC runs YOLO26n-seg too** (P1: every model the camera runs exists on the PC). Export it with the camera's
-   one-to-one head and mask prototypes (as H2 did for YOLO26n), its card `YOLO26N_SEG` in `models.py`, low_flow's
-   three engines, masks decoded on the GPU as the camera's. No app wires it yet: low_flow takes the camera's masks on CAMERA and RVM on PC.
-
-## B. The apps
-
-B1. **low_flow shows one structure choice, `device`** (P3, P4). Today `pose_producer` names poses but picks where the
+A1. **low_flow shows one structure choice, `device`** (P3, P4). Today `pose_producer` names poses but picks where the
    whole perception runs, and RECORDED is invalid live (`running_producer_type` falls back to PC) and adds in replay
    only the PC re-finding players in recorded frames, against "replay behaves exactly like the camera". low_flow's
    setting `device`, enum `PerceptionDevice` (PC, CAMERA), "Where the perception runs"; RECORDED,
@@ -47,7 +41,7 @@ B1. **low_flow shows one structure choice, `device`** (P3, P4). Today `pose_prod
    CAMERA (the camera with its chain, its players, poses and masks, and no tracker on the PC); what both share is
    built once outside them, and `producer_type.py`'s switches go. The saved keys move here, once. LOW_FLOW.md,
    PERCEPTION.md, RECORDING.md and TRACKER.md follow.
-B2. **The other apps follow** (P2, P3, P4). deep_flow: `camera_person_detector`, `camera_pose_crop`, its
+A2. **The other apps follow** (P2, P3, P4). deep_flow: `camera_person_detector`, `camera_pose_crop`, its
    chain and depth model in code. hd_trio and white_space have one pipeline each, the one their settings files run
    today (hd_trio `studio`, `umu`; white_space `public`, `studio`: `model_chain` PERSONS, the PC detector off): the
    OAK-D finds the players (YOLOv8n and its tracker), its `PERSONS` chain chosen in code, its thresholds in
@@ -57,16 +51,16 @@ B2. **The other apps follow** (P2, P3, P4). deep_flow: `camera_person_detector`,
    the OAK-D (`-sim`, replay off). Then their models and runners (`person_segmenter` in hd_trio). smile:
    `FaceDetector` with its runner. Each app's saved keys move here, once, checked by its settings-file test.
 
-## C. Parity
+## B. Parity
 
 Both pipelines run the same parts, each its own copy: the person detector (YOLO26n, its confidence and overlap, the
 suppression), the tracker (the device's against `OcSortTracker`, each its own `LOST_TIME`), the picker (its gates and order), a
 player's end (the stay timeout, a removed track), the crop (`crop_rectangle` against `CropExtractor`: padding, the
 model's aspect), the lost player's crop box (oak4's against `pose_box`), the pose model (RTMPose-L, the camera's
-w8a16 against the PC's FP16), and after A1 the mask model (YOLO26n-seg). The straightening shares one source
+w8a16 against the PC's FP16), and the mask model (YOLO26n-seg). The straightening shares one source
 (`modules/camera`'s geometry) and needs no guard.
 
-C1. **Parity guards** (P1, P2). Today nothing fails when the two copies of a rule drift apart. In the top-level
+B1. **Parity guards** (P1, P2). Today nothing fails when the two copies of a rule drift apart. In the top-level
    `tests/`, beside the layering and glossary guards, no app involved:
    - a differential test that feeds the same scripted players (new, lost, near the edge, ending) to the camera's and
      the PC's version of each plain rule (picker, crop rectangle, lost player's crop box, player end), the camera's run
@@ -77,10 +71,9 @@ C1. **Parity guards** (P1, P2). Today nothing fails when the two copies of a rul
      run when either side's model or values change
 
 Checks, per step:
-- A1: a probe on one recording: the PC's YOLO26n-seg masks against the camera's (mask IoU, time).
-- B1, B2: each app's settings-file test; low_flow on both devices, deep_flow, white_space and hd_trio
+- A1, A2: each app's settings-file test; low_flow on both devices, deep_flow, white_space and hd_trio
   with their show recordings, smile start.
-- C1: the differential test in the full suite; the comparison script once on LowMeasure, its figures in TIMING.md.
+- B1: the differential test in the full suite; the comparison script once on LowMeasure, its figures in TIMING.md.
 - End: the full suite and pyright in both venvs; he judges the panels.
 
 LowMeasure holds PC poses, unstraightened, and is to be re-recorded through the OAK4; until then the CAMERA runs feed it

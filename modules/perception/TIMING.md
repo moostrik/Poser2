@@ -751,3 +751,20 @@ low_flow `-sim` by the PC route, as in "low_flow's mask from the camera: the bui
 |-------------|----------------------|-----------------------|----------------------------|---------------------------|-------------------------------------------------|
 | YOLOv8n     | 23.0 / 30.2          | 23.6 / 29.4           | 1293 / 647                 | 5 / 7 %                   | PersonSegmenter 4, PersonDetector 2, 2 others 1 |
 | YOLO26n     | 23.0 / 29.1          | 23.3 / 29.0           | 1321 / 662                 | 7 / 8 %                   | PersonSegmenter 2, PersonDetector 2             |
+
+## YOLO26n-seg on the PC
+
+A result and a time, 2026-12-03, on 6fbb1776 with the PC's mask decode: low_flow `-sim` with `replay` off and the
+camera's poses (`CAMERA`), the OAK4 fed `20261201-210819_LowMeasure` for 40 s, its chain's YOLO26n-seg (w8a16) making
+each frame's player masks; beside it, a probe outside the repository runs the PC's YOLO26n-seg at 640x512 (TensorRT,
+FP16) on every uploaded image, the same straightened frame, and compares each player's camera mask with the PC's box
+mask that overlaps it most. One run **(seen)**:
+
+| Frames compared | Player masks | IoU mean / median / p5 | Players the PC missed | Detector median / p95 ms | Of it the masks median / p95 ms |
+|-----------------|--------------|------------------------|-----------------------|--------------------------|---------------------------------|
+| 1514 of 1515    | 1092         | 0.918 / 0.922 / 0.863  | 1                     | 7.29 / 11.53             | 1.49 / 5.07                     |
+
+- The mirrored PC mask's IoU is 0.394: both are the frame the same way round **(seen)**
+- The 8 % between them is the two precisions (the camera's w8a16, the PC's FP16) and the parsers' resampling of the
+  logits, not measured apart **(deduction)**
+- The masks' p95 of 5 ms is the wait for the stream at their read back **(deduction)**

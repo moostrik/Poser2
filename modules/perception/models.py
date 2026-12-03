@@ -22,8 +22,10 @@ class BoxLayout(IntEnum):
 
 @dataclass(frozen=True)
 class PersonDetectorCard(ModelCard):
-    """A person detector: its network and its boxes' layout."""
+    """A person detector: its network, its boxes' layout, and with `masks` each box's mask (YOLO26-seg's coefficients
+and prototypes, `tools/models/export_yolo_to_onnx.py`)."""
     layout: BoxLayout
+    masks: bool = False
 
 
 @dataclass(frozen=True)
@@ -34,9 +36,10 @@ class FaceDetectorCard:
 
 
 class PersonDetectorModel(IntEnum):
-    """The person detectors, each the camera's at its size: YOLOv8n the OAK-D's, YOLO26n the OAK4's."""
+    """The person detectors, each the camera's at its size: YOLOv8n the OAK-D's, YOLO26n and YOLO26n-seg the OAK4's."""
     YOLOV8N = 0
     YOLO26N = 1
+    YOLO26N_SEG = 2
 
     @property
     def card(self) -> PersonDetectorCard:
@@ -74,6 +77,7 @@ class FaceDetectorModel(IntEnum):
 PERSON_DETECTOR_CARDS: dict[PersonDetectorModel, PersonDetectorCard] = {
     PersonDetectorModel.YOLOV8N: PersonDetectorCard('yolov8n_coco_512x448', 512, 448, BoxLayout.CENTER),
     PersonDetectorModel.YOLO26N: PersonDetectorCard('yolo26n_coco_640x512', 640, 512, BoxLayout.CORNERS),
+    PersonDetectorModel.YOLO26N_SEG: PersonDetectorCard('yolo26n_seg_coco_640x512', 640, 512, BoxLayout.CORNERS, masks=True),
 }
 
 # Each runs in FP16 with its head's norms in FP32, made from its FP32 original by `tools/models/convert_onnx_to_fp16.py`
