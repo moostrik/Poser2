@@ -428,10 +428,11 @@ class TabBar:
         for path, row in self.file_rows.items():
             row.set_visibility(path == self.active)
         for toggle, button in self.buttons.items():
+            # the brand color is Quasar's !important class, so a hiding toggle drops it for the faint text
             if self.state.hidden(self.active, toggle.key, toggle.default):
-                button.classes(add="poser-off")
+                button.props(remove="color").classes(add="poser-off")
             else:
-                button.classes(remove="poser-off")
+                button.props("color=primary").classes(remove="poser-off")
 
     def toggle(self, toggle: HideToggle) -> None:
         """Flip one toggle of the active tab, on its panel and in the state."""
