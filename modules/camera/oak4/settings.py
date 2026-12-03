@@ -1,9 +1,10 @@
 """One OAK4 camera's settings: an OAK's (`oak_device.OakDeviceSettings`) plus what shapes its pipeline and the
-sensor controls; the depth (`DepthSettings`), a group an app's camera class adds when it uses depth. Pure data;
-`Oak4SensorControl`, `IrLightControl` and `DepthControl` write them to the device."""
+sensor controls; the depth (`DepthSettings`) and the IR lights (`oak_device.IrLightSettings`), groups an app's camera
+class adds when it uses depth. Pure data; `Oak4SensorControl`, `IrLightControl` and `DepthControl` write them to the
+device."""
 
 from .. import CameraResolution
-from ..oak_device import OakDeviceSettings, SensorSettings, ColorSensorSettings, IrLightSettings
+from ..oak_device import OakDeviceSettings, SensorSettings, ColorSensorSettings
 from modules.settings import BaseSettings, Field, Group, Widget
 
 from .device import CameraLink
@@ -39,4 +40,3 @@ class Oak4CameraSettings(OakDeviceSettings):
 
     sensor:       Group[Oak4SensorSettings]  = Group(Oak4SensorSettings, description="The color sensor's exposure")
     color_sensor: Group[ColorSensorSettings] = Group(ColorSensorSettings, description="The color sensor's white balance and image")
-    ir_lights:    Group[IrLightSettings]     = Group(IrLightSettings, description="The device's IR lights")

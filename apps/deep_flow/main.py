@@ -73,7 +73,7 @@ class DeepFlowMain:
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings, their depth beside
                 cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(Camera(cam, cam_id=i, depth_model=DepthModel.NEURAL_480, depth=cam.depth, clips=self.player,
+                self.cameras.append(Camera(cam, cam_id=i, depth_model=DepthModel.NEURAL_480, depth=cam.depth, ir_lights=cam.ir_lights, clips=self.player,
                                            model_chain=ModelChain.POSES_L, detector=perception.camera_person_detector, crop=perception.camera_pose_crop, max_players=max_players,
                                            reprojection_placement=ReprojectionPlacement.CAMERA))
         self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread

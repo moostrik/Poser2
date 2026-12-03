@@ -1,5 +1,5 @@
-"""The OAK4 refuses a mode its frame has not; a camera without IR lights has no IR stage. Runs without a device, on a
-depthai 3 install."""
+"""The OAK4 refuses a mode its frame has not; a camera without IR lights, or without their settings, has no IR stage.
+Runs without a device, on a depthai 3 install."""
 
 import unittest
 from unittest.mock import MagicMock
@@ -9,6 +9,7 @@ from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.models import ModelChain
 from modules.camera.oak4.sensor import DepthModel
 from modules.camera.oak4.settings import Oak4CameraSettings
+from modules.camera.oak_device import IrLightSettings
 
 
 class RefusalTest(unittest.TestCase):
@@ -36,11 +37,12 @@ class RefusalTest(unittest.TestCase):
             Camera(Oak4CameraSettings(device_id='A'), model_chain=ModelChain.POSES_MASKS_M, detector=MagicMock(),
                    crop=MagicMock())
 
-    def test_a_camera_without_ir_lights_has_no_ir_stage(self) -> None:
-        for drivers, staged in (([], False), ([('LM3644', 2, 0x63)], True)):
-            settings = Oak4CameraSettings(device_id='A')
-            settings.ir_lights.flood_light = 1.0
-            camera = Camera(settings)
+    def test_a_camera_without_ir_lights_or_their_settings_has_no_ir_stage(self) -> None:
+        lit: list[tuple[list[tuple[str, int, int]], bool, bool]] = [
+            ([], True, False), ([('LM3644', 2, 0x63)], True, True), ([('LM3644', 2, 0x63)], False, False)]
+        for drivers, with_settings, staged in lit:
+            ir_lights = IrLightSettings(flood_light=1.0) if with_settings else None
+            camera = Camera(Oak4CameraSettings(device_id='A'), ir_lights=ir_lights)
             camera.device = MagicMock()
             camera.device.getIrDrivers.return_value = drivers
             outputs = MagicMock()

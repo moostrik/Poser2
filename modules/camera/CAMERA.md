@@ -358,8 +358,9 @@ and compensation, anti-banding, the exposure region), `color_sensor` (`ColorSens
 and chroma denoise, sharpness), and `ir_lights` (`IrLightSettings`, `IrLightControl`) for the device's IR lights,
 turned off at the close. An app's camera class takes the groups its cameras use, so the panel shows only those: the
 OAK-D's settings hold `sensor` and `ir_lights`, and an app with color OAK-Ds adds `color_sensor` (hd_trio); the
-OAK4's hold all three, and an app with depth adds `depth` (`DepthSettings`, its filters; deep_flow), beside the
-`DepthModel` it passes the constructor.
+OAK4's hold `sensor` and `color_sensor`, and an app with depth adds `depth` (`DepthSettings`, its filters) and
+`ir_lights`, which light what the mono cameras see for depth (deep_flow), beside the `DepthModel` it passes the
+constructor.
 The camera gets an added group in its constructor, None where the app has none, and builds its stage only when
 given it. The OAK4 adds the highest ISO auto
 exposure may use (`auto_iso_limit`, `Oak4SensorControl`), which depthai 2 has no call for, and its IMX586's exposure and

@@ -64,10 +64,6 @@
           "denoise": 0,
           "chroma_denoise": 0,
           "sharpness": 0
-        },
-        "ir_lights": {
-          "dot_projector": 0.0,
-          "flood_light": 0.0
         }
       },
       "webcam": {

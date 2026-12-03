@@ -16,7 +16,7 @@ from .. import CameraPlayers, TrackletDict, CameraRates, CameraResolution, Camer
     CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ClipFrame, ClipInfo, ClipSource
 from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report
 from ..oak_device import OakReadings, clock_offset, capture_time, read_lens_calibration, lens_report, \
-    imu_rotation_to_camera, log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
+    imu_rotation_to_camera, log_connected_sensors, IrLightControl, IrLightSettings, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
     system_readings, device_warp_orientation, calibrate, CameraPersonDetectorSettings, SequenceGaps, WarpSettings
 from modules.utils import Broadcast, DropWarning, Waker
 
@@ -54,12 +54,14 @@ class Camera(Thread):
     its sensor and IR controls, and the recording's depth goes out beside them."""
 
     def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth_model: DepthModel = DepthModel.OFF,
-                 depth: DepthSettings | None = None, warp: WarpSettings | None = None, clips: ClipSource | None = None,
+                 depth: DepthSettings | None = None, ir_lights: IrLightSettings | None = None,
+                 warp: WarpSettings | None = None, clips: ClipSource | None = None,
                  model_chain: ModelChain = ModelChain.OFF, detector: CameraPersonDetectorSettings | None = None,
                  crop: CameraPoseCropSettings | None = None, max_players: int = 1,
                  reprojection_placement: ReprojectionPlacement = ReprojectionPlacement.PC) -> None:
         """`depth_model`: the camera delivers depth, its own Neural Depth or with `clips` the recording's, by the live
-        filters of `depth`; OFF, no depth. `warp`: the app's
+        filters of `depth`; OFF, no depth. `ir_lights`: the device's IR lights, which light the mono cameras for
+        depth; None, the camera leaves them as they are. `warp`: the app's
         device warp calibration and Straighten, for a grey camera; None, the warp at 0 and 0 with no Straighten.
         `model_chain`: the models that run on the camera, its detector with the thresholds of `detector`, a mask chain
         with each frame's player masks (`add_masks_callback`); a pose chain picks the up to `max_players` players it
@@ -100,6 +102,7 @@ class Camera(Thread):
         self.fps: float =               settings.fps
         self.color: bool =              settings.color
         self.depth_settings: DepthSettings | None = depth
+        self.ir_light_settings: IrLightSettings | None = ir_lights
         self.delivers_depth: bool =     depth_model != DepthModel.OFF
         self.depth_model: DepthModel =  depth_model if clips is None else DepthModel.OFF     # on the device: a recording's depth is its own
         check_placement(self.color, reprojection_placement, settings.projection)
@@ -465,8 +468,8 @@ class Camera(Thread):
         control: dai.InputQueue = outputs.control.createInputQueue()
         assert self.device is not None
         self.control = Oak4SensorControl(self.settings.sensor, self.settings.color_sensor, control)
-        if has_ir_lights(self.device):                  # a camera without them has no IR stage
-            self.ir_lights = IrLightControl(self.settings.ir_lights, self.device)
+        if self.ir_light_settings is not None and has_ir_lights(self.device):     # a camera without them has no IR stage
+            self.ir_lights = IrLightControl(self.ir_light_settings, self.device)
         if outputs.depth_config is not None and self.depth_settings is not None:
             self.depth_control = DepthControl(self.depth_settings, outputs.depth_config.createInputQueue())
 

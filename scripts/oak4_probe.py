@@ -63,7 +63,7 @@ from modules.camera.geometry import MountConfig  # noqa: E402
 from modules.camera.oak4 import camera as oak4_camera  # noqa: E402
 from modules.camera.oak4.control import DepthControl, Oak4SensorControl  # noqa: E402
 from modules.camera.oak4.pipeline import CONFIDENCE_STREAM, DEPTH_STREAM, add_camera, add_depth, add_imu  # noqa: E402
-from modules.camera.oak_device import IrLightControl, capture_time, clock_offset, has_ir_lights  # noqa: E402
+from modules.camera.oak_device import IrLightControl, IrLightSettings, capture_time, clock_offset, has_ir_lights  # noqa: E402
 from modules.camera.oak4.slot_join import Joined, SlotJoin  # noqa: E402
 from modules.perception import CropExtractor, GpuImage, Perception, PersonDetectorSettings, PersonDetectorModel, \
     PoseDetectorModel, PoseDetectorSettings, ScheduledRunnerSettings, SerialUploader, person, pose  # noqa: E402
@@ -440,8 +440,9 @@ while True:
 class LiveSensors:
     """The sensors running beside the fed chain, in its pipeline, at the feed's rate, as the app's settings file asks for
     them (the frame size, controls, depth filters and IR lights): with `color` the color sensor and the IMU, with
-    `depth_model` Neural Depth. The color frames are counted on the camera and go no further, as a live chain takes one
-    source of frames; the IMU and the depth come to the PC as live, the depth with no color to pair with."""
+    `depth_model` Neural Depth and its IR lights. The color frames are counted on the camera and go no further, as a
+    live chain takes one source of frames; the IMU and the depth come to the PC as live, the depth with no color to pair
+    with."""
 
     def __init__(self, settings: Oak4CameraSettings, live, color: bool, depth_model: DepthModel | None) -> None:
         """`live`: the app's camera settings."""
@@ -471,9 +472,9 @@ class LiveSensors:
             depth, config = add_depth(pipeline, self._settings.fps, self._depth_model)
             self._read(depth, self._on_depth)
             self._controls.append(DepthControl(self._live.depth, config.createInputQueue()))
-        device: dai.Device = pipeline.getDefaultDevice()    # pyright: ignore[reportCallIssue]  (the stub has no self)
-        if has_ir_lights(device):
-            self._controls.append(IrLightControl(self._live.ir_lights, device))
+            device: dai.Device = pipeline.getDefaultDevice()    # pyright: ignore[reportCallIssue]  (the stub has no self)
+            if has_ir_lights(device):                           # the lights come with the depth
+                self._controls.append(IrLightControl(self._live.ir_lights, device))
 
     def _add_color(self, pipeline: dai.Pipeline) -> None:
         live = self._live
@@ -611,8 +612,9 @@ class ProbeReadings(DepthReadings, OakReadings):
 
 
 class ProbeCameraSettings(Oak4CameraSettings):
-    """The camera under test, with a depth to read."""
-    readings: Group[ProbeReadings] = Group(ProbeReadings)
+    """The camera under test, with a depth to read and the IR lights it sees by."""
+    ir_lights: Group[IrLightSettings] = Group(IrLightSettings)
+    readings:  Group[ProbeReadings]   = Group(ProbeReadings)
 
 
 def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, placement: ReprojectionPlacement, setup, models: PcModelSettings, folder: Path, warm_up: float, seconds: float, image: str, start: int | None,
@@ -830,7 +832,7 @@ def main(argv: list[str] | None = None) -> int:
     frames: list[CameraFrame] = []
     depths: list[CameraFrame] = []
     tracklets: list[list[CameraTracklet]] = []
-    camera = Camera(settings, depth_model=depth_model, depth=depth, model_chain=model_chain, reprojection_placement=placement,
+    camera = Camera(settings, depth_model=depth_model, depth=depth, ir_lights=settings.ir_lights, model_chain=model_chain, reprojection_placement=placement,
                     **chain_settings(setup))
     camera.add_frame_callback(lambda frame: (frames if frame.kind == FrameType.VIDEO else depths).append(frame))
     poses: list[CameraPoses] = []

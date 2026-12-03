@@ -9,7 +9,7 @@ from enum import IntEnum, auto
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, DepthReadings
-from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, DepthSettings, Oak4CameraSettings, OakReadings
+from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, DepthSettings, IrLightSettings, Oak4CameraSettings, OakReadings
 from modules.recording import PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -39,8 +39,9 @@ class _DepthCameraReadings(DepthReadings, OakReadings):
 
 
 class DeepFlowCameraSettings(Oak4CameraSettings):
-    """deep_flow's OAK4: an OAK4's settings and its depth's filters."""
-    depth: Group[DepthSettings] = Group(DepthSettings, description="The depth's filters, live")
+    """deep_flow's OAK4: an OAK4's settings, its depth's filters and the IR lights the depth sees by."""
+    depth:     Group[DepthSettings]   = Group(DepthSettings, description="The depth's filters, live")
+    ir_lights: Group[IrLightSettings] = Group(IrLightSettings, description="The device's IR lights, which light the depth's view")
 
     readings: Group[_DepthCameraReadings] = Group(_DepthCameraReadings, description="What the camera reports back")
 
