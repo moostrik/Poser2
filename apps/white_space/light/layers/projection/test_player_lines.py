@@ -31,7 +31,7 @@ class TestPlayerLinesSettings(LayerSettings):
     center_width:  Field[float] = Field(7.2,   min=0.0, max=72.0,  step=0.5,  description="Center line width (deg)")
     flank_width:   Field[float] = Field(10.8,  min=0.0, max=72.0,  step=0.5,  description="Flank line width (deg)")
     depth_scale:   Field[float] = Field(0.0,   min=0.0, max=1.0,   step=0.01, description="Depth scaling: 0=flat, 1=far player vanishes (center_width is max)")
-    invert:        Field[bool]  = Field(False,                                 description="Swap center/flank colors", block="")
+    invert:        Field[bool]  = Field(False,                                 description="Swap center/flank colors", block=True)
     level_center:  Field[float] = Field(1.0,   min=0.0, max=1.0,   step=0.01, description="Center line level")
     level_flank:   Field[float] = Field(1.0,   min=0.0, max=1.0,   step=0.01, description="Flank line level")
 

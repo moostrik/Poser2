@@ -73,7 +73,7 @@ class Field(Generic[T]):
         description: str = "",
         label: str | None = None,        # UI hint only — the control's title in the panel
         unit: str | None = None,         # UI hint only — shown after the value in pinned chips (e.g. 'ms', 'fps')
-        block: str | None = None,        # UI hint only — this field starts a block, its text the block's label ("": none)
+        block: bool = False,             # UI hint only — this field starts a block
         width: int | None = None,        # UI hint only — the columns of the panel's 12-column grid the field spans
         access: Access = Access.WRITE,
         visible: bool = True,

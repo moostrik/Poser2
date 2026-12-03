@@ -114,7 +114,7 @@ class LightSettings(BaseSettings):
     light_rate:       Field[float] = Field(32.0, min=1,   max=120,  description="Light tick rate (fps, shared from the root)")
     light_resolution: Field[int]   = Field(3600, min=256, max=4000, access=Field.INIT, description="Projection resolution (pixels per turn)")
     fov: Field[float] = Field(110.0, access=Field.INIT, description="Camera horizontal FOV (°), relay from root; set on the camera panel")
-    brightness:     Field[float] = Field(1.0, min=0.0, max=1.0, step=0.01, description="Main brightness of the composite (gamma and floor: light sender)", block="", pinned=Pinned.MAIN)
+    brightness:     Field[float] = Field(1.0, min=0.0, max=1.0, step=0.01, description="Main brightness of the composite (gamma and floor: light sender)", block=True, pinned=Pinned.MAIN)
 
     # Debug override — a first-class select ABOVE the state machine: choosing a layer IS
     # turning debug on. The Compositor draws that one layer solo (full weight) and the
@@ -124,7 +124,7 @@ class LightSettings(BaseSettings):
     debug: Field[DebugLayer] = Field(DebugLayer.OFF, description="Layer shown solo, the motor following its mode (OFF = show runs)", pinned=Pinned.MAIN)
     motor_simulate: Field[bool] = Field(False, description="Simulate the motor + fall sensor; while on, nothing is sent to the fixture", pinned=Pinned.MAIN)
 
-    avg_fps:     Field[int]   = Field(0, access=Field.READ, label="Light frames", block="", description="Light frame rate, average (fps)")
+    avg_fps:     Field[int]   = Field(0, access=Field.READ, label="Light frames", block=True, description="Light frame rate, average (fps)")
     output:      Field[Verdict] = Field(Verdict.GREY, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps,
                                       description="Light frame rate, average (fps); amber and red by its lows against light_rate")
 

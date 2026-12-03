@@ -19,7 +19,7 @@ _MIN_SPINE: float = 0.02
 
 class TorsoTiltExtractorSettings(BaseSettings):
     """The lean's range: 0 inside the dead zone around upright, ±1 from ``tilt_degrees`` on."""
-    neutral_dead_zone: Field[float] = Field(0.0, min=0.0, max=30.0, step=0.5, block="Torso", label="Neutral Dead Zone",
+    neutral_dead_zone: Field[float] = Field(0.0, min=0.0, max=30.0, step=0.5, block=True, label="Neutral Dead Zone",
                                             description="Lean within this of upright reads 0 (°)")
     tilt_degrees: Field[float] = Field(45.0, min=1.0, max=90.0, step=0.5,
                                        description="Spine angle from vertical (°) that counts as full lean (±1.0)")

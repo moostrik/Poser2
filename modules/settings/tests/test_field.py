@@ -394,11 +394,10 @@ class TestSettingMetadata(unittest.TestCase):
 
     def test_block_and_width_metadata(self):
         plain = Field(0)
-        self.assertIsNone(plain.block)
+        self.assertFalse(plain.block)
         self.assertIsNone(plain.width)
-        self.assertEqual(Field(0, block="").block, "")            # a block with no label
-        hinted = Field(0, block="Interval", width=32)
-        self.assertEqual(hinted.block, "Interval")
+        hinted = Field(0, block=True, width=32)
+        self.assertTrue(hinted.block)
         self.assertEqual(hinted.width, 32)
 
 

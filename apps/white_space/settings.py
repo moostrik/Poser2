@@ -130,7 +130,7 @@ class OakGroup(BaseSettings):
 
 class _OscSoundSettings(OscSoundSettings):
     stage: Field[Stage] = Field(Stage.LERP, description="Pipeline stage to read poses from")
-    volume: Field[float] = Field(1.0, min=0.0, max=1.0, step=0.01, block="", pinned=Pinned.MAIN, description="Main sound volume — sent to Max on /global/volume")
+    volume: Field[float] = Field(1.0, min=0.0, max=1.0, step=0.01, block=True, pinned=Pinned.MAIN, description="Main sound volume — sent to Max on /global/volume")
     speaker_offset: Field[float] = Field(0.0, min=0.0, max=360.0, step=1.0, description="Azimuth of speaker 0, added in Max's panner (°); 0 = placed by the layout")
 
 

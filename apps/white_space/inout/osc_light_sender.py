@@ -65,7 +65,7 @@ class OscLightSenderSettings(BaseSettings):
     startup_delay: Field[float] = Field(2.0, min=0.0, max=10.0, step=0.5, description="Motor rpm held at 0 after connect, for the 0→target edge at boot (s)")
     resync_hold:  Field[float] = Field(0.3, min=0.1, max=2.0, step=0.1, description="Rpm-0 hold after a send gap, to restart a watchdog-stopped motor (s)")
     chunk_interval: Field[float] = Field(0.0,    min=0.0, max=0.005, step=0.0005, description="Gap between pixel datagrams, only against dropped chunks (s); 0 = back-to-back")
-    projection_offset: Field[float] = Field(0.0, min=0.0, max=360.0, step=0.1, description="Projection rotation that puts the authored azimuth in place in the room (°)", block="")
+    projection_offset: Field[float] = Field(0.0, min=0.0, max=360.0, step=0.1, description="Projection rotation that puts the authored azimuth in place in the room (°)", block=True)
     interlace:    Group[OscLightInterlaceSettings] = Group(OscLightInterlaceSettings)
 
 

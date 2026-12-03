@@ -16,7 +16,7 @@ class DensityColorSettings(BaseSettings):
     """The image white balanced and graded, in the order applied, then sharpened, its alpha a matte from its
     brightness; then premultiplied by the mask's copy, eroded and feathered."""
     enabled:    Field[bool]  = Field(True, description="The color graded; off, the image as it is")
-    white_balance: Field[float] = Field(6500.0, min=2000.0, max=12000.0, step=50.0, block="", description="The light the color is corrected for (K); lower cools, higher warms; 6500 = unchanged")
+    white_balance: Field[float] = Field(6500.0, min=2000.0, max=12000.0, step=50.0, block=True, description="The light the color is corrected for (K); lower cools, higher warms; 6500 = unchanged")
     exposure:   Field[float] = Field(1.0, min=0.1, max=3.0, description="The color times this")
     offset:     Field[float] = Field(0.0, min=-0.5, max=0.5, description="Added to the color, after the exposure")
     gamma:      Field[float] = Field(1.0, min=0.5, max=2.0, description="Gamma")
@@ -24,7 +24,7 @@ class DensityColorSettings(BaseSettings):
     saturation: Field[float] = Field(1.0, min=0.0, max=2.0, description="Saturation, times this")
     sharpen:    Field[float] = Field(0.0, min=0.0, max=2.0, description="Sharpen (0 = off)")
     luma_matte: Field[float] = Field(1.0, min=0.0, max=1.0, description="Alpha from the color's brightness: darkness made transparency (0 = off)")
-    use_mask:  Field[bool]  = Field(True, block="", description="The color cut by the mask, premultiplied")
+    use_mask:  Field[bool]  = Field(True, block=True, description="The color cut by the mask, premultiplied")
     erode:      Field[int]   = Field(0, min=0, max=4, step=1, description="Pixels the color's edge moves inside the mask's (view pixels)")
     feather:    Field[float] = Field(0.0, min=0.0, max=16.0, step=0.5, description="Width the color fades in over inside its edge (view pixels); 0 = hard")
 

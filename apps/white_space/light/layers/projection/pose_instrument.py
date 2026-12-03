@@ -77,9 +77,9 @@ class InstrumentWindowSettings(EnvelopeSettings):
     which compresses the whole pattern — reach, lines, motion — as one picture, and the overlap,
     which pulls neighbouring windows apart into territories. Sync's growth is its own mechanism
     (``GrowSettings``) and is switched off by the width's Bypass."""
-    width:          Field[float] = Field(45.0, min=0.0, max=180.0, step=0.5,  widget=KNOB, label="Width",          description="Reach each side of a player at rest (deg)", block="Reach")
+    width:          Field[float] = Field(45.0, min=0.0, max=180.0, step=0.5,  widget=KNOB, label="Width",          description="Reach each side of a player at rest (deg)", block=True)
     width_bypass:   Field[bool]  = Field(False,                                            label="Bypass",         description="Both reaches at the width: no sync growth")
-    scale:          Field[float] = Field(1.0,  min=0.1, max=2.0,   step=0.01, widget=KNOB, label="Scale",          description="Overall window scale: the whole pattern compresses, nothing needs recalibrating", block="Scale")
+    scale:          Field[float] = Field(1.0,  min=0.1, max=2.0,   step=0.01, widget=KNOB, label="Scale",          description="Overall window scale: the whole pattern compresses, nothing needs recalibrating", block=True)
     crowd:          Field[float] = Field(1.0,  min=0.5, max=1.0,   step=0.01, widget=KNOB, label="Crowd",          description="Each further player multiplies the scale by this; 1 = off")
     overlap:        Field[float] = Field(1.0,  min=-1.0, max=1.0,  step=0.01, widget=KNOB, label="Overlap",        description="Reach into a neighbour's window: 1 full, 0 to the midpoint, negative a gap")
 
@@ -106,7 +106,7 @@ class SyncStrobeSettings(BaseSettings):
     release, every change a seamless infill. The bridge's, after the voices render; the
     per-oscillator strobes are the patch's and independent. The growth and the blend take the
     same gate; each mechanism keeps its own bypass and envelope."""
-    bypass:          Field[bool]           = Field(False,                 label="Bypass", description="No sync strobe: group sync shows nothing", block="Sync Strobe")
+    bypass:          Field[bool]           = Field(False,                 label="Bypass", description="No sync strobe: group sync shows nothing", block=True)
     mode:            Field[SyncStrobeMode] = Field(SyncStrobeMode.INVERT, label="Mode",   description="A strobe frame swaps white and blue, or goes dark")
     attack_seconds:  Field[float]          = Field(2.0,  min=0.0, max=10.0, step=0.1,  widget=KNOB, label="Attack",  description="The rate climbs 1 to 16 per second over (s)")
     release_seconds: Field[float]          = Field(4.0,  min=0.0, max=10.0, step=0.1,  widget=KNOB, label="Release", description="The rate steps back down to silence over (s)")
@@ -117,7 +117,7 @@ class GrowSettings(BaseSettings):
     with the sync strobe and the blend, each mechanism its own bypass and envelope), every
     window grows toward the full circle over the attack — the overlap clip shapes how the grown
     windows meet — and falls back over the release. ``window.width_bypass`` switches it off."""
-    attack_seconds:  Field[float] = Field(3.0,  min=0.0, max=10.0, step=0.1,  widget=KNOB, label="Attack",  description="Windows grow to fill the circle while group sync holds, over (s)", block="Grow")
+    attack_seconds:  Field[float] = Field(3.0,  min=0.0, max=10.0, step=0.1,  widget=KNOB, label="Attack",  description="Windows grow to fill the circle while group sync holds, over (s)", block=True)
     release_seconds: Field[float] = Field(3.0,  min=0.0, max=10.0, step=0.1,  widget=KNOB, label="Release", description="The grown windows fall back to the width over (s)")
 
 
@@ -127,7 +127,7 @@ class BlendSettings(BaseSettings):
     measures ease toward the room's presence-weighted mean, so every pattern becomes one; off
     the band everyone returns to their own. The blend is read-time only — the stored measures
     stay each person's own — and positions, masks and hits are never blended."""
-    bypass:          Field[bool]  = Field(False,                                           label="Bypass",  description="No blend: everyone keeps their own pattern", block="Blend")
+    bypass:          Field[bool]  = Field(False,                                           label="Bypass",  description="No blend: everyone keeps their own pattern", block=True)
     attack_seconds:  Field[float] = Field(2.0,  min=0.0, max=10.0, step=0.1,  widget=KNOB, label="Attack",  description="Measures ease to the room's mean while group sync holds, over (s)")
     release_seconds: Field[float] = Field(2.0,  min=0.0, max=10.0, step=0.1,  widget=KNOB, label="Release", description="Everyone returns to their own measures over (s)")
 
@@ -136,13 +136,13 @@ class MaskSettings(BaseSettings):
     """The mask at the person: its width and its level per channel (0 is off); the border, a line
     on each edge of the band, centerd on it so half overlaps the blue; and the flash, the levels
     the band goes to on a hit and the release it falls back over. The border does not flash."""
-    width:                 Field[float] = Field(3.0, min=0.5, max=20.0, step=0.1,  widget=KNOB, label="Width",   description="Mask width (deg)", block="Mask")
+    width:                 Field[float] = Field(3.0, min=0.5, max=20.0, step=0.1,  widget=KNOB, label="Width",   description="Mask width (deg)", block=True)
     white:                 Field[float] = Field(0.0, min=0.0, max=1.0,  step=0.01, widget=KNOB, label="White",   description="Mask white level")
     blue:                  Field[float] = Field(0.3, min=0.0, max=1.0,  step=0.01, widget=KNOB, label="Blue",    description="Mask blue level")
-    border_width:          Field[float] = Field(1.0, min=0.0, max=10.0, step=0.1,  widget=KNOB, label="Width",   description="Border line width, centerd on each mask edge (deg); 0 = off", block="Border")
+    border_width:          Field[float] = Field(1.0, min=0.0, max=10.0, step=0.1,  widget=KNOB, label="Width",   description="Border line width, centerd on each mask edge (deg); 0 = off", block=True)
     border_white:          Field[float] = Field(1.0, min=0.0, max=1.0,  step=0.01, widget=KNOB, label="White",   description="Border white level")
     border_blue:           Field[float] = Field(0.0, min=0.0, max=1.0,  step=0.01, widget=KNOB, label="Blue",    description="Border blue level")
-    flash_white:           Field[float] = Field(0.0, min=0.0, max=1.0,  step=0.01, widget=KNOB, label="White",   description="Mask white level at a hit", block="Flash")
+    flash_white:           Field[float] = Field(0.0, min=0.0, max=1.0,  step=0.01, widget=KNOB, label="White",   description="Mask white level at a hit", block=True)
     flash_blue:            Field[float] = Field(1.0, min=0.0, max=1.0,  step=0.01, widget=KNOB, label="Blue",    description="Mask blue level at a hit")
     flash_release_seconds: Field[float] = Field(0.3, min=0.0, max=2.0,  step=0.05, widget=KNOB, label="Release", description="Flash falls back to the mask's levels over (s)")
 

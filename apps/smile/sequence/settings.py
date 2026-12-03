@@ -57,25 +57,25 @@ class SequencerSettings(BaseSettings):
     reset:              Field[bool]   = Field(False, widget=Widget.button, description="Reset the sequence")
     pause:              Field[bool]   = Field(False, pinned=Pinned.MAIN, description="No new visitors: a found face does not start a cycle (Start still works)")
 
-    state:              Field[str]    = Field("", access=Field.READ, block="", description="Current sequence state")
+    state:              Field[str]    = Field("", access=Field.READ, block=True, description="Current sequence state")
     state_progress:     Field[float]  = Field(0.0, access=Field.READ, description="Progress of the current state")
     animation:          Field[str]    = Field("", access=Field.READ, description="Current animation")
     animation_progress: Field[float]  = Field(0.0, access=Field.READ, description="Progress of the current animation")
 
     # the steps of a visitor's cycle in the order they happen, one row each; the row's title names the step
-    charge:             Field[float]  = Field(2.0, min=0.1, max=10.0, step=0.1, block="Face found", label="Charge (s)", description="Time a face must stay qualified until the flash (s)")
+    charge:             Field[float]  = Field(2.0, min=0.1, max=10.0, step=0.1, block=True, label="Charge (s)", description="Time a face must stay qualified until the flash (s)")
     drain:              Field[float]  = Field(4.0, min=0.1, max=10.0, step=0.1, label="Drain (s)", description="Time the charge takes to fall back when the face is lost (s)")
     charge_ease:        Field[Easing] = Field(Easing.LINEAR, label="Ease", description="Easing of the face's turn to color")
-    flash_in:           Field[float]  = Field(0.5, min=0.1, max=6.0, step=0.1, block="Flash in", label="Duration (s)", description="The camera flashes; the capture is taken halfway (s)")
+    flash_in:           Field[float]  = Field(0.5, min=0.1, max=6.0, step=0.1, block=True, label="Duration (s)", description="The camera flashes; the capture is taken halfway (s)")
     flash_in_ease:      Field[Easing] = Field(Easing.QUAD_IN, label="Ease", description="Easing of the flash in")
     flash_hold:         Field[float]  = Field(0.5, min=0.0, max=3.0, step=0.1, label="Hold (s)", description="Hold the full flash at least this long before the capture appears (s)")
-    flash_out_auto:     Field[bool]   = Field(True, block="Flash out", label="Auto", description="Match the flash out to the measured wait for the first portrait step")
+    flash_out_auto:     Field[bool]   = Field(True, block=True, label="Auto", description="Match the flash out to the measured wait for the first portrait step")
     flash_out:          Field[float]  = Field(2.2, min=0.1, max=6.0, step=0.1, label="Duration (s)", description="The capture appears out of the flash (s); set by Auto", access=Field.READWRITE)
     flash_out_ease:     Field[Easing] = Field(Easing.SINE_OUT, label="Ease", description="Easing of the flash out")
-    timeout:            Field[float]  = Field(5.0, min=0.1, max=6.0, step=0.1, block="", label="Timeout (s)", description="The result stays after the grin, before the bloom (s)")
-    bloom:              Field[float]  = Field(0.4, min=0.1, max=6.0, step=0.1, block="Bloom", label="Duration (s)", description="The result blooms (s)")
+    timeout:            Field[float]  = Field(5.0, min=0.1, max=6.0, step=0.1, block=True, label="Timeout (s)", description="The result stays after the grin, before the bloom (s)")
+    bloom:              Field[float]  = Field(0.4, min=0.1, max=6.0, step=0.1, block=True, label="Duration (s)", description="The result blooms (s)")
     bloom_ease:         Field[Easing] = Field(Easing.QUAD_IN, label="Ease", description="Easing of the bloom")
-    fade:               Field[float]  = Field(1.1, min=0.1, max=6.0, step=0.1, block="Fade", label="Duration (s)", description="The result dissolves into the camera (s)")
+    fade:               Field[float]  = Field(1.1, min=0.1, max=6.0, step=0.1, block=True, label="Duration (s)", description="The result dissolves into the camera (s)")
     fade_ease:          Field[Easing] = Field(Easing.CUBIC_OUT, label="Ease", description="Easing of the fade")
 
     grin:               Group[GrinPlayerSettings] = Group(GrinPlayerSettings)     # the grin's playback, between the flash out and the timeout

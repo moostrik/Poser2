@@ -10,7 +10,7 @@ from modules.settings import BaseSettings, Field
 
 class LegDeviationExtractorSettings(BaseSettings):
     """The degree range each leg joint's deviation spans: 0 inside the dead zone around standing, 1 from its own top."""
-    neutral_dead_zone: Field[float] = Field(0.0,  min=0.0, max=180.0, step=1.0, block="Legs", label="Neutral Dead Zone",
+    neutral_dead_zone: Field[float] = Field(0.0,  min=0.0, max=180.0, step=1.0, block=True, label="Neutral Dead Zone",
                                             description="Leg bend within this of standing reads 0 (°)")
     hip_max_degrees:  Field[float] = Field(60.0, min=0.0, max=180.0, step=1.0,
                                            description="Hip bend (°) from which the hip counts as fully bent (1)")

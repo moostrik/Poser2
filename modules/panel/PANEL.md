@@ -157,7 +157,7 @@ select fits its longest option, as a native select sizes itself, so it does not 
 text box fits its title. A button and a light fill their cell, as a button in a Bootstrap column does, so neighbours
 sit one gutter apart.
 
-A field's `block` starts a block, an element of its own: a wrapping row of its label and fields; the fields before
+A field's `block` starts a block, an element of its own: a wrapping row of its fields, with no name; the fields before
 the first `block` are a block too. Blocks share a line when they fit and a block that does not fit moves whole to the
 next; a block longer than the row wraps inside. Fields and blocks are one gutter apart, so every field starts on a
 column. The width alone decides, with no forced breaks, so a field hidden by a toggle drops out

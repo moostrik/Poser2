@@ -21,10 +21,10 @@ class DepthVelocitySettings(BaseSettings):
     window:         Field[Patch] = Field(Patch.SEVEN, min=Patch.ONE, max=Patch.NINE, description="z: depth samples averaged (larger: less noise, small parts blur)")
     depth_noise:    Field[float] = Field(10.0, min=1.0, max=50.0, step=0.5, description="z: the camera's depth noise at 1 m, in mm, at full confidence (higher: fewer restarts)")
     max_speed:      Field[float] = Field(6.0, min=0.0, max=20.0, step=0.5, description="z: faster than this, in m/s, is another surface, the track starts over (0: no check)")
-    smooth:         Field[float] = Field(100.0, min=0.0, max=500.0, step=1.0, block="", description="z: smoothing time at rest, in ms; 0 the change of two frames (higher: less noise at rest)")
+    smooth:         Field[float] = Field(100.0, min=0.0, max=500.0, step=1.0, block=True, description="z: smoothing time at rest, in ms; 0 the change of two frames (higher: less noise at rest)")
     rest_speed:     Field[float] = Field(0.5, min=0.0, max=5.0, step=0.05, description="speed below which the motion counts as at rest, in px/frame")
     halving_speed:  Field[float] = Field(0.5, min=0.0, max=5.0, step=0.05, description="speed past rest_speed at which the smoothing time is half, in px/frame (0: smooth throughout)")
-    dead_zone:      Field[float] = Field(0.0, min=0.0, max=0.05, step=0.001, block="", description="z: depth drift ignored before z counts as motion, in m (higher: less drift, slower start)")
+    dead_zone:      Field[float] = Field(0.0, min=0.0, max=0.05, step=0.001, block=True, description="z: depth drift ignored before z counts as motion, in m (higher: less drift, slower start)")
     threshold:      Field[float] = Field(0.5, min=0.0, max=5.0, step=0.05, description="z below this is cut as noise, in px/frame (higher: less noise, less slow z)")
 
 

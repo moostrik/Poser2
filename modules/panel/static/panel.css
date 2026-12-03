@@ -87,7 +87,7 @@ body { color: var(--poser-text); }
    of 8 between rows and inside a box, 16 between groups and between blocks. */
 .poser-body { gap: 16px; }
 .poser-field, .poser-field .q-field__native, .poser-field .q-field__input, .poser-field .q-field__label,
-.poser-field .q-toggle__label, .poser-field .q-btn, .poser-field .q-item, .poser-block-label { font-size: 13px; }
+.poser-field .q-toggle__label, .poser-field .q-btn, .poser-field .q-item { font-size: 13px; }
 .poser-field .q-field--float .q-field__label { transform: translateY(-40%) scale(0.846); }   /* 11 px */
 .poser-caption { font-size: 11px; }
 
@@ -124,8 +124,6 @@ body { color: var(--poser-text); }
 .poser-field > :is(.q-btn, .poser-light) { width: 100%; }
 /* A slider's track sits half a handle (Quasar's 20 px) in from each side, so the handle is whole at both ends. */
 .poser-field .q-slider--h { padding: 0 10px; box-sizing: border-box; }
-.poser-block-label { align-self: center; color: var(--poser-text-muted); overflow: hidden; text-overflow: ellipsis;
-    white-space: nowrap; }
 .poser-slider-value { width: 56px; flex: none; }
 
 /* A field that is the source of a share, or shared from another. */

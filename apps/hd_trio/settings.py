@@ -76,10 +76,10 @@ class ShowSequencerSettings(BaseSettings):
     states:         Field[list[ShowState]] = Field(_SHOW_STATES, widget=Widget.checklist, description="States to play")
     # Indexed by ShowState value, not by playlist position — must cover every member.
     durations:      Field[list]        = Field([_STATE_DURATIONS[s] for s in ShowState], min=0.0, max=600.0, step=0.1, description="State durations (s)")
-    state:          Field[ShowState]   = Field(ShowState.OUTRO, access=Field.READ, description="Current state", block="")
+    state:          Field[ShowState]   = Field(ShowState.OUTRO, access=Field.READ, description="Current state", block=True)
     state_progress: Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.READ, description="State progress")
     progress:       Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.READ, description="Overall progress")
-    start:          Field[bool]        = Field(False, widget=Widget.button, description="Start show", block="")
+    start:          Field[bool]        = Field(False, widget=Widget.button, description="Start show", block=True)
     stop:           Field[bool]        = Field(False, widget=Widget.button, description="Stop show")
     skip:           Field[bool]        = Field(False, widget=Widget.button, description="Skip to next state")
     loop:           Field[bool]        = Field(False, description="Loop show back to start")
@@ -363,9 +363,9 @@ class CenterGeometrySettings(BaseSettings):
     target_y:           Field[float] = Field(0.33, min=0.0, max=1.0, description="Vertical position of the pinned point in the output")
     target_size:        Field[float] = Field(0.27, min=0.01, max=1.0, description="Torso height as a fraction of output height (zoom)")
     dst_aspectratio:    Field[float] = Field(0.5625, min=0.5, max=2.0, description="Output aspect ratio (9/16 = 0.5625)")
-    torso_upright:      Field[bool] = Field(True, description="Straighten the torso to vertical; off, it tilts with the body", block="")
+    torso_upright:      Field[bool] = Field(True, description="Straighten the torso to vertical; off, it tilts with the body", block=True)
     snap_point:         Field[SnapPoint] = Field(SnapPoint.SHOULDERS, description="Body point pinned in the frame; scale and rotation from the torso")
-    follow_pose:        Field[bool] = Field(True, description="The view follows the pose; off, it is a fixed window of the camera image", block="")
+    follow_pose:        Field[bool] = Field(True, description="The view follows the pose; off, it is a fixed window of the camera image", block=True)
     fixed_x:            Field[float] = Field(0.5, min=0.0, max=1.0, description="Fixed window's center across the camera image")
     fixed_y:            Field[float] = Field(0.5, min=0.0, max=1.0, description="Fixed window's center down the camera image")
     fixed_height:       Field[float] = Field(1.0, min=0.05, max=2.0, description="Fixed window's height, as a fraction of the camera image's")
@@ -377,7 +377,7 @@ class CenterMaskLayerSettings(BaseSettings):
     dilation_steps: Field[int]   = Field(0, min=-10, max=10, description="Mask dilation iterations (positive=expand, negative=shrink)")
     blur_steps:     Field[int]   = Field(0, min=0, max=10, description="Number of blur iterations")
     blur_sigma:     Field[float] = Field(1.7, min=0.0, max=20.0, description="Blur's Gaussian per iteration (pixels)")
-    guided_radius:  Field[float] = Field(0.0, min=0.0, max=8.0, step=0.25, block="", description="How far the image moves the mask's edge to its own, in the source mask's pixels; 0 = off")
+    guided_radius:  Field[float] = Field(0.0, min=0.0, max=8.0, step=0.25, block=True, description="How far the image moves the mask's edge to its own, in the source mask's pixels; 0 = off")
     edge_contrast:  Field[float] = Field(0.03, min=0.001, max=0.3, step=0.001, description="The image's brightness spread (0 to 1) above which the mask's edge follows the image's")
 
 
@@ -448,7 +448,7 @@ class Bridge2DLayerSettings(BridgeLayerSettings):
 class Fluid2DLayerSettings(Fluid2DSettings, FluidLayerSettings):
     """Configuration for Fluid2DLayer: the stage's settings and its fluid's own, one panel, the stage's
     first; the stage's width and height are the fluid's simulation grid."""
-    blend_mode: Field[BlendState.BlendMode] =    Field(BlendState.BlendMode.ADD, block="", description="How the show is drawn over the layers before it")
+    blend_mode: Field[BlendState.BlendMode] =    Field(BlendState.BlendMode.ADD, block=True, description="How the show is drawn over the layers before it")
 
 
 class LayerGroup(BaseSettings):
@@ -486,7 +486,7 @@ class IntroSequenceSettings(BaseSettings):
 
     # -- authoring a new intro recording --
     record_track:      Field[int]       = Field(1, min=0, max=7, description="Camera to record the intro from — set source_track to match when playing it back")
-    record_start:      Field[ShowState] = Field(ShowState.WHITE_POSE, block="", description="Show state where recording begins")
+    record_start:      Field[ShowState] = Field(ShowState.WHITE_POSE, block=True, description="Show state where recording begins")
     record_end:        Field[ShowState] = Field(ShowState.ENJOY_IN, description="Last show state recorded (inclusive)")
     arm_record:        Field[bool]      = Field(False, widget=Widget.toggle, description="Record the next show's window into a new intro folder", access=Field.READWRITE, saved=False)
     recorder:          Group[_IntroRecorderSettings]     = Group(_IntroRecorderSettings)

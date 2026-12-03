@@ -39,7 +39,7 @@ class SoundFallback(IntEnum):
 class BeamBlueSoundSettings(LayerSettings):
     gain:             Field[float]         = Field(1.0, min=0.0, max=2.0, step=0.01, description="Level → beam light gain")
     smoothing_frames: Field[int]           = Field(2,   min=0,   max=3,   step=1,    description="Jitter bridge only: average over at most this many light frames (0 = raw)")
-    stale_seconds:    Field[float]         = Field(2.0, min=0.1, max=30.0, step=0.1, description="No message for this long → fall back", block="")
+    stale_seconds:    Field[float]         = Field(2.0, min=0.1, max=30.0, step=0.1, description="No message for this long → fall back", block=True)
     fallback:         Field[SoundFallback] = Field(SoundFallback.OFF, description="Stale input: beam lights off, or a gentle idle pulse")
     fallback_level:   Field[float]         = Field(0.15, min=0.0, max=1.0, step=0.01, description="Idle pulse peak level")
 

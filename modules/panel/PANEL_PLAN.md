@@ -2,18 +2,12 @@
 
 What is to be built in `modules/panel`: the settings panel, its process and its link to the app ([PANEL.md](PANEL.md)).
 
-## A. The settings hints
+## A. The widgets
 
-1. **A1 A block carries no text.** Problem, seen in code: `block="X"` (from `row_label`) puts screen text into the settings, the interface detail the hints try to keep out; a box title names the group and each field's label names the field.
-   - `block` becomes `block: bool` on a block's first field; every `block="X"` and `block=""` becomes `block=True`, in every app and module, the mirror, the panel and SETTINGS.md; the panel draws no block name. A field that reads unclear without it gets a better label from the settings thread.
-   - Tests: settings and panel tests, a count that every block is kept; every app's `test_settings_files`, guard tests, pyright; he looks in the app.
-
-## B. The widgets
-
-1. **B1 One widget for a bool.** Problem, seen in code: a bool is a button filled when on (`Toggle`, the default, 174 fields) or a switch (`Switch`, 33 fields), by whether its author wrote `widget=Widget.switch`; both mean the same, and Quasar's on/off control is the switch (QToggle).
+1. **A1 One widget for a bool.** Problem, seen in code: a bool is a button filled when on (`Toggle`, the default, 174 fields) or a switch (`Switch`, 33 fields), by whether its author wrote `widget=Widget.switch`; both mean the same, and Quasar's on/off control is the switch (QToggle).
    - `Widget.toggle` and `Toggle` go; a bool resolves to `Widget.switch`; every `widget=Widget.switch` and hd_trio's `arm_record` lose their hint; SPANS, SETTINGS.md and PANEL.md follow.
    - Tests: settings and panel tests (the resolve, the spans), every app's `test_settings_files`, guard tests, pyright.
-2. **B2 Every widget in one box, one row high, one look.** Problem, measured on a test page: the widgets are 7 heights (20, 21, 30, 40, 53, 60, 64 px) and a block lines them up at the bottom, so the tops are ragged; a slider, a radio, a switch, a point and a rect carry their name in a line of their own above, the select, number and input in their box. Seen in code: colors mean several things (a group's title in its hue, a toggle filled when on, a knob's arc), a list is ordered by small up and down arrows, a knob shows a range as a dial nobody drags precisely, and Quasar has no draggable number.
+2. **A2 Every widget in one box, one row high, one look.** Problem, measured on a test page: the widgets are 7 heights (20, 21, 30, 40, 53, 60, 64 px) and a block lines them up at the bottom, so the tops are ragged; a slider, a radio, a switch, a point and a rect carry their name in a line of their own above, the select, number and input in their box. Seen in code: colors mean several things (a group's title in its hue, a toggle filled when on, a knob's arc), a list is ordered by small up and down arrows, a knob shows a range as a dial nobody drags precisely, and Quasar has no draggable number.
    - The box: every widget sits in Quasar's outlined dense field (QField, the widget in its `control` slot), its name inside at the left, its control at the right on the same line: a slider and a log slider Quasar's QSlider with the value at the right; a radio its segments; a switch its pill; a timeline its bar with in, out and the playhead; a color its chip and code; a point and a rect their x, y (w, h) side by side; a status light its lamp. Every widget gets it, those no field uses today too (radio, color_alpha, point2f, order, switch_list).
    - The heights: every box is 40 px; a list and a textarea take whole grid rows (n × 40 plus the 8 px gutters). In CSS, written once.
    - The widths: a point spans 3 columns, a rect 5, a list 4 and a layer list 6 at least; spans grow to fit as now.

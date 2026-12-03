@@ -20,7 +20,7 @@ Every keyword but `default`, `access`, `saved` and `element` is a panel hint (`m
 `label`, `unit`, `block`, `width`, `visible`, `pinned`, `widget`, `options`,
 `drag`, `seek`): the
 descriptor neither clamps nor checks against them. `block` starts a block, the fields that belong together, up to the
-next `block`; its text is the block's label, `""` for none. `width` is the columns a field spans in the panel's 12-column
+next `block`; `block=True` on its first field, with no text of its own. `width` is the columns a field spans in the panel's 12-column
 grid, its widget's span when not given ([PANEL.md, The grid](../panel/PANEL.md#the-grid)). `widget` picks the control; `Widget.resolve` picks one from the
 type when it is `Widget.default`, and a widget that cannot show the type is refused at declaration.
 `saved=False` leaves the field out of the files. `pinned` (`Pinned.MAIN`) puts the field in the panel's pinned bar

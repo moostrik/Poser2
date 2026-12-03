@@ -33,7 +33,7 @@ class Probe(BaseSettings):
     rate = Field(30.0)
     flag = Field(True, pinned=Pinned.MAIN)
     count = Field(3, access=Field.INIT)
-    name = Field("abc", block="Name")
+    name = Field("abc", block=True)
     mode = Field(Mode.B, min=1, max=2)
     blend = Field(Blend.ADD)
     modes = Field([Mode.A, Mode.C], widget=Widget.playlist)

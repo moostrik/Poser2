@@ -74,7 +74,7 @@ class MotionLayerSettings(StageLayerSettings):
     width: Field[int] =                     Field(512, min=32, max=4096, step=32, description="Optical flow processing width")
     height: Field[int] =                    Field(288, min=32, max=4096, step=32, description="Optical flow processing height")
     fps: Field[float] =                     Field(30.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate the capture gaps are held around")
-    avg_fps: Field[int] =                   Field(0, access=Field.READ, label="Motion", block="", description="Frames measured, average (fps)")
+    avg_fps: Field[int] =                   Field(0, access=Field.READ, label="Motion", block=True, description="Frames measured, average (fps)")
     latency: Field[float] =                 Field(float('nan'), access=Field.READ, label="Motion", description="Frame capture to its motion, average (ms)")
 
 

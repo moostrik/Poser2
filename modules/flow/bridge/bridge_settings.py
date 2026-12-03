@@ -10,16 +10,16 @@ class VelocityLowpassSettings(BaseSettings):
     advect = Field(0.0, min=0.0, max=1.0, step=0.05, description="How far the trail moves with its motion before each step; 0 = at a fixed pixel")
     attack = Field(0.0, min=0.0, max=500.0, step=1.0, description="Smoothing time of a rising speed, ms; 0 = as smooth (lower: quicker flicks)")
     smooth = Field(160.0, min=0.0, max=3000.0, step=1.0, description="Smoothing time of a falling speed, ms; 0 = none (higher: longer coast)")
-    blur = Field(0.0, min=0.0, max=0.3, step=0.001, block="", description="How far the trail spreads in 1 s, widths at half its height; 0 = off")
+    blur = Field(0.0, min=0.0, max=0.3, step=0.001, block=True, description="How far the trail spreads in 1 s, widths at half its height; 0 = off")
 
 
 class VelocityBandpassSettings(BaseSettings):
     """Configuration for the velocity bandpass: its two trails and the start and stop regions."""
     fast_smooth = Field(25.0, min=0.0, max=500.0, step=1.0, description="Fast trail smoothing time, ms; 0 = the flow itself")
     slow_smooth = Field(150.0, min=0.0, max=1000.0, step=1.0, description="Slow trail smoothing time, ms: what a change is read against")
-    start_region_weight = Field(1.0, min=0.0, max=1.0, step=0.05, block="", description="How much the region around a start must speed up too, the rest the bow; 0 = all start")
+    start_region_weight = Field(1.0, min=0.0, max=1.0, step=0.05, block=True, description="How much the region around a start must speed up too, the rest the bow; 0 = all start")
     stop_region_weight = Field(1.0, min=0.0, max=1.0, step=0.05, description="How much the region around a stop must slow down too, the rest the wake; 0 = all stop")
-    start_region_size = Field(128.0, min=8.0, max=1024.0, step=8.0, block="", description="Size of the region around a start, pixels of the bridge")
+    start_region_size = Field(128.0, min=8.0, max=1024.0, step=8.0, block=True, description="Size of the region around a start, pixels of the bridge")
     stop_region_size = Field(128.0, min=8.0, max=1024.0, step=8.0, description="Size of the region around a stop, pixels of the bridge")
 
 

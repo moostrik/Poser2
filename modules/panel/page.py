@@ -81,7 +81,7 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
     with visible content but a child of layers (`Group(layers=True)`).
 
     *depth* counts from the nearest container, a tab or a layer's card: its children are group boxes a step lighter
-    at each depth. A field's `block` starts a block, a wrapping row of its label and fields; the fields before the
+    at each depth. A field's `block` starts a block, a wrapping row of its fields; the fields before the
     first one are a block too. *controls* collects the bound controls, to unbind when the client is gone,
     *expansions* the groups, for the expand/collapse-all buttons; *layers* what the layer lists show in their rows,
     its own child of layers or else its card's.
@@ -97,11 +97,8 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
             with ui.element("div").classes("poser-fields w-full"):
                 block: ui.element | None = None
                 for name, field in fields:
-                    if block is None or field.block is not None:
+                    if block is None or field.block:
                         block = ui.element("div").classes("poser-block")
-                        if field.block:
-                            with block:
-                                ui.label(field.block).classes("poser-block-label")
                     with block:
                         control = build_entry(settings, name, field, layers)
                     if control.bound:

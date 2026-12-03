@@ -8,16 +8,16 @@ from modules.settings import BaseSettings, Field, Group, Widget
 
 class OakReadings(RigCameraReadings):
     """What an OAK reports back about itself: the rig camera's, its load, its link and its factory calibration's field."""
-    cpu:              Field[float] = Field(0.0, access=Field.READ, block="", unit="%", description="Camera CPU use, all cores")
+    cpu:              Field[float] = Field(0.0, access=Field.READ, block=True, unit="%", description="Camera CPU use, all cores")
     memory:           Field[float] = Field(0.0, access=Field.READ, unit="%", description="Camera memory in use")
     temperature:      Field[float] = Field(0.0, access=Field.READ, unit="°C", description="Camera chip temperature, average")
     link:             Field[str]   = Field("", access=Field.READ, description="How the camera reaches the PC; empty while closed")
-    fov_factory:      Field[float] = Field(float('nan'), access=Field.READ, block="", description="Horizontal field (°) this unit's own calibration spans across the frame")
+    fov_factory:      Field[float] = Field(float('nan'), access=Field.READ, block=True, description="Horizontal field (°) this unit's own calibration spans across the frame")
 
 
 class OakDeviceSettings(RigCameraSettings):
     """An OAK camera: the rig camera's settings, the device to open and the folder of its model files."""
-    device_id:      Field[str]   = Field("", access=Field.INIT, block="", description="Device ID: the OAK-D's MxID, the OAK4's serial or IP; empty opens the first OAK4 found")
+    device_id:      Field[str]   = Field("", access=Field.INIT, block=True, description="Device ID: the OAK-D's MxID, the OAK4's serial or IP; empty opens the first OAK4 found")
     model_path:     Field[str]   = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
 
     readings:       Group[OakReadings] = Group(OakReadings, description="What the camera reports back")

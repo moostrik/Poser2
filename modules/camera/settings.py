@@ -45,11 +45,11 @@ class RigCameraReadings(CameraReadings):
     """What a rig camera reports back about itself, for setting the rig up, a recording's playback included: its frames'
     latency, its tracklets and its mount."""
     video_latency:    Field[float] = Field(float('nan'), access=Field.READ, label="Video", unit="ms", description="Frame capture to arrival on the PC, average (ms)")
-    tracker_fps:      Field[float] = Field(0.0, access=Field.READ, block="", description="Tracker updates/s")
+    tracker_fps:      Field[float] = Field(0.0, access=Field.READ, block=True, description="Tracker updates/s")
     tracker_latency:  Field[float] = Field(float('nan'), access=Field.READ, unit="ms", description="Frame capture to the tracklets' arrival on the PC, average (ms)")
     tracklets:        Field[int]   = Field(0, access=Field.READ, description="Active tracklets")
     # The mount as the board reports it: NaN until measured, and on a board without an IMU.
-    tilt_measured:    Field[float] = Field(float('nan'), access=Field.READ, block="", description="Up-tilt (°) from the camera's own IMU")
+    tilt_measured:    Field[float] = Field(float('nan'), access=Field.READ, block=True, description="Up-tilt (°) from the camera's own IMU")
     roll_measured:    Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, `roll_offset` subtracted; holds the rotation")
     # The reading the straight image is corrected for: NaN while nothing corrects it.
     tilt_corrected:   Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) the straight image is corrected for")
@@ -58,13 +58,13 @@ class RigCameraReadings(CameraReadings):
 
 class DepthReadings(BaseSettings):
     """What a camera that delivers depth reports back about it, beside its other readings."""
-    depth_fps:        Field[float] = Field(0.0, access=Field.READ, block="", description="Depth FPS")
+    depth_fps:        Field[float] = Field(0.0, access=Field.READ, block=True, description="Depth FPS")
     depth_latency:    Field[float] = Field(float('nan'), access=Field.READ, label="Depth", unit="ms", description="Frame capture to the depth's arrival on the PC, average (ms)")
 
 
 class CameraSettings(BaseSettings):
     """The camera as every app knows it: its rotation, its mirror and its readings; a backend's settings extend it."""
-    rotation:       Field[Rotation] = Field(Rotation.DEG_0, access=Field.INIT, block="", description="Camera turned about its lens axis (°)")
+    rotation:       Field[Rotation] = Field(Rotation.DEG_0, access=Field.INIT, block=True, description="Camera turned about its lens axis (°)")
     mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
     projection:     Field[Projection] = Field(Projection.PERSPECTIVE, access=Field.INIT,
                                          description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
@@ -85,7 +85,7 @@ class RigCameraSettings(CameraSettings):
     # No min/max, so the panel shows a number box: it is typed in or zeroed, never dragged.
     roll_offset:   Field[float] = Field(0.0, description="What this camera reads when level (°); the straight image follows, on the device at the next open")
 
-    fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, block="", description="Camera FPS")
+    fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, block=True, description="Camera FPS")
     frame_height:  Field[int]   = Field(0, min=0, step=16, access=Field.INIT,
                                          description="Rows of a warped frame (px); 0 = the sensor mode's rows")
 

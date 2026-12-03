@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 
 class RecorderSettings(BaseSettings):
-    enabled:            Field[bool]             = Field(True, widget=Widget.switch, block="", description="Enable video recording")
+    enabled:            Field[bool]             = Field(True, widget=Widget.switch, block=True, description="Enable video recording")
     name:               Field[str]              = Field("", widget=Widget.input, description="Recording name")
     start:              Field[bool]             = Field(False, widget=Widget.button, description="Start recording")
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop recording")
@@ -57,7 +57,7 @@ class RecorderSettings(BaseSettings):
     recording:          Field[bool]             = Field(False, access=Field.READ, description="Whether a recording runs")
     join_queued:        Field[int]              = Field(0, access=Field.READ, description="Items waiting in the join's inbox")
 
-    video_codec:        Field[ClipCodec]        = Field(ClipCodec.H264, access=Field.INIT, block="", description="The color's codec")
+    video_codec:        Field[ClipCodec]        = Field(ClipCodec.H264, access=Field.INIT, block=True, description="The color's codec")
     video_quality:      Field[int]              = Field(0, min=0, max=51, access=Field.INIT, description="Video constant quality, lower is better (0 = encoder default)")
     keyframe_interval:  Field[int]              = Field(0, access=Field.INIT, description="Keyframe interval in frames (0 = encoder default, 1 = every frame)")
     container:          Field[Container]        = Field(Container.MKV, access=Field.INIT, description="Chunk file: mkv with depth and metadata, or mp4 with the metadata beside")
