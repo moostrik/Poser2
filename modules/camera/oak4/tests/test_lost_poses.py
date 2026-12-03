@@ -8,8 +8,8 @@ from unittest.mock import MagicMock
 
 import numpy as np
 
-from modules.camera import CameraPose, CameraPoses, ModelChain, ReprojectionPlacement
-from modules.camera.oak4 import Camera, Oak4CameraSettings
+from modules.camera import CameraPose, CameraPoses, ReprojectionPlacement
+from modules.camera.oak4 import Camera, ModelChain, Oak4CameraSettings
 from modules.camera.oak4.lost_poses import NOTED, LostPoses
 from modules.camera.oak4.pose_crop import POSE_FORMAT
 from modules.pose import NUM_KEYPOINTS
@@ -84,7 +84,7 @@ class LostPosesTest(unittest.TestCase):
 
 class LostPosesOfACameraTest(unittest.TestCase):
     def test_a_lost_frame_goes_out_ahead_of_the_next_poses_at_its_capture(self) -> None:
-        camera = Camera(Oak4CameraSettings(), model_chain=ModelChain.TWO_MODELS, detector=MagicMock(),
+        camera = Camera(Oak4CameraSettings(), model_chain=ModelChain.POSES_L, detector=MagicMock(),
                         tracker=PerCamTrackerSettings(), crop=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
         assert camera.lost_poses is not None
         camera.running = True

@@ -21,8 +21,7 @@ from one of them:
   by composition.
 
 Every step updates its call sites in the apps, and a field it removes leaves the saved files in that step; only the
-apps' group names and the moves between groups wait for D1 and D2, which move them once. Build order: B1 first (so oak4
-no longer imports `PoseModel` when A2 moves it), then A1 to A5, B2, C, D. Each step runs only the tests it needs and
+apps' group names and the moves between groups wait for D1 and D2, which move them once. Build order: A1 to A5, B2, C, D. Each step runs only the tests it needs and
 its app; nothing needs a player.
 
 ## A. Perception's models and settings
@@ -69,20 +68,8 @@ A5. **Folders by what their files do** (CLAUDE.md Packages). Today `preprocessin
 
 ## B. The camera
 
-B1. **The camera's stages are its own lists** (P1, P3). Today oak4 takes `model_chain`, `detector_model` and
-   `pose_model` apart, which must agree (`require_detector`), keeps its archives keyed by perception's `PoseModel`,
-   has the chain and the depth size as panel settings (`model_chain`, `DepthSettings.depth_model`), and shares one
-   `ModelChain` in the camera contract, each backend refusing the chains it lacks (`require_model_chain`). The camera
-   builds its pipeline from two independent stages, each a list of its own compiled models: `ModelChain` (off;
-   persons, YOLO26n; persons and poses, YOLO26n with RTMPose-l; persons, poses and masks, YOLO26n-seg with RTMPose-l;
-   the RTMPose-m variants) and `DepthModel` (off, the Neural Depth sizes). Each backend owns its lists (`oak4.ModelChain`, `oakd.ModelChain`: off, persons with YOLOv8n);
-   `ModelChain` and `require_model_chain` leave the contract. The app picks one of each in code, passed to the
-   camera's constructor: depth runs exactly when it passes a `DepthModel`, and `DepthSettings` keeps only the live
-   filters, taken beside it. `detector_model`, `pose_model`, `require_detector` and `depth_model` go; the camera keeps
-   its archives keyed by its own chain and reads each input size off the archive. Follow: `scripts/oak4_compile.py`, `scripts/oak4_crops.py`,
-   `oak4/tests/test_model_archives.py`, OAK4.md, CAMERA.md.
-B2. **The camera reads the live values through its own protocols** (P2). Today oak4 imports `PoseModel` from
-   `modules/pose` and `PerCamTrackerSettings` with the picker's functions from `modules/tracker` (a package loop). The
+B2. **The camera reads the live values through its own protocols** (P2). Today oak4 imports `PerCamTrackerSettings`
+   with the picker's functions from `modules/tracker` (a package loop). The
    backend declares a protocol per thing it reads live: the detector's thresholds (today `DetectorSettings`), the
    crop's padding (today `CropSettings`), and the player picker: its gates, timeout and functions, whose source the
    crop Script embeds (`inspect.getsource`, `pose_crop.py`). The app hands it the `PersonDetectorSettings` and
@@ -119,8 +106,6 @@ D2. **The other apps follow** (P3, P4). deep_flow: `person_detector`, `tracker`,
    runner. Each app's saved keys move here, once, checked by its settings-file test.
 
 Checks, per step:
-- B1: oak4 tests (`test_pipeline`, `test_model_archives`, `test_pose_crop`) in `.venv`, oakd tests in `.venv-oakd`;
-  deep_flow `-sim` fed through the OAK4 on DeepMeasurement with depth: poses, drops and arrival against H's baseline.
 - A1 to A5: perception's and pose's unit tests; low_flow `-sim` on PC with LowMeasure: poses, RVM masks and model
   times against a run before the change.
 - B2: the new guard test and oak4's `test_control`; low_flow `-sim` on CAMERA, fed: confidence and padding changed in

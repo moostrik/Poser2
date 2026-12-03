@@ -27,7 +27,6 @@ from scripts.oak4_compile import ORIGINALS  # noqa: E402
 logger = logging.getLogger(__name__)
 
 DETECTOR: str = 'yolov8n_coco_640x512.onnx'
-DETECTOR_SIZE: tuple[int, int] = (640, 512)
 FRAME: tuple[int, int] = (992, 800)     # the delivered frame, width and height
 CONFIDENCE: float = 0.5                 # a box's
 OVERLAP: float = 0.5                    # of two boxes of one player
@@ -36,9 +35,9 @@ MAX_PLAYERS: int = 16
 
 
 def player_boxes(detector: onnxruntime.InferenceSession, image: np.ndarray) -> list[Rect]:
-    """The players' boxes in a BGR frame, normalized."""
-    width, height = DETECTOR_SIZE
-    pixels: np.ndarray = cv2.resize(image, DETECTOR_SIZE)[:, :, ::-1].transpose(2, 0, 1)[None].astype(np.float32) / 255
+    """The players' boxes in a BGR frame, normalized; the detector's input size read off its model (N, C, H, W)."""
+    height, width = (int(side) for side in detector.get_inputs()[0].shape[2:])
+    pixels: np.ndarray = cv2.resize(image, (width, height))[:, :, ::-1].transpose(2, 0, 1)[None].astype(np.float32) / 255
     output: np.ndarray = np.asarray(detector.run(None, {detector.get_inputs()[0].name: pixels})[0])[0]
     rows: np.ndarray = output.T[output[4] > CONFIDENCE]
     corners: np.ndarray = np.column_stack((rows[:, 0] - rows[:, 2] / 2, rows[:, 1] - rows[:, 3] / 2, rows[:, 2], rows[:, 3]))

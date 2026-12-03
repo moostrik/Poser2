@@ -8,8 +8,8 @@ OAK4, their depth beside it.
 import time
 from functools import partial
 
-from modules.camera import CameraSource, CameraHealth, CameraTracklets, ModelChain, ReprojectionPlacement, TiltCorrection
-from modules.camera.oak4 import Camera
+from modules.camera import CameraSource, CameraHealth, CameraTracklets, ReprojectionPlacement, TiltCorrection
+from modules.camera.oak4 import Camera, DepthModel, ModelChain
 from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
@@ -74,9 +74,8 @@ class DeepFlowMain:
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings, their depth beside
                 cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(Camera(cam, cam_id=i, depth=cam.depth, clips=self.player,
-                                           model_chain=ModelChain.TWO_MODELS, pose_model=perception.pose.pose_model,
-                                           detector=perception.person_detector, tracker=perception.tracker, crop=perception.pose_crop, max_players=max_players,
+                self.cameras.append(Camera(cam, cam_id=i, depth_model=DepthModel.NEURAL_480, depth=cam.depth, clips=self.player,
+                                           model_chain=ModelChain.POSES_L, detector=perception.person_detector, tracker=perception.tracker, crop=perception.pose_crop, max_players=max_players,
                                            reprojection_placement=ReprojectionPlacement.CAMERA))
         self.tracker = PerCamTracker(perception.tracker, num_cams, max_players,
                                      camera_picks=not replaying)       # a replay's tracklets name no slots

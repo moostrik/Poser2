@@ -4,7 +4,7 @@ from .frame import          FrameType, FrameReadings, SourceFrame, DepthAlignmen
                             bgr_frame, straight_image, straight_corners
 from .tracklet import       TrackingStatus, CameraTracklet, CameraTracklets, CameraCrop, CameraMasks, CameraPose, CameraPoses, NO_SLOT
 from .settings import       CameraSettings, CameraReadings, RigCameraSettings, RigCameraReadings, DepthReadings, Rotation, Projection, \
-                            ReprojectionPlacement, require_placement, ModelChain, require_model_chain
+                            ReprojectionPlacement, require_placement
 from .camera_rates import   CameraRates
 from .camera_health import  CameraHealth, CameraHealthSettings, FPS_TOLERANCE, mount_deviation, fps_deviation
 from .geometry import       CameraResolution, frame_size, mode_size, full_frame_height, degrees_per_pixel, \

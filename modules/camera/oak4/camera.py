@@ -13,12 +13,11 @@ import depthai as dai
 from numpy import ndarray
 
 from .. import CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrop, CameraMasks, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraMasksCallback, CameraPosesCallback, \
-    CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ModelChain, ClipFrame, ClipInfo, ClipSource
+    CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ClipFrame, ClipInfo, ClipSource
 from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report
 from ..oak_device import OakReadings, clock_offset, capture_time, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, IrLightControl, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
     system_readings, device_warp_orientation, calibrate, DetectorSettings, SequenceGaps, WarpSettings
-from modules.pose import PoseModel
 from modules.tracker import PerCamTrackerSettings
 from modules.utils import Broadcast, DropWarning, Waker
 
@@ -29,7 +28,7 @@ from .control import DepthControl, DetectorControl, Oak4SensorControl, PoseCropC
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
-from .models import DetectorModel, require_detector
+from .models import ModelChain
 from .player_masks import unpack_masks
 from .sensor import SENSOR_SOCKET, DepthModel
 from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, delivered_size, ModelChainOutputs, PipelineOutputs
@@ -55,30 +54,30 @@ class Camera(Thread):
     `clips`, the recording's frames go through the device in place of the sensor's, without its Neural Depth, its IMU and
     its sensor and IR controls, and the recording's depth goes out beside them."""
 
-    def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth: DepthSettings | None = None,
-                 warp: WarpSettings | None = None, clips: ClipSource | None = None,
-                 model_chain: ModelChain = ModelChain.OFF, pose_model: PoseModel = PoseModel.RTMPOSE_L,
-                 detector_model: DetectorModel = DetectorModel.YOLO26N, detector: DetectorSettings | None = None, tracker: PerCamTrackerSettings | None = None,
-                 crop: CropSettings | None = None, max_players: int = 1,
+    def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth_model: DepthModel = DepthModel.OFF,
+                 depth: DepthSettings | None = None, warp: WarpSettings | None = None, clips: ClipSource | None = None,
+                 model_chain: ModelChain = ModelChain.OFF, detector: DetectorSettings | None = None,
+                 tracker: PerCamTrackerSettings | None = None, crop: CropSettings | None = None, max_players: int = 1,
                  reprojection_placement: ReprojectionPlacement = ReprojectionPlacement.PC) -> None:
-        """`depth`: the app's depth group, which the camera delivers depth for, its own or with `clips` the recording's;
-        None, no depth. `warp`: the app's
+        """`depth_model`: the camera delivers depth, its own Neural Depth or with `clips` the recording's, by the live
+        filters of `depth`; OFF, no depth. `warp`: the app's
         device warp calibration and Straighten, for a grey camera; None, the warp at 0 and 0 with no Straighten.
-        `model_chain`: the models that run on the camera, its detector `detector_model` with the thresholds of
-        `detector`, YOLO26N_SEG with each frame's player masks (`add_masks_callback`); `pose_model`:
-        the two-model chain's, which picks the up to `max_players` players it poses by the thresholds of the app's
-        `tracker` and cuts their crops by `crop`. `reprojection_placement`: where the grey frame, or the color frame's
-        models' copy, is straightened."""
+        `model_chain`: the models that run on the camera, its detector with the thresholds of `detector`, a mask chain
+        with each frame's player masks (`add_masks_callback`); a pose chain picks the up to `max_players` players it
+        poses by the thresholds of the app's `tracker` and cuts their crops by `crop`. `reprojection_placement`: where
+        the grey frame, or the color frame's models' copy, is straightened."""
+        if depth_model != DepthModel.OFF and depth is None:
+            raise ValueError(f'the OAK4: depth_model {depth_model.name} takes the filters of a depth group, which this '
+                             f'app has not')
         if model_chain != ModelChain.OFF and detector is None:
             raise ValueError(f'the OAK4: model_chain {model_chain.name} takes the thresholds of a detector, which this '
                              f'app has not')
-        if model_chain == ModelChain.TWO_MODELS and tracker is None:
-            raise ValueError('the OAK4: model_chain TWO_MODELS picks its players by the thresholds of a per-camera '
-                             'tracker, which this app has not')
-        require_detector(model_chain, detector_model)
-        if model_chain == ModelChain.TWO_MODELS and crop is None:
-            raise ValueError('the OAK4: model_chain TWO_MODELS cuts its players by the settings of a pose crop, which '
-                             'this app has not')
+        if model_chain.poses and tracker is None:
+            raise ValueError(f'the OAK4: model_chain {model_chain.name} picks its players by the thresholds of a '
+                             f'per-camera tracker, which this app has not')
+        if model_chain.poses and crop is None:
+            raise ValueError(f'the OAK4: model_chain {model_chain.name} cuts its players by the settings of a pose '
+                             f'crop, which this app has not')
         self.detector: DetectorSettings | None = detector
         self.crop: CropSettings | None = crop
         self.tracker: PerCamTrackerSettings | None = tracker
@@ -106,11 +105,12 @@ class Camera(Thread):
         self.fps: float =               settings.fps
         self.color: bool =              settings.color
         self.depth_settings: DepthSettings | None = depth
-        self.depth_model: DepthModel | None = depth.depth_model if depth is not None and clips is None else None
+        self.delivers_depth: bool =     depth_model != DepthModel.OFF
+        self.depth_model: DepthModel =  depth_model if clips is None else DepthModel.OFF     # on the device: a recording's depth is its own
         check_placement(self.color, reprojection_placement, settings.projection)
-        if model_chain == ModelChain.TWO_MODELS and reprojection_placement != ReprojectionPlacement.CAMERA:
-            raise ValueError('the OAK4: model_chain TWO_MODELS with reprojection_placement PC is not built; its poses are '
-                             'in the straight image')
+        if model_chain.poses and reprojection_placement != ReprojectionPlacement.CAMERA:
+            raise ValueError(f'the OAK4: model_chain {model_chain.name} with reprojection_placement PC is not built; its '
+                             f'poses are in the straight image')
         self.on_device: bool =          reprojection_placement == ReprojectionPlacement.CAMERA
         for resolution in (settings.resolution, settings.ethernet_resolution):
             require_resolution(self.color, resolution, f'OAK4 {self.device_id}')
@@ -128,8 +128,6 @@ class Camera(Thread):
         self.frame_size: tuple[int, int] = (0, 0)
         self._set_resolution(settings.resolution)
         self.model_chain: ModelChain = model_chain
-        self.pose_model: PoseModel = pose_model
-        self.detector_model: DetectorModel = detector_model
         # DROPS — the camera's own, each what of it
         stage: str = f'Camera {cam_id}'
         self.tracklet_drops: DropWarning = DropWarning(stage, 'tracklets')
@@ -139,10 +137,9 @@ class Camera(Thread):
         self.clip_drops: DropWarning = DropWarning(stage, 'clips')
         self.depth_drops: DropWarning = DropWarning(stage, 'depth')
 
-        self.slot_join: SlotJoin | None = (SlotJoin(on_dropped=self.tracklet_drops.add)
-                                           if self.model_chain == ModelChain.TWO_MODELS else None)
+        self.slot_join: SlotJoin | None = SlotJoin(on_dropped=self.tracklet_drops.add) if model_chain.poses else None
 
-        self.lost_poses: LostPoses | None = LostPoses() if self.model_chain == ModelChain.TWO_MODELS else None
+        self.lost_poses: LostPoses | None = LostPoses() if model_chain.poses else None
 
         # DEVICE — its pipeline and queues are made in `_open` and closed with it.
         self.device: dai.Device | None = None
@@ -328,9 +325,7 @@ class Camera(Thread):
             else:
                 frames, clips = add_clips(self.pipeline)
             outputs: PipelineOutputs = build_pipeline(self.pipeline, frames, warp.out if warp is not None else frames, control,
-                                                      self.fps, self.model_chain,
-                                                      Path(self.model_path), pose_model=self.pose_model,
-                                                      detector_model=self.detector_model,
+                                                      self.fps, self.model_chain, Path(self.model_path),
                                                       depth_model=self.depth_model, cam_id=self.cam_id,
                                                       max_players=self.max_players, detector=self.detector)
             if self.slot_join is not None:
@@ -545,7 +540,7 @@ class Camera(Thread):
         if not self.running or clip_input is None or clip.cam_id != self.cam_id:
             return
         if clip.kind == FrameType.DEPTH:
-            if self.depth_settings is not None:
+            if self.delivers_depth:
                 self._emit_clip_depth(clip_input.put_depth(clip))
         elif self.warps:
             self._follow_clip(clip.readings)        # before the frame goes: both sides straighten it by its own reading
@@ -615,7 +610,7 @@ class Camera(Thread):
         else:
             self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival, readings=self._frame_readings(msg))
         self.depth.video(timestamp)
-        if clip_input is not None and sent is not None and self.depth_settings is not None:
+        if clip_input is not None and sent is not None and self.delivers_depth:
             depth, missed = clip_input.take_depth(msg.getSequenceNum(), timestamp, sent)
             self._emit_clip_depth(depth)
             if missed and self.clip_info is not None and self.clip_info.depth:

@@ -356,7 +356,7 @@ its main loop less its waits and sends **(seen)**:
 - Fed at 50 fps (400 crops) with the memory looped, FP16 hands on 13.1 mattes a second, 131 ms after the send at the
   median, 155 at p99; its period, 77 ms, is the network's 60 and about 17 for the loop **(deduction)**
 
-Beside the pose chain: `scripts/oak4_probe.py` feeding `20261201-210819_LowMeasure` at 50 fps, `TWO_MODELS`
+Beside the pose chain: `scripts/oak4_probe.py` feeding `20261201-210819_LowMeasure` at 50 fps, the pose chain
 (YOLOv8n, the tracker, RTMPose-l w8a16) on every frame, `CAMERA`, 30 s after 10 s, two runs each. With RVM the crop
 `Script` also cuts the first player's crop at 600x800 on the pose crop's box for a second `ImageManip`, whose inputs
 keep the newest only, so RVM never holds the chain up; RVM FP16 runs on it, its memory looped as above **(seen)**:
@@ -414,7 +414,7 @@ a node's main loop less its waits and sends **(seen)**:
 - RTMDet-Ins w8a16 finds the player in 98 frames of 400: its scores do not hold the quantization **(seen)**; not pursued
 - The round trip holds the 2.4 MB frame's send over USB, about 8 ms (the `XLinkIn` node) **(seen)**
 
-In the chain: `scripts/oak4_probe.py` feeding `20261201-210819_LowMeasure` at 50 fps, `TWO_MODELS` (the detector,
+In the chain: `scripts/oak4_probe.py` feeding `20261201-210819_LowMeasure` at 50 fps, the pose chain (the detector,
 the tracker, RTMPose-l w8a16) on every frame, `CAMERA`, 30 s after 10 s, two runs each, today's chain alike in the
 same hour; the detector's `ImgDetections` also go to the host, where each one's arrival is its mask's **(seen)**:
 
@@ -659,7 +659,7 @@ Alone on the NPU, as in "Boxes and masks on the OAK4": 400 LowMeasure frames sen
 - Without its mask head YOLO26n's network is 0.2 to 1.4 ms faster and its parser 1.3 ms; the network stays 3.5 to 4
   ms slower than YOLOv8n's, its round trip 4.3 to 4.7 ms longer **(seen)**
 
-In the chain, as in "Boxes and masks on the OAK4": `TWO_MODELS` fed `20261201-210819_LowMeasure` at 50 fps, interval 1,
+In the chain, as in "Boxes and masks on the OAK4": the pose chain fed `20261201-210819_LowMeasure` at 50 fps, interval 1,
 30 s after 10 s, YOLOv8n's chain as it is; "no NMS" leaves the suppression out, to time it. Frames with a player are
 those the tracker found and the camera picked **(seen)**:
 
@@ -717,7 +717,7 @@ The players one model finds and the other does not, per frame, boxes matched by 
 
 ## YOLO26n on the camera beside the depth
 
-The switch checked, 2026-12-02: deep_flow's chain as deep_flow runs it (`TWO_MODELS`,
+The switch checked, 2026-12-02: deep_flow's chain as deep_flow runs it (the pose chain,
 `CAMERA`, RTMPose-l, `P800`, flood light 1.0, the color sensor and the IMU on, Neural Depth at `NEURAL_480` beside it),
 fed `20261201-190435_DeepMeasurement` at 50 fps by `scripts/oak4_probe.py` (`--live-sensor --live-depth`), 20 s after
 10 s, USB. YOLO26n is the chain as built (w8a16, the suppression on the camera); YOLOv8n the chain before it, its archive

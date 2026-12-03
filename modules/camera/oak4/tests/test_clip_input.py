@@ -230,7 +230,7 @@ class ClipCameraTest(unittest.TestCase):
 
     def fed_depth(self, placement: ReprojectionPlacement = ReprojectionPlacement.PC, depth: bool = True) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
         camera, queue, frames = self.camera(replace(info(mirror=True), depth=depth, depth_alignment=ALIGNMENT), placement)
-        camera.depth_settings = DepthSettings()
+        camera.depth_settings, camera.delivers_depth = DepthSettings(), True
         return camera, queue, frames
 
     @staticmethod
@@ -312,9 +312,9 @@ class ClipCameraTest(unittest.TestCase):
         self.back(camera, queue, 0)
         self.assertEqual([int(f.image[0, 0]) for f in frames if f.kind == FrameType.DEPTH], [0])
 
-    def test_without_a_depth_group_no_depth_goes_out(self) -> None:
+    def test_without_a_depth_model_no_depth_goes_out(self) -> None:
         camera, queue, frames = self.fed_depth()
-        camera.depth_settings = None
+        camera.delivers_depth = False
         self.send(camera, 0)
         self.back(camera, queue, 0)
         self.assertEqual([f.kind for f in frames], [FrameType.VIDEO])

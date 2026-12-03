@@ -229,7 +229,7 @@
       }
     },
     "camera": {
-      "model_chain": "DETECTOR",
+      "model_chain": "PERSONS",
       "color": false,
       "square": false,
       "sim_enabled": false,

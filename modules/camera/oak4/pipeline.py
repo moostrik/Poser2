@@ -9,17 +9,16 @@ import logging
 
 import depthai as dai
 
-from modules.pose import PoseModel
 from modules.tracker import LOST_TIME
 
-from .. import ModelChain, Projection, ReprojectionPlacement, require_placement
+from .. import Projection, ReprojectionPlacement, require_placement
 from .depth_match import CAPTURE_TOLERANCE
 from ..oak_device import add_system_logger, DetectorSettings, IMU_RATE_HZ, TRACKER_PERSON_LABEL
 from ..geometry import CameraResolution, MountConfig, frame_size, mode_size, WARP_MESH, warp_mesh, warp_reprojection_of
 
 from .clip_input import FRAME_STREAM, WARP_STREAM
 from .color_warp import ColorWarpNodes
-from .models import DetectorModel, model_archives, nn_frame_type, check_keypoints, TRACKER_TYPE
+from .models import CHAINS, ChainModels, ModelChain, nn_frame_type, check_keypoints, TRACKER_TYPE
 from .nms import add_nms, NmsNodes
 from .player_masks import add_player_masks
 from .pose_crop import add_pose_crop, PoseCropNodes
@@ -54,8 +53,8 @@ NN_PROFILE: str = 'sustained_high_performance'     # the pose network's clocks: 
 @dataclass
 class ModelChainOutputs:
     """A model chain's outputs and inputs the host reads and writes: its tracklets, its detector's thresholds and the
-    suppression's overlap; of the two-model chain also each frame's crops, its gathered poses and the crop Script's
-    settings; with YOLO26N_SEG its player masks."""
+    suppression's overlap; of a pose chain also each frame's crops, its gathered poses and the crop Script's settings;
+    of a mask chain its player masks."""
     tracklets: dai.Node.Output
     detector_config: dai.Node.Input
     nms_settings: dai.Node.Input
@@ -149,9 +148,7 @@ def build_pipeline(
     fps: float,
     model_chain: ModelChain,
     models: Path,
-    pose_model: PoseModel = PoseModel.RTMPOSE_L,
-    detector_model: DetectorModel = DetectorModel.YOLO26N,
-    depth_model: DepthModel | None = None,
+    depth_model: DepthModel = DepthModel.OFF,
     cam_id: int = 0,
     max_players: int = 1,
     detector: DetectorSettings | None = None,
@@ -159,23 +156,23 @@ def build_pipeline(
     """Build the camera's pipeline into `pipeline`, the one bound to its device, on the frames of its source
     (`add_camera`), whose sensor `control` sets, or of a recording (`add_clips`), `control` None: no sensor and so no
     IMU; on `model_frames`, the same frames or straightened (`add_color_warp`), the `model_chain` with its archives from
-    `models` (`model_archives`), the two-model chain's pose model `pose_model` on up to `max_players` players, a chain's
-    detector `detector_model` with the thresholds of `detector`; and the depth of `depth_model`, none for None."""
-    pose_archive, detector_archive = model_archives(model_chain, pose_model, detector_model)
-    logger.info("OAK4 pipeline: %s%s%s", f'model chain {model_chain.name}', f', {pose_archive}' if pose_archive is not None else '',
-                f', depth {depth_model.name}' if depth_model is not None else '')
+    `models` (`CHAINS`), its pose model on up to `max_players` players, its detector with the thresholds of `detector`;
+    and the depth of `depth_model`, none for OFF."""
+    chain_models: ChainModels | None = CHAINS.get(model_chain)
+    logger.info("OAK4 pipeline: %s%s", f'model chain {model_chain.name}',
+                f', depth {depth_model.name}' if depth_model != DepthModel.OFF else '')
     imu: dai.Node.Output | None = add_imu(pipeline) if control is not None else None
     chain: ModelChainOutputs | None = None
-    if model_chain == ModelChain.TWO_MODELS:
-        assert pose_archive is not None and detector_archive is not None and detector is not None
-        chain = add_pose_chain(pipeline, model_frames, models / detector_archive, models / pose_archive, detector, cam_id, max_players,
-                               fps, masks=detector_model == DetectorModel.YOLO26N_SEG)
-    elif model_chain == ModelChain.DETECTOR:
-        assert detector_archive is not None and detector is not None
-        chain = add_detector_chain(pipeline, model_frames, models / detector_archive, detector, fps)
+    if chain_models is not None:
+        assert detector is not None
+        if chain_models.pose is not None:
+            chain = add_pose_chain(pipeline, model_frames, models / chain_models.detector, models / chain_models.pose,
+                                   detector, cam_id, max_players, fps, masks=chain_models.masks)
+        else:
+            chain = add_detector_chain(pipeline, model_frames, models / chain_models.detector, detector, fps)
     depth: dai.Node.Output | None = None
     depth_config: dai.Node.Input | None = None
-    if depth_model is not None:
+    if depth_model != DepthModel.OFF:
         depth, depth_config = add_depth(pipeline, fps, depth_model)
     return PipelineOutputs(video=frames, system=add_system_logger(pipeline), control=control, imu=imu,
                            chain=chain, depth=depth, depth_config=depth_config)
@@ -244,7 +241,7 @@ def add_tracker(pipeline: dai.Pipeline, frames: dai.Node.Output, detections: dai
 def add_pose_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, detector_archive: Path,
                    pose_archive: Path, detector: DetectorSettings, cam_id: int, max_players: int, fps: float,
                    masks: bool = False) -> ModelChainOutputs:
-    """The two-model chain, all on the device: the detector and its tracker, and beside them a crop of each picked player
+    """A pose chain, all on the device: the detector and its tracker, and beside them a crop of each picked player
     as the PC's crop step cuts it, by the tracker's last box or the last pose (`add_pose_crop`, which the gathered poses
     go back to), and the top-down pose model on each; the tracklets, all of them, each frame's crop list as soon as it
     is made, whose slots `SlotJoin` puts on the tracklets, and its gathered poses (`add_pose_gather`). The detector's

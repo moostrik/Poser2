@@ -10,7 +10,8 @@ from unittest.mock import MagicMock, patch
 
 import depthai as dai
 
-from modules.camera import CameraResolution, ModelChain
+from modules.camera import CameraResolution
+from modules.camera.oakd.models import ModelChain
 from modules.camera.geometry import MountConfig
 from modules.camera.oakd import pipeline as oak_pipeline
 from modules.camera.oakd.pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, \
@@ -21,7 +22,7 @@ MOUNT = MountConfig(rotation=0, mirror=True, tilt=0.0, fov=127.0)
 
 
 def build(**kwargs) -> dai.Pipeline:
-    options = dict(models='data/models', fps=30.0, color=False, square=True, model_chain=ModelChain.DETECTOR,
+    options = dict(models='data/models', fps=30.0, color=False, square=True, model_chain=ModelChain.PERSONS,
                    resolution=CameraResolution.P800, mount=MOUNT, detector=MagicMock(confidence=0.4, overlap=0.6))
     options.update(kwargs)
     pipeline = dai.Pipeline()

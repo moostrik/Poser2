@@ -7,7 +7,7 @@ from ..oak_device import OakDeviceSettings, SensorSettings, ColorSensorSettings,
 from modules.settings import BaseSettings, Field, Group, Widget
 
 from .device import CameraLink
-from .sensor import DepthModel, EXPOSURE_RANGE, ISO_RANGE, DEPTH_SCORE_RANGE, FAR_LIMIT_M
+from .sensor import EXPOSURE_RANGE, ISO_RANGE, DEPTH_SCORE_RANGE, FAR_LIMIT_M
 
 
 class Oak4SensorSettings(SensorSettings):
@@ -19,9 +19,7 @@ class Oak4SensorSettings(SensorSettings):
 
 
 class DepthSettings(BaseSettings):
-    """The camera's Neural Depth: its size, and its filters, live. A pixel that fails a filter reads 0, no depth. A
-    camera given this group delivers depth."""
-    depth_model:    Field[DepthModel] = Field(DepthModel.NEURAL_480, access=Field.INIT, description="Neural Depth size on the camera; larger is sharper and slower")
+    """The camera's depth filters, live. A pixel that fails a filter reads 0, no depth."""
     confidence:    Field[int]   = Field(125, min=DEPTH_SCORE_RANGE[0], max=DEPTH_SCORE_RANGE[1], widget=Widget.slider, description="Drops depth the model is less sure of than this")
     edge:           Field[int]   = Field(10, min=DEPTH_SCORE_RANGE[0], max=DEPTH_SCORE_RANGE[1], widget=Widget.slider, description="Drops pixels with an edge magnitude below this")
     temporal_filter: Field[bool] = Field(False, widget=Widget.switch, description="Average depth over time", newline=True)

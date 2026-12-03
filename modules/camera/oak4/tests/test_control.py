@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 from modules.camera.oak4.control import DepthControl, DetectorControl, Oak4SensorControl, PoseCropControl
 from modules.camera.oak4.nms import SETTINGS_FORMAT as NMS_FORMAT
 from modules.camera.oak4.pose_crop import SETTINGS_FORMAT
-from modules.camera.oak4.sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM, DepthModel
+from modules.camera.oak4.sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM
 from modules.camera.oak4.settings import DepthSettings, Oak4CameraSettings
 from modules.settings import BaseSettings, Field, Group
 from modules.tracker import PerCamTrackerSettings
@@ -144,13 +144,12 @@ class SettingsTest(unittest.TestCase):
     def test_the_region_and_the_depth_group_survive_a_settings_file(self) -> None:
         settings = DepthCameraSettings()
         settings.sensor.exposure_region = Rect(0.1, 0.2, 0.3, 0.4)
-        settings.depth.depth_model = DepthModel.NEURAL_384
         settings.depth.far = 5.0
         saved = settings.to_dict()
         loaded = DepthCameraSettings()
         loaded.update_from_dict(saved)
         self.assertEqual(loaded.sensor.exposure_region, Rect(0.1, 0.2, 0.3, 0.4))
-        self.assertEqual((loaded.depth.depth_model, loaded.depth.far), (DepthModel.NEURAL_384, 5.0))
+        self.assertEqual(loaded.depth.far, 5.0)
 
     def test_an_oak4_without_depth_has_no_depth_setting(self) -> None:
         self.assertNotIn('depth', Oak4CameraSettings().to_dict())

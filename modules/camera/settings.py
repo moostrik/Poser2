@@ -27,20 +27,6 @@ class ReprojectionPlacement(IntEnum):
     PC = 1
 
 
-class ModelChain(IntEnum):
-    """The models on the camera."""
-    OFF = 0             # no model on the camera: frames only
-    DETECTOR = 1        # a YOLO detector: boxes only
-    TWO_MODELS = 2      # a detector, then a pose model on each player's crop
-
-
-def require_model_chain(chain: ModelChain, runs: set[ModelChain], camera: str) -> None:
-    """Refuses, with an error that names it, a chain other than those `camera` runs."""
-    if chain not in runs:
-        names: str = ', '.join(c.name for c in sorted(runs))
-        raise ValueError(f'{camera}: model_chain {chain.name} is not built; it runs {names} only')
-
-
 def require_placement(placement: ReprojectionPlacement, runs: set[ReprojectionPlacement], camera: str) -> None:
     """Refuses, with an error that names it, a placement other than those `camera` runs."""
     if placement not in runs:

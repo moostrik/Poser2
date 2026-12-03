@@ -9,7 +9,7 @@ require_backend('oak4')
 from .camera import     Camera
 from .pipeline import   delivered_size
 from .device import     CameraLink, get_device_list
-from .models import     DetectorModel, DETECTOR_SIZE, KEYPOINTS_OUTPUT, RTMPOSE_ARCHIVES
+from .models import     ModelChain, DETECTOR_SIZE, KEYPOINTS_OUTPUT, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE
 from .sensor import     DepthModel
 from .settings import   DepthSettings, Oak4CameraSettings
 from ..oak_device import OakReadings, WarpSettings

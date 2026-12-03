@@ -55,9 +55,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from modules.camera import CameraFrame, CameraPoses, CameraResolution, DepthReadings, CameraTracklet, CameraTracklets, ClipFrame, \
-    ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameReadings, FrameType, ModelChain, ReprojectionPlacement, \
+    ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameReadings, FrameType, ReprojectionPlacement, \
     Rotation, SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
-from modules.camera.oak4 import Camera, CameraLink, DepthModel, DepthSettings, Oak4CameraSettings, OakReadings, \
+from modules.camera.oak4 import Camera, CameraLink, DepthModel, DepthSettings, ModelChain, Oak4CameraSettings, OakReadings, \
     get_device_list  # noqa: E402
 from modules.camera.geometry import MountConfig  # noqa: E402
 from modules.camera.oak4 import camera as oak4_camera  # noqa: E402
@@ -258,11 +258,12 @@ class ChainOutputs:
 
 
 def app_setup(app: str, pose_model: PoseModel, interval: int | None):
-    """The setup settings of `app`, from its startup settings file, with this pose model and, where given, this interval
-    of the PC's pose model."""
+    """The setup settings of `app`, from its startup settings file, with this pose model on the PC where it has one and,
+    where given, this interval of the PC's pose model."""
     settings = import_module(f'apps.{app}.settings').Settings()
     SettingsStore(ROOT / f'apps/{app}/data/settings', 'settings').load_startup(settings)
-    settings.setup.perception.pose.pose_model = pose_model
+    if 'pose' in settings.setup.perception.children:
+        settings.setup.perception.pose.pose_model = pose_model
     settings.initialize()
     if interval is not None:
         settings.setup.perception.pc.pose.interval = interval
@@ -616,14 +617,13 @@ class ProbeCameraSettings(Oak4CameraSettings):
     readings: Group[ProbeReadings] = Group(ProbeReadings)
 
 
-def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, pose_model: PoseModel,
-                    placement: ReprojectionPlacement, setup, models: PcModelSettings, folder: Path, warm_up: float, seconds: float, image: str, start: int | None,
+def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, placement: ReprojectionPlacement, setup, models: PcModelSettings, folder: Path, warm_up: float, seconds: float, image: str, start: int | None,
                     swing: float, with_pc: bool = False, node_times: bool = False, sensors: LiveSensors | None = None) -> int:
     """The camera fed `folder`, its chain by the app's `setup`: `warm_up` s, then `seconds` measured and reported;
     `with_pc`, the PC's stages on its frames; `sensors`, the sensors running beside."""
     nodes: NodeTimes | None = NodeTimes() if node_times else None
     clips = RecordingClips(folder, settings.fps, warm_up + seconds, start, swing)
-    camera = Camera(settings, clips=clips, model_chain=model_chain, pose_model=pose_model, reprojection_placement=placement,
+    camera = Camera(settings, clips=clips, model_chain=model_chain, reprojection_placement=placement,
                     **chain_settings(setup))
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed, without its image
     recent: deque[CameraFrame] = deque(maxlen=RECENT)   # the last ones with theirs
@@ -783,11 +783,10 @@ def main(argv: list[str] | None = None) -> int:
     times = parser.add_mutually_exclusive_group()
     times.add_argument('--pc', action='store_true', help="with --recording, time the PC's stages on the frames, no model on the camera")
     times.add_argument('--node-times', action='store_true', help="with --recording, report the time each of the camera's nodes takes")
-    chain = parser.add_mutually_exclusive_group()
-    chain.add_argument('--no-model', action='store_true', help='frames only, no model on the device')
-    chain.add_argument('--two-models', action='store_true', help='the detector and the pose model on each crop')
+    parser.add_argument('--model-chain', choices=[c.name for c in ModelChain], default=ModelChain.PERSONS.name,
+                        help='the models on the device')
     parser.add_argument('--pose-model', choices=[m.name for m in PoseModel], default=PoseModel.RTMPOSE_L.name,
-                        help='the pose model of --two-models, and the one on the PC')
+                        help="the PC's pose model")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
     DROPS.attach()
@@ -811,10 +810,9 @@ def main(argv: list[str] | None = None) -> int:
     settings.view_tilt = args.view_tilt or 0.0
     settings.initialize()
     pose_model = PoseModel[args.pose_model]
+    model_chain: ModelChain = ModelChain[args.model_chain]
     placement: ReprojectionPlacement = (ReprojectionPlacement[args.placement] if args.placement
-                                        else ReprojectionPlacement.CAMERA if args.grey or args.two_models else ReprojectionPlacement.PC)
-    model_chain: ModelChain = (ModelChain.OFF if args.no_model else ModelChain.TWO_MODELS if args.two_models
-                               else ModelChain.DETECTOR)
+                                        else ReprojectionPlacement.CAMERA if args.grey or model_chain.poses else ReprojectionPlacement.PC)
     if args.pc:
         placement, model_chain = ReprojectionPlacement.PC, ModelChain.OFF
     setup = app_setup(args.app, pose_model, args.interval)
@@ -825,17 +823,16 @@ def main(argv: list[str] | None = None) -> int:
                 logger.error(f'{args.app} has no depth: --live-depth takes --app deep_flow')
                 return 1
             sensors = LiveSensors(settings, setup.camera.cam_0, args.live_sensor, DepthModel[args.depth] if args.live_depth else None)
-        return probe_recording(settings, model_chain, pose_model, placement, setup, pc_model_settings(args.app, setup, pose_model),
+        return probe_recording(settings, model_chain, placement, setup, pc_model_settings(args.app, setup, pose_model),
                                Path(args.recording), args.warm_up, args.seconds, args.image, args.start, args.swing, with_pc=args.pc, node_times=args.node_times, sensors=sensors)
-    depth: DepthSettings | None = None
-    if not args.no_depth:
-        depth = DepthSettings(depth_model=DepthModel[args.depth])
-        depth.initialize()
+    depth_model: DepthModel = DepthModel.OFF if args.no_depth else DepthModel[args.depth]
+    depth: DepthSettings = DepthSettings()
+    depth.initialize()
 
     frames: list[CameraFrame] = []
     depths: list[CameraFrame] = []
     tracklets: list[list[CameraTracklet]] = []
-    camera = Camera(settings, depth=depth, model_chain=model_chain, pose_model=pose_model, reprojection_placement=placement,
+    camera = Camera(settings, depth_model=depth_model, depth=depth, model_chain=model_chain, reprojection_placement=placement,
                     **chain_settings(setup))
     camera.add_frame_callback(lambda frame: (frames if frame.kind == FrameType.VIDEO else depths).append(frame))
     poses: list[CameraPoses] = []
@@ -898,10 +895,10 @@ def main(argv: list[str] | None = None) -> int:
                     f'{sample.roi.width:.2f}x{sample.roi.height:.2f}'
                     + (f', keypoints {found[-1].keypoints.shape} scores {found[-1].keypoints[:, 2].min():.2f}..'
                        f'{found[-1].keypoints[:, 2].max():.2f}' if found else ''))
-    elif not args.no_model:
+    elif model_chain != ModelChain.OFF:
         logger.info('no tracklet arrived: nobody in view, or the model did not run')
     if camera.slot_join is not None:
-        logger.info(f'two-model chain: {camera.slot_join.joined} frames joined, {camera.tracklet_drops.total} without slots')
+        logger.info(f'pose chain: {camera.slot_join.joined} frames joined, {camera.tracklet_drops.total} without slots')
     logger.info(f'lens: field {settings.readings.fov_factory:.1f} deg; '
                 f'tilt {settings.readings.tilt_measured:+.1f} roll {settings.readings.roll_measured:+.1f} deg')
     return 0

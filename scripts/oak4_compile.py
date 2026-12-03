@@ -29,8 +29,8 @@ from onnx import helper, numpy_helper
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from modules.camera.oak4 import KEYPOINTS_OUTPUT, RTMPOSE_ARCHIVES  # noqa: E402
-from modules.pose import NUM_KEYPOINTS, PoseModel  # noqa: E402
+from modules.camera.oak4 import KEYPOINTS_OUTPUT, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE  # noqa: E402
+from modules.pose import NUM_KEYPOINTS  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -63,8 +63,8 @@ class PoseOriginal:
 
 
 ORIGINALS: dict[str, PoseOriginal] = {
-    'l': PoseOriginal('rtmpose-l_384x288.onnx', 384, 288, RTMPOSE_ARCHIVES[PoseModel.RTMPOSE_L], 'Conv_71'),
-    'm': PoseOriginal('rtmpose-m_256x192.onnx', 256, 192, RTMPOSE_ARCHIVES[PoseModel.RTMPOSE_M],
+    'l': PoseOriginal('rtmpose-l_384x288.onnx', 384, 288, RTMPOSE_L_ARCHIVE, 'Conv_71'),
+    'm': PoseOriginal('rtmpose-m_256x192.onnx', 256, 192, RTMPOSE_M_ARCHIVE,
                       '/backbone/stage2/stage2.1/blocks/blocks.0/conv2/pointwise_conv/conv/Conv'),
 }
 

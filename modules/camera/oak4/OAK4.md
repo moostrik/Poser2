@@ -11,15 +11,15 @@ Every number assumes this configuration unless its table says otherwise:
 | Software | OS 1.45.0, depthai 3.11; runs OS 1.49.1, depthai 3.12.2 |
 | Link     | USB, reading 5 Gbps                                     |
 | Frame    | `P720`, 60 fps, 896x720 NV12, undistorted               |
-| Boxes    | model chain `DETECTOR`: yolo26n, 640x512                |
-| Depth    | `depth_model` `NEURAL_480`, 480x300, aligned on the GPU |
+| Boxes    | model chain `PERSONS`: yolo26n, 640x512                 |
+| Depth    | `DepthModel` `NEURAL_480`, 480x300, aligned on the GPU  |
 | PC       | i7-13700K with UHD 770, RTX 4090                        |
 
 ## Operating
 
 ### First setup
 
-1. Build the venv with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)). The model archives come with git LFS: the person detectors, YOLO26n and YOLO26n-seg, compiled in Luxonis's modelconverter image ([TIMING.md](../../perception/TIMING.md#boxes-and-masks-on-the-oak4), [the probe](../../perception/TIMING.md#a-faster-people-finder-on-the-camera-the-probe)), and `TWO_MODELS`' pose models, compiled by [oak4_compile.py](../../../scripts/oak4_compile.py) ([models.py](models.py), `DETECTOR_ARCHIVES` and `RTMPOSE_ARCHIVES`).
+1. Build the venv with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)). The model archives come with git LFS: the person detectors, YOLO26n and YOLO26n-seg, compiled in Luxonis's modelconverter image ([TIMING.md](../../perception/TIMING.md#boxes-and-masks-on-the-oak4), [the probe](../../perception/TIMING.md#a-faster-people-finder-on-the-camera-the-probe)), and the pose chains' pose models, compiled by [oak4_compile.py](../../../scripts/oak4_compile.py) ([models.py](models.py), `CHAINS`).
 2. Update the camera to Luxonis OS 1.49.1 with `oakctl device update -d usb:<location> -y`, after `oakctl self-update --skip-usbd` in an Administrator terminal (the USB internet sharing service is not needed). depthai 3.12 fixes a new session taken before the old one has exited only from OS 1.47.0, and on 1.25.3 depthai could not start a session over USB. The `--info` form of the update command needs `-y`, or it waits on a prompt. From 1.47.0 a camera that used a fallback MAC gets a new one, so its Ethernet address can change.
 3. Connect USB. A camera on USB and Ethernet at once is listed twice under one id, so `link` picks the route; when that route is missing, the camera opens on the other with a warning.
 
@@ -36,7 +36,7 @@ The pinned bar shows one light, `Camera`; `Drops` counts the camera's own drops 
 | Video latency     | 28 to 29 ms  | Check the link: Ethernet adds about 6 ms       |
 | Depth latency     | 42 to 52 ms  | Moves between phases of a run; this is normal  |
 | Link              | USB          | Fell back to Ethernet                          |
-| Dropped tracklets | 0            | The pose crops do not keep up with the tracker; with `DETECTOR`, the warp or the detector skipped the frame |
+| Dropped tracklets | 0            | The pose crops do not keep up with the tracker; with `PERSONS` , the warp or the detector skipped the frame |
 | Dropped crops     | 0            | The warp or the crop `Script` skipped the frame, or its message was lost |
 | Dropped poses     | 0            | The same, or the frame's pose message was lost |
 | Dropped depth     | Few per open | Rises with every frame: grey with depth        |
@@ -47,7 +47,7 @@ out before it, by capture time, and holds no frame back (`depth_match.py`). Dept
 [what arrives](#what-arrives)), so a video frame counts once a later depth went out, or once two newer video frames
 came. A depth frame waits for the first color frame's transformation, so the first few frames at each
 open go without depth; a grey frame's is not taken, so with depth every grey frame does. The frames the device's
-detector skips show as the video rate against the tracker's, and with `DETECTOR` in dropped tracklets.
+detector skips show as the video rate against the tracker's, and with `PERSONS` in dropped tracklets.
 
 The camera's `readings` show its own `cpu`, `memory` and `temperature` on the line under `video_latency`, once a second (see [camera load](#camera-load)).
 
@@ -180,7 +180,7 @@ A frame goes to the camera once, fed, and its results come back once: no step of
 of results that have arrived (`SlotJoin`). The depthai-nodes library is not used, as its nodes run on the PC and each
 one between two steps of the camera is a trip to it and back.
 
-`TWO_MODELS` picks its players on the camera, before the crops, as each crop costs a pose: the crop `Script` holds the
+The pose chain picks its players on the camera, before the crops, as each crop costs a pose: the crop `Script` holds the
 per-camera tracker's picker ([TRACKER.md](../../tracker/TRACKER.md#the-per-camera-tracker)), whose source is in it, and its
 `max_players` slots, and picks from every tracklet message. Every tracklet still goes to the PC.
 
@@ -188,7 +188,7 @@ Both chains run on the settings the PC's stages run on too, passed to the camera
 detector's `confidence` and `overlap`, the tracker's `enter` and `stay`, and the pose crop's `padding`.
 A chain without the settings it needs is refused. `DetectorControl` and `PoseCropControl` send them at the open
 and on each change, to inputs the nodes read without waiting; nobody is picked before they come. The thresholds judge the
-boxes in the frame as it is on the camera: straight at `CAMERA`, as the sensor took it at `PC`. `TWO_MODELS` is refused at
+boxes in the frame as it is on the camera: straight at `CAMERA`, as the sensor took it at `PC`. A pose chain is refused at
 `PC`: its poses are in the straight image.
 
 The device's tracker ends a lost track after the OC-SORT tracker's `LOST_TIME`, 2.0 s
@@ -202,7 +202,7 @@ fed `20261130-170446_LowMeasure` at 50 fps, `CAMERA`, two tracks of one loss, no
 | 100, as set           | 100, 100      | 2.020, 2.020 s        |
 | 120, depthai's        | 120, 120      | 2.421, 2.420 s        |
 
-`TWO_MODELS` detects with `DETECTOR`'s YOLO26n and tracks on its boxes. Beside them it cuts each player's crop as the PC's
+A pose chain detects with `PERSONS`' YOLO26n and tracks on its boxes. Beside them it cuts each player's crop as the PC's
 crop step does: the box times 1 + `padding`, filled out to 3:4 with picture, black past the frame, in every
 frame (`add_pose_crop` in [pose_crop.py](pose_crop.py)). The box is the tracker's last one, so the pose does not wait for
 the frame's own detection: a new player gets its first pose a frame later. A player the tracker has lost is cut at the box
@@ -222,7 +222,7 @@ has no list, so its tracklets name no slots and its players are LOST for that fr
 Scripts, and their tests hold it against the PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
 **(deduction)**.
 
-Both chains detect with YOLO26n, and `TWO_MODELS` by `detector_model` YOLO26N_SEG with YOLO26n-seg, whose parser also
+The chains detect with YOLO26n, and the mask chains (`POSES_MASKS_L`, `POSES_MASKS_M`) with YOLO26n-seg, whose parser also
 gives the frame's mask, each pixel the index of its detection, at the detector's 640x512. Their one-to-one head is meant
 to need no non-maximum suppression, and the parser runs none: two boxes on one player start a second track
 ([TIMING.md](../../perception/TIMING.md#the-trackers-ids-with-yolo26ns-boxes)). So in both chains a `Script` runs it
@@ -232,7 +232,7 @@ list up to the frame, and labels each detection with the slot of the player it i
 a picked player as, and those kept as it (`add_player_masks` in [player_masks.py](player_masks.py)). The message, its
 mask untouched, goes to the PC once, one a frame the detector ran on; the PC makes the mask of slots of it and hands it
 on (`CameraMasks`, `add_masks_callback`), in the straight image as the tracklets. A player the tracker has lost is in no
-mask. The detector is refused outside `TWO_MODELS`, which alone picks players. Its times are in
+mask. The detector is refused outside the pose chain, which alone picks players. Its times are in
 [TIMING.md](../../perception/TIMING.md#lowflows-mask-from-the-camera-the-build).
 
 The picks on the camera against the same picker run on the PC over the same tracklets. low_flow fed at 50 fps, `CAMERA`,
@@ -247,7 +247,7 @@ names are the picks of the tracklets one message before it, as the crops are cut
 | Camera's slot is the PC tracker's                   | 3970 of 3970          |
 | Join, clips and pose sets dropped                   | 0                     |
 
-`TWO_MODELS` poses with the PC's RTMPose, by the app's `pose.pose_model` l at 288x384 or m at 192x256 ([l and m](#l-and-m)), compiled
+A pose chain poses with the PC's RTMPose, l at 288x384 (`POSES_L`) or m at 192x256 (`POSES_M`) ([l and m](#l-and-m)), compiled
 from the FP32 original in 8-bit weights and 16-bit activations (w8a16, [oak4_compile.py](../../../scripts/oak4_compile.py)),
 calibrated on 126 crops of players cut from recordings ([oak4_crops.py](../../../scripts/oak4_crops.py)): 4 of low_flow's, frames
 40 to 660, and cameras 1 and 3 of white_space's `20260924-161443_3_person_long`. The compile runs here, in
@@ -312,7 +312,7 @@ depth, no sensor running, straightened on the PC) by the probe, 10 s after 3 s, 
 detector and its crop became those above. Latency is send to arrival on the PC, median
 (p95); a fed camera runs no sensor, so its load is below live's **(deduction)**:
 
-| Measure                                        | `TWO_MODELS`      |
+| Measure                                        | pose chain        |
 |------------------------------------------------|-------------------|
 | Pose model                                     | Lite-HRNet        |
 | Frames sent / back                             | 780 / 780         |
@@ -328,11 +328,11 @@ detector and its crop became those above. Latency is send to arrival on the PC, 
 Every frame and every message came back with the stamp of its send and its own number, through the
 `Script` node, the chain and the tracker, and the frames compared were the ones sent, byte for byte. The crops'
 keypoints land in the delivered frame, on the player in the last frame looked at. With nobody in view (a stretch of 6 s)
-`TWO_MODELS` joins every frame too.
+The pose chain joins every frame too.
 
 ### l and m
 
-`pose.pose_model` picks the pose model on the camera and on the PC, which has the same two models in FP16
+The chain picks the pose model on the camera; the PC has the same two models in FP16
 ([PERCEPTION.md](../../perception/PERCEPTION.md#the-models-and-their-files)). Both fed `20261112-130105_show_v2` as in
 [Both chains per step](#both-chains-per-step), one run each, 2026-11-30. Median (p95), ms after the send:
 
@@ -458,9 +458,9 @@ and within a run each frame's points repeat to the bit when it comes round.
 
 ### Both chains per step
 
-The PC's chain straightened at `PC`, the camera's at `CAMERA` (`TWO_MODELS`), both fed `20261112-130105_show_v2` from frame
+The PC's chain straightened at `PC`, the camera's at `CAMERA` (the pose chain), both fed `20261112-130105_show_v2` from frame
 600 at 50 fps over USB, every second frame's tilt 5° further, 10 s after 3 s, one player in every frame, 2026-11-30,
-depthai 3.12.2 (`oak4_probe.py`, `--pc` and `--two-models`). Median (p95), ms:
+depthai 3.12.2 (`oak4_probe.py`, `--pc` and `--model-chain`). Median (p95), ms:
 
 | Step | PC, duration     | PC, arrival | Camera, duration | Camera, arrival |
 |------|------------------|-------------|------------------|-----------------|
@@ -497,7 +497,7 @@ hold the lag of the box.
 
 The pose network runs at the `sustained_high_performance` profile, which the chip has for continuous load (`NN_PROFILE`
 in [pipeline.py](pipeline.py)); the detector runs at depthai's default. At the default the clocks settle differently per
-run **(deduction)** and the pose comes up to 6 ms later. `CAMERA`, `TWO_MODELS`, show_v2 from frame 600, 10 s after 3 s,
+run **(deduction)** and the pose comes up to 6 ms later. `CAMERA`, the pose chain, show_v2 from frame 600, 10 s after 3 s,
 2026-11-30, the medians of the tracklet messages' arrival with their keypoints in ms, interleaved runs:
 
 | Setting of the pose network                                | 30 fps, runs                                            | 50 fps, runs | CPU at 30  | Warmest reading |
@@ -530,7 +530,7 @@ drops of 550 frames joined. The rows without a busiest core are from an earlier 
 | Chain and profile              | CPU          | Busiest core | Pose points     | Dropped |
 |--------------------------------|--------------|--------------|-----------------|---------|
 | Frames only                    | 11 %         | 29 %         |                 |         |
-| `DETECTOR`                     | 16 %         | 33 %         |                 |         |
+| `PERSONS`                      | 16 %         | 33 %         |                 |         |
 | l, 1 player, sustained         | 23, 29 %     | 42, 39 %     | 25.2, 26.0 ms   | 0, 0    |
 | l, 3 players, sustained        | 39, 37 %     | 95, 91 %     | 37.7, 36.7 ms   | 0, 0    |
 | l, 1 player, default           | 18 %         | not read     | 26.1 ms         | 0       |
@@ -599,14 +599,14 @@ all 1500 frames back and no drop, and where the pose runs a pose for each of 100
 |-----------------------------------------|-------------|-------------|-------------|---------------------|
 | `PC`, none, off                         | 29.6 (36.3) | 9.1 (10.2)  |             | 19 (24) %           |
 | `PC`, none, on                          | 38.6 (44.9) | 9.1 (10.8)  |             | 32 (34) %           |
-| `PC`, `TWO_MODELS`, off                 | 28.4 (43.7) | 10.3 (12.2) | 16.2 (19.3) | 46 (48) %           |
-| `PC`, `TWO_MODELS`, on                  | 32.2 (44.8) | 10.4 (13.5) | 17.2 (24.0) | 52 (60) %           |
+| `PC`, pose chain  , off                 | 28.4 (43.7) | 10.3 (12.2) | 16.2 (19.3) | 46 (48) %           |
+| `PC`, pose chain  , on                  | 32.2 (44.8) | 10.4 (13.5) | 17.2 (24.0) | 52 (60) %           |
 | `CAMERA`, none, off                     | 31.7 (33.3) | 16.4 (18.2) |             | 32 (34) %           |
 | `CAMERA`, none, on                      | 29.3 (35.6) | 17.3 (19.3) |             | 36 (38) %           |
-| `CAMERA`, `TWO_MODELS`, off             | 30.6 (33.1) | 15.5 (18.2) | 19.7 (23.9) | 42 (47) %           |
-| `CAMERA`, `TWO_MODELS`, off, again      | 29.9 (36.0) | 16.5 (20.8) | 24.4 (26.2) | 44 (48) %           |
-| `CAMERA`, `TWO_MODELS`, on              | 32.7 (41.3) | 17.8 (27.6) | 24.6 (29.0) | 53 (56) %           |
-| `CAMERA`, `TWO_MODELS`, on, again       | 33.3 (43.3) | 19.3 (28.4) | 25.3 (33.0) | 54 (58) %           |
+| `CAMERA`, pose chain  , off             | 30.6 (33.1) | 15.5 (18.2) | 19.7 (23.9) | 42 (47) %           |
+| `CAMERA`, pose chain  , off, again      | 29.9 (36.0) | 16.5 (20.8) | 24.4 (26.2) | 44 (48) %           |
+| `CAMERA`, pose chain  , on              | 32.7 (41.3) | 17.8 (27.6) | 24.6 (29.0) | 53 (56) %           |
+| `CAMERA`, pose chain  , on, again       | 33.3 (43.3) | 19.3 (28.4) | 25.3 (33.0) | 54 (58) %           |
 
 The depth free-runs beside the feed, so its phase to the uploads differs from open to open: two 75 s runs at `PC` with
 the chain, the sensor off, have 33.3 (36.8) and 29.1 (31.9) ms **(the cause a deduction)**.
@@ -615,7 +615,7 @@ As built, the image sent unstraightened and the models' copy in BGR, the same ru
 2026-12-01, beside the run of 2026-11-30 they were set against (75 s after 10 s, straightened at `PC`, the color sensor
 and the IMU off, the rest alike):
 
-| `TWO_MODELS`, median (p95), longest        | 2026-11-30, `PC`, off | `CAMERA`, on         | `CAMERA`, on, again  |
+| pose chain  , median (p95), longest        | 2026-11-30, `PC`, off | `CAMERA`, on         | `CAMERA`, on, again  |
 |--------------------------------------------|-----------------------|----------------------|----------------------|
 | Depth's arrival, ms                        | 28.1 (42.2), 50.1     | 29.0 (38.4), 57.5    | 33.0 (38.1), 49.3    |
 | Depth's frames missing by stamp            | 0 of 3750             | 0 of 1000            | 0 of 1000            |
@@ -774,18 +774,20 @@ The pipeline is built on one frames source, `add_camera`'s sensor output with it
 video output takes it, and the model chain too, at `CAMERA` through the color warp ([The color warp](#the-color-warp)).
 It reads the frames, the tracklets and the IMU through queues on the node outputs, on depthai's callback thread,
 where they become the contract's and get their capture time. The device runs the model chain its app passes to the
-constructor, which follows from where the poses are made: in deep_flow `TWO_MODELS`, in low_flow `OFF` at
-`pose_producer` `PC` and `TWO_MODELS` at `CAMERA`; no setting of the camera says so beside it, so the two cannot disagree. `DETECTOR` gives boxes only; in the two-model chain a tracklet carries its player's slot, of the frame's crop list, put on it
+constructor, one of the camera's own list (`ModelChain`, each a list of its archives in `CHAINS` in [models.py](models.py)),
+which follows from where the poses are made: in deep_flow `POSES_L`, in low_flow `OFF` at `pose_producer` `PC` and
+`POSES_MASKS_L` at `CAMERA`; no setting of the camera says so beside it, so the two cannot disagree. `PERSONS` gives
+boxes only; in a pose chain a tracklet carries its player's slot, of the frame's crop list, put on it
 per frame by `SlotJoin`, by device id.
 The join hands the frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. A frame
 whose crop list has not come while a newer frame's has, or within `keep` newer frames, goes out with its tracklets
-without slots and counts once as a drop of the camera's tracklets (with `DETECTOR`, without a join, that counts the numbers missing
+without slots and counts once as a drop of the camera's tracklets (with `PERSONS`, without a join, that counts the numbers missing
 from the tracklet messages); one whose tracklets never came lost them upstream, goes out with
 nothing and is not counted; a
 half that comes after its frame went out is turned away. The two halves come on two queues' callback threads, and the
 join hands on each new count under its lock, so an older count never overwrites a newer one. The join is emptied at each open, as a new pipeline numbers
-its frames anew; a frame it held with its tracklets counts as dropped. Given a
-depth group (`DepthSettings`) it delivers depth at its `depth_model` as DEPTH frames on the left camera's view, each with its confidence and the `DepthAlignment` that puts
+its frames anew; a frame it held with its tracklets counts as dropped. Given a `DepthModel`, with
+the depth group's live filters (`DepthSettings`) beside it, it delivers depth as DEPTH frames on the left camera's view, each with its confidence and the `DepthAlignment` that puts
 it on the frames' view on the GPU. An NV12 frame goes on packed, so the callback thread does no color work; the
 boxes, crops and points go on as the models found them, straight at `CAMERA`, else the uploader and the joins straighten
 and mirror them with their frame.
@@ -828,7 +830,7 @@ IMU, no Neural Depth and no IR control. low_flow and deep_flow do so in -sim wit
 - A loop or a seek carries the numbers and the stamps on. The device's tracker sees the video jump, and an id may
   carry over to another player **(deduction)**.
 
-A fed run on USB, low_flow -sim with `replay` off, `DETECTOR`, `20261112-125832_measure_v2` (992x800 at 50 fps),
+A fed run on USB, low_flow -sim with `replay` off, `PERSONS`, `20261112-125832_measure_v2` (992x800 at 50 fps),
 15 s, 2026-11-29:
 
 | Measure                                      | Result                                    |
@@ -941,7 +943,7 @@ At `CAMERA` the color frame goes to the video output as the sensor took it, NV12
 
 Measured of a version since changed, the warp's output in NV12 and sent to the PC. Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a player in view, 10 s after 3 s, every second frame's tilt 5° further, 2026-11-29, depthai 3.12.2:
 
-| Measure                                | `DETECTOR`, `PC`   | `DETECTOR`, `CAMERA` | `TWO_MODELS`, `CAMERA` |
+| Measure                                | `PERSONS` , `PC`   | `PERSONS` , `CAMERA` | pose chain  , `CAMERA` |
 |----------------------------------------|--------------------|----------------------|------------------------|
 | Pose model                             | none               | none                 | Lite-HRNet             |
 | Frames sent / back                     | 780 / 780          | 780 / 780            | 780 / 780              |
@@ -951,7 +953,7 @@ Measured of a version since changed, the warp's output in NV12 and sent to the P
 | Camera CPU                             | 10 %               | 36 %                 | 46 %                   |
 | Off the PC's frame, BGR levels, median | none               | 1.44                 | 1.44                   |
 
-A straightened frame is held against `straight_image` of the one sent, 16 of each run, at most 1.72 levels off; the frame as it is, through the same nodes, is 1.12 off. At rotation 90, with the mirror alone, with neither and at a tilt of 27° it holds alike, 4 s each. Live at 60 fps (`P800`, `DETECTOR`, 600 frames) the capture-to-PC latency is 39.3 ms at `CAMERA`, 28.0 at `PC`, and no frame is skipped after the first.
+A straightened frame is held against `straight_image` of the one sent, 16 of each run, at most 1.72 levels off; the frame as it is, through the same nodes, is 1.12 off. At rotation 90, with the mirror alone, with neither and at a tilt of 27° it holds alike, 4 s each. Live at 60 fps (`P800`, `PERSONS`, 600 frames) the capture-to-PC latency is 39.3 ms at `CAMERA`, 28.0 at `PC`, and no frame is skipped after the first.
 
 The picture's height fills the frame's, so every row has picture: the wide end is cropped at the sides and the narrow end leaves wedges without picture beside it. On the 992x800 frame at 30° the narrow end is 518 px wide, so the flow's centered 448x800 window has no black; from about 34° the wedges reach it, and past about 56° a frame corner passes the horizon (`MIN_CORNER_SCALE`) **(deduction, from the lens)**. The angle is not capped, so a mount that is too steep shows as wedges. The feet end is enlarged most and the far end squeezed most, so the far end loses the most detail **(deduction)**. The camera's height above the screen is not corrected in the image, since that would need reprojection and leave holes.
 

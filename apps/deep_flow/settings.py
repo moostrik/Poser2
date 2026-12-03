@@ -16,7 +16,7 @@ from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, window
 from modules.perception import CropExtractorSettings, PerceptionFrameJoinSettings, \
-    PersonDetectorThresholdSettings, PoseModelSettings, SerialUploaderSettings
+    PersonDetectorThresholdSettings, SerialUploaderSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
 
@@ -41,7 +41,7 @@ class _DepthCameraReadings(DepthReadings, OakReadings):
 
 
 class DeepFlowCameraSettings(Oak4CameraSettings):
-    """deep_flow's OAK4: an OAK4's settings and its Neural Depth."""
+    """deep_flow's OAK4: an OAK4's settings and its depth's filters."""
     depth: Group[DepthSettings] = Group(DepthSettings)
 
     readings: Group[_DepthCameraReadings] = Group(_DepthCameraReadings)
@@ -114,7 +114,6 @@ class PerceptionGroup(BaseSettings):
     person_detector     : Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The thresholds of the camera's person detector")
     tracker             : Group[PerCamTrackerSettings]      = Group(PerCamTrackerSettings)
     pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings)
-    pose                : Group[PoseModelSettings]          = Group(PoseModelSettings, description="The camera's pose model")
     perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
 
 

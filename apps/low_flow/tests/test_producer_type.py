@@ -3,11 +3,11 @@ each."""
 
 import unittest
 
-from apps.low_flow.pose.producer_type import camera_masks, camera_picks, detector_model, host_detects, model_chain, plays_poses, \
+from apps.low_flow.pose.producer_type import camera_masks, camera_picks, host_detects, model_chain, plays_poses, \
     reprojection_placement, running_producer_type
 from apps.low_flow.settings import PoseProducerType, Settings
-from modules.camera import ModelChain, ReprojectionPlacement
-from modules.camera.oak4 import DetectorModel
+from modules.camera import ReprojectionPlacement
+from modules.camera.oak4 import ModelChain
 
 LOGGER: str = 'apps.low_flow.pose.producer_type'
 
@@ -48,7 +48,7 @@ class PipelineTest(unittest.TestCase):
     def test_the_camera_s_poses_run_the_pipeline_on_the_camera(self) -> None:
         producer = PoseProducerType.CAMERA
         self.assertEqual((model_chain(producer), reprojection_placement(producer), host_detects(producer)),
-                         (ModelChain.TWO_MODELS, ReprojectionPlacement.CAMERA, False))
+                         (ModelChain.POSES_MASKS_L, ReprojectionPlacement.CAMERA, False))
 
     def test_the_pc_s_and_the_recording_s_run_it_on_the_pc(self) -> None:
         for producer in (PoseProducerType.PC, PoseProducerType.RECORDED):
@@ -69,8 +69,6 @@ class PipelineTest(unittest.TestCase):
         masked = [(producer, replaying) for producer in PoseProducerType for replaying in (False, True)
                   if camera_masks(producer, replaying)]
         self.assertEqual(masked, [(PoseProducerType.CAMERA, False)])
-        self.assertEqual([detector_model(producer) for producer in PoseProducerType],
-                         [DetectorModel.YOLO26N, DetectorModel.YOLO26N, DetectorModel.YOLO26N_SEG])
 
 
 if __name__ == '__main__':

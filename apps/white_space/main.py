@@ -7,8 +7,8 @@ from functools import partial
 
 import glfw
 
-from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets, ModelChain
-from modules.camera.oakd import Camera, WarpSettings
+from modules.camera import CameraFrame, CameraHealth, CameraSource, CameraTracklets
+from modules.camera.oakd import Camera, ModelChain, WarpSettings
 from modules.recording import ChunkTimer, Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
@@ -88,11 +88,13 @@ class WhiteSpaceMain:
             else:
                 for i in range(num_cams):
                     cam = self.settings.setup.camera.cameras[i]
-                    self.cameras.append(Camera(cam, i, clips=self.player, warp=cam.warp, detector=self.settings.setup.camera.person_detector))
+                    self.cameras.append(Camera(cam, i, clips=self.player, warp=cam.warp, model_chain=self.settings.setup.camera.model_chain,
+                                               detector=self.settings.setup.camera.person_detector))
         else:
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(Camera(cam, i, warp=cam.warp, detector=self.settings.setup.camera.person_detector))
+                self.cameras.append(Camera(cam, i, warp=cam.warp, model_chain=self.settings.setup.camera.model_chain,
+                                           detector=self.settings.setup.camera.person_detector))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
         self.uploader = BatchUploader()    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
         self.tracker = PanoramicTracker(self.settings.setup.tracker, max_players, num_cams)

@@ -1,10 +1,18 @@
-"""The OAK-D's detector and tracker: the blobs and their input size."""
+"""The OAK-D's model chains, its detector and tracker: the blobs and their input size."""
 
 # https://blobconverter.luxonis.com/
 
+from enum import IntEnum
 from pathlib import Path
 
 from depthai import TrackerType, OpenVINO
+
+
+class ModelChain(IntEnum):
+    """The models that run on the OAK-D on the frames it delivers."""
+    OFF =       0       # no model: frames only
+    PERSONS =   1       # YOLOv8n: boxes and their tracklets
+
 
 # The wide blobs (CAMERA.md, the OAK-D's detector): 6 shaves on a device, 7 for clips (`pipeline.model_path`).
 YOLOV8_WIDE_6S: str = "yolov8n_coco_512x448_6S.blob"

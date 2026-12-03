@@ -5,7 +5,8 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
-from modules.camera import CameraResolution, ClipInfo, FrameReadings, ModelChain, ReprojectionPlacement, Rotation
+from modules.camera import CameraResolution, ClipInfo, FrameReadings, ReprojectionPlacement, Rotation
+from modules.camera.oakd.models import ModelChain
 from modules.camera.oakd import Camera, OakCameraSettings, WarpSettings
 from modules.camera.oakd import camera as oak_camera
 from modules.camera.oakd import warp_mesh as oak_warp_mesh
@@ -14,7 +15,7 @@ DEVICE_IDS: list[str] = ['A', 'B']
 
 
 def settings(device_id: str, mirror: bool) -> OakCameraSettings:
-    return OakCameraSettings(device_id=device_id, mirror=mirror, color=False, square=False, model_chain=ModelChain.OFF)
+    return OakCameraSettings(device_id=device_id, mirror=mirror, color=False, square=False)
 
 
 class CameraPipelineTest(unittest.TestCase):
@@ -158,17 +159,13 @@ class RefusalTest(unittest.TestCase):
 
 
 class ModelChainTest(unittest.TestCase):
-    def test_a_pose_chain_refuses_at_open(self) -> None:
-        with self.assertRaisesRegex(ValueError, 'OAK-D A: model_chain TWO_MODELS is not built; it runs OFF, DETECTOR only'):
-            Camera(OakCameraSettings(device_id='A', model_chain=ModelChain.TWO_MODELS))
-
-    def test_the_detector_and_none_open(self) -> None:
-        for chain in (ModelChain.OFF, ModelChain.DETECTOR):
-            self.assertEqual(Camera(OakCameraSettings(device_id='A', model_chain=chain), detector=MagicMock()).model_chain, chain)
+    def test_every_chain_opens(self) -> None:
+        for chain in ModelChain:
+            self.assertEqual(Camera(OakCameraSettings(device_id='A'), model_chain=chain, detector=MagicMock()).model_chain, chain)
 
     def test_the_detector_refuses_an_app_without_its_thresholds(self) -> None:
-        with self.assertRaisesRegex(ValueError, 'DETECTOR takes the thresholds'):
-            Camera(OakCameraSettings(device_id='A', model_chain=ModelChain.DETECTOR))
+        with self.assertRaisesRegex(ValueError, 'PERSONS takes the thresholds'):
+            Camera(OakCameraSettings(device_id='A'), model_chain=ModelChain.PERSONS)
 
 
 class OrientationAtOpenTest(unittest.TestCase):

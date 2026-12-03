@@ -2,7 +2,7 @@
 sensor controls; a color camera's own controls (`ColorSensorSettings`), a group an app's camera class adds when its
 cameras are color. Pure data; `oak_device`'s controls write the sensor fields to the device."""
 
-from .. import CameraResolution, ModelChain, Projection, ReprojectionPlacement
+from .. import CameraResolution, Projection, ReprojectionPlacement
 from ..oak_device import OakDeviceSettings, SensorSettings, IrLightSettings
 from modules.settings import Field, Group, Widget
 
@@ -28,7 +28,6 @@ class OakCameraSettings(OakDeviceSettings):
                                          description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
     reprojection_placement: Field[ReprojectionPlacement] = Field(ReprojectionPlacement.CAMERA, access=Field.INIT,
                                          description="Where the frame is straightened: CAMERA, its warp; PC, the uploader")
-    model_chain:    Field[ModelChain] = Field(ModelChain.DETECTOR, access=Field.INIT, description="Models on the camera: none, or a detector")
 
     sensor:       Group[OakSensorSettings]   = Group(OakSensorSettings)
     ir_lights:    Group[IrLightSettings]     = Group(IrLightSettings)

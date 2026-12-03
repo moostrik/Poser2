@@ -22,7 +22,7 @@ from modules.utils import PerformanceTimer
 from .board import RenderBoard
 from .series import Series, TIMER_SERIES
 from .pose.pipeline import pipeline_spec
-from .pose.producer_type import camera_masks, camera_picks, detector_model, host_detects, model_chain, plays_poses, reprojection_placement, \
+from .pose.producer_type import camera_masks, camera_picks, host_detects, model_chain, plays_poses, reprojection_placement, \
     running_producer_type
 from .settings import PoseProducerType, Settings, Stage
 from .render import LowFlowRender
@@ -84,9 +84,7 @@ class LowFlowMain:
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player,
-                                           model_chain=model_chain(producer_type), pose_model=perception.pose.pose_model,
-                                           detector_model=detector_model(producer_type),
-                                           detector=perception.person_detector, tracker=perception.tracker, crop=perception.pose_crop, max_players=max_players,
+                                           model_chain=model_chain(producer_type), detector=perception.person_detector, tracker=perception.tracker, crop=perception.pose_crop, max_players=max_players,
                                            reprojection_placement=reprojection_placement(producer_type)))
         self.tracker = PerCamTracker(perception.tracker, num_cams, max_players,
                                      camera_picks=camera_picks(producer_type, replaying))

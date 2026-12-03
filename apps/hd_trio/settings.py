@@ -5,8 +5,8 @@ from typing import Any
 
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
-from modules.camera import CameraHealthSettings, CameraResolution, ModelChain
-from modules.camera.oakd import ColorSensorSettings, OakCameraSettings, WarpSettings
+from modules.camera import CameraHealthSettings, CameraResolution
+from modules.camera.oakd import ColorSensorSettings, ModelChain, OakCameraSettings, WarpSettings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -143,7 +143,7 @@ class HdTrioCameraSettings(OakCameraSettings):
 class OakGroup(BaseSettings):
     num_cams       : Field[int]            = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     fps               : Field[float]           = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera frame rate")
-    model_chain       : Field[ModelChain]      = Field(ModelChain.DETECTOR, access=Field.INIT, description="Models on the cameras: OFF, or DETECTOR (YOLO and its tracker, on the devices)")
+    model_chain       : Field[ModelChain]      = Field(ModelChain.PERSONS, access=Field.INIT, description="Models on the cameras: OFF, or PERSONS (YOLOv8n and its tracker, on the devices)")
     color             : Field[bool]            = Field(True, access=Field.INIT, description="Color camera (False = mono)")
     square            : Field[bool]            = Field(True, access=Field.INIT, description="Use square aspect ratio")
     resolution        : Field[CameraResolution] = Field(CameraResolution.P1080, access=Field.INIT, description="Sensor mode. P720 and P800 on both sensors, P1080 color only.")
@@ -153,7 +153,7 @@ class OakGroup(BaseSettings):
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
-    _cam_share: list = [fps, color, square, model_chain, resolution, model_path]
+    _cam_share: list = [fps, color, square, resolution, model_path]
 
     cam_0        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     cam_1        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)

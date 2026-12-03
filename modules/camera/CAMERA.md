@@ -359,7 +359,8 @@ and compensation, anti-banding, the exposure region), `color_sensor` (`ColorSens
 and chroma denoise, sharpness), and `ir_lights` (`IrLightSettings`, `IrLightControl`) for the device's IR lights,
 turned off at the close. An app's camera class takes the groups its cameras use, so the panel shows only those: the
 OAK-D's settings hold `sensor` and `ir_lights`, and an app with color OAK-Ds adds `color_sensor` (hd_trio); the
-OAK4's hold all three, and an app with depth adds `depth` (`DepthSettings`, its `depth_model` and filters; deep_flow).
+OAK4's hold all three, and an app with depth adds `depth` (`DepthSettings`, its filters; deep_flow), beside the
+`DepthModel` it passes the constructor.
 The camera gets an added group in its constructor, None where the app has none, and builds its stage only when
 given it. The OAK4 adds the highest ISO auto
 exposure may use (`auto_iso_limit`, `Oak4SensorControl`), which depthai 2 has no call for, and its IMX586's exposure and
@@ -432,10 +433,10 @@ and carries the warp's reprojection (`warp_reprojection_of`) and the mirror, for
 at `view_tilt`, roll 0, until the IMU reads, and is made anew when the IMU's tilt or roll moves `TILT_STEP`, as the
 OAK4's color frame; it has no Straighten. The exposure region is in the sensor's own frame.
 
-**The detector.** What runs on the device is a model chain (`ModelChain`). It is a setting of the OAK-D
-(`model_chain`), which runs `OFF` or `DETECTOR`, its YOLO and the device's tracker, `square` picking the blob, and
-refuses a pose chain at construction (`require_model_chain`); the OAK4's app passes it to the constructor, as it follows
-from where the poses are made ([OAK4.md](oak4/OAK4.md#the-backend)). A chain's detector takes its confidence and its
+**The detector.** What runs on the device is a model chain, a list of the camera's own compiled models: each backend
+has its own `ModelChain`, which its app passes to the constructor. The OAK-D's runs `OFF` or `PERSONS`, its YOLOv8n
+and the device's tracker, `square` picking the blob; the OAK4's chains follow from where the poses are made
+([OAK4.md](oak4/OAK4.md#the-backend)). A chain's detector takes its confidence and its
 overlap (IoU) from the app's person detector settings (`DetectorSettings`), the PC detector's: the OAK-D at each open,
 as depthai 2 fixes them in the pipeline, the OAK4 live. The wide blobs are built on tools.luxonis.com from the stock ultralytics yolov8n weights,
 OpenVINO 2022.1, at 512 x 448 for the tall cylindrical frame (1280 x 1152 at P800 is 1.111; 512 x 448 is 1.143; the
@@ -481,7 +482,7 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `CameraCrop`, `CameraMasks`, `NO_SLOT`, `CameraPose`,   |
 |                      | `CameraPoses`, `TrackingStatus`                                                              |
 | `settings.py`        | `CameraSettings`, `RigCameraSettings` and their readings, `Rotation`, `Projection`,          |
-|                      | `ReprojectionPlacement`, `require_placement`, `ModelChain`, `require_model_chain`            |
+|                      | `ReprojectionPlacement`, `require_placement`                                                 |
 | `camera_rates.py`    | `CameraRates`                                                                                |
 | `camera_health.py`   | `CameraHealth`, `CameraHealthSettings`                                                       |
 | `depthai_backend.py` | `oak_backend`, `require_backend`                                                             |
@@ -518,7 +519,7 @@ Kept, and listed so a reader knows what is live:
 | Code                             | Runs when                                            | In a settings file |
 |----------------------------------|------------------------------------------------------|-------------|
 | `SlotJoin`, `add_pose_chain`     | deep_flow; low_flow's `pose_producer` `CAMERA`       | both        |
-| `add_detector_chain`             | an app passes the OAK4 `DETECTOR`; none does         | none        |
+| `add_detector_chain`             | an app passes the OAK4 `PERSONS`; none does          | none        |
 | `vimba`, `webcam`                | smile's image source                                 | smile       |
 | `oakd.Camera` with `clips`       | hd_trio and white_space in -sim, `replay` off        | both        |
 | `oak4.Camera` with `clips`       | low_flow and deep_flow in -sim, `replay` off         | none        |

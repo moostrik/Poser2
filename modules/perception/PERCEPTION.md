@@ -120,7 +120,7 @@ straightened, and who picks the players.
 | `pose_producer` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                            |
 |-----------------|-----------------------------------------------------------------|----------------------------------------------------|
 | `PC`            | no chain, the PC detector and the PC's model, RVM               | the same on the replayed video                     |
-| `CAMERA`        | `TWO_MODELS` with YOLO26n-seg, the camera's poses and masks     | the recorded poses and tracklets, RVM              |
+| `CAMERA`        | `POSES_MASKS_L`, the camera's poses and masks                   | the recorded poses and tracklets, RVM              |
 | `RECORDED`      | as `PC`, with one warning                                       | the recorded poses, the PC detector's players, RVM |
 
 ## The camera's masks

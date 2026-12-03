@@ -55,7 +55,6 @@
           "flood_light": 1.0
         },
         "depth": {
-          "depth_model": "NEURAL_480",
           "confidence": 0,
           "edge": 0,
           "temporal_filter": false,
@@ -110,9 +109,6 @@
       },
       "pose_crop": {
         "padding": 0.25
-      },
-      "pose": {
-        "pose_model": "RTMPOSE_L"
       },
       "perception_frame_join": {}
     },

@@ -7,8 +7,8 @@ from enum import IntEnum, auto
 
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
-from modules.camera import CameraHealthSettings, CameraResolution, ModelChain
-from modules.camera.oakd import OakCameraSettings, WarpSettings
+from modules.camera import CameraHealthSettings, CameraResolution
+from modules.camera.oakd import ModelChain, OakCameraSettings, WarpSettings
 from modules.recording import ChunkTimerSettings, PlayerSettings, RecorderSettings, Track
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -93,7 +93,7 @@ class WhiteSpaceCameraSettings(OakCameraSettings):
 
 class OakGroup(BaseSettings):
     fov               : Field[float]           = Field(127.0, access=Field.INIT, description="Camera horizontal FOV (°), quoted for the full sensor width")
-    model_chain       : Field[ModelChain]      = Field(ModelChain.DETECTOR, access=Field.INIT, description="Models on the cameras: OFF, or DETECTOR (YOLO and its tracker, on the devices)")
+    model_chain       : Field[ModelChain]      = Field(ModelChain.PERSONS, access=Field.INIT, description="Models on the cameras: OFF, or PERSONS (YOLOv8n and its tracker, on the devices)")
     color             : Field[bool]            = Field(False, access=Field.INIT, description="Color camera (False = mono)")
     square            : Field[bool]            = Field(True, access=Field.INIT, description="Use square aspect ratio")
     resolution        : Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode, all four cameras. P800 is the full readout, P720 a vertical crop")
@@ -107,7 +107,7 @@ class OakGroup(BaseSettings):
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
-    _cam_share: list = [color, square, model_chain, resolution, model_path, flood_light.as_('ir_lights.flood_light'), fov,
+    _cam_share: list = [color, square, resolution, model_path, flood_light.as_('ir_lights.flood_light'), fov,
                         view_tilt, frame_height, auto_exposure.as_('sensor.auto_exposure')]
 
     cam_0     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
