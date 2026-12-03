@@ -85,7 +85,7 @@ class RigCameraSettings(CameraSettings):
     # No min/max, so the panel shows a number box: it is typed in or zeroed, never dragged.
     roll_offset:   Field[float] = Field(0.0, description="What this camera reads when level (°); the straight image follows, on the device at the next open")
 
-    fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, block="Image", description="Camera FPS")
+    fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, block="Output", description="Camera FPS")
     frame_height:  Field[int]   = Field(0, min=0, step=16, access=Field.INIT,
                                          description="Rows of a warped frame (px); 0 = the sensor mode's rows")
 

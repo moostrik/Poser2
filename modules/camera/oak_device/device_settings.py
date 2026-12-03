@@ -2,7 +2,7 @@
 and the device warp's calibration (`WarpSettings`), a group an app's camera class adds when its warp runs on the
 device."""
 
-from .. import CameraResolution, RigCameraReadings, RigCameraSettings
+from .. import RigCameraReadings, RigCameraSettings
 from modules.settings import BaseSettings, Field, Group, Widget
 
 
@@ -16,11 +16,7 @@ class OakReadings(RigCameraReadings):
 
 
 class OakDeviceSettings(RigCameraSettings):
-    """An OAK camera: the rig camera's settings, its frames' color and size, which each OAK describes, the device to
-    open and the folder of its model files."""
-    color:          Field[bool]  = Field(True, access=Field.INIT, description="Color frames (False = grey)")
-    resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Frame size")
-
+    """An OAK camera: the rig camera's settings, the device to open and the folder of its model files."""
     device_id:      Field[str]   = Field("", access=Field.INIT, block="Connection", advanced=True, description="Device ID: the OAK-D's MxID, the OAK4's serial or IP; empty opens the first OAK4 found")
     model_path:     Field[str]   = Field("data/models", access=Field.INIT, advanced=True, description="Folder of the camera's model files")
 
