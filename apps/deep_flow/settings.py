@@ -48,8 +48,6 @@ class DeepFlowCameraSettings(Oak4CameraSettings):
 
 
 class Oak4Group(BaseSettings):
-    num_cams:       Field[int]               = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
-    fps:                Field[float]             = Field(60.0, min=1.0, max=120.0, access=Field.INIT, description="Camera frame rate")
     keyframe_interval:  Field[int]               = Field(60, access=Field.INIT, visible=False, description="Keyframe interval in frames, the same for color and depth")
     color:              Field[bool]              = Field(True, access=Field.INIT, description="Enable color capture")
     resolution:         Field[CameraResolution]  = Field(CameraResolution.P1080, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")
@@ -62,14 +60,14 @@ class Oak4Group(BaseSettings):
     split:              Field[bool]              = Field(False, widget=Widget.button, description="Split chunk", visible=False)
     split_seconds:      Field[float]             = Field(60, min=1, max=60, widget=Widget.number, description="Split recording into chunks of this length (seconds)")
 
-    _cam_share: list = [fps, color, resolution, model_path]
+    _cam_share: list = [color, resolution, model_path]
     cam_0          : Group[DeepFlowCameraSettings]         = Group(DeepFlowCameraSettings, share=_cam_share)
     camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings)
-    simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, share=[fps], defaults={
+    simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, defaults={
         "expected_tracks": [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE, Track.TRACKLETS, Track.POSES]})
     uploader       : Group[SerialUploaderSettings] = Group(SerialUploaderSettings)
     control       : Group[ChunkTimerSettings]             = Group(ChunkTimerSettings, share=[start, stop, split, split_seconds])
-    recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[fps, keyframe_interval, start, stop, split])
+    recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[keyframe_interval, start, stop, split])
 
     @property
     def cameras(self) -> list[DeepFlowCameraSettings]:
@@ -94,12 +92,9 @@ class InOutGroup(BaseSettings):
 # ---------------------------------------------------------------------------
 
 class PointFeature(BaseSettings):
-    frequency:          Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency:   Field[float] = Field(60.0)
-
     confidence_filter: Group[nodes.DualConfidenceFilterSettings] = Group(nodes.DualConfidenceFilterSettings)
     estimator        : Group[nodes.PointEstimatorSettings]       = Group(nodes.PointEstimatorSettings)
-    interpolator     : Group[nodes.DeadReckoningInterpolatorSettings] = Group(nodes.DeadReckoningInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
+    interpolator     : Group[nodes.DeadReckoningInterpolatorSettings] = Group(nodes.DeadReckoningInterpolatorSettings)
 
 class VelocityFeature(BaseSettings):
     extractor   : Group[nodes.AngleVelocityExtractorSettings] = Group(nodes.AngleVelocityExtractorSettings)
@@ -116,8 +111,6 @@ class MotionFeature(BaseSettings):
 
 class PerceptionGroup(BaseSettings):
     """The perception pipeline, from the image to the raw pose, in its order."""
-    max_players:        Field[int]                  = Field(1, min=1, max=16, access=Field.INIT)
-
     person_detector     : Group[PersonDetectorThresholdSettings] = Group(PersonDetectorThresholdSettings, description="The thresholds of the camera's person detector")
     tracker             : Group[PerCamTrackerSettings]      = Group(PerCamTrackerSettings)
     pose_crop           : Group[CropExtractorSettings]      = Group(CropExtractorSettings)
@@ -127,14 +120,11 @@ class PerceptionGroup(BaseSettings):
 
 class PoseGroup(BaseSettings):
     """The processing after the raw pose."""
-    frequency:          Field[float]                = Field(30.0, access=Field.INIT)
     output_frequency:   Field[float]                = Field(60.0)
-
-    _feature_share: list = [frequency, output_frequency]
 
     pose_pipeline  : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings)
     angle_extractor: Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
-    point          : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)
+    point          : Group[PointFeature]                     = Group(PointFeature, share=[output_frequency.as_('interpolator.output_frequency')])
     velocity       : Group[VelocityFeature]                  = Group(VelocityFeature)
     motion         : Group[MotionFeature]                    = Group(MotionFeature)
     window_raw     : Group[window.WindowNodeSettings]        = Group(window.WindowNodeSettings)
@@ -265,10 +255,9 @@ class RenderSettings(BaseSettings):
 
 class FlowSettings(BaseSettings):
     """The flow chain, in its order: the view, the color, the motion, the bridge and the fluid."""
-    input_fps: Field[float]                      = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
     view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
     color  : Group[render.ColorLayerSettings]    = Group(render.ColorLayerSettings)
-    motion : Group[render.Motion3DLayerSettings] = Group(render.Motion3DLayerSettings, share=[input_fps.as_('fps')])
+    motion : Group[render.Motion3DLayerSettings] = Group(render.Motion3DLayerSettings)
     bridge : Group[render.Bridge3DLayerSettings] = Group(render.Bridge3DLayerSettings)
     fluid  : Group[render.Fluid3DLayerSettings]  = Group(render.Fluid3DLayerSettings)
 
@@ -283,10 +272,10 @@ class SetupSettings(BaseSettings):
     num_cams:           Field[int]   = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     input_fps:          Field[float] = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
 
-    camera   : Group[Oak4Group]      = Group(Oak4Group, share=[num_cams, input_fps.as_('fps')])
-    perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players])
-    pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('frequency')])
-    flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps], files=True)      # the chain, in files of its own
+    camera   : Group[Oak4Group]      = Group(Oak4Group, share=[input_fps.as_('cam_0.fps'), input_fps.as_('simulator.fps'), input_fps.as_('recorder.fps')])
+    perception: Group[PerceptionGroup] = Group(PerceptionGroup)
+    pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('point.interpolator.input_frequency')])
+    flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
     render: Group[RenderSettings] = Group(RenderSettings)
     inout : Group[InOutGroup]     = Group(InOutGroup)
     panel : Group[PanelSettings]  = Group(PanelSettings)
