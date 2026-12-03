@@ -37,8 +37,10 @@
     --poser-light-warning: #9e6a03;
     --poser-light-error: #da3633;
     --poser-light-unknown: #656c76;
-    --poser-button-fill: #2d2d2d;       /* a button at rest: a grey filled box, a step lighter than a field */
-    --poser-button-edge: #4a4a4a;
+    --poser-field: #161b22;             /* Primer bgColor-inset: a widget's box, darker than what it sits on */
+    --poser-field-edge: #3d444d;        /* Primer borderColor-default: a widget's box edge */
+    --poser-button-fill: #373e47;       /* a button at rest: a grey filled box, lighter than a widget's box */
+    --poser-button-edge: #636c76;
 }
 
 html { overflow-y: scroll; }
@@ -122,12 +124,12 @@ body { color: var(--poser-text); }
 :is(.poser-field, .poser-pinned-item) > :is(.poser-box-field, .poser-button) { width: 100%; }
 .poser-box-field .q-field__control, .poser-box-field .q-field__marginal { height: 40px; min-height: 40px; }
 .poser-box-field .q-field__marginal { font-size: 13px; }
-.poser-box-field .q-field__control { padding: 0 10px; }
+.poser-box-field .q-field__control { padding: 0 10px; background: var(--poser-field); border-radius: 4px; }
 .poser-box-field .q-field__prepend { padding-right: 10px; flex: none; }
 .poser-box-field .q-field__native { justify-content: flex-end; gap: 8px; flex-wrap: nowrap; min-width: 0;
     padding: 0; min-height: 0; }
-.poser-box-field .q-field__control:before { border-color: var(--poser-field-border); }
-.poser-box-field .q-field--borderless .q-field__control { padding: 0; }
+.poser-box-field .q-field__control:before { border: 1px solid var(--poser-field-edge); border-radius: 4px; }
+.poser-box-field .q-field--borderless .q-field__control { padding: 0; background: none; }
 .poser-box-field .q-field--borderless .q-field__control:before { border: none; }
 .poser-box-field .q-field--borderless { flex: none; }
 .poser-box-field .q-field--borderless input { field-sizing: content; }
@@ -216,7 +218,8 @@ body { color: var(--poser-text); }
    rows (`--poser-list-height`, controls.ListBox), folded its title row alone. A checkbox is a square, filled in the
    hue when on, no check mark. */
 .poser-list { display: flex; flex-direction: column; box-sizing: border-box; padding: 0 10px 8px 6px;
-    min-height: var(--poser-list-height, 40px); border: 1px solid var(--poser-field-border); border-radius: 4px; }
+    min-height: var(--poser-list-height, 40px); background: var(--poser-field); border: 1px solid var(--poser-field-edge);
+    border-radius: 4px; }
 .poser-feedback .poser-list { border-style: dashed; }
 .poser-list-title { height: 40px; flex: none; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
 .poser-list-rows { gap: 0; flex: none; }
