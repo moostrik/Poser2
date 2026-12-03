@@ -11,6 +11,9 @@
     --poser-group: #1d1d1d;             /* a group box and a layer list, a step lighter than the container */
     --poser-group-2: #222222;           /* a group box in a group box, a step lighter */
     --poser-group-3: #272727;           /* a group box two deep and deeper, a step lighter again */
+    --poser-group-field: #0e0e0e;       /* a widget's box in a group box, three steps darker than the group */
+    --poser-group-field-2: #131313;     /* ... in a group box in a group box */
+    --poser-group-field-3: #181818;     /* ... two deep and deeper */
     /* The hues the top groups take in turn, as r, g, b for their alpha steps; never a light's red, green or amber */
     --poser-hue-blue: 68, 147, 248;     /* #4493f8, Primer fgColor-accent */
     --poser-hue-purple: 171, 125, 248;  /* #ab7df8, Primer fgColor-done */
@@ -38,7 +41,7 @@
     --poser-light-warning: #9e6a03;
     --poser-light-error: #da3633;
     --poser-light-unknown: #656c76;
-    --poser-field: #161b22;             /* Primer bgColor-inset: a widget's box, darker than what it sits on */
+    --poser-field: #161b22;             /* Primer bgColor-inset: a widget's box outside a group; in one, its group's */
     --poser-field-edge: #3d444d;        /* Primer borderColor-default: a widget's box edge */
 }
 
@@ -277,13 +280,17 @@ fieldset.poser-group { --poser-edge: var(--poser-border); margin: 0; min-width: 
     font-size: 14px; font-weight: 600; line-height: 20px; color: var(--poser-text); }
 .poser-group-edge { flex: 1 1 auto; align-self: center; height: 1px; background: var(--poser-edge); }
 .poser-group-body { gap: 8px; }
-fieldset.poser-group--depth-0 { background: var(--poser-group); }
-fieldset.poser-group--depth-1 { background: var(--poser-group-2); }
-fieldset.poser-group--depth-2 { background: var(--poser-group-3); }
+/* A group's fill and the fill of the widgets' boxes in it, the group's grey three steps darker, both under the group's
+   tint. */
+fieldset.poser-group { --poser-tint: transparent; background: linear-gradient(var(--poser-tint) 0 0), var(--poser-fill);
+    --poser-field: linear-gradient(var(--poser-tint) 0 0), var(--poser-field-fill); }
+fieldset.poser-group--depth-0 { --poser-fill: var(--poser-group); --poser-field-fill: var(--poser-group-field); }
+fieldset.poser-group--depth-1 { --poser-fill: var(--poser-group-2); --poser-field-fill: var(--poser-group-field-2); }
+fieldset.poser-group--depth-2 { --poser-fill: var(--poser-group-3); --poser-field-fill: var(--poser-group-field-3); }
 
 /* A top group's hue, by its position among its container's (`poser-hue-N`), which every box inside it carries, only in
-   its edge and tint: its edge the hue at 45 %, its fill the hue over the depth's grey, 5 % at depth 0, 7 % at 1 and
-   10 % deeper. Its title stays white. */
+   its edge and tint: its edge the hue at 45 %, its tint the hue at 5 % at depth 0, 7 % at 1 and 10 % deeper. Its
+   title stays white. */
 .poser-hue-0 { --poser-hue: var(--poser-hue-blue); }
 .poser-hue-1 { --poser-hue: var(--poser-hue-purple); }
 .poser-hue-2 { --poser-hue: var(--poser-hue-pink); }
@@ -294,11 +301,11 @@ fieldset.poser-group--depth-2 { background: var(--poser-group-3); }
 :is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group) {
     --poser-edge: rgba(var(--poser-hue), 0.45); }
 :is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group).poser-group--depth-0 {
-    background: linear-gradient(rgba(var(--poser-hue), 0.05) 0 0), var(--poser-group); }
+    --poser-tint: rgba(var(--poser-hue), 0.05); }
 :is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group).poser-group--depth-1 {
-    background: linear-gradient(rgba(var(--poser-hue), 0.07) 0 0), var(--poser-group-2); }
+    --poser-tint: rgba(var(--poser-hue), 0.07); }
 :is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group).poser-group--depth-2 {
-    background: linear-gradient(rgba(var(--poser-hue), 0.10) 0 0), var(--poser-group-3); }
+    --poser-tint: rgba(var(--poser-hue), 0.10); }
 fieldset.poser-group--folded { padding-bottom: 0; }
 .poser-group--folded > .poser-group-legend { margin-bottom: 0; }
 .poser-group--folded > .poser-group-body { display: none; }
