@@ -474,7 +474,6 @@
         "record_track": 1,
         "record_start": "WHITE_POSE",
         "record_end": "ENJOY_IN",
-        "arm_record": false,
         "color": {
           "r": 1.0,
           "g": 1.0,

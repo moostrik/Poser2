@@ -48,7 +48,6 @@ class HDTrioMain:
         self.settings.setup.camera.sim_enabled = simulation
         if not interface:
             self.settings.setup.panel.browser = False  # launcher override; the settings file cannot turn it back on
-        self.settings.setup.render.intro_sequence.arm_record = False     # never armed at start (HD_TRIO.md, The intro figure)
         self.settings.initialize()
         self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
 
