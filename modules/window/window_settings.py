@@ -6,12 +6,12 @@ from .monitor import MonitorId
 class WindowSettings(BaseSettings):
     """One window: shown or hidden, the monitor it is on, fullscreen, and its windowed place on that monitor."""
     enabled:    Field[bool]      = Field(True, description="Show the window")
-    monitor:    Field[MonitorId] = Field(MonitorId.M0, description="The monitor the window is on", access=Field.READWRITE)
-    fullscreen: Field[bool]      = Field(False, description="Borderless, the size of its monitor", access=Field.READWRITE)
-    x:          Field[int]       = Field(20, block=True, unit="px", description="Windowed: the left edge on its monitor", access=Field.READWRITE)
-    y:          Field[int]       = Field(40, unit="px", description="Windowed: the top edge on its monitor", access=Field.READWRITE)
-    width:      Field[int]       = Field(1280, unit="px", description="Windowed: the width", access=Field.READWRITE)
-    height:     Field[int]       = Field(720, unit="px", description="Windowed: the height", access=Field.READWRITE)
+    monitor:    Field[MonitorId] = Field(MonitorId.M0, description="The monitor the window is on")
+    fullscreen: Field[bool]      = Field(False, description="Borderless, the size of its monitor")
+    x:          Field[int]       = Field(20, block=True, unit="px", description="Windowed: the left edge on its monitor")
+    y:          Field[int]       = Field(40, unit="px", description="Windowed: the top edge on its monitor")
+    width:      Field[int]       = Field(1280, unit="px", description="Windowed: the width")
+    height:     Field[int]       = Field(720, unit="px", description="Windowed: the height")
 
 
 class WindowManagerSettings(BaseSettings):

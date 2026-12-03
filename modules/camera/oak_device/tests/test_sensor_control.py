@@ -62,14 +62,20 @@ class SensorControlTest(unittest.TestCase):
         self.sensor.exposure_compensation = 3
         self.assertEqual(len(self.queue.sent), SENSOR_VALUES)
 
-    def test_the_auto_values_come_back_off_a_frame(self) -> None:
+    def test_the_values_in_use_come_back_off_a_frame_and_leave_the_settings(self) -> None:
+        saved = self.sensor.to_dict()
         self.control.readback(a_frame())
+        self.assertEqual((self.sensor.exposure_used, self.sensor.iso_used), (8333, 400))
+        self.assertEqual(self.sensor.to_dict(), saved)          # a settings file sees no change
+
+    def test_auto_switched_off_takes_over_the_values_in_use(self) -> None:
+        self.control.readback(a_frame())
+        self.sensor.auto_exposure = False
         self.assertEqual((self.sensor.exposure, self.sensor.iso), (8333, 400))
 
-    def test_a_manual_value_is_not_read_back(self) -> None:
-        self.sensor.auto_exposure = False
+    def test_auto_switched_off_before_a_frame_keeps_the_settings(self) -> None:
         before = (self.sensor.exposure, self.sensor.iso)
-        self.control.readback(a_frame())
+        self.sensor.auto_exposure = False
         self.assertEqual((self.sensor.exposure, self.sensor.iso), before)
 
 
@@ -96,14 +102,15 @@ class ColorSensorControlTest(unittest.TestCase):
         self.color.contrast = 3
         self.assertEqual(len(self.queue.sent), SENSOR_VALUES + COLOR_VALUES)
 
-    def test_the_balance_comes_back_off_a_frame(self) -> None:
+    def test_the_balance_in_use_comes_back_off_a_frame_and_leaves_the_setting(self) -> None:
         self.control.readback(a_frame())
-        self.assertEqual((self.sensor.exposure, self.color.balance), (8333, 5600))
-
-    def test_a_manual_balance_is_not_read_back(self) -> None:
-        self.color.auto_balance = False
-        self.control.readback(a_frame())
+        self.assertEqual((self.sensor.exposure_used, self.color.balance_used), (8333, 5600))
         self.assertEqual(self.color.balance, 1000)
+
+    def test_auto_balance_switched_off_takes_over_the_balance_in_use(self) -> None:
+        self.control.readback(a_frame())
+        self.color.auto_balance = False
+        self.assertEqual(self.color.balance, 5600)
 
 
 class IrLightControlTest(unittest.TestCase):

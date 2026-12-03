@@ -111,7 +111,8 @@ class TestSensorControl(unittest.TestCase):
         self.assertEqual(self.camera.written('Gain'), [])
         self.assertEqual(self.camera.written('ExposureTimeAbs'), [])
 
-        self.assertEqual((self.settings.gain, self.settings.exposure), (0.0, 33000.0))   # what the camera uses
+        self.assertEqual((self.settings.gain_used, self.settings.exposure_used), (0.0, 33000.0))   # what the camera uses
+        self.assertEqual((self.settings.gain, self.settings.exposure), (6.0, 10000.0))              # the user's
 
         self.settings.auto_gain = False
         self.settings.auto_exposure = False
@@ -127,7 +128,8 @@ class TestSensorControl(unittest.TestCase):
         self.camera.features['Gain'].value = 7.26
         self.control._read_next = 0.0
         self.control.update(self.camera)
-        self.settings.auto_gain = False
+        self.settings.auto_gain = False                     # the value in use becomes the setting
+        self.assertEqual(self.settings.gain, 7.3)
         self.control.update(self.camera)
         self.assertEqual(self.camera.written('Gain'), [7.3])
 
@@ -139,22 +141,23 @@ class TestSensorControl(unittest.TestCase):
         self.control.update(self.camera)
         self.assertEqual(self.settings.gain, 6.0)
 
-    def test_the_actual_values_follow_the_camera_under_auto(self):
+    def test_the_values_in_use_follow_the_camera_and_leave_the_settings(self):
         self.settings.auto_gain = True
         self.settings.auto_exposure = True
         self.settings.auto_balance = True
+        saved = self.settings.to_dict()
         self.control.update(self.camera)
-        self.assertEqual(self.settings.exposure, 33000.0)
+        self.assertEqual(self.settings.exposure_used, 33000.0)
         self.camera.features['Gain'].value = 7.26
         self.control._read_next = 0.0
         self.control.update(self.camera)
-        self.assertEqual(self.settings.gain, 7.3)
+        self.assertEqual(self.settings.gain_used, 7.3)
 
         self.camera.ratios = {'Red': 1.61, 'Blue': 2.04}
         self.control._read_next = 0.0
         self.control.update(self.camera)
-        self.assertEqual(self.settings.balance_red, 1.61)
-        self.assertEqual(self.settings.balance_blue, 2.04)
+        self.assertEqual((self.settings.balance_red_used, self.settings.balance_blue_used), (1.61, 2.04))
+        self.assertEqual(self.settings.to_dict(), saved)            # a settings file sees no change
 
     def test_the_frame_rate_and_the_dropped_frames_are_counted(self):
         self.control.update(self.camera)
@@ -238,9 +241,10 @@ class TestSensorControl(unittest.TestCase):
         self.control.update(self.camera)
         self.assertEqual(self.camera.written('BalanceWhiteAuto'), ['Continuous'])
         self.assertEqual(self.camera.written('BalanceRatioAbs'), [])
-        self.assertEqual((self.settings.balance_red, self.settings.balance_blue), (1.7, 2.1))
+        self.assertEqual((self.settings.balance_red_used, self.settings.balance_blue_used), (1.7, 2.1))
 
-        self.settings.auto_balance = False
+        self.settings.auto_balance = False                  # the ratios in use become the settings
+        self.assertEqual((self.settings.balance_red, self.settings.balance_blue), (1.7, 2.1))
         self.settings.balance_red = 2.0
         self.control.update(self.camera)
         self.assertEqual(self.camera.written('BalanceWhiteAuto'), ['Continuous', 'Off'])

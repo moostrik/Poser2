@@ -29,10 +29,13 @@ class AntiBanding(IntEnum):
 
 class SensorSettings(BaseSettings):
     """What every sensor has: its exposure, ISO and auto exposure, and what auto exposure works within; each OAK's
-    sensor class gives exposure and ISO its sensor's ranges."""
+    sensor class gives exposure and ISO its sensor's ranges. `exposure` and `iso` are the user's manual values, the
+    `_used` fields what the sensor uses now."""
     auto_exposure:  Field[bool] = Field(True, block=True, description="Auto exposure")
-    exposure:       Field[int]  = Field(0, min=0, access=Field.READWRITE, description="Exposure (µs)")
-    iso:            Field[int]  = Field(0, min=0, access=Field.READWRITE, description="ISO")
+    exposure:       Field[int]  = Field(0, min=0, description="Exposure (µs)")
+    exposure_used:  Field[int]  = Field(0, access=Field.READ, saved=False, description="Exposure the sensor uses now (µs)")
+    iso:            Field[int]  = Field(0, min=0, description="ISO")
+    iso_used:       Field[int]  = Field(0, access=Field.READ, saved=False, description="ISO the sensor uses now")
     auto_exposure_lock: Field[bool] = Field(False, block=True, description="Hold auto exposure where it is now")
     exposure_compensation: Field[int] = Field(0, min=COMPENSATION_RANGE[0], max=COMPENSATION_RANGE[1], widget=Widget.slider, description="Auto exposure target, darker or brighter")
     exposure_region: Field[Rect] = Field(Rect(0.0, 0.0, 1.0, 1.0), description="Part of the delivered frame auto exposure measures, in fractions of it")
@@ -42,7 +45,8 @@ class SensorSettings(BaseSettings):
 class ColorSensorSettings(BaseSettings):
     """What only a color sensor has: its white balance and its image controls."""
     auto_balance:   Field[bool] = Field(True, block=True, description="Auto white balance")
-    balance:        Field[int]  = Field(BALANCE_RANGE[0], min=BALANCE_RANGE[0], max=BALANCE_RANGE[1], access=Field.READWRITE, widget=Widget.slider, description="White balance (K)")
+    balance:        Field[int]  = Field(BALANCE_RANGE[0], min=BALANCE_RANGE[0], max=BALANCE_RANGE[1], widget=Widget.slider, description="White balance (K)")
+    balance_used:   Field[int]  = Field(0, access=Field.READ, saved=False, description="White balance the sensor uses now (K)")
     auto_balance_lock: Field[bool] = Field(False, description="Hold auto white balance where it is now")
     brightness:     Field[int]  = Field(0, min=BRIGHTNESS_RANGE[0], max=BRIGHTNESS_RANGE[1], widget=Widget.slider, block=True, description="Brightness")
     contrast:       Field[int]  = Field(0, min=CONTRAST_RANGE[0], max=CONTRAST_RANGE[1], widget=Widget.slider, description="Contrast")

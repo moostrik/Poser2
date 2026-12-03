@@ -317,9 +317,10 @@ The panel is the source of truth: every feature is sent once after the camera op
 loaded. The rate and the mirror are live: the camera takes a new frame rate at any time (`AcquisitionFrameRateAbs`)
 and the mirror is a flag on the frame, applied where it is shown. A feature the camera model does not have is a warning, once; a write the
 camera refuses (a value it does not take, a control channel that timed out) or a failed read is a warning once per
-reason, and is tried again, not switched off. Exposure, gain and the two balance ratios are each one field, as on
-the OAKs: sent while its auto is off, and under auto holding what the camera uses, read back, so turning auto off
-keeps the picture; exposure and gain each have a limit for auto, and both autos aim for `target_brightness`,
+reason, and is tried again, not switched off. Exposure, gain and the two balance ratios are each the user's
+setting, sent while its auto is off, and a `_used` field beside it of what the camera uses now, read back, as on the
+OAKs (`exposure_used`, `iso_used`, `balance_used`); turning auto off takes the values in use over as the settings, so
+the picture holds; exposure and gain each have a limit for auto, and both autos aim for `target_brightness`,
 exposure first and gain after it. `measure_balance` lets the camera measure its white balance once and takes the ratios into the
 panel.
 

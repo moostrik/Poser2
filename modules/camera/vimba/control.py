@@ -19,7 +19,8 @@ READ_INTERVAL: float = 0.5      # seconds between reads of the actual exposure a
 
 
 class SensorControl:
-    """One Vimba camera's panel values written to its features, and what it uses and its frame rate read back."""
+    """One Vimba camera's panel values written to its features, and what it uses and its frame rate read back; an auto
+    switched off takes over the values in use as the settings."""
 
     def __init__(self, settings: VimbaCameraSettings) -> None:
         self.settings: VimbaCameraSettings = settings
@@ -30,14 +31,33 @@ class SensorControl:
         self._ratio_feature: str | None = None
         self._measure: Event = Event()
         self._measure_end: float | None = None  # set while the camera measures its white balance
-        self._read_next: float = 0.0            # time of the next read of the actual values
+        self._read_next: float = 0.0            # time of the next read of the values in use
+        self._read_keys: set[str] = set()       # the settings whose value in use has been read
         self.rates: CameraRates = CameraRates(settings.readings)     # the complete frames'
         self._drop_warning: DropWarning = DropWarning('Vimba camera', 'incomplete frames')
 
+        self._switches: list[tuple[Any, Callable[[Any], None]]] = [
+            (VimbaCameraSettings.auto_exposure, lambda on: self._take_over(on, ('exposure',))),
+            (VimbaCameraSettings.auto_gain,     lambda on: self._take_over(on, ('gain',))),
+            (VimbaCameraSettings.auto_balance,  lambda on: self._take_over(on, ('balance_red', 'balance_blue'))),
+        ]
+        for field, callback in self._switches:
+            self.settings.bind(field, callback)
         self.settings.bind(VimbaCameraSettings.measure_balance, self._on_measure_balance)
 
     def close(self) -> None:
+        for field, callback in self._switches:
+            self.settings.unbind(field, callback)
         self.settings.unbind(VimbaCameraSettings.measure_balance, self._on_measure_balance)
+
+    def _take_over(self, on: bool, keys: tuple[str, ...]) -> None:
+        """An auto switched by the user: off, the values in use (`<key>_used`) become the settings, so the picture
+        holds."""
+        if on:
+            return
+        for key in keys:
+            if key in self._read_keys:
+                setattr(self.settings, key, getattr(self.settings, key + '_used'))
 
     def reset(self) -> None:
         """The camera was opened and its user set loaded (at the start, or again after its frames
@@ -49,6 +69,7 @@ class SensorControl:
         self._problems.clear()
         self._ratio_feature = None
         self._measure_end = None
+        self._read_keys.clear()
 
     def count_frame(self, arrival: float, complete: bool = True) -> None:
         """A frame arrived from the camera at `arrival` (perf_counter, any thread): counted for the frame rate
@@ -65,24 +86,27 @@ class SensorControl:
         self._sync('auto_target', int(s.target_brightness), lambda v: all([self._set(camera, 'ExposureAutoTarget', v), self._set(camera, 'GainAutoTarget', v)]))
         self._sync('exposure_max', float(s.exposure_max), lambda v: self._set(camera, 'ExposureAutoMax', v))
         self._sync('gain_max', float(s.gain_max), lambda v: self._set(camera, 'GainAutoMax', v))
-        self._auto_or_manual(camera, 'exposure', s.auto_exposure, float(s.exposure), 'ExposureAuto', 'ExposureTimeAbs')
-        self._auto_or_manual(camera, 'gain', s.auto_gain, float(s.gain), 'GainAuto', 'Gain')
+        self._auto_or_manual(camera, 'exposure', s.auto_exposure, 'ExposureAuto', 'ExposureTimeAbs')
+        self._auto_or_manual(camera, 'gain', s.auto_gain, 'GainAuto', 'Gain')
         self._read_actual(camera)
         self._sync('saturation', float(s.saturation), lambda v: self._set(camera, 'Saturation', v))
         self._sync('hue', float(s.hue), lambda v: self._set(camera, 'Hue', v))
         self._sync('gamma', float(s.gamma), lambda v: self._set(camera, 'Gamma', v))
         self._white_balance(camera)
 
-    def _auto_or_manual(self, camera: Any, key: str, auto: bool, value: float, auto_feature: str, feature: str) -> None:
+    def _auto_or_manual(self, camera: Any, key: str, auto: bool, auto_feature: str, feature: str) -> None:
+        """Setting *key*'s auto mode, and its manual value when auto is off."""
+        s: VimbaCameraSettings = self.settings
         self._sync(key + '_auto', auto, lambda v: self._set(camera, auto_feature, 'Continuous' if v else 'Off'))
         if auto:
-            # the camera owns the value, read back into the field: the field's is sent when auto goes off
+            # the camera owns the value: the field's is sent when auto goes off
             self._applied.pop(key, None)
         else:
-            self._sync(key, value, lambda v: self._set(camera, feature, v))
+            self._sync(key, float(getattr(s, key)), lambda v: self._set(camera, feature, v))
 
     def _read_actual(self, camera: Any) -> None:
-        """Under auto the exposure, gain and white balance the camera uses now, into their fields; the dropped frames warned of."""
+        """The exposure, gain and white balance the camera uses now, into their `_used` fields; the dropped frames
+        warned of."""
         now: float = perf_counter()
         if now < self._read_next:
             return
@@ -91,28 +115,29 @@ class SensorControl:
 
         self._drop_warning.warn(now)
 
-        if s.auto_exposure:
-            exposure: float | None = self._read(camera, 'ExposureTimeAbs')
-            if exposure is not None:
-                s.exposure = round(exposure)
-        if s.auto_gain:
-            gain: float | None = self._read(camera, 'Gain')
-            if gain is not None:
-                s.gain = round(gain, 1)
-        if s.auto_balance:
-            red: float | None = self._get_ratio(camera, 'Red')
-            blue: float | None = self._get_ratio(camera, 'Blue')
-            if red is not None:
-                s.balance_red = round(red, 2)
-            if blue is not None:
-                s.balance_blue = round(blue, 2)
+        exposure: float | None = self._read(camera, 'ExposureTimeAbs')
+        if exposure is not None:
+            s.exposure_used = round(exposure)
+            self._read_keys.add('exposure')
+        gain: float | None = self._read(camera, 'Gain')
+        if gain is not None:
+            s.gain_used = round(gain, 1)
+            self._read_keys.add('gain')
+        red: float | None = self._get_ratio(camera, 'Red')
+        blue: float | None = self._get_ratio(camera, 'Blue')
+        if red is not None:
+            s.balance_red_used = round(red, 2)
+            self._read_keys.add('balance_red')
+        if blue is not None:
+            s.balance_blue_used = round(blue, 2)
+            self._read_keys.add('balance_blue')
 
     def _white_balance(self, camera: Any) -> None:
         s: VimbaCameraSettings = self.settings
         balance_auto: bool = s.auto_balance
         self._sync('balance_auto', balance_auto, lambda v: self._set(camera, 'BalanceWhiteAuto', 'Continuous' if v else 'Off'))
         if balance_auto:
-            # the camera owns the ratios, read back into the fields: the fields' are sent when auto goes off
+            # the camera owns the ratios: the fields' are sent when auto goes off
             self._measure.clear()
             self._measure_end = None
             self._applied.pop('balance_red', None)

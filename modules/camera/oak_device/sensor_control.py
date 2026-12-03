@@ -43,17 +43,19 @@ def sensor_region(region: Rect, to_sensor: ToSensor, sensor_size: tuple[int, int
 
 class SensorControl:
     """One sensor's settings bound to its open device's control queue: every value sent once on construction, the
-    exposure region once `place_exposure_region` says where the delivered frame lies on the sensor, the auto values
-    read back off each frame; `close()` unbinds."""
+    exposure region once `place_exposure_region` says where the delivered frame lies on the sensor, the values in use
+    read back off each frame into the `_used` fields; auto exposure switched off takes over the values in use as the
+    manual ones. `close()` unbinds."""
 
     def __init__(self, sensor: SensorSettings, control: ControlQueue) -> None:
         self.sensor: SensorSettings = sensor
         self.control: ControlQueue = control
         self._to_sensor: ToSensor | None = None
         self._sensor_size: tuple[int, int] = (0, 0)
+        self._read_back: bool = False           # a frame has told the values in use
         self._bindings: list[tuple[BaseSettings, Field[Any], Callable[..., None]]] = []
         self._bind(sensor, [
-            (SensorSettings.auto_exposure,         self._on_auto_exposure),
+            (SensorSettings.auto_exposure,         self._on_auto_exposure_switch),
             (SensorSettings.exposure,              self._on_exposure),
             (SensorSettings.iso,                   self._on_exposure),
             (SensorSettings.auto_exposure_lock,    self._on_exposure_lock),
@@ -75,10 +77,10 @@ class SensorControl:
         self._on_exposure_region()
 
     def readback(self, frame: dai.ImgFrame) -> None:
-        """What the sensor chose, into the fields the auto modes hold."""
-        if self.sensor.auto_exposure:
-            self.sensor.exposure = int(frame.getExposureTime().total_seconds() * 1000000)
-            self.sensor.iso = frame.getSensitivity()
+        """What the sensor uses now, into the `_used` fields."""
+        self.sensor.exposure_used = int(frame.getExposureTime().total_seconds() * 1000000)
+        self.sensor.iso_used = frame.getSensitivity()
+        self._read_back = True
 
     def _bind(self, settings: BaseSettings, bindings: list[tuple[Field[Any], Callable[..., None]]]) -> None:
         for field, callback in bindings:
@@ -97,6 +99,13 @@ class SensorControl:
             self.control.send(ctrl)
         except Exception as exc:                    # a closing device; the next open applies again
             logger.warning(f'camera control not sent: {exc}')
+
+    def _on_auto_exposure_switch(self, value=None) -> None:
+        """Auto exposure switched by the user: off, the values in use become the manual ones, so the image holds."""
+        if not self.sensor.auto_exposure and self._read_back:
+            self.sensor.exposure = self.sensor.exposure_used
+            self.sensor.iso = self.sensor.iso_used
+        self._on_auto_exposure()
 
     def _on_auto_exposure(self, value=None) -> None:
         if self.sensor.auto_exposure:
@@ -145,7 +154,7 @@ class ColorSensorControl(SensorControl):
         self.color: ColorSensorSettings = color         # set before the base class sends them all
         super().__init__(sensor, control)
         self._bind(color, [
-            (ColorSensorSettings.auto_balance,      self._on_auto_balance),
+            (ColorSensorSettings.auto_balance,      self._on_auto_balance_switch),
             (ColorSensorSettings.balance,           self._on_balance),
             (ColorSensorSettings.auto_balance_lock, self._on_balance_lock),
             (ColorSensorSettings.brightness,        self._on_brightness),
@@ -157,9 +166,8 @@ class ColorSensorControl(SensorControl):
         ])
 
     def readback(self, frame: dai.ImgFrame) -> None:
+        self.color.balance_used = frame.getColorTemperature()
         super().readback(frame)
-        if self.color.auto_balance:
-            self.color.balance = frame.getColorTemperature()
 
     def _apply(self) -> None:
         super()._apply()
@@ -170,6 +178,12 @@ class ColorSensorControl(SensorControl):
         self._on_luma_denoise()
         self._on_chroma_denoise()
         self._on_sharpness()
+
+    def _on_auto_balance_switch(self, value=None) -> None:
+        """Auto white balance switched by the user: off, the balance in use becomes the manual one."""
+        if not self.color.auto_balance and self._read_back:
+            self.color.balance = self.color.balance_used
+        self._on_auto_balance()
 
     def _on_auto_balance(self, value=None) -> None:
         if self.color.auto_balance:
