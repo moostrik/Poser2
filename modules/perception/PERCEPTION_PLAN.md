@@ -11,9 +11,12 @@ from one of them:
 
 - **P1. A device owns what runs on it.** The camera owns its compiled models and its stage lists (model chain,
   depth); perception owns the PC's models. Neither defines the other's.
-- **P2. The side that needs something declares it** (dependency inversion). A camera backend declares protocols for
-  the live values it reads and the app supplies the objects; the backends (oak4, oakd) import neither perception nor
-  the tracker, and perception and the tracker import the camera contract.
+- **P2. Each pipeline owns its settings.** The camera's pipeline has its settings classes in the camera package, one
+  per component it runs; the PC's pipeline has its own in perception. No settings object goes from one pipeline to
+  the other: an app with one pipeline shows only its groups, and low_flow, which holds both, may make the two equal
+  by sharing values by path in its own settings. The backends (oak4, oakd) import neither perception nor the
+  tracker; the app hands the camera the tracker's picker functions, and perception and the tracker import the
+  camera contract.
 - **P3. Structure is wiring, a component's values are settings.** Which components, stages and models an app has is
   chosen in its code (its composition root) and passed through constructors; a component's own values, live or
   `Field.INIT`, are its settings. An app shows a structure choice only on purpose, as one setting (`device`).
@@ -35,8 +38,8 @@ A2. **One settings class per component** (P3, P4). Today the chains `ModelWorker
    `PersonDetectorSettings` > `OptionalPersonDetectorSettings` and `FreshnessSettings` > `BoxPredictionSettings` >
    `BoxPredictionPerceptionSettings`, the split-off `PersonDetectorThresholdSettings`, and low_flow's `share=` lists
    and `pc` box. Instead:
-   - `PersonDetectorSettings`: confidence, overlap; one object for the camera and the PC
-   - `PoseDetectorSettings`: padding; one object for the camera and the PC
+   - `PersonDetectorSettings`: confidence, overlap; the PC's detector only
+   - `PoseDetectorSettings`: padding; the PC's pose model only
    - `PersonSegmenterSettings`: padding, reset enabled, reset interval
    - `RunnerSettings`: one per PC model
    - `PerceptionSettings`: detection timeout, box prediction, its readout
@@ -51,13 +54,17 @@ A3. **Folders by what their files do** (CLAUDE.md Packages). Today `preprocessin
 
 ## B. The camera
 
-B1. **The camera reads the live values through its own protocols** (P2). Today oak4 imports `PerCamTrackerSettings`
-   with the picker's functions from `modules/tracker` (a package loop). The
-   backend declares a protocol per thing it reads live: the detector's thresholds (today `DetectorSettings`), the
-   crop's padding (today `CropSettings`), and the player picker: its gates, timeout and functions, whose source the
-   crop Script embeds (`inspect.getsource`, `pose_crop.py`). The app hands it the `PersonDetectorSettings` and
-   `PoseDetectorSettings` objects the PC uses and the tracker's picker. A guard test in `tests/test_layering.py`
-   fails when a camera backend imports perception or the tracker.
+B1. **The camera's pipeline owns its settings** (P2, P4). Today the camera reads the PC's objects: the detector's
+   thresholds through the `DetectorSettings` protocol, the crop's padding through `CropSettings`, and oak4 imports
+   `PerCamTrackerSettings` with the picker's functions from `modules/tracker` (a package loop). The camera package
+   holds a settings class per component it runs, as a reader of the device:
+   - `CameraPersonDetectorSettings` (`oak_device`, both OAKs detect): confidence, overlap
+   - `CameraPoseCropSettings` (oak4, `pose_crop.py`): padding, the picker's gates and its timeout
+
+   The protocols and oak4's tracker import go. The app still hands in the tracker's picker functions (and
+   `pose_box`), whose source the crop Script embeds (`inspect.getsource`). deep_flow, hd_trio and white_space show
+   these groups for their camera's pipeline; low_flow shows both pipelines' and may share their values by path. A
+   guard test in `tests/test_layering.py` fails when a camera backend imports perception or the tracker.
 
 ## C. The masks
 
@@ -78,23 +85,26 @@ D1. **low_flow shows one structure choice, `device`** (P3, P4). Today `pose_prod
    whole perception runs, and RECORDED is invalid live (`running_producer_type` falls back to PC) and adds in replay
    only the PC re-finding players in recorded frames, against "replay behaves exactly like the camera". low_flow's
    setting `device`, enum `PerceptionDevice` (PC, CAMERA), "Where the perception runs"; RECORDED,
-   `running_producer_type` and `producer_type.py`'s other switches go into the wiring. The tab: `device`, then
-   `person_detector`, `person_detector_runner`, `tracker`, `pose_detector`, `pose_detector_runner`,
-   `person_segmenter`, `person_segmenter_runner`, `perception_frame_join`; CAMERA greys every runner group and
-   `person_segmenter`. The saved keys move here, once. LOW_FLOW.md, PERCEPTION.md, RECORDING.md and TRACKER.md follow.
-D2. **The other apps follow** (P3, P4). deep_flow: `person_detector`, `tracker`, `pose_detector`, its chain and depth
-   model in code. hd_trio and white_space have one pipeline each, the one their settings files run today (hd_trio
-   `studio`, `umu`; white_space `public`, `studio`: `model_chain` PERSONS, the PC detector off): the OAK-D finds the
-   players (YOLOv8n and its tracker), its `PERSONS` chain chosen in code. Today `model_chain` and the PC detector's
-   `enabled` both pick where the players are found and can disagree; `model_chain` leaves their settings, and their
-   PC person detector, its `enabled` and their OC-SORT trackers go (OC-SORT stays in `modules/tracker` for low_flow).
-   Then their models and runners (`person_segmenter` in hd_trio). smile: `FaceDetector` with its runner. Each app's
+   `running_producer_type` and `producer_type.py`'s other switches go into the wiring. The tab: `device`, the camera's
+   `camera_person_detector` and `camera_pose_crop`, then the PC's `person_detector`, `person_detector_runner`, `tracker`,
+   `pose_detector`, `pose_detector_runner`, `person_segmenter`, `person_segmenter_runner`, `perception_frame_join`;
+   CAMERA greys the PC's runner groups and `person_segmenter`, PC the camera's groups; their thresholds and paddings
+   may be shared by path. The saved keys move here, once. LOW_FLOW.md, PERCEPTION.md, RECORDING.md and TRACKER.md
+   follow.
+D2. **The other apps follow** (P2, P3, P4). deep_flow: `camera_person_detector`, `camera_pose_crop`, `tracker`, its
+   chain and depth model in code. hd_trio and white_space have one pipeline each, the one their settings files run
+   today (hd_trio `studio`, `umu`; white_space `public`, `studio`: `model_chain` PERSONS, the PC detector off): the
+   OAK-D finds the players (YOLOv8n and its tracker), its `PERSONS` chain chosen in code, its thresholds in
+   `camera_person_detector`. Today `model_chain` and the PC detector's `enabled` both pick where the players are
+   found and can disagree; `model_chain` leaves their settings, and their PC person detector, its `enabled` and their
+   OC-SORT trackers go (OC-SORT stays in `modules/tracker` for low_flow); a recording without tracklets plays through
+   the OAK-D (`-sim`, replay off). Then their models and runners (`person_segmenter` in hd_trio). smile: `FaceDetector` with its runner. Each app's
    saved keys move here, once, checked by its settings-file test.
 
 Checks, per step:
 - A1 to A3: perception's and pose's unit tests; low_flow `-sim` on PC with LowMeasure: poses, RVM masks and model
   times against a run before the change.
-- B1: the new guard test and oak4's `test_control`; low_flow `-sim` on CAMERA, fed: confidence and padding changed in
+- B1: the new guard test and oak4's `test_control`; low_flow `-sim` on CAMERA, fed: the camera's confidence and padding changed in
   the panel reach the camera (its control log).
 - C1: the render's tests; low_flow on CAMERA: the mask's time against today's, its edges judged by eye (Matthias).
 - C2: a probe on one recording: the PC's YOLO26n-seg masks against the camera's (mask IoU, time).
@@ -111,4 +121,4 @@ to the camera.
   camera's mask, 13 to 17 ms later than RVM's) against `PC` (RVM), TIMING.md "low_flow's mask from the camera: the build".
 - The mask's edges at ratio 0.8 and the artifacts with the reset off, judged by eye in low_flow (Matthias).
 
-Rules it touches: CLAUDE.md Settings "Prefer one settings class for a component's own settings"; Composition (prefer composition over inheritance: the runner); Naming (renamed everywhere in one change); Imports (a package is its subject; no moves for import reasons); API evolution (no parallel paths); `.claude/rules/panels.md` (a group per class, in pipeline order); the camera module imports neither perception nor the tracker.
+Rules it touches: CLAUDE.md Settings "Prefer one settings class for a component's own settings"; Composition (prefer composition over inheritance: the runner); Naming (renamed everywhere in one change); Imports (a package is its subject; no moves for import reasons); API evolution (no parallel paths); `.claude/rules/panels.md` (a group per class, in pipeline order); the camera module imports neither perception nor the tracker; each pipeline owns its settings, none handed across.
