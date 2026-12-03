@@ -1,4 +1,4 @@
-"""The box around a pose, plain arithmetic on plain values, so its source also runs in a Script on the camera."""
+"""The box around a pose, plain arithmetic on plain values: the crop step cuts a lost player at it."""
 
 
 def pose_box(points):

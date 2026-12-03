@@ -210,7 +210,7 @@ A pose chain detects with `PERSONS`' YOLO26n and tracks on its boxes. Beside the
 crop step does: the box times 1 + `padding`, filled out to 3:4 with picture, black past the frame, in every
 frame (`add_pose_crop` in [pose_crop.py](pose_crop.py)). The box is the tracker's last one, so the pose does not wait for
 the frame's own detection: a new player gets its first pose a frame later. A player the tracker has lost is cut at the box
-around all the points of the last pose (`pose_box`), as MMPose's real-time pose tracker cuts each next crop, or without a
+around all the points of the last pose (the camera's own `pose_box`, [pose_box.py](pose_box.py)), as MMPose's real-time pose tracker cuts each next crop, or without a
 pose of its own at the last box detected, until the tracker ends it. The crop `Script` takes those points of the gathered
 poses without leaving the camera. It lists the frame's crops
 with their players' slots and device ids, stamped and numbered as the frame, one list a frame, which goes to the

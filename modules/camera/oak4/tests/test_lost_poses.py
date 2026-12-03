@@ -12,7 +12,7 @@ from modules.camera import CameraPose, CameraPoses, ReprojectionPlacement
 from modules.camera.oak4 import Camera, ModelChain, Oak4CameraSettings
 from modules.camera.oak4.lost_poses import NOTED, LostPoses
 from modules.camera.oak4.pose_crop import POSE_FORMAT
-from modules.pose import NUM_KEYPOINTS
+from modules.camera.oak4.models import NUM_KEYPOINTS
 from modules.utils import Rect
 
 

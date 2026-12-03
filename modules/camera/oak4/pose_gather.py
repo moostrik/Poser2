@@ -7,10 +7,9 @@ import struct
 import depthai as dai
 import numpy as np
 
-from modules.pose import NUM_KEYPOINTS
 
 from .. import CameraPose
-from .models import KEYPOINTS_OUTPUT
+from .models import KEYPOINTS_OUTPUT, NUM_KEYPOINTS
 from .pose_crop import CROP_FORMAT, CROPS, POSE_FORMAT, crop_box
 
 POSES: str = 'poses'                    # the Script's other input

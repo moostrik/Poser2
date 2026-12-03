@@ -9,13 +9,13 @@ from pathlib import Path
 
 import depthai as dai
 
-from modules.pose import NUM_KEYPOINTS, pose_box
 from modules.settings import BaseSettings, Field, Group
 from modules.utils import Rect
 
 from .. import CameraCrop
-from .models import nn_frame_type
+from .models import NUM_KEYPOINTS, nn_frame_type
 from .player_picker import expired_slots, first_stamps, pick_players, player_slots
+from .pose_box import pose_box
 
 LOST_TIME: float = 2.0                  # s a lost track is kept, by the device's tracker and the picker
 

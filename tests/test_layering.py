@@ -60,10 +60,10 @@ class TestLayering(unittest.TestCase):
                            and len(parts) > 2 and parts[2] in CAMERA_BACKENDS)
         self.assertEqual(found, [], "a camera backend is imported outside modules/camera:\n" + '\n'.join(found))
 
-    def test_camera_backends_import_neither_perception_nor_the_tracker(self) -> None:
+    def test_camera_backends_import_neither_perception_nor_the_tracker_nor_the_pose(self) -> None:
         found = violations(lambda own, path, parts: path.relative_to(MODULES).parts[:2] in CAMERA_DEVICE_PACKAGES
-                           and parts[:2] in (['modules', 'perception'], ['modules', 'tracker']))
-        self.assertEqual(found, [], "a camera backend imports perception or the tracker:\n" + '\n'.join(found))
+                           and parts[:2] in (['modules', 'perception'], ['modules', 'tracker'], ['modules', 'pose']))
+        self.assertEqual(found, [], "a camera backend imports perception, the tracker or the pose:\n" + '\n'.join(found))
 
     def test_modules_never_import_the_render(self) -> None:
         found = violations(lambda own, path, parts: own != 'render' and parts[:2] == ['modules', 'render'])

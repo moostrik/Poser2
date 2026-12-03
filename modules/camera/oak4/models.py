@@ -6,8 +6,6 @@ from enum import IntEnum
 
 import depthai as dai
 
-from modules.pose import NUM_KEYPOINTS
-
 logger = logging.getLogger(__name__)
 
 
@@ -51,7 +49,8 @@ CHAINS: dict[ModelChain, ChainModels] = {
     ModelChain.POSES_MASKS_M: ChainModels(YOLO26N_SEG_ARCHIVE, RTMPOSE_M_ARCHIVE, masks=True),
 }
 DETECTOR_SIZE: tuple[int, int] = (640, 512)     # (width, height): the detectors' input, and their masks'
-KEYPOINTS_OUTPUT: str = 'keypoints'     # RTMPose's in its archives, (1, 17, 3): x and y normalized to the crop, and the score
+NUM_KEYPOINTS: int = 17                 # the points of every chain's pose model, COCO's
+KEYPOINTS_OUTPUT: str = 'keypoints'     # RTMPose's in its archives, (1, NUM_KEYPOINTS, 3): x and y normalized to the crop, and the score
 
 TRACKER_TYPE: dai.TrackerType = dai.TrackerType.SHORT_TERM_IMAGELESS    # this chip has no ZERO_TERM_IMAGELESS, the `oakd` backend's type
 
