@@ -326,15 +326,15 @@ panel.
 ## The cameras' health
 
 `CameraHealth` turns the cameras' readings into one verdict pinned on the panel, `camera`, because the readings
-themselves sit on each camera's settings, deep in the panel, where a readout goes to be ignored. It shows the slowest
-camera's average rate and is the worse of the two verdicts below, grey until 10 s after the app's first tick; as it turns
-worse one line in the log names each camera off and the checks it fails. Which camera and value is off is drawn on that
-camera's own view too (`CameraReadingsDraw`).
+themselves sit on each camera's settings, deep in the panel, where a readout goes to be ignored. It is the worse of the
+two checks below, grey until 10 s after the app's first tick; as it turns worse one line in the log names each camera
+off and the checks it fails. The mount check has its own light, `mount`; the rates are in each camera's readings. Which
+camera and value is off is drawn on that camera's own view too (`CameraReadingsDraw`).
 
-| Verdict      | Amber                                                                 | Red                                             |
-|--------------|-----------------------------------------------------------------------|-------------------------------------------------|
-| `mount`      | a tilt or roll deviation (`mount_deviation`) past `TILT_STEP` (0.25°) |                                                 |
-| `camera_fps` | a frame rate more than `FPS_TOLERANCE` (5 %) off its camera's `fps`   | a camera without a frame for `MAX_AGE` (1 s)    |
+| Check   | Amber                                                                 | Red                                             |
+|---------|-----------------------------------------------------------------------|-------------------------------------------------|
+| mount   | a tilt or roll deviation (`mount_deviation`) past `TILT_STEP` (0.25°) |                                                 |
+| rate    | a frame rate more than `FPS_TOLERANCE` (5 %) off its camera's `fps`   | a camera without a frame for `MAX_AGE` (1 s)    |
 
 - A camera without an IMU is left out of `mount`: that is the board, nothing to fix on site; its view says `no IMU`.
 - The deviation is the live reading less the one the straight image is corrected for (`tilt_corrected`,
@@ -343,7 +343,7 @@ camera's own view too (`CameraReadingsDraw`).
   fixes it ([The OAK-D](#the-oak-d)). A camera without a correction is left out.
 - The time since a camera's last frame is in its readings (`video_age`), NaN before its first, which is red too.
 - A camera writes its rates and latencies into its readings on the app's tick (`CameraRates`), so a stream that
-  stopped falls to 0 there. Beside `camera_fps` they have no verdict.
+  stopped falls to 0 there. Beside the rate check they have no verdict.
 - An OAK counts its drops itself, where they happen, as the stage `Camera <id>` (`utils.DropWarning`): the OAK4 its
   tracklets, crops, poses, depth and clips, the OAK-D its clips. They are warned of as a stage's are.
 - `fov_factory` is not judged: it describes the build, not how the tripod was set this

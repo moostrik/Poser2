@@ -34,7 +34,8 @@ def _judged(cameras: list[RigCameraSettings]) -> CameraHealthSettings:
     return settings
 
 
-def _camera_fps(rates: list[float], configured_fps: float = 30.0, age: float = 0.0) -> Verdict:
+def _rates(rates: list[float], configured_fps: float = 30.0, age: float = 0.0) -> Verdict:
+    """The verdict on cameras at `rates`, without a mount reading."""
     cameras: list[RigCameraSettings] = []
     for rate in rates:
         camera = RigCameraSettings()
@@ -42,7 +43,7 @@ def _camera_fps(rates: list[float], configured_fps: float = 30.0, age: float = 0
         camera.readings.video_fps = rate
         camera.readings.video_age = age
         cameras.append(camera)
-    return _judged(cameras).camera_fps
+    return _judged(cameras).camera
 
 
 class TestMountCheck(unittest.TestCase):
@@ -84,7 +85,7 @@ class TestMountCheck(unittest.TestCase):
         self.assertTrue(_mount([(12.0, 0.5), (self.NAN, self.NAN), (12.1, 0.6), (12.0, 0.4)]))
 
 
-class TestCameraFpsCheck(unittest.TestCase):
+class TestRateCheck(unittest.TestCase):
     def test_deviation_is_a_signed_fraction(self) -> None:
         camera = RigCameraSettings()
         camera.fps = 30.0
@@ -92,20 +93,20 @@ class TestCameraFpsCheck(unittest.TestCase):
         self.assertAlmostEqual(fps_deviation(camera), -0.1)
 
     def test_within_five_percent_is_ok(self) -> None:
-        self.assertEqual(_camera_fps([30.0, 28.6, 31.4]), Verdict.GREEN)
+        self.assertEqual(_rates([30.0, 28.6, 31.4]), Verdict.GREEN)
 
     def test_one_camera_slow_is_amber(self) -> None:
-        self.assertEqual(_camera_fps([30.0, 28.4, 30.0]), Verdict.AMBER)
+        self.assertEqual(_rates([30.0, 28.4, 30.0]), Verdict.AMBER)
 
     def test_one_camera_fast_is_amber(self) -> None:
-        self.assertEqual(_camera_fps([30.0, 31.6, 30.0]), Verdict.AMBER)
+        self.assertEqual(_rates([30.0, 31.6, 30.0]), Verdict.AMBER)
 
     def test_a_second_without_a_frame_is_red_and_less_is_not(self) -> None:
-        self.assertEqual(_camera_fps([30.0], age=0.9), Verdict.GREEN)
-        self.assertEqual(_camera_fps([30.0], age=1.0), Verdict.RED)
+        self.assertEqual(_rates([30.0], age=0.9), Verdict.GREEN)
+        self.assertEqual(_rates([30.0], age=1.0), Verdict.RED)
 
     def test_a_camera_that_never_came_is_red(self) -> None:
-        self.assertEqual(_camera_fps([0.0], age=math.nan), Verdict.RED)
+        self.assertEqual(_rates([0.0], age=math.nan), Verdict.RED)
 
 
 class TestVerdict(unittest.TestCase):
@@ -126,24 +127,23 @@ class TestVerdict(unittest.TestCase):
         with self.assertNoLogs('modules.camera.camera_health', 'WARNING'):
             health.update(100.0)
             health.update(109.9)
-        self.assertEqual({settings.camera, settings.mount, settings.camera_fps}, {Verdict.GREY})
+        self.assertEqual({settings.camera, settings.mount}, {Verdict.GREY})
         with self.assertLogs('modules.camera.camera_health', 'WARNING'):
             health.update(110.0)
         self.assertEqual(settings.camera, Verdict.RED)
 
-    def test_it_is_green_when_its_verdicts_are_and_shows_the_slowest_rate(self) -> None:
+    def test_it_is_green_when_its_checks_are(self) -> None:
         cameras = self.cameras()
         cameras[1].readings.video_fps = 29.0
         with self.assertNoLogs('modules.camera.camera_health', 'WARNING'):
             settings = _judged(cameras)
-        self.assertEqual({settings.camera, settings.mount, settings.camera_fps}, {Verdict.GREEN})
-        self.assertEqual(settings.avg_fps, 29)
+        self.assertEqual({settings.camera, settings.mount}, {Verdict.GREEN})
 
     def test_a_mount_that_is_off_is_amber(self) -> None:
         cameras = self.cameras()
         cameras[0].readings.tilt_measured = 13.0
         settings = _judged(cameras)
-        self.assertEqual((settings.camera, settings.mount, settings.camera_fps), (Verdict.AMBER, Verdict.AMBER, Verdict.GREEN))
+        self.assertEqual((settings.camera, settings.mount), (Verdict.AMBER, Verdict.AMBER))
 
     def test_as_it_turns_worse_the_log_names_the_camera_and_its_checks_once(self) -> None:
         cameras, settings = self.cameras(), CameraHealthSettings()
@@ -160,7 +160,7 @@ class TestVerdict(unittest.TestCase):
             health.update(14.0)
         self.assertEqual([line.getMessage() for line in logs.records], ['Camera health: camera 1: rate 20.0 fps of 30'])
         self.assertEqual([line.getMessage() for line in red.records], ['Camera health: camera 1: no frame for 1 s'])
-        self.assertEqual((settings.camera, settings.camera_fps, settings.mount), (Verdict.RED, Verdict.RED, Verdict.GREEN))
+        self.assertEqual((settings.camera, settings.mount), (Verdict.RED, Verdict.GREEN))
 
 
 if __name__ == '__main__':

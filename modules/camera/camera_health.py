@@ -19,14 +19,11 @@ MAX_AGE: float = 1.0
 
 
 class CameraHealthSettings(BaseSettings):
-    """The pinned verdict on the cameras, with the rate it shows, and the verdicts it is made of."""
-    avg_fps:         Field[int]      = Field(0, access=Field.READ, label="Slowest camera", description="The slowest camera's average video rate (fps)")
-    camera:          Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps,
-                                          description="The slowest camera's average rate (fps); the log names the camera that is off")
+    """The pinned verdict on the cameras, and the mount verdict it holds besides their rates."""
+    camera:          Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status,
+                                          description=f"Mount and each camera's rate within {FPS_TOLERANCE:.0%} of fps; the log names the camera that is off")
     mount:           Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
                                           description=f"Each camera's tilt and roll within {TILT_STEP:g}° of its correction; Straighten fixes one off")
-    camera_fps:      Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
-                                          description=f"Camera frame rates within {FPS_TOLERANCE:.0%} of fps, a frame within {MAX_AGE:g} s; each camera view shows its rate")
 
 
 def mount_deviation(camera: RigCameraSettings) -> tuple[float, float]:
@@ -82,18 +79,16 @@ class CameraHealth:
         return Verdict.AMBER if any(abs(fps_deviation(camera)) > FPS_TOLERANCE for camera in self._cameras) else Verdict.GREEN
 
     def update(self, now: float) -> None:
-        """The rate shown and the two verdicts (`mount`, `camera_fps`), and the worse of them as the cameras' (`camera`),
-        from their readings; as that turns worse, one line in the log with each camera and the checks it fails. Cheap;
-        call it on the render tick, at its time `now` (s)."""
+        """The mount verdict, and the worse of it and the rates' as the cameras' (`camera`), from their readings; as that
+        turns worse, one line in the log with each camera and the checks it fails. Cheap; call it on the render tick, at
+        its time `now` (s)."""
         s = self.settings
-        s.avg_fps = round(min((camera.readings.video_fps for camera in self._cameras), default=0.0))
         if self._started is None:
             self._started = now
         if now - self._started < START_TIME:
             return
         s.mount = Verdict.AMBER if any(map(mount_off, self._cameras)) else Verdict.GREEN
-        s.camera_fps = self._rate_verdict()
-        verdict: Verdict = max(s.mount, s.camera_fps)
+        verdict: Verdict = max(s.mount, self._rate_verdict())
         if verdict > max(s.camera, Verdict.GREEN):
             logger.warning("Camera health: %s", '; '.join(f"camera {index}: {', '.join(checks)}" for index, checks in
                                                           enumerate(map(self._off, self._cameras)) if checks))
