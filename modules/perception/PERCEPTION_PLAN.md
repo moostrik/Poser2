@@ -48,11 +48,13 @@ A2. **One tracker per device** (P1, P2). Today `PerCamTracker` serves both route
    so nothing downstream can tell the routes apart. On the camera route the PC runs no tracker; `PerCamTracker` keeps
    only the PC's route (its own picking and `stay.timeout`, `OcSortTracker` beside it) and its `camera_picks` path
    goes. Where the PC tracker's message cannot carry the camera's list as it is, the contract (`modules/camera`'s
-   types) changes, not the camera importing the tracker. `pick_players` stays in the tracker, handed to the camera by
-   the app.
+   types) changes, not the camera importing the tracker. The camera owns its picker: the functions that choose which
+   tracks get a pose crop (the gates, then oldest, nearest the center, lowest device id) sit in oak4 as plain
+   functions the crop Script embeds, beside `CameraPoseCropSettings`; the app no longer hands the tracker's to the
+   camera. The PC's route keeps its own picker in `modules/tracker`. Both follow the same rule.
 A3. **oak4 imports nothing from `modules/pose`** (P1, P2). Today oak4 takes `NUM_KEYPOINTS` and `pose_box` from
    `modules/pose`. The camera reads its keypoint count from its own chain list (`CHAINS`), and the app hands it
-   `pose_box` with the picker's functions; `pose_box` stays in `modules/pose`. The guard test covers `modules/pose`
+   `pose_box`; `pose_box` stays in `modules/pose`. The guard test covers `modules/pose`
    for the camera backends too.
 
 ## B. The masks
