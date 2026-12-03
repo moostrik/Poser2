@@ -4,12 +4,7 @@
     "num_cams": 1,
     "input_fps": 50.0,
     "camera": {
-      "keyframe_interval": 50,
-      "color": true,
-      "resolution": "P800",
-      "sim_enabled": false,
       "replay": true,
-      "model_path": "data/models",
       "cam_0": {
         "rotation": "DEG_0",
         "mirror": true,
@@ -20,7 +15,10 @@
         "tilt_correction": true,
         "roll_offset": 0.0,
         "device_id": "",
+        "model_path": "data/models",
         "link": "USB",
+        "color": true,
+        "resolution": "P800",
         "ethernet_resolution": "P800",
         "readings": {},
         "sensor": {
@@ -61,6 +59,7 @@
         "folder": "20261201-210819_LowMeasure"
       },
       "recorder": {
+        "keyframe_interval": 50,
         "temp_path": "temp",
         "video_encoder": "iGPU",
         "video_codec": "H264",

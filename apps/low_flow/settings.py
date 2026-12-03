@@ -38,19 +38,14 @@ class Stage(IntEnum):
 # ---------------------------------------------------------------------------
 
 class Oak4Group(BaseSettings):
-    keyframe_interval:  Field[int]               = Field(60, access=Field.INIT, visible=False, description="Keyframe interval in frames")
-    color:              Field[bool]              = Field(True, access=Field.INIT, description="Enable color capture")
-    resolution:         Field[CameraResolution]  = Field(CameraResolution.P1080, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")
-    sim_enabled:        Field[bool]              = Field(False, access=Field.INIT, description="Enable simulation mode")
+    sim_enabled:        Field[bool]              = Field(False, access=Field.INIT, saved=False, description="Enable simulation mode")
     replay:             Field[bool]              = Field(True, access=Field.INIT, description="In -sim, play the recording on the PC; off, feed it to the OAK4")
-    model_path:         Field[str]               = Field("data/models", access=Field.INIT, visible=False, description="Model files directory")
 
-    _cam_share: list = [color, resolution, model_path]
-    cam_0          : Group[Oak4CameraSettings]             = Group(Oak4CameraSettings, share=_cam_share)
+    cam_0          : Group[Oak4CameraSettings]             = Group(Oak4CameraSettings, defaults={"resolution": CameraResolution.P1080})
     camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings)
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, defaults={
         "expected_tracks": [Track.VIDEO, Track.TRACKLETS, Track.POSES]})
-    recorder       : Group[RecorderSettings]               = Group(RecorderSettings, share=[keyframe_interval])
+    recorder       : Group[RecorderSettings]               = Group(RecorderSettings, defaults={"keyframe_interval": 60})
 
     @property
     def cameras(self) -> list[Oak4CameraSettings]:

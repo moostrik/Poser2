@@ -4,12 +4,7 @@
     "num_cams": 1,
     "input_fps": 50.0,
     "camera": {
-      "keyframe_interval": 50,
-      "color": true,
-      "resolution": "P800",
-      "sim_enabled": false,
       "replay": true,
-      "model_path": "data/models",
       "cam_0": {
         "rotation": "DEG_0",
         "mirror": true,
@@ -19,7 +14,10 @@
         "frame_height": 0,
         "tilt_correction": true,
         "device_id": "",
+        "model_path": "data/models",
         "link": "USB",
+        "color": true,
+        "resolution": "P800",
         "ethernet_resolution": "P800",
         "roll_offset": 0.0,
         "readings": {},
@@ -70,6 +68,7 @@
         "folder": "20261203-114356_DeepMeasurement"
       },
       "recorder": {
+        "keyframe_interval": 50,
         "temp_path": "temp",
         "video_encoder": "iGPU",
         "video_codec": "HEVC",
