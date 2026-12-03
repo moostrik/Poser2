@@ -48,6 +48,7 @@ class Camera:
         self._device_name: str = device_name
         self._device_shown: str | None = None       # what the device readout says
         self._folder: str = folder
+        self._images: list[str] = []                # the folder's images, as last scanned
 
         self._mutex: Lock = Lock()
         self._callbacks: Broadcast[[CameraFrame]] = Broadcast(name='camera frame')
@@ -203,6 +204,7 @@ class Camera:
     def scan(self) -> list[str]:
         """List the images of the folder into the panel; keep the selection if its file is still there."""
         files: list[str] = list_images(self._folder)
+        self._images = files
         self.settings.image_options = files if files else ['']
         self.settings.image_count = len(files)
         if files and self.settings.image not in files:
@@ -228,7 +230,7 @@ class Camera:
         s: CameraSettings = self.settings
         if not (s.use_image and s.image_next):
             return
-        files: list[str] = [f for f in s.image_options if f]
+        files: list[str] = self._images
         if not files:
             return
         index: int = files.index(s.image) if s.image in files else -1

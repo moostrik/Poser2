@@ -61,6 +61,7 @@ class CreditLayer(LayerBase):
     def __init__(self, settings: RenderSettings) -> None:
         self.settings: RenderSettings = settings
         self._lines: CreditLines = CreditLines(settings.credit_lines)
+        self._line: str = RenderSettings.credit_line.default    # the line under the title, for the visitor captured last
         self._base: Fbo = Fbo()             # the image with the QR code
         self._card: Fbo = Fbo()             # and with the caption
         self._fbo: Fbo = Fbo()              # the two mixed by the caption's opacity
@@ -133,7 +134,7 @@ class CreditLayer(LayerBase):
             return
         self._card.begin()
         self._base.draw()
-        self._caption.draw(str(self.settings.credit_line), self._width, self._height, title=view != CreditView.PHONE)
+        self._caption.draw(self._line,self._width, self._height, title=view != CreditView.PHONE)
         self._card.end()
         target.begin()
         self._mix.use(self._base, self._card, alpha)
@@ -141,4 +142,5 @@ class CreditLayer(LayerBase):
 
     def new_visitor(self) -> None:
         """Draw the line under the title for the visitor that is captured now."""
-        self.settings.credit_line = self._lines.pick()
+        self._line = self._lines.pick()
+        self.settings.credit_line = self._line

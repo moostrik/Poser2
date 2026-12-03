@@ -31,7 +31,7 @@ class Styles():
             # forced; back on Both this style starts a full run
             self._index = FORCED[mode]
             self._count = 0
-        self.settings.style_current = STYLE_LETTERS[self.current_id()].upper()
+        self.settings.style_current = self.current_letter()
         return self.current_id()
 
     def _visitors(self) -> int:
@@ -40,6 +40,10 @@ class Styles():
 
     def current_id(self) -> str:
         return self._ids[self._index]
+
+    def current_letter(self) -> str:
+        """The current style's letter: A or B."""
+        return STYLE_LETTERS[self.current_id()].upper()
 
     def current(self) -> StyleSettings:
         return getattr(self.settings, f'style_{STYLE_LETTERS[self.current_id()]}')

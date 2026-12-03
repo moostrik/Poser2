@@ -79,12 +79,25 @@ class Generator(Thread):
         self._warmed_up: bool = False
         self._warmup_steps: set[str] = set()    # the steps the running warm-up has reached
         self.is_generating: bool = False
+        self._connected: bool = False           # connected to ComfyUI
+        self._status: str = ''                  # what the generator does now, or why it is not ready
+        self._last_duration: float = 0.0        # s the last generation took
 
     # PUBLIC
     @property
     def ready(self) -> bool:
         """Connected and warmed up: a capture handed over now is generated at once."""
         return self._warmed_up and self.client.connected
+
+    @property
+    def status(self) -> str:
+        """What the generator does now, or why it is not ready."""
+        return self._status
+
+    @property
+    def style_current(self) -> str:
+        """The current visitor's style: A or B."""
+        return self.styles.current_letter()
 
     @property
     def warmup(self) -> int | None:
@@ -150,12 +163,12 @@ class Generator(Thread):
             except (websocket.WebSocketException, RequestException, ConnectionError, OSError):
                 logger.warning('Lost the connection to ComfyUI', exc_info=True)
                 self.client.close()
-                self.settings.connection.connected = False
+                self._set_connected(False)
             except Exception:
                 # nothing may end this thread: every visitor waits for it. Start over from the connection
                 logger.exception('Generator error, connecting to ComfyUI again')
                 self.client.close()
-                self.settings.connection.connected = False
+                self._set_connected(False)
                 self._stop_event.wait(RECONNECT_INTERVAL)
 
     def _connect(self) -> bool:
@@ -163,11 +176,11 @@ class Generator(Thread):
         try:
             self.client.connect()
         except Exception:
-            c.connected = False
-            c.status = f'waiting for ComfyUI at {c.host}:{c.port}'
+            self._set_connected(False)
+            self._set_status(f'waiting for ComfyUI at {c.host}:{c.port}')
             return False
-        c.connected = True
-        c.status = 'ready'
+        self._set_connected(True)
+        self._set_status('ready')
         logger.info('Connected to ComfyUI at %s:%s', c.host, c.port)
         self._load_options()
         return True
@@ -199,7 +212,7 @@ class Generator(Thread):
         import cv2
         image: np.ndarray | None = cv2.imread(WARMUP_IMAGE) if os.path.exists(WARMUP_IMAGE) else None
         if image is not None:
-            self.settings.connection.status = 'warming up'
+            self._set_status('warming up')
             self._warmup_steps = set()
             self._silent = True
             try:
@@ -208,12 +221,12 @@ class Generator(Thread):
                 self._silent = False
             if failure is not None:
                 # not ready: a visitor would fail the same way. The render shows why; try again shortly
-                self.settings.connection.status = f'warm-up failed: {failure}'
+                self._set_status(f'warm-up failed: {failure}')
                 self._stop_event.wait(WARMUP_RETRY)
                 return
-            logger.info('Warm-up took %.1f s', self.settings.connection.last_duration)
+            logger.info('Warm-up took %.1f s', self._last_duration)
         self._warmed_up = True
-        self.settings.connection.status = 'ready'
+        self._set_status('ready')
 
     # GENERATION
     def _emit(self, message: GeneratorMessage) -> None:
@@ -252,9 +265,10 @@ class Generator(Thread):
         finally:
             self.is_generating = False
             self._interrupt_event.clear()
-            self.settings.connection.last_duration = round(time.perf_counter() - start, 1)
-            if self.settings.connection.connected:
-                self.settings.connection.status = 'ready'
+            self._last_duration = round(time.perf_counter() - start, 1)
+            self.settings.connection.last_duration = self._last_duration
+            if self._connected:
+                self._set_status('ready')
         return failure
 
     def _check(self, deadline: float, last_event: str = '') -> None:
@@ -268,8 +282,18 @@ class Generator(Thread):
     def _step(self, step: str) -> None:
         """The step of the generation in the panel; the warm-up says so in front."""
         status: str = f'warming up: {step}' if self._silent else step
-        if self.settings.connection.status != status:
-            self.settings.connection.status = status
+        if self._status != status:
+            self._set_status(status)
+
+    def _set_status(self, status: str) -> None:
+        """What the generator does now, kept and shown on the panel."""
+        self._status = status
+        self.settings.connection.status = status
+
+    def _set_connected(self, connected: bool) -> None:
+        """Whether ComfyUI is connected, kept and shown on the panel."""
+        self._connected = connected
+        self.settings.connection.connected = connected
 
     def _interrupt_comfy(self) -> None:
         try:
@@ -319,7 +343,7 @@ class Generator(Thread):
 
         # grin loop or still (testing): the grin again, with the values the panel has now; not for the warm-up
         while (s.grin.loop or s.grin.still) and not self._silent and not no_grin:
-            s.connection.status = 'grin still' if s.grin.still else 'grin loop'
+            self._set_status('grin still' if s.grin.still else 'grin loop')
             replay: dict = wf.build_replay(workflow, s)
             if replay == workflow:
                 # nothing changed (a still, or fixed seed): ComfyUI would answer from its cache, without frames

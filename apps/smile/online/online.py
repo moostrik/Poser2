@@ -134,6 +134,9 @@ class Online:
         self._invite: str = ''          # the relay's invite, the pass without an end, for the panel's link
         self._delivery: Delivery | None = None
         self._no_token_warned: bool = False
+        self._connected: bool = False   # connected to the relay
+        self._invite_link: str = ''     # the panel's link for someone not at the machine
+        self._turns: int = 0            # online turns since the start
         # the switch is saved with the settings files: the readouts start clean
         settings.connected = False
         settings.status = 'off'
@@ -154,6 +157,11 @@ class Online:
         """The turn is on the room's screens (the online cell of the walls): from the judging to the end of the
         result, the phone's last frame; the bloom and the fade after it are the room's."""
         return self._showing
+
+    @property
+    def connected(self) -> bool:
+        """Connected to the relay."""
+        return self._connected
 
     @property
     def pass_value(self) -> str:
@@ -241,11 +249,13 @@ class Online:
         assert self._link is not None
         link: Link = self._link
         connected: bool = link.connected
-        if s.connected != connected:
+        if self._connected != connected:
+            self._connected = connected
             s.connected = connected
         # the invite link for the panel, and the button that replaces it
         invite_link: str = f'{http_base(str(s.relay))}/?pass={self._invite}' if connected and self._invite else ''
-        if s.invite_link != invite_link:
+        if self._invite_link != invite_link:
+            self._invite_link = invite_link
             s.invite_link = invite_link
         if s.new_invite:
             s.new_invite = False
@@ -262,7 +272,7 @@ class Online:
             id, turn = notes['track']
             self._tracks.add(id)
             self._uploading.discard(id)
-            if turn == s.turns and self.turn and id != self._music_sent:
+            if turn == self._turns and self.turn and id != self._music_sent:
                 self._music_sent = id
                 self._send_music(link, id, self._music_offset(now))
 
@@ -401,7 +411,7 @@ class Online:
             logger.warning('online: no file for track %s', id)
             return False
         self._uploading.add(id)
-        turn: int = self.settings.turns
+        turn: int = self._turns
         link.submit_upload([('track', id, path)], lambda ok: self._note(track=(id, turn)) if ok else None)
         return False
 
@@ -487,11 +497,12 @@ class Online:
         self._charge = 0.0
         self.face_finder.reset()        # the room's last faces are not this visitor's
         self.camera.set_online(True)
-        self.settings.turns += 1
+        self._turns += 1
+        self.settings.turns = self._turns
         self._pick()                    # the style and the track now: the phone fetches the track during the judging
         if self._link is not None:
             self._start_music(now, self._link)
-        logger.info('online: turn %d starts', self.settings.turns)
+        logger.info('online: turn %d starts', self._turns)
 
     def _end_turn(self, reason: str | None) -> None:
         """Back to the room: the camera, and the phone is told why (None: nothing can be sent)."""
@@ -524,6 +535,8 @@ class Online:
         link, self._link = self._link, None
         if link is not None:
             link.stop()
+        self._connected = False
+        self._invite_link = ''
         self.settings.connected = False
         self.settings.invite_link = ''
         self._eye_last = None

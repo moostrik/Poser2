@@ -56,6 +56,7 @@ class LaughterTest:
         settings.laughter_test_screen = 0
         # the samples to choose from; a choice that is no file any more falls back to the first
         samples: list[str] = list_samples(folder)
+        self._samples: list[str] = samples     # the laughter folder's files, in the patch's order
         settings.laughter_samples = samples if samples else ['']
         if settings.laughter_test_sample not in samples:
             settings.laughter_test_sample = samples[0] if samples else ''
@@ -90,6 +91,5 @@ class LaughterTest:
 
     def sample_number(self) -> int:
         """The chosen file's number in the patch (its position in the folder + 1); 1 when it is not listed."""
-        samples: list[str] = list(self.settings.laughter_samples)
         name: str = self.settings.laughter_test_sample
-        return samples.index(name) + 1 if name in samples else 1
+        return self._samples.index(name) + 1 if name in self._samples else 1

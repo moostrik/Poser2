@@ -238,7 +238,7 @@ class SmileMain():
         ready: bool = self.generator.ready
         self.sequencer.blocked = not ready or self.settings.setup.render.show_camera or self.settings.setup.audio.laughter_test
         # the operator's line: the generator's reason first, then a camera that delivers no frames
-        status: str | None = None if ready else self.settings.setup.generator.connection.status
+        status: str | None = None if ready else self.generator.status
         if status is None and self.camera.stalled:
             status = NO_CAMERA
         self.board.set_status(status)
@@ -315,7 +315,7 @@ class SmileMain():
             # generation would blend the previous visitor's last frame in
             self.board.set_capture(cap_image)
             self.board.set_diffusion_image(cap_image)
-            self.clip_saver.submit_open(cap_image, self.settings.setup.generator.style_current)
+            self.clip_saver.submit_open(cap_image, self.generator.style_current)
             self._saving = True
             self._grin_saved = False
             # a test run on images: the next visitor is the next file
@@ -347,7 +347,7 @@ class SmileMain():
         if 1 <= screen <= sphere.SCREENS:
             wall, cell = sphere.cell_of_screen(screen)
             # the card waits for the relay's pass: a code without one would open the expired page
-            mode = online_cell_mode(bool(online.enabled), bool(online.connected) and bool(pass_value), self.online.showing)
+            mode = online_cell_mode(bool(online.enabled), self.online.connected and bool(pass_value), self.online.showing)
         self.clip_player.online_cell = wall * sphere.CELLS + cell if mode != OnlineCellMode.CLIP else None
         page: str = str(online.page).strip() or http_base(str(online.relay)) + '/'
         if pass_value:

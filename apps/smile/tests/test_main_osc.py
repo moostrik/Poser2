@@ -48,7 +48,7 @@ class TestMaxControls(unittest.TestCase):
             music_map=mock.Mock(get_music_id=lambda: '0001'), osc=mock.Mock(), laughter_test=mock.Mock(),
             _limit_visitor=lambda seq, now: None,
             _style_picked=False, _judging=False, _visitor_start=None, _saving=False, _grin_saved=False,
-            _face_seen=0.0, credit_scroller=mock.Mock(), online=mock.Mock(showing=False, pass_value=''), clip_player=mock.Mock())
+            _face_seen=0.0, credit_scroller=mock.Mock(), online=mock.Mock(showing=False, connected=False, pass_value=''), clip_player=mock.Mock())
         self.app._online_cell = lambda: SmileMain._online_cell(self.app)
 
     def frame(self) -> dict:
@@ -133,12 +133,12 @@ class TestMaxControls(unittest.TestCase):
     def test_the_online_cell_follows_the_screen_setting_the_link_and_the_turn(self):
         online = self.settings.setup.online
         online.enabled, online.screen = True, 27        # screen 27: wall 1, unit 1 output 3, cell 12
-        online.connected = False
+        self.app.online.connected = False
         board: RenderBoard = self.app.board
         self.frame()
         self.assertIsNone(self.app.clip_player.online_cell)
         self.assertIsNone(board.get_online_cell())                      # a clip like any cell
-        online.connected = True
+        self.app.online.connected = True
         self.frame()
         self.assertIsNone(self.app.clip_player.online_cell)             # connected, but no pass from the relay yet: no code
         self.assertIsNone(board.get_online_cell())
