@@ -12,7 +12,13 @@ from .controls import generate_label
 from .settings_file import Ask, SettingsFile
 
 
-def confirm(question: str, action: str, *, color: str = "primary") -> Ask:
+def dialog_button(text: str, on_click: Callable[..., Any]) -> ui.button:
+    """A dialog's button: a grey filled box (`.poser-button` in panel.css)."""
+    return ui.button(text, on_click=on_click, color=None).props("unelevated no-caps :ripple=false").classes(
+        "poser-button")
+
+
+def confirm(question: str, action: str) -> Ask:
     """An `Ask`: a dialog in the current slot with *question*, Cancel and *action*; *action* calls what it is
     given, and awaits it when it is a coroutine function."""
     slot = ui.context.slot
@@ -21,7 +27,7 @@ def confirm(question: str, action: str, *, color: str = "primary") -> Ask:
         with slot, ui.dialog() as dialog, ui.card():
             ui.label(question)
             with ui.row().classes("w-full justify-end gap-2"):
-                ui.button("Cancel", on_click=dialog.close).props("flat")
+                dialog_button("Cancel", dialog.close)
 
                 async def yes() -> None:
                     dialog.close()
@@ -29,7 +35,7 @@ def confirm(question: str, action: str, *, color: str = "primary") -> Ask:
                     if inspect.isawaitable(result):
                         await result
 
-                ui.button(action, on_click=yes).props(f"flat color={color}")
+                dialog_button(action, yes)
         dialog.open()
 
     return ask
@@ -44,7 +50,7 @@ def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
     is gone once an item is picked."""
     label: str = generate_label(file.part)
     slot = ui.context.slot
-    discard: Ask = confirm("Discard changes?", "Discard", color="negative")
+    discard: Ask = confirm("Discard changes?", "Discard")
 
     def notify(ok: bool, done: str, failed: str) -> None:
         ui.notify(done if ok else failed, type="positive" if ok else "negative")
@@ -76,8 +82,8 @@ def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
                     dialog.close()
 
             with ui.row().classes("w-full justify-end gap-2"):
-                ui.button("Cancel", on_click=dialog.close).props("flat")
-                ui.button("Save", on_click=done).props("flat color=primary")
+                dialog_button("Cancel", dialog.close)
+                dialog_button("Save", done)
             name_input.on("keydown.enter", lambda _: done())
         dialog.open()
 
@@ -98,10 +104,10 @@ def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
             ui.notify(f"Deleted {label} '{name}'", type="info")
 
         with slot:
-            confirm(f"Delete {label} '{name}'?", "Delete", color="negative")(gone)
+            confirm(f"Delete {label} '{name}'?", "Delete")(gone)
 
-    with ui.button(color=None).props("dense flat no-caps" + (" size=sm" if compact else "")).classes(
-            "poser-file-button min-w-0") as button:
+    with ui.button(color=None).props("dense flat no-caps :ripple=false" + (" size=sm" if compact else "")).classes(
+            "poser-icon-button poser-file-button min-w-0") as button:
         ui.icon("folder_open")
         dot = ui.label("•").classes("poser-file-dot")
         tooltip = ui.tooltip()
@@ -119,7 +125,7 @@ def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
                     with ui.row().classes("w-full items-center no-wrap gap-2"):
                         ui.icon("check").classes("" if name == file.name else "invisible")
                         ui.label(name).classes("flex-1")
-                        ui.icon("star", color="warning").classes("" if name == startup else "invisible")
+                        ui.icon("star", color="primary").classes("" if name == startup else "invisible")
             ui.separator()
             for caption, action, enabled in (("Save", save, True), ("Save as…", save_as, True),
                                              ("Revert", revert, loaded), ("Set as startup", set_startup, loaded),

@@ -2,6 +2,7 @@
 
 import unittest
 from enum import Enum
+from types import SimpleNamespace
 from typing import Any
 
 from modules.settings import BaseSettings, Field, Group, Widget, mirror
@@ -120,7 +121,7 @@ class TestSortableList(unittest.TestCase):
     def test_a_playlist_has_the_active_first_in_their_order(self):
         parts = self.make(Playlist)
         self.assertEqual((parts.order, parts.active), ([Part.C, Part.A, Part.B], {Part.A, Part.C}))
-        parts._move(0, 1)
+        parts._moved(0, 1)
         self.assertEqual(self.lists.parts, [Part.A, Part.C])
         parts._check(Part.A, False)
         self.assertEqual((self.lists.parts, parts.order), ([Part.C], [Part.C, Part.A, Part.B]))
@@ -128,7 +129,7 @@ class TestSortableList(unittest.TestCase):
     def test_an_order_holds_every_member(self):
         parts = self.make(Order, "all_parts")
         self.assertEqual((parts.order, parts.active), ([Part.B, Part.C, Part.A], set(Part)))
-        parts._move(2, -1)
+        parts._moved(2, 1)
         self.assertEqual(self.lists.all_parts, [Part.B, Part.A, Part.C])
 
 
@@ -233,7 +234,7 @@ class TestLayerList(unittest.TestCase):
 
     def test_it_moves_and_removes_a_layer(self) -> None:
         self.output._add("POSE")
-        self.output._move(1, -1)
+        self.output._moved(1, 0)
         self.assertEqual(self.root.viewports.viewport_0, [Shown.POSE, Shown.SHOW])
         self.output._remove(1)
         self.assertEqual(self.root.viewports.viewport_0, [Shown.POSE])
@@ -257,6 +258,7 @@ class TestLayerList(unittest.TestCase):
         control.order = [Shown.SHOW, Shown.POSE]
         control.card_controls = []
         control.container = Slot()
+        control.list = SimpleNamespace(pad=lambda count: None)
         control._rebuild()
         # A member without settings is built by the same card builder, as its header alone
         self.assertEqual(built, [("show", monitors.show), ("pose", None)])

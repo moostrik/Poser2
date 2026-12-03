@@ -52,9 +52,10 @@ class PanelState:
         """The key of a card: its tab and the cards above it, dot-joined."""
         return f"{path}.{name}" if path else name
 
-    def card_open(self, key: str) -> bool:
-        """Whether a card is open; closed unless the state says open."""
-        return self._data.get(key) is True
+    def card_open(self, key: str, default: bool = False) -> bool:
+        """Whether a card is open; *default* until the state says open or closed."""
+        saved = self._data.get(key)
+        return saved if isinstance(saved, bool) else default
 
     def set_card_open(self, key: str, open: bool) -> None:
         self._data[key] = open

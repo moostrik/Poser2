@@ -99,8 +99,8 @@ off and the show goes on; red, it does not. With `options` it shows the value of
 
 A tab's row has three toggles that hide fields by their access: the init, the feedback and the input fields. A
 field's entry carries `poser-field` and the classes it is hidden by (`controls.hide_css_class`); a block, a group or a
-layer's card that shows no field hides by one CSS rule (`:has()` in `static/panel.css`). The tab row's
-expand/collapse-all opens or folds every group of the tab, at every level, the layers' cards and their groups
+layer's row that shows no field hides by one CSS rule (`:has()` in `static/panel.css`). The tab row's
+expand/collapse-all opens or folds every group of the tab, at every level, the layers' rows and their groups
 included. The tabs keep their scroll arrows on a phone. The panel's state file keeps the active tab and each tab's
 toggles. Each tab also keeps its scroll position, in the
 browser's memory for as long as the page is open (`panel.keepTabScroll` in `static/panel.js`): a click on another tab
@@ -113,46 +113,50 @@ The palette is the one place the panel's colors are written: named variables on 
 role (`.poser-box`, `.poser-light-ok`, …). A box is a step lighter than what it sits on, as in Primer: a tab's body
 `--poser-tab`, a group box and a layer list `--poser-group`; an inner box, a list or a menu, is `--poser-box`. The greys and borders follow the Render tab mockup; every blue and every color that carries
 meaning is GitHub's dark theme, Primer (`@primer/primitives` 11.10.0, `dark.css`), used the way Primer uses them: a
-light is a filled label with white text, a log level, a mark or a button keeps its text or line in the color.
+status light is a lamp in its color, a log level keeps its text in its color.
 
 `process.py` sets Quasar's brand colors from the palette (`ui.colors` with `var(--poser-…)`), one strength per name:
 `primary` the accent, `positive`, `warning` and `negative` Primer's text colors, the others the accent. So a control
 uses a brand name (`color=primary`) or a palette class, never a hex, a Tailwind grey or a Quasar color by name; a
 setting brings no color of its own. A color field shows its own value. `tests/test_colors.py` holds the panel to this.
+What each color and shape means is in [panel-look.md](../../.claude/rules/panel-look.md).
 
 ## Groups
 
 A group (`controls.GroupBox`, built by `page.group_box`) folds, and starts folded; its open state is kept under its
 path in the panel's state file, so each app remembers it between runs. Its depth, counted from the nearest
-container, a tab's body or a layer's card, decides only its look. Every group is a group box: a thin edge with its
+container, a tab's body or a layer's row, decides only its look. Every group is a group box: a thin edge with its
 title and fold arrow in the top line, the way HTML draws a `fieldset` with its `legend`. Its fill is a step lighter at
 each depth (`--poser-group` to `--poser-group-3`, three depths, deeper ones as the third), so with many settings a
-glance shows where each group starts and ends and how deep it lies. Each depth costs 9 px of width a side. A top group,
-of a tab or of a layer's card, takes a hue by its position, in turn blue, purple, pink, orange and teal (no setting
-picks it), and every box inside it carries that hue: its title in the hue, its edge the hue at 45 %, its fill the hue
-over the depth's grey, 5 %, 7 % and 10 % by depth. The controls inside take the hue where they show the accent (a
-slider, a switch that is on, a knob's arc, a focused field, a button), because the top group sets Quasar's
-`--q-primary` and `--poser-accent` to it; tabs, the header and the pinned bar keep the blue. Field labels and values
-keep their colors, and no hue is a light's red, green or amber. Folded, a
-group is its top line alone. Its group's description is its title's tooltip, and it greys when inactive. A
-group that holds groups has an expand/collapse-all button beside its title.
+glance shows where each group starts and ends and how deep it lies. Each depth costs 9 px of width a side. A tab's top
+group takes a hue by its position, in turn blue, purple, pink, orange and teal (no setting
+picks it), and every box inside it carries that hue in its edge and fill only: its edge the hue at 45 %, its fill the
+hue over the depth's grey, 5 %, 7 % and 10 % by depth; its title is white. The controls inside take the hue where they
+show what is on, chosen or how much, and on what is held while it is held, because the top group sets Quasar's
+`--q-primary` and `--poser-accent` to it; tabs, the header and the pinned bar keep the blue. No hue is a light's red,
+green or amber. Folded, a group is its top line alone. Its group's description is its title's tooltip, and it greys
+when inactive. A group that holds groups has an expand-all icon beside its title.
 
-A layer list's row is not a group but an item of the list: it stays a card (`page.card`, `controls.card_row`) with its
-arrows and remove button in its header, and an expand/collapse-all button there when it has groups inside. The card
-is a container, so its own groups are group boxes.
+A layer list's row is not a group but an item of the list (`controls.LayerRow`): its name, its fold arrow, its remove
+icon and its drag handle in one row, and an expand-all icon there when it has groups inside. Its body is a container,
+so its own groups are group boxes.
 
 ### The grid
 
 A group's fields lie on a 12-column layout grid, Bootstrap's and Material's, its columns 8 px apart (the gutter); a
-box narrower than 560 px, a phone or a layer's card in a viewport row, has 4 columns, by a CSS container query on each
+box narrower than 560 px, a phone or a layer's row in a viewport row, has 4 columns, by a CSS container query on each
 group's `.poser-fields`. A widget kind spans a fixed count of columns (`controls.SPANS`): a slider and a select 4,
-three a row; a color 3; a switch, a number and a knob 2; a button 1; a list, a timeline, a vector and a rect
-the whole row; a layer list 6, so the layer lists of one block sit two by two. A `width` hint gives the span. In 4
-columns a span of 1 or 2 stays and a wider one takes the row.
+three a row; a color 3, a color with alpha and a list 4; a vector 3 and a rect 5; a switch and a number 2; a button
+1; a timeline and a textarea the whole row; a layer list 6, so the layer lists of one block sit two by two. A `width`
+hint gives the span. In 4 columns a span of 1 or 2 stays and a wider one takes the row.
+
+Every widget is one box of the grid's row height, 40 px, its name inside at the left and its control at the right
+(`Control.box`, `Control.named`), so the widgets of a block line up top and bottom. A widget taller than a row, a
+list or a textarea, is a whole number of rows high: the rows and the gutters between them.
 
 A kind's span is a minimum: a widget grows column by column to the smallest span that fits its content, measured in
 the browser (`panel.fitSpans`), so it still snaps and its text is never cut. A button, a
-switch, a radio, a light and an init field fit their natural width (`Control.natural`); a slider fits its title; a
+switch, a radio, a light, a number, a color with alpha, a vector, a rect and an init field fit their natural width (`Control.natural`); a slider fits its title; a
 select fits its longest option, as a native select sizes itself, so it does not change size with its value; a
 text box fits its title. A button and a light fill their cell, as a button in a Bootstrap column does, so neighbours
 sit one gutter apart.
@@ -195,24 +199,34 @@ home bar (`viewport-fit=cover` and the safe-area insets).
 - Prefer CSS (parent-class toggling, cascading selectors) over client-side JavaScript for show/hide and styling;
   `ui.run_javascript` only when no CSS or NiceGUI API does it.
 
+### The number
+
+A number (`Widget.number`, and a slider's value) is a `DragNumber` (`drag_number.py`, `drag_number.js`), as Blender's:
+a horizontal drag on a digit steps that digit's place, the ones, the tenths, …, once every 8 px, clamped to the min
+and the max, by pointer events, so a mouse and a touch alike; the held digit takes the group's hue. A click without a
+drag types the value. Quasar has no draggable number. A ranged number shows a small upright bar beside its value,
+filled to where the value sits in its range.
+
 ### The layer lists
 
 `LayerList` (`Widget.layer_list`) is a list of an enum's members as layers in draw order, the bottom first, the
 textbook layer list (OBS's sources, After Effects' layers); the flow apps' viewports are four of them ([RENDER.md](../render/RENDER.md#viewports)). It builds on `SortableList`'s order logic.
 
-- A row is its member's card, with arrows that move it and a button that removes it in the card's header; a removed
-  member keeps its settings.
-- The cards are the children of the group beside the list's settings declared `Group(..., layers=True)`, one per
-  member, named after it in lower case. That group has no card of its own. A member without a child (the show) is
-  the card's header alone (`card_row`, not foldable): the same row, its fold arrow's place kept empty, so every
-  row's name and buttons line up.
-- The page passes its card builder in (`Layers`), so the controls import nothing of the page; the list unbinds its
-  cards' controls when it builds its rows again.
+- A row is its member's `LayerRow`, with a remove icon and a drag handle; a removed member keeps its settings.
+- A row is moved by its handle (SortableJS through NiceGUI's `make_sortable`, by pointer events, so a mouse and a
+  touch alike); the held row takes the group's hue. The other lists (`SortableList`, `Checklist`, `Playlist`,
+  `Order`) move their rows the same way.
+- The rows' bodies are the children of the group beside the list's settings declared `Group(..., layers=True)`, one
+  per member, named after it in lower case. That group has no box of its own. A member without a child (the show) is
+  its row alone (not foldable): the same row, its fold arrow's place kept empty, so every row's name and icons line
+  up.
+- The page passes its row builder in (`Layers`), so the controls import nothing of the page; the list unbinds its
+  rows' controls when it builds its rows again.
 - The list's title sits on top, inside its box; a label "<name> · <note>" shows the note in grey (the output's
-  viewport).
-- At the title's right end a flat round "+" button ("Add a monitor") opens a menu of the members not in that list, so
-  a member can be in several lists; an added member goes at the end, on top. It is greyed out when every member is in
-  the list. Nothing moves when it is used. An empty list is its title row.
+  viewport). The title's fold arrow folds the list; its open state is kept in the panel's state file.
+- At the list's end an add icon opens a menu of the members not in that list, so a member can be in several lists;
+  an added member goes at the end, on top. It is dim when every member is in the list. An empty list is its title
+  row and the add row.
 - The lists of one settings instance sit two by two.
 
 ## The window

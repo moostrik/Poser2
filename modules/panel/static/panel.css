@@ -1,5 +1,5 @@
 /* The panel's stylesheet: the palette, the type and spacing of every field, the groups and their grid, the show/hide
-   toggles, the wiring marks, the selects, the knob, the pinned bar, the phone and the log drawer. The class names
+   toggles, the wiring marks, the widgets' boxes, the lists, the pinned bar, the phone and the log drawer. The class names
    are those the page and the controls set. */
 
 /* The palette, the one place the panel's colors are written (PANEL.md, Colors): the greys and borders of the Render
@@ -26,10 +26,7 @@
     --poser-text-faint: #888;
     --poser-text-very-faint: #666;
     --poser-accent: #4493f8;            /* Primer fgColor-accent: sliders, toggles, links */
-    --poser-selected: #1f6feb;          /* Primer bgColor-accent-emphasis: the selected tab */
     --poser-on-emphasis: #fff;          /* Primer fgColor-onEmphasis: text on a filled color */
-    --poser-active-row: #388bfd1a;      /* Primer bgColor-accent-muted */
-    --poser-button: #9ab;               /* the small icon buttons: arrows, fold */
     --poser-button-disabled: #444;
     --poser-field-border: #555;         /* a field's edge, a dashed add box, a switch's track */
     --poser-switch-knob: #ccc;
@@ -40,6 +37,8 @@
     --poser-light-warning: #9e6a03;
     --poser-light-error: #da3633;
     --poser-light-unknown: #656c76;
+    --poser-button-fill: #2d2d2d;       /* a button at rest: a grey filled box, a step lighter than a field */
+    --poser-button-edge: #4a4a4a;
 }
 
 html { overflow-y: scroll; }
@@ -58,19 +57,11 @@ body { color: var(--poser-text); }
 
 /* The tabs: the selected one a filled block, the others muted text; no underline. */
 .q-tabs .q-tab { color: var(--poser-text-muted); border-radius: 4px; }
-.q-tabs .q-tab.q-tab--active { background: var(--poser-selected); color: var(--poser-on-emphasis); }
+.q-tabs .q-tab.q-tab--active { background: var(--poser-accent); color: var(--poser-on-emphasis); }
 .q-tabs .q-tab__indicator { display: none; }
 
-/* A light: a filled label with white text, its color by its verdict. */
-.poser-light { color: var(--poser-on-emphasis); }
-.poser-light-ok { background: var(--poser-light-ok); }
-.poser-light-warning { background: var(--poser-light-warning); }
-.poser-light-error { background: var(--poser-light-error); }
-.poser-light-unknown { background: var(--poser-light-unknown); }
-
-/* A layer list's active row; a hidden toggle, greyed. */
-.poser-active-row { background: var(--poser-active-row); }
-.poser-off { color: var(--poser-text-very-faint); }
+/* A hidden toggle, an add icon with nothing to add: greyed. */
+.poser-off { color: var(--poser-text-very-faint) !important; }
 /* The sticky header starts at the top of the window, so it never slides before it sticks. */
 .nicegui-content { padding-top: 0; }
 #popup.nicegui-error-popup { display: none !important; }
@@ -80,7 +71,7 @@ body { color: var(--poser-text); }
 .hide-init .poser-init { display: none !important; }
 .hide-feedback .poser-feedback { display: none !important; }
 .hide-input .poser-input { display: none !important; }
-:is(.poser-block, fieldset.poser-group, .poser-layer-card):not(:has(.poser-field:not(
+:is(.poser-block, fieldset.poser-group, .poser-layer):not(:has(.poser-field:not(
     .hide-init .poser-init, .hide-feedback .poser-feedback, .hide-input .poser-input))) { display: none !important; }
 
 /* Type and spacing, one system for every field: 14 a group's title, 13 a label and a value, 11 a caption; a step
@@ -88,14 +79,16 @@ body { color: var(--poser-text); }
 .poser-body { gap: 16px; }
 .poser-field, .poser-field .q-field__native, .poser-field .q-field__input, .poser-field .q-field__label,
 .poser-field .q-toggle__label, .poser-field .q-btn, .poser-field .q-item { font-size: 13px; }
-.poser-field .q-field--float .q-field__label { transform: translateY(-40%) scale(0.846); }   /* 11 px */
 .poser-caption { font-size: 11px; }
 
-/* Two text levels: a group's title and a value in the page's text, a field's label muted (Primer fgColor-muted). */
-.poser-field-name, .poser-field .q-toggle__label,
-.poser-field .q-field--dark:not(.q-field--highlighted) .q-field__label { color: var(--poser-text-muted); }
-.poser-value, .poser-field .q-field--dark .q-field__native, .poser-field .q-field--dark .q-field__input {
-    color: var(--poser-text); }
+/* The colors, one meaning each (.claude/rules/panel-look.md): grey text is a name; white is what you change or grab;
+   the group's hue (Quasar's primary) is on, chosen or how much, and what you hold while you hold it; dim is what
+   cannot be changed now. */
+.poser-field-name { color: var(--poser-text-muted); white-space: nowrap; }
+.poser-value, .poser-item, .poser-field .q-field__native, .poser-field .q-field__input,
+.poser-field .q-select .q-field__native > span { color: var(--poser-text); }
+.poser-dim, .poser-init .poser-value, .poser-feedback .poser-value, .poser-feedback .poser-number,
+.poser-feedback .q-field__native, .poser-feedback .q-field__input { color: var(--poser-text-faint); }
 
 /* The grid: each group's fields lie on 12 columns, 8 px apart (the gutter, page.GUTTER), 4 columns in a box
    narrower than 560 px (page.NARROW) by a container query. A field spans the columns of its widget (`--span`,
@@ -105,7 +98,7 @@ body { color: var(--poser-text); }
    field starts on a column. */
 .poser-fields { display: flex; flex-wrap: wrap; align-items: flex-start; container-type: inline-size;
     --poser-gutter: 8px; gap: var(--poser-gutter); }
-.poser-block { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--poser-gutter); max-width: 100%; }
+.poser-block { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--poser-gutter); max-width: 100%; }
 .poser-block > * {
     --poser-columns: 12;
     --poser-span: var(--span, 2);
@@ -120,25 +113,129 @@ body { color: var(--poser-text); }
         --poser-span: min(4, var(--span, 2) + round(up, max(0, var(--span, 2) - 2), 4)); }
 }
 .poser-field { overflow: hidden; }
-/* A button and a light fill their cell, as a button in a column does, so neighbours sit one gutter apart. */
-.poser-field > :is(.q-btn, .poser-light) { width: 100%; }
-/* A slider's track sits half a handle (Quasar's 20 px) in from each side, so the handle is whole at both ends. */
-.poser-field .q-slider--h { padding: 0 10px; box-sizing: border-box; }
-.poser-slider-value { width: 56px; flex: none; }
+
+/* A widget's box: Quasar's outlined dense field, 40 px, its name inside at the left, its control at the right on the
+   same line. A read-only value's box has a dashed edge. */
+.poser-box-field { --poser-box-height: 40px; }
+.poser-box-field .q-field__control, .poser-box-field .q-field__marginal { height: 40px; min-height: 40px; }
+.poser-box-field .q-field__marginal { font-size: 13px; }
+.poser-box-field .q-field__control { padding: 0 10px; }
+.poser-box-field .q-field__prepend { padding-right: 10px; flex: none; }
+.poser-box-field .q-field__native { justify-content: flex-end; gap: 8px; flex-wrap: nowrap; min-width: 0;
+    padding: 0; min-height: 0; }
+.poser-box-field .q-field__control:before { border-color: var(--poser-border); }
+.poser-box-field .q-field--borderless .q-field__control { padding: 0; }
+.poser-box-field .q-field--borderless .q-field__control:before { border: none; }
+.poser-box-field .q-field--borderless { flex: none; }
+.poser-box-field .q-field--borderless input { field-sizing: content; }
+.poser-feedback .poser-box-field .q-field__control:before { border-style: dashed; }
+.poser-box-field.q-field--highlighted .q-field__control:after { border-width: 1px; }
+.poser-field .q-select .q-field__native { justify-content: flex-end; text-align: right; }
+.poser-field .q-select .q-field__append, .poser-field .q-field__append .q-icon { color: var(--poser-text); }
+
+/* A textarea takes two rows of the grid, its name at the top left. */
+.poser-textarea .q-field__control, .poser-textarea .q-field__marginal { height: 88px; min-height: 88px; }
+.poser-textarea .q-field__prepend { align-items: flex-start; padding-top: 10px; height: auto; }
+.poser-textarea textarea { text-align: left; resize: none; }
+
+/* A switch: its whole box is its click target; its knob white, its pill grey off and in the hue on. */
+.poser-switch-box { cursor: pointer; }
+.poser-switch-box .q-toggle { pointer-events: none; }
+.poser-field .q-toggle__thumb:after, .poser-list .q-toggle__thumb:after { background: var(--poser-text); box-shadow: none; }
+.poser-field .q-toggle__track, .poser-list .q-toggle__track { opacity: 1; background: var(--poser-field-border); }
+.poser-field .q-toggle__inner--truthy .q-toggle__track, .poser-list .q-toggle__inner--truthy .q-toggle__track {
+    background: var(--q-primary); }
+
+/* A slider: its circle white at rest and in the hue while dragged, no halo; a log slider's track tapered, thin at the
+   small end and wide at the large. Its track sits half a handle in from each side, so the handle is whole at both
+   ends. */
+.poser-slider { flex: 1 1 auto; min-width: 40px; padding: 0 10px; box-sizing: border-box; }
+.poser-field .q-slider__thumb { color: var(--poser-text); }
+.poser-field .q-slider--active .q-slider__thumb, .poser-field .q-slider__thumb:active { color: var(--q-primary); }
+.poser-field .q-slider__focus-ring { display: none; }
+.poser-field .q-slider__track { background: var(--poser-field-border); }
+.poser-log-slider .q-slider__track { height: 12px !important; border-radius: 0;
+    clip-path: polygon(0 45%, 100% 0, 100% 100%, 0 55%); }
+
+/* A number (drag_number.js): its digits dragged per place, the held digit in the hue; a ranged number's upright bar
+   filled in the hue from the bottom. */
+.poser-number { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--poser-text);
+    font-variant-numeric: tabular-nums; white-space: nowrap; }
+.poser-digits { cursor: ew-resize; touch-action: none; user-select: none; }
+.poser-number-readonly .poser-digits { cursor: default; }
+.poser-digit-held { color: var(--q-primary); }
+.poser-number-editor { width: 9ch; min-width: 0; font: inherit; color: inherit; text-align: right; background: none;
+    border: none; outline: none; padding: 0; }
+.poser-range { position: relative; width: 4px; height: 24px; border-radius: 2px; background: var(--poser-field-border);
+    flex: none; overflow: hidden; }
+.poser-range-fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--q-primary); }
+.poser-parts .q-field__native { gap: 6px; }
+.poser-parts .poser-number { margin-right: 6px; }
+
+/* A radio: its segments white text with no outline; the chosen one filled in the hue. */
+.poser-radio .q-btn-toggle { box-shadow: none; }
+.poser-radio .q-btn { color: var(--poser-text); padding: 2px 8px; min-height: 24px; }
+
+/* A color: its chip, which opens the picker, then its code. */
+.poser-color .q-field__append .q-btn { width: 18px; height: 18px; min-height: 18px; padding: 0; border-radius: 3px;
+    background: var(--poser-swatch); }
+.poser-color .q-field__append .q-btn .q-icon { display: none; }
+
+/* A button: a grey filled box, its white word centered, in the hue only while pressed. */
+.poser-button.q-btn { height: 40px; background: var(--poser-button-fill); color: var(--poser-text);
+    border: 1px solid var(--poser-button-edge); border-radius: 4px; }
+.poser-button.q-btn:active { background: var(--q-primary); border-color: var(--q-primary); }
+.poser-button .q-focus-helper { display: none; }
+
+/* A status light: a flat lamp at the right of its box, in its verdict's color with a glow, the box's edge in that
+   color; grey when the verdict is unknown. */
+.poser-lamp { width: 20px; height: 20px; border-radius: 50%; flex: none; background: var(--poser-light-unknown); }
+.poser-status.poser-light-ok .poser-lamp { background: var(--poser-success); box-shadow: 0 0 10px 2px var(--poser-light-ok); }
+.poser-status.poser-light-warning .poser-lamp { background: var(--poser-attention); box-shadow: 0 0 10px 2px var(--poser-light-warning); }
+.poser-status.poser-light-error .poser-lamp { background: var(--poser-danger); box-shadow: 0 0 10px 2px var(--poser-light-error); }
+.poser-status.poser-light-ok .q-field__control:before { border: 1px solid var(--poser-success); }
+.poser-status.poser-light-warning .q-field__control:before { border: 1px solid var(--poser-attention); }
+.poser-status.poser-light-error .q-field__control:before { border: 1px solid var(--poser-danger); }
+
+/* A small icon you touch (a fold arrow, expand/collapse-all, a drag handle, remove, add): a bare white Material icon,
+   one size, no box; in the hue while pressed. A fold arrow points down when open. */
+.poser-icon { font-size: 20px; color: var(--poser-text); cursor: pointer; flex: none; }
+.poser-icon:active { color: var(--q-primary); }
+/* An icon that is a button (page.ICON_BUTTON): Quasar's flat button with no hover overlay or ripple, the bare icon. */
+.poser-icon-button.q-btn { color: var(--poser-text); padding: 0 2px; min-width: 0; }
+.poser-icon-button.q-btn .q-icon { font-size: 20px; }
+.poser-icon-button.q-btn:active { color: var(--q-primary); }
+.poser-icon-button .q-focus-helper { display: none; }
+.poser-fold-arrow { transition: none; }
+.poser-no-fold { visibility: hidden; pointer-events: none; }
+
+/* A list: its grey name in a 40 px title row after its fold arrow, an item per 32 px row; open, padded to whole grid
+   rows (`--poser-list-height`, controls.ListBox), folded its title row alone. A checkbox is a square, filled in the
+   hue when on, no check mark. */
+.poser-list { display: flex; flex-direction: column; box-sizing: border-box; padding: 0 10px 8px 6px;
+    min-height: var(--poser-list-height, 40px); border: 1px solid var(--poser-border); border-radius: 4px; }
+.poser-feedback .poser-list { border-style: dashed; }
+.poser-list-title { height: 40px; flex: none; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
+.poser-list-rows { gap: 0; flex: none; }
+.poser-list-row { height: 32px; flex: none; align-items: center; gap: 8px; padding: 0 0 0 4px; border-radius: 3px;
+    width: 100%; }
+.poser-item { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poser-list--folded { min-height: 0; padding-bottom: 0; }
+.poser-list--folded > :not(.poser-list-title) { display: none; }
+.poser-list:not(.poser-list--folded) > .poser-list-title > .poser-fold-arrow,
+.poser-group:not(.poser-group--folded) > .poser-group-legend > .poser-fold-arrow,
+.poser-layer--open > .poser-layer-row > .poser-fold-arrow { transform: rotate(90deg); }
+.poser-check .q-checkbox__svg { display: none; }
+.poser-check .q-checkbox__bg { border-radius: 3px; border-width: 1.5px; }
+.poser-grip { cursor: grab; touch-action: none; }
+.poser-row-ghost { visibility: hidden; }
+.poser-row-held, .poser-row-held .poser-item, .poser-row-held .poser-icon { color: var(--q-primary) !important; }
+.poser-row-held { background: var(--poser-group); opacity: 1 !important; }
 
 /* A field that is the source of a share, or shared from another. */
 .poser-source { border-left: 2px solid var(--poser-accent); padding-left: 6px; }
 .poser-synced { border-left: 2px solid var(--poser-attention); padding-left: 6px; }
 
-/* A number list's inputs as low as the rows of a checklist beside it. */
-.poser-number-list .q-field--dense .q-field__control, .poser-number-list .q-field--dense .q-field__native,
-.poser-number-list .q-field--dense .q-field__marginal { height: 24px; min-height: 24px; padding-top: 0; padding-bottom: 0; }
-
-/* A select's floating title runs the field's whole width; its dropdown arrow sits low, beside the
-   value, out of the title's way. */
-.q-select.q-field--dense.q-field--float .q-field__control-container { overflow: visible; }
-.q-select.q-field--dense.q-field--float .q-field__label { max-width: none; overflow: visible; }
-.q-select.q-field--dense .q-field__append { padding-top: 10px; }
 
 /* A file button (`file_button`): a folder icon, the dot a badge on it that says the values differ from the file; its
    menu names the loaded file first. */
@@ -148,21 +245,22 @@ body { color: var(--poser-text); }
 .poser-file-menu { min-width: 200px; }
 .poser-file-menu-name { padding: 8px 16px; color: var(--poser-text-muted); }
 
-/* The layer lists, two by two (a span of 6); the lists on one line are as high as the highest. Each list is a box as
-   a group box is, and its rows, the layers' cards, are containers as a tab's body is. */
-.poser-block > .poser-layer-list { align-self: stretch;
-  display: flex; flex-direction: column; box-sizing: border-box; padding: 8px; background: var(--poser-group);
-  border: 1px solid var(--poser-border); border-radius: 6px; }
-.poser-layer-card { background: var(--poser-tab); }
-.poser-layer-list > .poser-layer-list-body { flex: 1 1 auto; }
-.poser-layer-list-rows { flex: 1 1 auto; }
+/* The layer lists, two by two (a span of 6); the lists on one line are as high as the highest. A layer's row folds
+   open its fields and groups under it; its expand/collapse-all shows only while it is open. */
+.poser-block > .poser-layer-list { align-self: stretch; display: flex; }
+.poser-layer-list > .poser-list { flex: 1 1 auto; }
+.poser-layer { width: 100%; }
+.poser-layer-row { cursor: pointer; user-select: none; gap: 6px; }
+.poser-layer-body { display: none; gap: 8px; padding: 0 0 8px 0; }
+.poser-layer--open > .poser-layer-body { display: flex; }
+.poser-layer:not(.poser-layer--open) > .poser-layer-row > .poser-expand-all { display: none; }
 
 /* A group (`controls.GroupBox`): a box with a thin edge, its title and fold arrow in the top line, the way HTML draws a
    `fieldset` with its `legend`; its fill a step lighter at each depth from the container (`poser-group--depth-N`), so
    a nested group shows where it starts and ends. Folded, its top line alone. */
 fieldset.poser-group { margin: 0; min-width: 0; box-sizing: border-box; padding: 0 8px 8px;
     border: 1px solid var(--poser-border); border-radius: 6px; }
-.poser-group-legend { display: flex; align-items: center; gap: 2px; padding: 0 4px; margin-bottom: 8px;
+.poser-group-legend { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 0; margin-bottom: 8px;
     cursor: pointer; user-select: none;
     font-size: 14px; font-weight: 600; line-height: 20px; color: var(--poser-text); }
 .poser-group-body { gap: 8px; }
@@ -170,9 +268,9 @@ fieldset.poser-group--depth-0 { background: var(--poser-group); }
 fieldset.poser-group--depth-1 { background: var(--poser-group-2); }
 fieldset.poser-group--depth-2 { background: var(--poser-group-3); }
 
-/* A top group's hue, by its position among its container's (`poser-hue-N`), which every box inside it carries: its
-   title in the hue, its edge the hue at 45 %, its fill the hue over the depth's grey, 5 % at depth 0, 7 % at 1 and
-   10 % deeper. */
+/* A top group's hue, by its position among its container's (`poser-hue-N`), which every box inside it carries, only in
+   its edge and tint: its edge the hue at 45 %, its fill the hue over the depth's grey, 5 % at depth 0, 7 % at 1 and
+   10 % deeper. Its title stays white. */
 .poser-hue-0 { --poser-hue: var(--poser-hue-blue); }
 .poser-hue-1 { --poser-hue: var(--poser-hue-purple); }
 .poser-hue-2 { --poser-hue: var(--poser-hue-pink); }
@@ -182,46 +280,20 @@ fieldset.poser-group--depth-2 { background: var(--poser-group-3); }
 [class*="poser-hue-"] { --q-primary: rgb(var(--poser-hue)); --poser-accent: rgb(var(--poser-hue)); }
 :is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group) {
     border-color: rgba(var(--poser-hue), 0.45); }
-:is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group) > .poser-group-legend {
-    color: rgb(var(--poser-hue)); }
 :is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group).poser-group--depth-0 {
     background: linear-gradient(rgba(var(--poser-hue), 0.05) 0 0), var(--poser-group); }
 :is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group).poser-group--depth-1 {
     background: linear-gradient(rgba(var(--poser-hue), 0.07) 0 0), var(--poser-group-2); }
 :is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group).poser-group--depth-2 {
     background: linear-gradient(rgba(var(--poser-hue), 0.10) 0 0), var(--poser-group-3); }
-.poser-group-arrow { font-size: 16px; color: var(--poser-button); transition: none; }
 fieldset.poser-group--folded { padding-bottom: 0; }
 .poser-group--folded > .poser-group-legend { margin-bottom: 0; }
 .poser-group--folded > .poser-group-body { display: none; }
-.poser-group--folded > .poser-group-legend > .poser-group-arrow { transform: rotate(-90deg); }
 
-/* A card row that does not fold (`card_row`): the fold arrow keeps its place, unseen and not clickable. */
-.poser-no-fold .q-item__section--side.q-focusable { visibility: hidden; }
-
-/* The timeline: the range's blue fills `--played` of the way from the in handle to the out handle. */
+/* The timeline: the clip in the hue fills `--played` of the way from the in handle to the out handle; its handles
+   white at rest, in the hue while dragged. */
+.poser-timeline { flex: 1 1 auto; min-width: 60px; padding: 0 10px; }
 .poser-timeline .q-slider__selection { background: linear-gradient(to right, currentColor var(--played), transparent var(--played)); }
-
-/* The knob (knob.js). */
-.poser-knob { display: flex; align-items: center; gap: 6px; }
-.poser-knob-caption { display: flex; flex-direction: column; align-items: flex-end; min-width: 56px; max-width: 110px; }
-.poser-knob-dial { width: 40px; height: 40px; flex: none; cursor: grab; touch-action: none; user-select: none; }
-.poser-knob-dragging .poser-knob-dial { cursor: grabbing; }
-.poser-knob-readonly .poser-knob-dial { cursor: default; }
-.poser-knob-track { fill: none; stroke: var(--poser-border); stroke-width: 8; stroke-linecap: round; }
-.poser-knob-value { fill: none; stroke: var(--q-primary); stroke-width: 8; stroke-linecap: round; }
-.poser-knob-body { stroke: var(--poser-page); stroke-width: 2; }
-.poser-knob-pointer { stroke: var(--poser-text); stroke-width: 5; stroke-linecap: round; }
-/* The value and its editor share one box (border, padding, font), so the digits do not move
-   when editing starts; the editor only lights the border. */
-.poser-knob-text { width: 100%; box-sizing: border-box; margin: 0; padding: 0 3px;
-                   border: 1px solid var(--poser-field-border); border-radius: 3px;
-                   font-family: inherit; font-size: 12px; line-height: 18px; text-align: right;
-                   font-variant-numeric: tabular-nums; cursor: text; }
-.poser-knob-readonly .poser-knob-text { cursor: default; border-color: transparent; }
-.poser-knob-value-box { position: relative; width: 100%; }
-.poser-knob-editor { position: absolute; inset: 0; min-width: 0; height: 100%;
-                     background: var(--poser-box); color: inherit; border-color: var(--q-primary); outline: none; }
 
 /* The pinned bar, scaled with transform, not zoom: zoom puts getBoundingClientRect and pointer
    clientX in different spaces in some browsers, and Quasar sliders compare the two. A transform
@@ -244,8 +316,7 @@ fieldset.poser-group--folded { padding-bottom: 0; }
 /* The phone: one breakpoint at 600 px. Below it every tap target is at least 32 px high, and the page keeps clear of
    the notch and the home bar. */
 @media (max-width: 599px) {
-    .q-btn, .q-tab, .q-item, .q-toggle, .q-checkbox, .poser-group-legend,
-    .poser-field .q-field__control, .poser-field .q-slider { min-height: 32px; }
+    .q-btn, .q-tab, .q-item, .q-toggle, .q-checkbox, .poser-group-legend { min-height: 32px; }
     .poser-group-legend { align-items: center; }
 }
 .nicegui-content { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right));

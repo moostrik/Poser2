@@ -1,0 +1,104 @@
+"""The page in a browser: every widget one row high or a whole number of rows, and a number's digit drag. Starts
+`widget_page` on a free port and opens it in Edge through Playwright."""
+
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from playwright.sync_api import Browser, Page, sync_playwright
+
+ROW = 40            # px, a control's box, as panel.css has it
+GUTTER = 8          # px between two rows
+PIXELS = 8          # px of pointer travel per step of the held digit, as drag_number.js has it
+START = 30.0        # s the server may take to start
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class TestPage(unittest.TestCase):
+    server: subprocess.Popen
+    browser: Browser
+    page: Page
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        port = free_port()
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.server = subprocess.Popen([sys.executable, "-m", "modules.panel.tests.widget_page", str(port),
+                                       str(Path(cls.folder.name) / "state.json")], cwd=ROOT,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            started = time.perf_counter()
+            while True:
+                try:
+                    socket.create_connection(("127.0.0.1", port), 0.2).close()
+                    break
+                except OSError:
+                    if time.perf_counter() - started > START or cls.server.poll() is not None:
+                        raise RuntimeError("the widget page did not start")
+                    time.sleep(0.2)
+            cls.playwright = sync_playwright().start()
+            cls.browser = cls.playwright.chromium.launch(channel="msedge")
+            cls.page = cls.browser.new_page(viewport={"width": 1100, "height": 1600})
+            cls.page.goto(f"http://127.0.0.1:{port}/")
+            cls.page.wait_for_selector(".poser-field[data-description=timeline]")
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if getattr(cls, "browser", None) is not None:
+            cls.browser.close()
+        if getattr(cls, "playwright", None) is not None:
+            cls.playwright.stop()
+        cls.server.terminate()
+        cls.server.wait(10)
+        cls.folder.cleanup()
+
+    def heights(self) -> dict[str, float]:
+        """Each shown field's control by its description, the height of its box."""
+        return self.page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('.poser-field')]
+            .filter(f => f.offsetParent)
+            .map(f => [f.dataset.description, f.firstElementChild.getBoundingClientRect().height]))""")
+
+    def test_every_widget_is_a_row_or_whole_rows_high(self) -> None:
+        heights = self.heights()
+        self.assertGreaterEqual(len(heights), 24)
+        for name, height in heights.items():
+            with self.subTest(name=name):
+                rows = round((height + GUTTER) / (ROW + GUTTER))
+                self.assertGreaterEqual(rows, 1)
+                self.assertAlmostEqual(height, rows * ROW + (rows - 1) * GUTTER, delta=0.5)
+
+    def drag(self, digit: int, dx: float) -> str:
+        """Drag the number field's *digit*-th character by *dx* px; its text after."""
+        number = self.page.locator(".poser-field[data-description=number] .poser-digits")
+        box = number.locator(f"[data-index='{digit}']").bounding_box()
+        assert box is not None
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        self.page.mouse.move(x, y)
+        self.page.mouse.down()
+        self.page.mouse.move(x + dx, y, steps=4)
+        self.page.mouse.up()
+        return number.inner_text()
+
+    def test_a_digit_drag_steps_its_place_and_clamps(self) -> None:
+        # the number is 1.0, 0 to 5: its ones are character 0, its tenths character 2
+        self.assertEqual(self.drag(0, 2 * PIXELS + 2), "3.0")
+        self.assertEqual(self.drag(2, -3 * PIXELS - 2), "2.7")
+        self.assertEqual(self.drag(0, 10 * PIXELS), "5.0")
+        self.assertEqual(self.drag(0, -20 * PIXELS), "0.0")
+
+
+if __name__ == "__main__":
+    unittest.main()

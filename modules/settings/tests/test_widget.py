@@ -26,7 +26,7 @@ class Probe(BaseSettings):
     modes = Field([Mode.A])
     weights = Field([1.0, 2.0])
     switches = Field([True, False])
-    knob = Field(0.5, widget=Widget.knob)
+    typed = Field(0.5, min=0.0, max=1.0, widget=Widget.number)
 
 
 class TestAccepts(unittest.TestCase):
@@ -43,7 +43,7 @@ class TestAccepts(unittest.TestCase):
             self.assertFalse(w.accepts(int))
 
     def test_numeric_widgets_reject_bool(self):
-        for w in (Widget.slider, Widget.log_slider, Widget.number, Widget.knob, Widget.number_field):
+        for w in (Widget.slider, Widget.log_slider, Widget.number, Widget.number_field):
             self.assertTrue(w.accepts(int))
             self.assertTrue(w.accepts(float))
             self.assertFalse(w.accepts(bool))
@@ -98,7 +98,7 @@ class TestResolve(unittest.TestCase):
                 self.assertIs(Widget.resolve(self.fields[name]), widget)
 
     def test_keeps_a_set_widget(self):
-        self.assertIs(Widget.resolve(self.fields["knob"]), Widget.knob)
+        self.assertIs(Widget.resolve(self.fields["typed"]), Widget.number)
 
 
 class TestWidgetClass(unittest.TestCase):

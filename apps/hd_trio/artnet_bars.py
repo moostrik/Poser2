@@ -33,7 +33,7 @@ class RgbwChannelOrder(IntEnum):
 
 class ArtNetBarsSettings(ArtNetSenderSettings):
     channel_order: Field[RgbwChannelOrder] = Field(RgbwChannelOrder.RGBW, description="DMX channel order (e.g., RGBW, GRBW, WRGB)")
-    pixels: Field[int]                 = Field(90, min=1, max=128, access=Field.INIT, widget=Widget.knob, description="Number of RGBW pixels per bar")
+    pixels: Field[int]                 = Field(90, min=1, max=128, access=Field.INIT, widget=Widget.number, description="Number of RGBW pixels per bar")
     color: Field[Color]                = Field(Color(1.0, 0.0, 0.0), widget=Widget.color, description="Accent color for lit pixels")
     white_strength: Field[float]       = Field(0.5, min=0.0, max=1.0, description="Base white intensity for all pixels")
     color_strength: Field[float]       = Field(0.5, min=0.0, max=1.0, description="Accent color intensity")

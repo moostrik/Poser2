@@ -26,7 +26,6 @@ from modules.settings import BaseSettings, Field, Widget
 
 from .slot import Curve
 
-KNOB = Widget.knob
 CURVE = 36                      # the Curve select's width: narrower than a select's own
 
 
@@ -36,20 +35,20 @@ class StrobeSettings(BaseSettings):
     button sets every Bypass of the strobe, or clears them when all are set; what it does is the
     caller's."""
     bypass_all:    Field[bool]  = Field(False, widget=Widget.button,                          label="Bypass All", description="Bypass every slot, so the panel plays this strobe; again to lift them all", block=True)
-    rate:          Field[float] = Field(0.0,  min=0.0,  max=16.0, step=1.0,  widget=KNOB, label="Base",   description="Strobes per second: 0 off, else 1, 2, 4, 8 or 16", block=True)
-    rate_amount:   Field[float] = Field(0.0,  min=-16.0, max=16.0, step=1.0, widget=KNOB, label="Amount", description="How far the source moves the rate (strobes per second)")
+    rate:          Field[float] = Field(0.0,  min=0.0,  max=16.0, step=1.0,  widget=Widget.number, label="Base",   description="Strobes per second: 0 off, else 1, 2, 4, 8 or 16", block=True)
+    rate_amount:   Field[float] = Field(0.0,  min=-16.0, max=16.0, step=1.0, widget=Widget.number, label="Amount", description="How far the source moves the rate (strobes per second)")
     rate_curve:    Field[Curve] = Field(Curve.LINEAR,                        width=CURVE, label="Curve",  description="How the source's magnitude is eased")
     rate_bypass:   Field[bool]  = Field(False,                                            label="Bypass", description="Switch the modulation off: the rate is its base", access=Field.READWRITE)
-    width:         Field[float] = Field(0.5,  min=0.0,  max=1.0,  step=0.01, widget=KNOB, label="Base",   description="Lit part of every cycle: 0 always dark, 1 always lit", block=True)
-    width_amount:  Field[float] = Field(0.0,  min=-1.0, max=1.0,  step=0.01, widget=KNOB, label="Amount", description="How far the source moves the width")
+    width:         Field[float] = Field(0.5,  min=0.0,  max=1.0,  step=0.01, widget=Widget.number, label="Base",   description="Lit part of every cycle: 0 always dark, 1 always lit", block=True)
+    width_amount:  Field[float] = Field(0.0,  min=-1.0, max=1.0,  step=0.01, widget=Widget.number, label="Amount", description="How far the source moves the width")
     width_curve:   Field[Curve] = Field(Curve.LINEAR,                        width=CURVE, label="Curve",  description="How the source's magnitude is eased")
     width_bypass:  Field[bool]  = Field(False,                                            label="Bypass", description="Switch the modulation off: the width is its base", access=Field.READWRITE)
-    phase:         Field[float] = Field(0.0,  min=-0.5, max=0.5,  step=0.01, widget=KNOB, label="Base",   description="Where the cycle starts (cycles)", block=True)
-    phase_amount:  Field[float] = Field(0.0,  min=-1.0, max=1.0,  step=0.01, widget=KNOB, label="Amount", description="How far the source moves the phase (cycles)")
+    phase:         Field[float] = Field(0.0,  min=-0.5, max=0.5,  step=0.01, widget=Widget.number, label="Base",   description="Where the cycle starts (cycles)", block=True)
+    phase_amount:  Field[float] = Field(0.0,  min=-1.0, max=1.0,  step=0.01, widget=Widget.number, label="Amount", description="How far the source moves the phase (cycles)")
     phase_curve:   Field[Curve] = Field(Curve.LINEAR,                        width=CURVE, label="Curve",  description="How the source's magnitude is eased")
     phase_bypass:  Field[bool]  = Field(False,                                            label="Bypass", description="Switch the modulation off: the phase is its base", access=Field.READWRITE)
-    shift:         Field[float] = Field(0.0,  min=-1.0, max=1.0,  step=0.01, widget=KNOB, label="Base",   description="Line-to-line shift: 0 in step, 0.5 quarter cycle, 1 opposite; < 0 inward", block=True)
-    shift_amount:  Field[float] = Field(0.0,  min=-1.0, max=1.0,  step=0.01, widget=KNOB, label="Amount", description="How far the source moves the shift (half cycles per line)")
+    shift:         Field[float] = Field(0.0,  min=-1.0, max=1.0,  step=0.01, widget=Widget.number, label="Base",   description="Line-to-line shift: 0 in step, 0.5 quarter cycle, 1 opposite; < 0 inward", block=True)
+    shift_amount:  Field[float] = Field(0.0,  min=-1.0, max=1.0,  step=0.01, widget=Widget.number, label="Amount", description="How far the source moves the shift (half cycles per line)")
     shift_curve:   Field[Curve] = Field(Curve.LINEAR,                        width=CURVE, label="Curve",  description="How the source's magnitude is eased")
     shift_bypass:  Field[bool]  = Field(False,                                            label="Bypass", description="Switch the modulation off: the shift is its base", access=Field.READWRITE)
 

@@ -11,6 +11,8 @@ from nicegui import ui
 
 from modules.utils import LogRingBuffer
 
+from .controls import ICON_BUTTON
+
 logger = logging.getLogger(__name__)
 
 LOG_DRAWER_DEFAULT_HEIGHT = '33vh'
@@ -65,17 +67,14 @@ def build_log_drawer(buf: LogRingBuffer | None) -> tuple:
         with ui.row().classes('w-full items-center gap-2').style(
             'padding: 4px 12px; background: var(--poser-box); border-bottom: 1px solid var(--poser-separator); flex-shrink: 0;'
         ):
-            ui.button(icon='terminal', on_click=lambda: toggle_holder[0]() if toggle_holder else None).props(
-                'dense flat size=sm color=primary'
-            ).tooltip('Hide panel')
+            ui.button(icon='terminal', on_click=lambda: toggle_holder[0]() if toggle_holder else None, color=None).props(
+                ICON_BUTTON).classes('poser-icon-button').tooltip('Hide panel')
 
-            time_btn = ui.button(icon='schedule', on_click=lambda: _toggle_time()).props(
-                'dense flat size=sm'
-            ).tooltip('Show Timestamps').classes('log-chip-inactive')
+            time_btn = ui.button(icon='schedule', on_click=lambda: _toggle_time(), color=None).props(
+                ICON_BUTTON).tooltip('Show Timestamps').classes('poser-icon-button log-chip-inactive')
 
-            source_btn = ui.button(icon=_LOG_SOURCE_ICON, on_click=lambda: _toggle_source()).props(
-                'dense flat size=sm'
-            ).tooltip('Show Source')
+            source_btn = ui.button(icon=_LOG_SOURCE_ICON, on_click=lambda: _toggle_source(), color=None).props(
+                ICON_BUTTON).classes('poser-icon-button').tooltip('Show Source')
 
             chips: dict[str, ui.element] = {}
             for level_name in _LOG_LEVELS:
@@ -90,9 +89,8 @@ def build_log_drawer(buf: LogRingBuffer | None) -> tuple:
 
             ui.element('div').classes('flex-1')
 
-            ui.button(icon='delete_sweep', on_click=lambda: _clear_log()).props(
-                'dense flat size=sm color=primary'
-            ).tooltip('Clear log')
+            ui.button(icon='delete_sweep', on_click=lambda: _clear_log(), color=None).props(
+                ICON_BUTTON).classes('poser-icon-button').tooltip('Clear log')
 
         log_area = ui.element('div').style(
             'flex: 1; overflow-y: auto; padding: 4px 0;'

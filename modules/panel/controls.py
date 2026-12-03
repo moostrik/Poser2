@@ -19,22 +19,22 @@ from nicegui import ui
 from modules.settings import BaseSettings, Field, Access, Widget
 from modules.utils import Color, Point2f, Rect, Verdict
 
-from .knob import Knob, CHANGE_THROTTLE
+from .drag_number import CHANGE_THROTTLE, DragNumber
 
 VALUE_DIGITS: int = 3       # the room a status badge keeps for its value
 COLUMNS: int = 12           # the columns of a group's grid
 GROUP_DEPTHS: int = 3       # the fills of nested group boxes, a step lighter each (panel.css); deeper ones keep the last
 GROUP_HUES: int = 5         # the hues the top groups take in turn (panel.css, `poser-hue-N`)
-# The columns a widget spans at least; the widgets that show a list or a line of values fill the row, a layer list
-# half of it, so two sit side by side
+# The columns a widget spans at least: a list a third of the row, a layer list half of it, so two sit side by side; a
+# timeline and a textarea the whole row
 SPANS: dict[Widget, int] = {
     Widget.switch: 2, Widget.button: 1, Widget.status: 2,
-    Widget.slider: 4, Widget.log_slider: 4, Widget.number: 2, Widget.knob: 2, Widget.number_field: 2,
+    Widget.slider: 4, Widget.log_slider: 4, Widget.number: 2, Widget.number_field: 2,
     Widget.timeline: 12,
     Widget.select: 4, Widget.radio: 4,
     Widget.input: 4, Widget.ip_field: 4, Widget.textarea: 12, Widget.text_select: 4, Widget.path_select: 4,
-    Widget.color: 3, Widget.color_alpha: 12, Widget.point2f: 12, Widget.rect: 12,
-    Widget.checklist: 12, Widget.playlist: 12, Widget.order: 12, Widget.number_list: 12, Widget.switch_list: 12,
+    Widget.color: 3, Widget.color_alpha: 4, Widget.point2f: 3, Widget.rect: 5,
+    Widget.checklist: 4, Widget.playlist: 4, Widget.order: 4, Widget.number_list: 4, Widget.switch_list: 4,
     Widget.layer_list: 6,
 }
 
@@ -43,6 +43,8 @@ VERDICT_CLASSES: dict[str, str] = {Verdict.GREY.name: "poser-light-unknown", Ver
                                    Verdict.AMBER.name: "poser-light-warning", Verdict.RED.name: "poser-light-error"}
 
 ElementT = TypeVar('ElementT', bound=ui.element)
+
+ICON_BUTTON = "dense flat :ripple=false"     # the props of an icon that is a button (`.poser-icon-button`, panel.css)
 
 
 # -- Shared helpers ----------------------------------------------------------
@@ -250,6 +252,24 @@ class Control:
                 ui.tooltip(self.description).props('delay=500')
         return title
 
+    def box(self, classes: str = "") -> Any:
+        """The widget's box in the current slot, Quasar's outlined dense field (QField), the name inside at its left
+        (`prepend`); returns the slot the control goes in, at the right. The box is `box_element`."""
+        self.box_element: ui.element = ui.element("q-field").props(
+            "outlined dense hide-bottom-space" + self.lock()).classes(f"poser-box-field w-full {classes}")
+        with self.box_element.add_slot("prepend"):
+            self.title(classes="truncate")
+        return self.box_element.add_slot("control")
+
+    def named(self, element: ElementT, *, lock: str | None = None) -> ElementT:
+        """*element*, a Quasar field (an input, a select), as the widget's box: outlined and dense, the name inside at
+        its left (`prepend`), the value at the right. `lock` replaces the lock prop."""
+        element.props("outlined dense hide-bottom-space input-class=text-right"
+                      + (self.lock() if lock is None else lock)).classes("poser-box-field w-full")
+        with element.add_slot("prepend"):
+            self.title(classes="truncate")
+        return element
+
     def tooltip(self, element: ElementT) -> ElementT:
         """Attach the description as a tooltip to a control that carries its own label."""
         return _attach_tooltip(element, self.description)
@@ -285,28 +305,27 @@ CONTROLS: dict[Widget, type[Control]] = {}     # filled by Control.__init_subcla
 # -- bool controls -------------------------------------------------------------
 
 class Switch(Control):
+    """A switch: its whole box is its click target, its name included; the pill shows the state."""
     widget = Widget.switch
     natural = True
 
     def build(self) -> None:
-        self.element = self.tooltip(ui.switch(self.label, value=self.shown).props(
-            "dense" + self.lock(readonly=False)
-        ))
+        with self.box("poser-switch-box"):
+            self.element = ui.switch(value=self.shown).props("dense" + self.lock(readonly=False))
         if not self.locked:
-            self.element.on_value_change(lambda e: self.commit(e.value))
+            self.box_element.on("click", lambda: self.commit(not self.value()))
 
     def show(self, value: Any) -> None:
         self.element.set_value(value)
 
 
-class Status(Control):
-    """Read-only light: one badge carrying the field's label in its verdict's color (`Verdict`), with OK when green, else
-    WARNING; with ``options`` naming the field of its value, the label and that value.
+VERDICT_WORDS: dict[str, str] = {Verdict.GREY.name: "", Verdict.GREEN.name: "OK", Verdict.AMBER.name: "WARNING",
+                                 Verdict.RED.name: "ERROR"}
 
-    Both texts sit in the same grid cell and only one is visible, so the badge is always as wide as
-    the longer one and does not jump in size when the value flips. A value's badge has room for the
-    widest value.
-    """
+
+class Status(Control):
+    """A status light: its name, the verdict's word or, with ``options`` naming the field of its value, that value,
+    and a flat lamp at the right in its verdict's color (`Verdict`), the box's edge in that color."""
     widget = Widget.status
     natural = True
 
@@ -322,44 +341,28 @@ class Status(Control):
         return super().value(), [getattr(self.settings, field.name) for field in self._values]
 
     def build(self) -> None:
-        if self._values:
-            room: int = len(self.label) + 1 + VALUE_DIGITS
-            with ui.badge(color=None).classes("poser-readout poser-light justify-center").style(
-                    f"min-width: calc({room}ch + 16px); font-variant-numeric: tabular-nums") as badge:
-                self.text = ui.label()
-            self.badge = self.tooltip(badge)
-            self.show(self.shown)
-            return
-        with ui.badge(color=None).classes("poser-readout poser-light").style("display: inline-grid") as badge:
-            self.ok_text = ui.label(f"{self.label} OK").classes("text-center").style("grid-area: 1 / 1")
-            self.warning_text = ui.label(f"{self.label} WARNING").classes("text-center").style("grid-area: 1 / 1")
-        self.badge = self.tooltip(badge)
+        with self.box("poser-status"):
+            self.text = ui.label().classes("poser-value")
+            ui.element("span").classes("poser-lamp")
         self.show(self.shown)
 
     def show(self, value: Any) -> None:
         verdict, values = value
-        if self._values:
-            self.text.set_text(f"{self.label} {format_readout(values[0])}")
-        else:
-            ok: bool = verdict.name in (Verdict.GREEN.name, Verdict.GREY.name)
-            shown, hidden = (self.ok_text, self.warning_text) if ok else (self.warning_text, self.ok_text)
-            shown.classes(remove="invisible")
-            hidden.classes(add="invisible")
-        self.badge.classes(add=VERDICT_CLASSES[verdict.name],
-                           remove=" ".join(c for name, c in VERDICT_CLASSES.items() if name != verdict.name))
+        self.text.set_text(format_readout(values[0]) if self._values else VERDICT_WORDS[verdict.name])
+        self.box_element.classes(add=VERDICT_CLASSES[verdict.name],
+                                 remove=" ".join(c for name, c in VERDICT_CLASSES.items() if name != verdict.name))
 
 
 class ActionButton(Control):
-    """A button that fires the field's callbacks; it holds no value and binds nothing."""
+    """A button that fires the field's callbacks: a grey filled box, its word centered, in the group's hue only while
+    pressed; it holds no value and binds nothing."""
     widget = Widget.button
     natural = True
 
     def build(self) -> None:
-        props = "dense disable" if self.locked else "dense"
-        self.button = ui.button(self.label, on_click=lambda: self.field.fire(self.settings)).props(props)
+        self.button = ui.button(self.label, on_click=lambda: self.field.fire(self.settings), color=None).props(
+            "unelevated no-caps :ripple=false" + self.lock(readonly=False)).classes("poser-button w-full")
         _attach_tooltip(self.button, self.description or None)
-        if self.locked:
-            self.button.disable()
 
     def show(self, value: Any) -> None:
         pass
@@ -391,7 +394,8 @@ BAR_PRESS: str = """(e) => {
 
 
 class Timeline(Control):
-    """One bar with two handles, filling from the in handle up to the position, and the three times below.
+    """One bar with two handles, filling from the in handle up to the position, the in time before it, the out time
+    and the position after it.
 
     The field holds the handles as fractions of the length; ``options`` names a field with the
     position and the length in seconds. The times follow a handle while it is dragged, and the
@@ -409,15 +413,13 @@ class Timeline(Control):
         self.drag_field = self.field.drag
         self.seek_field = self.field.seek
         self.position: list[float] = self._read_position()
-        with ui.column().classes("w-full gap-0"):
-            self.title()
-            with ui.element("div").classes("poser-timeline w-full") as self.bar:
+        with self.box():
+            self.in_time = ui.label().classes("poser-value")
+            with ui.element("div").classes("poser-timeline") as self.bar:
                 self.range = ui.range(min=0.0, max=1.0, step=0.0001, value=self._handles(self.shown)).props(
                     "dense" + self.lock()).classes("w-full")
-            with ui.row().classes("w-full justify-between flex-nowrap"):
-                self.in_time = ui.label()
-                self.head_time = ui.label()
-                self.out_time = ui.label()
+            self.out_time = ui.label().classes("poser-value")
+            self.head_time = ui.label().classes("poser-value poser-dim")
         self._show_times(self.shown)
         self._show_position()
         self.range.on_value_change(lambda _e: (self._show_times(self._dragged()), self._show_position()))
@@ -485,53 +487,32 @@ class Timeline(Control):
         self.head_time.set_text(format_time(position))
 
 
+SLIDER_ROOM: list[str] = ["0" * 14]     # the text a slider's span fits: room for its track and its value
+
+
 class Slider(Control):
-    """A slider with a number input beside its title; the input commits typed values, clamped."""
+    """A slider with its value beside it, dragged per digit; the value commits clamped."""
     widget = Widget.slider
 
     def build(self) -> None:
         field = self.field
         assert field.min is not None and field.max is not None
         step = self.step()
-        with ui.column().classes("w-full gap-1"):
-            with ui.row().classes("w-full items-center justify-between flex-nowrap"):
-                self.fit(self.title(classes="flex-1 truncate"), [self.label])
-                self.input = ui.number(
-                    value=self.shown, step=step, format=f"%.{self.decimals()}f",
-                ).props(f"dense borderless data-step={step}" + self.lock()).classes("poser-slider-value")
-            self.slider = ui.slider(
-                min=field.min, max=field.max, step=step, value=self.shown,
-            ).props("dense" + self.lock()).classes("w-full")
-
-        # The relay between the slider and its input, not an echo guard: each one updates the
-        # other, and the lock keeps that from going round.
-        self._updating = False
+        with self.box():
+            self.slider = ui.slider(min=field.min, max=field.max, step=step, value=self.shown).props(
+                "dense" + self.lock()).classes("poser-slider")
+            self.number = DragNumber(self.shown, min=field.min, max=field.max, step=step, decimals=self.decimals(),
+                                     readonly=self.locked)
+        self.fit(self.box_element, SLIDER_ROOM)
         if self.locked:
             return
-
-        def on_slider_change(e):
-            if not self._updating:
-                self._updating = True
-                self.input.set_value(e.value)
-                self._updating = False
-        self.slider.on_value_change(on_slider_change)
-
-        def commit_slider(val):
-            if val is not None:
-                self.commit(field.type_(val))
-        _commit_while_dragging(self.slider, commit_slider)
-
-        def commit_input(val):
-            if self._updating or val is None:
-                return
-            self._updating = True
-            self.commit(max(field.min, min(field.max, field.type_(val))))
-            self._updating = False
-        _commit_typed(self.input, commit_input)
+        self.slider.on_value_change(lambda e: self.number.set_value(e.value) if e.value is not None else None)
+        _commit_while_dragging(self.slider, lambda val: self.commit(field.type_(val)) if val is not None else None)
+        self.number.on_change(lambda val: self.commit(field.type_(val)) if val is not None else None)
 
     def show(self, value: Any) -> None:
         self.slider.set_value(value)
-        self.input.set_value(value)
+        self.number.set_value(value)
 
 
 def log_position(value: float) -> float:
@@ -544,128 +525,72 @@ def log_value(position: float) -> float:
     return float(f"{10.0 ** position:.3g}")
 
 
-def log_step(value: float) -> float:
-    """The arrow step of a log slider's number input: a tenth of the value's decade."""
-    return float(f"{10.0 ** (math.floor(math.log10(value)) - 1):.1g}")
+def log_decimals(value: float) -> int:
+    """The decimals that show a log slider's value to 3 significant digits."""
+    return max(0, 2 - math.floor(math.log10(value))) if value > 0 else 2
 
 
 class LogSlider(Control):
-    """Slider over log10(min)..log10(max); the number input holds the real value."""
+    """A slider over log10(min)..log10(max), its track tapered, with the real value beside it, dragged per digit."""
     widget = Widget.log_slider
 
     def build(self) -> None:
         field = self.field
         assert field.min is not None and field.max is not None
-        with ui.column().classes("w-full gap-1"):
-            with ui.row().classes("w-full items-center justify-between flex-nowrap"):
-                self.fit(self.title(classes="flex-1 truncate"), [self.label])
-                # HTML min is 0, not field.min: the browser steps in multiples of step counted
-                # from min, so 0 keeps the values round. field.min is enforced on commit.
-                self.input = ui.number(
-                    value=self.shown, min=0, max=field.max,
-                    step=log_step(self._clamp(self.shown)), format="%.3g",
-                ).props("dense borderless" + self.lock()).classes("poser-slider-value")
-            self.slider = ui.slider(
-                min=log_position(field.min), max=log_position(field.max),
-                step=0.01, value=log_position(self._clamp(self.shown)),
-            ).props("dense" + self.lock()).classes("w-full")
-
-        self._updating = False
-
-        def on_input_change(e):
-            # The arrow step follows the value (a tenth of its decade) on every change, not
-            # only on commit: a held arrow keeps stepping in the browser without committing.
-            if e.value is not None and e.value > 0:
-                self.input.props(f"step={log_step(self._clamp(e.value))}")
-        self.input.on_value_change(on_input_change)
-
+        value: float = self._clamp(self.shown)
+        with self.box():
+            self.slider = ui.slider(min=log_position(field.min), max=log_position(field.max), step=0.01,
+                                    value=log_position(value)).props("dense" + self.lock()).classes(
+                                        "poser-slider poser-log-slider")
+            self.number = DragNumber(self.shown, min=field.min, max=field.max, step=0.001,
+                                     decimals=log_decimals(value), readonly=self.locked)
+        self.fit(self.box_element, SLIDER_ROOM)
         if self.locked:
             return
+        _commit_while_dragging(self.slider, lambda pos: self.commit(
+            field.type_(self._clamp(log_value(pos)))) if pos is not None else None)
 
-        def on_slider_change(e):
-            if not self._updating:
-                self._updating = True
-                self.input.set_value(log_value(e.value))
-                self._updating = False
-        self.slider.on_value_change(on_slider_change)
-
-        def commit_slider(pos):
-            if pos is not None:
-                self.commit(field.type_(self._clamp(log_value(pos))))
-        _commit_while_dragging(self.slider, commit_slider)
-
-        def commit_input(val):
-            if self._updating or val is None:
-                return
-            self._updating = True
-            self.commit(field.type_(self._clamp(float(f"{val:.3g}"))))
-            self.slider.set_value(log_position(self.shown))
-            self._updating = False
-        _commit_typed(self.input, commit_input)
+        def commit_number(val: float | None) -> None:
+            if val is not None:
+                self.commit(field.type_(self._clamp(float(f"{val:.3g}"))))
+                self.slider.set_value(log_position(self.shown))
+        self.number.on_change(commit_number)
 
     def _clamp(self, v: float) -> float:
         assert self.field.min is not None and self.field.max is not None
         return max(self.field.min, min(self.field.max, v))
 
     def commit(self, value: Any) -> None:
-        """Write the value and show it in the input only: the slider stands where the user put it,
+        """Write the value and show it in the number only: the slider stands where the user put it,
         and the committed value's position lies between its steps."""
         self.write(value)
-        self.input.set_value(self.shown)
+        self._show_number(self.shown)
+
+    def _show_number(self, value: float) -> None:
+        self.number.set_decimals(log_decimals(value))
+        self.number.set_value(value)
 
     def show(self, value: Any) -> None:
-        self._updating = True
         self.slider.set_value(log_position(self._clamp(value)))
-        self.input.set_value(value)
-        self._updating = False
+        self._show_number(value)
 
 
 class Number(Control):
+    """A number dragged per digit; with a min and a max, a small upright bar beside it shows where it sits in its
+    range."""
     widget = Widget.number
-
-    def build(self) -> None:
-        self.input = self.fit(self.tooltip(ui.number(
-            label=self.label, value=self.shown, step=self.step(), format=f"%.{self.decimals()}f",
-        ).props(f"dense outlined data-step={self.step()}" + self.lock()).classes("w-full")), [self.label])
-        if not self.locked:
-            _commit_typed(self.input, lambda val: self.commit(self.field.type_(val)) if val is not None else None)
-
-    def show(self, value: Any) -> None:
-        self.input.set_value(value)
-
-
-class KnobControl(Control):
-    """The knob shows its own value while the user turns it; every change is answered with the
-    setting's value (``commit`` shows it), so the knob never keeps a value the field refused."""
-    widget = Widget.knob
+    natural = True
 
     def build(self) -> None:
         field = self.field
-        step = self.step()
-        # The knob shows its value as it is, so a value that is not on the step's grid (a read-only
-        # knob fed by the app) is shown to the step's decimals and not with a float's tail.
-        self._decimals = self.decimals()
-        # The title goes into the knob's caption, above the value and beside the dial.
-        with Knob(
-            self._rounded(self.shown),
-            min=field.min if field.min is not None else 0,
-            max=field.max if field.max is not None else 100,
-            step=step, default=field.default, decimals=self._decimals, readonly=self.locked,
-        ) as self.knob:
-            self.title(classes="truncate max-w-full")
+        with self.box():
+            self.number = DragNumber(self.shown, min=field.min, max=field.max, step=self.step(),
+                                     decimals=self.decimals(), readonly=self.locked, bar=True)
         if not self.locked:
-            def on_change(val):
-                if val is not None:
-                    self.commit(field.type_(val))
-                else:
-                    self.show(self.value())
-            self.knob.on_change(on_change)
-
-    def _rounded(self, v: Any) -> Any:
-        return self.field.type_(round(v, self._decimals)) if v is not None else v
+            self.number.on_change(lambda val: self.commit(field.type_(val)) if val is not None else None)
 
     def show(self, value: Any) -> None:
-        self.knob.set_value(self._rounded(value))
+        self.number.set_value(value)
 
 
 # -- enum controls -------------------------------------------------------------
@@ -686,11 +611,8 @@ class Select(Control):
 
     def build(self) -> None:
         options = enum_options(self.field)
-        self.select = self.tooltip(ui.select(options=options, value=self.shown, label=self.label).props(
-            "dense outlined" + self.lock()
-        ))
-        self.select.classes("w-full")
-        self.fit(self.select, [self.label, *options.values()])     # its longest option, as a native select
+        self.select = self.named(ui.select(options=options, value=self.shown))
+        self.fit(self.select, list(options.values()))     # its longest option, as a native select
         if not self.locked:
             self.select.on_value_change(lambda e: self.commit(e.value))
 
@@ -705,11 +627,9 @@ class TextSelect(Control):
     def build(self) -> None:
         self.options_field = self.field.options
         self.options = list(getattr(self.settings, self.options_field.name)) if self.options_field else []
-        self.select = self.tooltip(ui.select(
-            options=self.options, value=self.shown if self.shown in self.options else None, label=self.label,
-        ).props("dense outlined" + self.lock()))
-        self.select.classes("w-full")
-        self.fit(self.select, [self.label, *map(str, self.options)])
+        self.select = self.named(ui.select(options=self.options,
+                                           value=self.shown if self.shown in self.options else None))
+        self.fit(self.select, list(map(str, self.options)))
         if not self.locked:
             def on_change(e):
                 if e.value is None:     # the select clears itself when its options change; not a choice
@@ -726,7 +646,7 @@ class TextSelect(Control):
             if options != self.options:
                 self.options = options
                 self.select.options = options
-                self.fit(self.select, [self.label, *map(str, options)])
+                self.fit(self.select, list(map(str, options)))
                 self.select.update()
                 self.show(self.value())     # re-apply the value the new options may have cleared
         super().refresh()
@@ -762,24 +682,25 @@ def path_label(path: str) -> str:
 
 class PathSelect(Control):
     """A dotted path from the current list of another field (``options``), picked in one nested list: a box like a
-    select's, its title small inside it, showing the path and opening a list of its top level, steps and paths
-    side by side. A step expands in place, its level underneath in an inner box (``poser-box``), as the
-    nested panels do; the list opens with the shown path's steps expanded and the path marked. A pick writes the
-    field and the list stays open; it closes on a click outside or on Escape. Binds both, always."""
+    select's showing the path and opening a list of its top level, steps and paths side by side. A step expands in
+    place, its level underneath in an inner box (``poser-box``), as the nested panels do; the list opens with the
+    shown path's steps expanded and the path marked. A pick writes the field and the list stays open; it closes on a
+    click outside or on Escape. Binds both, always."""
     widget = Widget.path_select
 
     def build(self) -> None:
         self.options_field = self.field.options
         self.paths: list[str] = list(getattr(self.settings, self.options_field.name)) if self.options_field else []
         self.items: dict[str, ui.item] = {}         # the list's paths, as filled last
-        # A box like a select's, its title small inside it; the input only shows the path, typing does nothing
-        self.box = self.tooltip(ui.input(label=self.label, value=path_label(self.shown)).props(
-            "dense outlined readonly" + self.lock(readonly=False)))
-        self.box.classes("w-full cursor-pointer")
-        self.fit(self.box, [self.label, *map(path_label, self.paths)])
+        # A box like a select's; the input only shows the path, typing does nothing
+        self.path_box = self.named(ui.input(value=path_label(self.shown)), lock=self.lock(readonly=False)).props("readonly")
+        self.path_box.classes("cursor-pointer")
+        with self.path_box.add_slot("append"):
+            ui.icon("arrow_drop_down").classes("poser-icon")
+        self.fit(self.path_box, list(map(path_label, self.paths)))
         if self.locked:
             return
-        with self.box:
+        with self.path_box:
             # no focus taken or given back: a focus on the box would scroll the page back to it when the list closes
             self.menu = ui.menu().props('anchor="bottom left" self="top left" no-focus no-refocus')
         self.menu.on('before-show', lambda _: self._fill())
@@ -812,12 +733,12 @@ class PathSelect(Control):
             paths: list[str] = list(getattr(self.settings, self.options_field.name))
             if paths != self.paths:
                 self.paths = paths      # the menu takes them when it opens
-                self.fit(self.box, [self.label, *map(path_label, paths)])
-                self.box.update()
+                self.fit(self.path_box, list(map(path_label, paths)))
+                self.path_box.update()
         super().refresh()
 
     def show(self, value: Any) -> None:
-        self.box.set_value(path_label(value))
+        self.path_box.set_value(path_label(value))
         for key, item in self.items.items():
             if key == value:
                 item.props('active')
@@ -826,14 +747,15 @@ class PathSelect(Control):
 
 
 class Radio(Control):
+    """Segments side by side, white text with no outline; the chosen one is filled in the group's hue."""
     widget = Widget.radio
     natural = True
 
     def build(self) -> None:
         options = enum_options(self.field)
-        with ui.column().classes("gap-1"):
-            self.title()
-            self.toggle = ui.toggle(options=options, value=self.shown).props("dense" + self.lock())
+        with self.box("poser-radio"):
+            self.toggle = ui.toggle(options=options, value=self.shown).props(
+                "dense unelevated no-caps toggle-color=primary" + self.lock())
         if not self.locked:
             self.toggle.on_value_change(lambda e: self.commit(e.value))
 
@@ -847,8 +769,7 @@ class Input(Control):
     widget = Widget.input
 
     def build(self) -> None:
-        self.input = self.fit(self.tooltip(ui.input(label=self.label, value=self.shown).props(
-            "dense outlined" + self.lock())), [self.label])
+        self.input = self.fit(self.named(ui.input(value=self.shown)), [str(self.shown)])
         if not self.locked:
             _commit_typed(self.input, self.commit)
 
@@ -866,9 +787,8 @@ class IpField(Control):
         return len(parts) == 4 and all(p.isdigit() and 0 <= int(p) <= 255 for p in parts)
 
     def build(self) -> None:
-        self.input = self.fit(self.tooltip(ui.input(
-            label=self.label, value=self.shown, validation={"": self.is_valid},
-        ).props('dense outlined hide-bottom-space' + self.lock()).classes("w-full")), [self.label])
+        self.input = self.fit(self.named(ui.input(value=self.shown, validation={"": self.is_valid})),
+                              ["000.000.000.000"])
         if not self.locked:
             _commit_typed(self.input, lambda val: self.commit(val) if self.is_valid(val) else None)
 
@@ -892,9 +812,8 @@ class NumberField(Control):
         return True
 
     def build(self) -> None:
-        self.input = self.fit(self.tooltip(ui.input(
-            label=self.label, value=str(self.shown), validation={"": self.is_valid},
-        ).props('dense outlined hide-bottom-space' + self.lock()).classes("w-full")), [self.label])
+        self.input = self.fit(self.named(ui.input(value=str(self.shown), validation={"": self.is_valid})),
+                              [str(self.shown)])
         if not self.locked:
             _commit_typed(self.input, lambda val: self.commit(self.field.type_(val)) if self.is_valid(val) else None)
 
@@ -903,12 +822,11 @@ class NumberField(Control):
 
 
 class Textarea(Control):
+    """A text over two rows of the grid, its name at the top left."""
     widget = Widget.textarea
 
     def build(self) -> None:
-        self.textarea = self.tooltip(ui.textarea(label=self.label, value=self.shown).props(
-            "dense outlined" + self.lock()
-        ).classes("w-full"))
+        self.textarea = self.named(ui.textarea(value=self.shown)).classes("poser-textarea")
         if not self.locked:
             # Enter inserts a newline in a textarea, so commit on focus-out / change only.
             _commit_typed(self.textarea, self.commit, on_enter=False)
@@ -923,22 +841,19 @@ def _hex(value: Any) -> str:
     return value.to_hex() if isinstance(value, Color) else '#000000'     # a color field's own value
 
 
-class ColorControl(Control):
-    """A color input shown in its own color, with black or white text by its luminance."""
-    widget = Widget.color
+def _swatch(element: ui.element, hex_val: str) -> None:
+    """Show *hex_val* in the chip of *element*, a color input."""
+    element.style(f"--poser-swatch: {hex_val}")
 
-    @staticmethod
-    def _style(hex_val: str) -> str:
-        c = Color.from_hex(hex_val)
-        luminance = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
-        text = '#000000' if luminance > 0.5 else '#ffffff'     # a color field's own value
-        return f'background:{hex_val};border-radius:4px;color:{text}'
+
+class ColorControl(Control):
+    """A color: its chip, which opens the picker, and its code."""
+    widget = Widget.color
 
     def build(self) -> None:
         hex_val = _hex(self.shown)
-        self.input = self.fit(self.tooltip(ui.color_input(label=self.label, value=hex_val).props(
-            "dense outlined" + self.lock()
-        ).classes("w-full").style(self._style(hex_val))), [self.label])
+        self.input = self.fit(self.named(ui.color_input(value=hex_val)).classes("poser-color"), ["#000000"])     # a color field's own value
+        _swatch(self.input, hex_val)
         if self.locked:
             self.input.button.disable()  # readonly does not block the picker button
         else:
@@ -951,24 +866,23 @@ class ColorControl(Control):
     def show(self, value: Any) -> None:
         hex_val = _hex(value)
         self.input.set_value(hex_val)
-        self.input.style(self._style(hex_val))
+        _swatch(self.input, hex_val)
 
 
 class ColorAlpha(Control):
-    """A color input and a number input for the alpha, behind one value."""
+    """A color's chip and code and its alpha, dragged per digit, behind one value."""
     widget = Widget.color_alpha
+    natural = True
 
     def build(self) -> None:
-        with ui.column().classes("w-full gap-1"):
-            self.title()
-            with ui.row().classes("w-full items-end gap-2 no-wrap"):
-                self.input = ui.color_input(label="Color", value=_hex(self.shown)).props(
-                    "dense outlined" + self.lock()
-                ).classes("flex-1")
-                self.alpha = ui.number(
-                    label="A", value=self.shown.a if isinstance(self.shown, Color) else 1.0,
-                    min=0.0, max=1.0, step=0.01, format="%.2f",
-                ).props("dense outlined" + self.lock()).classes("flex-1")
+        hex_val = _hex(self.shown)
+        with self.box():
+            self.input = ui.color_input(value=hex_val).props(
+                "dense borderless hide-bottom-space input-class=text-right" + self.lock()).classes("poser-color")
+            ui.label("a").classes("poser-field-name")
+            self.alpha = DragNumber(self.shown.a if isinstance(self.shown, Color) else 1.0, min=0.0, max=1.0,
+                                    step=0.01, decimals=2, readonly=self.locked)
+        _swatch(self.input, hex_val)
         if self.locked:
             self.input.button.disable()  # readonly does not block the picker button
             return
@@ -976,25 +890,96 @@ class ColorAlpha(Control):
         def on_color_change(e):
             if e.value:
                 c = Color.from_hex(e.value)
-                self.commit(Color(c.r, c.g, c.b, float(self.alpha.value or 1.0)))
+                cur = self.value()
+                self.commit(Color(c.r, c.g, c.b, cur.a if isinstance(cur, Color) else 1.0))
         self.input.on_value_change(on_color_change)
 
         def commit_alpha(val):
             if val is not None:
                 cur = self.value()
                 self.commit(Color(cur.r, cur.g, cur.b, float(val)))
-        _commit_typed(self.alpha, commit_alpha)
+        self.alpha.on_change(commit_alpha)
 
     def show(self, value: Any) -> None:
         if isinstance(value, Color):
             self.input.set_value(value.to_hex())
+            _swatch(self.input, value.to_hex())
             self.alpha.set_value(value.a)
 
 
 # -- list controls -------------------------------------------------------------
 
+TITLE_ROW: int = 40     # px, a list's title row, the height of every box
+ROW: int = 32           # px, a list's row
+GRID_ROW: int = 40      # px, a row of a group's grid
+GUTTER: int = 8         # px between two rows of the grid, as panel.css has it
+
+
+def whole_rows(height: int) -> int:
+    """The height of the whole grid rows a box of *height* px takes: n rows and the gutters between them."""
+    rows: int = max(1, math.ceil((height + GUTTER) / (GRID_ROW + GUTTER)))
+    return rows * (GRID_ROW + GUTTER) - GUTTER
+
+
+class ListFold(NamedTuple):
+    """Whether a list starts open and who hears its folds: the page keeps a list's fold state as a group's."""
+    open: bool
+    on_fold: Callable[[bool], None]
+
+
+class ListBox:
+    """A list's box, built in the current slot: a title row with a bare white fold arrow before the grey name, then
+    the rows in `rows`; folded, the title row alone. Open, the box is padded to whole grid rows (`pad`)."""
+
+    def __init__(self, control: Control, fold: ListFold | None, *, title: Callable[[], None] | None = None) -> None:
+        self.on_fold: Callable[[bool], None] | None = fold.on_fold if fold is not None else None
+        self.element: ui.element = ui.element("div").classes("poser-list")
+        with self.element:
+            with ui.row().classes("poser-list-title no-wrap") as row:
+                ui.icon("arrow_right").classes("poser-icon poser-fold-arrow")
+                if title is not None:
+                    title()
+                else:
+                    control.title(classes="truncate")
+            row.on("click", self.toggle)
+            self.rows: ui.column = ui.column().classes("poser-list-rows")
+        self.is_open: bool = fold.open if fold is not None else True
+        self._show()
+
+    def toggle(self) -> None:
+        self.is_open = not self.is_open
+        self._show()
+        if self.on_fold is not None:
+            self.on_fold(self.is_open)
+
+    def _show(self) -> None:
+        if self.is_open:
+            self.element.classes(remove="poser-list--folded")
+        else:
+            self.element.classes(add="poser-list--folded")
+
+    def pad(self, count: int) -> None:
+        """Pad the open box of *count* rows to whole grid rows."""
+        self.element.style(f"--poser-list-height: {whole_rows(TITLE_ROW + count * ROW + GUTTER)}px")
+
+
+def grip() -> ui.icon:
+    """A row's drag handle, a bare white icon at its right; a click on it does nothing else."""
+    handle = ui.icon("drag_handle").classes("poser-icon poser-grip")
+    handle.on("click.stop", lambda: None)
+    return handle
+
+
+def sortable(rows: ui.column, on_move: Callable[[int, int], None]) -> None:
+    """Make *rows* reorderable by dragging a row's drag handle: the dragged row is held in the group's hue and an empty
+    row shows where it lands; *on_move* hears the old and the new index."""
+    rows.make_sortable(handle=".poser-grip", animation=0, ghost_class="poser-row-ghost",
+                       options={"forceFallback": True, "fallbackClass": "poser-row-held", "fallbackOnBody": True},
+                       on_end=lambda e: on_move(e.old_index, e.new_index))
+
+
 class SortableList(Control):
-    """A list of enum members as rows: checkboxes pick them, arrows order them.
+    """A list of enum members as rows: checkboxes pick them, the drag handle orders them.
 
     The rows are rebuilt from the control's own order on every change, since the order of the
     inactive members is more than the field's value and would be lost in a rebuild from it.
@@ -1003,14 +988,18 @@ class SortableList(Control):
     with_checkboxes: ClassVar[bool] = True
     with_order: ClassVar[bool] = True
 
+    def __init__(self, settings: BaseSettings, name: str, field: Field, fold: ListFold | None = None) -> None:
+        self.fold: ListFold | None = fold
+        super().__init__(settings, name, field)
+
     def build(self) -> None:
         enum_type = _enum_type(self.field)
         assert enum_type is not None    # control_class sends any other field to Fallback
         self.members = list(enum_type)
-        with ui.column().classes("w-full gap-1"):
-            with ui.row().classes("w-full items-center gap-1"):
-                self.title(classes="flex-1")
-            self.container = ui.column().classes("w-full gap-0 poser-box p-1")
+        self.list = ListBox(self, self.fold)
+        self.container = self.list.rows
+        if self.with_order and not self.locked:
+            sortable(self.container, self._moved)
         self._take(self.shown)
         self._rebuild()
 
@@ -1030,29 +1019,17 @@ class SortableList(Control):
     def _rebuild(self) -> None:
         self.container.clear()
         with self.container:
-            for idx, member in enumerate(self.order):
-                is_active = member in self.active
-                with ui.row().classes(
-                    "w-full items-center gap-2 px-2 py-0.5 rounded"
-                    + ("" if self.locked else " cursor-move")
-                    + (" poser-active-row" if is_active else " opacity-50")
-                ):
-                    if self.with_checkboxes and not self.locked:
-                        ui.checkbox(
-                            value=is_active, on_change=lambda e, m=member: self._check(m, bool(e.value)),
-                        ).props("dense").classes("my-0")
-                    ui.label(generate_label(member.name)).classes("flex-1")
+            for member in self.order:
+                with ui.row().classes("poser-list-row no-wrap"):
+                    if self.with_checkboxes:
+                        box = ui.checkbox(value=member in self.active,
+                                          on_change=lambda e, m=member: self._check(m, bool(e.value))).props(
+                            "dense" + self.lock(readonly=False))
+                        box.classes("poser-check")
+                    ui.label(member_label(member)).classes("poser-item")
                     if self.with_order and not self.locked:
-                        up = ui.button(
-                            icon="arrow_upward", on_click=lambda _, i=idx: self._move(i, -1),
-                        ).props("dense flat size=xs").classes("my-0")
-                        down = ui.button(
-                            icon="arrow_downward", on_click=lambda _, i=idx: self._move(i, 1),
-                        ).props("dense flat size=xs").classes("my-0")
-                        if idx == 0:
-                            up.props("disable")
-                        if idx == len(self.order) - 1:
-                            down.props("disable")
+                        grip()
+        self.list.pad(len(self.order))
 
     def _check(self, member: Enum, active: bool) -> None:
         if active:
@@ -1061,11 +1038,12 @@ class SortableList(Control):
             self.active.discard(member)
         self._apply()
 
-    def _move(self, idx: int, direction: int) -> None:
-        new_idx = idx + direction
-        if 0 <= new_idx < len(self.order):
-            self.order[idx], self.order[new_idx] = self.order[new_idx], self.order[idx]
-            self._apply()
+    def _moved(self, old: int, new: int) -> None:
+        """A row dragged from *old* to *new*."""
+        if old == new or not (0 <= old < len(self.order) and 0 <= new < len(self.order)):
+            return
+        self.order.insert(new, self.order.pop(old))
+        self._apply()
 
     def _apply(self) -> None:
         if self.with_checkboxes and self.with_order:
@@ -1099,27 +1077,30 @@ class Order(SortableList):
 
 
 class NumberList(Control):
-    """A fixed-length list of numbers as a row of number inputs, each committing on change."""
+    """A fixed-length list of numbers, a row per item with its index and its value, dragged per digit."""
     widget = Widget.number_list
+
+    def __init__(self, settings: BaseSettings, name: str, field: Field, fold: ListFold | None = None) -> None:
+        self.fold: ListFold | None = fold
+        super().__init__(settings, name, field)
 
     def build(self) -> None:
         args = get_args(self.field.type_)
         self.elem_type = args[0] if args else float
         step = self.field.step if self.field.step is not None else (1 if self.elem_type is int else 0.01)
-        fmt = "%.0f" if self.elem_type is int else "%.2f"
-        self.inputs: list = []
-        # poser-number-list: the inputs as low as a list row, so the list stands beside a checklist
-        with ui.column().classes("poser-number-list w-full gap-1"):
-            self.title()
-            with ui.column().classes("w-full gap-0 poser-box p-1"):
-                for i, v in enumerate(self.shown):
-                    with ui.row().classes("w-full items-center gap-2 px-2 py-0.5 rounded poser-active-row"):
-                        num = ui.number(
-                            value=v, step=step, format=fmt, min=self.field.min, max=self.field.max,
-                        ).props("dense borderless hide-bottom-space" + self.lock()).classes("flex-1")
-                        self.inputs.append(num)
-                        if not self.locked:
-                            _commit_typed(num, lambda val, i=i: self._commit_item(i, val))
+        decimals: int = 0 if self.elem_type is int else 2
+        self.numbers: list[DragNumber] = []
+        self.list = ListBox(self, self.fold)
+        with self.list.rows:
+            for i, v in enumerate(self.shown):
+                with ui.row().classes("poser-list-row no-wrap"):
+                    ui.label(str(i)).classes("poser-field-name")
+                    number = DragNumber(v, min=self.field.min, max=self.field.max, step=step, decimals=decimals,
+                                        readonly=self.locked)
+                    self.numbers.append(number)
+                    if not self.locked:
+                        number.on_change(lambda val, i=i: self._commit_item(i, val))
+        self.list.pad(len(self.shown))
 
     def _commit_item(self, index: int, val) -> None:
         if val is None:
@@ -1129,28 +1110,35 @@ class NumberList(Control):
         self.commit(values)
 
     def show(self, value: Any) -> None:
-        for num, v in zip(self.inputs, value):
-            num.set_value(v)
+        for number, v in zip(self.numbers, value):
+            number.set_value(v)
 
 
 class SwitchList(Control):
-    """A switch per item of a list of bools, labeled with the item's index, in a row after the title."""
+    """A switch per item of a list of bools, a row per item labeled with its index."""
     widget = Widget.switch_list
 
+    def __init__(self, settings: BaseSettings, name: str, field: Field, fold: ListFold | None = None) -> None:
+        self.fold: ListFold | None = fold
+        super().__init__(settings, name, field)
+
     def build(self) -> None:
-        with ui.row().classes("items-center gap-2"):
-            self.title()
-            self.container = ui.row().classes("items-center gap-2")
+        self.list = ListBox(self, self.fold)
+        self.container = self.list.rows
         self._rebuild(self.shown)
 
     def _rebuild(self, value: list[bool]) -> None:
         self.container.clear()
+        self.switches: list[ui.switch] = []
         with self.container:
-            self.switches = [ui.switch(str(index), value=on).props("dense" + self.lock(readonly=False))
-                             for index, on in enumerate(value)]
-            if not self.locked:
-                for index, switch in enumerate(self.switches):
-                    switch.on_value_change(lambda e, index=index: self._commit_item(index, bool(e.value)))
+            for index, on in enumerate(value):
+                with ui.row().classes("poser-list-row no-wrap"):
+                    ui.label(str(index)).classes("poser-item")
+                    switch = ui.switch(value=on).props("dense" + self.lock(readonly=False))
+                    self.switches.append(switch)
+                    if not self.locked:
+                        switch.on_value_change(lambda e, index=index: self._commit_item(index, bool(e.value)))
+        self.list.pad(len(value))
 
     def _commit_item(self, index: int, on: bool) -> None:
         values = self.value()
@@ -1167,7 +1155,7 @@ class SwitchList(Control):
 
 
 class Foldable(Protocol):
-    """What opens and folds: a layer's card or a group; the expand/collapse-all buttons hold them."""
+    """What opens and folds: a layer's row or a group; the expand/collapse-all buttons hold them."""
 
     @property
     def is_open(self) -> bool: ...
@@ -1187,12 +1175,21 @@ def group_classes(depth: int, hue: int | None) -> str:
     return classes if hue is None else f"{classes} poser-hue-{hue % GROUP_HUES}"
 
 
+def expand_all(on_all: Callable[[], None]) -> ui.icon:
+    """The expand/collapse-all icon: a bare white icon; a click on it opens or folds every group inside and does not
+    fold what it sits in."""
+    icon = ui.icon("unfold_more").classes("poser-icon poser-expand-all").tooltip("Expand / Collapse All")
+    icon.on("click.stop", on_all)
+    return icon
+
+
 class GroupBox:
-    """A group box, built in the current slot: a thin edge with its title and fold arrow in the top line (HTML's
+    """A group box, built in the current slot: a thin edge with its fold arrow and white title in the top line (HTML's
     `fieldset` and `legend`), its fill a step lighter at each *depth* from its container, up to `GROUP_DEPTHS`; a top
     group's *hue*, its position among its container's, picks one of `GROUP_HUES` in turn, which the boxes inside it
-    carry too. Folded, its top line alone. `on_fold` is told each open and fold; `on_all`, when given, gets a button
-    beside the title that opens or folds every group inside; `body` is where its content goes."""
+    carry too, in their edge and tint. Folded, its top line alone. `on_fold` is told each open and fold; `on_all`, when
+    given, gets an icon at the title row's right that opens or folds every group inside; `body` is where its content
+    goes."""
 
     def __init__(self, label: str, *, open: bool = False, description: str = "", depth: int = 0,
                  hue: int | None = None, on_fold: Callable[[bool], None] | None = None,
@@ -1201,14 +1198,12 @@ class GroupBox:
         self.element: ui.element = ui.element("fieldset").classes(group_classes(depth, hue))
         with self.element:
             with ui.element("legend").classes("poser-group-legend") as legend:
+                self.arrow: ui.icon = ui.icon("arrow_right").classes("poser-icon poser-fold-arrow")
                 title = ui.label(label)
                 if description:
                     title.tooltip(description)
-                self.arrow: ui.icon = ui.icon("expand_more").classes("poser-group-arrow")
                 if on_all is not None:
-                    button = ui.button(icon="unfold_more").props("dense flat round size=xs").classes(
-                        "poser-group-all").tooltip("Expand / Collapse All")
-                    button.on("click.stop", on_all)     # the click does not fold the group itself
+                    expand_all(on_all)
             legend.on("click", self.toggle)
             self.body: ui.column = ui.column().classes("poser-group-body w-full")
         self.is_open: bool = open
@@ -1242,50 +1237,90 @@ class GroupBox:
             self.element.classes(add="poser-group--folded")
 
 
-def card_row(label: str, header: Callable[[], None], *, open: bool = False, description: str = "",
-             foldable: bool = True) -> ui.expansion:
-    """A card's row, built in the current slot: its label, `description` as the label's tooltip, then what `header`
-    builds, and the fold arrow. A row that is not foldable keeps the arrow's place but shows no arrow and does not
-    open."""
-    exp = ui.expansion(label, value=open).props("duration=0 dense dense-toggle")
-    if not foldable:
-        exp.props("expand-icon-toggle").classes("poser-no-fold")
-    with exp.add_slot("header"):
-        with ui.row().classes("w-full items-center gap-1"):
-            title = ui.label(label.upper()).classes("flex-1")
-            if description:
-                title.tooltip(description)
-            header()
-    return exp
+class LayerRow:
+    """A layer's row of a layer list, built in the current slot: its fold arrow, its name, then what `header` builds
+    (its remove and its drag handle); `body` under the row, where the layer's fields and groups go when it is open.
+    A row that is not foldable keeps the arrow's place but shows no arrow and does not open. `on_fold` is told each
+    open and fold; `on_all`, when given, gets an icon in the open row that opens or folds every group inside."""
+
+    def __init__(self, label: str, header: Callable[[], None], *, open: bool = False, description: str = "",
+                 foldable: bool = True, on_fold: Callable[[bool], None] | None = None,
+                 on_all: Callable[[], None] | None = None) -> None:
+        self.on_fold: Callable[[bool], None] | None = on_fold
+        self.foldable: bool = foldable
+        self.element: ui.element = ui.element("div").classes("poser-layer")
+        with self.element:
+            with ui.row().classes("poser-list-row poser-layer-row no-wrap") as row:
+                ui.icon("arrow_right").classes("poser-icon poser-fold-arrow"
+                                               + ("" if foldable else " poser-no-fold"))
+                title = ui.label(label).classes("poser-item")
+                if description:
+                    title.tooltip(description)
+                if on_all is not None:
+                    expand_all(on_all)
+                header()
+            if foldable:
+                row.on("click", self.toggle)
+            self.body: ui.column = ui.column().classes("poser-layer-body w-full")
+        self.is_open: bool = open and foldable
+        self._show()
+
+    @property
+    def is_deleted(self) -> bool:
+        return self.element.is_deleted
+
+    def open(self) -> None:
+        self._set(True)
+
+    def close(self) -> None:
+        self._set(False)
+
+    def toggle(self) -> None:
+        self._set(not self.is_open)
+
+    def _set(self, open: bool) -> None:
+        if open == self.is_open or not self.foldable:
+            return
+        self.is_open = open
+        self._show()
+        if self.on_fold is not None:
+            self.on_fold(open)
+
+    def _show(self) -> None:
+        if self.is_open:
+            self.element.classes(add="poser-layer--open")
+        else:
+            self.element.classes(remove="poser-layer--open")
 
 
 CardBuilder = Callable[[str, BaseSettings | None, Callable[[], None], list[Control]], None]
-"""The page's card of a settings instance, built in the current slot: its name, the instance, what builds the rest of
-its header, and the list that collects its bound controls. Without an instance it is the header alone
-(`card_row`, not foldable)."""
+"""The page's row of a settings instance in a layer list, built in the current slot: its name, the instance, what
+builds the rest of its header, and the list that collects its bound controls. Without an instance it is the row alone
+(`LayerRow`, not foldable)."""
 
 
 class Layers(NamedTuple):
     """What a layer list shows in its rows: the group of the layers' settings, a child per enum member, named after it
-    in lower case, and the page's card builder."""
+    in lower case, and the page's row builder."""
     settings: BaseSettings
     build_card: CardBuilder
 
 
 class LayerList(SortableList):
-    """A list of an enum's members as layers under its title, in draw order: the bottom first, each row the card of
-    the member's settings with arrows that move it and a button that removes it; at the title's right end a "+" button
-    whose menu holds the members not in the list, and adds one at the end, on top. A title "<name> · <note>" shows the
-    note in grey. A member can be in several lists. A removed member keeps its settings. A member without settings, or every member without
-    `layers`, is the card's header alone."""
+    """A list of an enum's members as layers under its title, in draw order: the bottom first, each row the layer's
+    row (`LayerRow`) with its remove and its drag handle; at the list's end an add icon whose menu holds the members
+    not in the list, and adds one at the end, on top. A title "<name> · <note>" shows the note in grey. A member can be
+    in several lists. A removed member keeps its settings. A member without settings, or every member without
+    `layers`, is its row alone."""
     widget = Widget.layer_list
     with_checkboxes = False
 
-    def __init__(self, settings: BaseSettings, name: str, field: Field, layers: Layers | None) -> None:
+    def __init__(self, settings: BaseSettings, name: str, field: Field, layers: Layers | None,
+                 fold: ListFold | None = None) -> None:
         self.layers: Layers | None = layers
-        self.card_controls: list[Control] = []      # the bound controls of the rows' cards
+        self.card_controls: list[Control] = []      # the bound controls of the rows' layers
         self.rows: list[Enum] = []                  # the members the rows were built for
-        super().__init__(settings, name, field)
+        super().__init__(settings, name, field, fold)
 
     def free(self, value: list[Enum]) -> list[Enum]:
         """The members not in the list *value*, in the enum's order."""
@@ -1295,26 +1330,28 @@ class LayerList(SortableList):
         enum_type = _enum_type(self.field)
         assert enum_type is not None    # control_class sends any other field to Fallback
         self.members = list(enum_type)
-        with ui.column().classes("w-full gap-1 poser-layer-list-body"):
-            name, _, note = self.label.partition(" · ")
-            with ui.row().classes("w-full items-center no-wrap gap-1 poser-layer-list-title"):
-                with ui.row().classes("items-baseline gap-1"):
-                    self.tooltip(ui.label(name))
-                    if note:
-                        ui.label(f"· {note}").classes("poser-muted")
-                ui.space()
-                with ui.button(icon="add").props("flat dense round size=sm" + self.lock(readonly=False)).classes(
-                        "poser-layer-list-add") as self.add:
+        self.list = ListBox(self, self.fold, title=self._title)
+        with self.list.element:
+            with ui.row().classes("poser-list-row poser-layer-add no-wrap"):
+                with ui.icon("add").classes("poser-icon") as self.add:
                     ui.tooltip("Add a monitor")
                     self.menu = ui.menu()
-            self.container = ui.column().classes("w-full gap-1 poser-layer-list-rows")
+        self.container = self.list.rows
+        if not self.locked:
+            sortable(self.container, self._moved)
         self._take(self.shown)
         self._rebuild()
         self._show_free(self.shown)
 
+    def _title(self) -> None:
+        name, _, note = self.label.partition(" · ")
+        with ui.row().classes("items-baseline gap-1 no-wrap"):
+            self.tooltip(ui.label(name).classes("poser-field-name"))
+            if note:
+                ui.label(f"· {note}").classes("poser-field-name")
+
     def _rebuild(self) -> None:
-        """A row per member of the list, the card of its settings among the layers; one without settings is the
-        card's header alone."""
+        """A row per member of the list, the layer's row with its settings; one without settings is its row alone."""
         unbind_all(self.card_controls)
         self.container.clear()
         self.rows = list(self.order)
@@ -1322,22 +1359,19 @@ class LayerList(SortableList):
             for index, member in enumerate(self.order):
                 buttons: Callable[[], None] = lambda index=index: self._buttons(index)
                 if self.layers is None:
-                    card_row(member_label(member), buttons, foldable=False).classes("w-full rounded")
+                    LayerRow(member_label(member), buttons, foldable=False)
                     continue
                 key: str = member.name.lower()
                 self.layers.build_card(key, self.layers.settings.children.get(key), buttons, self.card_controls)
+        self.list.pad(len(self.order) + 1)
 
     def _buttons(self, index: int) -> None:
-        """A row's arrows and its remove button; a click on one does not unfold the card."""
+        """A row's remove and its drag handle; a click on one does not unfold the row."""
         if self.locked:
             return
-        for icon, on_click, disabled in (("arrow_upward", lambda: self._move(index, -1), index == 0),
-                                         ("arrow_downward", lambda: self._move(index, 1), index == len(self.order) - 1),
-                                         ("close", lambda: self._remove(index), False)):
-            button = ui.button(icon=icon, on_click=on_click).props("dense flat round size=xs")
-            button.on("click.stop", lambda: None)
-            if disabled:
-                button.props("disable")
+        remove = ui.icon("close").classes("poser-icon").tooltip("Remove")
+        remove.on("click.stop", lambda: self._remove(index))
+        grip()
 
     def _remove(self, index: int) -> None:
         del self.order[index]
@@ -1357,13 +1391,18 @@ class LayerList(SortableList):
         self._add(name)
 
     def _show_free(self, value: list[Enum]) -> None:
-        """The members it can add in the add button's menu; with none the button is off."""
+        """The members it can add in the add icon's menu; with none the icon is off."""
         free: list[Enum] = self.free(value)
         self.menu.clear()
         with self.menu:
             for member in free:
                 ui.menu_item(member_label(member), on_click=lambda _, name=member.name: self._pick(name)).props("dense")
-        self.add.set_enabled(bool(free) and not self.locked)
+        if free and not self.locked:
+            self.add.classes(remove="poser-off")
+            self.menu.props(remove="no-parent-event")
+        else:
+            self.add.classes(add="poser-off")
+            self.menu.props("no-parent-event")
 
     def commit(self, value: Any) -> None:
         self.write(value)
@@ -1394,81 +1433,75 @@ def unbind_all(controls: list[Control]) -> None:
     controls.clear()
 
 
-class Point2fControl(Control):
-    """Two number inputs, X and Y, behind one value."""
-    widget = Widget.point2f
+class Parts(Control):
+    """Numbers side by side behind one value, each with its letter, dragged per digit: a point's x and y, a rect's x,
+    y, w and h. `PARTS` names them, `parts` splits a value and `join` makes one."""
+    PARTS: ClassVar[tuple[str, ...]] = ()
+    natural = True
+
+    def parts(self, value: Any) -> tuple[float, ...]:
+        raise NotImplementedError
+
+    def join(self, parts: list[float]) -> Any:
+        raise NotImplementedError
 
     def build(self) -> None:
-        value = self.shown if isinstance(self.shown, Point2f) else Point2f(0.0, 0.0)
-        with ui.column().classes("w-full gap-1"):
-            self.title()
-            with ui.row().classes("w-full items-end gap-2 no-wrap"):
-                self.x = self._input("X", value.x)
-                self.y = self._input("Y", value.y)
-        if not self.locked:
-            _commit_typed(self.x, lambda v: self.commit(Point2f(float(v), self.value().y)) if v is not None else None)
-            _commit_typed(self.y, lambda v: self.commit(Point2f(self.value().x, float(v))) if v is not None else None)
+        self.numbers: list[DragNumber] = []
+        with self.box("poser-parts"):
+            for index, (letter, part) in enumerate(zip(self.PARTS, self.parts(self.shown))):
+                ui.label(letter).classes("poser-field-name")
+                number = DragNumber(part, min=None, max=None, step=0.001, decimals=3, readonly=self.locked)
+                self.numbers.append(number)
+                if not self.locked:
+                    number.on_change(lambda v, index=index: self._commit_part(index, v))
 
-    def _input(self, label: str, value: float):
-        return ui.number(label=label, value=value, step=0.01, format="%.3f").props(
-            "dense outlined" + self.lock()
-        ).classes("flex-1")
-
-    def show(self, value: Any) -> None:
-        if isinstance(value, Point2f):
-            self.x.set_value(value.x)
-            self.y.set_value(value.y)
-
-
-class RectControl(Control):
-    """Four number inputs, X, Y, W and H, behind one value."""
-    widget = Widget.rect
-
-    def build(self) -> None:
-        value = self.shown if isinstance(self.shown, Rect) else Rect(0.0, 0.0, 0.0, 0.0)
-        with ui.column().classes("w-full gap-1"):
-            self.title()
-            with ui.row().classes("w-full items-end gap-2 no-wrap"):
-                self.x = self._input("X", value.x)
-                self.y = self._input("Y", value.y)
-                self.w = self._input("W", value.width)
-                self.h = self._input("H", value.height)
-        if self.locked:
+    def _commit_part(self, index: int, v: float | None) -> None:
+        if v is None:
             return
-
-        def commit_part(part: str, v) -> None:
-            if v is None:
-                return
-            cur = self.value()
-            parts = {"x": cur.x, "y": cur.y, "w": cur.width, "h": cur.height}
-            parts[part] = float(v)
-            self.commit(Rect(parts["x"], parts["y"], parts["w"], parts["h"]))
-        for part, element in (("x", self.x), ("y", self.y), ("w", self.w), ("h", self.h)):
-            _commit_typed(element, lambda v, p=part: commit_part(p, v))
-
-    def _input(self, label: str, value: float):
-        return ui.number(label=label, value=value, step=0.01, format="%.3f").props(
-            "dense outlined" + self.lock()
-        ).classes("flex-1")
+        parts: list[float] = list(self.parts(self.value()))
+        parts[index] = float(v)
+        self.commit(self.join(parts))
 
     def show(self, value: Any) -> None:
-        if isinstance(value, Rect):
-            self.x.set_value(value.x)
-            self.y.set_value(value.y)
-            self.w.set_value(value.width)
-            self.h.set_value(value.height)
+        for number, part in zip(self.numbers, self.parts(value)):
+            number.set_value(part)
+
+
+class Point2fControl(Parts):
+    """A point's x and y."""
+    widget = Widget.point2f
+    PARTS = ("x", "y")
+
+    def parts(self, value: Any) -> tuple[float, ...]:
+        point = value if isinstance(value, Point2f) else Point2f(0.0, 0.0)
+        return point.x, point.y
+
+    def join(self, parts: list[float]) -> Any:
+        return Point2f(parts[0], parts[1])
+
+
+class RectControl(Parts):
+    """A rect's x, y, w and h."""
+    widget = Widget.rect
+    PARTS = ("x", "y", "w", "h")
+
+    def parts(self, value: Any) -> tuple[float, ...]:
+        rect = value if isinstance(value, Rect) else Rect(0.0, 0.0, 0.0, 0.0)
+        return rect.x, rect.y, rect.width, rect.height
+
+    def join(self, parts: list[float]) -> Any:
+        return Rect(parts[0], parts[1], parts[2], parts[3])
 
 
 # -- the controls no Widget names ----------------------------------------------
 
 class Fallback(Control):
-    """A read-only label for a type without a control of its own."""
+    """A read-only text for a type without a control of its own."""
     widget = Widget.default
     natural = True
 
     def build(self) -> None:
-        with ui.row().classes("items-center gap-2"):
-            self.title()
+        with self.box():
             self.text = ui.label(str(self.shown)).classes("poser-value")
 
     def show(self, value: Any) -> None:
@@ -1476,13 +1509,12 @@ class Fallback(Control):
 
 
 class InitField(Control):
-    """An init-only field as its title and value; it cannot change, so it binds nothing."""
+    """An init-only field as its name and value, dim: it cannot change, so it binds nothing."""
     natural = True
 
     def build(self) -> None:
-        with ui.row().classes("items-center gap-2 no-wrap"):
-            self.title(classes="truncate")
-            ui.label(str(self.shown)).classes("poser-value italic")
+        with self.box():
+            ui.label(str(self.shown)).classes("poser-value")
 
     def show(self, value: Any) -> None:
         pass
@@ -1525,11 +1557,18 @@ def control_class(field: Field) -> type[Control]:
     return cls
 
 
-def build_control(settings: BaseSettings, name: str, field: Field, layers: Layers | None = None) -> Control:
-    """Build the control of one field in the current slot; `layers` are what a layer list shows in its rows."""
+LISTS: tuple[type[Control], ...] = (SortableList, NumberList, SwitchList)     # the controls that are lists, which fold
+
+
+def build_control(settings: BaseSettings, name: str, field: Field, layers: Layers | None = None,
+                  fold: ListFold | None = None) -> Control:
+    """Build the control of one field in the current slot; `layers` are what a layer list shows in its rows, `fold`
+    whether a list starts open and who hears its folds."""
     cls = control_class(field)
     if issubclass(cls, LayerList):
-        return cls(settings, name, field, layers)
+        return cls(settings, name, field, layers, fold)
+    if issubclass(cls, LISTS):
+        return cast(Callable[..., Control], cls)(settings, name, field, fold)
     return cls(settings, name, field)
 
 
@@ -1540,7 +1579,8 @@ def column_span(field: Field) -> int:
     return SPANS.get(Widget.resolve(field), 4)
 
 
-def build_entry(settings: BaseSettings, name: str, field: Field, layers: Layers | None = None) -> Control:
+def build_entry(settings: BaseSettings, name: str, field: Field, layers: Layers | None = None,
+                fold: ListFold | None = None) -> Control:
     """Build one visible field of a group: the control in a div carrying the field marker (`poser-field`), the classes
     the toggles hide it by, its wiring classes, its span in the grid (`column_span`), the mark of a control that grows
     to its natural width (`Control.natural`) and its description, which a tap on its name shows on a phone
@@ -1555,7 +1595,7 @@ def build_entry(settings: BaseSettings, name: str, field: Field, layers: Layers 
         else:
             if widget is Widget.layer_list:
                 entry.classes("poser-layer-list")
-            control = build_control(settings, name, field, layers)
+            control = build_control(settings, name, field, layers, fold)
     if control.natural:
         entry.props["data-fit"] = "natural"
     elif control.fits:

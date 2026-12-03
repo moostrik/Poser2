@@ -17,15 +17,13 @@ from modules.settings import BaseSettings, Field, Widget
 
 from .._utilities import normalize_azimuth
 
-KNOB = Widget.knob
-
 
 class PlayheadMarkerSettings(BaseSettings):
     """The marker: its width, its level per channel (0 is off), and its level inside a mask."""
-    width:   Field[float] = Field(3.6, min=0.1, max=36.0, step=0.1,  widget=KNOB, label="Width",   description="Marker width (deg)", block=True)
-    white:   Field[float] = Field(1.0, min=0.0, max=1.0,  step=0.01, widget=KNOB, label="White",   description="Marker white level")
-    blue:    Field[float] = Field(0.0, min=0.0, max=1.0,  step=0.01, widget=KNOB, label="Blue",    description="Marker blue level")
-    at_mask: Field[float] = Field(0.3, min=0.0, max=1.0,  step=0.01, widget=KNOB, label="At Mask", description="Marker levels inside a mask (fraction)")
+    width:   Field[float] = Field(3.6, min=0.1, max=36.0, step=0.1,  widget=Widget.number, label="Width",   description="Marker width (deg)", block=True)
+    white:   Field[float] = Field(1.0, min=0.0, max=1.0,  step=0.01, widget=Widget.number, label="White",   description="Marker white level")
+    blue:    Field[float] = Field(0.0, min=0.0, max=1.0,  step=0.01, widget=Widget.number, label="Blue",    description="Marker blue level")
+    at_mask: Field[float] = Field(0.3, min=0.0, max=1.0,  step=0.01, widget=Widget.number, label="At Mask", description="Marker levels inside a mask (fraction)")
 
 
 class PlayheadMarker:

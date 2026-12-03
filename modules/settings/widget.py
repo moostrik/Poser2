@@ -34,7 +34,6 @@ class Widget(Enum):
     slider = auto()
     log_slider = auto()     # logarithmic slider for values spanning decades; needs min > 0
     number = auto()
-    knob = auto()
     number_field = auto()
     timeline = auto()       # in and out handles on a bar: a two-item list, with ``options`` naming the [position, length] field
     # enum widgets
@@ -157,7 +156,6 @@ _TYPES: dict[Widget, tuple[type, ...] | None] = {
     Widget.slider: (int, float),
     Widget.log_slider: (int, float),
     Widget.number: (int, float),
-    Widget.knob: (int, float),
     Widget.number_field: (int, float),
     Widget.timeline: (list,),
     Widget.select: (Enum,),

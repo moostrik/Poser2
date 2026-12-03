@@ -25,17 +25,17 @@ class VelocityBandpassSettings(BaseSettings):
 
 class MixSettings(BaseSettings):
     """What an output is made of: each reading at its share, 0 to 1, as knobs on the first row; none by default."""
-    trail = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.knob, description="Share of the trail: the motion, held and smoothed")
-    change = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.knob, description="Share of the change: the whole change of speed, signed")
-    start = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.knob, description="Share of the start: a part of the body speeding up")
-    bow = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.knob, description="Share of the bow: a limb arriving")
-    stop = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.knob, description="Share of the stop: a part of the body slowing down")
-    wake = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.knob, description="Share of the wake: a limb leaving")
+    trail = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.number, description="Share of the trail: the motion, held and smoothed")
+    change = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.number, description="Share of the change: the whole change of speed, signed")
+    start = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.number, description="Share of the start: a part of the body speeding up")
+    bow = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.number, description="Share of the bow: a limb arriving")
+    stop = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.number, description="Share of the stop: a part of the body slowing down")
+    wake = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.number, description="Share of the wake: a limb leaving")
 
 
 class TrailMixSettings(MixSettings):
     """A mix of the trail by default: a boundary output's."""
-    trail = Field(1.0, min=0.0, max=1.0, step=0.05, widget=Widget.knob, description="Share of the trail: the motion, held and smoothed")
+    trail = Field(1.0, min=0.0, max=1.0, step=0.05, widget=Widget.number, description="Share of the trail: the motion, held and smoothed")
 
 
 class VelocityMixSettings(TrailMixSettings):
@@ -45,7 +45,7 @@ class VelocityMixSettings(TrailMixSettings):
 
 class AmountMixSettings(MixSettings):
     """An amount's mix: the readings' speeds and the mask, a presence while still."""
-    mask = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.knob, description="Share of the mask: the player there, still or not")
+    mask = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.number, description="Share of the mask: the player there, still or not")
 
 
 class TrailAmountMixSettings(AmountMixSettings, TrailMixSettings):

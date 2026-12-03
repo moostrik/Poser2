@@ -19,7 +19,7 @@ from nicegui import ui
 from modules.utils import LogRingBuffer
 from modules.settings import SETUP, BaseSettings, Field, Access, Group, Widget
 
-from .controls import ActionButton, Control, Foldable, GroupBox, Layers, PinnedReadout, build_control, build_entry, card_row, generate_label
+from .controls import ICON_BUTTON, LISTS, ActionButton, Control, Foldable, GroupBox, LayerRow, Layers, ListFold, PinnedReadout, build_control, build_entry, control_class, generate_label
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .file_button import confirm, file_button
 from .settings_file import SettingsFile
@@ -76,7 +76,7 @@ def tab_entries(root: BaseSettings) -> list[TabEntry]:
 # -- groups ------------------------------------------------------------------------------
 
 def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
-         depth: int, expansions: list[Foldable], path: str, layers: Layers | None = None) -> None:
+         depth: int, expansions: list[Foldable], path: str, layers: Layers | None = None, hues: bool = True) -> None:
     """One settings instance's content, in the current slot: its fields in blocks, then a group per child
     with visible content but a child of layers (`Group(layers=True)`).
 
@@ -84,7 +84,8 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
     at each depth. A field's `block` starts a block, a wrapping row of its fields; the fields before the
     first one are a block too. *controls* collects the bound controls, to unbind when the client is gone,
     *expansions* the groups, for the expand/collapse-all buttons; *layers* what the layer lists show in their rows,
-    its own child of layers or else its card's.
+    its own child of layers or else its row's. Without *hues* its top groups take no hue of their own: a layer's,
+    which carry the hue of the group its list is in. A list's fold state is kept as a group's, open at first.
     """
     for name, child in settings.children.items():
         group = getattr(type(settings), name, None)
@@ -100,7 +101,7 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
                     if block is None or field.block:
                         block = ui.element("div").classes("poser-block")
                     with block:
-                        control = build_entry(settings, name, field, layers)
+                        control = build_entry(settings, name, field, layers, list_fold(field, state, path, name))
                     if control.bound:
                         controls.append(control)
 
@@ -110,8 +111,16 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
             if has_visible_content(child) and not (isinstance(group, Group) and group.layers):
                 description: str = group.description if isinstance(group, Group) else ""
                 group_box(name, child, controls, state, depth=depth, expansions=expansions, path=path,
-                          description=description, layers=layers, hue=position if depth == 0 else None)
+                          description=description, layers=layers, hue=position if depth == 0 and hues else None)
                 position += 1
+
+
+def list_fold(field: Field, state: PanelState, path: str, name: str) -> ListFold | None:
+    """A list's fold: open unless the state says folded, and every fold kept; None for any other field."""
+    if not issubclass(control_class(field), LISTS):
+        return None
+    key: str = state.card_key(path, name)
+    return ListFold(state.card_open(key, default=True), lambda open: state.set_card_open(key, open))
 
 
 def group_box(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
@@ -148,62 +157,30 @@ def fold_all(groups: list[Foldable]) -> None:
 
 def _layer_card(name: str, settings: BaseSettings | None, header: Callable[[], None], controls: list[Control], *,
                 state: PanelState, path: str, expansions: list[Foldable]) -> None:
-    """A layer's card, a row of a layer list: `header` builds the rest of its header; a layer without settings is
-    the header alone (`controls.CardBuilder`). *expansions* are the tab's, which take the card and its groups."""
+    """A layer's row of a layer list: `header` builds its remove and its drag handle; a layer without settings is its
+    row alone (`controls.CardBuilder`). *expansions* are the tab's, which take the row and its groups."""
     if settings is None:
-        card_row(generate_label(name), header, foldable=False).classes("w-full rounded poser-layer-card")
+        LayerRow(generate_label(name), header, foldable=False)
         return
-    card(name, settings, controls, state, path=path, header=header, expansions=expansions)
+    layer_row(name, settings, controls, state, path=path, header=header, expansions=expansions)
 
 
-def card(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
-         path: str, expansions: list[Foldable], header: Callable[[], None] | None = None) -> None:
-    """A layer row's settings as a collapsible card, a container as a tab is: a header with its name, what `header`
-    builds, and, when it holds groups, an expand/collapse-all button; its body inside, its children as group boxes,
-    greyed and locked when it is inactive. The state remembers whether it is open.
-    """
+def layer_row(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
+              path: str, expansions: list[Foldable], header: Callable[[], None] | None = None) -> None:
+    """A layer's row and, open, its settings under it (`controls.LayerRow`): its fields, then its groups as group boxes
+    in the hue of the group its list is in, greyed and locked when it is inactive; with groups inside, an icon in the
+    row that opens or folds them all. The state remembers whether it is open."""
     key = state.card_key(path, name)
     inner: list[Foldable] = []
-
-    def rest_of_header() -> None:
-        if header is not None:
-            header()
-        if any(has_visible_content(child) for child in settings.children.values()):
-            button = ui.button(icon="unfold_more", on_click=lambda: fold_all([fold, *inner])).props(
-                "dense flat round size=xs"
-            ).tooltip("Expand / Collapse All")
-            button.on("click.stop", lambda: None)   # the click does not toggle the card itself
-
-    exp = card_row(generate_label(name), rest_of_header, open=state.card_open(key)).classes(
-        "w-full rounded poser-layer-card" + (" poser-inactive" if settings.inactive else ""))
-    exp.on("show", lambda: state.set_card_open(key, True))
-    exp.on("hide", lambda: state.set_card_open(key, False))
-    fold = CardFold(exp)
-
-    with exp:
-        body(settings, controls, state, depth=0, expansions=inner, path=key)
-    expansions.extend([fold, *inner])
-
-
-class CardFold:
-    """A layer's card (`ui.expansion`) as a `Foldable`."""
-
-    def __init__(self, expansion: ui.expansion) -> None:
-        self.expansion = expansion
-
-    @property
-    def is_open(self) -> bool:
-        return bool(self.expansion.value)
-
-    @property
-    def is_deleted(self) -> bool:
-        return self.expansion.is_deleted
-
-    def open(self) -> None:
-        self.expansion.open()
-
-    def close(self) -> None:
-        self.expansion.close()
+    holds_groups: bool = any(has_visible_content(child) for child in settings.children.values())
+    row = LayerRow(generate_label(name), header if header is not None else lambda: None, open=state.card_open(key),
+                   on_fold=lambda open: state.set_card_open(key, open),
+                   on_all=(lambda: fold_all([row, *inner])) if holds_groups else None)
+    if settings.inactive:
+        row.element.classes("poser-inactive")
+    with row.body:
+        body(settings, controls, state, depth=1, expansions=inner, path=key, hues=False)
+    expansions.extend([row, *inner])
 
 
 # -- the header --------------------------------------------------------------------------
@@ -219,14 +196,14 @@ def local_ips() -> list[str]:
 
 
 def head(title: str) -> None:
-    """The page's stylesheet and script, the overlay the script shows while the server is gone, the Shift step of the
-    number boxes, the spans that grow to fit their content, a field's description on a tap on a phone and a cut-off
+    """The page's stylesheet and script, the overlay the script shows while the server is gone, the spans that grow to
+    fit their content, a field's description on a tap on a phone and a cut-off
     text's title."""
     ui.add_head_html(
         f'<link rel="stylesheet" href="{STATIC_URL}/panel.css">'
         f'<script src="{STATIC_URL}/panel.js"></script>'
         f"<script>panel.installShutdownOverlay({_js(title)}, {_js(LOG_DRAWER_DEFAULT_HEIGHT)});"
-        f"panel.installShiftStep();panel.fitSpans({GUTTER}, {NARROW});panel.showDescriptions();"
+        f"panel.fitSpans({GUTTER}, {NARROW});panel.showDescriptions();"
         "panel.titleCutText();</script>"
     )
 
@@ -250,11 +227,11 @@ def header(setup: SettingsFile | None, *, title: str, port: int, on_exit: Callab
             if title:
                 ui.label(title).classes("text-2xl font-bold truncate")
 
-            ui.button(icon="terminal", on_click=lambda: toggle_log[0]() if toggle_log else None).props(
-                "dense flat"
-            ).tooltip("Log panel")
+            ui.button(icon="terminal", on_click=lambda: toggle_log[0]() if toggle_log else None, color=None).props(
+                ICON_BUTTON).classes("poser-icon-button").tooltip("Log panel")
 
-            connection = ui.button(icon="lan").props("dense flat").tooltip("Connection info")
+            connection = ui.button(icon="lan", color=None).props(ICON_BUTTON).classes("poser-icon-button").tooltip(
+                "Connection info")
             with connection:
                 with ui.menu().props('anchor="bottom middle" self="top middle"'):
                     with ui.card().classes("gap-1").props("flat"):
@@ -287,16 +264,15 @@ def header(setup: SettingsFile | None, *, title: str, port: int, on_exit: Callab
                     await ui.run_javascript("showShutdownScreen()")
                     on_exit()
 
-                ask = confirm("Stop the app?", "Stop", color="negative")
+                ask = confirm("Stop the app?", "Stop")
 
                 async def do_exit() -> None:
                     if await ui.run_javascript("matchMedia('(pointer: coarse)').matches"):
                         ask(stop)
                     else:
                         await stop()
-                ui.button(icon="power_settings_new", on_click=do_exit).props(
-                    "dense flat color=negative"
-                ).tooltip("Exit application")
+                ui.button(icon="power_settings_new", on_click=do_exit, color=None).props(ICON_BUTTON).classes(
+                    "poser-icon-button").tooltip("Exit application")
 
 
 def cam_ids(root: BaseSettings) -> dict[int, str]:
@@ -394,13 +370,14 @@ class TabBar:
 
         with ui.row().classes("w-full items-center"):
             for toggle in TOGGLES:
-                self.buttons[toggle] = ui.button(icon=toggle.icon, on_click=partial(self.toggle, toggle)).props(
-                    "dense flat size=sm"
-                ).tooltip(toggle.tooltip)
+                self.buttons[toggle] = ui.button(icon=toggle.icon, on_click=partial(self.toggle, toggle),
+                                                 color=None).props(ICON_BUTTON).classes("poser-icon-button").tooltip(
+                    toggle.tooltip)
             with ui.row().classes("flex-1 min-w-0 items-center no-wrap justify-center"):
                 for path, file in files.items():
                     self.file_buttons[path] = file_button(file, compact=True)
-            ui.button(icon="unfold_more", on_click=self.toggle_all).props("dense flat size=sm").tooltip("Expand / Collapse All")
+            ui.button(icon="unfold_more", on_click=self.toggle_all, color=None).props(ICON_BUTTON).classes(
+                "poser-icon-button").tooltip("Expand / Collapse All")
         self.show_toggles()
         ui.add_head_html("<script>panel.keepTabScroll();</script>")   # each tab keeps its scroll position
 

@@ -2,7 +2,7 @@
 
 import unittest
 
-from ..controls import log_position, log_step, log_value
+from ..controls import log_decimals, log_position, log_value
 
 
 class TestLogSliderMapping(unittest.TestCase):
@@ -27,13 +27,9 @@ class TestLogSliderMapping(unittest.TestCase):
         for t in travel:
             self.assertAlmostEqual(t, 1.0)
 
-    def test_arrow_step_is_a_tenth_of_the_decade(self):
-        for value, step in ((0.0025, 0.0001), (0.025, 0.001), (0.7, 0.01), (1.0, 0.1), (5.0, 0.1), (19.0, 1.0)):
-            self.assertEqual(log_step(value), step)
-
-    def test_arrow_step_never_reaches_zero(self):
-        for value in (0.001, 0.0999, 0.1, 9.99, 100.0):
-            self.assertLess(log_step(value), value)
+    def test_the_number_shows_three_significant_digits(self):
+        for value, decimals in ((0.0025, 5), (0.7, 3), (1.0, 2), (19.0, 1), (150.0, 0), (1500.0, 0)):
+            self.assertEqual(log_decimals(value), decimals)
 
 
 if __name__ == "__main__":
