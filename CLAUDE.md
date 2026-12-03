@@ -180,6 +180,7 @@ python -m unittest discover -s modules/<pkg>/tests -t .    # camera/oakd in .ven
 - Separate what the code or a measurement shows from what is inferred, and say which is which
 - A plan step that is checked by a run or a test is one commit
 - The rest of a plan is one commit
+- A commit message says what changed and why; it names no plan step
 - Experiments and half steps are not committed
 - A finished plan is reported with the rules it touched, one line each
 - Push only on the user's word
