@@ -21,7 +21,7 @@ class SystemReadingsTest(unittest.TestCase):
         self.camera._system_callback(message)
 
     def test_the_report_fills_the_readings_in_percent_and_degrees(self) -> None:
-        readings = self.camera.settings.readings
+        readings = self.camera.settings
         self.assertAlmostEqual(readings.cpu, 30.0)          # the two Leon CPUs' average
         self.assertAlmostEqual(readings.memory, 25.0)
         self.assertAlmostEqual(readings.temperature, 48.5)
@@ -31,13 +31,13 @@ class SystemReadingsTest(unittest.TestCase):
         device.getUsbSpeed.return_value = dai.UsbSpeed.SUPER
         self.camera.device = device
         self.camera._read_link()
-        self.assertEqual(self.camera.settings.readings.link, 'USB SUPER')
+        self.assertEqual(self.camera.settings.link_used, 'USB SUPER')
 
     def test_a_closed_camera_reports_no_load_and_no_link(self) -> None:
-        self.camera.settings.readings.link = 'USB SUPER'
+        self.camera.settings.link_used = 'USB SUPER'
         self.camera._close()
-        readings = self.camera.settings.readings
-        self.assertEqual((readings.cpu, readings.memory, readings.temperature, readings.link), (0.0, 0.0, 0.0, ''))
+        readings = self.camera.settings
+        self.assertEqual((readings.cpu, readings.memory, readings.temperature, readings.link_used), (0.0, 0.0, 0.0, ''))
 
 
 if __name__ == '__main__':

@@ -10,7 +10,7 @@ import numpy as np
 
 from modules.utils import Broadcast, Waker
 
-from .. import CameraFrame, CameraReadings, FrameType, CameraFrameCallback, CameraTrackletCallback, rotation_reprojection
+from .. import CameraFrame, CameraParts, CameraStatus, StreamMeter, FrameType, CameraFrameCallback, CameraTrackletCallback, rotation_reprojection
 
 from . import device
 from .control import SensorControl
@@ -29,7 +29,7 @@ SMALL_PACKET: int = 1500        # bytes: the packet size without jumbo frames on
 
 class Camera(Thread):
     """A `CameraSource` on a Vimba camera. Every frame carries its rotation as its reprojection and the settings'
-    mirror. No detector: no tracklets."""
+    mirror. No detector: no tracklets. Its one part is its video, judged against `requested_fps`."""
 
     def __init__(self, settings: VimbaCameraSettings, cam_id: int = 0) -> None:
         super().__init__(name='VimbaCamera', daemon=True)
@@ -43,27 +43,30 @@ class Camera(Thread):
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='Vimba frame')
 
         # frame rate, exposure, white balance and color: sent to the camera when the settings change, checked every frame
-        self.control: SensorControl = SensorControl(settings)
+        self.video: StreamMeter = StreamMeter(settings.sensor, 'video')
+        self.parts: CameraParts = CameraParts(settings, self.video)
+        self.control: SensorControl = SensorControl(settings, self.video)
 
         self.camera: Any | None = None          # the Vimba camera; None while it is not found: the thread keeps looking
 
         self.running: bool = False
+        self._streaming: bool = False           # frames come: the camera is open and streaming
         self._waker: Waker = Waker()            # set by stop: ends the thread's waits at once
         self._problem: str = ''                 # why there are no frames, as logged; '' while they come
         self._packet_size: int = 0
         self._grab_error_time: float = 0.0
 
     @property
-    def readings(self) -> CameraReadings:
-        return self.settings.readings
-
-    @property
     def connected(self) -> bool:
         return self.camera is not None
 
     def update(self, now: float) -> None:
-        """The rates and latencies at `now` (perf_counter) into the readings, on the app's tick."""
-        self.control.rates.update(now)
+        """The video's readings and verdict at `now` (perf_counter), and the camera's from it, on the app's tick."""
+        self.video.update(now, self.settings.requested_fps)
+        self.parts.update(self._streaming)
+
+    def status(self) -> CameraStatus:
+        return self.parts.status
 
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
         self._frame_callbacks.add_callback(callback)
@@ -122,7 +125,7 @@ class Camera(Thread):
             with camera:
                 start: float = time.perf_counter()
                 camera.start_streaming(handler=self._frame_handler, buffer_count=5, allocation_mode=device.AllocationMode.AllocAndAnnounceFrame)
-                self.settings.readings.running = True
+                self._streaming = self.settings.running = True
                 try:
                     while self.running:
                         self._waker.wait(time.perf_counter() + CONTROL_INTERVAL)
@@ -139,7 +142,7 @@ class Camera(Thread):
                         # also without frames: the readouts then show that none arrive
                         self.control.update(camera)
                 finally:
-                    self.settings.readings.running = False
+                    self._streaming = self.settings.running = False
                     camera.stop_streaming()
 
     def _find(self) -> Any | None:

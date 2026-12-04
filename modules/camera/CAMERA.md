@@ -52,7 +52,7 @@ One job: hand an app a camera. That is three things.
   frames carry their readings: the IMU's latest tilt and roll, its alignment off, and the exposure and ISO.
 - The tracklet callback gets every message, an empty one too: no player is a tick as well; a camera without a
   detector never calls it. A consumer reads the tracklets as the latest value. An OAK's detector skips the
-  frames it has no time for; they show as `video_fps` against `tracker_fps`.
+  frames it has no time for. The tracker's rate is the perception chain's, not the camera's.
 - `connected` says whether the device is open now: a backend that keeps looking for its device (Vimba, both OAKs) is started
   without one and connects when it is there.
 - A backend's settings extend `CameraSettings` or `RigCameraSettings` with its device's fields, so the settings file keys
@@ -86,15 +86,19 @@ One job: hand an app a camera. That is three things.
   (`require_placement`): the OAK4's grey frame is straightened on the device only, its color at `CAMERA` not as a
   panorama (`check_placement`), and the PC builds no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its rotation alone, whatever
   its projection.
-- Nothing in the show reads a rig camera's readings: they are for setting the rig up. A readings class
-  holds what its backend writes: `CameraReadings` the rates, every camera's; `RigCameraReadings` the video's latency,
-  the tracklets and the mount too, an OAK's and the replay's; `DepthReadings` the depth's, beside them in a camera class that has
-  depth (deep_flow's), for the OAK4 and the replay alike; `oak_device.OakReadings` an OAK's load, link and
-  `fov_factory`. Vimba and the webcam stamp a frame with its arrival, so they have no latency. Playback fills the
-  readings of the app's camera; an OAK's own stay unwritten there. An angle is NaN until it is measured.
+- Nothing in the show reads a camera's readings: they are for setting the rig up. Each part of a camera carries its
+  own, `Field.READ`, in its own group: the camera its `health` and `running` (`SourceSettings`, which `CameraSettings`
+  extends); each stream its `health`, `fps` and `latency` (`StreamSettings`, which the sensor's and the depth's groups
+  extend); the IMU its `health`, `tilt_measured` and `roll_measured` (`ImuSettings`, `RigCameraSettings.imu`, last in
+  the camera's group); an OAK its `cpu`, `memory`, `temperature` and `link_used` (`OakDeviceSettings`). Each part has
+  one writer, built by its backend for the parts it has: a `StreamMeter` per stream, the `ImuReadout`, the system
+  logger's callback. Vimba and the webcam stamp a frame with its arrival, so their latency is NaN. A replay writes a
+  played recording's values through the same writers into the app's camera's groups, smile's into its own
+  `ReplayCameraSettings`. An angle is NaN until it is measured. The camera asks its streams for `requested_fps`, so
+  each stream's measured rate is `fps` in its own group.
   Both OAKs report their `cpu`, `memory` and `temperature` from depthai's
   `SystemLogger` node, once a second (`oak_device.add_system_logger`): the OAK-D its two Leon CPUs' average and its
-  DDR memory, the OAK4 its CPU and DDR memory. `link` is the OAK4's USB or Ethernet, the OAK-D's USB speed
+  DDR memory, the OAK4 its CPU and DDR memory. `link_used` is the OAK4's USB or Ethernet, the OAK-D's USB speed
   (`getUsbSpeed`). All four go back to 0 and empty when the camera closes.
 
 ## The sensor mode and the frame's size
@@ -204,7 +208,7 @@ column is one azimuth at every height, every row one elevation at every column, 
 The warp is a reprojection (`geometry/reprojection.py`): a camera's frame shown as a level virtual camera sees it,
 from three parts. The lens is the source's projection, equidistant (`EquidistantLens`, `source_lens`'s three
 numbers) or flat (`FlatLens`, 3x3 intrinsics). The orientation is the camera's turn from level, its quarter turn (`rotation`), tilt and
-roll as one rotation (`camera_rotation`), the tilt and roll its IMU's ([the mount readout](#the-mount-readout)). The
+roll as one rotation (`camera_rotation`), the tilt and roll its IMU's ([the IMU readout](#the-imu-readout)). The
 IMU's roll holds the quarter turn, so the roll the map undoes is the reading less `rotation`, wrapped to ±180°
 (`correction_roll`); a tilt then holds at any rotation. The projection is the virtual camera's: `CylindricalReprojection`, a
 column a bearing and a row a tangent of elevation (`FrameWindow`), its depth the radius, the horizontal distance
@@ -233,7 +237,7 @@ which the open log's covered rows show. The fixed point is the lens's center: th
 elevation `tilt` reads `(cx, cy)`, so at tilt 0 the warp is not the identity but the equidistant to cylindrical
 reprojection.
 
-## The mount readout
+## The IMU readout
 
 Every camera constant is measured with a tape (the camera's radius, the lens's height) or read off a datasheet
 (`fov`), except the camera's tilt and roll, a hand adjustment on a tripod head. The IMU measures both, and the
@@ -248,14 +252,17 @@ calibration (a missing matrix passes the vector as it is, right where the frames
 turn about the optical axis (`IMU_BOARD_ROLL`; turning by the angle maps a roll φ to φ minus the angle). The turn is
 measured: a quarter turn on the OAK-D, a half turn on the OAK4, where an upright OAK4 Pro W read a roll of −178.6°
 with it at 0. Since depthai 3.6.1 the OAK4's `ACCELEROMETER_RAW` is in the IMU's own frame, the one
-`getImuToCameraExtrinsics` describes. `oak_device.MountReadout` does this for both OAK backends: each sample into the camera's frame, an
-exponential average (`IMU_SMOOTHING`) at `IMU_RATE_HZ`, since a tripod does not move and one sample is mostly noise,
-and its tilt and its roll less the IMU's alignment into the readings. Each backend passes its `IMU_BOARD_ROLL` and its
-board's extrinsics; the OAK-D its app's alignment.
+`getImuToCameraExtrinsics` describes. `ImuReadout` does this for both OAK backends and the replay: each sample into
+the camera's frame (`oak_device.accelerometer_samples`), an exponential average (`IMU_SMOOTHING`) at `IMU_RATE_HZ`,
+since a tripod does not move and one sample is mostly noise. It holds the raw tilt and roll, which Straighten's
+calibration takes, and the measured ones, less the IMU's alignment, each pair set as one; the measured go into the
+`imu` group, and the frame's tilt and roll, the correction and the mount check take them, so the correction takes
+tilt and roll from the same side. A fed recording's and a replay's are held as recorded (`hold`). Each backend passes
+its `IMU_BOARD_ROLL`; the OAK-D its app's alignment.
 
 **The IMU's alignment.** A unit's IMU need not read 0 and 0 when its camera is level. `oak_device.ImuAlignmentSettings`
 holds what it reads then, a tilt and a roll (°), typed in; an app's camera class adds it as a group (`alignment`,
-white_space's) and passes it to the OAK-D's `Camera`, which subtracts it from the mount readout's reading, live, and
+white_space's) and passes it to the OAK-D's `Camera`, which subtracts it from the IMU readout's reading, live, and
 from the device warp's calibration at each open. Without the group it is 0 and 0; the OAK4 takes none. It is per
 unit, not the installation's: `view_tilt` is where all cameras look, the alignment what one unit's sensor is off.
 
@@ -332,35 +339,37 @@ panel.
 
 ## The cameras' health
 
-`CameraHealth` turns the cameras' readings into one verdict pinned on the panel, `camera`, because the readings
-themselves sit on each camera's settings, deep in the panel, where a readout goes to be ignored. It is the worse of the
-two checks below, grey until 10 s after the app's first tick; as it turns worse one line in the log names each camera
-off and the checks it fails. The mount check has its own light, `mount`; the rates are in each camera's readings. Which
-camera and value is off is drawn on that camera's own view too (`CameraReadingsDraw`).
+Health is judged at each level, each part by its own writer, on the app's tick (the camera's `update`), and each
+verdict is the `health` at the top of its part's group (`Verdict`: grey, green, amber, red):
 
-| Check   | Amber                                                                       | Red                              |
-|---------|-----------------------------------------------------------------------------|----------------------------------|
-| mount   | a tilt or roll deviation (`mount_deviation`) past `TILT_STEP` (0.25°)       |                                  |
-| rate    | the rate of a track the app plays more than `FPS_TOLERANCE` (5 %) off `fps` | a camera that does not run       |
+| Part    | Amber                                                                             | Grey                          |
+|---------|-----------------------------------------------------------------------------------|-------------------------------|
+| stream  | its rate more than `FPS_TOLERANCE` (5 %) off `requested_fps` (`StreamMeter`)      | no requested rate (webcam)    |
+| IMU     | a tilt or roll deviation past `TILT_STEP` (0.25°) (`ImuReadout.check`)            |                               |
 
-- A camera without an IMU is left out of `mount`: that is the board, nothing to fix on site; its view says `no IMU`.
+The camera's verdict (`CameraParts`) is red when it does not run, amber on another link than the user's (the OAK4's
+`link_used` against `link`), else the worst of its parts', grey counted as green; its reason is the parts' reasons.
+`CameraSource.status()` hands it as a `CameraStatus`: the verdict, each part's by name, the reason, the video's rate
+and the IMU's deviation. `CameraHealth` asks each camera's status on the render tick and pins one light on the panel,
+`health`, the worst camera's, because the groups themselves sit deep in the panel, where a readout goes to be
+ignored. It is grey until 10 s after its first update; as a camera turns worse one line in the log names it and why.
+Which camera and value is off is drawn on that camera's own view too (`CameraReadingsDraw`, from its status).
+
+- A camera without an IMU has no IMU part: that is the board, nothing to fix on site; its view says `no IMU`.
 - The deviation is the live reading less the one the straight image is corrected for, the roll past the rotation, so a
-  camera off it is straightened by the wrong amount. Each camera answers it itself (`HasMountDeviation`), from its own
-  correction: the OAK4's color and a replay's `TiltCorrection`, the OAK-D's and the OAK4's grey `mount_config`; the app
-  hands `CameraHealth` and `CameraReadingsDraw` its cameras. A camera that
-  follows its IMU stays within the step; a device warp, fixed at open, warns when its tripod moved, and Straighten
-  fixes it ([The OAK-D](#the-oak-d)). A camera without a correction is left out.
-- The tracks judged are the video and those the app names in `CameraHealth`'s constructor: depth, tracklets, poses
-  and players, which come with the tracklets. A track a recording or a camera lacks has rate 0 and is amber.
-- A camera says whether it runs in its readings (`running`), set by its backend where it opens and closes: the OAK4 at
-  an open that fails, a close, and when its frames stop for `FRAME_TIMEOUT` (5 s), which is how it sees a lost
-  connection; the OAK-D at its open and close; the Vimba camera while it streams; a replay from its start to its stop.
-- A camera writes its rates and latencies into its readings on the app's tick (`CameraRates`), so a stream that
-  stopped falls to 0 there. Beside the rate check they have no verdict.
+  camera off it is straightened by the wrong amount. Each camera checks it against its own correction: the OAK4's
+  color and a replay's `TiltCorrection`, the OAK-D's and the OAK4's grey `mount_config`. A camera that follows its IMU
+  stays within the step; a device warp, fixed at open, turns amber when its tripod moved, and Straighten fixes it
+  ([The OAK-D](#the-oak-d)). A camera without a correction is judged against none (`uncorrected`).
+- The streams judged are those the camera has: its video, and the OAK4's and the replay's depth where it is shown.
+  The tracker's and the poses' rates are the perception chain's, not the camera's.
+- A camera keeps whether it runs itself and writes it into its group (`running`), set where it opens and closes: the
+  OAK4 at an open that fails, a close, and when its frames stop for `FRAME_TIMEOUT` (5 s), which is how it sees a
+  lost connection; the OAK-D at its open and close; the Vimba camera while it streams; a replay from its start to its
+  stop.
+- A stream that stopped falls to 0 at the next update.
 - An OAK counts its drops itself, where they happen, as the stage `Camera <id>` (`utils.DropWarning`): the OAK4 its
   tracklets, crops, poses, depth and clips, the OAK-D its clips. They are warned of as a stage's are.
-- `fov_factory` is not judged: it describes the build, not how the tripod was set this
-  morning, and a warning at every launch teaches the operator to ignore warnings.
 
 ## The OAKs' sensor controls
 
@@ -439,7 +448,7 @@ group, opens at 0 and 0. The callback only sets an event; the camera's thread wr
 A camera whose frame follows the IMU (at `PC`, and the OAK4's color at either placement) has no warp group and no button. Each
 camera's button is its own, as a shared one
 fires every camera (`Field.fire`); white_space's and hd_trio's camera group has one that presses each camera's in
-turn. The IMU keeps being read while running, and the health's `mount` warns when the tripod moved since the
+turn. The IMU keeps being read while running, and the IMU's `health` turns amber when the tripod moved since the
 calibration.
 
 **Raw clips.** A clip comes off the video output, after the warp, so it carries the rotation, the mirror and the
@@ -510,9 +519,11 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `CameraCrop`, `CameraMasks`, `NO_SLOT`, `CameraPose`,   |
 |                      | `CameraPoses`, `TrackingStatus`, `Tracklet` (a player as a tracker hands it on)              |
 | `camera_players.py`  | `CameraPlayers`: the players a camera that picks its players holds, of its crop lists        |
-| `settings.py`        | `CameraSettings`, `RigCameraSettings` and their readings, `Rotation`, `Projection`,          |
-|                      | `ReprojectionPlacement`, `require_placement`                                                 |
-| `camera_rates.py`    | `CameraRates`                                                                                |
+| `settings.py`        | `SourceSettings`, `CameraSettings`, `RigCameraSettings`, `StreamSettings`, `ImuSettings`,    |
+|                      | `Rotation`, `Projection`, `ReprojectionPlacement`, `require_placement`                       |
+| `stream_meter.py`    | `StreamMeter`, `FPS_TOLERANCE`                                                               |
+| `imu_readout.py`     | `ImuReadout`                                                                                 |
+| `camera_status.py`   | `CameraStatus`, `CameraParts`, `HasCameraStatus`                                             |
 | `camera_health.py`   | `CameraHealth`, `CameraHealthSettings`                                                       |
 | `depthai_backend.py` | `oak_backend`, `require_backend`                                                             |
 | `geometry/`          | `sensor_modes`, `lens`, `frame_window`, `reprojection`, `warp`, `orientation`,               |
@@ -521,7 +532,7 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | `oak_device/`        | the code both OAKs share that reads the same on depthai 2 and 3: `capture_clock` (a          |
 |                      | message's capture time), `calibration`        (lens, IMU extrinsics), `sensors`,             |
 |                      | `tracklets` (`TRACKING_STATUS`, `camera_tracklet`), `sequence_gaps` (the numbers a stream    |
-|                      | skipped), `system_logger` (the device's load), `mount_readout`, `straighten`, `detector`     |
+|                      | skipped), `system_logger` (the device's load), `accelerometer`, `straighten`, `detector`     |
 |                      | (its thresholds), `device_settings` (`OakDeviceSettings`, `WarpSettings`),                   |
 |                      | `sensor_settings`, `sensor_control` (the sensors' controls, which the OAK4's extend)         |
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,            |

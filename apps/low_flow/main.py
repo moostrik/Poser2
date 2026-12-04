@@ -72,7 +72,8 @@ class LowFlowMain:
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
                 correction = TiltCorrection(cam.tilt_correction, cam.view_tilt, int(cam.rotation), cam.projection)
-                self.cameras.append(replay.Camera(self.player, cam.readings, i, correction, int(cam.rotation)))
+                self.cameras.append(replay.Camera(self.player, cam, cam.sensor, cam.imu, None, i, correction, int(cam.rotation),
+                                                  cam.requested_fps))
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings: on CAMERA with its chain
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player,
@@ -123,11 +124,8 @@ class LowFlowMain:
         self.perception_frame_join.add_frame_callback(self.board.set_perception_frame)
         self.perception_frame_join.add_latency_callback(partial(self.board.set_time_sample, Series.CAPTURE_LATENCY))
 
-        # CAMERA HEALTH — the camera's IMU reading and frame rate against the settings file, and the app's tracks
-        # coming, as one pinned badge
-        self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.cameras, self.settings.setup.camera.camera_health,
-                                          depth=Track.DEPTH in TRACKS, tracklets=on_camera and Track.TRACKLETS in TRACKS,
-                                          poses=on_camera and Track.POSES in TRACKS, players=on_camera and Track.PLAYERS in TRACKS)
+        # CAMERA HEALTH — the camera's verdict, as one pinned light
+        self.camera_health = CameraHealth(self.cameras, self.settings.setup.camera.camera_health)
 
         # RENDER
         self.render = LowFlowRender(self.board, self.settings.setup.render, self.settings.setup.flow, self.settings.setup.render.window, self.settings.setup.render.recorder, f'{DATA_PATH}/screen_recordings',

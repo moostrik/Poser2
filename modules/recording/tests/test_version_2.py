@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from modules import video
-from modules.camera import CameraFrame, CameraTracklets, DepthAlignment, FrameReadings, FrameType, RigCameraReadings
+from modules.camera import CameraFrame, CameraTracklets, DepthAlignment, FrameReadings, FrameType
 from modules.recording import Track, read_metadata, replay
 from modules.recording.chunk import ChunkInfo, tags_info
 from modules.recording.player.recording_folder import RecordingFolder
@@ -59,9 +59,9 @@ class Version2Test(unittest.TestCase):
             held = RecordingFolder.find(root / 'recordings')['kept'].probe('.mp4')
             play = player(root, 1)
             play.settings.folder = 'kept'
-            readings = RigCameraReadings()
-            readings.initialize()
-            camera = replay.Camera(play, readings)
+            settings = replay.ReplayCameraSettings()
+            settings.initialize()
+            camera = replay.Camera(play, settings, settings.sensor, settings.imu)
             frames: list[CameraFrame] = []
             messages: list[CameraTracklets] = []
             camera.add_frame_callback(frames.append)

@@ -34,8 +34,7 @@ class FrameReadingsTest(unittest.TestCase):
         self.camera.running = True                          # as an open camera is
 
     def test_a_frame_carries_the_imu_s_reading_and_its_exposure(self) -> None:
-        self.camera.settings.readings.tilt_measured = 15.5
-        self.camera.settings.readings.roll_measured = -1.25
+        self.camera.imu.hold(15.5, -1.25)
         self.camera._video_callback(message(8000, 400))
         self.assertEqual(self.frames[0].readings, FrameReadings(15.5, -1.25, 8000, 400))
 

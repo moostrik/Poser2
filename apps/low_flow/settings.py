@@ -269,7 +269,7 @@ class SetupSettings(BaseSettings):
     num_cams:           Field[int]   = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     input_fps:          Field[float] = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
 
-    camera   : Group[Oak4Group]      = Group(Oak4Group, share=[input_fps.as_('cam_0.fps'), input_fps.as_('simulator.fps'), input_fps.as_('recorder.fps')])
+    camera   : Group[Oak4Group]      = Group(Oak4Group, share=[input_fps.as_('cam_0.requested_fps'), input_fps.as_('simulator.fps'), input_fps.as_('recorder.fps')])
     perception: Group[PerceptionGroup] = Group(PerceptionGroup)
     pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('point.interpolator.input_frequency')])
     flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own

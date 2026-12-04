@@ -78,7 +78,8 @@ class WhiteSpaceMain:
             if self.settings.setup.camera.replay:
                 # the recordings on the host, without a device
                 for i in range(num_cams):
-                    self.cameras.append(replay.Camera(self.player, self.settings.setup.camera.cameras[i].readings, i))
+                    cam = self.settings.setup.camera.cameras[i]
+                    self.cameras.append(replay.Camera(self.player, cam, cam.sensor, cam.imu, cam_id=i, requested_fps=cam.requested_fps))
             else:
                 for i in range(num_cams):
                     cam = self.settings.setup.camera.cameras[i]
@@ -189,16 +190,12 @@ class WhiteSpaceMain:
         )
         self.state_machine.add_state_callback(self.osc_sound_sender.set_sequencer_state)
 
-        # CAMERA HEALTH — compares each camera's own IMU reading with its correction and its frame rate with the
-        # settings file, looks that the app's tracks come, and summarizes them as one pinned badge. A setup aid; nothing
-        # downstream reads it.
-        self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.cameras, self.settings.setup.camera.camera_health,
-                                          depth=Track.DEPTH in TRACKS, tracklets=Track.TRACKLETS in TRACKS,
-                                          poses=Track.POSES in TRACKS, players=Track.PLAYERS in TRACKS)
+        # CAMERA HEALTH — the worst camera's verdict, as one pinned light. A setup aid; nothing downstream reads it.
+        self.camera_health = CameraHealth(self.cameras, self.settings.setup.camera.camera_health)
 
         # RENDER
         self.render = WhiteSpaceRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.settings.setup.tracker,
-                                       self.settings.setup.camera.cameras, self.cameras, ps.angle_extractor, max_players, num_cams)
+                                       self.cameras, ps.angle_extractor, max_players, num_cams)
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)

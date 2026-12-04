@@ -12,10 +12,10 @@ from pathlib import Path
 import numpy as np
 
 from modules import video
-from modules.camera import CameraFrame, CameraTracklets, FrameType, RigCameraReadings, TiltCorrection, straight_image
+from modules.camera import CameraFrame, CameraTracklets, FrameType, TiltCorrection, straight_image
 from modules.recording import Container, Track, read_metadata
 from modules.recording.player.recording_folder import RecordingFolder
-from modules.recording.replay import Camera
+from modules.recording.replay import Camera, ReplayCameraSettings
 from modules.recording.tests.recordings import FPS, Played, cam_frame, cam_tracklets, collect, depth_frame, player, record
 
 COUNT: int = 30
@@ -99,9 +99,9 @@ class Mp4Test(unittest.TestCase):
 
             play = player(root, 1)
             play.settings.folder = recording.name
-            readings = RigCameraReadings()
-            readings.initialize()
-            camera = Camera(play, readings, rotation=90)
+            settings = ReplayCameraSettings()
+            settings.initialize()
+            camera = Camera(play, settings, settings.sensor, settings.imu, rotation=90)
             frames: list[CameraFrame] = []
             camera.add_frame_callback(frames.append)
             camera.start()
@@ -138,9 +138,9 @@ class Mp4Test(unittest.TestCase):
 
             play = player(root, 1)
             play.settings.folder = recording.name
-            readings = RigCameraReadings()
-            readings.initialize()
-            camera = Camera(play, readings, tilt_correction=TiltCorrection(True), rotation=90)
+            settings = ReplayCameraSettings()
+            settings.initialize()
+            camera = Camera(play, settings, settings.sensor, settings.imu, tilt_correction=TiltCorrection(True), rotation=90)
             frames: list[CameraFrame] = []
             messages: list[CameraTracklets] = []
             camera.add_frame_callback(frames.append)

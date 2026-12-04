@@ -17,7 +17,6 @@
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
-        "readings": {},
         "sensor": {
           "exposure": 30001,
           "iso": 1599,
@@ -44,7 +43,6 @@
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
-        "readings": {},
         "sensor": {
           "exposure": 30001,
           "iso": 1599,
@@ -71,7 +69,6 @@
         "mirror": true,
         "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
-        "readings": {},
         "sensor": {
           "exposure": 29994,
           "iso": 1569,

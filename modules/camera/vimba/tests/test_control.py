@@ -3,7 +3,8 @@
 import time
 import unittest
 
-from modules.camera.vimba import VimbaCameraSettings
+from modules.camera import StreamMeter
+from modules.camera.vimba import VimbaCameraSettings, VimbaSensorSettings
 from modules.camera.vimba.control import SensorControl
 
 
@@ -65,9 +66,10 @@ class FakeCamera:
 
 class TestSensorControl(unittest.TestCase):
     def setUp(self):
-        self.settings = VimbaCameraSettings()
-        self.settings.initialize()
-        self.control = SensorControl(self.settings)
+        camera = VimbaCameraSettings()
+        camera.initialize()
+        self.settings: VimbaSensorSettings = camera.sensor
+        self.control = SensorControl(camera, StreamMeter(camera.sensor, 'video'))
         self.camera = FakeCamera()
 
     def tearDown(self):
@@ -167,8 +169,8 @@ class TestSensorControl(unittest.TestCase):
             self.control.count_frame(time.perf_counter(), False)    # incomplete: skipped
         self.control._read_next = 0.0
         self.control.update(self.camera)
-        self.control.rates.update(15 / 30.0)
-        self.assertAlmostEqual(self.settings.readings.video_fps, 30.0, delta=0.5)
+        self.control.video.update(15 / 30.0)
+        self.assertAlmostEqual(self.settings.fps, 30.0, delta=0.5)
         self.assertEqual(self.control._drop_warning.total, 3)
 
     def test_clamps_to_the_range_of_the_feature(self):
@@ -244,7 +246,7 @@ class TestSensorControl(unittest.TestCase):
 
     def test_set_white_balance_measures_once_and_stores_the_ratios(self):
         self.control.update(self.camera)
-        VimbaCameraSettings.measure_balance.fire(self.settings)
+        VimbaSensorSettings.measure_balance.fire(self.settings)
         self.control.update(self.camera)
         self.assertEqual(self.camera.features['BalanceWhiteAuto'].value, 'Once')
 

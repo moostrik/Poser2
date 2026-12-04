@@ -8,8 +8,8 @@ from enum import IntEnum, auto
 
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
-from modules.camera import CameraHealthSettings, CameraResolution, DepthReadings
-from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, DepthSettings, IrLightSettings, Oak4CameraSettings, OakReadings
+from modules.camera import CameraHealthSettings, CameraResolution
+from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, DepthSettings, IrLightSettings, Oak4CameraSettings
 from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -34,16 +34,10 @@ class Stage(IntEnum):
 #  OAK4 camera group (1 camera)
 # ---------------------------------------------------------------------------
 
-class _DepthCameraReadings(DepthReadings, OakReadings):
-    """An OAK's readings and its depth's."""
-
-
 class DeepFlowCameraSettings(Oak4CameraSettings):
-    """deep_flow's OAK4: an OAK4's settings, its depth's filters and the IR lights the depth sees by."""
-    depth:     Group[DepthSettings]   = Group(DepthSettings, description="The depth's filters, live")
+    """deep_flow's OAK4: an OAK4's settings, its depth and the IR lights the depth sees by."""
+    depth:     Group[DepthSettings]   = Group(DepthSettings, description="The depth: its rate and its filters, live")
     ir_lights: Group[IrLightSettings] = Group(IrLightSettings, description="The device's IR lights, which light the depth's view")
-
-    readings: Group[_DepthCameraReadings] = Group(_DepthCameraReadings, description="What the camera reports back")
 
 
 class Oak4Group(BaseSettings):
@@ -258,7 +252,7 @@ class SetupSettings(BaseSettings):
     num_cams:           Field[int]   = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     input_fps:          Field[float] = Field(60.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
 
-    camera   : Group[Oak4Group]      = Group(Oak4Group, share=[input_fps.as_('cam_0.fps'), input_fps.as_('simulator.fps'), input_fps.as_('recorder.fps')])
+    camera   : Group[Oak4Group]      = Group(Oak4Group, share=[input_fps.as_('cam_0.requested_fps'), input_fps.as_('simulator.fps'), input_fps.as_('recorder.fps')])
     perception: Group[PerceptionGroup] = Group(PerceptionGroup)
     pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('point.interpolator.input_frequency')])
     flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own

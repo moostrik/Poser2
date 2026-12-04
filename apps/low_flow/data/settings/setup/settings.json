@@ -20,7 +20,6 @@
         "resolution": "P800",
         "link": "USB",
         "ethernet_resolution": "P800",
-        "readings": {},
         "sensor": {
           "auto_exposure": true,
           "exposure": 19218,

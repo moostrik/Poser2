@@ -5,11 +5,10 @@ import logging
 import math
 from dataclasses import replace
 
-from .. import RigCameraSettings
+from .. import ImuReadout, RigCameraSettings
 from ..geometry import MountConfig, calibrated_orientation
 
 from .device_settings import ImuAlignmentSettings, WarpSettings
-from .mount_readout import MountReadout
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +28,10 @@ def device_warp_orientation(settings: RigCameraSettings, warp: WarpSettings | No
     return replace(mount, tilt=tilt, roll=roll)
 
 
-def calibrate(warp: WarpSettings, readout: MountReadout, device_id: str) -> bool:
+def calibrate(warp: WarpSettings, readout: ImuReadout, device_id: str) -> bool:
     """Straighten: the IMU's raw reading, before its alignment and holding the rotation, into the calibration;
     False, warned of, without a reading."""
-    tilt, roll = readout.tilt, readout.roll
+    tilt, roll = readout.raw
     if math.isnan(tilt) or math.isnan(roll):
         logger.warning(f'{device_id} Straighten: no IMU reading, nothing calibrated')
         return False

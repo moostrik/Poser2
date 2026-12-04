@@ -3,9 +3,9 @@ sensor controls; the depth (`DepthSettings`) and the IR lights (`oak_device.IrLi
 class adds when it uses depth. Pure data; `Oak4SensorControl`, `IrLightControl` and `DepthControl` write them to the
 device."""
 
-from .. import CameraResolution
+from .. import CameraResolution, StreamSettings
 from ..oak_device import OakDeviceSettings, SensorSettings, ColorSensorSettings
-from modules.settings import BaseSettings, Field, Group, Widget
+from modules.settings import Field, Group, Widget
 
 from .device import CameraLink
 from .sensor import EXPOSURE_RANGE, ISO_RANGE, DEPTH_SCORE_RANGE, FAR_LIMIT_M
@@ -19,8 +19,9 @@ class Oak4SensorSettings(SensorSettings):
     auto_iso_limit: Field[int]  = Field(ISO_RANGE[1], min=ISO_RANGE[0], max=ISO_RANGE[1], widget=Widget.slider, description="Highest ISO auto exposure may use")
 
 
-class DepthSettings(BaseSettings):
-    """The camera's depth filters, live. A pixel that fails a filter reads 0, no depth."""
+class DepthSettings(StreamSettings):
+    """The camera's depth: the stream it makes and its filters, live. A pixel that fails a filter reads 0, no
+    depth."""
     confidence:    Field[int]   = Field(125, min=DEPTH_SCORE_RANGE[0], max=DEPTH_SCORE_RANGE[1], widget=Widget.slider, block=True, description="Drops depth the model is less sure of than this")
     edge:           Field[int]   = Field(10, min=DEPTH_SCORE_RANGE[0], max=DEPTH_SCORE_RANGE[1], widget=Widget.slider, description="Drops pixels with an edge magnitude below this")
     temporal_filter: Field[bool] = Field(False, description="Average depth over time", block=True)

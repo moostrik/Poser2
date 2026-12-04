@@ -98,7 +98,7 @@ class Camera:
         self.clear_frame_callbacks()
 
     def update(self, now: float) -> None:
-        """The device's rates at `now` into its readings, on the app's tick."""
+        """The device's parts' readings and verdicts at `now`, on the app's tick."""
         if self._device is not None:
             self._device.update(now)
 

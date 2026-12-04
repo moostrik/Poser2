@@ -14,7 +14,7 @@ from unittest.mock import patch
 import numpy as np
 
 from modules import video
-from modules.camera import CameraFrame, CameraTracklets, ClipFrame, Tracklet, TrackingStatus, ClipInfo, FrameReadings, FrameType, RigCameraReadings, \
+from modules.camera import CameraFrame, CameraTracklets, ClipFrame, Tracklet, TrackingStatus, ClipInfo, FrameReadings, FrameType, \
     TiltCorrection
 from modules.recording import Container, Track, Player, PlayerSettings, Recorder, ChunkSettings, read_metadata, replay
 from modules.recording.chunk import ChunkInfo, info_values, make_chunk_name, make_file_name, parse_metadata
@@ -358,9 +358,9 @@ class StraightImageTest(unittest.TestCase):
                 info = read_metadata(recording / make_chunk_name(0, 0)).info
                 play = player(root, 1)
                 play.settings.folder = recording.name
-                readings = RigCameraReadings()
-                readings.initialize()
-                camera = replay.Camera(play, readings, 0, TiltCorrection(True))
+                settings = replay.ReplayCameraSettings()
+                settings.initialize()
+                camera = replay.Camera(play, settings, settings.sensor, settings.imu, tilt_correction=TiltCorrection(True))
                 messages: list[CameraTracklets] = []
                 frames: list[CameraFrame] = []
                 camera.add_tracklet_callback(messages.append)
@@ -453,9 +453,9 @@ class PlayersTest(unittest.TestCase):
             info = read_metadata(recording / make_chunk_name(0, 0)).info
             play = player(root, 1, tracks)
             play.settings.folder = recording.name
-            readings = RigCameraReadings()
-            readings.initialize()
-            camera = replay.Camera(play, readings, 0)
+            settings = replay.ReplayCameraSettings()
+            settings.initialize()
+            camera = replay.Camera(play, settings, settings.sensor, settings.imu)
             messages: list[CameraTracklets] = []
             camera.add_tracklet_callback(messages.append)
             camera.start()

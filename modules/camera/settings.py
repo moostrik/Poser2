@@ -1,8 +1,10 @@
-"""A camera's settings and readings, and a rig camera's on top: its rotation and its view."""
+"""A camera's settings, a rig camera's on top (its rotation and its view), and its parts' groups: each carries its
+own readings beside its settings."""
 
 from enum import IntEnum
 
-from modules.settings import BaseSettings, Field, Group
+from modules.settings import BaseSettings, Field, Group, Widget
+from modules.utils import Verdict
 
 
 class Rotation(IntEnum):
@@ -35,44 +37,43 @@ def require_placement(placement: ReprojectionPlacement, runs: set[ReprojectionPl
                          f'on the {places} only')
 
 
-class CameraReadings(BaseSettings):
-    """What every camera reports back: whether it runs and the rate its frames arrive at. Read-only; a backend fills it."""
-    running:          Field[bool]  = Field(False, access=Field.READ, description="The camera is open and streaming, or its recording plays")
-    video_fps:        Field[float] = Field(0.0, access=Field.READ, description="Video FPS")
+class StreamSettings(BaseSettings):
+    """A stream of a camera, the video or the depth: its verdict and the rate and latency it is measured at. A part
+    that makes a stream extends it with its own settings."""
+    health:         Field[Verdict] = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
+                                           description="The measured rate within its tolerance of the requested rate; grey without one")
+    fps:            Field[float] = Field(0.0, access=Field.READ, description="Measured rate (/s)")
+    latency:        Field[float] = Field(float('nan'), access=Field.READ, unit="ms", description="Capture to arrival on the PC, average (ms)")
 
 
-class RigCameraReadings(CameraReadings):
-    """What a rig camera reports back about itself, for setting the rig up, a recording's playback included: its frames'
-    latency, its tracklets, its poses and its mount."""
-    video_latency:    Field[float] = Field(float('nan'), access=Field.READ, label="Video", unit="ms", description="Frame capture to arrival on the PC, average (ms)")
-    tracker_fps:      Field[float] = Field(0.0, access=Field.READ, block=True, description="Tracker updates/s")
-    tracker_latency:  Field[float] = Field(float('nan'), access=Field.READ, unit="ms", description="Frame capture to the tracklets' arrival on the PC, average (ms)")
-    tracklets:        Field[int]   = Field(0, access=Field.READ, description="Active tracklets")
-    poses_fps:        Field[float] = Field(0.0, access=Field.READ, block=True, description="Poses/s")
-    # The mount as the board reports it: NaN until measured, and on a board without an IMU.
-    tilt_measured:    Field[float] = Field(float('nan'), access=Field.READ, block=True, description="Up-tilt (°) from the camera's own IMU, less the IMU's alignment")
-    roll_measured:    Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, less the IMU's alignment; holds the rotation")
+class ImuSettings(BaseSettings):
+    """A rig camera's IMU: its verdict on the mount and its measured tilt and roll, NaN until measured and on a board
+    without an IMU."""
+    health:         Field[Verdict] = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
+                                           description="The measured tilt and roll at the correction; amber when the camera was bumped")
+    tilt_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) from the camera's own IMU, less the IMU's alignment")
+    roll_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, less the IMU's alignment; holds the rotation")
 
 
-class DepthReadings(BaseSettings):
-    """What a camera that delivers depth reports back about it, beside its other readings."""
-    depth_fps:        Field[float] = Field(0.0, access=Field.READ, block=True, description="Depth FPS")
-    depth_latency:    Field[float] = Field(float('nan'), access=Field.READ, label="Depth", unit="ms", description="Frame capture to the depth's arrival on the PC, average (ms)")
+class SourceSettings(BaseSettings):
+    """What every camera, a played recording included, says of itself: its verdict and whether it runs."""
+    health:         Field[Verdict] = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
+                                           description="Red not running, amber on another link, else its worst part")
+    running:        Field[bool]  = Field(False, access=Field.READ, description="The camera is open and streaming, or its recording plays")
 
 
-class CameraSettings(BaseSettings):
-    """The camera as every app knows it: its rotation, its mirror and its readings; a backend's settings extend it."""
+class CameraSettings(SourceSettings):
+    """The camera as every app knows it: its verdict, its rotation and its mirror; a backend's settings extend it
+    with its parts' groups."""
     rotation:       Field[Rotation] = Field(Rotation.DEG_0, access=Field.INIT, block=True, description="Camera turned about its lens axis (°)")
     mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
     projection:     Field[Projection] = Field(Projection.PERSPECTIVE, access=Field.INIT,
                                          description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
 
-    readings:     Group[CameraReadings]     = Group(CameraReadings, description="What the camera reports back")
-
 
 class RigCameraSettings(CameraSettings):
     """A camera of a tracking rig, as the tracker and the render know it: its rate, its rotation, its field and its
-    readings."""
+    IMU."""
     # Relayed down from the camera group so the warp can turn a tilt into pixels.
     fov:          Field[float] = Field(127.0, access=Field.INIT,
                                          description="Azimuth span (°) of a CYLINDRICAL strip, quoted for the full sensor width; PERSPECTIVE takes the lens")
@@ -81,8 +82,8 @@ class RigCameraSettings(CameraSettings):
     tilt_correction: Field[bool] = Field(True, access=Field.INIT,
                                          description="Straighten the frames for the IMU's tilt and roll; off: the view at view_tilt, roll 0")
 
-    fps:            Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, block=True, description="Camera FPS")
+    requested_fps:  Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, block=True, description="Rate asked of every stream of the camera (/s)")
     frame_height:  Field[int]   = Field(0, min=0, step=16, access=Field.INIT,
                                          description="Rows of a warped frame (px); 0 = the sensor mode's rows")
 
-    readings:     Group[RigCameraReadings]  = Group(RigCameraReadings, description="What the camera reports back")
+    imu:          Group[ImuSettings]  = Group(ImuSettings, last=True, description="The camera's IMU: its mount")

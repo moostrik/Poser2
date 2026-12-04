@@ -91,7 +91,8 @@ class HDTrioMain:
             if self.settings.setup.camera.replay:
                 # the recordings on the host, without a device
                 for i in range(num_cams):
-                    self.cameras.append(replay.Camera(self.player, self.settings.setup.camera.cameras[i].readings, i))
+                    cam = self.settings.setup.camera.cameras[i]
+                    self.cameras.append(replay.Camera(self.player, cam, cam.sensor, cam.imu, cam_id=i, requested_fps=cam.requested_fps))
             else:
                 for i in range(num_cams):
                     cam = self.settings.setup.camera.cameras[i]
@@ -184,14 +185,11 @@ class HDTrioMain:
         self.pipeline.window(Stage.SMOOTH).add_windows_callback(self.window_correlator.submit)
         self.window_correlator.add_similarity_callback(self.similarity_hold.set)
 
-        # CAMERA HEALTH — each camera's IMU reading against its correction, its frame rate against the settings file and
-        # the app's tracks coming, as one pinned badge
-        self.camera_health = CameraHealth(self.settings.setup.camera.cameras, self.cameras, self.settings.setup.camera.camera_health,
-                                          depth=Track.DEPTH in TRACKS, tracklets=Track.TRACKLETS in TRACKS,
-                                          poses=Track.POSES in TRACKS, players=Track.PLAYERS in TRACKS)
+        # CAMERA HEALTH — the worst camera's verdict, as one pinned light
+        self.camera_health = CameraHealth(self.cameras, self.settings.setup.camera.camera_health)
 
         # RENDER
-        self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.settings.setup.camera.cameras, self.cameras,
+        self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.cameras,
                                    data_path=DATA_PATH)
         self.settings.setup.render.window.bind(WindowManagerSettings.avg_fps, self._on_render_fps)
         for camera in self.cameras:

@@ -1,30 +1,31 @@
 {
   "setup": {
     "camera": {
-      "fps": 30.0,
+      "requested_fps": 30.0,
       "rotation": "DEG_90",
       "mirror": true,
       "projection": "PERSPECTIVE",
       "user_set": "UserSet2",
-      "target_brightness": 33,
-      "exposure": 33000.0,
-      "auto_exposure": true,
-      "exposure_max": 20000.0,
-      "gain": 0.0,
-      "auto_gain": true,
-      "gain_max": 15.0,
-      "balance_red": 1.61,
-      "balance_blue": 2.04,
-      "auto_balance": true,
-      "saturation": 1.0,
-      "hue": 0.0,
-      "gamma": 1.0,
+      "sensor": {
+        "target_brightness": 33,
+        "exposure": 33000.0,
+        "auto_exposure": true,
+        "exposure_max": 20000.0,
+        "gain": 0.0,
+        "auto_gain": true,
+        "gain_max": 15.0,
+        "balance_red": 1.61,
+        "balance_blue": 2.04,
+        "auto_balance": true,
+        "saturation": 1.0,
+        "hue": 0.0,
+        "gamma": 1.0
+      },
       "use_image": false,
       "image": "IMG_2307.jpeg",
       "image_next": false,
-      "readings": {},
       "oak4": {
-        "fps": 30.0,
+        "requested_fps": 30.0,
         "rotation": "DEG_0",
         "mirror": false,
         "projection": "PERSPECTIVE",
@@ -35,7 +36,6 @@
         "resolution": "P2160",
         "ethernet_resolution": "P800",
         "model_path": "data/models",
-        "readings": {},
         "tilt_correction": false,
         "view_tilt": 0.0,
         "sensor": {
@@ -68,8 +68,7 @@
       "webcam": {
         "rotation": "DEG_0",
         "mirror": false,
-        "projection": "PERSPECTIVE",
-        "readings": {}
+        "projection": "PERSPECTIVE"
       },
       "face_detector": {
         "threshold": 0.5,

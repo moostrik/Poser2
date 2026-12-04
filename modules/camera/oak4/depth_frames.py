@@ -12,7 +12,7 @@ from numpy import ndarray
 
 from modules.utils import DropWarning
 
-from .. import CameraRates, DepthAlignment
+from .. import DepthAlignment, StreamMeter
 from ..oak_device import capture_time
 
 from .depth_match import DepthMatch
@@ -26,16 +26,17 @@ DepthEmit = Callable[[ndarray, float, float, DepthAlignment, ndarray], None]
 
 class DepthFrames:
     """One OAK4's depth: each message group of depth and confidence, from the depth queue's callback thread, aligned
-    and stamped and handed to `emit`; its rate and latency into `rates`, its drops into `drops`. The video frames tell it their
+    and stamped and handed to `emit`; each arrival to its stream's `meter` (None: a camera without depth), its drops
+    into `drops`. The video frames tell it their
     capture (`video`) and, once per open, their lens (`set_lens`)."""
 
-    def __init__(self, rates: CameraRates, drops: DropWarning, device_id: str,
+    def __init__(self, meter: StreamMeter | None, drops: DropWarning, device_id: str,
                  emit: DepthEmit) -> None:
         self.device_id: str = device_id
         self._emit: DepthEmit = emit
         self.drops: DropWarning = drops
         self.match: DepthMatch = DepthMatch(on_dropped=drops.add)
-        self.rates: CameraRates = rates
+        self.meter: StreamMeter | None = meter
         self.enabled: bool = False                  # the open pipeline sends depth
         self._clock_offset: float = 0.0
         # The video frames' transformation and lens, and the depth's alignment made from them and the first depth
@@ -82,7 +83,8 @@ class DepthFrames:
         msg: dai.ImgFrame = cast(dai.ImgFrame, group[DEPTH_STREAM])
         confidence: dai.ImgFrame = cast(dai.ImgFrame, group[CONFIDENCE_STREAM])
         own: float = capture_time(msg, self._clock_offset)
-        self.rates.add_depth(arrival, own)
+        if self.meter is not None:
+            self.meter.add(arrival, own)
         alignment: DepthAlignment | None = self._depth_alignment(msg)
         if alignment is None:
             return                  # its video frame counts as one without depth

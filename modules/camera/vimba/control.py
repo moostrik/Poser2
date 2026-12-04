@@ -8,8 +8,8 @@ from typing import Any, Callable
 
 from modules.utils import DropWarning
 
-from .. import CameraRates
-from .settings import VimbaCameraSettings
+from .. import StreamMeter
+from .settings import VimbaCameraSettings, VimbaSensorSettings
 
 logger = logging.getLogger(__name__)
 
@@ -19,11 +19,12 @@ READ_INTERVAL: float = 0.5      # seconds between reads of the actual exposure a
 
 
 class SensorControl:
-    """One Vimba camera's panel values written to its features, and what it uses and its frame rate read back; an auto
-    switched off takes over the values in use as the settings."""
+    """One Vimba camera's panel values written to its features, and what its sensor uses read back and its complete
+    frames counted in `video`, its video's meter; an auto switched off takes over the values in use as the settings."""
 
-    def __init__(self, settings: VimbaCameraSettings) -> None:
+    def __init__(self, settings: VimbaCameraSettings, video: StreamMeter) -> None:
         self.settings: VimbaCameraSettings = settings
+        self.sensor: VimbaSensorSettings = settings.sensor
         self._applied: dict[str, Any] = {}      # values last written to the camera, per setting
         self._missing: set[str] = set()         # features this camera does not have
         self._retry: dict[str, float] = {}      # per setting whose write failed: when it is tried again
@@ -33,22 +34,22 @@ class SensorControl:
         self._measure_end: float | None = None  # set while the camera measures its white balance
         self._read_next: float = 0.0            # time of the next read of the values in use
         self._read_keys: set[str] = set()       # the settings whose value in use has been read
-        self.rates: CameraRates = CameraRates(settings.readings)     # the complete frames'
+        self.video: StreamMeter = video         # the complete frames'
         self._drop_warning: DropWarning = DropWarning('Vimba camera', 'incomplete frames')
 
         self._switches: list[tuple[Any, Callable[[Any], None]]] = [
-            (VimbaCameraSettings.auto_exposure, lambda on: self._take_over(on, ('exposure',))),
-            (VimbaCameraSettings.auto_gain,     lambda on: self._take_over(on, ('gain',))),
-            (VimbaCameraSettings.auto_balance,  lambda on: self._take_over(on, ('balance_red', 'balance_blue'))),
+            (VimbaSensorSettings.auto_exposure, lambda on: self._take_over(on, ('exposure',))),
+            (VimbaSensorSettings.auto_gain,     lambda on: self._take_over(on, ('gain',))),
+            (VimbaSensorSettings.auto_balance,  lambda on: self._take_over(on, ('balance_red', 'balance_blue'))),
         ]
         for field, callback in self._switches:
-            self.settings.bind(field, callback)
-        self.settings.bind(VimbaCameraSettings.measure_balance, self._on_measure_balance)
+            self.sensor.bind(field, callback)
+        self.sensor.bind(VimbaSensorSettings.measure_balance, self._on_measure_balance)
 
     def close(self) -> None:
         for field, callback in self._switches:
-            self.settings.unbind(field, callback)
-        self.settings.unbind(VimbaCameraSettings.measure_balance, self._on_measure_balance)
+            self.sensor.unbind(field, callback)
+        self.sensor.unbind(VimbaSensorSettings.measure_balance, self._on_measure_balance)
 
     def _take_over(self, on: bool, keys: tuple[str, ...]) -> None:
         """An auto switched by the user: off, the values in use (`<key>_used`) become the settings, so the picture
@@ -57,7 +58,7 @@ class SensorControl:
             return
         for key in keys:
             if key in self._read_keys:
-                setattr(self.settings, key, getattr(self.settings, key + '_used'))
+                setattr(self.sensor, key, getattr(self.sensor, key + '_used'))
 
     def reset(self) -> None:
         """The camera was opened and its user set loaded (at the start, or again after its frames
@@ -73,16 +74,17 @@ class SensorControl:
 
     def count_frame(self, arrival: float, complete: bool = True) -> None:
         """A frame arrived from the camera at `arrival` (perf_counter, any thread): counted for the frame rate
-        readout, or as dropped when it is incomplete (network packets lost) and skipped."""
+        readout, or as dropped when it is incomplete (network packets lost) and skipped. A frame is stamped with its
+        arrival, so it has no latency."""
         if complete:
-            self.rates.add_video(arrival, arrival)
+            self.video.add(arrival)
             return
         self._drop_warning.add()
 
     def update(self, camera: Any) -> None:
         """Send what changed. Call on the camera thread, with the camera open."""
-        s: VimbaCameraSettings = self.settings
-        self._sync('frame_rate', float(s.fps), lambda v: self._set(camera, 'AcquisitionFrameRateAbs', v))
+        self._sync('frame_rate', float(self.settings.requested_fps), lambda v: self._set(camera, 'AcquisitionFrameRateAbs', v))
+        s: VimbaSensorSettings = self.sensor
         self._sync('auto_target', int(s.target_brightness), lambda v: all([self._set(camera, 'ExposureAutoTarget', v), self._set(camera, 'GainAutoTarget', v)]))
         self._sync('exposure_max', float(s.exposure_max), lambda v: self._set(camera, 'ExposureAutoMax', v))
         self._sync('gain_max', float(s.gain_max), lambda v: self._set(camera, 'GainAutoMax', v))
@@ -96,7 +98,7 @@ class SensorControl:
 
     def _auto_or_manual(self, camera: Any, key: str, auto: bool, auto_feature: str, feature: str) -> None:
         """Setting *key*'s auto mode, and its manual value when auto is off."""
-        s: VimbaCameraSettings = self.settings
+        s: VimbaSensorSettings = self.sensor
         self._sync(key + '_auto', auto, lambda v: self._set(camera, auto_feature, 'Continuous' if v else 'Off'))
         if auto:
             # the camera owns the value: the field's is sent when auto goes off
@@ -111,7 +113,7 @@ class SensorControl:
         if now < self._read_next:
             return
         self._read_next = now + READ_INTERVAL
-        s: VimbaCameraSettings = self.settings
+        s: VimbaSensorSettings = self.sensor
 
         self._drop_warning.warn(now)
 
@@ -133,7 +135,7 @@ class SensorControl:
             self._read_keys.add('balance_blue')
 
     def _white_balance(self, camera: Any) -> None:
-        s: VimbaCameraSettings = self.settings
+        s: VimbaSensorSettings = self.sensor
         balance_auto: bool = s.auto_balance
         self._sync('balance_auto', balance_auto, lambda v: self._set(camera, 'BalanceWhiteAuto', 'Continuous' if v else 'Off'))
         if balance_auto:
@@ -170,7 +172,7 @@ class SensorControl:
             self._set(camera, 'BalanceWhiteAuto', 'Off')
         self._measure_end = None
 
-        s: VimbaCameraSettings = self.settings
+        s: VimbaSensorSettings = self.sensor
         red: float | None = self._get_ratio(camera, 'Red')
         blue: float | None = self._get_ratio(camera, 'Blue')
         if red is not None:

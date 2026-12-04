@@ -1,0 +1,59 @@
+"""A camera's status: its verdict, combined from the verdicts of its parts."""
+
+import math
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from modules.utils import Verdict
+
+from .imu_readout import ImuReadout
+from .settings import SourceSettings
+from .stream_meter import StreamMeter
+
+
+@dataclass(frozen=True)
+class CameraStatus:
+    """What a camera says of itself: its verdict, each part's by name, the reason it is off (the log's text, '' when
+    it is not), its video's rate (/s), and its IMU's signed (tilt, roll) deviation (°) from the correction, None
+    without an IMU."""
+    verdict: Verdict = Verdict.RED
+    parts: dict[str, Verdict] = field(default_factory=dict)
+    reason: str = 'not running'
+    fps: float = 0.0
+    mount: tuple[float, float] | None = None
+
+
+class HasCameraStatus(Protocol):
+    """A camera asked what it says of itself."""
+    def status(self) -> CameraStatus: ...
+
+
+class CameraParts:
+    """The parts a camera's backend built, each its own writer, and the camera's verdict from them: red not running,
+    amber on another link than the user's, else the worst of its parts, grey counted as green; written as `health`
+    into the camera's settings, and handed as its `status`."""
+
+    def __init__(self, settings: SourceSettings, video: StreamMeter, depth: StreamMeter | None = None,
+                 imu: ImuReadout | None = None) -> None:
+        self.settings: SourceSettings = settings
+        self.video: StreamMeter = video
+        self.imu: ImuReadout | None = imu
+        self._parts: list[StreamMeter | ImuReadout] = [part for part in (video, depth, imu) if part is not None]
+        self.status: CameraStatus = CameraStatus()
+
+    def update(self, running: bool, link: str = '') -> None:
+        """The camera's verdict, after its parts have judged; `link`: why it is on another link than the user's, ''
+        when it is not."""
+        parts: dict[str, Verdict] = {part.name: part.health for part in self._parts}
+        if not running:
+            verdict, reason = Verdict.RED, 'not running'
+        elif link:
+            verdict, reason = Verdict.AMBER, link
+        else:
+            verdict = max(Verdict.GREEN, *parts.values())
+            reason = ', '.join(part.reason for part in self._parts if part.reason)
+        imu: ImuReadout | None = self.imu
+        mount: tuple[float, float] | None = (imu.deviation if imu is not None and not math.isnan(imu.measured[0])
+                                             else None)
+        self.settings.health = verdict
+        self.status = CameraStatus(verdict, parts, reason, self.video.fps, mount)

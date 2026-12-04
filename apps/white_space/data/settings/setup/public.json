@@ -240,7 +240,6 @@
         "mirror": true,
         "projection": "CYLINDRICAL",
         "reprojection_placement": "CAMERA",
-        "readings": {},
         "sensor": {
           "exposure": 20000,
           "iso": 1549
@@ -259,7 +258,6 @@
         "mirror": true,
         "projection": "CYLINDRICAL",
         "reprojection_placement": "CAMERA",
-        "readings": {},
         "sensor": {
           "exposure": 20000,
           "iso": 1149
@@ -278,7 +276,6 @@
         "mirror": true,
         "projection": "CYLINDRICAL",
         "reprojection_placement": "CAMERA",
-        "readings": {},
         "sensor": {
           "exposure": 20000,
           "iso": 1549
@@ -297,7 +294,6 @@
         "mirror": true,
         "projection": "CYLINDRICAL",
         "reprojection_placement": "CAMERA",
-        "readings": {},
         "sensor": {
           "exposure": 20000,
           "iso": 1549

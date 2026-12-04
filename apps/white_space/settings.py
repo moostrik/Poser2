@@ -387,7 +387,7 @@ class SetupSettings(BaseSettings):
     render : Group[RenderSettings]  = Group(RenderSettings, share=[view_tilt])
     session: Group[SessionGroup]    = Group(SessionGroup, share=[input_fps.as_('video.fps')])
     inout  : Group[InOutGroup]      = Group(InOutGroup, share=[light_resolution.as_('resolution')])
-    camera : Group[OakGroup]        = Group(OakGroup, share=[input_fps.as_('cam_0.fps'), input_fps.as_('cam_1.fps'), input_fps.as_('cam_2.fps'), input_fps.as_('cam_3.fps'),
+    camera : Group[OakGroup]        = Group(OakGroup, share=[input_fps.as_('cam_0.requested_fps'), input_fps.as_('cam_1.requested_fps'), input_fps.as_('cam_2.requested_fps'), input_fps.as_('cam_3.requested_fps'),
                                                              input_fps.as_('simulator.fps'), input_fps.as_('frame_sync.fps'),
                                                              input_fps.as_('tracklet_sync.fps'), fov, view_tilt, frame_height, resolution])
     # Its own group, not under `camera`: the tracker fuses the cameras' output, as `pose` does, and

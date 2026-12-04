@@ -4,9 +4,13 @@ device and its list are stubbed, the pipeline and its warp mesh are depthai's ow
 import math
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from modules.camera import CameraResolution, ClipInfo, FrameReadings, ReprojectionPlacement, Rotation
+from modules.camera.geometry import unroll_imu_frame
+from modules.camera.oakd.imu import IMU_BOARD_ROLL
+from modules.camera.tests.test_imu_readout import gravity
 from modules.camera.oakd.models import ModelChain
 from modules.camera.oakd import Camera, ImuAlignmentSettings, OakCameraSettings, WarpSettings
 from modules.camera.oakd import camera as oak_camera
@@ -113,16 +117,32 @@ class PcTest(unittest.TestCase):
         self.assertEqual(self.camera.mount_config.tilt, 16.0)
 
     def test_the_reprojection_follows_the_imu_by_the_step(self) -> None:
-        self.camera.settings.readings.tilt_measured, self.camera.settings.readings.roll_measured = 10.25, 0.0
-        self.assertTrue(math.isnan(self.camera.mount_deviation()[0]))   # at the view tilt: nothing corrected yet
+        self.camera.imu.hold(10.25, 0.0)
+        self.camera.update(1.0)
+        assert self.camera.status().mount is not None
+        self.assertTrue(math.isnan(self.camera.status().mount[0]))     # at the view tilt: nothing corrected yet
         self.camera._follow_imu(10.0, 0.0)
         first = self.camera._reprojection
         self.assertEqual(self.camera.mount_config.tilt, 10.0)
-        self.assertEqual(self.camera.mount_deviation(), (0.25, 0.0))
+        self.camera.update(2.0)
+        self.assertEqual(self.camera.status().mount, (0.25, 0.0))
         self.camera._follow_imu(10.1, 0.0)
         self.assertIs(self.camera._reprojection, first)                # below the step
         self.camera._follow_imu(10.5, 0.0)
         self.assertIsNot(self.camera._reprojection, first)
+
+    def test_the_correction_takes_tilt_and_roll_less_the_alignment_both(self) -> None:
+        at_pc = settings('A', False)
+        at_pc.reprojection_placement = ReprojectionPlacement.PC
+        camera = Camera(at_pc, alignment=ImuAlignmentSettings(tilt=1.0, roll=-2.0))
+        self.assertTrue(camera._open())
+        self.addCleanup(camera._close)
+        camera.imu.imu_rotation = None
+        sample = unroll_imu_frame(gravity(11.0, 3.0), -IMU_BOARD_ROLL)
+        camera._imu_callback(SimpleNamespace(packets=[SimpleNamespace(acceleroMeter=SimpleNamespace(
+            x=sample[0], y=sample[1], z=sample[2]))]))
+        self.assertAlmostEqual(camera.mount_config.tilt, 10.0, places=6)
+        self.assertAlmostEqual(camera.mount_config.roll, 5.0, places=6)
 
 
 class RefusalTest(unittest.TestCase):
@@ -195,8 +215,10 @@ class OrientationAtOpenTest(unittest.TestCase):
         camera = self.camera(rotation=Rotation.DEG_180, tilt=14.0, roll=182.0)
         self.assertEqual((camera.mount_config.view_tilt, camera.mount_config.tilt), (16.0, 13.0))     # less the alignment
         self.assertAlmostEqual(camera.mount_config.roll, 1.5)          # less the alignment and the rotation
-        camera.readings.tilt_measured, camera.readings.roll_measured = 14.0, 181.0     # the alignment off, the rotation held
-        tilt, roll = camera.mount_deviation()
+        camera.imu.hold(14.0, 181.0)                                    # the alignment off, the rotation held
+        camera.update(1.0)
+        assert camera.status().mount is not None
+        tilt, roll = camera.status().mount
         self.assertEqual(tilt, 1.0)
         self.assertAlmostEqual(roll, -0.5)
 
@@ -210,8 +232,9 @@ class OrientationAtOpenTest(unittest.TestCase):
         camera = self.camera()
         self.assertEqual(camera.mount_config.tilt, -1.0)
         self.assertAlmostEqual(camera.mount_config.roll, -0.5)          # less the alignment
-        camera.readings.tilt_measured, camera.readings.roll_measured = -1.0, -0.5
-        self.assertEqual(camera.mount_deviation(), (0.0, 0.0))
+        camera.imu.hold(-1.0, -0.5)
+        camera.update(1.0)
+        self.assertEqual(camera.status().mount, (0.0, 0.0))
 
     def test_a_clip_camera_takes_no_calibration(self) -> None:
         camera = self.camera(clips=MagicMock(), tilt=14.0, roll=2.0)
@@ -245,7 +268,7 @@ class StraightenTest(unittest.TestCase):
     def setUp(self) -> None:
         self.warp = WarpSettings()
         self.camera = Camera(settings('A', False), warp=self.warp)
-        self.camera.mount_readout.tilt, self.camera.mount_readout.roll = 12.0, 91.0
+        self.camera.imu.raw = (12.0, 91.0)
 
     def test_the_reading_is_written_on_the_button_only(self) -> None:
         self.assertEqual((self.warp.tilt_calibrated, self.warp.roll_calibrated), (0.0, 0.0))
@@ -258,20 +281,20 @@ class StraightenTest(unittest.TestCase):
         self.assertEqual((self.warp.tilt_calibrated, self.warp.roll_calibrated), (12.0, 91.0))
 
     def test_without_an_imu_reading_nothing_is_written(self) -> None:
-        self.camera.mount_readout.tilt = float('nan')
+        self.camera.imu.raw = (float('nan'), 91.0)
         with self.assertLogs('modules.camera.oak_device.straighten', 'WARNING'):
             self.assertFalse(self.camera._calibrate())
         self.assertEqual(self.warp.tilt_calibrated, 0.0)
 
     def test_clips_and_tilt_correction_off_do_nothing(self) -> None:
         clip_camera = Camera(settings('A', False), clips=MagicMock(), warp=WarpSettings())
-        clip_camera.mount_readout.tilt, clip_camera.mount_readout.roll = 12.0, 91.0
+        clip_camera.imu.raw = (12.0, 91.0)
         self.assertFalse(clip_camera._calibrate())
         off = settings('A', False)
         off.tilt_correction = False
         off_warp = WarpSettings()
         off_camera = Camera(off, warp=off_warp)
-        off_camera.mount_readout.tilt, off_camera.mount_readout.roll = 12.0, 91.0
+        off_camera.imu.raw = (12.0, 91.0)
         self.assertFalse(off_camera._calibrate())
         self.assertEqual(off_warp.tilt_calibrated, 0.0)
 

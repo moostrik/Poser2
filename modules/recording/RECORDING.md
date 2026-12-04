@@ -258,8 +258,9 @@ chunk of a minute is 3000 lines, some 40 ms of parsing at once **(deduction, fro
 recorded, depth frames with the recorded alignment and confidence, and, for a chunk not straightened when delivered,
 the reprojection in the app's `projection` through its `rotation`: with the app camera's `TiltCorrection`, of the
 recorded tilt past its `view_tilt` and the recorded roll on the recorded lens, else of the rotation alone. That matches live's to within `TILT_STEP` (0.25°): live makes it
-from the IMU's newest tilt and roll, the recording keeps those read with the frame **(deduction)**. It takes only its readings
-(`RigCameraReadings`), which it fills as a live camera does, and the app's rotation: its lens comes with the recording.
+from the IMU's newest tilt and roll, the recording keeps those read with the frame **(deduction)**. It takes only the groups its
+parts write into (the camera's, its sensor's, its IMU's and its depth's), which it fills as a live camera does, and the app's
+rotation: its lens comes with the recording.
 
 It holds each frame back by its recorded `video_latency`, as the player hands it over at its capture: a frame goes out
 that much later, no sooner than the frame before it, its depth with it; one without a recorded latency at once. A camera

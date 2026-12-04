@@ -10,13 +10,13 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraRates, CameraResolution, mount_deviation, ReprojectionPlacement, Reprojection, CameraFrame, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
+from .. import CameraParts, CameraStatus, ImuReadout, StreamMeter, CameraResolution, ReprojectionPlacement, Reprojection, CameraFrame, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
-from ..oak_device import OakReadings, clock_offset, capture_time, read_lens_calibration, lens_report, \
+from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, SensorControl, ColorSensorControl, ColorSensorSettings, WarpSettings, IrLightControl, \
-    has_ir_lights, CameraPersonDetectorSettings, ImuAlignmentSettings, MountReadout, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
+    has_ir_lights, CameraPersonDetectorSettings, ImuAlignmentSettings, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
     calibrate
 from modules.utils import Broadcast, DropWarning, Waker
 
@@ -37,7 +37,8 @@ RETRY_INTERVAL: float = 1.0     # s between two tries to find and open the camer
 
 class Camera(Thread):
     """A `CameraSource` on an OAK-D: its frames, warped on the device (CAMERA) or raw with the reprojection and mirror
-    the PC straightens them by (PC), the tracklets of its detector and tracker, and its readings; with `clips`, the
+    the PC straightens them by (PC), the tracklets of its detector and tracker, and its parts' readings and verdicts
+    (its video, its IMU); with `clips`, the
     recording's frames go through the device in place of the sensor's, without its IMU and sensor controls."""
 
     def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None,
@@ -63,7 +64,7 @@ class Camera(Thread):
         # FIXED SETTINGS (read from INIT fields once)
         self.device_id: str =           settings.device_id
         self.model_path: str =          settings.model_path
-        self.fps: float =               settings.fps
+        self.fps: float =               settings.requested_fps
         self.square: bool =             settings.square
         self.color: bool =              settings.color
         self.model_chain: ModelChain =  model_chain
@@ -84,7 +85,7 @@ class Camera(Thread):
         require_resolution(self.color, self.resolution, f'OAK-D {self.device_id}')
 
         # The tilt and roll the warp undoes are set at each open (`_set_orientation`); `_corrected` says whether they
-        # are a correction, which `mount_deviation` measures against, or `view_tilt` and roll 0.
+        # are a correction, which the mount check measures against, or `view_tilt` and roll 0.
         self.mount_config: MountConfig = MountConfig(
             rotation=int(settings.rotation),
             mirror=settings.mirror,
@@ -109,18 +110,16 @@ class Camera(Thread):
         self.ir_lights: IrLightControl | None = None
         self.clip_input: ClipInput | None = None       # the open device's clip queue, with clips
 
-        self.rates: CameraRates = CameraRates(settings.readings)
+        # PARTS — each its own readings' writer
+        self.video: StreamMeter = StreamMeter(settings.sensor, 'video')
+        self.imu: ImuReadout = ImuReadout(settings.imu, IMU_BOARD_ROLL,
+                                          (lambda: (alignment.tilt, alignment.roll)) if alignment is not None else None)
+        self.parts: CameraParts = CameraParts(settings, self.video, imu=self.imu)
         self.clip_drops: DropWarning = DropWarning(f'Camera {cam_id}', 'clips')
 
         # CALLBACKS (run in registration order)
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK-D frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='OAK-D tracklets')
-
-        self.mount_readout: MountReadout = MountReadout(self.settings, IMU_BOARD_ROLL, alignment)
-
-    @property
-    def readings(self) -> OakReadings:
-        return self.settings.readings
 
     @property
     def connected(self) -> bool:
@@ -218,15 +217,15 @@ class Camera(Thread):
         logger.info(f'{self.device_id} OPEN')
         self._read_link()
         log_connected_sensors(self.device, self.device_id)
-        self.running = self.settings.readings.running = True
+        self.running = self.settings.running = True
         return True
 
     def _close(self) -> None:
-        self.running = self.settings.readings.running = False
+        self.running = self.settings.running = False
         self.pipeline = None
-        readings: OakReadings = self.settings.readings       # they update on a message, and none come now
-        readings.cpu = readings.memory = readings.temperature = 0.0
-        readings.link = ''
+        settings: OakCameraSettings = self.settings         # they update on a message, and none come now
+        settings.cpu = settings.memory = settings.temperature = 0.0
+        settings.link_used = ''
         if self.device is None:
             return
         self.clip_input = None
@@ -244,10 +243,10 @@ class Camera(Thread):
         logger.info(f'{self.device_id} CLOSED')
 
     def _read_link(self) -> None:
-        """The USB speed the device opened at, into the readings."""
+        """The USB speed the device opened at, into the device's settings."""
         assert self.device is not None
         try:
-            self.settings.readings.link = f'USB {self.device.getUsbSpeed().name}'
+            self.settings.link_used = f'USB {self.device.getUsbSpeed().name}'
         except Exception as exc:                    # never let diagnostics break an open
             logger.debug(f'{self.device_id} could not read its USB speed: {exc}')
 
@@ -368,7 +367,7 @@ class Camera(Thread):
             logger.info(f'{self.device_id} Straighten does nothing with tilt_correction off')
             return False
         assert self.warp is not None                # Straighten is bound only with the warp's group
-        return calibrate(self.warp, self.mount_readout, self.device_id)
+        return calibrate(self.warp, self.imu, self.device_id)
 
     def _log_frame_geometry(self) -> None:
         """Log at each open the window this camera's warp delivers and the rows the sensor covers."""
@@ -381,12 +380,12 @@ class Camera(Thread):
         socket = dai.CameraBoardSocket.CAM_A if self.color else dai.CameraBoardSocket.CAM_B
         lens = read_lens_calibration(self.device, socket, self.src_size, self.device_id)
         if lens is not None:
-            logger.info(f'{self.device_id} {lens_report(self.settings.readings, lens, self.src_size)}')
+            logger.info(f'{self.device_id} {lens_report(lens, self.src_size)}')
         self.mount_config = replace(self.mount_config, lens=lens)
         missing: str | None = missing_lens_report(self.mount_config)
         if missing is not None:
             logger.error(f'{self.device_id} {missing}')
-        self.mount_readout.imu_rotation = imu_rotation_to_camera(self.device, socket, self.device_id)
+        self.imu.imu_rotation = imu_rotation_to_camera(self.device, socket, self.device_id)
 
     # ── The device's callbacks: the hand-over to the contract ──────────
 
@@ -408,16 +407,15 @@ class Camera(Thread):
     def _video_callback(self, msg: dai.ImgFrame) -> None:
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
-        readings: OakReadings = self.settings.readings
-        self.rates.add_video(arrival, timestamp)
+        self.video.add(arrival, timestamp)
         clip_input: ClipInput | None = self.clip_input
         if clip_input is not None:
             self.clip_drops.add(clip_input.returned.count(msg.getSequenceNum()))
             self.clip_drops.warn(arrival)
         if self.control is not None:
             self.control.readback(msg)
-        frame_readings = FrameReadings(readings.tilt_measured, readings.roll_measured,
-                                       int(msg.getExposureTime().total_seconds() * 1000000), msg.getSensitivity())
+        tilt, roll = self.imu.measured
+        frame_readings = FrameReadings(tilt, roll, int(msg.getExposureTime().total_seconds() * 1000000), msg.getSensitivity())
         self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival, frame_readings)
 
     def _tracker_callback(self, msg: dai.Tracklets) -> None:
@@ -425,21 +423,18 @@ class Camera(Thread):
         their capture (`capture_time`)."""
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
-        self.rates.add_tracklets(arrival, timestamp)
         tracklets: list[CameraTracklet] = [camera_tracklet(t, self.cam_id, timestamp) for t in msg.tracklets]
-        self.settings.readings.tracklets = len(tracklets)
         self._emit_tracklets(tracklets, timestamp, arrival)
 
     def _system_callback(self, msg: dai.SystemInformation) -> None:
         """The device's report of its load: the two Leon CPUs' average, the DDR memory in use, the chip's temperature."""
-        readings: OakReadings = self.settings.readings
-        readings.cpu = (msg.leonCssCpuUsage.average + msg.leonMssCpuUsage.average) / 2.0 * 100.0
-        system_readings(readings, msg)
+        self.settings.cpu = (msg.leonCssCpuUsage.average + msg.leonMssCpuUsage.average) / 2.0 * 100.0
+        system_readings(self.settings, msg)
 
     def _imu_callback(self, msg) -> None:
-        tilt: float | None = self.mount_readout.update(accelerometer_samples(msg))
-        if tilt is not None and self._reprojection is not None and self.tilt_correction:
-            self._follow_imu(tilt, correction_roll(self.settings.readings.roll_measured, self.mount_config.rotation))
+        if self.imu.update(accelerometer_samples(msg)) and self._reprojection is not None and self.tilt_correction:
+            tilt, roll = self.imu.measured
+            self._follow_imu(tilt, correction_roll(roll, self.mount_config.rotation))
 
     def _follow_imu(self, tilt: float, roll: float) -> None:
         """At PC, a new reprojection when the IMU's tilt or roll moved `TILT_STEP`, the roll past the rotation."""
@@ -449,13 +444,13 @@ class Camera(Thread):
         self._corrected = True
         self._reprojection = self._pc_reprojection()
 
-    def mount_deviation(self) -> tuple[float, float]:
-        """The measured tilt and roll less what the warp corrects for (`mount_config`), the roll past the rotation; NaN
-        without a reading or a correction."""
+    def _check_mount(self) -> None:
+        """The IMU's mount check against what the warp corrects for (`mount_config`)."""
         if not self._corrected:
-            return (math.nan, math.nan)
+            self.imu.uncorrected()
+            return
         mount: MountConfig = self.mount_config
-        return mount_deviation(self.settings.readings, mount.rotation, mount.tilt, mount.roll)
+        self.imu.check(mount.rotation, mount.tilt, mount.roll)
 
     def _emit_frame(self, kind: FrameType, image: ndarray, timestamp: float, arrival: float,
                     readings: FrameReadings | None = None) -> None:
@@ -477,8 +472,14 @@ class Camera(Thread):
     # ── CameraSource ───────────────────────────────────────────────────
 
     def update(self, now: float) -> None:
-        """The rates and latencies at `now` (perf_counter) into the readings, on the app's tick."""
-        self.rates.update(now)
+        """The parts' readings and verdicts at `now` (perf_counter), and the camera's from them, on the app's tick: the
+        video against `requested_fps`, the IMU against the correction."""
+        self.video.update(now, self.fps)
+        self._check_mount()
+        self.parts.update(self.running)
+
+    def status(self) -> CameraStatus:
+        return self.parts.status
 
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
         self._frame_callbacks.add_callback(callback)

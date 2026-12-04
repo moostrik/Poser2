@@ -5,8 +5,8 @@ from typing import Callable, Protocol, TypeAlias
 
 import numpy as np
 
+from .camera_status import CameraStatus
 from .frame import CameraFrame, DepthAlignment, FrameReadings, FrameType, SourceFrame
-from .settings import CameraReadings
 from .tracklet import CameraMasks, CameraPoses, CameraTracklets
 
 CameraFrameCallback: TypeAlias = Callable[[CameraFrame], None]
@@ -62,15 +62,14 @@ class ClipSource(Protocol):
 
 class CameraSource(Protocol):
     """One camera: a thread that delivers frames and, when it runs a detector, tracklets; `cam_id` is its index in
-    the app and on all it emits, `connected` whether its device is open now; `update` writes its rates at `now` into
-    its readings, on the app's tick."""
+    the app and on all it emits, `connected` whether its device is open now; `update` has its parts write their
+    readings and verdicts at `now`, on the app's tick, and `status` hands what it says of itself then."""
     cam_id: int
 
     @property
-    def readings(self) -> CameraReadings: ...
-
-    @property
     def connected(self) -> bool: ...
+
+    def status(self) -> CameraStatus: ...
 
     def start(self) -> None: ...
     def stop(self) -> None: ...

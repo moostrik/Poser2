@@ -1,5 +1,5 @@
 """One OAK4 camera on depthai 3 (https://docs.luxonis.com/software-v3/depthai), as a `CameraSource`: its frames,
-its depth, the tracklets, poses and player masks of its model chain, and its readings (OAK4.md); on its sensor, or fed a
+its depth, the tracklets, poses and player masks of its model chain, and its parts' readings and verdicts (OAK4.md); on its sensor, or fed a
 recording's clips through its own pipeline."""
 
 import logging
@@ -12,11 +12,11 @@ from threading import Event, Lock, Thread
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraPlayers, TrackletDict, CameraRates, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrop, CameraMasks, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraMasksCallback, CameraPosesCallback, \
-    CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ClipFrame, ClipInfo, ClipSource, mount_deviation
+from .. import CameraPlayers, TrackletDict, CameraParts, CameraStatus, ImuReadout, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrop, CameraMasks, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraMasksCallback, CameraPosesCallback, \
+    CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ClipFrame, ClipInfo, ClipSource
 from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report
-from ..oak_device import OakReadings, clock_offset, capture_time, read_lens_calibration, lens_report, \
-    imu_rotation_to_camera, log_connected_sensors, IrLightControl, IrLightSettings, has_ir_lights, MountReadout, accelerometer_samples, camera_tracklet, \
+from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens_report, \
+    imu_rotation_to_camera, log_connected_sensors, IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, camera_tracklet, \
     system_readings, device_warp_orientation, calibrate, CameraPersonDetectorSettings, SequenceGaps, WarpSettings
 from modules.utils import Broadcast, DropWarning, Waker
 
@@ -49,7 +49,8 @@ FRAME_CHECK: float = 0.5        # s between two looks at the time of the last fr
 
 
 class Camera(Thread):
-    """A `CameraSource` on an OAK4: its frames, its depth, the tracklets of its model chain, and its readings; with
+    """A `CameraSource` on an OAK4: its frames, its depth, the tracklets of its model chain, and its parts' readings and
+    verdicts (its video, its depth, its IMU); with
     `clips`, the recording's frames go through the device in place of the sensor's, without its Neural Depth, its IMU and
     its sensor and IR controls, and the recording's depth goes out beside them."""
 
@@ -99,7 +100,7 @@ class Camera(Thread):
         self.device_id: str =           settings.device_id
         self.link: CameraLink =         settings.link
         self.model_path: str =          settings.model_path
-        self.fps: float =               settings.fps
+        self.fps: float =               settings.requested_fps
         self.color: bool =              settings.color
         self.depth_settings: DepthSettings | None = depth
         self.ir_light_settings: IrLightSettings | None = ir_lights
@@ -152,8 +153,13 @@ class Camera(Thread):
         self.crop_control: PoseCropControl | None = None
         self.detector_control: DetectorControl | None = None
         self.clip_input: ClipInput | None = None    # the open device's clip queue, with clips
-        self.rates: CameraRates = CameraRates(settings.readings)
-        self.depth: DepthFrames = DepthFrames(self.rates, self.depth_drops, self.device_id, self._emit_depth)
+        # PARTS — each its own readings' writer
+        self.video: StreamMeter = StreamMeter(settings.sensor, 'video')
+        self.depth_meter: StreamMeter | None = StreamMeter(depth, 'depth') if depth is not None and self.delivers_depth else None
+        self.imu: ImuReadout = ImuReadout(settings.imu, IMU_BOARD_ROLL)
+        self.parts: CameraParts = CameraParts(settings, self.video, self.depth_meter, self.imu)
+        self._link_used: str = ''           # the link the open device is on; '' while closed
+        self.depth: DepthFrames = DepthFrames(self.depth_meter, self.depth_drops, self.device_id, self._emit_depth)
         self._warp_queue: dai.InputQueue | None = None          # the open device's color warp, live
         self._warped_by: Reprojection | None = None             # the reprojection it was last sent
         # The mirror of the color frames, or the recording's: left to the frame's flag, and the color warp's in the models'
@@ -170,7 +176,6 @@ class Camera(Thread):
         self._mask_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} masks')
         self._tracklet_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} tracklets')
 
-        self.mount_readout: MountReadout = MountReadout(self.settings, IMU_BOARD_ROLL)
         self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
 
         # TILT CORRECTION — the color frame's lens, the camera's own or the recording's, read at the open.
@@ -181,10 +186,6 @@ class Camera(Thread):
 
         # The delivered frame's transformation, off the first frame of an open, for the depth's alignment.
         self._transformation: dai.ImgTransformation | None = None
-
-    @property
-    def readings(self) -> OakReadings:
-        return self.settings.readings
 
     @property
     def connected(self) -> bool:
@@ -345,11 +346,11 @@ class Camera(Thread):
             return False
 
         logger.info(f'{self.device_id} OPEN over {info.protocol}')
-        self.settings.readings.link = link_name(info.protocol)
+        self._link_used = self.settings.link_used = link_name(info.protocol)
         log_platform(self.device, self.device_id)
         log_connected_sensors(self.device, self.device_id)
         self._last_frame = time.perf_counter() + FIRST_FRAME_GRACE
-        self.running = self.settings.readings.running = True
+        self.running = self.settings.running = True
         return True
 
     def _set_resolution(self, resolution: CameraResolution) -> None:
@@ -382,7 +383,7 @@ class Camera(Thread):
             logger.info(f'{self.device_id} Straighten does nothing with tilt_correction off')
             return False
         assert self.warp is not None                # Straighten is bound only with the warp's group
-        return calibrate(self.warp, self.mount_readout, self.device_id)
+        return calibrate(self.warp, self.imu, self.device_id)
 
     def _update_correction(self, tilt: float, roll: float) -> None:
         """The tilt correction for a reading."""
@@ -392,24 +393,24 @@ class Camera(Thread):
             warp_queue.send(warp_config(self._color_warp(), self.frame_size))
             self._warped_by = self.tilt_correction.reprojection
 
-    def mount_deviation(self) -> tuple[float, float]:
-        """The measured tilt and roll less what the straight image is corrected for, the roll past the rotation: the
-        color frame's tilt correction, the grey frame's device warp (`mount_config`); NaN without a reading or a
-        correction."""
+    def _check_mount(self) -> None:
+        """The IMU's mount check against what the straight image is corrected for: the color frame's tilt correction,
+        the grey frame's device warp (`mount_config`)."""
         if self.color:
             correction: TiltCorrection = self.tilt_correction
-            return mount_deviation(self.settings.readings, correction.rotation, correction.tilt, correction.roll)
-        if not self._corrected:
-            return (math.nan, math.nan)
-        mount: MountConfig = self.mount_config
-        return mount_deviation(self.settings.readings, mount.rotation, mount.tilt, mount.roll)
+            self.imu.check(correction.rotation, correction.tilt, correction.roll)
+        elif self._corrected:
+            mount: MountConfig = self.mount_config
+            self.imu.check(mount.rotation, mount.tilt, mount.roll)
+        else:
+            self.imu.uncorrected()
 
     def _color_warp(self) -> Warp:
         """How the camera straightens a color frame now."""
         return Warp(self.tilt_correction.reprojection, self.mirror)
 
     def _close(self) -> None:
-        self.running = self.settings.readings.running = False
+        self.running = self.settings.running = False
         self.clip_input = None
         self._warp_queue = None
         if self.control is not None:
@@ -445,11 +446,12 @@ class Camera(Thread):
                 logger.debug(f'{self.device_id} device close: {exc}')
             self.device = None
 
-        readings: OakReadings = self.settings.readings        # they update on a frame, and none come now
-        self.rates.reset()
-        readings.cpu = readings.memory = readings.temperature = 0.0
-        readings.link = ''
-        readings.tracklets = 0
+        self.video.reset()                                      # they update on a frame, and none come now
+        if self.depth_meter is not None:
+            self.depth_meter.reset()
+        settings: Oak4CameraSettings = self.settings
+        settings.cpu = settings.memory = settings.temperature = 0.0
+        self._link_used = settings.link_used = ''
 
     def _setup_queues(self, outputs: PipelineOutputs, clips: dai.Node.Input | None = None) -> None:
         """The host's ends of the pipeline: the frames every camera has, the tracklets with a model, the depth with a
@@ -528,12 +530,12 @@ class Camera(Thread):
         src: tuple[int, int] = mode_size(self.resolution)
         lens = None if self.color else read_lens_calibration(self.device, SENSOR_SOCKET, src, self.device_id)
         if lens is not None:
-            logger.info(f'{self.device_id} {lens_report(self.settings.readings, lens, src)}')
+            logger.info(f'{self.device_id} {lens_report(lens, src)}')
         self.mount_config = replace(self.mount_config, lens=lens)
         missing: str | None = None if self.color else missing_lens_report(self.mount_config)
         if missing is not None:
             logger.error(f'{self.device_id} {missing}')
-        self.mount_readout.imu_rotation = imu_rotation_to_camera(self.device, SENSOR_SOCKET, self.device_id)
+        self.imu.imu_rotation = imu_rotation_to_camera(self.device, SENSOR_SOCKET, self.device_id)
 
     def _read_frame_lens(self) -> None:
         """The delivered frames' lens: the color frame's from this unit's calibration, or the recording's."""
@@ -543,8 +545,8 @@ class Camera(Thread):
             assert self.device is not None
             self._intrinsics = read_frame_lens(self.device, SENSOR_SOCKET, self.frame_size, self.device_id)
         if self._intrinsics is not None:
-            self.settings.readings.fov_factory = rectilinear_field(self._intrinsics[0][0], self._intrinsics[0][2], self.frame_size[0])
-            logger.info(f'{self.device_id} delivered lens: {self._intrinsics}, field {self.settings.readings.fov_factory:.1f} deg')
+            field: float = rectilinear_field(self._intrinsics[0][0], self._intrinsics[0][2], self.frame_size[0])
+            logger.info(f'{self.device_id} delivered lens: {self._intrinsics}, field {field:.1f} deg')
 
     # ── The recording's clips ──────────────────────────────────────────
 
@@ -568,7 +570,8 @@ class Camera(Thread):
         if depth is None:
             return
         arrival: float = time.perf_counter()
-        self.rates.add_depth(arrival, depth.timestamp)
+        if self.depth_meter is not None:
+            self.depth_meter.add(arrival, depth.timestamp)
         self._emit_frame(FrameType.DEPTH, depth.depth.image, depth.timestamp, arrival, confidence=depth.depth.confidence,
                          alignment=self.clip_info.depth_alignment if self.clip_info is not None else None, sent=depth.color)
 
@@ -581,11 +584,10 @@ class Camera(Thread):
         self._wake.set()
 
     def _follow_clip(self, readings: FrameReadings | None) -> None:
-        """A clip frame's own recorded tilt and roll, into the readings and the correction; the rotation alone without
-        them."""
+        """A clip frame's own recorded tilt and roll, held as the IMU's and into the correction; the rotation alone
+        without them."""
         tilt, roll = (readings.tilt, readings.roll) if readings is not None else (math.nan, math.nan)
-        self.settings.readings.tilt_measured = tilt
-        self.settings.readings.roll_measured = roll
+        self.imu.hold(tilt, roll)
         if self.raw_clips:
             self._update_correction(tilt, roll)
 
@@ -598,14 +600,13 @@ class Camera(Thread):
         if self._problem:
             logger.info(f'{self.device_id} delivers frames again')
             self._problem = ''
-        readings: OakReadings = self.settings.readings
         clip_input: ClipInput | None = self.clip_input
         sent: SentClip | None = None
         if clip_input is not None:
             self.clip_drops.add(clip_input.returned.count(msg.getSequenceNum()))
             self.clip_drops.warn(arrival)
             sent = clip_input.take(msg.getSequenceNum())
-        self.rates.add_video(arrival, timestamp)
+        self.video.add(arrival, timestamp)
         if self.lost_poses is not None:
             self.lost_poses.note(timestamp)
         if self.control is not None:
@@ -634,9 +635,8 @@ class Camera(Thread):
 
     def _frame_readings(self, msg: dai.ImgFrame) -> FrameReadings:
         """The IMU's latest tilt and roll, and the exposure (µs) and ISO this frame was taken with."""
-        readings: OakReadings = self.settings.readings
-        return FrameReadings(readings.tilt_measured, readings.roll_measured,
-                             int(msg.getExposureTime().total_seconds() * 1000000), msg.getSensitivity())
+        tilt, roll = self.imu.measured
+        return FrameReadings(tilt, roll, int(msg.getExposureTime().total_seconds() * 1000000), msg.getSensitivity())
 
     def _emit_depth(self, image: ndarray, timestamp: float, arrival: float, alignment: DepthAlignment,
                     confidence: ndarray) -> None:
@@ -649,9 +649,7 @@ class Camera(Thread):
         slots come with the crop list (`_crops_callback`), and the tracklets wait in the join for them."""
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
-        self.rates.add_tracklets(arrival, timestamp)
         tracklets: list[CameraTracklet] = [camera_tracklet(t, self.cam_id, timestamp) for t in msg.tracklets]
-        self.settings.readings.tracklets = len(tracklets)
         if self.slot_join is None:
             self.tracklet_drops.add(self._tracklet_gaps.count(msg.getSequenceNum()))
             self.tracklet_drops.warn(arrival)
@@ -681,7 +679,6 @@ class Camera(Thread):
         are numbered as their frame, so a number skipped is a frame without poses; a frame before it whose poses never
         came goes out first, with the last players missing."""
         arrival: float = time.perf_counter()
-        self.rates.add_poses(arrival)
         self.pose_drops.add(self._pose_gaps.count(msg.getSequenceNum()))
         self.pose_drops.warn(arrival)
         timestamp: float = capture_time(msg, self._clock_offset)
@@ -702,14 +699,12 @@ class Camera(Thread):
                                               straightened=self.models_straight))
 
     def _system_callback(self, name: str, msg: dai.SystemInformationRVC4) -> None:
-        readings: OakReadings = self.settings.readings
-        readings.cpu = msg.cpuAvgUsage.average * 100.0
-        system_readings(readings, msg)
+        self.settings.cpu = msg.cpuAvgUsage.average * 100.0
+        system_readings(self.settings, msg)
 
     def _imu_callback(self, name: str, msg: dai.IMUData) -> None:
-        tilt: float | None = self.mount_readout.update(accelerometer_samples(msg))
-        if tilt is not None and self.color:         # the grey frame's warp follows Straighten
-            self._update_correction(tilt, self.settings.readings.roll_measured)
+        if self.imu.update(accelerometer_samples(msg)) and self.color:      # the grey frame's warp follows Straighten
+            self._update_correction(*self.imu.measured)
 
     def _emit_frame(self, kind: FrameType, image: ndarray, timestamp: float, arrival: float, nv12: bool = False,
                     readings: FrameReadings | None = None, alignment: DepthAlignment | None = None,
@@ -746,8 +741,18 @@ class Camera(Thread):
     # ── CameraSource ───────────────────────────────────────────────────
 
     def update(self, now: float) -> None:
-        """The rates and latencies at `now` (perf_counter) into the readings, on the app's tick."""
-        self.rates.update(now)
+        """The parts' readings and verdicts at `now` (perf_counter), and the camera's from them, on the app's tick: the
+        video and the depth against `requested_fps`, the IMU against the correction, the link against the user's."""
+        self.video.update(now, self.fps)
+        if self.depth_meter is not None:
+            self.depth_meter.update(now, self.fps)
+        self._check_mount()
+        link_used: str = self._link_used
+        self.parts.update(self.running, f'on {link_used}, not {self.link.name}'
+                          if link_used and link_used != self.link.name else '')
+
+    def status(self) -> CameraStatus:
+        return self.parts.status
 
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
         self._frame_callbacks.add_callback(callback)

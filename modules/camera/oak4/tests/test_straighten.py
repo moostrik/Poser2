@@ -24,8 +24,9 @@ class GreyWarpTest(unittest.TestCase):
         camera = grey_camera(grey(), WarpSettings())
         camera._set_orientation()
         self.assertEqual((camera.mount_config.tilt, camera.mount_config.roll), (0.0, 0.0))
-        camera.readings.tilt_measured, camera.readings.roll_measured = 0.0, 0.0
-        self.assertEqual(camera.mount_deviation(), (0.0, 0.0))
+        camera.imu.hold(0.0, 0.0)
+        camera.update(1.0)
+        self.assertEqual(camera.status().mount, (0.0, 0.0))
 
     def test_the_grey_mesh_is_built_from_the_calibration(self) -> None:
         camera = grey_camera(grey(), WarpSettings(tilt_calibrated=10.0, roll_calibrated=3.0))
@@ -54,7 +55,7 @@ class StraightenTest(unittest.TestCase):
     def test_the_reading_is_written_on_the_button_only(self) -> None:
         warp = WarpSettings()
         camera = grey_camera(grey(), warp)
-        camera.mount_readout.tilt, camera.mount_readout.roll = 12.0, 91.0
+        camera.imu.raw = (12.0, 91.0)
         warp.bind(WarpSettings.straighten, camera._on_straighten)          # as `start()` binds it
         self.addCleanup(warp.unbind, WarpSettings.straighten, camera._on_straighten)
         WarpSettings.straighten.fire(warp)

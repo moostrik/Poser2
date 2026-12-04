@@ -8,7 +8,8 @@ the app's `tilt_correction` of the recorded tilt past the app's `view_tilt` and 
 lens, for a chunk
 whose video was not straightened when delivered (`ChunkInfo.straightened`). It carries the recorded readings and
 lens, so a recording played can be recorded again as it was. The device's warp is not applied here: a replay plays
-what was recorded.
+what was recorded. Its parts write what the recording says of them, its video's and depth's rates and its tilt and
+roll, into the groups it is given: a live camera's own in a rig app, a `ReplayCameraSettings` of its own in smile.
 
 A recording that keeps the tracklets plays them: each frame's after its recorded latency, stamped with the frame's
 capture, marked `straightened`: they are in the straight image, so nothing straightens
@@ -29,7 +30,8 @@ from typing import Callable, Protocol
 import numpy as np
 
 from modules.camera import CameraFrame, CameraPose, CameraPoses, CameraPosesCallback, CameraTracklet, ClipFrame, ClipFrameCallback, CameraTracklets, CameraFrameCallback, DepthAlignment, FrameReadings, FrameType, \
-    CameraRates, RigCameraReadings, TiltCorrection, CameraTrackletCallback, Reprojection, rotation_reprojection, TrackletDict, mount_deviation
+    CameraParts, CameraStatus, ImuReadout, ImuSettings, SourceSettings, StreamMeter, StreamSettings, TiltCorrection, CameraTrackletCallback, \
+    Reprojection, rotation_reprojection, TrackletDict
 from modules.utils import Broadcast, Rect, Waker
 
 from ..chunk import ChunkInfo, FrameMetadata, PoseArrays
@@ -67,12 +69,16 @@ class HeldFrame:
 
 
 class Camera:
-    def __init__(self, player: PlayerFeed, readings: RigCameraReadings, cam_id: int = 0,
-                 tilt_correction: TiltCorrection | None = None, rotation: int = 0) -> None:
-        """`tilt_correction`: the app camera's, its rotation and projection the app's; `rotation` the app's, for a chunk
-        played without one."""
+    def __init__(self, player: PlayerFeed, settings: SourceSettings, sensor: StreamSettings, imu: ImuSettings | None = None,
+                 depth: StreamSettings | None = None, cam_id: int = 0, tilt_correction: TiltCorrection | None = None,
+                 rotation: int = 0, requested_fps: float | None = None) -> None:
+        """`settings`, `sensor`, `imu`, `depth`: the groups its verdict, its video, its tilt and roll and its depth go
+        into, None for a part it does not show; the lens comes with the recording. `tilt_correction`: the app camera's,
+        its rotation and projection the app's; `rotation` the app's, for a chunk played without one. `requested_fps`:
+        the rate its streams are judged against, None for none."""
         self.cam_id: int = cam_id
-        self.readings: RigCameraReadings = readings     # its only settings: the lens comes with the recording
+        self.settings: SourceSettings = settings
+        self.requested_fps: float | None = requested_fps
         self.player: PlayerFeed = player
         self.running: bool = False
         self.rotation: int = rotation                         # the app's: the recording keeps no rotation, nor projection
@@ -88,7 +94,11 @@ class Camera:
         self._waker: Waker = Waker()
         self._thread: Thread | None = None
 
-        self.rates: CameraRates = CameraRates(readings)
+        # PARTS — each its own readings' writer
+        self.video: StreamMeter = StreamMeter(sensor, 'video')
+        self.depth: StreamMeter | None = StreamMeter(depth, 'depth') if depth is not None else None
+        self.imu: ImuReadout | None = ImuReadout(imu) if imu is not None else None
+        self.parts: CameraParts = CameraParts(settings, self.video, self.depth, self.imu)
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='replay frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='replay tracklets')
         self._poses_callbacks: Broadcast[[CameraPoses]] = Broadcast(name='replay poses')
@@ -104,13 +114,13 @@ class Camera:
         out on; the frames come in on the player's threads."""
         self.player.add_frame_callback(self._clip_callback)
         self.player.add_jump_callback(self._on_jump)
-        self.running = self.readings.running = True
+        self.running = self.settings.running = True
         self._thread = Thread(target=self._send_recorded, daemon=True, name=f'ReplayCamera{self.cam_id}')
         self._thread.start()
 
     def stop(self) -> None:
         with self._lock:
-            self.running = self.readings.running = False
+            self.running = self.settings.running = False
             self._waiting.clear()
         self._waker.set()
 
@@ -122,8 +132,21 @@ class Camera:
         self._waker.close()
 
     def update(self, now: float) -> None:
-        """The rates and latencies at `now` (perf_counter) into the readings, on the app's tick."""
-        self.rates.update(now)
+        """The parts' readings and verdicts at `now` (perf_counter), and the camera's from them, on the app's tick: the
+        video and the depth against `requested_fps`, the recorded tilt and roll against the app's correction."""
+        self.video.update(now, self.requested_fps)
+        if self.depth is not None:
+            self.depth.update(now, self.requested_fps)
+        imu: ImuReadout | None = self.imu
+        correction: TiltCorrection | None = self.tilt_correction
+        if imu is not None and correction is not None:
+            imu.check(correction.rotation, correction.tilt, correction.roll)
+        elif imu is not None:
+            imu.uncorrected()
+        self.parts.update(self.running)
+
+    def status(self) -> CameraStatus:
+        return self.parts.status
 
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
         if self.running:
@@ -179,10 +202,10 @@ class Camera:
         metadata: FrameMetadata | None = clip.metadata if isinstance(clip.metadata, FrameMetadata) else None
         arrival: float = time.perf_counter()
         if frame_type == FrameType.VIDEO:
-            self.rates.add_video(arrival, timestamp)
+            self.video.add(arrival, timestamp)
             self._update_tilt(metadata.readings if metadata is not None else None, info)
-        if frame_type == FrameType.DEPTH:
-            self.rates.add_depth(arrival, timestamp)
+        if frame_type == FrameType.DEPTH and self.depth is not None:
+            self.depth.add(arrival, timestamp)
         straight: bool = info is None or info.straightened      # when delivered; without info nothing is straightened again
         reprojection: Reprojection | None = None
         if info is not None and not straight:
@@ -201,25 +224,16 @@ class Camera:
             self._queue_recorded(metadata, timestamp)
 
     def _update_tilt(self, readings: FrameReadings | None, info: ChunkInfo | None) -> None:
-        """The recorded tilt and roll on the recorded lens, through the app's rotation; the rotation alone without a
-        reading."""
+        """The recorded tilt and roll, held as the IMU's, and on the recorded lens through the app's rotation; the
+        rotation alone without a reading."""
         if info is None:
             return
-        if readings is not None:
-            self.readings.tilt_measured = readings.tilt
-            self.readings.roll_measured = readings.roll
+        if readings is not None and self.imu is not None:
+            self.imu.hold(readings.tilt, readings.roll)
         if self.tilt_correction is not None:
             self.tilt_correction.update(readings.tilt if readings is not None else math.nan,
                                         readings.roll if readings is not None else math.nan, info.intrinsics,
                                         (info.width, info.height))
-
-    def mount_deviation(self) -> tuple[float, float]:
-        """The recorded tilt and roll less what the app's tilt correction corrects for, the roll past the rotation; NaN
-        without a reading or a correction."""
-        correction: TiltCorrection | None = self.tilt_correction
-        if correction is None:
-            return (math.nan, math.nan)
-        return mount_deviation(self.readings, correction.rotation, correction.tilt, correction.roll)
 
     # ── What waits for its moment ──────────────────────────────────────
 
@@ -273,7 +287,6 @@ class Camera:
                 if isinstance(item, HeldFrame):
                     self._emit_frame(item)
                 elif isinstance(item, CameraPoses):
-                    self.rates.add_poses(time.perf_counter())
                     self._poses_callbacks(item)
                 else:
                     self._emit_tracklets(replace(item, arrival=time.perf_counter()))
@@ -281,7 +294,4 @@ class Camera:
                 logger.exception("Replay camera %d: %s not sent", self.cam_id, type(item).__name__)
 
     def _emit_tracklets(self, message: CameraTracklets) -> None:
-        if message.arrival is not None:
-            self.rates.add_tracklets(message.arrival, message.timestamp)
-        self.readings.tracklets = len(message.tracklets)
         self._tracklet_callbacks(message)

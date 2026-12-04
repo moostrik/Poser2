@@ -142,7 +142,7 @@ class HdTrioCameraSettings(OakCameraSettings):
 
 class OakGroup(BaseSettings):
     num_cams       : Field[int]            = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
-    fps               : Field[float]           = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Camera frame rate")
+    requested_fps     : Field[float]           = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Rate asked of every camera (/s)")
     color             : Field[bool]            = Field(True, access=Field.INIT, description="Color camera (False = mono)")
     square            : Field[bool]            = Field(True, access=Field.INIT, description="Use square aspect ratio")
     resolution        : Field[CameraResolution] = Field(CameraResolution.P1080, access=Field.INIT, description="Sensor mode. P720 and P800 on both sensors, P1080 color only.")
@@ -152,17 +152,17 @@ class OakGroup(BaseSettings):
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
-    _cam_share: list = [fps, color, square, resolution, model_path]
+    _cam_share: list = [requested_fps, color, square, resolution, model_path]
 
     cam_0        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     cam_1        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     cam_2        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]      = Group(CameraHealthSettings)
-    simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[fps])
+    simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[requested_fps.as_('fps')])
     camera_person_detector: Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
     tracker      : Group[PerCamTrackerSettings]  = Group(PerCamTrackerSettings)
-    frame_sync   : Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
-    tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[fps])
+    frame_sync   : Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[requested_fps.as_('fps')])
+    tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[requested_fps.as_('fps')])
 
     @property
     def cameras(self) -> list[HdTrioCameraSettings]:
@@ -540,7 +540,7 @@ class SetupSettings(BaseSettings):
     input_fps  : Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT)
     render_fps : Field[float] = Field(60.0, access=Field.READWRITE)
 
-    camera : Group[OakGroup]     = Group(OakGroup, share=[num_cams, input_fps.as_('fps')])
+    camera : Group[OakGroup]     = Group(OakGroup, share=[num_cams, input_fps.as_('requested_fps')])
     inout  : Group[InOutGroup]   = Group(InOutGroup)
     pc     : Group[PcGroup]      = Group(PcGroup, share=[max_players], description="What only the PC runs by")
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[max_players, input_fps.as_('frequency'), render_fps.as_('output_frequency')])

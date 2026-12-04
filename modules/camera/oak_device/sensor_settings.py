@@ -7,6 +7,8 @@ from enum import IntEnum
 from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Rect
 
+from .. import StreamSettings
+
 # The control ranges in the `CameraControl` docs. Exposure and ISO are each sensor's own (`oakd/sensor.py`,
 # `oak4/sensor.py`).
 BALANCE_RANGE:       tuple[int, int] = (1000, 12000)
@@ -26,9 +28,9 @@ class AntiBanding(IntEnum):
     MAINS_60_HZ = 2
 
 
-class SensorSettings(BaseSettings):
-    """What every sensor has: its exposure, ISO and auto exposure, and what auto exposure works within; each OAK's
-    sensor class gives exposure and ISO its sensor's ranges. `exposure` and `iso` are the user's manual values, the
+class SensorSettings(StreamSettings):
+    """What every sensor has: the video it makes, its exposure, ISO and auto exposure, and what auto exposure works
+    within; each OAK's sensor class gives exposure and ISO its sensor's ranges. `exposure` and `iso` are the user's manual values, the
     `_used` fields what the sensor uses now."""
     auto_exposure:  Field[bool] = Field(True, block=True, description="Auto exposure")
     exposure:       Field[int]  = Field(0, min=0, description="Exposure (µs)")

@@ -684,21 +684,22 @@ presses every camera's; `camera.cam_N.straighten` one camera's, which reopens wh
 reading is `camera.cam_N.tilt_calibrated` and `roll_calibrated`, kept when the settings file is saved. A
 camera never straightened warps at tilt 0 and roll 0. Straighten does nothing in simulation.
 
-- **`camera.cam_N.readings.tilt_measured` / `roll_measured`** — from each board's IMU, live.
-- **`camera.camera_health.camera`** — pinned, always on screen: green when every camera keeps
-  its rate and its live tilt and roll are within 0.25° (`TILT_STEP`) of what its warp undoes
-  (`camera_health.mount`), amber otherwise, red without a frame for 1 s, the log naming the camera and the check; on the
-  mount a tripod moved, and Straighten fixes it. A board without an IMU is left out of the mount and never warns; check its roll by eye against a vertical edge.
+- **`camera.cam_N.imu.tilt_measured` / `roll_measured`** — from each board's IMU, live.
+- **`camera.camera_health.health`** — pinned, always on screen: the worst camera's verdict. A camera is green when
+  its video keeps its rate and its live tilt and roll are within 0.25° (`TILT_STEP`) of what its warp undoes
+  (`camera.cam_N.imu.health`), amber otherwise or on another link than its own, red when it does not run, the log
+  naming the camera and why; on the IMU a tripod moved, and Straighten fixes it. A board without an IMU has no IMU
+  verdict and never warns; check its roll by eye against a vertical edge.
 - **The camera row** — each camera's view carries its video frame rate and its tilt and roll moved since
   the open (live − corrected, signed), each red past 0.25°, with `no IMU` in place of tilt and roll for a
   board without one. It is what names the camera and the axis when the light is off; a frame rate more than 5 % off
-  `fps` turns the light amber.
+  `requested_fps` turns the light amber.
 - **`camera.cam_N.alignment.tilt` / `roll`** — what that camera's IMU reads when level. Subtracted from
   the raw reading, so the tilt and roll the warp undoes are the camera's true ones. Per camera and never
   shared: it absorbs each unit's own sensor error, and those differ (cam_2 reads −2.25° roll sitting
   level; see *Site facts*). A wrong roll slants that camera's picture, a wrong tilt moves its horizon;
   `view_tilt` cannot fix one unit, as it is where all cameras look.
-- **`camera.cam_N.readings.fov_factory`** — the field this unit's own calibration spans across the
+- **The open's lens line in the log** — the field this unit's own calibration spans across the
   frame (127.5–129.8° on this rig). A check that the sensor variant is the wide one (not ~97°), never
   alarmed on.
 

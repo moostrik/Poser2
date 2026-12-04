@@ -10,9 +10,11 @@ from threading import Thread
 import cv2
 import numpy as np
 
-from .. import CameraFrame, CameraRates, CameraReadings, CameraSettings, FrameType, CameraFrameCallback, CameraTrackletCallback, \
+from .. import CameraFrame, CameraParts, CameraStatus, StreamMeter, FrameType, CameraFrameCallback, CameraTrackletCallback, \
     rotation_reprojection
 from modules.utils import Broadcast, Waker
+
+from .settings import WebcamCameraSettings
 
 logger = logging.getLogger(__name__)
 
@@ -22,33 +24,34 @@ ASKED_FPS: float = 1000.0       # the rate asked of the driver, above any webcam
 
 class Camera(Thread):
     """A `CameraSource` on a webcam. Every frame carries its rotation as its reprojection and the settings' mirror.
-    No detector: no tracklets."""
+    No detector: no tracklets. Its one part is its video, which has no requested rate."""
 
-    def __init__(self, settings: CameraSettings, cam_id: int = 0, index: int = 0) -> None:
+    def __init__(self, settings: WebcamCameraSettings, cam_id: int = 0, index: int = 0) -> None:
         super().__init__(name='WebCamera', daemon=True)
-        self.settings: CameraSettings = settings
+        self.settings: WebcamCameraSettings = settings
         self.cam_id: int = cam_id
         self.rotation: int = int(settings.rotation)     # ° the camera is turned about its lens axis, fixed at start
         self.index: int = index                 # the device's index for OpenCV
 
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='webcam frame')
-        self.rates: CameraRates = CameraRates(settings.readings)
+        self.video: StreamMeter = StreamMeter(settings.sensor, 'video')
+        self.parts: CameraParts = CameraParts(settings, self.video)
 
         self.running: bool = False
         self._waker: Waker = Waker()            # set by stop: ends the wait after a failed read at once
         self._capture: cv2.VideoCapture | None = None
 
     @property
-    def readings(self) -> CameraReadings:
-        return self.settings.readings
-
-    @property
     def connected(self) -> bool:
         return self._capture is not None
 
     def update(self, now: float) -> None:
-        """The rates and latencies at `now` (perf_counter) into the readings, on the app's tick."""
-        self.rates.update(now)
+        """The video's readings at `now` (perf_counter), and the camera's verdict, on the app's tick."""
+        self.video.update(now)
+        self.parts.update(self.running)
+
+    def status(self) -> CameraStatus:
+        return self.parts.status
 
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
         self._frame_callbacks.add_callback(callback)
@@ -67,7 +70,7 @@ class Camera(Thread):
             return
         capture.set(cv2.CAP_PROP_FPS, ASKED_FPS)
         self._capture = capture
-        self.running = self.settings.readings.running = True
+        self.running = self.settings.running = True
         super().start()
 
     def stop(self) -> None:
@@ -95,7 +98,7 @@ class Camera(Thread):
                 self._waker.wait(time.perf_counter() + READ_RETRY)
         finally:
             # the thread first: it was reading from the device
-            self.settings.readings.running = False
+            self.settings.running = False
             self._capture = None
             capture.release()
 
@@ -103,7 +106,7 @@ class Camera(Thread):
         """The frame becomes the contract's: as delivered, its rotation and its mirror to do, with its host time on
         the one clock."""
         arrival: float = time.perf_counter()
-        self.rates.add_video(arrival, arrival)
+        self.video.add(arrival)
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=FrameType.VIDEO, image=image,
                                          timestamp=arrival,
                                          reprojection=rotation_reprojection((image.shape[1], image.shape[0]), self.rotation),

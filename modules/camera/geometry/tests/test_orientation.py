@@ -1,6 +1,6 @@
-"""Gravity to angles, and a board's IMU reading into the camera's frame: pure functions, no device. The mount readout that smooths them into the readings is the OAKs'
-(`modules/camera/oak_device/tests/test_mount_readout.py`); the verdicts on the readings are the cameras' health's
-(`modules/camera/tests/test_camera_health.py`).
+"""Gravity to angles, and a board's IMU reading into the camera's frame: pure functions, no device. The IMU readout that smooths them into the readings is the cameras'
+(`modules/camera/tests/test_imu_readout.py`); the verdicts are the cameras' status's
+(`modules/camera/tests/test_camera_status.py`).
 """
 
 import math

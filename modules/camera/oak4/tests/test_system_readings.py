@@ -1,4 +1,4 @@
-"""The camera's own report of its load reaches the readings, and leaves them when it closes. Runs
+"""The camera's own report of its load reaches its settings, and leaves them when it closes. Runs
 without a device. On a depthai 3 install (`.venv`)."""
 
 import unittest
@@ -20,20 +20,20 @@ class SystemReadingsTest(unittest.TestCase):
         self.camera._system_callback('system', message)
 
     def test_the_report_fills_the_readings_in_percent_and_degrees(self) -> None:
-        readings = self.camera.settings.readings
+        readings = self.camera.settings
         self.assertAlmostEqual(readings.cpu, 48.0)
         self.assertAlmostEqual(readings.memory, 25.0)
         self.assertAlmostEqual(readings.temperature, 54.5)
 
     def test_a_closed_camera_reports_no_load(self) -> None:
         self.camera._close()
-        readings = self.camera.settings.readings
+        readings = self.camera.settings
         self.assertEqual((readings.cpu, readings.memory, readings.temperature), (0.0, 0.0, 0.0))
 
     def test_a_closed_camera_shows_no_link(self) -> None:
-        self.camera.settings.readings.link = 'USB'
+        self.camera.settings.link_used = 'USB'
         self.camera._close()
-        self.assertEqual(self.camera.settings.readings.link, '')
+        self.assertEqual(self.camera.settings.link_used, '')
 
 
 class LinkNameTest(unittest.TestCase):

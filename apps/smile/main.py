@@ -114,7 +114,8 @@ class SmileMain():
         device: CameraSource
         if simulation:
             self.recording_player = recording.Player(self.settings.setup.camera.simulator, 1, TRACKS, data_path=DATA)     # smile's one camera
-            device = replay.Camera(self.recording_player, self.settings.setup.camera.replay,
+            played = self.settings.setup.camera.replay
+            device = replay.Camera(self.recording_player, played, played.sensor, played.imu,
                                    rotation=int(self.settings.setup.camera.rotation))
             device_name = 'replay'
         elif cam_type == CamType.VIMBA:

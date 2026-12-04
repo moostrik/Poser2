@@ -6,8 +6,6 @@ import depthai as dai
 
 from ..geometry import lens_field
 
-from .device_settings import OakReadings
-
 logger = logging.getLogger(__name__)
 
 
@@ -31,12 +29,11 @@ def read_lens_calibration(device: dai.Device, socket: dai.CameraBoardSocket, siz
         return None
 
 
-def lens_report(readings: OakReadings, lens: tuple[float, float, float], src_size: tuple[int, int]) -> str:
-    """A unit's own lens, (focal px/rad, cx, cy) at `src_size`: its field into the readings (`fov_factory`), and one
-    line for the open log."""
+def lens_report(lens: tuple[float, float, float], src_size: tuple[int, int]) -> str:
+    """A unit's own lens, (focal px/rad, cx, cy) at `src_size`, as one line for the open log: its field and its
+    center's offset."""
     focal, cx, cy = lens
     field: float = lens_field(focal, src_size[0])
-    readings.fov_factory = field
     return (f'lens: field {field:.1f} deg across {src_size[0]} px, center offset '
             f'({cx - (src_size[0] - 1) / 2.0:+.1f}, {cy - (src_size[1] - 1) / 2.0:+.1f}) px')
 
@@ -44,7 +41,7 @@ def lens_report(readings: OakReadings, lens: tuple[float, float, float], src_siz
 def imu_rotation_to_camera(device: dai.Device, socket: dai.CameraBoardSocket,
                            device_id: str = '') -> list[list[float]] | None:
     """The IMU-to-camera extrinsics for this socket, 4x4, None if the board does not relate them. The readout
-    applies them, and the board's own turn (`MountReadout`'s `board_roll`) after them."""
+    applies them, and the board's own turn (`ImuReadout`'s `board_roll`) after them."""
     try:
         matrix = device.readCalibration().getImuToCameraExtrinsics(socket)
         rotation = [[round(value, 4) for value in row[:3]] for row in matrix[:3]]

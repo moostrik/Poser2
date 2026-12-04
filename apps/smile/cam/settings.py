@@ -1,14 +1,16 @@
 """SMILE's camera settings: the Vimba camera's (`VimbaCameraSettings`) with the app's sources around it, the image
 from `input/` and the device readout, the OAK4's own (its rotation, rate and sensor, read with `-oak`), the webcam's own
 (its rotation and rate, read with `-wc`), the faces' settings (the upload, the detector and smile's face finder), the
-recording of the device's frames (the recorder, started and stopped by one pair of buttons), and, read only in -sim, the player of a recording and the readings of the replay camera it feeds."""
+recording of the device's frames (the recorder, started and stopped by one pair of buttons), and, read only in -sim, the player of a recording and what the replay camera it feeds says of itself."""
 
 from modules import camera
 from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.vimba import VimbaCameraSettings
+from modules.camera.webcam import WebcamCameraSettings
 from modules.perception import RunnerSettings, Runtime
 from modules.perception.face import FaceDetectorSettings
 from modules.recording import Container, PlayerSettings, RecorderSettings
+from modules.recording.replay import ReplayCameraSettings
 from modules.settings import Field, Group, Pinned, Widget
 
 from ..face import FaceFinderSettings
@@ -37,10 +39,10 @@ class CameraSettings(VimbaCameraSettings):
     device:        Field[str]       = Field("none", access=Field.READ, block=True, description="Camera device in use")
 
     oak4:          Group[_Oak4Settings] = Group(_Oak4Settings, pinned=False)              # -oak: the OAK4, its own rotation and rate
-    webcam:        Group[camera.CameraSettings] = Group(camera.CameraSettings)  # -wc: the webcam, its own rotation and rate
+    webcam:        Group[WebcamCameraSettings] = Group(WebcamCameraSettings)  # -wc: the webcam, its own rotation and its video
     face_detector: Group[FaceDetectorSettings] = Group(FaceDetectorSettings)        # the faces and what they measure
     face_detector_runner: Group[RunnerSettings] = Group(RunnerSettings, defaults={"runtime": Runtime.ONNX})  # the face detector's run
     face:          Group[FaceFinderSettings] = Group(FaceFinderSettings)            # SMILE's choice of a subject and its crop, the image ComfyUI starts from
     recorder:      Group[_RecorderSettings] = Group(_RecorderSettings)           # the device's frames as they come
     simulator:     Group[PlayerSettings] = Group(PlayerSettings)          # -sim: the recording played in place of the device
-    replay:        Group[camera.RigCameraReadings] = Group(camera.RigCameraReadings, pinned=False)    # -sim: the readings of the camera the recording plays
+    replay:        Group[ReplayCameraSettings] = Group(ReplayCameraSettings, pinned=False)    # -sim: what the camera the recording plays says of itself

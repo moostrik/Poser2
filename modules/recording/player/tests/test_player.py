@@ -13,13 +13,13 @@ from unittest.mock import patch
 import numpy as np
 
 from modules import video
-from modules.camera import CameraFrame, ClipFrame, FrameType, RigCameraReadings
+from modules.camera import CameraFrame, ClipFrame, FrameType
 from modules.recording import Track, Player, PlayerSettings, Recorder, ChunkSettings, read_metadata
 from modules.recording.chunk import ChunkMetadata
 from modules.recording.player.play_clock import PlayClock
 from modules.recording.player.recording_folder import FolderProbe, RecordingFolder, Timeline, write_in_out
 from modules.recording.player.tests.test_frame_hand_over import FakeReaders
-from modules.recording.replay import Camera as ReplayCamera
+from modules.recording.replay import Camera as ReplayCamera, ReplayCameraSettings
 from modules.recording.tests.recordings import FPS, cam_frame, depth_frame, player, record
 
 
@@ -249,9 +249,9 @@ class TwoChunksTest(unittest.TestCase):
 
     def replayed(self, body: Callable[[], None]) -> list[CameraFrame]:
         """`body` while a replay camera plays the player's frames; those it sent."""
-        readings = RigCameraReadings()
-        readings.initialize()
-        camera = ReplayCamera(self.player, readings)
+        settings = ReplayCameraSettings()
+        settings.initialize()
+        camera = ReplayCamera(self.player, settings, settings.sensor, settings.imu)
         sent: list[CameraFrame] = []
         camera.add_frame_callback(sent.append)
         camera.start()

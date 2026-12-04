@@ -13,4 +13,4 @@ from .models import     ModelChain, DETECTOR_SIZE, KEYPOINTS_OUTPUT, RTMPOSE_L_A
 from .sensor import     DepthModel
 from .pose_crop import  CameraEnterSettings, CameraPoseCropSettings, CameraStaySettings, picker_gates
 from .settings import   DepthSettings, Oak4CameraSettings
-from ..oak_device import CameraPersonDetectorSettings, IrLightSettings, OakReadings, WarpSettings
+from ..oak_device import CameraPersonDetectorSettings, IrLightSettings, WarpSettings

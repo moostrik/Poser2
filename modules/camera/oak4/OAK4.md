@@ -27,7 +27,7 @@ Start an app from the venv: `.venv\Scripts\python launcher.py -app deep_flow`.
 
 ### Reading the panel
 
-The pinned bar shows one light, `Camera`; `Drops` counts the camera's own drops too, and the log names them as `Camera <id>`; the verdicts are in `camera_health`, the numbers in the camera's `readings`, and which of its messages dropped in the log.
+The pinned bar shows one light, `Camera`; `Drops` counts the camera's own drops too, and the log names them as `Camera <id>`; each part's verdict is the `health` at the top of its own group (the camera's, its `sensor`'s, `depth`'s and `imu`'s), the numbers beside it, and which of its messages dropped in the log.
 
 | Readout           | Expected     | When it is off                                 |
 |-------------------|--------------|------------------------------------------------|
@@ -49,7 +49,7 @@ came. A depth frame waits for the first color frame's transformation, so the fir
 open go without depth; a grey frame's is not taken, so with depth every grey frame does. The frames the device's
 detector skips show as the video rate against the tracker's, and with `PERSONS` in dropped tracklets.
 
-The camera's `readings` show its own `cpu`, `memory` and `temperature` on the line under `video_latency`, once a second (see [camera load](#camera-load)).
+The camera's group shows its own `cpu`, `memory`, `temperature` and `link_used`, once a second (see [camera load](#camera-load)).
 
 ### When the camera is not found
 
@@ -858,7 +858,7 @@ Lens of the delivered frame, as tagged on a recording, in pixels:
 |-------|-------|-------|-------|
 | 538.1 | 538.0 | 449.3 | 369.8 |
 
-That gives a view of about 79.6° by 67.6° **(deduction)**, and `readings.fov_factory` reports the horizontal figure at the open (`rectilinear_field`).
+That gives a view of about 79.6° by 67.6° **(deduction)**; the open's lens line logs the horizontal figure (`rectilinear_field`).
 
 The color frame's lens is the unit's own, read off its calibration at the open, before the pipeline is built (`read_frame_lens` in [calibration.py](calibration.py)): the 3x3 of the part of the sensor the frame is cut from, the most of it at the frame's aspect, centered, scaled to the frame. At every resolution, at 30 and 60 fps, it is the lens the frames' transformation carries, to 0.0002 px (2026-11-29, OAK-4-PRO-W, depthai 3.12.2). Asked at the frame's size, `getCameraIntrinsics` leaves the width's crop out of cx: 37.3 px at 992x800. The grey frame's warp takes the unit's factory lens as one focal (`read_lens_calibration`), and `fov` for a CYLINDRICAL strip. The color sensor spans 95° and the stereo pair 127° (Luxonis docs), so the whole frame has depth. Depth has about 291 rows of real detail inside the 720 rows, since the frame spans about 775 of the 800 mono rows **(deduction)**.
 

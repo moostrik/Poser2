@@ -6,10 +6,9 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
-from modules.camera import DepthReadings
-from modules.camera.oak4 import Oak4CameraSettings, OakReadings
+from modules.camera.oak4 import DepthModel, DepthSettings, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
-from modules.settings import Group
+from modules.utils import Verdict
 
 CAMERA: str = 'modules.camera.oak4.camera'
 
@@ -147,35 +146,41 @@ class RetryTest(unittest.TestCase):
         self.assertEqual(opens, 1)
 
 
-class DepthCameraReadings(DepthReadings, OakReadings):
-    """An OAK4's readings and its depth's."""
-
-
-class DepthCameraSettings(Oak4CameraSettings):
-    readings: Group[DepthCameraReadings] = Group(DepthCameraReadings)
-
-
 class ConnectedTest(unittest.TestCase):
     def test_a_camera_that_never_opened_is_not_connected(self) -> None:
         self.assertFalse(Camera(Oak4CameraSettings()).connected)
 
     def test_a_closed_camera_reads_no_rate(self) -> None:
-        settings = DepthCameraSettings()
-        camera = Camera(settings)
-        camera.settings.readings.video_fps = 60.0
-        settings.readings.depth_latency = 46.0
+        settings, depth = Oak4CameraSettings(), DepthSettings()
+        camera = Camera(settings, depth_model=DepthModel.NEURAL_480, depth=depth)
+        settings.sensor.fps = 60.0
+        depth.latency = 46.0
         camera._close()
-        self.assertEqual(camera.settings.readings.video_fps, 0.0)
-        self.assertTrue(math.isnan(settings.readings.depth_latency))
+        self.assertEqual(settings.sensor.fps, 0.0)
+        self.assertTrue(math.isnan(depth.latency))
 
     def test_a_closed_camera_is_not_running_and_keeps_its_callbacks(self) -> None:
         camera = Camera(Oak4CameraSettings())
-        camera.running = camera.settings.readings.running = True
+        camera.running = camera.settings.running = True
         camera.add_frame_callback(lambda frame: None)
         camera._close()
         self.assertFalse(camera.running)
-        self.assertFalse(camera.settings.readings.running)
+        self.assertFalse(camera.settings.running)
         self.assertTrue(camera._frame_callbacks)
+
+    def test_a_closed_camera_is_red(self) -> None:
+        camera = Camera(Oak4CameraSettings())
+        camera._close()
+        camera.update(1.0)
+        self.assertEqual((camera.status().verdict, camera.status().reason), (Verdict.RED, 'not running'))
+        self.assertEqual(camera.settings.health, Verdict.RED)
+
+    def test_another_link_than_the_user_s_is_amber(self) -> None:
+        camera = Camera(Oak4CameraSettings())
+        camera.running = True
+        camera._link_used = 'ETHERNET'
+        camera.update(1.0)
+        self.assertEqual((camera.status().verdict, camera.status().reason), (Verdict.AMBER, 'on ETHERNET, not USB'))
 
 
 if __name__ == '__main__':

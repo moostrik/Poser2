@@ -7,8 +7,9 @@ from unittest import mock
 import cv2
 import numpy as np
 
-from modules.camera import CameraFrame, CameraSettings
-from modules.camera.webcam import Camera
+from modules.camera import CameraFrame
+from modules.camera.webcam import Camera, WebcamCameraSettings
+from modules.utils import Verdict
 from modules.camera.webcam.camera import ASKED_FPS
 
 
@@ -53,7 +54,7 @@ def wait_for(condition, timeout: float = 2.0) -> bool:
 
 class TestWebCamera(unittest.TestCase):
     def setUp(self):
-        self.settings = CameraSettings()
+        self.settings = WebcamCameraSettings()
         self.settings.initialize()
         self.capture = FakeCapture()
         patcher = mock.patch('modules.camera.webcam.camera.cv2.VideoCapture', lambda index: self.capture)
@@ -79,11 +80,13 @@ class TestWebCamera(unittest.TestCase):
         self.assertEqual(frame.image.shape, (4, 6, 3))
         self.assertGreaterEqual(frame.timestamp, before)
         self.camera.update(time.perf_counter())
-        self.assertGreater(self.settings.readings.video_fps, 0.0)
-        self.assertTrue(self.settings.readings.running)
+        self.assertGreater(self.settings.sensor.fps, 0.0)
+        self.assertTrue(self.settings.running)
+        self.assertEqual(self.camera.status().parts, {'video': Verdict.GREY})     # no requested rate
+        self.assertEqual(self.camera.status().verdict, Verdict.GREEN)
 
     def test_the_frame_carries_its_rotation_and_mirror(self):
-        settings = CameraSettings(rotation=270, mirror=True)
+        settings = WebcamCameraSettings(rotation=270, mirror=True)
         settings.initialize()
         self.camera = Camera(settings)
         self.camera.add_frame_callback(self.frames.append)
