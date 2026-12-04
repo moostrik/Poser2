@@ -101,7 +101,7 @@ class HDTrioMain:
         else:
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(Camera(cam, i, color_sensor=cam.color_sensor, warp=cam.warp, model_chain=ModelChain.PERSONS,
+                self.cameras.append(Camera(cam, i, warp=cam.warp, model_chain=ModelChain.PERSONS,
                                            detector=self.settings.setup.camera.camera_person_detector))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
         self.uploader = BatchUploader()    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread

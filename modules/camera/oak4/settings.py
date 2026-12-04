@@ -4,16 +4,16 @@ class adds when it uses depth. Pure data; `Oak4SensorControl`, `IrLightControl` 
 device."""
 
 from .. import CameraResolution, StreamSettings
-from ..oak_device import OakDeviceSettings, SensorSettings, ColorSensorSettings
+from ..oak_device import OakDeviceSettings, ColorSensorSettings
 from modules.settings import Field, Group, Widget
 
 from .device import CameraLink
 from .sensor import EXPOSURE_RANGE, ISO_RANGE, DEPTH_SCORE_RANGE, FAR_LIMIT_M
 
 
-class Oak4SensorSettings(SensorSettings):
-    """The color sensor's settings on the OAK4: its IMX586's exposure and ISO ranges, and the highest ISO auto exposure
-    may use."""
+class Oak4SensorSettings(ColorSensorSettings):
+    """The color sensor's settings on the OAK4: its IMX586's exposure and ISO ranges, the highest ISO auto exposure
+    may use, its white balance and image controls."""
     exposure:       Field[int]  = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], widget=Widget.slider, description="Exposure (µs)")
     iso:            Field[int]  = Field(ISO_RANGE[0], min=ISO_RANGE[0], max=ISO_RANGE[1], widget=Widget.slider, description="ISO")
     auto_iso_limit: Field[int]  = Field(ISO_RANGE[1], min=ISO_RANGE[0], max=ISO_RANGE[1], widget=Widget.slider, description="Highest ISO auto exposure may use")
@@ -32,12 +32,10 @@ class DepthSettings(StreamSettings):
 
 
 class Oak4CameraSettings(OakDeviceSettings):
-    """One OAK4 camera: an OAK's settings and what shapes its pipeline; `fov`, for a CYLINDRICAL strip,
-    shapes only the grey frame's warp; the lens is the unit's own, off its calibration."""
-    color:          Field[bool]  = Field(True, access=Field.INIT, block=True, description="Color frames (False = grey off the same sensor)")
-    resolution:    Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")
+    """One OAK4 camera: an OAK's settings and what shapes its pipeline; the lens is the unit's own, off its
+    calibration. It delivers color video off its IMX586."""
+    resolution:    Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, block=True, description="Delivered size on USB; the sensor mode follows it")
     link:          Field[CameraLink] = Field(CameraLink.USB, access=Field.INIT, description="Link to the PC; the other one is used when this one is missing")
     ethernet_resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on Ethernet, which has less room")
 
-    sensor:       Group[Oak4SensorSettings]  = Group(Oak4SensorSettings, description="The color sensor's exposure")
-    color_sensor: Group[ColorSensorSettings] = Group(ColorSensorSettings, description="The color sensor's white balance and image")
+    sensor:       Group[Oak4SensorSettings]  = Group(Oak4SensorSettings, description="The color sensor's exposure, white balance and image")

@@ -222,7 +222,7 @@ not the offsets.
 
 ### Hardware
 
-Luxonis OAK-D Pro W; the app runs `color = false` and uses the left mono camera only (`add_sensor`,
+Luxonis OAK-D Pro W; the app's `sensor` group is a mono one (`OakSensorSettings`), so it uses the left mono camera only (`add_sensor`,
 `modules/camera/oakd/pipeline.py`): OV9282 W, global shutter, 1280 × 800, lens 127° × 79.5° by the
 spec, a little more by the units' own calibrations (see *The lens*). The lens maps angle linearly to
 radius (equidistant): the factory calibrations confirm it to 0.5 % out to 75° off axis, and the warp

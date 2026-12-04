@@ -149,10 +149,10 @@ class ColorSensorControl(SensorControl):
     """A color sensor's settings bound to its open device: every sensor's, and its white balance and image
     controls."""
 
-    def __init__(self, sensor: SensorSettings, color: ColorSensorSettings, control: ControlQueue) -> None:
-        self.color: ColorSensorSettings = color         # set before the base class sends them all
+    def __init__(self, sensor: ColorSensorSettings, control: ControlQueue) -> None:
+        self.color: ColorSensorSettings = sensor        # set before the base class sends them all
         super().__init__(sensor, control)
-        self._bind(color, [
+        self._bind(sensor, [
             (ColorSensorSettings.auto_balance,      self._on_auto_balance_switch),
             (ColorSensorSettings.balance,           self._on_balance),
             (ColorSensorSettings.auto_balance_lock, self._on_balance_lock),

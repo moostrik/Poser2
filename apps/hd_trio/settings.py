@@ -6,7 +6,7 @@ from typing import Any
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oakd import CameraPersonDetectorSettings, ColorSensorSettings, OakCameraSettings, WarpSettings
+from modules.camera.oakd import CameraPersonDetectorSettings, OakCameraSettings, OakColorSensorSettings, WarpSettings
 from modules.recording import ChunkSettings, PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -135,15 +135,14 @@ class LayerSettings(BaseSettings):
 # ---------------------------------------------------------------------------
 
 class HdTrioCameraSettings(OakCameraSettings):
-    """One of hd_trio's color OAK-Ds: an OAK-D's settings, its color controls and its device warp's calibration."""
-    color_sensor: Group[ColorSensorSettings] = Group(ColorSensorSettings)
-    warp:         Group[WarpSettings]        = Group(WarpSettings)
+    """One of hd_trio's color OAK-Ds: an OAK-D's settings, its color sensor and its device warp's calibration."""
+    sensor:       Group[OakColorSensorSettings] = Group(OakColorSensorSettings, description="The color sensor's exposure, white balance and image")
+    warp:         Group[WarpSettings]           = Group(WarpSettings)
 
 
 class OakGroup(BaseSettings):
     num_cams       : Field[int]            = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     requested_fps     : Field[float]           = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Rate asked of every camera (/s)")
-    color             : Field[bool]            = Field(True, access=Field.INIT, description="Color camera (False = mono)")
     square            : Field[bool]            = Field(True, access=Field.INIT, description="Use square aspect ratio")
     resolution        : Field[CameraResolution] = Field(CameraResolution.P1080, access=Field.INIT, description="Sensor mode. P720 and P800 on both sensors, P1080 color only.")
     sim_enabled: Field[bool]            = Field(False, access=Field.INIT, description="Enable simulation mode")
@@ -152,7 +151,7 @@ class OakGroup(BaseSettings):
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
-    _cam_share: list = [requested_fps, color, square, resolution, model_path]
+    _cam_share: list = [requested_fps, square, resolution, model_path]
 
     cam_0        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     cam_1        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)

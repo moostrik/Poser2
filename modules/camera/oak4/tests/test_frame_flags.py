@@ -62,12 +62,12 @@ class FrameFlagsTest(unittest.TestCase):
             assert frame.reprojection is not None
             self.assertEqual((frame.reprojection.tilt, frame.mirror, frame.straightened, frame.intrinsics), (20.0, True, False, lens))
 
-    def test_the_color_at_pc_and_the_grey_say_whether_they_are_straight(self) -> None:
+    def test_the_sensor_s_frames_are_not_straight_on_either_placement(self) -> None:
         self.assertFalse(emitted(Camera(Oak4CameraSettings())).straightened)
-        self.assertTrue(emitted(on_device(color=False)).straightened)
+        self.assertFalse(emitted(on_device()).straightened)
 
     def test_a_depth_is_never_straight(self) -> None:
-        for camera in (Camera(Oak4CameraSettings()), on_device(color=False)):
+        for camera in (Camera(Oak4CameraSettings()), on_device()):
             frames: list[CameraFrame] = []
             camera.running = True
             camera.add_frame_callback(frames.append)
@@ -75,7 +75,7 @@ class FrameFlagsTest(unittest.TestCase):
             self.assertFalse(frames[0].straightened)
 
     def test_what_the_models_find_is_marked_as_they_saw_the_frame(self) -> None:
-        for camera, straight in ((Camera(Oak4CameraSettings()), False), (on_device(), True), (on_device(color=False), True)):
+        for camera, straight in ((Camera(Oak4CameraSettings()), False), (on_device(), True)):
             found: list = []
             camera.running = True
             for add in (camera.add_tracklet_callback, camera.add_poses_callback):
@@ -103,10 +103,6 @@ class FrameFlagsTest(unittest.TestCase):
         depth = DepthSettings()
         on_device(depth)
         Camera(Oak4CameraSettings(projection=Projection.CYLINDRICAL), depth=depth)      # at PC it runs both
-
-    def test_the_grey_frame_placed_on_the_pc_refuses_at_open(self) -> None:
-        with self.assertRaisesRegex(ValueError, "grey frame.*reprojection_placement PC"):
-            Camera(Oak4CameraSettings(color=False))
 
     def test_no_frame_after_stop(self) -> None:
         camera = Camera(Oak4CameraSettings())

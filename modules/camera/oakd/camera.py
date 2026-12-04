@@ -15,7 +15,7 @@ from .. import CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, 
 from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
 from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens_report, \
-    imu_rotation_to_camera, log_connected_sensors, SensorControl, ColorSensorControl, ColorSensorSettings, WarpSettings, IrLightControl, \
+    imu_rotation_to_camera, log_connected_sensors, SensorControl, SensorSettings, ColorSensorControl, ColorSensorSettings, WarpSettings, IrLightControl, \
     has_ir_lights, CameraPersonDetectorSettings, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
     calibrate
 from modules.utils import Broadcast, DropWarning, Waker
@@ -42,11 +42,11 @@ class Camera(Thread):
     recording's frames go through the device in place of the sensor's, without its IMU and sensor controls."""
 
     def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None,
-                 color_sensor: ColorSensorSettings | None = None, warp: WarpSettings | None = None,
+                 warp: WarpSettings | None = None,
                  model_chain: ModelChain = ModelChain.OFF,
                  detector: CameraPersonDetectorSettings | None = None) -> None:
-        """`color_sensor`: the app's color controls, for a color camera; None, the sensor's controls alone. `warp`:
-        the app's device warp calibration and Straighten, at CAMERA; None, the warp at 0 and 0 with no Straighten.
+        """Its sensor group's kind says which sensor gives the video: a `ColorSensorSettings` the color one, with its
+        controls, else the mono one. `warp`: the app's device warp calibration and Straighten, at CAMERA; None, the warp at 0 and 0 with no Straighten.
         `model_chain`: the models that run on the camera, its detector with the thresholds of `detector`, read at
         each open."""
         if model_chain != ModelChain.OFF and detector is None:
@@ -65,11 +65,10 @@ class Camera(Thread):
         self.model_path: str =          settings.model_path
         self.fps: float =               settings.requested_fps
         self.square: bool =             settings.square
-        self.color: bool =              settings.color
+        self.color: bool =              isinstance(settings.sensor, ColorSensorSettings)
         self.model_chain: ModelChain =  model_chain
         self.resolution: CameraResolution = settings.resolution
         self.tilt_correction: bool =    settings.tilt_correction
-        self.color_sensor: ColorSensorSettings | None = color_sensor
         self.warp: WarpSettings | None = warp
         self.detector: CameraPersonDetectorSettings | None = detector
         self.clips: ClipSource | None = clips
@@ -266,8 +265,9 @@ class Camera(Thread):
         self._setup_imu_queue()
         control: dai.DataInputQueue = self.device.getInputQueue(CONTROL_STREAM)
         self.queues.append(control)
-        self.control = (ColorSensorControl(self.settings.sensor, self.color_sensor, control)
-                        if self.color_sensor is not None else SensorControl(self.settings.sensor, control))
+        sensor: SensorSettings = self.settings.sensor
+        self.control = (ColorSensorControl(sensor, control) if isinstance(sensor, ColorSensorSettings)
+                        else SensorControl(sensor, control))
         src_w, src_h = self.src_size
         to_sensor = (frame_to_sensor(self.src_size, self.out_size, src_w, self.mount_config) if self.on_device
                      else lambda x, y: (x * src_w, y * src_h))         # at PC the frame is the sensor's

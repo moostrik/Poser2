@@ -39,14 +39,14 @@ The pinned bar shows one light, `Camera`; `Drops` counts the camera's own drops 
 | Dropped tracklets | 0            | The pose crops do not keep up with the tracker; with `PERSONS` , the warp or the detector skipped the frame |
 | Dropped crops     | 0            | The warp or the crop `Script` skipped the frame, or its message was lost |
 | Dropped poses     | 0            | The same, or the frame's pose message was lost |
-| Dropped depth     | Few per open | Rises with every frame: grey with depth        |
+| Dropped depth     | Few per open | Rises with every frame                         |
 
 The drops count from the start of the run and stay over a reopen. Dropped depth counts the video frames sent without
 their depth, and the depth sent without its video frame: the camera matches each depth to the video frame that went
 out before it, by capture time, and holds no frame back (`depth_match.py`). Depth arrives within one frame of its color frame (about 13 ms, see
 [what arrives](#what-arrives)), so a video frame counts once a later depth went out, or once two newer video frames
 came. A depth frame waits for the first color frame's transformation, so the first few frames at each
-open go without depth; a grey frame's is not taken, so with depth every grey frame does. The frames the device's
+open go without depth. The frames the device's
 detector skips show as the video rate against the tracker's, and with `PERSONS` in dropped tracklets.
 
 The camera's group shows its own `cpu`, `memory`, `temperature` and `link_used`, once a second (see [camera load](#camera-load)).
@@ -96,7 +96,7 @@ Auto exposure is on by default, and these settings in `sensor` shape it, live. M
 
 ### Tilt
 
-`tilt_correction` straightens color and depth for the camera's own tilt and roll, read from its IMU, and `view_tilt` is where the straight image looks; both are a rig camera's, the same on the OAK-D ([CAMERA.md](../CAMERA.md#the-tilt-correction)), and fixed at the start. The grey frame's device warp looks at `view_tilt` too, sizing its frame, and undoes the tilt and roll Straighten calibrated ([CAMERA.md](../CAMERA.md#the-oak-d)); the color frame has no Straighten.
+`tilt_correction` straightens color and depth for the camera's own tilt and roll, read from its IMU, and `view_tilt` is where the straight image looks; both are a rig camera's, the same on the OAK-D ([CAMERA.md](../CAMERA.md#the-tilt-correction)), and fixed at the start. The OAK4 has no Straighten: its color frame follows its IMU.
 
 ### Recording
 
@@ -860,9 +860,9 @@ Lens of the delivered frame, as tagged on a recording, in pixels:
 
 That gives a view of about 79.6° by 67.6° **(deduction)**; the open's lens line logs the horizontal figure (`rectilinear_field`).
 
-The color frame's lens is the unit's own, read off its calibration at the open, before the pipeline is built (`read_frame_lens` in [calibration.py](calibration.py)): the 3x3 of the part of the sensor the frame is cut from, the most of it at the frame's aspect, centered, scaled to the frame. At every resolution, at 30 and 60 fps, it is the lens the frames' transformation carries, to 0.0002 px (2026-11-29, OAK-4-PRO-W, depthai 3.12.2). Asked at the frame's size, `getCameraIntrinsics` leaves the width's crop out of cx: 37.3 px at 992x800. The grey frame's warp takes the unit's factory lens as one focal (`read_lens_calibration`), and `fov` for a CYLINDRICAL strip. The color sensor spans 95° and the stereo pair 127° (Luxonis docs), so the whole frame has depth. Depth has about 291 rows of real detail inside the 720 rows, since the frame spans about 775 of the 800 mono rows **(deduction)**.
+The color frame's lens is the unit's own, read off its calibration at the open, before the pipeline is built (`read_frame_lens` in [calibration.py](calibration.py)): the 3x3 of the part of the sensor the frame is cut from, the most of it at the frame's aspect, centered, scaled to the frame. At every resolution, at 30 and 60 fps, it is the lens the frames' transformation carries, to 0.0002 px (2026-11-29, OAK-4-PRO-W, depthai 3.12.2). Asked at the frame's size, `getCameraIntrinsics` leaves the width's crop out of cx: 37.3 px at 992x800. The color sensor spans 95° and the stereo pair 127° (Luxonis docs), so the whole frame has depth. Depth has about 291 rows of real detail inside the 720 rows, since the frame spans about 775 of the 800 mono rows **(deduction)**.
 
-`HORIZONTAL_MIRROR` has no effect on this camera: the flipped frame matches the plain one. So a color frame leaves its rotation and mirror to the PC: the rotation goes into the frame's reprojection, with the tilt correction when it is on (`TiltCorrection`), the mirror on the frame as its flag, and the uploader straightens and mirrors the image, boxes and keypoints to match. The tilt holds at any rotation: it is the optical axis's, whatever the turn about it. The grey frame's device warp takes the rotation and the mirror itself.
+`HORIZONTAL_MIRROR` has no effect on this camera: the flipped frame matches the plain one. So a color frame leaves its rotation and mirror to the PC: the rotation goes into the frame's reprojection, with the tilt correction when it is on (`TiltCorrection`), the mirror on the frame as its flag, and the uploader straightens and mirrors the image, boxes and keypoints to match. The tilt holds at any rotation: it is the optical axis's, whatever the turn about it.
 
 ## Depth
 
@@ -932,7 +932,7 @@ Depth pixels move by the reprojection, and their values change too. Depth is mea
 | Depth | `DepthAligner`, two CUDA kernels          |
 | Boxes | `corrected_roi` and `corrected_keypoints` |
 
-`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. The color frame that goes to the PC is corrected there. The constructor's `reprojection_placement` says what the camera's models see: at `PC` that frame, as low_flow with the PC's poses, or at `CAMERA` a copy corrected on the camera, as deep_flow and low_flow with the camera's, so they see the straight, mirrored frame the PC's do. Both sides correct by one `TiltCorrection`. The grey frame's is `CAMERA`, its Warp, which warps grey only (Luxonis docs); `PC` refuses at open. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC for the color frame and in the device warp for the grey one. `CAMERA` refuses `CYLINDRICAL` on the color frame at open (`check_placement`), which is no homography. It takes depth: the depth is aligned to the frame as the sensor took it, which goes out at either placement.
+`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. The color frame that goes to the PC is corrected there. The constructor's `reprojection_placement` says what the camera's models see: at `PC` that frame, as low_flow with the PC's poses, or at `CAMERA` a copy corrected on the camera, as deep_flow and low_flow with the camera's, so they see the straight, mirrored frame the PC's do. Both sides correct by one `TiltCorrection`. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC. `CAMERA` refuses `CYLINDRICAL` on the color frame at open (`check_placement`), which is no homography. It takes depth: the depth is aligned to the frame as the sensor took it, which goes out at either placement.
 
 After a tilt step of 0.25° one depth **(seen; live only)** and a few frames' camera points can use another reprojection than their image; accepted, not worth the code. A possible fix: a short history of reprojections per camera, looked up by each output's stamp, or frames tagged with a warp id.
 

@@ -93,7 +93,6 @@ class WhiteSpaceCameraSettings(OakCameraSettings):
 
 class OakGroup(BaseSettings):
     fov               : Field[float]           = Field(127.0, access=Field.INIT, description="Camera horizontal FOV (°), quoted for the full sensor width")
-    color             : Field[bool]            = Field(False, access=Field.INIT, description="Color camera (False = mono)")
     square            : Field[bool]            = Field(True, access=Field.INIT, description="Use square aspect ratio")
     resolution        : Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode, all four cameras. P800 is the full readout, P720 a vertical crop")
     sim_enabled       : Field[bool]            = Field(False, access=Field.INIT, description="Enable simulation mode")
@@ -106,7 +105,7 @@ class OakGroup(BaseSettings):
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
-    _cam_share: list = [color, square, resolution, model_path, flood_light.as_('ir_lights.flood_light'), fov,
+    _cam_share: list = [square, resolution, model_path, flood_light.as_('ir_lights.flood_light'), fov,
                         view_tilt, frame_height, auto_exposure.as_('sensor.auto_exposure')]
 
     cam_0     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)

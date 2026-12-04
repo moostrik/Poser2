@@ -227,7 +227,6 @@
       }
     },
     "camera": {
-      "color": false,
       "square": false,
       "sim_enabled": false,
       "replay": true,

@@ -5,7 +5,6 @@
     "input_fps": 23.0,
     "render_fps": 65.0,
     "camera": {
-      "color": true,
       "square": true,
       "resolution": "P720",
       "sim_enabled": false,
@@ -20,9 +19,7 @@
         "sensor": {
           "exposure": 29992,
           "iso": 108,
-          "auto_exposure": true
-        },
-        "color_sensor": {
+          "auto_exposure": true,
           "balance": 3000,
           "auto_balance": true,
           "brightness": 0,
@@ -46,9 +43,7 @@
         "sensor": {
           "exposure": 29992,
           "iso": 186,
-          "auto_exposure": true
-        },
-        "color_sensor": {
+          "auto_exposure": true,
           "balance": 3000,
           "auto_balance": true,
           "brightness": 0,
@@ -72,9 +67,7 @@
         "sensor": {
           "exposure": 29992,
           "iso": 106,
-          "auto_exposure": true
-        },
-        "color_sensor": {
+          "auto_exposure": true,
           "balance": 2800,
           "auto_balance": true,
           "brightness": 0,

@@ -16,7 +16,6 @@
         "device_id": "",
         "model_path": "data/models",
         "link": "USB",
-        "color": true,
         "resolution": "P800",
         "ethernet_resolution": "P800",
         "sensor": {
@@ -32,9 +31,7 @@
             "width": 1.0,
             "height": 1.0
           },
-          "auto_iso_limit": 16585
-        },
-        "color_sensor": {
+          "auto_iso_limit": 16585,
           "balance": 4099,
           "auto_balance": true,
           "auto_balance_lock": false,

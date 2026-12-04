@@ -8,7 +8,7 @@ from functools import partial
 import glfw
 
 from modules.camera import CameraFrame, CameraHealth, CameraTracklets
-from modules.camera.oakd import Camera, ModelChain, WarpSettings
+from modules.camera.oakd import Camera, ModelChain, OakColorSensorSettings, WarpSettings
 from modules.recording import Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
@@ -73,7 +73,7 @@ class WhiteSpaceMain:
         self.player: Player | None = None
         if self.settings.setup.camera.sim_enabled:
             # The rig is uniform: mono cameras decode their clips straight to gray
-            gray = not self.settings.setup.camera.cameras[0].color
+            gray = not isinstance(self.settings.setup.camera.cameras[0].sensor, OakColorSensorSettings)
             self.player = Player(self.settings.setup.camera.simulator, num_cams, TRACKS, data_path=DATA_PATH, gray=gray)
             if self.settings.setup.camera.replay:
                 # the recordings on the host, without a device

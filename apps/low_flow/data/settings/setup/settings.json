@@ -16,7 +16,6 @@
         "frame_height": 0,
         "device_id": "",
         "model_path": "data/models",
-        "color": true,
         "resolution": "P800",
         "link": "USB",
         "ethernet_resolution": "P800",
@@ -33,9 +32,7 @@
             "height": 1.0
           },
           "anti_banding": "MAINS_50_HZ",
-          "auto_iso_limit": 16585
-        },
-        "color_sensor": {
+          "auto_iso_limit": 16585,
           "auto_balance": true,
           "balance": 4021,
           "auto_balance_lock": false,

@@ -41,7 +41,7 @@ One job: hand an app a camera. That is three things.
 - A camera hands its frames and its models' boxes and points as delivered: the uploader straightens them on the
   GPU by the frame's `reprojection`, its rotation among it, then mirrors them by `mirror`, in that order, into the
   straight image the models see, where tracklets and poses live from then on and are recorded
-  ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's frames and boxes at `CAMERA` and an OAK4's grey ones are straight as
+  ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's frames and boxes at `CAMERA` are straight as
   delivered (no `reprojection`, no mirror, `straightened`); an OAK4's color frame never is, its boxes and points are at
   `CAMERA`, found in its models' straightened copy. Off the GPU `straight_image` applies the reprojection and the mirror in
   the frame's own layout (NV12's luma as a plain array, its chroma as one pixel a pair), a rotation alone as an exact
@@ -64,13 +64,13 @@ One job: hand an app a camera. That is three things.
   sides and its lens's focals (`rotated_size`), and a rotation alone turns the pixels exactly: about the camera's lens
   (`PerspectiveReprojection.fitted`, by `TiltCorrection`), or, where the lens is not known, as pixels with no lens and
   so no field (`rotation_reprojection`, `has_lens` False). Rotation 180 with the mirror
-  is a flip top to bottom, rotation 90 with the mirror a transpose. The OAK-D bakes both into its warp; the OAK4's grey
-  frame into its device warp, and at `CAMERA` its color into its models' color warp; the OAK4's color frame, the webcam
+  is a flip top to bottom, rotation 90 with the mirror a transpose. The OAK-D bakes both into its warp; the OAK4 at `CAMERA`
+  its color into its models' color warp; the OAK4's color frame, the webcam
   and the Vimba carry the rotation in the frame's reprojection and the mirror as its flag.
 - `projection` picks the straight image by use, not by camera: `CYLINDRICAL`, a panorama whose column is a bearing
   (white_space), or `PERSPECTIVE`, one view with straight lines straight (hd_trio, deep_flow, low_flow).
   `reprojection_placement` places the reprojection, a stage of the data pipeline: `CAMERA`, the camera's own mesh
-  (the OAK-D's warp, the OAK4's grey frame) or homography (the OAK4's color for its models, its frame straightened on the PC, [OAK4.md](oak4/OAK4.md#the-color-warp)),
+  (the OAK-D's warp) or homography (the OAK4's color for its models, its frame straightened on the PC, [OAK4.md](oak4/OAK4.md#the-color-warp)),
   or `PC`, the uploader's GPU grid (the OAK-D's and the OAK4's color
   frames, the webcam, the Vimba). It is a setting of the OAK-D (`reprojection_placement`); on the OAK4 the app passes it
   to the constructor. white_space and hd_trio place it on the device, as their detector runs on the
@@ -83,7 +83,7 @@ One job: hand an app a camera. That is three things.
   device hands them on marked straight. Recording follows the
   placement ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)). A backend runs the placement its device can
   and refuses another at open with an error that names it
-  (`require_placement`): the OAK4's grey frame is straightened on the device only, its color at `CAMERA` not as a
+  (`require_placement`): the OAK4's color at `CAMERA` not as a
   panorama (`check_placement`), and the PC builds no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its rotation alone, whatever
   its projection.
 - Nothing in the show reads a camera's readings: they are for setting the rig up. Each part of a camera carries its
@@ -359,7 +359,7 @@ Which camera and value is off is drawn on that camera's own view too (`CameraRea
 - A camera without an IMU has no IMU part: that is the board, nothing to fix on site; its view says `no IMU`.
 - The deviation is the live reading less the one the straight image is corrected for, the roll past the rotation, so a
   camera off it is straightened by the wrong amount. Each camera checks it against its own correction: the OAK4's
-  color and a replay's `TiltCorrection`, the OAK-D's and the OAK4's grey `mount_config`. A camera that follows its IMU
+  color and a replay's `TiltCorrection`, the OAK-D's `mount_config`. A camera that follows its IMU
   stays within the step; a device warp, fixed at open, turns amber when its tripod moved, and Straighten fixes it
   ([The OAK-D](#the-oak-d)). A camera without a correction is judged against none (`uncorrected`).
 - The streams judged are those the camera has: its video, and the OAK4's and the replay's depth where it is shown.
@@ -374,14 +374,18 @@ Which camera and value is off is drawn on that camera's own view too (`CameraRea
 
 ## The OAKs' sensor controls
 
-Both OAKs have one set of sensor controls (`oak_device`), each group with its settings class and its control:
-`sensor` (`SensorSettings`, `SensorControl`) for what every sensor has (auto exposure, exposure, ISO, the exposure lock
-and compensation, anti-banding, the exposure region), `color_sensor` (`ColorSensorSettings`, `ColorSensorControl`, on
-`SensorControl`) for what only a color sensor has (white balance and its lock, brightness, contrast, saturation, luma
-and chroma denoise, sharpness), and `ir_lights` (`IrLightSettings`, `IrLightControl`) for the device's IR lights,
-turned off at the close. An app's camera class takes the groups its cameras use, so the panel shows only those: the
-OAK-D's settings hold `sensor` and `ir_lights`, and an app with color OAK-Ds adds `color_sensor` (hd_trio); the
-OAK4's hold `sensor` and `color_sensor`, and an app with depth adds `depth` (`DepthSettings`, its filters) and
+Both OAKs have one set of sensor controls (`oak_device`), each group with its settings class and its control. A
+camera has one sensor group, `sensor`, whose class says the sensor's kind: `SensorSettings` (`SensorControl`) for what
+every sensor has (auto exposure, exposure, ISO, the exposure lock and compensation, anti-banding, the exposure region),
+`ColorSensorSettings` (`ColorSensorControl`), which extends it with what a color sensor has besides (white balance and
+its lock, brightness, contrast, saturation, luma and chroma denoise, sharpness). Each OAK's class gives exposure and
+ISO its sensor's ranges: on the OAK-D `OakSensorSettings` (mono, white_space) and `OakColorSensorSettings` (hd_trio,
+which declares it as its cameras' `sensor`), on the OAK4 `Oak4SensorSettings`, a color one. The kind says which sensor
+gives the video: the OAK-D opens its color sensor for a color group, else its left mono one, and picks its control by
+it; the OAK4 delivers color only and refuses a group that is not a color one at open. `ir_lights` (`IrLightSettings`,
+`IrLightControl`) holds the device's IR lights, turned off at the close. An app's camera class takes the groups its
+cameras use, so the panel shows only those: the OAK-D's settings hold `sensor` and `ir_lights`; the OAK4's hold
+`sensor`, and an app with depth adds `depth` (`DepthSettings`, its filters) and
 `ir_lights`, which light what the mono cameras see for depth (deep_flow), beside the `DepthModel` it passes the
 constructor.
 The camera gets an added group in its constructor, None where the app has none, and builds its stage only when
@@ -439,11 +443,11 @@ sensor.
 **Straighten.** A device warp's mesh is fixed per open in both depthai versions **(seen in Luxonis's docs)**, and a
 tilt change on a cylinder is no homography, so ImageManip's live homography cannot follow it **(deduction)**. So the
 warp is calibrated explicitly, in the warp's own group (`WarpSettings`, `warp`), which an app's camera class adds
-when its warp runs on the device (white_space's and hd_trio's OAK-Ds at `CAMERA`; a grey OAK4) and passes to the
+when its warp runs on the device (white_space's and hd_trio's OAK-Ds at `CAMERA`) and passes to the
 camera: `straighten`, a button per camera, writes the IMU's raw reading, before its zero offset and holding the
 rotation, into `tilt_calibrated` and `roll_calibrated`, and reopens that camera only, the others running on; the
 settings file keeps them when saved. Every open builds its mesh from them, the zero offset and the rotation applied
-(`calibrated_orientation`): the OAK-D's warp and the OAK4's grey one. A camera never straightened, or without the
+(`calibrated_orientation`). A camera never straightened, or without the
 group, opens at 0 and 0. The callback only sets an event; the camera's thread writes the fields, closes and opens
 (about 8 s on the OAK-D). With no IMU reading, with clips or with `tilt_correction` off it logs and does nothing.
 A camera whose frame follows the IMU (at `PC`, and the OAK4's color at either placement) has no warp group and no button. Each

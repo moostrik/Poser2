@@ -1,5 +1,5 @@
-"""The depthai 3 pipeline of one OAK4 camera on its own device: the color frame (cropped, undistorted, NV12), the grey
-one through the warp or a recording's, the model chain and its tracker, Neural Depth aligned to the frame, and the
+"""The depthai 3 pipeline of one OAK4 camera on its own device: the color frame (cropped, undistorted, NV12) or a
+recording's, the model chain and its tracker, Neural Depth aligned to the frame, and the
 IMU (OAK4.md, the frame)."""
 
 from dataclasses import dataclass
@@ -13,7 +13,7 @@ import depthai as dai
 from .. import Projection, ReprojectionPlacement, require_placement
 from .depth_match import CAPTURE_TOLERANCE
 from ..oak_device import add_system_logger, CameraPersonDetectorSettings, IMU_RATE_HZ, TRACKER_PERSON_LABEL
-from ..geometry import CameraResolution, MountConfig, frame_size, mode_size, WARP_MESH, warp_mesh, warp_reprojection_of
+from ..geometry import CameraResolution
 
 from .clip_input import FRAME_STREAM, WARP_STREAM
 from .color_warp import ColorWarpNodes
@@ -75,30 +75,18 @@ class PipelineOutputs:
     depth_config: dai.Node.Input | None = None
 
 
-def delivered_size(color: bool, resolution: CameraResolution, frame_height: int = 0) -> tuple[int, int]:
-    """The delivered frame: color 5:4, as the Camera node crops it, grey the sensor mode's full width."""
-    return direct_size(resolution) if color else frame_size(resolution, False, frame_height)
-
-
 def add_camera(
     pipeline: dai.Pipeline,
     fps: float,
-    color: bool,
     resolution: CameraResolution,
-    mount: MountConfig,
-    frame_height: int = 0,
 ) -> tuple[dai.Node.Output, dai.Node.Input]:
-    """The sensor as the pipeline's frames source: the color frame (cropped, undistorted, NV12) or the grey one through
-    the warp, and the sensor's control input; `frame_height` is the delivered height, 0 the sensor's rows."""
-    src_size: tuple[int, int] = mode_size(resolution)
-    out_size: tuple[int, int] = delivered_size(color, resolution, frame_height)
-    logger.info("OAK4 frames: %dx%d, %s", out_size[0], out_size[1], 'color' if color else 'grey')
+    """The sensor as the pipeline's frames source: the color frame (cropped, undistorted, NV12), and the sensor's
+    control input."""
+    out_size: tuple[int, int] = direct_size(resolution)
+    logger.info("OAK4 frames: %dx%d, color", out_size[0], out_size[1])
     camera: dai.node.Camera = pipeline.create(dai.node.Camera).build(SENSOR_SOCKET)
-    if color:
-        frames: dai.Node.Output = camera.requestOutput(out_size, dai.ImgFrame.Type.NV12, dai.ImgResizeMode.CROP, fps=fps,
-                                                       enableUndistortion=True)
-    else:
-        frames = add_warp(pipeline, camera.requestOutput(src_size, dai.ImgFrame.Type.GRAY8, fps=fps), src_size, out_size, mount)
+    frames: dai.Node.Output = camera.requestOutput(out_size, dai.ImgFrame.Type.NV12, dai.ImgResizeMode.CROP, fps=fps,
+                                                   enableUndistortion=True)
     return frames, camera.inputControl
 
 
@@ -126,13 +114,9 @@ def add_warped_clips(pipeline: dai.Pipeline, warp: ColorWarpNodes) -> tuple[dai.
     return script.outputs[CLIPS_OUTPUT], script.inputs[CLIPS_INPUT]
 
 
-def check_placement(color: bool, placement: ReprojectionPlacement, projection: Projection) -> None:
-    """Refuses a placement of the reprojection the OAK4 cannot run. The grey frame goes through the device's Warp, which
-    warps grey only (Luxonis's Warp node page); the color frame's models take it as it is or straightened on the device,
-    by a homography, so no panorama."""
-    if not color:
-        require_placement(placement, {ReprojectionPlacement.CAMERA}, "the OAK4's grey frame")
-        return
+def check_placement(placement: ReprojectionPlacement, projection: Projection) -> None:
+    """Refuses a placement of the reprojection the OAK4 cannot run. The color frame's models take it as it is or
+    straightened on the device, by a homography, so no panorama."""
     require_placement(placement, set(ReprojectionPlacement), "the OAK4's color frame")
     if placement == ReprojectionPlacement.CAMERA and projection == Projection.CYLINDRICAL:
         raise ValueError("the OAK4's color frame: reprojection_placement CAMERA with projection CYLINDRICAL is not "
@@ -175,20 +159,6 @@ def build_pipeline(
         depth, depth_config = add_depth(pipeline, fps, depth_model)
     return PipelineOutputs(video=frames, system=add_system_logger(pipeline), control=control, imu=imu,
                            chain=chain, depth=depth, depth_config=depth_config)
-
-
-def add_warp(pipeline: dai.Pipeline, source: dai.Node.Output, src_size: tuple[int, int],
-             out_size: tuple[int, int], mount: MountConfig) -> dai.Node.Output:
-    """The warp from the sensor's frame to the delivered one, undoing the mount's tilt and roll, the mesh from the
-    shared geometry."""
-    mesh: list[tuple[float, float]] = warp_mesh(warp_reprojection_of(src_size, out_size, src_size[0], mount),
-                                                mount.mirror)
-    warp: dai.node.Warp = pipeline.create(dai.node.Warp)
-    warp.setMaxOutputFrameSize(out_size[0] * out_size[1])
-    warp.setOutputSize(*out_size)
-    warp.setWarpMesh(mesh, WARP_MESH, WARP_MESH)
-    source.link(warp.inputImage)
-    return warp.out
 
 
 def add_detector_chain(pipeline: dai.Pipeline, frames: dai.Node.Output, archive_path: Path,

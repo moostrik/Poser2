@@ -10,7 +10,7 @@ from collections.abc import Callable
 from functools import partial
 
 from modules.camera import CameraMasks, CameraHealth, CameraTracklets, ReprojectionPlacement, TiltCorrection, TrackletDict
-from modules.camera.oak4 import Camera, ModelChain, delivered_size, picker_gates
+from modules.camera.oak4 import Camera, ModelChain, direct_size, picker_gates
 from modules.recording import Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
@@ -160,7 +160,7 @@ class LowFlowMain:
         self.tracker = PerCamTracker(perception.tracker, num_cams, max_players)
         self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
         self.tracker.add_tracklet_callback(self._on_players)
-        rows: int = max(delivered_size(cam.color, cam.resolution, cam.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
+        rows: int = max(direct_size(cam.resolution)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
         self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, perception.person_segmenter, perception.person_segmenter_runner,
                                                       max_players, segmentation.crop_size(rows))
         pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, perception.pose_detector, perception.pose_detector_runner, max_players)

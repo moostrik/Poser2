@@ -1,4 +1,4 @@
-"""The OAK sensors' settings, the same on both OAKs: what every sensor has, what only a color sensor has, and the
+"""The OAK sensors' settings, the same on both OAKs: what every sensor has, what a color sensor has besides, and the
 device's IR lights; the ranges of their controls. Pure data; `SensorControl`, `ColorSensorControl` and
 `IrLightControl` write them to the device."""
 
@@ -43,8 +43,9 @@ class SensorSettings(StreamSettings):
     anti_banding:   Field[AntiBanding] = Field(AntiBanding.MAINS_50_HZ, description="Mains flicker auto exposure avoids")
 
 
-class ColorSensorSettings(BaseSettings):
-    """What only a color sensor has: its white balance and its image controls."""
+class ColorSensorSettings(SensorSettings):
+    """A color sensor: every sensor's settings, and its white balance and its image controls. A camera whose sensor
+    group is one delivers color video."""
     auto_balance:   Field[bool] = Field(True, block=True, description="Auto white balance")
     balance:        Field[int]  = Field(BALANCE_RANGE[0], min=BALANCE_RANGE[0], max=BALANCE_RANGE[1], widget=Widget.slider, description="White balance (K)")
     balance_used:   Field[int]  = Field(0, access=Field.READ, saved=False, description="White balance the sensor uses now (K)")

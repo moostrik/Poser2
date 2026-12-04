@@ -5,7 +5,6 @@ recording's clips through its own pipeline."""
 import logging
 import math
 import time
-from dataclasses import replace
 from pathlib import Path
 from threading import Event, Lock, Thread
 
@@ -14,10 +13,10 @@ from numpy import ndarray
 
 from .. import CameraPlayers, TrackletDict, CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrop, CameraMasks, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraMasksCallback, CameraPosesCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ClipFrame, ClipInfo, ClipSource
-from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report
-from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens_report, \
-    imu_rotation_to_camera, log_connected_sensors, IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, camera_tracklet, \
-    system_readings, device_warp_orientation, calibrate, CameraPersonDetectorSettings, SequenceGaps, WarpSettings
+from ..geometry import rectilinear_field
+from ..oak_device import clock_offset, capture_time, imu_rotation_to_camera, log_connected_sensors, ColorSensorSettings, \
+    IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, camera_tracklet, system_readings, \
+    CameraPersonDetectorSettings, SequenceGaps
 from modules.utils import Broadcast, DropWarning, Waker
 
 from .calibration import read_frame_lens
@@ -29,8 +28,8 @@ from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
 from .models import ModelChain
 from .player_masks import unpack_masks
-from .sensor import SENSOR_SOCKET, DepthModel
-from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, delivered_size, ModelChainOutputs, PipelineOutputs
+from .sensor import SENSOR_SOCKET, DepthModel, direct_size
+from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, ModelChainOutputs, PipelineOutputs
 from .pose_crop import CameraPoseCropSettings, unpack_crops
 from .pose_gather import unpack_poses
 from .slot_join import SlotJoin
@@ -56,18 +55,17 @@ class Camera(Thread):
 
     def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth_model: DepthModel = DepthModel.OFF,
                  depth: DepthSettings | None = None, ir_lights: IrLightSettings | None = None,
-                 warp: WarpSettings | None = None, clips: ClipSource | None = None,
+                 clips: ClipSource | None = None,
                  model_chain: ModelChain = ModelChain.OFF, detector: CameraPersonDetectorSettings | None = None,
                  crop: CameraPoseCropSettings | None = None, max_players: int = 1,
                  reprojection_placement: ReprojectionPlacement = ReprojectionPlacement.PC) -> None:
         """`depth_model`: the camera delivers depth, its own Neural Depth or with `clips` the recording's, by the live
         filters of `depth`; OFF, no depth. `ir_lights`: the device's IR lights, which light the mono cameras for
-        depth; None, the camera leaves them as they are. `warp`: the app's
-        device warp calibration and Straighten, for a grey camera; None, the warp at 0 and 0 with no Straighten.
+        depth; None, the camera leaves them as they are.
         `model_chain`: the models that run on the camera, its detector with the thresholds of `detector`, a mask chain
         with each frame's player masks (`add_masks_callback`); a pose chain picks the up to `max_players` players it
         poses by the gates of `crop`, and cuts their crops by its padding. `reprojection_placement`: where
-        the grey frame, or the color frame's models' copy, is straightened."""
+        the color frame's models' copy is straightened."""
         if depth_model != DepthModel.OFF and depth is None:
             raise ValueError(f'the OAK4: depth_model {depth_model.name} takes the filters of a depth group, which this '
                              f'app has not')
@@ -80,7 +78,6 @@ class Camera(Thread):
         self.detector: CameraPersonDetectorSettings | None = detector
         self.crop: CameraPoseCropSettings | None = crop
         self.max_players: int = max_players
-        self.warp: WarpSettings | None = warp
         super().__init__()
         self.stop_event = Event()
         self.clips: ClipSource | None = clips
@@ -101,30 +98,17 @@ class Camera(Thread):
         self.link: CameraLink =         settings.link
         self.model_path: str =          settings.model_path
         self.fps: float =               settings.requested_fps
-        self.color: bool =              settings.color
         self.depth_settings: DepthSettings | None = depth
         self.ir_light_settings: IrLightSettings | None = ir_lights
         self.delivers_depth: bool =     depth_model != DepthModel.OFF
         self.depth_model: DepthModel =  depth_model if clips is None else DepthModel.OFF     # on the device: a recording's depth is its own
-        check_placement(self.color, reprojection_placement, settings.projection)
+        check_placement(reprojection_placement, settings.projection)
         if model_chain.poses and reprojection_placement != ReprojectionPlacement.CAMERA:
             raise ValueError(f'the OAK4: model_chain {model_chain.name} with reprojection_placement PC is not built; its '
                              f'poses are in the straight image')
         self.on_device: bool =          reprojection_placement == ReprojectionPlacement.CAMERA
-        for resolution in (settings.resolution, settings.ethernet_resolution):
-            require_resolution(self.color, resolution, f'OAK4 {self.device_id}')
 
-        self.mount_config: MountConfig = MountConfig(
-            rotation=int(settings.rotation),
-            mirror=settings.mirror,
-            fov=settings.fov,
-            projection=settings.projection,
-            view_tilt=settings.view_tilt,
-            tilt=settings.view_tilt,
-        )
-        self._corrected: bool = False       # the grey frame's device warp corrects for `mount_config`'s tilt and roll
         self.resolution: CameraResolution = settings.resolution     # until `_take_link` knows the link
-        self.frame_height: int = 0
         self.frame_size: tuple[int, int] = (0, 0)
         self._set_resolution(settings.resolution)
         self.model_chain: ModelChain = model_chain
@@ -163,8 +147,8 @@ class Camera(Thread):
         self._warp_queue: dai.InputQueue | None = None          # the open device's color warp, live
         self._warped_by: Reprojection | None = None             # the reprojection it was last sent
         # The mirror of the color frames, or the recording's: left to the frame's flag, and the color warp's in the models'
-        # copy (`warps`); the grey frame's warp mirrors on the device
-        self.mirror: bool = self.color and settings.mirror
+        # copy (`warps`)
+        self.mirror: bool = settings.mirror
 
         # CALLBACKS (run in registration order)
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK4 frame')
@@ -176,13 +160,10 @@ class Camera(Thread):
         self._mask_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} masks')
         self._tracklet_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} tracklets')
 
-        self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
-
         # TILT CORRECTION — the color frame's lens, the camera's own or the recording's, read at the open.
         self._intrinsics: list[list[float]] | None = None
-        # the grey frame comes turned by the device's warp
         self.tilt_correction: TiltCorrection = TiltCorrection(settings.tilt_correction, settings.view_tilt,
-                                                              int(settings.rotation) if self.color else 0, settings.projection)
+                                                              int(settings.rotation), settings.projection)
 
         # The delivered frame's transformation, off the first frame of an open, for the depth's alignment.
         self._transformation: dai.ImgTransformation | None = None
@@ -200,12 +181,12 @@ class Camera(Thread):
     def warps(self) -> bool:
         """The camera straightens and mirrors its models' copy of the color frames: at CAMERA, the sensor's and a
         recording's that are not straight."""
-        return self.color and self.on_device and (self.clips is None or self.raw_clips)
+        return self.on_device and (self.clips is None or self.raw_clips)
 
     @property
     def straightened(self) -> bool:
-        """The frames are straight when delivered: by the grey frame's warp, or at their recording."""
-        return not self.color if self.clips is None else not self.raw_clips
+        """The frames are straight when delivered: a recording's straightened at their recording."""
+        return self.clips is not None and not self.raw_clips
 
     @property
     def models_straight(self) -> bool:
@@ -216,8 +197,6 @@ class Camera(Thread):
         if self.clips is not None:
             self.clips.add_frame_callback(self._clip_callback)      # once: the player has no way to take it back
             self.clips.add_info_callback(self._info_callback)
-        if self.warp is not None:
-            self.warp.bind(WarpSettings.straighten, self._on_straighten)
         super().start()
 
     def stop(self) -> None:
@@ -243,8 +222,6 @@ class Camera(Thread):
                 if was_open:
                     logger.info(f'{self.device_id} CLOSED')
             self.stop_event.wait(RETRY_INTERVAL)
-        if self.warp is not None:
-            self.warp.unbind(WarpSettings.straighten, self._on_straighten)
         self._frame_callbacks.clear()
         self._tracklet_callbacks.clear()
         self._poses_callbacks.clear()
@@ -260,16 +237,11 @@ class Camera(Thread):
         return max(self._last_frame, sent) if sent is not None else time.perf_counter()
 
     def _watch_frames(self) -> None:
-        """Until told to stop, until the frames have stopped (a cable, its power, a crashed device), or until a
-        Straighten calibrates the warp anew."""
+        """Until told to stop, or until the frames have stopped (a cable, its power, a crashed device)."""
         while not self.stop_event.wait(FRAME_CHECK):
             if time.perf_counter() - self._last_sign() > FRAME_TIMEOUT:
                 self._warn(f'no frame for {FRAME_TIMEOUT:.0f} s, opening the camera again')
                 return
-            if self._straighten.is_set():
-                self._straighten.clear()
-                if self._calibrate():
-                    return
 
     def _warn(self, problem: str, exc_info: bool = False) -> None:
         """A reason there are no frames: logged when it is a new one, not at every retry; with its traceback for an
@@ -281,6 +253,10 @@ class Camera(Thread):
     # ── Open and close ─────────────────────────────────────────────────
 
     def _open(self) -> bool:
+        if not isinstance(self.settings.sensor, ColorSensorSettings):
+            logger.error(f'{self.device_id}: mono video is not built on the OAK4; its sensor group is not a color one')
+            self.stop_event.set()
+            return False
         devices: list[dai.DeviceInfo] = dai.Device.getAllAvailableDevices()    # one scan for the id and its link
         device_list: list[str] = get_device_list(devices=devices)
         if not self.device_id and device_list:
@@ -306,9 +282,6 @@ class Camera(Thread):
             return False
         self._read_mount_calibration()
         self._update_correction(math.nan, math.nan)
-        if not self.color:
-            self._set_orientation()
-            self._log_frame_geometry()
         try:
             self.pipeline = dai.Pipeline(self.device)
             control: dai.Node.Input | None = None
@@ -316,8 +289,7 @@ class Camera(Thread):
             warp: ColorWarpNodes | None = (add_color_warp(self.pipeline, self._color_warp(), self.frame_size)
                                            if self.warps else None)
             if self.clips is None:
-                frames, control = add_camera(self.pipeline, self.fps, self.color, self.resolution, self.mount_config,
-                                             frame_height=self.frame_height)
+                frames, control = add_camera(self.pipeline, self.fps, self.resolution)
                 if warp is not None:
                     frames.link(warp.frames)
                     self._warp_queue = warp.configs.createInputQueue()
@@ -355,8 +327,7 @@ class Camera(Thread):
 
     def _set_resolution(self, resolution: CameraResolution) -> None:
         self.resolution = resolution
-        self.frame_height = self.settings.frame_height
-        self.frame_size = delivered_size(self.color, resolution, self.frame_height)
+        self.frame_size = direct_size(resolution)
         if self.clip_info is not None and self.clip_info.size is not None:
             self.frame_size = self.clip_info.size
 
@@ -367,24 +338,6 @@ class Camera(Thread):
         self._transformation = None
         self.depth.clear_lens()
 
-    def _set_orientation(self) -> None:
-        """The tilt and roll the grey frame's device warp undoes, for this open (`device_warp_orientation`)."""
-        self.mount_config = device_warp_orientation(self.settings, self.warp, self.settings.imu, self.mount_config, self.device_id)
-        self._corrected = self.settings.tilt_correction
-
-    def _on_straighten(self, value=None) -> None:
-        """Straighten pressed, on the panel's thread: the camera's thread calibrates (`_calibrate`)."""
-        self._straighten.set()
-
-    def _calibrate(self) -> bool:
-        """Straighten, on the camera's thread: the IMU's raw reading into the calibration, for the reopen that
-        follows; False, logged, with tilt_correction off."""
-        if not self.settings.tilt_correction:
-            logger.info(f'{self.device_id} Straighten does nothing with tilt_correction off')
-            return False
-        assert self.warp is not None                # Straighten is bound only with the warp's group
-        return calibrate(self.warp, self.imu, self.device_id)
-
     def _update_correction(self, tilt: float, roll: float) -> None:
         """The tilt correction for a reading."""
         self.tilt_correction.update(tilt, roll, self._intrinsics, self.frame_size)
@@ -394,16 +347,10 @@ class Camera(Thread):
             self._warped_by = self.tilt_correction.reprojection
 
     def _check_mount(self) -> None:
-        """The IMU's mount check against what the straight image is corrected for: the color frame's tilt correction,
-        the grey frame's device warp (`mount_config`)."""
-        if self.color:
-            correction: TiltCorrection = self.tilt_correction
-            self.imu.check(correction.rotation, correction.tilt, correction.roll)
-        elif self._corrected:
-            mount: MountConfig = self.mount_config
-            self.imu.check(mount.rotation, mount.tilt, mount.roll)
-        else:
-            self.imu.uncorrected()
+        """The IMU's mount check against what the straight image is corrected for, the color frame's tilt
+        correction."""
+        correction: TiltCorrection = self.tilt_correction
+        self.imu.check(correction.rotation, correction.tilt, correction.roll)
 
     def _color_warp(self) -> Warp:
         """How the camera straightens a color frame now."""
@@ -481,7 +428,7 @@ class Camera(Thread):
             return
         control: dai.InputQueue = outputs.control.createInputQueue()
         assert self.device is not None
-        self.control = Oak4SensorControl(self.settings.sensor, self.settings.color_sensor, control)
+        self.control = Oak4SensorControl(self.settings.sensor, control)
         if self.ir_light_settings is not None and has_ir_lights(self.device):     # a camera without them has no IR stage
             self.ir_lights = IrLightControl(self.ir_light_settings, self.device)
         if outputs.depth_config is not None and self.depth_settings is not None:
@@ -516,32 +463,18 @@ class Camera(Thread):
             assert self.crop is not None
             self.crop_control = PoseCropControl(self.crop, chain.crop_settings.createInputQueue())
 
-    def _log_frame_geometry(self) -> None:
-        """The window the grey frame's warp delivers and where the sensor covers it, pure geometry
-        from the settings file, logged so a rig check reads the horizon row off the log."""
-        src: tuple[int, int] = mode_size(self.resolution)
-        logger.info(f'{self.device_id} {frame_summary(src, self.frame_size, self.mount_config)}')
-
     def _read_mount_calibration(self) -> None:
-        """At each open, before the pipeline is built: the lens, the color frame's or the one the grey frame's warp is
-        built from, this unit's own or the recording's, and the unit's IMU's orientation."""
+        """At each open, before the pipeline is built: the color frame's lens, this unit's own or the recording's,
+        and the unit's IMU's orientation."""
         assert self.device is not None
         self._read_frame_lens()
-        src: tuple[int, int] = mode_size(self.resolution)
-        lens = None if self.color else read_lens_calibration(self.device, SENSOR_SOCKET, src, self.device_id)
-        if lens is not None:
-            logger.info(f'{self.device_id} {lens_report(lens, src)}')
-        self.mount_config = replace(self.mount_config, lens=lens)
-        missing: str | None = None if self.color else missing_lens_report(self.mount_config)
-        if missing is not None:
-            logger.error(f'{self.device_id} {missing}')
         self.imu.imu_rotation = imu_rotation_to_camera(self.device, SENSOR_SOCKET, self.device_id)
 
     def _read_frame_lens(self) -> None:
         """The delivered frames' lens: the color frame's from this unit's calibration, or the recording's."""
         if self.clips is not None:
             self._intrinsics = self.clip_info.intrinsics if self.clip_info is not None else None
-        elif self.color:
+        else:
             assert self.device is not None
             self._intrinsics = read_frame_lens(self.device, SENSOR_SOCKET, self.frame_size, self.device_id)
         if self._intrinsics is not None:
@@ -613,18 +546,15 @@ class Camera(Thread):
             self.control.readback(msg)
         if self._transformation is None:
             self._transformation = msg.getTransformation()
-            if self.color and self._intrinsics is not None:
+            if self._intrinsics is not None:
                 self.depth.set_lens(self._transformation, self._intrinsics, self.frame_size)
-        if msg.getType() == dai.ImgFrame.Type.NV12:
-            frame_readings: FrameReadings | None = self._frame_readings(msg)
-            if sent is not None:
-                frame_readings = sent.readings
-                if not self.warps:
-                    self._follow_clip(frame_readings)
-            self._emit_frame(FrameType.VIDEO, packed_nv12(msg), timestamp, arrival, nv12=True, readings=frame_readings,
-                             sent=sent)
-        else:
-            self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival, readings=self._frame_readings(msg))
+        frame_readings: FrameReadings | None = self._frame_readings(msg)
+        if sent is not None:
+            frame_readings = sent.readings
+            if not self.warps:
+                self._follow_clip(frame_readings)
+        self._emit_frame(FrameType.VIDEO, packed_nv12(msg), timestamp, arrival, nv12=True, readings=frame_readings,
+                         sent=sent)
         self.depth.video(timestamp)
         if clip_input is not None and sent is not None and self.delivers_depth:
             depth, missed = clip_input.take_depth(msg.getSequenceNum(), timestamp, sent)
@@ -704,7 +634,7 @@ class Camera(Thread):
 
     def _imu_callback(self, name: str, msg: dai.IMUData) -> None:
         imu: ImuSettings = self.settings.imu
-        if self.imu.update(accelerometer_samples(msg), (imu.zero_tilt, imu.zero_roll)) and self.color:      # the grey frame's warp follows Straighten
+        if self.imu.update(accelerometer_samples(msg), (imu.zero_tilt, imu.zero_roll)):
             self._update_correction(*self.imu.measured)
 
     def _emit_frame(self, kind: FrameType, image: ndarray, timestamp: float, arrival: float, nv12: bool = False,

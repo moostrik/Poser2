@@ -1,9 +1,9 @@
-"""One OAK-D camera's settings: an OAK's (`oak_device.OakDeviceSettings`) plus what shapes its pipeline and the
-sensor controls; a color camera's own controls (`ColorSensorSettings`), a group an app's camera class adds when its
-cameras are color. Pure data; `oak_device`'s controls write the sensor fields to the device."""
+"""One OAK-D camera's settings: an OAK's (`oak_device.OakDeviceSettings`) plus what shapes its pipeline and its
+sensor, mono (`OakSensorSettings`) or color (`OakColorSensorSettings`, which an app's camera class declares as its
+`sensor` for color cameras). Pure data; `oak_device`'s controls write the sensor fields to the device."""
 
 from .. import CameraResolution, Projection, ReprojectionPlacement
-from ..oak_device import OakDeviceSettings, SensorSettings, IrLightSettings
+from ..oak_device import ColorSensorSettings, OakDeviceSettings, SensorSettings, IrLightSettings
 from modules.settings import Field, Group, Widget
 
 from .sensor import EXPOSURE_RANGE, ISO_RANGE
@@ -15,13 +15,17 @@ class OakSensorSettings(SensorSettings):
     iso:            Field[int]  = Field(ISO_RANGE[0], min=ISO_RANGE[0], max=ISO_RANGE[1], widget=Widget.slider, description="ISO")
 
 
+class OakColorSensorSettings(OakSensorSettings, ColorSensorSettings):
+    """The OAK-D's color sensor's settings: its exposure and ISO ranges, its white balance and image controls."""
+
+
 class OakCameraSettings(OakDeviceSettings):
     """One OAK-D camera: an OAK's settings, what shapes its pipeline and its mount; the sensor controls in their own
-    groups."""
+    groups. Its sensor group's kind says which sensor gives the video: a color one the color sensor, else the mono
+    one."""
 
     # Initial settings
-    color:         Field[bool]  = Field(True, access=Field.INIT, block=True, description="Color camera (False = mono)")
-    square:         Field[bool]  = Field(True, access=Field.INIT, description="Square frame (False = wide), with the detector made for it")
+    square:         Field[bool]  = Field(True, access=Field.INIT, block=True, description="Square frame (False = wide), with the detector made for it")
     resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode. P1080 and P2160 are color only; a mono camera refuses them")
     # Its defaults: straightened on the device, as a panorama.
     projection:     Field[Projection] = Field(Projection.CYLINDRICAL, access=Field.INIT,

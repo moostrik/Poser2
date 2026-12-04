@@ -81,10 +81,9 @@ class SensorControlTest(unittest.TestCase):
 
 class ColorSensorControlTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.sensor = SensorSettings()
-        self.color = ColorSensorSettings()
+        self.sensor = ColorSensorSettings()
         self.queue = FakeQueue()
-        self.control = ColorSensorControl(self.sensor, self.color, self.queue)
+        self.control = ColorSensorControl(self.sensor, self.queue)
 
     def tearDown(self) -> None:
         self.control.close()
@@ -93,24 +92,24 @@ class ColorSensorControlTest(unittest.TestCase):
         self.assertEqual(len(self.queue.sent), SENSOR_VALUES + COLOR_VALUES)
 
     def test_a_color_change_sends_its_value(self) -> None:
-        self.color.sharpness = 2
-        self.color.chroma_denoise = 1
+        self.sensor.sharpness = 2
+        self.sensor.chroma_denoise = 1
         self.assertEqual(len(self.queue.sent), SENSOR_VALUES + COLOR_VALUES + 2)
 
     def test_after_closing_a_color_change_sends_nothing(self) -> None:
         self.control.close()
-        self.color.contrast = 3
+        self.sensor.contrast = 3
         self.assertEqual(len(self.queue.sent), SENSOR_VALUES + COLOR_VALUES)
 
     def test_the_balance_in_use_comes_back_off_a_frame_and_leaves_the_setting(self) -> None:
         self.control.readback(a_frame())
-        self.assertEqual((self.sensor.exposure_used, self.color.balance_used), (8333, 5600))
-        self.assertEqual(self.color.balance, 1000)
+        self.assertEqual((self.sensor.exposure_used, self.sensor.balance_used), (8333, 5600))
+        self.assertEqual(self.sensor.balance, 1000)
 
     def test_auto_balance_switched_off_takes_over_the_balance_in_use(self) -> None:
         self.control.readback(a_frame())
-        self.color.auto_balance = False
-        self.assertEqual(self.color.balance, 5600)
+        self.sensor.auto_balance = False
+        self.assertEqual(self.sensor.balance, 5600)
 
 
 class IrLightControlTest(unittest.TestCase):

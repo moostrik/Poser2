@@ -32,7 +32,6 @@
         "fov": 127.0,
         "device_id": "",
         "link": "USB",
-        "color": true,
         "resolution": "P2160",
         "ethernet_resolution": "P800",
         "model_path": "data/models",
@@ -51,9 +50,7 @@
             "y": 0.0,
             "width": 1.0,
             "height": 1.0
-          }
-        },
-        "color_sensor": {
+          },
           "balance": 1000,
           "auto_balance": true,
           "auto_balance_lock": false,

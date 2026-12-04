@@ -9,7 +9,7 @@ import depthai as dai
 
 from modules.settings import BaseSettings, Field
 
-from ..oak_device import ColorSensorControl, ColorSensorSettings, CameraPersonDetectorSettings, ToSensor
+from ..oak_device import ColorSensorControl, CameraPersonDetectorSettings, ToSensor
 
 from .nms import pack_overlap
 from .pose_crop import CameraPoseCropSettings, pack_settings
@@ -23,10 +23,10 @@ class Oak4SensorControl(ColorSensorControl):
     """The OAK4's color sensor bound to its open device: both OAKs' color sensor control, the highest ISO auto exposure
     may use, and the exposure region placed by the first frame's transformation."""
 
-    def __init__(self, sensor: Oak4SensorSettings, color: ColorSensorSettings, control: dai.InputQueue) -> None:
+    def __init__(self, sensor: Oak4SensorSettings, control: dai.InputQueue) -> None:
         self.oak4_sensor: Oak4SensorSettings = sensor       # set before the base class sends them all
         self._placed: bool = False
-        super().__init__(sensor, color, control)
+        super().__init__(sensor, control)
         self._bind(sensor, [(Oak4SensorSettings.auto_iso_limit, self._on_auto_iso_limit)])
 
     def readback(self, frame: dai.ImgFrame) -> None:

@@ -1,7 +1,7 @@
 """The OAK4 bring-up: the real backend on one device for a few seconds, reporting what arrives.
 
     .venv/Scripts/python scripts/oak4_probe.py [device_id] [-s SECONDS] [--fps FPS] [--resolution P720|P800|P1080|P2160]
-        [--link USB|ETHERNET] [--grey] [--mirror] [--view-tilt T]
+        [--link USB|ETHERNET] [--mirror] [--view-tilt T]
         [--no-model | --two-models] [--depth NEURAL_288|NEURAL_384|NEURAL_480 | --no-depth]
         [--projector I] [--flood-light I] [--placement PC|CAMERA] [--rotation R]
         [--pose-model RTMPOSE_L|RTMPOSE_M]
@@ -62,7 +62,6 @@ from modules.camera import CameraFrame, CameraPoses, CameraResolution, CameraTra
     Rotation, SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPoseCropSettings, DepthModel, DepthSettings, ModelChain, Oak4CameraSettings, \
     get_device_list  # noqa: E402
-from modules.camera.geometry import MountConfig  # noqa: E402
 from modules.camera.oak4 import camera as oak4_camera  # noqa: E402
 from modules.camera.oak4.control import DepthControl, Oak4SensorControl  # noqa: E402
 from modules.camera.oak4.pipeline import CONFIDENCE_STREAM, DEPTH_STREAM, add_camera, add_depth, add_imu  # noqa: E402
@@ -481,15 +480,13 @@ class LiveSensors:
 
     def _add_color(self, pipeline: dai.Pipeline) -> None:
         live = self._live
-        frames, control = add_camera(pipeline, self._settings.requested_fps, live.color, live.resolution, MountConfig(
-            rotation=int(live.rotation), mirror=live.mirror, fov=live.fov, projection=live.projection, view_tilt=live.view_tilt,
-            tilt=live.view_tilt), frame_height=live.frame_height)
+        frames, control = add_camera(pipeline, self._settings.requested_fps, live.resolution)
         counter: dai.node.Script = pipeline.create(dai.node.Script)
         counter.setScript(SENSOR_COUNTER)
         frames.link(counter.inputs['frames'])
         self._read(counter.outputs['rate'], self._on_rate)
         self._read(add_imu(pipeline), self._on_imu)
-        self._controls.append(Oak4SensorControl(live.sensor, live.color_sensor, control.createInputQueue()))
+        self._controls.append(Oak4SensorControl(live.sensor, control.createInputQueue()))
 
     def _read(self, output: dai.Node.Output, callback) -> None:
         queue: dai.MessageQueue = output.createOutputQueue(maxSize=4, blocking=False)
@@ -807,14 +804,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--fps', type=float, default=60.0)
     parser.add_argument('--resolution', choices=[r.name for r in CameraResolution], default=CameraResolution.P720.name)
     parser.add_argument('--link', choices=[l.name for l in CameraLink], default=CameraLink.USB.name)
-    parser.add_argument('--grey', action='store_true', help='grey frames off the color sensor')
     parser.add_argument('--depth', choices=[m.name for m in DepthModel], default=DepthModel.NEURAL_480.name)
     parser.add_argument('--no-depth', action='store_true', help='no depth on the device')
     parser.add_argument('--projector', type=float, default=0.0, help='dot projector brightness, 0 to 1')
     parser.add_argument('--flood-light', type=float, default=0.0, help='IR flood light brightness, 0 to 1')
     parser.add_argument('--mirror', action='store_true')
     parser.add_argument('--view-tilt', type=float, default=None, help='turn the tilt correction on, the view at this tilt (°)')
-    parser.add_argument('--placement', choices=[p.name for p in ReprojectionPlacement], default='', help='where the frame is straightened; left out, color on the PC, grey and the two models on the camera')
+    parser.add_argument('--placement', choices=[p.name for p in ReprojectionPlacement], default='', help='where the frame is straightened; left out, on the PC, the two models on the camera')
     parser.add_argument('--rotation', type=int, choices=[int(r) for r in Rotation], default=int(Rotation.DEG_0))
     parser.add_argument('--start', type=int, default=None, help='with --recording, the first frame fed; left out, the in marker\'s')
     parser.add_argument('--swing', type=float, default=0.0, help='with --recording, added to every second frame\'s tilt (°)')
@@ -849,7 +845,6 @@ def main(argv: list[str] | None = None) -> int:
     settings.resolution = CameraResolution[args.resolution]
     settings.ethernet_resolution = CameraResolution[args.resolution]
     settings.link = CameraLink[args.link]
-    settings.color = not args.grey
     settings.ir_lights.dot_projector = args.projector
     settings.ir_lights.flood_light = args.flood_light
     settings.mirror = args.mirror
@@ -860,7 +855,7 @@ def main(argv: list[str] | None = None) -> int:
     pose_model = PoseDetectorModel[args.pose_model]
     model_chain: ModelChain = ModelChain[args.model_chain]
     placement: ReprojectionPlacement = (ReprojectionPlacement[args.placement] if args.placement
-                                        else ReprojectionPlacement.CAMERA if args.grey or model_chain.poses else ReprojectionPlacement.PC)
+                                        else ReprojectionPlacement.CAMERA if model_chain.poses else ReprojectionPlacement.PC)
     if args.pc:
         placement, model_chain = ReprojectionPlacement.PC, ModelChain.OFF
     setup = app_setup(args.app, args.interval)

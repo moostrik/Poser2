@@ -106,7 +106,7 @@ class Oak4SensorControlTest(unittest.TestCase):
     def test_the_highest_iso_goes_out_first_and_on_a_change(self) -> None:
         settings = Oak4CameraSettings()
         queue = FakeQueue()
-        control = Oak4SensorControl(settings.sensor, settings.color_sensor, queue)
+        control = Oak4SensorControl(settings.sensor, queue)
         opened: int = len(queue.sent)
         settings.sensor.auto_iso_limit = 800
         self.assertEqual(len(queue.sent), opened + 1)
@@ -120,7 +120,7 @@ class ExposureRegionTest(unittest.TestCase):
         settings = Oak4CameraSettings()
         queue = FakeQueue()
         settings.sensor.exposure_region = Rect(0.25, 0.5, 0.5, 0.25)
-        control = Oak4SensorControl(settings.sensor, settings.color_sensor, queue)
+        control = Oak4SensorControl(settings.sensor, queue)
         frame = MagicMock()
         transformation = frame.getTransformation.return_value
         transformation.getSourceSize.return_value = (8000, 6000)

@@ -1,24 +1,30 @@
-"""The OAK4 refuses a mode its frame has not; a camera without IR lights, or without their settings, has no IR stage.
-Runs without a device, on a depthai 3 install."""
+"""The OAK4 refuses a sensor group that is not a color one and an app without what a chain runs by; a camera without IR
+lights, or without their settings, has no IR stage. Runs without a device, on a depthai 3 install."""
 
 import unittest
 from unittest.mock import MagicMock
 
-from modules.camera import CameraResolution, ReprojectionPlacement
+from modules.camera import ReprojectionPlacement
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.models import ModelChain
 from modules.camera.oak4.sensor import DepthModel
 from modules.camera.oak4.settings import Oak4CameraSettings
-from modules.camera.oak_device import IrLightSettings
+from modules.camera.oak_device import IrLightSettings, SensorSettings
+from modules.settings import Group
+
+
+class _MonoCameraSettings(Oak4CameraSettings):
+    """An OAK4 asked for mono video: a sensor group that is not a color one."""
+    sensor: Group[SensorSettings] = Group(SensorSettings)
 
 
 class RefusalTest(unittest.TestCase):
-    def test_a_grey_frame_refuses_a_color_only_mode(self) -> None:
-        for field in ('resolution', 'ethernet_resolution'):
-            settings = Oak4CameraSettings(device_id='A', color=False)
-            setattr(settings, field, CameraResolution.P1080)
-            with self.assertRaisesRegex(ValueError, 'OAK4 A: resolution P1080 is not built for a mono camera'):
-                Camera(settings, reprojection_placement=ReprojectionPlacement.CAMERA)
+    def test_a_sensor_group_that_is_not_a_color_one_refuses_at_open(self) -> None:
+        camera = Camera(_MonoCameraSettings(device_id='A'), reprojection_placement=ReprojectionPlacement.CAMERA)
+        with self.assertLogs('modules.camera.oak4.camera', 'ERROR') as logs:
+            self.assertFalse(camera._open())
+        self.assertIn('mono video is not built on the OAK4', logs.output[0])
+        self.assertTrue(camera.stop_event.is_set())
 
     def test_a_chain_refuses_an_app_without_what_it_runs_by(self) -> None:
         settings, pose_chain = Oak4CameraSettings(device_id='A'), ModelChain.POSES_L

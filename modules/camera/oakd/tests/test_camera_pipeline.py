@@ -20,7 +20,7 @@ DEVICE_IDS: list[str] = ['A', 'B']
 
 
 def settings(device_id: str, mirror: bool) -> OakCameraSettings:
-    return OakCameraSettings(device_id=device_id, mirror=mirror, color=False, square=False)
+    return OakCameraSettings(device_id=device_id, mirror=mirror, square=False)
 
 
 class CameraPipelineTest(unittest.TestCase):

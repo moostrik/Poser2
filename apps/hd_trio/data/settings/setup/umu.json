@@ -5,7 +5,6 @@
     "input_fps": 23.0,
     "render_fps": 122.0,
     "camera": {
-      "color": true,
       "square": true,
       "resolution": "P1080",
       "sim_enabled": false,
@@ -20,9 +19,7 @@
         "sensor": {
           "exposure": 30001,
           "iso": 1599,
-          "auto_exposure": true
-        },
-        "color_sensor": {
+          "auto_exposure": true,
           "balance": 3796,
           "auto_balance": true,
           "brightness": 0,
@@ -46,9 +43,7 @@
         "sensor": {
           "exposure": 30001,
           "iso": 1599,
-          "auto_exposure": true
-        },
-        "color_sensor": {
+          "auto_exposure": true,
           "balance": 3800,
           "auto_balance": true,
           "brightness": 0,
@@ -72,9 +67,7 @@
         "sensor": {
           "exposure": 29994,
           "iso": 1569,
-          "auto_exposure": true
-        },
-        "color_sensor": {
+          "auto_exposure": true,
           "balance": 3932,
           "auto_balance": true,
           "brightness": 0,
