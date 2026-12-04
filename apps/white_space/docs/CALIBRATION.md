@@ -33,11 +33,11 @@ Calibrate in this order. Cameras first: everything else is tuned against the fra
    - Read the open log: per camera one `lens:` line (its field and center offset, which must match
      the table under *The lens*) and one `frame:` line (the delivered size, the
      elevation window, the horizon row, the rows covered).
-   - Read the pinned badge (`camera.camera_health.camera`). It must be green, 10 s after the start. When it
+   - Read the pinned badge (`camera.camera_health.health`). It must be green, 10 s after the start. When it
      is amber or red the log names the camera and the failed check, and for the mount the camera row the axis: each view shows how far its tilt
      and roll moved since the open, red past 0.25°; press Straighten and save.
    - Level each camera against a spirit level, read its tilt and roll, type them into
-     `camera.cam_N.alignment.tilt` and `roll`.
+     `camera.cam_N.imu.zero_tilt` and `zero_roll`.
    - Look at the panorama row (always on; `render.panorama.parts` says which pieces draw). With
      someone standing near the middle of the room, the overlaps must coincide at head and knee
      height. If not, see *Reading the panorama*.
@@ -668,7 +668,7 @@ Tape at 50 cm on the wall in front of each camera and read it against the line:
 | on the line, all the way round                  | nothing                                             |
 | below the line in every camera                  | the warp undoes less tilt than the cameras have     |
 | above the line in every camera                  | the warp undoes more tilt than the cameras have     |
-| slants across one camera's image                | that camera's roll reading is off: `alignment.roll` |
+| slants across one camera's image                | that camera's roll reading is off: `imu.zero_roll`  |
 | on the line in one camera, off in its neighbour | those two disagree; that seam ghosts vertically     |
 
 Without tape: a standing person's knees are at about lens height. Standing still at a few distances
@@ -694,7 +694,7 @@ camera never straightened warps at tilt 0 and roll 0. Straighten does nothing in
   the open (live − corrected, signed), each red past 0.25°, with `no IMU` in place of tilt and roll for a
   board without one. It is what names the camera and the axis when the light is off; a frame rate more than 5 % off
   `requested_fps` turns the light amber.
-- **`camera.cam_N.alignment.tilt` / `roll`** — what that camera's IMU reads when level. Subtracted from
+- **`camera.cam_N.imu.zero_tilt` / `zero_roll`** — the IMU's zero offset: what that camera's IMU reads when level. Subtracted from
   the raw reading, so the tilt and roll the warp undoes are the camera's true ones. Per camera and never
   shared: it absorbs each unit's own sensor error, and those differ (cam_2 reads −2.25° roll sitting
   level; see *Site facts*). A wrong roll slants that camera's picture, a wrong tilt moves its horizon;
@@ -706,7 +706,7 @@ camera never straightened warps at tilt 0 and roll 0. Straighten does nothing in
 Roll matters more than it looks: it doubles at the seams. Neighbouring cameras see a seam on opposite
 sides of their own centers, so the same roll moves the shared content in opposite vertical directions
 — ≈2.2° of vertical mismatch per 1.2° of roll. A roll common to all four does not cancel. So a wrong
-`alignment.roll` shows at the seams first.
+`imu.zero_roll` shows at the seams first.
 
 ### Calibrating the metres
 

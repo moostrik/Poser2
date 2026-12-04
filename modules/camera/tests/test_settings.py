@@ -1,11 +1,11 @@
-"""A camera's settings: each part's group carries its own readings beside its settings, and an OAK's IMU alignment,
-which is set and saved."""
+"""A camera's settings: each part's group carries its own readings beside its settings, and a rig camera's IMU its
+zero offset, which is set and saved."""
 
 import unittest
 
-from modules.camera import CameraSettings, ImuSettings, RigCameraSettings, StreamSettings
+from modules.camera import CameraSettings, ImuReadoutSettings, ImuSettings, StreamSettings
 from modules.camera.oak_device import SensorSettings
-from modules.camera.oak_device.device_settings import ImuAlignmentSettings, OakDeviceSettings
+from modules.camera.oak_device.device_settings import OakDeviceSettings
 from modules.settings import Group
 from modules.settings import Widget
 
@@ -25,7 +25,8 @@ class TestParts(unittest.TestCase):
         self.assertEqual(list(CameraSettings().fields)[:2], ['health', 'running'])
 
     def test_the_imu_is_a_rig_camera_s_last_group(self) -> None:
-        self.assertEqual(list(ImuSettings().fields), ['health', 'tilt_measured', 'roll_measured'])
+        self.assertEqual(list(ImuReadoutSettings().fields), ['health', 'tilt_measured', 'roll_measured'])
+        self.assertEqual(list(ImuSettings().fields), ['health', 'tilt_measured', 'roll_measured', 'zero_tilt', 'zero_roll'])
         self.assertEqual(list(_SensorCamera().children), ['sensor', 'imu'])
         self.assertNotIn('imu', CameraSettings().children)
 
@@ -38,25 +39,25 @@ class TestParts(unittest.TestCase):
         saved = _SensorCamera().to_dict()
         for name in ('health', 'running', 'cpu', 'link_used'):
             self.assertNotIn(name, saved)
-        self.assertEqual(saved['imu'], {})
+        self.assertEqual(saved['imu'], {'zero_tilt': 0.0, 'zero_roll': 0.0})
         self.assertNotIn('fps', saved['sensor'])
 
 
-class TestImuAlignmentIsABox(unittest.TestCase):
+class TestZeroOffsetIsABox(unittest.TestCase):
     """Boxes, not sliders. `Widget.resolve` sends a bounded float to `slider`, so each is one
     stray `min=` away from silently becoming one — worth a test rather than a comment."""
 
     def test_it_resolves_to_number_boxes(self) -> None:
-        for field in (ImuAlignmentSettings.tilt, ImuAlignmentSettings.roll):
+        for field in (ImuSettings.zero_tilt, ImuSettings.zero_roll):
             self.assertEqual(Widget.resolve(field), Widget.number)
             self.assertIsNone(field.min)
             self.assertIsNone(field.max)
 
     def test_it_is_recorded_in_the_settings_file(self) -> None:
         """It is a measurement, and it has to survive a save."""
-        alignment = ImuAlignmentSettings()
-        alignment.tilt, alignment.roll = 0.5, -2.2458989103710865
-        self.assertEqual(alignment.to_dict(), {'tilt': 0.5, 'roll': -2.2458989103710865})
+        imu = ImuSettings()
+        imu.zero_tilt, imu.zero_roll = 0.5, -2.2458989103710865
+        self.assertEqual(imu.to_dict(), {'zero_tilt': 0.5, 'zero_roll': -2.2458989103710865})
 
 
 if __name__ == '__main__':

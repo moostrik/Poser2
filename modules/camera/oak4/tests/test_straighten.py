@@ -1,10 +1,15 @@
 """The OAK4's Straighten: the grey frame's device warp built from the warp's calibration, the IMU's raw reading written
-on the button only. Runs without a device, on a depthai 3 install."""
+on the button only; and the IMU's zero offset off its readings, as on the OAK-D. Runs without a device, on a depthai 3
+install."""
 
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from modules.camera import ReprojectionPlacement
+from modules.camera.geometry import unroll_imu_frame
+from modules.camera.oak4.imu import IMU_BOARD_ROLL
+from modules.camera.tests.test_imu_readout import gravity
 from modules.camera.oak4 import WarpSettings
 from modules.camera.oak4 import pipeline as oak4_pipeline
 from modules.camera.oak4.camera import Camera
@@ -49,6 +54,27 @@ class GreyWarpTest(unittest.TestCase):
         camera = grey_camera(settings, WarpSettings(tilt_calibrated=10.0, roll_calibrated=3.0))
         camera._set_orientation()
         self.assertEqual((camera.mount_config.tilt, camera.mount_config.roll), (16.0, 0.0))
+
+
+class ZeroOffsetTest(unittest.TestCase):
+    def test_the_readings_are_less_the_zero_offset(self) -> None:
+        settings = Oak4CameraSettings(device_id='A')
+        settings.initialize()
+        settings.imu.zero_tilt, settings.imu.zero_roll = 1.0, -2.0
+        camera = Camera(settings)
+        sample = unroll_imu_frame(gravity(11.0, 3.0), -IMU_BOARD_ROLL)
+        camera._imu_callback('imu', SimpleNamespace(packets=[SimpleNamespace(acceleroMeter=SimpleNamespace(
+            x=sample[0], y=sample[1], z=sample[2]))]))
+        self.assertAlmostEqual(settings.imu.tilt_measured, 10.0, places=6)
+        self.assertAlmostEqual(settings.imu.roll_measured, 5.0, places=6)
+        self.assertAlmostEqual(camera.imu.raw[0], 11.0, places=6)           # Straighten takes the raw one
+
+    def test_the_grey_warp_undoes_the_calibration_less_the_zero_offset(self) -> None:
+        settings = grey()
+        settings.imu.zero_tilt, settings.imu.zero_roll = 1.0, 0.5
+        camera = grey_camera(settings, WarpSettings(tilt_calibrated=10.0, roll_calibrated=3.0))
+        camera._set_orientation()
+        self.assertEqual((camera.mount_config.tilt, camera.mount_config.roll), (9.0, 2.5))
 
 
 class StraightenTest(unittest.TestCase):

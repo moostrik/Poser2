@@ -8,7 +8,7 @@ from enum import IntEnum, auto
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oakd import CameraPersonDetectorSettings, ImuAlignmentSettings, OakCameraSettings, WarpSettings
+from modules.camera.oakd import CameraPersonDetectorSettings, OakCameraSettings, WarpSettings
 from modules.recording import ChunkSettings, PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -87,9 +87,8 @@ class Layers(IntEnum):
 # ---------------------------------------------------------------------------
 
 class WhiteSpaceCameraSettings(OakCameraSettings):
-    """One of white_space's mono OAK-Ds: an OAK-D's settings, its device warp's calibration and its IMU's alignment."""
+    """One of white_space's mono OAK-Ds: an OAK-D's settings and its device warp's calibration."""
     warp: Group[WarpSettings] = Group(WarpSettings)
-    alignment: Group[ImuAlignmentSettings] = Group(ImuAlignmentSettings, description="What this unit's IMU reads when the camera is level")
 
 
 class OakGroup(BaseSettings):

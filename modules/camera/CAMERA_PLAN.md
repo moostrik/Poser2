@@ -181,6 +181,10 @@ and stays where it is (Matthias, 2026-12-04).
   offset.
 - The settings files of the apps with a rig camera follow (white_space's `alignment` values move into `imu` as `zero_tilt` and `zero_roll`);
   CAMERA.md and white_space's CALIBRATION.md follow.
+- Found in the build **(seen)**: smile's replay `imu` group (A5) takes `ImuReadout`'s values but no zero offset, as a
+  recording's tilt and roll were recorded with it off. So the two measured values and `health` are
+  `ImuReadoutSettings`, which `ImuReadout` writes and the replay's group is, and `ImuSettings` extends it with the
+  zero offset; the backends hand `ImuReadout.update` the offset, read from their `imu` group at each update.
 
 ## D. Sensor groups
 

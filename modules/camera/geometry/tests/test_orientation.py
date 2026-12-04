@@ -67,12 +67,12 @@ class TestOrientationFromGravity(unittest.TestCase):
 
 
 class TestCalibratedOrientation(unittest.TestCase):
-    def test_the_alignment_comes_off_both_and_the_rotation_off_the_roll(self) -> None:
+    def test_the_zero_offset_comes_off_both_and_the_rotation_off_the_roll(self) -> None:
         tilt, roll = calibrated_orientation(14.0, 182.0, 1.0, 0.5, 180.0)
         self.assertEqual(tilt, 13.0)
         self.assertAlmostEqual(roll, 1.5)
 
-    def test_at_alignment_0_the_tilt_is_as_read(self) -> None:
+    def test_at_zero_offset_0_the_tilt_is_as_read(self) -> None:
         self.assertEqual(calibrated_orientation(14.0, 2.0, 0.0, 0.0, 0.0), (14.0, 2.0))
 
 

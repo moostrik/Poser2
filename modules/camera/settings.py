@@ -46,13 +46,21 @@ class StreamSettings(BaseSettings):
     latency:        Field[float] = Field(float('nan'), access=Field.READ, unit="ms", description="Capture to arrival on the PC, average (ms)")
 
 
-class ImuSettings(BaseSettings):
-    """A rig camera's IMU: its verdict on the mount and its measured tilt and roll, NaN until measured and on a board
-    without an IMU."""
+class ImuReadoutSettings(BaseSettings):
+    """What an IMU says, a played recording's included: its verdict on the mount and its measured tilt and roll, NaN
+    until measured and on a board without an IMU."""
     health:         Field[Verdict] = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
                                            description="The measured tilt and roll at the correction; amber when the camera was bumped")
-    tilt_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) from the camera's own IMU, less the IMU's alignment")
-    roll_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, less the IMU's alignment; holds the rotation")
+    tilt_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) from the camera's own IMU, less its zero offset")
+    roll_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, less its zero offset; holds the rotation")
+
+
+class ImuSettings(ImuReadoutSettings):
+    """A rig camera's IMU: what it says, and its zero offset, what this unit's IMU reads when the camera is level,
+    taken off every reading: the IMU readout's live, a device warp's at its next open."""
+    # No min/max, so the panel shows a number box: it is typed in or zeroed, never dragged.
+    zero_tilt:      Field[float] = Field(0.0, block=True, description="Tilt (°) this unit's IMU reads when the camera is level")
+    zero_roll:      Field[float] = Field(0.0, description="Roll (°) this unit's IMU reads when the camera is level")
 
 
 class SourceSettings(BaseSettings):

@@ -12,7 +12,7 @@ from threading import Event, Lock, Thread
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraPlayers, TrackletDict, CameraParts, CameraStatus, ImuReadout, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrop, CameraMasks, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraMasksCallback, CameraPosesCallback, \
+from .. import CameraPlayers, TrackletDict, CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrop, CameraMasks, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraMasksCallback, CameraPosesCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ClipFrame, ClipInfo, ClipSource
 from ..geometry import MountConfig, mode_size, rectilinear_field, frame_summary, require_resolution, missing_lens_report
 from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens_report, \
@@ -369,7 +369,7 @@ class Camera(Thread):
 
     def _set_orientation(self) -> None:
         """The tilt and roll the grey frame's device warp undoes, for this open (`device_warp_orientation`)."""
-        self.mount_config = device_warp_orientation(self.settings, self.warp, None, self.mount_config, self.device_id)
+        self.mount_config = device_warp_orientation(self.settings, self.warp, self.settings.imu, self.mount_config, self.device_id)
         self._corrected = self.settings.tilt_correction
 
     def _on_straighten(self, value=None) -> None:
@@ -703,7 +703,8 @@ class Camera(Thread):
         system_readings(self.settings, msg)
 
     def _imu_callback(self, name: str, msg: dai.IMUData) -> None:
-        if self.imu.update(accelerometer_samples(msg)) and self.color:      # the grey frame's warp follows Straighten
+        imu: ImuSettings = self.settings.imu
+        if self.imu.update(accelerometer_samples(msg), (imu.zero_tilt, imu.zero_roll)) and self.color:      # the grey frame's warp follows Straighten
             self._update_correction(*self.imu.measured)
 
     def _emit_frame(self, kind: FrameType, image: ndarray, timestamp: float, arrival: float, nv12: bool = False,

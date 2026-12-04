@@ -49,8 +49,8 @@ class TestImuReadout(unittest.TestCase):
 
     def test_the_zero_offset_and_the_board_roll_come_off_the_reading(self) -> None:
         settings = imu()
-        readout = ImuReadout(settings, 90.0, lambda: (1.5, 2.0))
-        readout.update([unroll_imu_frame(gravity(4.0, 5.0), -90.0)])
+        readout = ImuReadout(settings, 90.0)
+        readout.update([unroll_imu_frame(gravity(4.0, 5.0), -90.0)], (1.5, 2.0))
         self.assertAlmostEqual(settings.tilt_measured, 2.5, places=6)
         self.assertAlmostEqual(settings.roll_measured, 3.0, places=6)
         self.assertAlmostEqual(readout.raw[0], 4.0, places=6)      # the raw reading, for Straighten
@@ -58,8 +58,8 @@ class TestImuReadout(unittest.TestCase):
 
     def test_the_measured_pair_is_one_side(self) -> None:
         """The tilt and roll the correction takes are both less the zero offset, never one raw and one not."""
-        readout = ImuReadout(imu(), 0.0, lambda: (1.0, -2.0))
-        readout.update([gravity(11.0, 3.0)])
+        readout = ImuReadout(imu(), 0.0)
+        readout.update([gravity(11.0, 3.0)], (1.0, -2.0))
         tilt, roll = readout.measured
         self.assertAlmostEqual(tilt, 10.0, places=6)
         self.assertAlmostEqual(roll, 5.0, places=6)

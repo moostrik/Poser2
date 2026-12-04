@@ -30,7 +30,7 @@ from typing import Callable, Protocol
 import numpy as np
 
 from modules.camera import CameraFrame, CameraPose, CameraPoses, CameraPosesCallback, CameraTracklet, ClipFrame, ClipFrameCallback, CameraTracklets, CameraFrameCallback, DepthAlignment, FrameReadings, FrameType, \
-    CameraParts, CameraStatus, ImuReadout, ImuSettings, SourceSettings, StreamMeter, StreamSettings, TiltCorrection, CameraTrackletCallback, \
+    CameraParts, CameraStatus, ImuReadout, ImuReadoutSettings, SourceSettings, StreamMeter, StreamSettings, TiltCorrection, CameraTrackletCallback, \
     Reprojection, rotation_reprojection, TrackletDict
 from modules.utils import Broadcast, Rect, Waker
 
@@ -69,7 +69,7 @@ class HeldFrame:
 
 
 class Camera:
-    def __init__(self, player: PlayerFeed, settings: SourceSettings, sensor: StreamSettings, imu: ImuSettings | None = None,
+    def __init__(self, player: PlayerFeed, settings: SourceSettings, sensor: StreamSettings, imu: ImuReadoutSettings | None = None,
                  depth: StreamSettings | None = None, cam_id: int = 0, tilt_correction: TiltCorrection | None = None,
                  rotation: int = 0, requested_fps: float | None = None) -> None:
         """`settings`, `sensor`, `imu`, `depth`: the groups its verdict, its video, its tilt and roll and its depth go
