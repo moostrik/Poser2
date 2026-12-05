@@ -71,6 +71,7 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 ## Composition and wiring
 
 - Prefer composition over inheritance for runtime assembly
+- Prefer a shared class that holds only what all its users have
 - Pass collaborators and fixed structure (counts known at startup) through constructors; tunable values come from settings
 - Name public data-flow methods by execution timing: `set` stores for polling, `submit` enqueues deferred work, `process` transforms and emits synchronously, `update` advances on a tick
 - Name output channels verb + domain noun (`submit_frames`, `add_similarity_callback`)
