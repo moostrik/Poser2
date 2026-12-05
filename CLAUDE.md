@@ -57,6 +57,7 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 - Settings connect the user and a component, not two components
 - Components that `bind()` must `unbind()` the same callbacks on teardown
 - A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it
+- Code writes a user's setting only to follow the user's own act or to repair a value that cannot work; a value the code decides is a `Field.DISPLAY` beside it
 - Prefer a description for every field and panel shown to the user
 - Keep `Field` descriptions to one short line of panel text: what the value is and its unit
 - Prefer the textbook unit for a quantity (seconds, meters, radians, pixels)
