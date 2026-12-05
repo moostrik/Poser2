@@ -33,6 +33,11 @@ works is in [RECORDING.md](../../modules/recording/RECORDING.md):
   left **(seen**: open log, 2026-11-27**)**. Should the read-outs take each camera's real picture edges at open?
   Found by the camera thread, 2026-11-28; nothing is wrong in the show's picture.
 
+- white_space's seams with each unit's own lens, compared by eye with the shared lens before (Matthias). Unit F124's
+  lens reaches 61.3° left of its center, so at `fov` 127 its left edge near the horizon is about 22.5 px black
+  (open log, 2026-11-27) **(seen)**; whether that shows at its seam, and whether `fov` or the overlap answers it,
+  is open.
+
 - `fov` is the panorama's scale, degrees per column, set once for the ring, and sits as a setting of each camera
   **(seen)**. Does it move to a group of the ring's own, or stay while it is in nobody's way?
 
