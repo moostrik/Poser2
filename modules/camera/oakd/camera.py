@@ -163,7 +163,7 @@ class Camera(Thread):
                 logger.exception(f'{self.device_id} camera error')
             finally:
                 self._close()
-            if not reopen:
+            if not reopen and not self.stop_event.is_set():     # the stop's wake may be taken already
                 self._wake.wait(time.perf_counter() + RETRY_INTERVAL)
         if self.warp is not None:
             self.warp.unbind(WarpSettings.straighten, self._on_straighten)

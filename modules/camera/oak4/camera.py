@@ -61,7 +61,7 @@ class Camera(Thread):
         self.camera_pipeline: CameraPipeline | None = pipeline
         super().__init__()
         self.stop_event = Event()
-        self._wake: Waker = Waker()                 # the first open's wait for the clip info: set by it and by `stop()`
+        self._wake: Waker = Waker()                 # the thread's waits: set by the clip info and by `stop()`
         self.running: bool = False
         self._problem: str = ''             # why there are no frames, as logged; '' while they come
         self._clock_offset: float = clock_offset()  # perf_counter less depthai's clock, read anew at each open
@@ -166,7 +166,9 @@ class Camera(Thread):
                 self._close()
                 if was_open:
                     logger.info(f'{self.device_id} CLOSED')
-            self.stop_event.wait(RETRY_INTERVAL)
+            retry: float = time.perf_counter() + RETRY_INTERVAL
+            while not self.stop_event.is_set() and self._wake.wait(retry):
+                pass                                # a wake other than the stop's waits on to the same moment
         self._frame_callbacks.clear()
         self._tracklet_callbacks.clear()
         self._wake.close()
@@ -181,7 +183,10 @@ class Camera(Thread):
 
     def _watch_frames(self) -> None:
         """Until told to stop, or until the frames have stopped (a cable, its power, a crashed device)."""
-        while not self.stop_event.wait(FRAME_CHECK):
+        while True:
+            self._wake.wait(time.perf_counter() + FRAME_CHECK)
+            if self.stop_event.is_set():
+                return
             if time.perf_counter() - self._last_sign() > FRAME_TIMEOUT:
                 self._warn(f'no frame for {FRAME_TIMEOUT:.0f} s, opening the camera again')
                 return
