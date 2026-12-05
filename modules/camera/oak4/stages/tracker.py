@@ -8,8 +8,8 @@ import depthai as dai
 
 from modules.utils import DropWarning
 
-from .. import CameraTracklet, TrackletDict
-from ..oak_device import SequenceGaps, TRACKER_PERSON_LABEL, camera_tracklet, capture_time
+from ... import CameraTracklet, TrackletDict
+from ...oak_device import SequenceGaps, TRACKER_PERSON_LABEL, camera_tracklet, capture_time
 
 from .models import TRACKER_TYPE
 from .pose_crop import LOST_TIME

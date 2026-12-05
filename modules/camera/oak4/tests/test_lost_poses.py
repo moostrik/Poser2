@@ -9,10 +9,10 @@ from unittest.mock import MagicMock
 import numpy as np
 
 from modules.camera import CameraPose
-from modules.camera.oak4.lost_poses import NOTED, LostPoses
-from modules.camera.oak4.pose_crop import POSE_FORMAT
-from modules.camera.oak4.pose_gather import PoseGatherReceiver
-from modules.camera.oak4.models import NUM_KEYPOINTS
+from modules.camera.oak4.stages.lost_poses import NOTED, LostPoses
+from modules.camera.oak4.stages.pose_crop import POSE_FORMAT
+from modules.camera.oak4.stages.pose_gather import PoseGatherReceiver
+from modules.camera.oak4.stages.models import NUM_KEYPOINTS
 from modules.utils import DropWarning, Rect
 
 

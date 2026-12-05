@@ -3,8 +3,8 @@
 import inspect
 import unittest
 
-from modules.camera.oak4.player_picker import expired_slots, first_stamps, pick_players, player_slots
-from modules.camera.oak4.pose_crop import CameraPoseCropSettings
+from modules.camera.oak4.stages.player_picker import expired_slots, first_stamps, pick_players, player_slots
+from modules.camera.oak4.stages.pose_crop import CameraPoseCropSettings
 
 
 class PlayerPickerTest(unittest.TestCase):

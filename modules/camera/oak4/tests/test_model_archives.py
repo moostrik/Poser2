@@ -3,7 +3,7 @@
 import unittest
 from pathlib import Path
 
-from modules.camera.oak4.models import ARCHIVES
+from modules.camera.oak4.stages.models import ARCHIVES
 
 MODELS: Path = Path('data/models')
 

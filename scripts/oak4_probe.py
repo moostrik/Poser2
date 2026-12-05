@@ -66,8 +66,9 @@ from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings
     PoseGatherReceiver, SlotJoinReceiver, TrackerReceiver, TrackletEmit, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE, \
     YOLO26N_ARCHIVE, YOLO26N_SEG_ARCHIVE, add_depth, add_detector, add_nms, add_player_masks, add_pose_crop, \
     add_pose_gather, add_pose_model, add_tracker, get_device_list, output_queue  # noqa: E402
-from modules.camera.oak4.control import DepthControl, Oak4SensorControl  # noqa: E402
-from modules.camera.oak4.pipeline import CONFIDENCE_STREAM, DEPTH_STREAM, add_camera, add_imu  # noqa: E402
+from modules.camera.oak4.control import Oak4SensorControl  # noqa: E402
+from modules.camera.oak4.pipeline import add_camera, add_imu  # noqa: E402
+from modules.camera.oak4.stages import CONFIDENCE_STREAM, DEPTH_STREAM, DepthControl  # noqa: E402
 from modules.camera.oak_device import IrLightControl, IrLightSettings, capture_time, clock_offset, has_ir_lights  # noqa: E402
 from modules.perception import CropExtractor, GpuImage, Perception, PersonDetectorSettings, PersonDetectorModel, \
     PoseDetectorModel, PoseDetectorSettings, ScheduledRunnerSettings, SerialUploader, person, pose  # noqa: E402

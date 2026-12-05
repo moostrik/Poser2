@@ -19,7 +19,7 @@ Every number assumes this configuration unless its table says otherwise:
 
 ### First setup
 
-1. Build the venv with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)). The model archives come with git LFS: the person detectors, YOLO26n and YOLO26n-seg, compiled in Luxonis's modelconverter image ([TIMING.md](../../perception/TIMING.md#boxes-and-masks-on-the-oak4), [the probe](../../perception/TIMING.md#a-faster-people-finder-on-the-camera-the-probe)), and the pose stages' pose models, compiled by [oak4_compile.py](../../../scripts/oak4_compile.py) ([models.py](models.py), `ARCHIVES`).
+1. Build the venv with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)). The model archives come with git LFS: the person detectors, YOLO26n and YOLO26n-seg, compiled in Luxonis's modelconverter image ([TIMING.md](../../perception/TIMING.md#boxes-and-masks-on-the-oak4), [the probe](../../perception/TIMING.md#a-faster-people-finder-on-the-camera-the-probe)), and the pose stages' pose models, compiled by [oak4_compile.py](../../../scripts/oak4_compile.py) ([models.py](stages/models.py), `ARCHIVES`).
 2. Update the camera to Luxonis OS 1.49.1 with `oakctl device update -d usb:<location> -y`, after `oakctl self-update --skip-usbd` in an Administrator terminal (the USB internet sharing service is not needed). depthai 3.12 fixes a new session taken before the old one has exited only from OS 1.47.0, and on 1.25.3 depthai could not start a session over USB. The `--info` form of the update command needs `-y`, or it waits on a prompt. From 1.47.0 a camera that used a fallback MAC gets a new one, so its Ethernet address can change.
 3. Connect USB. A camera on USB and Ethernet at once is listed twice under one id, so `link` picks the route; when that route is missing, the camera opens on the other with a warning.
 
@@ -183,7 +183,7 @@ of results that have arrived (`SlotJoin`). The depthai-nodes library is not used
 one between two steps of the camera is a trip to it and back.
 
 The pose stages pick their players on the camera, before the crops, as each crop costs a pose: the crop `Script` holds the
-camera's own picker ([player_picker.py](player_picker.py), to the per-camera tracker's rule,
+camera's own picker ([player_picker.py](stages/player_picker.py), to the per-camera tracker's rule,
 [TRACKER.md](../../tracker/TRACKER.md#the-per-camera-tracker)), whose source is in it, and its `max_players` slots, and
 picks from every tracklet message. Every tracklet still goes to the PC. The camera is the tracker of its players: the PC
 makes them of each frame's crop list and tracklets (`CameraPlayers` in `modules/camera`), NEW as a slot is taken,
@@ -197,7 +197,7 @@ A pipeline takes them in its constructor, so a missing group is a missing argume
 waiting; nobody is picked before they come. The thresholds judge the
 boxes in the straight image: a camera with models straightens their copy itself ([the color warp](#the-color-warp)).
 
-The device's tracker ends a lost track after the camera's `LOST_TIME` ([pose_crop.py](pose_crop.py)), 2.0 s, equal to the
+The device's tracker ends a lost track after the camera's `LOST_TIME` ([pose_crop.py](stages/pose_crop.py)), 2.0 s, equal to the
 OC-SORT tracker's ([TRACKER.md](../../tracker/TRACKER.md#the-oc-sort-tracker)): `add_tracker` sets `trackletMaxLifespan` to it at the camera's
 `fps`, as depthai counts the tracker's messages, one per detector run. A detector run the camera pipeline skips makes it longer. low_flow
 fed `20261130-170446_LowMeasure` at 50 fps, `CAMERA`, two tracks of one loss, no message dropped, 2026-12-01:
@@ -210,15 +210,15 @@ fed `20261130-170446_LowMeasure` at 50 fps, `CAMERA`, two tracks of one loss, no
 
 The pose stages detect with YOLO26n and track on its boxes. Beside them they cut each player's crop as the PC's
 crop step does: the box times 1 + `padding`, filled out to 3:4 with picture, black past the frame, in every
-frame (`add_pose_crop` in [pose_crop.py](pose_crop.py)). The box is the tracker's last one, so the pose does not wait for
+frame (`add_pose_crop` in [pose_crop.py](stages/pose_crop.py)). The box is the tracker's last one, so the pose does not wait for
 the frame's own detection: a new player gets its first pose a frame later. A player the tracker has lost is cut at the box
-around all the points of the last pose (the camera's own `pose_box`, [pose_box.py](pose_box.py)), as MMPose's real-time pose tracker cuts each next crop, or without a
+around all the points of the last pose (the camera's own `pose_box`, [pose_box.py](stages/pose_box.py)), as MMPose's real-time pose tracker cuts each next crop, or without a
 pose of its own at the last box detected, until the tracker ends it. The crop `Script` takes those points of the gathered
 poses without leaving the camera. It lists the frame's crops
 with their players' slots and device ids, stamped and numbered as the frame, one list a frame, which goes to the
 PC at once, ahead of the points, for the slots of the tracklets (`SlotJoin`), and sends an `ImageManip` each crop's config; a second one
 takes the list and the pose model's output of each crop, as the model gives them in the order of the crops, puts their
-points into the frame and sends one message a frame (`add_pose_gather` in [pose_gather.py](pose_gather.py)): each player's slot,
+points into the frame and sends one message a frame (`add_pose_gather` in [pose_gather.py](stages/pose_gather.py)): each player's slot,
 device id, crop and 17 points, x, y and score. So the points leave the camera finished; the PC unpacks them (`unpack_poses`) and
 hands them on by slot, a message of their own (`CameraPoses`), one for every frame, empty with nobody in it. A frame whose message never came is
 handed on as missing ahead of the next one: its capture time is noted from its color frame, and the last players go on
@@ -232,10 +232,10 @@ deep_flow's pipeline detects with YOLO26n, and low_flow's, with its player masks
 gives the frame's mask, each pixel the index of its detection, at the detector's 640x512. Their one-to-one head is meant
 to need no non-maximum suppression, and the parser runs none: two boxes on one player start a second track
 ([TIMING.md](../../perception/TIMING.md#the-trackers-ids-with-yolo26ns-boxes)). So in both pipelines a `Script` runs it
-before the tracker (`add_nms` in [nms.py](nms.py)), at the detector's `overlap`, and labels each detection of the
+before the tracker (`add_nms` in [nms.py](stages/nms.py)), at the detector's `overlap`, and labels each detection of the
 parser's message with the one it is kept as. With YOLO26n-seg a second `Script` after the tracker takes that message, the frame's tracklets and the newest crop
 list up to the frame, and labels each detection with the slot of the player it is: the kept detection the tracker found
-a picked player as, and those kept as it (`add_player_masks` in [player_masks.py](player_masks.py)). The message, its
+a picked player as, and those kept as it (`add_player_masks` in [player_masks.py](stages/player_masks.py)). The message, its
 mask untouched, goes to the PC once, one a frame the detector ran on; the PC makes the mask of slots of it and hands it
 on (`CameraMasks`, the pipeline's `add_masks_callback`, `LowFlowCameraPipeline`), in the straight image as the
 tracklets. A player the tracker has lost is in no mask. The masks follow the pose stages, which alone pick players.
@@ -503,7 +503,7 @@ of 780 frames back and joined, none dropped, 3 tracklets without a crop. The poi
 hold the lag of the box.
 
 The pose network runs at the `sustained_high_performance` profile, which the chip has for continuous load (`NN_PROFILE`
-in [pipeline.py](pipeline.py)); the detector runs at depthai's default. At the default the clocks settle differently per
+in [pose_model.py](stages/pose_model.py)); the detector runs at depthai's default. At the default the clocks settle differently per
 run **(deduction)** and the pose comes up to 6 ms later. `CAMERA`, the pose stages, show_v2 from frame 600, 10 s after 3 s,
 2026-11-30, the medians of the tracklet messages' arrival with their keypoints in ms, interleaved runs:
 
@@ -777,8 +777,10 @@ The node logs a warning on every frame, because the detector's stretched frame a
 ## The backend
 
 Each camera opens its own device and builds its own pipeline on it, as a depthai 3 pipeline is bound to one device.
-The pipeline is built on one frames source, `add_camera`'s sensor output with its control input or `add_clips`'s: the
-video output takes it, and the camera pipeline too, through the color warp ([The color warp](#the-color-warp)).
+The pipeline is built on one frames source, `add_camera`'s sensor output with its control input, or a recording's:
+`add_clips`'s, or with a camera pipeline `add_warped_clips`'s, which hands the color warp each clip frame with its own
+warp's config. The video output takes it, and the camera pipeline too, through the color warp
+([The color warp](#the-color-warp)).
 It reads the frames and the IMU through queues on the node outputs, on depthai's callback thread,
 where they become the contract's and get their capture time.
 
@@ -790,19 +792,22 @@ open device's `dai.Pipeline`, the models' copy of the frames, the fps, the clock
 depth part; the pipeline adds its stages, links them, opens their queues and makes their receivers and controls. The
 camera tells it of each video frame, as the lost poses follow the video, and closes it after the device's pipeline
 stops. What the contract has not, poses and masks, the app asks of its pipeline, as it asks a replay's of
-`replay.Camera`. Each stage is written once, its camera half beside its PC half:
+`replay.Camera`. The camera's parts sit at the package's top, the stages in `stages/`. Each stage is written once, its
+camera half beside its PC half:
 
-| Stage           | Camera half          | PC half               | File                               |
-|-----------------|----------------------|-----------------------|------------------------------------|
-| Detector        | `add_detector`       | `DetectorControl`     | [pipeline.py](pipeline.py)         |
-| Suppression     | `add_nms`            | `DetectorControl`     | [nms.py](nms.py)                   |
-| Tracker         | `add_tracker`        | `TrackerReceiver`     | [tracker.py](tracker.py)           |
-| Pose crop       | `add_pose_crop`      | `PoseCropControl`     | [pose_crop.py](pose_crop.py)       |
-| Pose model      | `add_pose_model`     |                       | [pipeline.py](pipeline.py)         |
-| Gather          | `add_pose_gather`    | `PoseGatherReceiver`  | [pose_gather.py](pose_gather.py)   |
-| Slots           | the crop's list      | `SlotJoinReceiver`    | [slot_join.py](slot_join.py)       |
-| Player masks    | `add_player_masks`   | `PlayerMasksReceiver` | [player_masks.py](player_masks.py) |
-| Neural Depth    | `add_depth`          | `DepthFrames.link`    | [pipeline.py](pipeline.py)         |
+| Stage           | Camera half          | PC half               | File                                      |
+|-----------------|----------------------|-----------------------|-------------------------------------------|
+| Detector        | `add_detector`       | `DetectorControl`     | [detector.py](stages/detector.py)         |
+| Suppression     | `add_nms`            | `DetectorControl`     | [nms.py](stages/nms.py)                   |
+| Tracker         | `add_tracker`        | `TrackerReceiver`     | [tracker.py](stages/tracker.py)           |
+| Pose crop       | `add_pose_crop`      | `PoseCropControl`     | [pose_crop.py](stages/pose_crop.py)       |
+| Pose model      | `add_pose_model`     |                       | [pose_model.py](stages/pose_model.py)     |
+| Gather          | `add_pose_gather`    | `PoseGatherReceiver`  | [pose_gather.py](stages/pose_gather.py)   |
+| Slots           | the crop's list      | `SlotJoinReceiver`    | [slot_join.py](stages/slot_join.py)       |
+| Player masks    | `add_player_masks`   | `PlayerMasksReceiver` | [player_masks.py](stages/player_masks.py) |
+| Neural Depth    | `add_depth`          | `DepthControl`        | [depth.py](stages/depth.py)               |
+
+The Neural Depth stage's messages are read by the camera's depth part (`DepthFrames.link`).
 
 The apps' pipelines: deep_flow's `DeepFlowCameraPipeline`, the pose stages with RTMPose-l and Neural Depth 480, the same
 fed and live; low_flow's `LowFlowCameraPipeline`, the pose stages with RTMPose-l and the player masks, at `device`

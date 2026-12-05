@@ -4,7 +4,7 @@ own, as the crop Script runs it."""
 import inspect
 import unittest
 
-from modules.camera.oak4.pose_box import pose_box
+from modules.camera.oak4.stages.pose_box import pose_box
 
 
 class PoseBoxTest(unittest.TestCase):

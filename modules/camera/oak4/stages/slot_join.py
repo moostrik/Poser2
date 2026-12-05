@@ -10,8 +10,8 @@ import depthai as dai
 
 from modules.utils import DropWarning
 
-from .. import CameraCrop, CameraPlayers, CameraTracklet, named_tracklets
-from ..oak_device import SequenceGaps, camera_tracklet, capture_time
+from ... import CameraCrop, CameraPlayers, CameraTracklet, named_tracklets
+from ...oak_device import SequenceGaps, camera_tracklet, capture_time
 
 from .pose_crop import unpack_crops
 from .tracker import TrackletEmit

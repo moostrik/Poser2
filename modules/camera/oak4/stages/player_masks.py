@@ -11,8 +11,8 @@ import numpy as np
 
 from modules.utils import DropWarning
 
-from .. import NO_SLOT
-from ..oak_device import SequenceGaps, capture_time
+from ... import NO_SLOT
+from ...oak_device import SequenceGaps, capture_time
 from .nms import box_overlap
 from .pose_crop import CROP_FORMAT
 

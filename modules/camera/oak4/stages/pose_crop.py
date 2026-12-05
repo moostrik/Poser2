@@ -1,21 +1,26 @@
 """The pose stages' crop of each player, as the PC's crop step cuts it: the tracker's last box, or a lost player's
 pose box, enlarged and filled out to the pose model's aspect with picture, made on the device by a `Script` and an
-`ImageManip`. The Script picks the players with the camera's picker (`player_picker.py`; OAK4.md, pose stages)."""
+`ImageManip`. The Script picks the players with the camera's picker (`player_picker.py`; OAK4.md, pose stages);
+`PoseCropControl` sends it its settings from the PC."""
 
 import inspect
+import logging
 import struct
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import depthai as dai
 
 from modules.settings import BaseSettings, Field, Group
 from modules.utils import Rect
 
-from .. import CameraCrop
+from ... import CameraCrop
 from .models import NUM_KEYPOINTS, nn_frame_type
 from .player_picker import expired_slots, first_stamps, pick_players, player_slots
 from .pose_box import pose_box
+
+logger = logging.getLogger(__name__)
 
 LOST_TIME: float = 2.0                  # s a lost track is kept, by the device's tracker and the picker
 
@@ -216,3 +221,32 @@ def add_pose_crop(pipeline: dai.Pipeline, frames: dai.Node.Output, tracklets: da
     script.outputs[CROP_CONFIGS].link(manip.inputConfig)
     script.outputs[CROP_FRAMES].link(manip.inputImage)
     return PoseCropNodes(manip.out, script.outputs[CROPS], script.inputs[SETTINGS], script.inputs[LAST_POSES])
+
+
+class PoseCropControl:
+    """Binds the pose crop's settings for as long as the device is open: every change sends all of them in one message
+    to the crop Script, which picks the players and cuts their crops by them. The callbacks run on the panel's
+    thread."""
+
+    def __init__(self, settings: CameraPoseCropSettings, queue: dai.InputQueue) -> None:
+        self.settings: CameraPoseCropSettings = settings
+        self.queue: dai.InputQueue = queue
+        self._fields: list[tuple[BaseSettings, Field[Any]]] = [
+            (settings, settings.fields['padding']),
+            *((group, field) for group in (settings.enter, settings.stay) for field in group.fields.values())]
+        for group, field in self._fields:
+            group.bind(field, self._send)
+        self._send()
+
+    def close(self) -> None:
+        for group, field in self._fields:
+            group.unbind(field, self._send)
+        self._fields = []
+
+    def _send(self, value=None) -> None:
+        message = dai.Buffer()
+        message.setData(pack_settings(self.settings))
+        try:
+            self.queue.send(message)
+        except Exception as exc:                    # a closing device; the next open applies again
+            logger.warning(f'pose crop settings not sent: {exc}')

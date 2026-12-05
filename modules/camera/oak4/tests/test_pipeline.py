@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 from modules.camera.oak4.clip_input import FRAME_STREAM, WARP_STREAM
 from modules.camera.oak4.pipeline import CLIPS_INPUT, CLIPS_OUTPUT, WARP_FRAMES_OUTPUT, WARP_OUTPUT, WARPED_CLIPS_SCRIPT, \
     add_warped_clips
-from modules.camera.oak4.tracker import add_tracker
+from modules.camera.oak4.stages.tracker import add_tracker
 
 
 class WarpedClipsTest(unittest.TestCase):

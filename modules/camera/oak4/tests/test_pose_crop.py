@@ -12,9 +12,9 @@ import depthai as dai
 import numpy as np
 
 from modules.camera import CameraCrop
-from modules.camera.oak4.pose_crop import CROP_FORMAT, CROP_FRAMES, CROPS, FRAMES, LAST_POSES, POSE_FORMAT, \
+from modules.camera.oak4.stages.pose_crop import CROP_FORMAT, CROP_FRAMES, CROPS, FRAMES, LAST_POSES, POSE_FORMAT, \
     SETTINGS, TRACKLETS, CameraPoseCropSettings, crop_rectangle, crop_script, pack_settings, unpack_crops
-from modules.camera.oak4.models import NUM_KEYPOINTS
+from modules.camera.oak4.stages.models import NUM_KEYPOINTS
 from modules.utils import Rect
 
 FRAME: tuple[int, int] = (992, 800)

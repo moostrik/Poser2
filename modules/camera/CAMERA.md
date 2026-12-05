@@ -542,12 +542,11 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 |                      | `sensor_settings`, `sensor_control` (the sensors' controls, which the OAK4's extend)                |
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,                   |
 |                      | `device`, `imu`, `models`                                                                           |
-| `oak4/`              | the OAK4: `camera`, `clip_input`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,     |
-|                      | `camera_pipeline` (what an app's pipeline is), `messages`, `models`, `slot_join`, `depth_frames`    |
-|                      | (with `depth_match`), `calibration` (the color frame's lens), `color_warp`, `tracker`; the pose     |
-|                      | stages' `nms`, `player_picker`,                                                                     |
-|                      | `pose_crop`, `pose_gather`, `pose_box`, `player_masks` and `lost_poses`; each stage's file holds    |
-|                      | its receiver on the PC beside its nodes                                                             |
+| `oak4/`              | the OAK4's parts: `camera`, `clip_input`, `control`, `pipeline`, `settings`, `sensor`, `device`,    |
+|                      | `imu`, `camera_pipeline` (what an app's pipeline is), `messages`, `depth_frames` (with              |
+|                      | `depth_match`), `calibration` (the color frame's lens), `color_warp`; and `stages/`, the stages     |
+|                      | an app's pipeline is written from, each file its camera half beside its PC half                     |
+|                      | ([OAK4.md](oak4/OAK4.md#the-backend))                                                               |
 | `vimba/`, `webcam/`  | the Mako over GigE, the PC's own camera                                                             |
 
 The package's `__init__.py` exports what other packages use; a backend takes the geometry from `geometry`'s, and an

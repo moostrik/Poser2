@@ -8,9 +8,9 @@ from unittest.mock import MagicMock
 
 import numpy as np
 
-from modules.camera.oak4.pose_crop import CROP_FORMAT, CROPS, POSE_FORMAT
-from modules.camera.oak4.pose_gather import GATHER_SCRIPT, keypoints_in_frame, POSES, unpack_poses
-from modules.camera.oak4.models import NUM_KEYPOINTS
+from modules.camera.oak4.stages.pose_crop import CROP_FORMAT, CROPS, POSE_FORMAT
+from modules.camera.oak4.stages.pose_gather import GATHER_SCRIPT, keypoints_in_frame, POSES, unpack_poses
+from modules.camera.oak4.stages.models import NUM_KEYPOINTS
 from modules.utils import Rect
 
 POINTS: list[float] = [0.5, 0.25, 0.75] * NUM_KEYPOINTS

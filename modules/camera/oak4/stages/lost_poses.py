@@ -7,7 +7,7 @@ from threading import Lock
 import numpy as np
 
 
-from .. import CameraPose
+from ... import CameraPose
 from .models import NUM_KEYPOINTS
 
 NOTED: int = 64         # frames noted: past it the oldest is forgotten, as when the poses stop while the frames go on

@@ -6,7 +6,7 @@ from typing import Protocol
 import depthai as dai
 
 from .depth_frames import DepthFrames
-from .tracker import TrackletEmit
+from .stages import TrackletEmit
 
 
 class CameraPipeline(Protocol):

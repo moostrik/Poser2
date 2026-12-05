@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 from modules.camera import NO_SLOT
-from modules.camera.oak4.player_masks import player_labels, slot_mask
+from modules.camera.oak4.stages.player_masks import player_labels, slot_mask
 
 
 class PlayerLabelsTest(unittest.TestCase):

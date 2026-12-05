@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from modules.camera.oak4.nms import DETECTIONS, GROUPED, KEPT, SETTINGS, nms_script, pack_overlap, suppress
+from modules.camera.oak4.stages.nms import DETECTIONS, GROUPED, KEPT, SETTINGS, nms_script, pack_overlap, suppress
 
 
 def detection(label: int, confidence: float, x0: float, y0: float, x1: float, y1: float) -> SimpleNamespace:

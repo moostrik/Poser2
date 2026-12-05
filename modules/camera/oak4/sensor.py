@@ -1,7 +1,5 @@
-"""The OAK4's sensors: the color sensor and the stereo pair, the frame sizes asked of them, their depth models and
-the ranges of their controls."""
-
-from enum import IntEnum
+"""The OAK4's sensors: the color sensor and the stereo pair, the frame sizes asked of them and the ranges of their
+controls."""
 
 import depthai as dai
 
@@ -21,20 +19,6 @@ FRAME_WIDTH_ALIGNMENT: int = 16
 
 # The stereo frames the depth model is fed
 STEREO_SIZE: tuple[int, int] = (640, 400)
-
-
-class DepthModel(IntEnum):
-    """The Neural Depth model on the camera, by its input size: the sizes that hold 60 fps beside the color frames."""
-    NEURAL_288 = 1      # 288x180
-    NEURAL_384 = 2      # 384x240
-    NEURAL_480 = 3      # 480x300
-
-
-DEPTH_MODELS: dict[DepthModel, dai.DeviceModelZoo] = {
-    DepthModel.NEURAL_288: dai.DeviceModelZoo.NEURAL_DEPTH_288X180,
-    DepthModel.NEURAL_384: dai.DeviceModelZoo.NEURAL_DEPTH_384X240,
-    DepthModel.NEURAL_480: dai.DeviceModelZoo.NEURAL_DEPTH_480X300,
-}
 
 
 def direct_size(resolution: CameraResolution) -> tuple[int, int]:

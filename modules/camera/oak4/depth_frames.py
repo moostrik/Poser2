@@ -15,10 +15,9 @@ from modules.utils import DropWarning
 from .. import DepthAlignment, StreamMeter
 from ..oak_device import capture_time
 
-from .control import DepthControl
+from .stages import CONFIDENCE_STREAM, DEPTH_STREAM, DepthControl
 from .depth_match import DepthMatch
 from .messages import output_queue
-from .pipeline import DEPTH_STREAM, CONFIDENCE_STREAM
 from .settings import DepthSettings
 
 logger = logging.getLogger(__name__)

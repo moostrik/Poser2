@@ -5,7 +5,7 @@ install."""
 import unittest
 
 from modules.camera import CameraCrop, CameraTracklet, TrackingStatus
-from modules.camera.oak4.slot_join import SlotJoin
+from modules.camera.oak4.stages.slot_join import SlotJoin
 from modules.utils import Rect
 
 BOX: Rect = Rect(0.0, 0.0, 0.1, 0.1)

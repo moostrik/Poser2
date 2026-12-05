@@ -1,22 +1,11 @@
-"""The OAK4's own live controls: its color sensor's, both OAKs' with what only the OAK4 sets, the depth fields written
-to Neural Depth, the pose crop's settings to the crop Script, and the detector's thresholds
-to its parser and its suppression."""
-
-import logging
-from typing import Any
+"""The OAK4's color sensor's live control: both OAKs' color sensor control with what only the OAK4 sets. The stages'
+controls sit with their stages (`stages/`)."""
 
 import depthai as dai
 
-from modules.settings import BaseSettings, Field
+from ..oak_device import ColorSensorControl, ToSensor
 
-from ..oak_device import ColorSensorControl, CameraPersonDetectorSettings, ToSensor
-
-from .nms import pack_overlap
-from .pose_crop import CameraPoseCropSettings, pack_settings
-from .sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM
-from .settings import DepthSettings, Oak4SensorSettings
-
-logger = logging.getLogger(__name__)
+from .settings import Oak4SensorSettings
 
 
 class Oak4SensorControl(ColorSensorControl):
@@ -56,101 +45,3 @@ def frame_to_sensor(transformation: dai.ImgTransformation) -> ToSensor:
         point = transformation.invTransformPoint(dai.Point2f(x * width, y * height, False))
         return point.x, point.y
     return to_sensor
-
-
-class DepthControl:
-    """Binds one camera's depth fields for as long as the device is open: every change sends all of
-    them in one message, which is what Neural Depth takes. The callbacks run on the panel's thread."""
-
-    def __init__(self, settings: DepthSettings, queue: dai.InputQueue) -> None:
-        self.settings: DepthSettings = settings
-        self.queue: dai.InputQueue = queue
-        self._fields: list[Field[Any]] = [DepthSettings.confidence, DepthSettings.edge, DepthSettings.temporal_filter, DepthSettings.temporal_alpha,
-                              DepthSettings.temporal_delta, DepthSettings.near, DepthSettings.far]
-        for field in self._fields:
-            self.settings.bind(field, self._send)
-        self._send()
-
-    def close(self) -> None:
-        for field in self._fields:
-            self.settings.unbind(field, self._send)
-        self._fields = []
-
-    def build_message(self) -> dai.NeuralDepthConfig:
-        s: DepthSettings = self.settings
-        message = dai.NeuralDepthConfig()
-        message.setConfidenceThreshold(s.confidence)
-        message.setEdgeThreshold(s.edge)
-        message.postProcessing.temporalFilter.enable = s.temporal_filter
-        message.postProcessing.temporalFilter.alpha = s.temporal_alpha
-        message.postProcessing.temporalFilter.delta = s.temporal_delta
-        message.postProcessing.thresholdFilter.minRange = round(s.near * 1000.0)
-        message.postProcessing.thresholdFilter.maxRange = NO_FAR_LIMIT_MM if s.far >= FAR_LIMIT_M else round(s.far * 1000.0)
-        return message
-
-    def _send(self, value=None) -> None:
-        try:
-            self.queue.send(self.build_message())
-        except Exception as exc:                    # a closing device; the next open applies again
-            logger.warning(f'depth settings not sent: {exc}')
-
-
-class PoseCropControl:
-    """Binds the pose crop's settings for as long as the device is open: every change sends all of them in one message
-    to the crop Script, which picks the players and cuts their crops by them. The callbacks run on the panel's
-    thread."""
-
-    def __init__(self, settings: CameraPoseCropSettings, queue: dai.InputQueue) -> None:
-        self.settings: CameraPoseCropSettings = settings
-        self.queue: dai.InputQueue = queue
-        self._fields: list[tuple[BaseSettings, Field[Any]]] = [
-            (settings, settings.fields['padding']),
-            *((group, field) for group in (settings.enter, settings.stay) for field in group.fields.values())]
-        for group, field in self._fields:
-            group.bind(field, self._send)
-        self._send()
-
-    def close(self) -> None:
-        for group, field in self._fields:
-            group.unbind(field, self._send)
-        self._fields = []
-
-    def _send(self, value=None) -> None:
-        message = dai.Buffer()
-        message.setData(pack_settings(self.settings))
-        try:
-            self.queue.send(message)
-        except Exception as exc:                    # a closing device; the next open applies again
-            logger.warning(f'pose crop settings not sent: {exc}')
-
-
-class DetectorControl:
-    """Binds the detector's thresholds for as long as the device is open: every change sends both in one message, which
-    is what the detection parser takes, and the overlap to the suppression (`nms`). The callbacks run on the panel's
-    thread."""
-
-    def __init__(self, settings: CameraPersonDetectorSettings, queue: dai.InputQueue, nms: dai.InputQueue) -> None:
-        self.settings: CameraPersonDetectorSettings = settings
-        self.queue: dai.InputQueue = queue
-        self.nms: dai.InputQueue = nms
-        self._fields: list[Field[Any]] = [settings.fields[name] for name in ('confidence', 'overlap')]
-        for field in self._fields:
-            self.settings.bind(field, self._send)
-        self._send()
-
-    def close(self) -> None:
-        for field in self._fields:
-            self.settings.unbind(field, self._send)
-        self._fields = []
-
-    def _send(self, value=None) -> None:
-        message = dai.DetectionParserConfig()
-        message.setConfidenceThreshold(self.settings.confidence)
-        message.setIouThreshold(self.settings.overlap)
-        try:
-            self.queue.send(message)
-            overlap = dai.Buffer()
-            overlap.setData(pack_overlap(self.settings.overlap))
-            self.nms.send(overlap)
-        except Exception as exc:                    # a closing device; the next open applies again
-            logger.warning(f'detector thresholds not sent: {exc}')

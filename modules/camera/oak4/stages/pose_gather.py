@@ -12,8 +12,8 @@ import numpy as np
 
 from modules.utils import DropWarning
 
-from .. import CameraPose
-from ..oak_device import SequenceGaps, capture_time
+from ... import CameraPose
+from ...oak_device import SequenceGaps, capture_time
 from .lost_poses import LostPoses
 from .models import KEYPOINTS_OUTPUT, NUM_KEYPOINTS
 from .pose_crop import CROP_FORMAT, CROPS, POSE_FORMAT, crop_box

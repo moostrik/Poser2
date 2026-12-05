@@ -12,11 +12,11 @@ from modules.camera import CameraPose, CameraTracklet
 from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.depth_match import WAITING, DepthMatch
-from modules.camera.oak4.pipeline import DEPTH_STREAM, CONFIDENCE_STREAM
-from modules.camera.oak4.pose_crop import CROP_FORMAT, POSE_FORMAT
-from modules.camera.oak4.pose_gather import PoseGatherReceiver
-from modules.camera.oak4.slot_join import SlotJoinReceiver
-from modules.camera.oak4.tracker import TrackerReceiver
+from modules.camera.oak4.stages.depth import DEPTH_STREAM, CONFIDENCE_STREAM
+from modules.camera.oak4.stages.pose_crop import CROP_FORMAT, POSE_FORMAT
+from modules.camera.oak4.stages.pose_gather import PoseGatherReceiver
+from modules.camera.oak4.stages.slot_join import SlotJoinReceiver
+from modules.camera.oak4.stages.tracker import TrackerReceiver
 from modules.utils import DropWarning
 
 FRAME: float = 1.0 / 60.0

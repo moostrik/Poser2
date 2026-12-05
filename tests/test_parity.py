@@ -19,14 +19,14 @@ from modules.utils import Rect
 
 DEPTHAI_3: bool = version('depthai').startswith('3.')
 ROOT: Path = Path(__file__).resolve().parents[1]
-PICKER_COPIES: tuple[str, str] = ('modules/camera/oak4/player_picker.py', 'modules/tracker/player_picker.py')
+PICKER_COPIES: tuple[str, str] = ('modules/camera/oak4/stages/player_picker.py', 'modules/tracker/player_picker.py')
 
 if DEPTHAI_3:
     import depthai as dai
 
     from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus, TrackletDict
     from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings
-    from modules.camera.oak4.pose_crop import CROP_FORMAT, CROPS, FRAMES, LAST_POSES, LOST_TIME, SETTINGS, TRACKLETS, \
+    from modules.camera.oak4.stages.pose_crop import CROP_FORMAT, CROPS, FRAMES, LAST_POSES, LOST_TIME, SETTINGS, TRACKLETS, \
         crop_script, pack_settings
     from modules.perception import CropExtractor, PersonDetectorSettings, PoseDetectorSettings
     from modules.pose import pose_box
@@ -349,7 +349,7 @@ class DefaultsParityTest(unittest.TestCase):
 
 
 class PickerCopiesTest(unittest.TestCase):
-    """The picker's two copies, the camera's (`oak4/player_picker.py`, embedded in the crop Script) and the PC
+    """The picker's two copies, the camera's (`oak4/stages/player_picker.py`, embedded in the crop Script) and the PC
     tracker's (`tracker/player_picker.py`): their functions are the same source, read off the files, as the tracker
     imports no camera backend."""
 

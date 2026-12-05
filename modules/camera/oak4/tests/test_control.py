@@ -5,9 +5,11 @@ import struct
 import unittest
 from unittest.mock import MagicMock, patch
 
-from modules.camera.oak4.control import DepthControl, DetectorControl, Oak4SensorControl, PoseCropControl
-from modules.camera.oak4.nms import SETTINGS_FORMAT as NMS_FORMAT
-from modules.camera.oak4.pose_crop import SETTINGS_FORMAT, CameraPoseCropSettings
+from modules.camera.oak4.control import Oak4SensorControl
+from modules.camera.oak4.stages.depth import DepthControl
+from modules.camera.oak4.stages.detector import DetectorControl
+from modules.camera.oak4.stages.nms import SETTINGS_FORMAT as NMS_FORMAT
+from modules.camera.oak4.stages.pose_crop import SETTINGS_FORMAT, CameraPoseCropSettings, PoseCropControl
 from modules.camera.oak4.sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM
 from modules.camera.oak4.settings import DepthSettings, Oak4CameraSettings
 from modules.settings import BaseSettings, Field, Group
