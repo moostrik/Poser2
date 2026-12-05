@@ -132,11 +132,11 @@ class ClipCameraTest(unittest.TestCase):
         """A camera fed `recording`, with a pipeline or none, with `depth` or none, open as far as its clip input."""
         settings = Oak4CameraSettings()
         camera = Camera(settings, depth=depth, clips=MagicMock(), pipeline=MagicMock() if models else None)
-        camera._info_callback(recording)
+        camera.feed._info_callback(recording)
         camera._set_resolution(settings.resolution)
         camera._read_frame_lens()
         queue = FakeQueue()
-        camera.clip_input = ClipInput(queue, camera.frame_size, LENS, 0, camera._clock_offset)
+        camera.feed.input = ClipInput(queue, camera.frame_size, LENS, 0, camera._clock_offset)
         camera.running = True
         frames: list[CameraFrame] = []
         camera.add_frame_callback(frames.append)
@@ -144,18 +144,18 @@ class ClipCameraTest(unittest.TestCase):
 
     def test_only_its_own_video_frames_go_to_the_open_device(self) -> None:
         camera, queue, _ = self.camera(info())
-        camera._clip_callback(clip(cam_id=1))
-        camera._clip_callback(clip(kind=FrameType.DEPTH))
-        camera._clip_callback(clip())
+        camera.feed._clip_callback(clip(cam_id=1))
+        camera.feed._clip_callback(clip(kind=FrameType.DEPTH))
+        camera.feed._clip_callback(clip())
         camera.running = False
-        camera._clip_callback(clip())
+        camera.feed._clip_callback(clip())
         self.assertEqual(len(queue.sent), 1)
 
     def test_each_frame_back_goes_on_with_its_own_readings_and_source_frame(self) -> None:
         camera, queue, frames = self.camera(info(mirror=True))
-        camera._clip_callback(clip(0, nv12(0), read=readings(1.0)))
-        camera._clip_callback(clip(1, nv12(1), read=readings(2.0)))
-        camera._clip_callback(clip(2, nv12(2)))
+        camera.feed._clip_callback(clip(0, nv12(0), read=readings(1.0)))
+        camera.feed._clip_callback(clip(1, nv12(1), read=readings(2.0)))
+        camera.feed._clip_callback(clip(2, nv12(2)))
         for sent in queue.sent:
             camera._video_callback('video', sent)
         self.assertEqual([f.readings for f in frames], [readings(1.0), readings(2.0), None])
@@ -167,7 +167,7 @@ class ClipCameraTest(unittest.TestCase):
     def test_a_frame_s_recorded_tilt_and_roll_straighten_it_and_the_rotation_alone_without(self) -> None:
         camera, queue, frames = self.camera(info())
         for number, read in enumerate((readings(10.0, 2.0), readings(20.0, 3.0), None)):
-            camera._clip_callback(clip(number, read=read))
+            camera.feed._clip_callback(clip(number, read=read))
             camera._video_callback('video', queue.sent[-1])
         self.assertEqual([f.reprojection.tilt if f.reprojection is not None else None for f in frames], [-10.0, -20.0, None])
         self.assertEqual([f.reprojection.roll if f.reprojection is not None else None for f in frames], [-2.0, -3.0, None])
@@ -177,7 +177,7 @@ class ClipCameraTest(unittest.TestCase):
     def test_a_straightened_recording_s_frames_carry_no_reprojection(self) -> None:
         for straightened in (True, None):
             camera, queue, frames = self.camera(info(straightened))
-            camera._clip_callback(clip(read=readings(10.0)))
+            camera.feed._clip_callback(clip(read=readings(10.0)))
             camera._video_callback('video', queue.sent[0])
             self.assertIsNone(frames[0].reprojection)
 
@@ -190,7 +190,7 @@ class ClipCameraTest(unittest.TestCase):
         expected: list[np.ndarray] = []
         corrections: list = []
         for number, read in enumerate((readings(10.0, 2.0), readings(20.0, 3.0), None)):
-            camera._clip_callback(clip(number, read=read))
+            camera.feed._clip_callback(clip(number, read=read))
             expected.append(camera._color_warp().matrix(SIZE))
             corrections.append(camera.tilt_correction.reprojection)
         groups = [cast(dai.MessageGroup, sent) for sent in queue.sent]
@@ -198,8 +198,8 @@ class ClipCameraTest(unittest.TestCase):
         self.assertFalse(np.allclose(expected[0], expected[1]))
         for group in groups:                                        # both in one message: they drop together
             self.assertIsInstance(group[WARP_STREAM], dai.ImageManipConfig)
-        self.assertTrue(all(camera.clip_input is not None and out.reprojection is not None
-                            for out in list(camera.clip_input._out.values())[:2]))
+        self.assertTrue(all(camera.feed.input is not None and out.reprojection is not None
+                            for out in list(camera.feed.input._out.values())[:2]))
         for group in groups:
             camera._video_callback('video', cast(dai.ImgFrame, group[FRAME_STREAM]))
         for frame, correction in zip(frames, corrections, strict=True):     # its own, though a newer one was sent since
@@ -209,7 +209,7 @@ class ClipCameraTest(unittest.TestCase):
     def test_with_models_a_straight_recording_gets_no_warp(self) -> None:
         camera, queue, frames = self.with_models(info(True))
         self.assertFalse(camera.warps)
-        camera._clip_callback(clip(read=readings(10.0)))
+        camera.feed._clip_callback(clip(read=readings(10.0)))
         self.assertIsInstance(queue.sent[0], dai.ImgFrame)
         camera._video_callback('video', queue.sent[0])
         self.assertEqual((frames[0].reprojection, frames[0].mirror, frames[0].straightened, frames[0].intrinsics),
@@ -225,7 +225,7 @@ class ClipCameraTest(unittest.TestCase):
 
     def test_without_models_a_raw_recording_s_frames_are_not_straight(self) -> None:
         camera, queue, frames = self.camera(info())
-        camera._clip_callback(clip(read=readings(10.0)))
+        camera.feed._clip_callback(clip(read=readings(10.0)))
         camera._video_callback('video', queue.sent[0])
         self.assertFalse(frames[0].straightened)
 
@@ -239,9 +239,9 @@ class ClipCameraTest(unittest.TestCase):
     def send(camera: Camera, number: int, color: bool = True, depth: bool = True) -> None:
         """A recorded frame as the player hands it: its color, then its depth, with one source frame."""
         if color:
-            camera._clip_callback(clip(number, read=readings(10.0 + number)))
+            camera.feed._clip_callback(clip(number, read=readings(10.0 + number)))
         if depth:
-            camera._clip_callback(replace(clip(number, np.full((4, 6), number, np.uint16), kind=FrameType.DEPTH),
+            camera.feed._clip_callback(replace(clip(number, np.full((4, 6), number, np.uint16), kind=FrameType.DEPTH),
                                           confidence=np.full((4, 6), 200, np.uint8)))
 
     @staticmethod
@@ -309,7 +309,7 @@ class ClipCameraTest(unittest.TestCase):
         camera, queue, frames = self.fed_depth()
         self.send(camera, 0)
         with self.assertLogs('modules.camera.oak4.clip_input', 'WARNING'):
-            camera._clip_callback(clip(1, np.zeros((24, 32), np.uint8)))
+            camera.feed._clip_callback(clip(1, np.zeros((24, 32), np.uint8)))
         self.send(camera, 1, color=False)
         self.back(camera, queue, 0)
         self.assertEqual([int(f.image[0, 0]) for f in frames if f.kind == FrameType.DEPTH], [0])
@@ -334,7 +334,7 @@ class ClipCameraTest(unittest.TestCase):
     def test_the_frames_dropped_count_since_the_start(self) -> None:
         camera, queue, _ = self.camera(info())
         for _ in range(4):
-            camera._clip_callback(clip())
+            camera.feed._clip_callback(clip())
         for number in (0, 2, 3):
             camera._video_callback('video', queue.sent[number])
         self.assertEqual((camera.clip_drops.total, camera.clip_drops.stage), (1, 'Camera 0'))
@@ -350,7 +350,7 @@ class FakeOpenCamera(Camera):
 
     def _open(self) -> bool:
         self.opens += 1
-        self.clip_input = self.test_input
+        self.feed.input = self.test_input
         self._last_frame = time.perf_counter()
         return True
 
@@ -372,19 +372,19 @@ class ClipOpenTest(unittest.TestCase):
 
     def test_the_first_open_waits_for_the_clip_info_and_a_stop_ends_the_wait(self) -> None:
         camera = FakeOpenCamera(MagicMock(**{'oldest_out.return_value': None}))
-        camera._info_callback(info(cam_id=1))
+        camera.feed._info_callback(info(cam_id=1))
         self.run_for(camera, 0.05)
         self.assertEqual(camera.opens, 0)
 
     def test_a_paused_player_reopens_nothing(self) -> None:
         camera = FakeOpenCamera(MagicMock(**{'oldest_out.return_value': None}))
-        camera._info_callback(info())
+        camera.feed._info_callback(info())
         self.run_for(camera, 0.2)
         self.assertEqual(camera.opens, 1)
 
     def test_an_unanswered_send_opens_the_camera_again(self) -> None:
         camera = FakeOpenCamera(MagicMock(**{'oldest_out.return_value': 0.0}))
-        camera._info_callback(info())
+        camera.feed._info_callback(info())
         with self.assertLogs(CAMERA, 'WARNING'):
             self.run_for(camera, 0.2)
         self.assertGreater(camera.opens, 1)

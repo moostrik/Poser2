@@ -836,7 +836,9 @@ it no filters. low_flow and deep_flow do so in -sim with `replay` off.
 - The frames enter a `Script` node, which forwards each message as it came: an input queue belongs to one node's
   input, where the frames source is linked to several, and a queue per consumer would send each frame several times.
   depthai's own `setMockIsp` plays files itself, past our player.
-- Each frame is sent on the player's callback (`ClipInput`), so the camera gets the recording's own rate. The host's
+- Each frame is sent on the player's callback, so the camera gets the recording's own rate: the camera's `ClipFeed`
+  takes the player's callbacks and the recording's info for as long as the camera lives, and sends into the open
+  device's `ClipInput`. The host's
   queue holds one frame and drops the oldest, so a slow camera pipeline never holds the player's thread. The frames are numbered
   from 0 at each open; a gap in the numbers that come back counts as a drop of the camera's clips.
 - A frame is stamped with its recorded capture, at which the player hands it over, on depthai's clock through the

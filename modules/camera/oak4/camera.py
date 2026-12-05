@@ -11,7 +11,7 @@ import depthai as dai
 from numpy import ndarray
 
 from .. import TrackletDict, CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
-    CameraTrackletCallback, TiltCorrection, Reprojection, ClipFrame, ClipInfo, ClipSource
+    CameraTrackletCallback, TiltCorrection, Reprojection, ClipInfo, ClipSource
 from ..geometry import rectilinear_field
 from ..oak_device import clock_offset, capture_time, frame_readings, imu_rotation_to_camera, log_connected_sensors, ColorSensorSettings, \
     IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, system_readings, add_system_logger
@@ -19,7 +19,7 @@ from modules.utils import Broadcast, DropWarning, Waker
 
 from .calibration import read_frame_lens
 from .camera_pipeline import CameraPipeline
-from .clip_input import ClipDepth, ClipInput, SentClip
+from .clip_input import ClipFeed, SentClip
 from .color_warp import ColorWarpNodes, Warp, add_color_warp, warp_config
 from .control import Oak4SensorControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
@@ -61,8 +61,6 @@ class Camera(Thread):
         self.camera_pipeline: CameraPipeline | None = pipeline
         super().__init__()
         self.stop_event = Event()
-        self.clips: ClipSource | None = clips
-        self.clip_info: ClipInfo | None = None      # with clips, the recording's, before the first open
         self._wake: Waker = Waker()                 # the first open's wait for the clip info: set by it and by `stop()`
         self.running: bool = False
         self._problem: str = ''             # why there are no frames, as logged; '' while they come
@@ -80,6 +78,7 @@ class Camera(Thread):
         self.requested_fps: float =     settings.requested_fps
         self.ir_light_settings: IrLightSettings | None = ir_lights
 
+        self.feed: ClipFeed | None = None           # with clips, made below with the camera's drops and depth
         self.resolution: CameraResolution = settings.resolution     # until `_take_link` knows the link
         self.frame_size: tuple[int, int] = (0, 0)
         self._set_resolution(settings.resolution)
@@ -94,16 +93,19 @@ class Camera(Thread):
         self.queues: list[dai.MessageQueue] = []
         self.control: Oak4SensorControl | None = None
         self.ir_lights: IrLightControl | None = None
-        self.clip_input: ClipInput | None = None    # the open device's clip queue, with clips
         # PARTS — each its own readings' writer
         self.video: StreamMeter = StreamMeter(settings.sensor, 'video')
-        self.depth_meter: StreamMeter | None = StreamMeter(depth, 'depth') if depth is not None else None
+        depth_meter: StreamMeter | None = StreamMeter(depth, 'depth') if depth is not None else None
         self.imu: ImuReadout = ImuReadout(settings.imu, IMU_BOARD_ROLL)
-        self.parts: CameraParts = CameraParts(settings, self.video, self.depth_meter, self.imu)
+        self.parts: CameraParts = CameraParts(settings, self.video, depth_meter, self.imu)
         self._link_used: str = ''           # the link the open device is on; '' while closed
-        self.depth: DepthFrames | None = (DepthFrames(depth, self.depth_meter, self.depth_drops, self.device_id,
+        self.depth: DepthFrames | None = (DepthFrames(depth, depth_meter, self.depth_drops, self.device_id,
                                                       self._emit_depth)
-                                          if depth is not None and self.depth_meter is not None else None)
+                                          if depth is not None and depth_meter is not None else None)
+        # The recording fed in place of the sensor's frames, with clips
+        self.feed = (ClipFeed(clips, self, cam_id, self.depth is not None, self.clip_drops,
+                                               self.depth_drops)
+                                      if clips is not None else None)
         self._warp_queue: dai.InputQueue | None = None          # the open device's color warp, live
         self._warped_by: Reprojection | None = None             # the reprojection it was last sent
         # The mirror of the color frames, or the recording's: left to the frame's flag, and the color warp's in the models'
@@ -127,25 +129,19 @@ class Camera(Thread):
         return self.device is not None
 
     @property
-    def raw_clips(self) -> bool:
-        """The recording's frames are not straight (`ClipInfo.straightened` False)."""
-        return self.clip_info is not None and self.clip_info.straightened is False
-
-    @property
     def warps(self) -> bool:
         """The camera straightens and mirrors its models' copy of the color frames: with a pipeline, the sensor's and a
         recording's that are not straight."""
-        return self.camera_pipeline is not None and (self.clips is None or self.raw_clips)
+        return self.camera_pipeline is not None and (self.feed is None or self.feed.raw)
 
     @property
     def straightened(self) -> bool:
         """The frames are straight when delivered: a recording's straightened at their recording."""
-        return self.clips is not None and not self.raw_clips
+        return self.feed is not None and not self.feed.raw
 
     def start(self) -> None:
-        if self.clips is not None:
-            self.clips.add_frame_callback(self._clip_callback)      # once: the player has no way to take it back
-            self.clips.add_info_callback(self._info_callback)
+        if self.feed is not None:
+            self.feed.start()
         super().start()
 
     def stop(self) -> None:
@@ -154,7 +150,7 @@ class Camera(Thread):
         self._wake.set()
 
     def run(self) -> None:
-        if self.clips is not None:
+        if self.feed is not None:
             logger.info(f'{self.device_id} waits for the recording to open')
             self._wake.wait(None)                   # the clip info, or a stop
         # The thread opens and starts over when the camera was not there or its frames stopped: one
@@ -178,9 +174,9 @@ class Camera(Thread):
     def _last_sign(self) -> float:
         """The moment the wait for a frame counts from: the last frame's, and with clips no earlier than the send of
         the oldest frame not back yet; now while none is out, as a stopped or paused player sends nothing."""
-        if self.clips is None:
+        if self.feed is None:
             return self._last_frame
-        sent: float | None = self.clip_input.oldest_out() if self.clip_input is not None else None
+        sent: float | None = self.feed.oldest_out()
         return max(self._last_frame, sent) if sent is not None else time.perf_counter()
 
     def _watch_frames(self) -> None:
@@ -231,7 +227,7 @@ class Camera(Thread):
             clips: dai.Node.Input | None = None
             warp: ColorWarpNodes | None = (add_color_warp(self.pipeline, self._color_warp(), self.frame_size)
                                            if self.warps else None)
-            if self.clips is None:
+            if self.feed is None:
                 frames, control = add_camera(self.pipeline, self.requested_fps, self.resolution)
                 if warp is not None:
                     frames.link(warp.frames)
@@ -244,7 +240,7 @@ class Camera(Thread):
             imu: dai.Node.Output | None = add_imu(self.pipeline) if control is not None else None
             system: dai.Node.Output = add_system_logger(self.pipeline)
             if self.depth is not None:
-                self.depth.open(self._clock_offset, fed=self.clips is not None)
+                self.depth.open(self._clock_offset, fed=self.feed is not None)
             if self.camera_pipeline is not None:
                 self.camera_pipeline.open(self.pipeline, warp.out if warp is not None else frames, self.requested_fps,
                                           self._clock_offset, self._emit_tracklets, self.depth)
@@ -267,8 +263,9 @@ class Camera(Thread):
     def _set_resolution(self, resolution: CameraResolution) -> None:
         self.resolution = resolution
         self.frame_size = direct_size(resolution)
-        if self.clip_info is not None and self.clip_info.size is not None:
-            self.frame_size = self.clip_info.size
+        info: ClipInfo | None = self.feed.info if self.feed is not None else None
+        if info is not None and info.size is not None:
+            self.frame_size = info.size
 
     def _take_link(self, info: dai.DeviceInfo) -> None:
         """The frame this link carries. A reopen can land on the other link, so the transformation read off the last
@@ -298,7 +295,8 @@ class Camera(Thread):
 
     def _close(self) -> None:
         self.running = self.settings.running = False
-        self.clip_input = None
+        if self.feed is not None:
+            self.feed.close()
         self._warp_queue = None
         if self.control is not None:
             self.control.close()
@@ -329,8 +327,8 @@ class Camera(Thread):
             self.device = None
 
         self.video.reset()                                      # they update on a frame, and none come now
-        if self.depth_meter is not None:
-            self.depth_meter.reset()
+        if self.depth is not None:
+            self.depth.meter.reset()
         settings: Oak4CameraSettings = self.settings
         settings.cpu = settings.memory = settings.temperature = 0.0
         self._link_used = settings.link_used = ''
@@ -343,10 +341,9 @@ class Camera(Thread):
         if imu is not None:
             self.queues.append(output_queue(imu, self._imu_callback))
         self.queues.append(output_queue(system, self._system_callback))
-        if clips is not None:
-            info: ClipInfo | None = self.clip_info
-            self.clip_input = ClipInput(clips.createInputQueue(maxSize=CLIP_QUEUE_SIZE, blocking=False),
-                                        self.frame_size, info.intrinsics if info is not None else None, self.cam_id, self._clock_offset)
+        if clips is not None and self.feed is not None:
+            self.feed.open(clips.createInputQueue(maxSize=CLIP_QUEUE_SIZE, blocking=False), self.frame_size,
+                           self._clock_offset)
         if control is None:
             return
         assert self.device is not None
@@ -363,8 +360,8 @@ class Camera(Thread):
 
     def _read_frame_lens(self) -> None:
         """The delivered frames' lens: the color frame's from this unit's calibration, or the recording's."""
-        if self.clips is not None:
-            self._intrinsics = self.clip_info.intrinsics if self.clip_info is not None else None
+        if self.feed is not None:
+            self._intrinsics = self.feed.info.intrinsics if self.feed.info is not None else None
         else:
             assert self.device is not None
             self._intrinsics = read_frame_lens(self.device, SENSOR_SOCKET, self.frame_size, self.device_id)
@@ -374,45 +371,33 @@ class Camera(Thread):
 
     # ── The recording's clips ──────────────────────────────────────────
 
-    def _clip_callback(self, clip: ClipFrame) -> None:
-        """The player's clip frame of this camera, to the open device's clip input; nothing while it is closed. A depth,
-        with a depth group, waits there for its color frame to come back."""
-        clip_input: ClipInput | None = self.clip_input
-        if not self.running or clip_input is None or clip.cam_id != self.cam_id:
-            return
-        if clip.kind == FrameType.DEPTH:
-            if self.depth is not None:
-                self._emit_clip_depth(clip_input.put_depth(clip))
-        elif self.warps:
-            self._follow_clip(clip.readings)        # before the frame goes: both sides straighten it by its own reading
-            clip_input.send(clip, self._color_warp())
-        else:
-            clip_input.send(clip)
-
-    def _emit_clip_depth(self, depth: ClipDepth | None) -> None:
-        """A recorded depth, at its color frame's return or at once after it, with that frame's stamp and correction."""
-        if depth is None:
-            return
-        arrival: float = time.perf_counter()
-        if self.depth_meter is not None:
-            self.depth_meter.add(arrival, depth.timestamp)
-        self._emit_frame(FrameType.DEPTH, depth.depth.image, depth.timestamp, arrival, confidence=depth.depth.confidence,
-                         alignment=self.clip_info.depth_alignment if self.clip_info is not None else None, sent=depth.color)
-
-    def _info_callback(self, info: ClipInfo) -> None:
-        """The recording's clip info, on the player's thread, before its first frame: the first open waits for it."""
-        if info.cam_id != self.cam_id:
-            return
-        self.clip_info = info
+    def take_clip_info(self, info: ClipInfo) -> None:
+        """The recording's clip info, from its feed before its first frame: the first open waits for it."""
         self.mirror = info.mirror                   # the recording's, as its frames were delivered
         self._wake.set()
+
+    def clip_warp(self, readings: FrameReadings | None) -> Warp | None:
+        """The warp a clip frame goes in with where the camera straightens its models' copy, after its own reading:
+        both sides straighten it by its own reading; None where it does not."""
+        if not self.warps:
+            return None
+        self._follow_clip(readings)
+        return self._color_warp()
+
+    def emit_clip_depth(self, image: ndarray, timestamp: float, arrival: float, confidence: ndarray | None,
+                        alignment: DepthAlignment | None, sent: SentClip) -> None:
+        """A recorded depth, with its color frame's stamp and correction, to every callback."""
+        if self.depth is not None:
+            self.depth.meter.add(arrival, timestamp)
+        self._emit_frame(FrameType.DEPTH, image, timestamp, arrival, confidence=confidence, alignment=alignment,
+                         sent=sent)
 
     def _follow_clip(self, readings: FrameReadings | None) -> None:
         """A clip frame's own recorded tilt and roll, held as the IMU's and into the correction; the rotation alone
         without them."""
         tilt, roll = (readings.tilt, readings.roll) if readings is not None else (math.nan, math.nan)
         self.imu.hold(tilt, roll)
-        if self.raw_clips:
+        if self.feed is not None and self.feed.raw:
             self._update_correction(tilt, roll)
 
     # ── The queues' callbacks: the hand-over to the contract ───────────
@@ -424,12 +409,8 @@ class Camera(Thread):
         if self._problem:
             logger.info(f'{self.device_id} delivers frames again')
             self._problem = ''
-        clip_input: ClipInput | None = self.clip_input
-        sent: SentClip | None = None
-        if clip_input is not None:
-            self.clip_drops.add(clip_input.returned.count(msg.getSequenceNum()))
-            self.clip_drops.warn(arrival)
-            sent = clip_input.take(msg.getSequenceNum())
+        feed: ClipFeed | None = self.feed
+        sent: SentClip | None = feed.take(msg.getSequenceNum(), arrival) if feed is not None else None
         self.video.add(arrival, timestamp)
         if self.camera_pipeline is not None:
             self.camera_pipeline.video(timestamp)
@@ -450,12 +431,8 @@ class Camera(Thread):
         if depth is None:
             return
         depth.video(timestamp)
-        if clip_input is not None and sent is not None:
-            recorded, missed = clip_input.take_depth(msg.getSequenceNum(), timestamp, sent)
-            self._emit_clip_depth(recorded)
-            if missed and self.clip_info is not None and self.clip_info.depth:
-                self.depth_drops.add()
-                self.depth_drops.warn(arrival)
+        if feed is not None and sent is not None:
+            feed.take_depth(msg.getSequenceNum(), timestamp, sent, arrival)
 
     def _emit_depth(self, image: ndarray, timestamp: float, arrival: float, alignment: DepthAlignment,
                     confidence: ndarray) -> None:
@@ -504,8 +481,8 @@ class Camera(Thread):
         """The parts' readings and verdicts at `now` (perf_counter), and the camera's from them, on the app's tick: the
         video and the depth against `requested_fps`, the IMU against the correction, the link against the user's."""
         self.video.update(now, self.requested_fps)
-        if self.depth_meter is not None:
-            self.depth_meter.update(now, self.requested_fps)
+        if self.depth is not None:
+            self.depth.meter.update(now, self.requested_fps)
         self._check_mount()
         link_used: str = self._link_used
         self.parts.update(self.running, f'on {link_used}, not {self.link.name}'
