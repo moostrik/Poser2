@@ -14,7 +14,7 @@ paths:
 - The parts of one capture carry one stamp
 - The same setting has the same name on every camera
 - A setting that several cameras have is written once
-- A camera's pipeline holds only the stages its settings ask for
+- An app builds its camera pipeline from the camera's stages
 - Prefer a PC stage for every stage a camera runs on its device, depth aside
 - A camera refuses a sensor mode its sensor does not have
 - A camera is agnostic of the stages before and after it
