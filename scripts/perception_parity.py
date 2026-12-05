@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from modules.camera import CameraFrame, CameraMasks, CameraPoses, CameraResolution, CameraTracklets, NO_SLOT, \
-    ReprojectionPlacement, TrackingStatus, TrackletDict, straight_image  # noqa: E402
+    TrackingStatus, TrackletDict, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraPersonDetectorSettings, CameraPoseCropSettings, ModelPipeline, \
     Oak4CameraSettings, get_device_list  # noqa: E402
 from modules.perception import CropExtractor, GpuImage, PersonDetectorModel, PersonDetectorSettings, PoseDetectorModel, \
@@ -90,8 +90,7 @@ def run_camera(device_id: str, model_pipeline: ModelPipeline, clips: RecordingCl
     settings.resolution = CameraResolution.P800
     settings.initialize()
     camera = Camera(settings, clips=clips, model_pipeline=model_pipeline, detector=CameraPersonDetectorSettings(),
-                    crop=CameraPoseCropSettings(), max_players=max_players,
-                    reprojection_placement=ReprojectionPlacement.CAMERA)
+                    crop=CameraPoseCropSettings(), max_players=max_players)
     outputs = CameraOutputs({}, {}, {}, {})
 
     def on_frame(frame: CameraFrame) -> None:

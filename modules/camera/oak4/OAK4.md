@@ -194,8 +194,7 @@ Both pose pipelines run on the camera's own settings, passed to the camera's con
 (`confidence`, `overlap`) and, for a pose pipeline, `CameraPoseCropSettings` (`padding`, the picker's `enter` and `stay`).
 A model pipeline without the settings it needs is refused. `DetectorControl` and `PoseCropControl` send them at the open
 and on each change, to inputs the nodes read without waiting; nobody is picked before they come. The thresholds judge the
-boxes in the frame as it is on the camera: straight at `CAMERA`, as the sensor took it at `PC`. A pose pipeline is refused at
-`PC`: its poses are in the straight image.
+boxes in the straight image: a camera with models straightens their copy itself ([the color warp](#the-color-warp)).
 
 The device's tracker ends a lost track after the camera's `LOST_TIME` ([pose_crop.py](pose_crop.py)), 2.0 s, equal to the
 OC-SORT tracker's ([TRACKER.md](../../tracker/TRACKER.md#the-oc-sort-tracker)): `add_tracker` sets `trackletMaxLifespan` to it at the camera's
@@ -674,7 +673,7 @@ Capture to PC, mean ms (std), 720x720 at about 59 fps with detector and tracker,
 | BGR, then `ImageManip`           | 42.7 (1.0) | 33.9 (0.7) |
 | NV12, cropped by the Camera node | 28.8 (0.3) | 24.9 (0.5) |
 
-A color frame takes the NV12 path, with no `ImageManip`; at `CAMERA` the models' copy goes through [the color warp](#the-color-warp). Undistortion adds about 3 ms to it, and [the frame](#the-frame) says why it stays on.
+A color frame takes the NV12 path, with no `ImageManip`; the models' copy goes through [the color warp](#the-color-warp). Undistortion adds about 3 ms to it, and [the frame](#the-frame) says why it stays on.
 
 Compare latencies only on one OS version. On OS 1.25.3 NV12 over Ethernet measured 21.9 ms, and the 7 ms difference is unexplained.
 
@@ -777,7 +776,7 @@ The node logs a warning on every frame, because the detector's stretched frame a
 
 Each camera opens its own device and builds its own pipeline on it, as a depthai 3 pipeline is bound to one device.
 The pipeline is built on one frames source, `add_camera`'s sensor output with its control input or `add_clips`'s: the
-video output takes it, and the model pipeline too, at `CAMERA` through the color warp ([The color warp](#the-color-warp)).
+video output takes it, and the model pipeline too, through the color warp ([The color warp](#the-color-warp)).
 It reads the frames, the tracklets and the IMU through queues on the node outputs, on depthai's callback thread,
 where they become the contract's and get their capture time. The device runs the model pipeline its app passes to the
 constructor, one of the camera's own list (`ModelPipeline`, each a list of its archives in `PIPELINES` in [models.py](models.py)),
@@ -795,8 +794,7 @@ join hands on each new count under its lock, so an older count never overwrites 
 its frames anew; a frame it held with its tracklets counts as dropped. Given a `DepthModel`, with
 the depth group's live filters (`DepthSettings`) beside it, it delivers depth as DEPTH frames on the left camera's view, each with its confidence and the `DepthAlignment` that puts
 it on the frames' view on the GPU. An NV12 frame goes on packed, so the callback thread does no color work; the
-boxes, crops and points go on as the models found them, straight at `CAMERA`, else the uploader and the joins straighten
-and mirror them with their frame.
+boxes, crops and points go on as the models found them, in the straight image.
 
 ### Fed a recording
 
@@ -820,7 +818,7 @@ IMU, no Neural Depth and no IR control. low_flow and deep_flow do so in -sim wit
 - A frame back goes on with its own recorded tilt and roll (into `TiltCorrection`), exposure, ISO and source frame
   (`SourceFrame`, its chunk and number), and the recording's lens and mirror; the sender keeps them by number, as an
   `ImgFrame` takes no exposure and no ISO. A frame without a reading gets the rotation alone, a recording straightened
-  when delivered no reprojection. At `CAMERA` the correction follows the reading before the frame is sent, with its warp
+  when delivered no reprojection. With models the correction follows the reading before the frame is sent, with its warp
   beside it, and the frame back carries that reprojection; a straight recording gets no warp.
 - Given a depth group too (deep_flow), the recorded depth goes out beside the color, not through the device. The player
   hands a frame's color and then its depth, so the depth waits under the number of the color sent last (`ClipInput`), not
@@ -932,13 +930,13 @@ Depth pixels move by the reprojection, and their values change too. Depth is mea
 | Depth | `DepthAligner`, two CUDA kernels          |
 | Boxes | `corrected_roi` and `corrected_keypoints` |
 
-`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. The color frame that goes to the PC is corrected there. The constructor's `reprojection_placement` says what the camera's models see: at `PC` that frame, as low_flow with the PC's poses, or at `CAMERA` a copy corrected on the camera, as deep_flow and low_flow with the camera's, so they see the straight, mirrored frame the PC's do. Both sides correct by one `TiltCorrection`. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC. `CAMERA` refuses `CYLINDRICAL` on the color frame at open (`check_placement`), which is no homography. It takes depth: the depth is aligned to the frame as the sensor took it, which goes out at either placement.
+`H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. The color frame that goes to the PC is corrected there, with models or without. A camera with models gives them a copy corrected on the camera, as deep_flow and low_flow with the camera's poses, so they see the straight, mirrored frame the PC's do. Both sides correct by one `TiltCorrection`. `projection` picks the map: `PERSPECTIVE` (deep_flow, low_flow) or `CYLINDRICAL`, on the PC. A camera with models refuses `CYLINDRICAL` at open (`check_projection`), which is no homography. It takes depth: the depth is aligned to the frame as the sensor took it, which goes out with models or without.
 
 After a tilt step of 0.25° one depth **(seen; live only)** and a few frames' camera points can use another reprojection than their image; accepted, not worth the code. A possible fix: a short history of reprojections per camera, looked up by each output's stamp, or frames tagged with a warp id.
 
 ### The color warp
 
-At `CAMERA` the color frame goes to the video output as the sensor took it, NV12, and beside it through two `ImageManip` nodes to the models (`add_color_warp` in [color_warp.py](color_warp.py)), both on the GPU: to BGR, then the perspective transform, BGR too, black outside. The models see the frame the uploader makes, so what they find is `straightened`; the frame itself carries its `reprojection`, mirror and the sensor's lens, as at `PC`. The detector's resize and the pose crops take BGR as it is, with its full chroma.
+With models the color frame goes to the video output as the sensor took it, NV12, and beside it through two `ImageManip` nodes to the models (`add_color_warp` in [color_warp.py](color_warp.py)), both on the GPU: to BGR, then the perspective transform, BGR too, black outside. The models see the frame the uploader makes, so what they find is `straightened`; the frame itself carries its `reprojection`, mirror and the sensor's lens, as without models. The detector's resize and the pose crops take BGR as it is, with its full chroma.
 
 - The transform is the PC's own map: `H = K R K'⁻¹` (`PerspectiveReprojection.homography`), the mirror after it, `H · M`. `addTransformPerspective` takes a source pixel to its straight one, its inverse, and counts pixels at their centers, where the map counts edges (`Warp.matrix`). It is cut at the straight image's size, with `setOutputCenter` off, which would otherwise move the picture to the frame's middle.
 - An NV12 frame transformed directly comes out with its chroma misplaced, on every backend and whatever type comes out, and its luma right, so the transform takes BGR.

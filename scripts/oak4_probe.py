@@ -3,7 +3,7 @@
     .venv/Scripts/python scripts/oak4_probe.py [device_id] [-s SECONDS] [--fps FPS] [--resolution P720|P800|P1080|P2160]
         [--link USB|ETHERNET] [--mirror] [--view-tilt T]
         [--no-model | --two-models] [--depth NEURAL_288|NEURAL_384|NEURAL_480 | --no-depth]
-        [--projector I] [--flood-light I] [--placement PC|CAMERA] [--rotation R]
+        [--projector I] [--flood-light I] [--rotation R]
         [--pose-model RTMPOSE_L|RTMPOSE_M]
         [--app low_flow|deep_flow] [--interval N]
         [--recording FOLDER [--start FRAME] [--swing T] [--image PATH] [--live-sensor] [--live-depth] [--warm-up S]
@@ -21,8 +21,8 @@ NV12 and handed on at `--fps` with its recorded readings, without its depth: `--
 chunk that is shorter plays there and back, so its player never jumps. It
 reports the frames sent and back, the drops, the messages with boxes and with keypoints a second, the join's counts and
 the latencies, and checks that each frame back is the one sent, stamped with its send, and that the keypoints lie in
-their player's box; `--image` writes the last frame with its boxes and keypoints. With `--placement CAMERA` each frame
-back, straightened by what it carries (`straight_image`), is held against the frame sent, straightened by its own
+their player's box; `--image` writes the last frame with its boxes and keypoints. With a model pipeline, whose copy the
+camera straightens, each frame back, straightened by what it carries (`straight_image`), is held against the frame sent, straightened by its own
 reading, which the image then shows beside it; `--swing` adds
 this tilt to every second frame, so a frame warped by another's reading shows. With `--two-models` the points of the
 compared frames are held against the same model (`--pose-model`) on the PC, with low_flow's settings, on the PC's own
@@ -58,7 +58,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from modules.camera import CameraFrame, CameraPoses, CameraResolution, CameraTracklet, CameraTracklets, ClipFrame, \
-    ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameReadings, FrameType, ReprojectionPlacement, \
+    ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameReadings, FrameType, \
     Rotation, SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPoseCropSettings, DepthModel, DepthSettings, ModelPipeline, Oak4CameraSettings, \
     get_device_list  # noqa: E402
@@ -612,14 +612,13 @@ class ProbeCameraSettings(Oak4CameraSettings):
     ir_lights: Group[IrLightSettings] = Group(IrLightSettings)
 
 
-def probe_recording(settings: Oak4CameraSettings, model_pipeline: ModelPipeline, placement: ReprojectionPlacement, setup, models: PcModelSettings, folder: Path, warm_up: float, seconds: float, image: str, start: int | None,
+def probe_recording(settings: Oak4CameraSettings, model_pipeline: ModelPipeline, setup, models: PcModelSettings, folder: Path, warm_up: float, seconds: float, image: str, start: int | None,
                     swing: float, with_pc: bool = False, node_times: bool = False, sensors: LiveSensors | None = None) -> int:
     """The camera fed `folder`, its model pipeline by the app's `setup`: `warm_up` s, then `seconds` measured and reported;
     `with_pc`, the PC's stages on its frames; `sensors`, the sensors running beside."""
     nodes: NodeTimes | None = NodeTimes() if node_times else None
     clips = RecordingClips(folder, settings.requested_fps, warm_up + seconds, start, swing)
-    camera = Camera(settings, clips=clips, model_pipeline=model_pipeline, reprojection_placement=placement,
-                    **model_pipeline_settings(setup))
+    camera = Camera(settings, clips=clips, model_pipeline=model_pipeline, **model_pipeline_settings(setup))
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed, without its image
     recent: deque[CameraFrame] = deque(maxlen=RECENT)   # the last ones with theirs
     straight: list[tuple[CameraFrame, int]] = []        # the ones straightened after the run, to hold against the PC's
@@ -692,7 +691,7 @@ def probe_recording(settings: Oak4CameraSettings, model_pipeline: ModelPipeline,
     late = [message for message in messages if message.timestamp >= since]
     boxed = [message for message in late if message.tracklets]
     pointed = [message for message in boxed if outputs is not None and outputs.posed(message.timestamp)]
-    logger.info(f'RESULT {model_pipeline.name} on {folder.name}, {placement.name}, link {link}, '
+    logger.info(f'RESULT {model_pipeline.name} on {folder.name}, {"straightened on the camera" if camera.warps else "not warped"}, link {link}, '
                 f'{span:.1f} s measured after {warm_up:.0f} s, cpu {sum(load) / len(load):.0f} %, highest {max(load):.0f} %')
     logger.info(f'RESULT sent {len(clips.sent)}, {(len(clips.sent) - warm) / span:.2f}/s; back {len(frames)}, '
                 f'{len(measured) / span:.2f}/s; dropped: clips {dropped}, crops {dropped_crops}, poses {dropped_poses}')
@@ -767,8 +766,7 @@ def probe_compensation(settings: Oak4CameraSettings, setup) -> int:
     settings.sensor.auto_exposure = True
     settings.sensor.exposure_compensation = COMPENSATION_STEPS[0]
     last: deque[CameraFrame] = deque(maxlen=1)
-    camera = Camera(settings, depth_model=DepthModel.OFF, model_pipeline=ModelPipeline.OFF,
-                    reprojection_placement=ReprojectionPlacement.PC, **model_pipeline_settings(setup))
+    camera = Camera(settings, depth_model=DepthModel.OFF, model_pipeline=ModelPipeline.OFF, **model_pipeline_settings(setup))
     camera.add_frame_callback(lambda frame: last.append(frame) if frame.kind == FrameType.VIDEO else None)
     rows: list[tuple[int, float, int, int]] = []
     camera.start()
@@ -810,7 +808,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--flood-light', type=float, default=0.0, help='IR flood light brightness, 0 to 1')
     parser.add_argument('--mirror', action='store_true')
     parser.add_argument('--view-tilt', type=float, default=None, help='turn the tilt correction on, the view at this tilt (°)')
-    parser.add_argument('--placement', choices=[p.name for p in ReprojectionPlacement], default='', help='where the frame is straightened; left out, on the PC, the two models on the camera')
     parser.add_argument('--rotation', type=int, choices=[int(r) for r in Rotation], default=int(Rotation.DEG_0))
     parser.add_argument('--start', type=int, default=None, help='with --recording, the first frame fed; left out, the in marker\'s')
     parser.add_argument('--swing', type=float, default=0.0, help='with --recording, added to every second frame\'s tilt (°)')
@@ -854,10 +851,8 @@ def main(argv: list[str] | None = None) -> int:
     settings.initialize()
     pose_model = PoseDetectorModel[args.pose_model]
     model_pipeline: ModelPipeline = ModelPipeline[args.model_pipeline]
-    placement: ReprojectionPlacement = (ReprojectionPlacement[args.placement] if args.placement
-                                        else ReprojectionPlacement.CAMERA if model_pipeline.poses else ReprojectionPlacement.PC)
     if args.pc:
-        placement, model_pipeline = ReprojectionPlacement.PC, ModelPipeline.OFF
+        model_pipeline = ModelPipeline.OFF
     setup = app_setup(args.app, args.interval)
     if args.compensation:
         return probe_compensation(settings, setup)
@@ -868,7 +863,7 @@ def main(argv: list[str] | None = None) -> int:
                 logger.error(f'{args.app} has no depth: --live-depth takes --app deep_flow')
                 return 1
             sensors = LiveSensors(settings, setup.camera.cam_0, args.live_sensor, DepthModel[args.depth] if args.live_depth else None)
-        return probe_recording(settings, model_pipeline, placement, setup, pc_model_settings(args.app, setup, pose_model),
+        return probe_recording(settings, model_pipeline, setup, pc_model_settings(args.app, setup, pose_model),
                                Path(args.recording), args.warm_up, args.seconds, args.image, args.start, args.swing, with_pc=args.pc, node_times=args.node_times, sensors=sensors)
     depth_model: DepthModel = DepthModel.OFF if args.no_depth else DepthModel[args.depth]
     depth: DepthSettings = DepthSettings()
@@ -877,7 +872,7 @@ def main(argv: list[str] | None = None) -> int:
     frames: list[CameraFrame] = []
     depths: list[CameraFrame] = []
     tracklets: list[list[CameraTracklet]] = []
-    camera = Camera(settings, depth_model=depth_model, depth=depth, ir_lights=settings.ir_lights, model_pipeline=model_pipeline, reprojection_placement=placement,
+    camera = Camera(settings, depth_model=depth_model, depth=depth, ir_lights=settings.ir_lights, model_pipeline=model_pipeline,
                     **model_pipeline_settings(setup))
     camera.add_frame_callback(lambda frame: (frames if frame.kind == FrameType.VIDEO else depths).append(frame))
     poses: list[CameraPoses] = []

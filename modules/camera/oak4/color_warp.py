@@ -30,7 +30,7 @@ class Warp:
         counted at their centers."""
         homography: np.ndarray = np.eye(3)                              # a straight pixel to the source's
         if self.reprojection is not None:
-            assert isinstance(self.reprojection, PerspectiveReprojection)   # `check_placement` refuses a cylinder
+            assert isinstance(self.reprojection, PerspectiveReprojection)   # `check_projection` refuses a cylinder
             homography = self.reprojection.homography()
         if self.mirror:
             homography = homography @ np.array([[-1.0, 0.0, self.size(size)[0]], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])

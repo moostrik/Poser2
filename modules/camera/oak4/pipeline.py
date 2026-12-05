@@ -10,7 +10,7 @@ import logging
 import depthai as dai
 
 
-from .. import Projection, ReprojectionPlacement, require_placement
+from .. import Projection
 from .depth_match import CAPTURE_TOLERANCE
 from ..oak_device import add_system_logger, CameraPersonDetectorSettings, IMU_RATE_HZ
 from ..geometry import CameraResolution
@@ -115,13 +115,12 @@ def add_warped_clips(pipeline: dai.Pipeline, warp: ColorWarpNodes) -> tuple[dai.
     return script.outputs[CLIPS_OUTPUT], script.inputs[CLIPS_INPUT]
 
 
-def check_placement(placement: ReprojectionPlacement, projection: Projection) -> None:
-    """Refuses a placement of the reprojection the OAK4 cannot run. The color frame's models take it as it is or
-    straightened on the device, by a homography, so no panorama."""
-    require_placement(placement, set(ReprojectionPlacement), "the OAK4's color frame")
-    if placement == ReprojectionPlacement.CAMERA and projection == Projection.CYLINDRICAL:
-        raise ValueError("the OAK4's color frame: reprojection_placement CAMERA with projection CYLINDRICAL is not "
-                         "built; its device warp is a homography, which a panorama is not")
+def check_projection(projection: Projection) -> None:
+    """Refuses a projection the models' copy cannot be straightened to: the device warp is a homography, so no
+    panorama."""
+    if projection == Projection.CYLINDRICAL:
+        raise ValueError("the OAK4's color frame: models with projection CYLINDRICAL are not built; their copy is "
+                         "straightened by the device warp, a homography, which a panorama is not")
 
 
 def build_pipeline(

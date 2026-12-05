@@ -12,7 +12,7 @@ import depthai as dai
 from numpy import ndarray
 
 from .. import TrackletDict, CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraMasks, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraMasksCallback, CameraPosesCallback, \
-    CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ClipFrame, ClipInfo, ClipSource
+    CameraTrackletCallback, TiltCorrection, Reprojection, ClipFrame, ClipInfo, ClipSource
 from ..geometry import rectilinear_field
 from ..oak_device import clock_offset, capture_time, frame_readings, imu_rotation_to_camera, log_connected_sensors, ColorSensorSettings, \
     IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, system_readings, \
@@ -29,7 +29,7 @@ from .messages import packed_nv12
 from .models import PIPELINES, ModelPipeline
 from .player_masks import PlayerMasksReceiver
 from .sensor import SENSOR_SOCKET, DepthModel, direct_size
-from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, ModelPipelineOutputs, PipelineOutputs
+from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_projection, ModelPipelineOutputs, PipelineOutputs
 from .pose_crop import CameraPoseCropSettings
 from .pose_gather import PoseGatherReceiver
 from .slot_join import SlotJoinReceiver
@@ -57,15 +57,14 @@ class Camera(Thread):
                  depth: DepthSettings | None = None, ir_lights: IrLightSettings | None = None,
                  clips: ClipSource | None = None,
                  model_pipeline: ModelPipeline = ModelPipeline.OFF, detector: CameraPersonDetectorSettings | None = None,
-                 crop: CameraPoseCropSettings | None = None, max_players: int = 1,
-                 reprojection_placement: ReprojectionPlacement = ReprojectionPlacement.PC) -> None:
+                 crop: CameraPoseCropSettings | None = None, max_players: int = 1) -> None:
         """`depth_model`: the camera delivers depth, its own Neural Depth or with `clips` the recording's, by the live
         filters of `depth`; OFF, no depth. `ir_lights`: the device's IR lights, which light the mono cameras for
         depth; None, the camera leaves them as they are.
-        `model_pipeline`: the models that run on the camera, its detector with the thresholds of `detector`, a mask pipeline
-        with each frame's player masks (`add_masks_callback`); a pose pipeline picks the up to `max_players` players it
-        poses by the gates of `crop`, and cuts their crops by its padding. `reprojection_placement`: where
-        the color frame's models' copy is straightened."""
+        `model_pipeline`: the models that run on the camera, on its straightened copy of the color frame, its detector
+        with the thresholds of `detector`, a mask pipeline with each frame's player masks (`add_masks_callback`); a pose
+        pipeline picks the up to `max_players` players it poses by the gates of `crop`, and cuts their crops by its
+        padding."""
         if not isinstance(settings.sensor, ColorSensorSettings):
             raise ValueError('the OAK4: mono video is not built; its sensor group is not a color one')
         if depth_model != DepthModel.OFF and depth is None:
@@ -104,11 +103,8 @@ class Camera(Thread):
         self.ir_light_settings: IrLightSettings | None = ir_lights
         self.delivers_depth: bool =     depth_model != DepthModel.OFF
         self.depth_model: DepthModel =  depth_model if clips is None else DepthModel.OFF     # on the device: a recording's depth is its own
-        check_placement(reprojection_placement, settings.projection)
-        if model_pipeline.poses and reprojection_placement != ReprojectionPlacement.CAMERA:
-            raise ValueError(f'the OAK4: model_pipeline {model_pipeline.name} with reprojection_placement PC is not built; its '
-                             f'poses are in the straight image')
-        self.on_device: bool =          reprojection_placement == ReprojectionPlacement.CAMERA
+        if model_pipeline != ModelPipeline.OFF:
+            check_projection(settings.projection)
 
         self.resolution: CameraResolution = settings.resolution     # until `_take_link` knows the link
         self.frame_size: tuple[int, int] = (0, 0)
@@ -185,9 +181,9 @@ class Camera(Thread):
 
     @property
     def warps(self) -> bool:
-        """The camera straightens and mirrors its models' copy of the color frames: at CAMERA, the sensor's and a
-        recording's that are not straight."""
-        return self.on_device and (self.clips is None or self.raw_clips)
+        """The camera straightens and mirrors its models' copy of the color frames: with a model pipeline, the sensor's
+        and a recording's that are not straight."""
+        return self.model_pipeline != ModelPipeline.OFF and (self.clips is None or self.raw_clips)
 
     @property
     def straightened(self) -> bool:

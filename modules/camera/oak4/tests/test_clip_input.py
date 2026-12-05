@@ -13,8 +13,8 @@ from unittest.mock import MagicMock, patch
 import depthai as dai
 import numpy as np
 
-from modules.camera import CameraFrame, CameraTracklets, ClipFrame, ClipInfo, DepthAlignment, FrameReadings, FrameType, ReprojectionPlacement, SourceFrame
-from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
+from modules.camera import CameraFrame, CameraTracklets, ClipFrame, ClipInfo, DepthAlignment, FrameReadings, FrameType, SourceFrame
+from modules.camera.oak4 import DepthSettings, ModelPipeline, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.clip_input import ClipInput, FRAME_STREAM, WARP_STREAM
 from modules.camera.oak4.messages import packed_nv12
@@ -127,10 +127,11 @@ class ClipInputTest(unittest.TestCase):
 
 
 class ClipCameraTest(unittest.TestCase):
-    def camera(self, recording: ClipInfo, placement: ReprojectionPlacement = ReprojectionPlacement.PC) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
-        """A camera fed `recording`, open as far as its clip input."""
+    def camera(self, recording: ClipInfo, models: bool = False) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
+        """A camera fed `recording`, with a model pipeline or none, open as far as its clip input."""
         settings = Oak4CameraSettings()
-        camera = Camera(settings, clips=MagicMock(), reprojection_placement=placement)
+        camera = Camera(settings, clips=MagicMock(), model_pipeline=ModelPipeline.PERSONS if models else ModelPipeline.OFF,
+                        detector=MagicMock())
         camera._info_callback(recording)
         camera._set_resolution(settings.resolution)
         camera._read_frame_lens()
@@ -180,12 +181,12 @@ class ClipCameraTest(unittest.TestCase):
             camera._video_callback('video', queue.sent[0])
             self.assertIsNone(frames[0].reprojection)
 
-    def on_device(self, recording: ClipInfo) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
-        """The same, the camera straightening its frames itself."""
-        return self.camera(recording, ReprojectionPlacement.CAMERA)
+    def with_models(self, recording: ClipInfo) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
+        """The same, with a model pipeline: the camera straightens its models' copy itself."""
+        return self.camera(recording, models=True)
 
-    def test_at_camera_each_frame_goes_in_with_the_warp_of_its_own_reading(self) -> None:
-        camera, queue, frames = self.on_device(info(mirror=True))
+    def test_with_models_each_frame_goes_in_with_the_warp_of_its_own_reading(self) -> None:
+        camera, queue, frames = self.with_models(info(mirror=True))
         expected: list[np.ndarray] = []
         corrections: list = []
         for number, read in enumerate((readings(10.0, 2.0), readings(20.0, 3.0), None)):
@@ -205,8 +206,8 @@ class ClipCameraTest(unittest.TestCase):
             self.assertIs(frame.reprojection, correction)
             self.assertEqual((frame.mirror, frame.straightened, frame.intrinsics), (True, False, LENS))
 
-    def test_at_camera_a_straight_recording_gets_no_warp(self) -> None:
-        camera, queue, frames = self.on_device(info(True))
+    def test_with_models_a_straight_recording_gets_no_warp(self) -> None:
+        camera, queue, frames = self.with_models(info(True))
         self.assertFalse(camera.warps)
         camera._clip_callback(clip(read=readings(10.0)))
         self.assertIsInstance(queue.sent[0], dai.ImgFrame)
@@ -214,23 +215,22 @@ class ClipCameraTest(unittest.TestCase):
         self.assertEqual((frames[0].reprojection, frames[0].mirror, frames[0].straightened, frames[0].intrinsics),
                          (None, False, True, LENS))
 
-    def test_what_its_models_find_is_marked_as_they_saw_the_frame(self) -> None:
-        for recording, at_pc in ((info(), False), (info(True), True), (info(None), True)):
-            for placement, marked in ((ReprojectionPlacement.PC, at_pc), (ReprojectionPlacement.CAMERA, True)):
-                camera, _, _ = self.camera(recording, placement)
-                found: list[CameraTracklets] = []
-                camera.add_tracklet_callback(found.append)
-                camera._emit_tracklets([], 1.0, 1.0, None)
-                self.assertEqual(found[0].straightened, marked)
+    def test_what_its_models_find_is_in_the_straight_image_whatever_the_recording(self) -> None:
+        for recording in (info(), info(True), info(None)):
+            camera, _, _ = self.camera(recording, models=True)
+            found: list[CameraTracklets] = []
+            camera.add_tracklet_callback(found.append)
+            camera._emit_tracklets([], 1.0, 1.0, None)
+            self.assertTrue(found[0].straightened)
 
-    def test_at_pc_a_raw_recording_s_frames_are_not_straight(self) -> None:
+    def test_without_models_a_raw_recording_s_frames_are_not_straight(self) -> None:
         camera, queue, frames = self.camera(info())
         camera._clip_callback(clip(read=readings(10.0)))
         camera._video_callback('video', queue.sent[0])
         self.assertFalse(frames[0].straightened)
 
-    def fed_depth(self, placement: ReprojectionPlacement = ReprojectionPlacement.PC, depth: bool = True) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
-        camera, queue, frames = self.camera(replace(info(mirror=True), depth=depth, depth_alignment=ALIGNMENT), placement)
+    def fed_depth(self, models: bool = False, depth: bool = True) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
+        camera, queue, frames = self.camera(replace(info(mirror=True), depth=depth, depth_alignment=ALIGNMENT), models)
         camera.depth_settings, camera.delivers_depth = DepthSettings(), True
         return camera, queue, frames
 
@@ -250,8 +250,8 @@ class ClipCameraTest(unittest.TestCase):
                                cast(dai.ImgFrame, cast(dai.MessageGroup, message)[FRAME_STREAM]))
 
     def test_a_depth_goes_out_after_its_color_with_its_stamp_and_its_correction(self) -> None:
-        for placement in ReprojectionPlacement:
-            camera, queue, frames = self.fed_depth(placement)
+        for models in (False, True):
+            camera, queue, frames = self.fed_depth(models)
             for number in range(3):
                 self.send(camera, number)
             self.assertEqual(frames, [])

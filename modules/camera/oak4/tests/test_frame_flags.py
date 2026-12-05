@@ -7,13 +7,14 @@ from unittest.mock import MagicMock
 import depthai as dai
 import numpy as np
 
-from modules.camera import CameraFrame, FrameType, Projection, ReprojectionPlacement
-from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
+from modules.camera import CameraFrame, FrameType, Projection
+from modules.camera.oak4 import DepthSettings, ModelPipeline, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 
 
-def on_device(depth: DepthSettings | None = None, **settings) -> Camera:
-    return Camera(Oak4CameraSettings(**settings), depth=depth, reprojection_placement=ReprojectionPlacement.CAMERA)
+def with_models(depth: DepthSettings | None = None, **settings) -> Camera:
+    """A camera with a model pipeline, which straightens its models' copy itself."""
+    return Camera(Oak4CameraSettings(**settings), depth=depth, model_pipeline=ModelPipeline.PERSONS, detector=MagicMock())
 
 
 def emitted(camera: Camera) -> CameraFrame:
@@ -51,8 +52,8 @@ class FrameFlagsTest(unittest.TestCase):
         camera = Camera(Oak4CameraSettings(view_tilt=12.0, tilt_correction=False))
         self.assertEqual((camera.tilt_correction.view_tilt, camera.tilt_correction.enabled), (12.0, False))
 
-    def test_the_color_is_delivered_alike_on_either_placement(self) -> None:
-        for camera in (Camera(Oak4CameraSettings(mirror=True, tilt_correction=True)), on_device(mirror=True, tilt_correction=True)):
+    def test_the_color_is_delivered_alike_with_models_or_without(self) -> None:
+        for camera in (Camera(Oak4CameraSettings(mirror=True, tilt_correction=True)), with_models(mirror=True, tilt_correction=True)):
             lens = [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]]
             camera._intrinsics = lens
             camera.frame_size = (640, 480)
@@ -61,32 +62,32 @@ class FrameFlagsTest(unittest.TestCase):
             assert frame.reprojection is not None
             self.assertEqual((frame.reprojection.tilt, frame.mirror, frame.straightened, frame.intrinsics), (20.0, True, False, lens))
 
-    def test_the_sensor_s_frames_are_not_straight_on_either_placement(self) -> None:
+    def test_the_sensor_s_frames_are_not_straight_with_models_or_without(self) -> None:
         self.assertFalse(emitted(Camera(Oak4CameraSettings())).straightened)
-        self.assertFalse(emitted(on_device()).straightened)
+        self.assertFalse(emitted(with_models()).straightened)
 
     def test_a_depth_is_never_straight(self) -> None:
-        for camera in (Camera(Oak4CameraSettings()), on_device()):
+        for camera in (Camera(Oak4CameraSettings()), with_models()):
             frames: list[CameraFrame] = []
             camera.running = True
             camera.add_frame_callback(frames.append)
             camera._emit_frame(FrameType.DEPTH, np.zeros((6, 4), np.uint16), 1.0, 1.0)
             self.assertFalse(frames[0].straightened)
 
-    def test_what_the_models_find_is_marked_as_they_saw_the_frame(self) -> None:
-        for camera, straight in ((Camera(Oak4CameraSettings()), False), (on_device(), True)):
-            found: list = []
-            camera.running = True
-            for add in (camera.add_tracklet_callback, camera.add_poses_callback, camera.add_masks_callback):
-                add(found.append)
-            camera._emit_tracklets([], 1.0, 1.0, None)
-            camera._emit_poses([], 1.0)
-            camera._emit_masks(1.0, None, frozenset())
-            self.assertEqual([(type(each).__name__, each.straightened) for each in found],
-                             [('CameraTracklets', straight), ('CameraPoses', straight), ('CameraMasks', straight)])
+    def test_what_the_models_find_is_in_the_straight_image(self) -> None:
+        camera = with_models()
+        found: list = []
+        camera.running = True
+        for add in (camera.add_tracklet_callback, camera.add_poses_callback, camera.add_masks_callback):
+            add(found.append)
+        camera._emit_tracklets([], 1.0, 1.0, None)
+        camera._emit_poses([], 1.0)
+        camera._emit_masks(1.0, None, frozenset())
+        self.assertEqual([(type(each).__name__, each.straightened) for each in found],
+                         [('CameraTracklets', True), ('CameraPoses', True), ('CameraMasks', True)])
 
     def test_a_new_reprojection_goes_to_the_device_once(self) -> None:
-        camera = on_device()
+        camera = with_models()
         camera._intrinsics = [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]]
         camera.frame_size = (640, 480)
         queue = MagicMock()
@@ -95,12 +96,12 @@ class FrameFlagsTest(unittest.TestCase):
             camera._update_correction(tilt, 0.0)
         self.assertEqual(queue.send.call_count, 2)
 
-    def test_the_color_placed_on_the_device_takes_depth_and_refuses_a_panorama(self) -> None:
-        with self.assertRaisesRegex(ValueError, "color frame.*CAMERA with projection CYLINDRICAL"):
-            on_device(projection=Projection.CYLINDRICAL)
+    def test_models_take_depth_and_refuse_a_panorama(self) -> None:
+        with self.assertRaisesRegex(ValueError, "color frame: models with projection CYLINDRICAL"):
+            with_models(projection=Projection.CYLINDRICAL)
         depth = DepthSettings()
-        on_device(depth)
-        Camera(Oak4CameraSettings(projection=Projection.CYLINDRICAL), depth=depth)      # at PC it runs both
+        with_models(depth)
+        Camera(Oak4CameraSettings(projection=Projection.CYLINDRICAL), depth=depth)      # without models it runs both
 
     def test_no_frame_after_stop(self) -> None:
         camera = Camera(Oak4CameraSettings())

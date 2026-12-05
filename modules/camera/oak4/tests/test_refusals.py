@@ -4,7 +4,6 @@ lights, or without their settings, has no IR stage. Runs without a device, on a 
 import unittest
 from unittest.mock import MagicMock
 
-from modules.camera import ReprojectionPlacement
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.models import ModelPipeline
 from modules.camera.oak4.sensor import DepthModel
@@ -21,7 +20,7 @@ class _MonoCameraSettings(Oak4CameraSettings):
 class RefusalTest(unittest.TestCase):
     def test_a_sensor_group_that_is_not_a_color_one_is_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, 'mono video is not built'):
-            Camera(_MonoCameraSettings(device_id='A'), reprojection_placement=ReprojectionPlacement.CAMERA)
+            Camera(_MonoCameraSettings(device_id='A'))
 
     def test_a_model_pipeline_refuses_an_app_without_what_it_runs_by(self) -> None:
         settings, pose_pipeline = Oak4CameraSettings(device_id='A'), ModelPipeline.POSES_L
@@ -34,11 +33,6 @@ class RefusalTest(unittest.TestCase):
     def test_depth_refuses_an_app_without_its_filters(self) -> None:
         with self.assertRaisesRegex(ValueError, 'NEURAL_480 takes the filters of a depth group'):
             Camera(Oak4CameraSettings(device_id='A'), depth_model=DepthModel.NEURAL_480)
-
-    def test_a_pose_pipeline_refuses_frames_that_are_not_straight(self) -> None:
-        with self.assertRaisesRegex(ValueError, 'POSES_MASKS_M with reprojection_placement PC'):
-            Camera(Oak4CameraSettings(device_id='A'), model_pipeline=ModelPipeline.POSES_MASKS_M, detector=MagicMock(),
-                   crop=MagicMock())
 
     def test_a_camera_without_ir_lights_or_their_settings_has_no_ir_stage(self) -> None:
         lit: list[tuple[list[tuple[str, int, int]], bool, bool]] = [

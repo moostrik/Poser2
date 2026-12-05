@@ -8,7 +8,7 @@ OAK4, their depth beside it.
 import time
 from functools import partial
 
-from modules.camera import CameraHealth, CameraTracklets, ReprojectionPlacement, TiltCorrection, TrackletDict
+from modules.camera import CameraHealth, CameraTracklets, TiltCorrection, TrackletDict
 from modules.camera.oak4 import Camera, DepthModel, ModelPipeline, picker_gates
 from modules.recording import Player, Recorder, Track, replay
 from modules.settings import SettingsStore
@@ -76,8 +76,7 @@ class DeepFlowMain:
             for i in range(num_cams):           # live, or in -sim fed the recordings, their depth beside
                 cam = self.settings.setup.camera.cameras[i]
                 self.cameras.append(Camera(cam, cam_id=i, depth_model=DepthModel.NEURAL_480, depth=cam.depth, ir_lights=cam.ir_lights, clips=self.player,
-                                           model_pipeline=ModelPipeline.POSES_L, detector=perception.camera_person_detector, crop=perception.camera_pose_crop, max_players=max_players,
-                                           reprojection_placement=ReprojectionPlacement.CAMERA))
+                                           model_pipeline=ModelPipeline.POSES_L, detector=perception.camera_person_detector, crop=perception.camera_pose_crop, max_players=max_players))
         self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # POSES — the camera's, in a replay the recording's as the camera's, made into the pose pipeline's frames
         self.pose_producer = CameraPoseProducer(max_players)

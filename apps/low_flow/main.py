@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable
 from functools import partial
 
-from modules.camera import CameraMasks, CameraHealth, CameraTracklets, ReprojectionPlacement, TiltCorrection, TrackletDict
+from modules.camera import CameraMasks, CameraHealth, CameraTracklets, TiltCorrection, TrackletDict
 from modules.camera.oak4 import Camera, ModelPipeline, direct_size, picker_gates
 from modules.recording import Player, Recorder, Track, replay
 from modules.settings import SettingsStore
@@ -78,8 +78,7 @@ class LowFlowMain:
             for i in range(num_cams):           # live, or in -sim fed the recordings: on CAMERA with its model pipeline
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player,
                                            model_pipeline=ModelPipeline.POSES_MASKS_L if on_camera else ModelPipeline.OFF,
-                                           detector=perception.camera_person_detector, crop=perception.camera_pose_crop, max_players=max_players,
-                                           reprojection_placement=ReprojectionPlacement.CAMERA if on_camera else ReprojectionPlacement.PC))
+                                           detector=perception.camera_person_detector, crop=perception.camera_pose_crop, max_players=max_players))
         self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # The camera's thread only hands its frames over: to the uploader and to the recorder as they came
         for source in self.cameras:

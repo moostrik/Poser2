@@ -72,10 +72,10 @@ One job: hand an app a camera. That is three things.
   `reprojection_placement` places the reprojection, a stage of the data pipeline: `CAMERA`, the camera's own mesh
   (the OAK-D's warp) or homography (the OAK4's color for its models, its frame straightened on the PC, [OAK4.md](oak4/OAK4.md#the-color-warp)),
   or `PC`, the uploader's GPU grid (the OAK-D's and the OAK4's color
-  frames, the webcam, the Vimba). It is a setting of the OAK-D (`reprojection_placement`); on the OAK4 the app passes it
-  to the constructor. white_space and hd_trio place it on the device, as their detector runs on the
-  OAK-D and hd_trio's recordings come from its warp; deep_flow on the camera and low_flow where its perception
-  runs (`device`), so the models see the straight image on either side. deep_flow's depth is aligned on the PC.
+  frames, the webcam, the Vimba). It is a setting of the OAK-D (`reprojection_placement`); the OAK4 straightens its
+  models' copy on the camera whenever it has models, and its frame on the PC. white_space and hd_trio place it on the
+  device, as their detector runs on the OAK-D and hd_trio's recordings come from its warp; so the models see the
+  straight image on either side. deep_flow's depth is aligned on the PC.
   A reprojection carries its source's size (`Reprojection.source_size`), as the OAK-D's raw
   frame is not its straight image's size through the rotation; the boxes, the image and the depth are moved by it.
   Tracklets are straightened in the upload, by the reprojection and mirror of the frame they were found in
@@ -83,8 +83,8 @@ One job: hand an app a camera. That is three things.
   device hands them on marked straight. Recording follows the
   placement ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)). A backend runs the placement its device can
   and refuses another at open with an error that names it
-  (`require_placement`): the OAK4's color at `CAMERA` not as a
-  panorama (`check_placement`), and the PC builds no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its rotation alone, whatever
+  (`require_placement`): the OAK4's models not on a
+  panorama (`check_projection`), and the PC builds no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its rotation alone, whatever
   its projection.
 - Nothing in the show reads a camera's readings: they are for setting the rig up. Each part of a camera carries its
   own, `Field.DISPLAY`, in its own group: the camera its `health` and `running` (`SourceSettings`, which `CameraSettings`
@@ -449,7 +449,7 @@ settings file keeps them when saved. Every open builds its mesh from them, the z
 (`calibrated_orientation`). A camera never straightened, or without the
 group, opens at 0 and 0. The callback only sets an event; the camera's thread writes the fields, closes and opens
 (about 8 s on the OAK-D). With no IMU reading, with clips or with `tilt_correction` off it logs and does nothing.
-A camera whose frame follows the IMU (at `PC`, and the OAK4's color at either placement) has no warp group and no button. Each
+A camera whose frame follows the IMU (at `PC`, and the OAK4's color) has no warp group and no button. Each
 camera's button is its own, as a shared one
 fires every camera (`Field.fire`); white_space's and hd_trio's camera group has one that presses each camera's in
 turn. The IMU keeps being read while running, and the IMU's `health` turns amber when the tripod moved since the
@@ -545,7 +545,7 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | `oak4/`              | the OAK4: `camera`, `clip_input`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,     |
 |                      | `messages`, `models`, `slot_join`, `depth_frames` (with `depth_match`), `calibration`               |
 |                      | (the color frame's lens), `color_warp`, `tracker`; the pose pipeline's `nms`, `player_picker`,      |
-|                      | `pose_crop`, `pose_gather`, `pose_box`, `player_masks` and `lost_poses`; each stage's file holds   |
+|                      | `pose_crop`, `pose_gather`, `pose_box`, `player_masks` and `lost_poses`; each stage's file holds    |
 |                      | its receiver on the PC beside its nodes                                                             |
 | `vimba/`, `webcam/`  | the Mako over GigE, the PC's own camera                                                             |
 
