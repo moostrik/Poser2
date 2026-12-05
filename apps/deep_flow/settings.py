@@ -35,8 +35,10 @@ class Stage(IntEnum):
 # ---------------------------------------------------------------------------
 
 class DeepFlowCameraSettings(Oak4CameraSettings):
-    """deep_flow's OAK4: an OAK4's settings, its depth and the IR lights the depth sees by."""
-    depth:     Group[DepthSettings]   = Group(DepthSettings, description="The depth: its rate and its filters, live")
+    """deep_flow's OAK4: an OAK4's settings, the folder of its camera pipeline's model files, its depth and the IR
+    lights the depth sees by."""
+    model_path: Field[str]            = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
+    depth:    Group[DepthSettings]   = Group(DepthSettings, description="The depth: its rate and its filters, live")
     ir_lights: Group[IrLightSettings] = Group(IrLightSettings, description="The device's IR lights, which light the depth's view")
 
 

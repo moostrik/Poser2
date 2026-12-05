@@ -467,7 +467,7 @@ and within a run each frame's points repeat to the bit when it comes round.
 
 The PC's pipeline straightened at `PC`, the camera's at `CAMERA` (the pose stages), both fed `20261112-130105_show_v2` from frame
 600 at 50 fps over USB, every second frame's tilt 5° further, 10 s after 3 s, one player in every frame, 2026-11-30,
-depthai 3.12.2 (`oak4_probe.py`, `--pc` and `--model-pipeline`). Median (p95), ms:
+depthai 3.12.2 (`oak4_probe.py`, `--pc` and `--camera-pipeline`). Median (p95), ms:
 
 | Step | PC, duration     | PC, arrival | Camera, duration | Camera, arrival |
 |------|------------------|-------------|------------------|-----------------|

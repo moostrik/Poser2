@@ -1,4 +1,4 @@
-"""DeepFlowCameraPipeline: what deep_flow runs on each OAK4, the same fed and live: the persons found and tracked, the
+"""DeepFlowCameraPipeline: what deep_flow runs on each OAK4, the same fed and live: the players found and tracked, the
 players posed on the camera, and Neural Depth."""
 
 from pathlib import Path

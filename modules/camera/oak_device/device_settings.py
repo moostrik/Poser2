@@ -1,16 +1,14 @@
-"""The settings both OAK cameras have and mean the same on: the rig camera's, the device to open and its model files;
-and the device warp's calibration (`WarpSettings`), a group an app's camera class adds when its warp runs on the
-device."""
+"""The settings both OAK cameras have and mean the same on: the rig camera's and the device to open; and the device
+warp's calibration (`WarpSettings`), a group an app's camera class adds when its warp runs on the device."""
 
 from .. import RigCameraSettings
 from modules.settings import BaseSettings, Field, Widget
 
 
 class OakDeviceSettings(RigCameraSettings):
-    """An OAK camera: the rig camera's settings, the device to open and the folder of its model files, and what the
-    device reports of its load and its link."""
+    """An OAK camera: the rig camera's settings, the device to open, and what the device reports of its load and its
+    link."""
     device_id:      Field[str]   = Field("", access=Field.INIT, block=True, description="Device ID: the OAK-D's MxID, the OAK4's serial or IP; empty opens the first OAK4 found")
-    model_path:     Field[str]   = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
 
     cpu:            Field[float] = Field(0.0, access=Field.DISPLAY, block=True, unit="%", description="Camera CPU use, all cores")
     memory:         Field[float] = Field(0.0, access=Field.DISPLAY, unit="%", description="Camera memory in use")

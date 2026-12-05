@@ -41,6 +41,7 @@ class OakCameraSettings(OakDeviceSettings):
                                          description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
     reprojection_placement: Field[ReprojectionPlacement] = Field(ReprojectionPlacement.CAMERA, access=Field.INIT,
                                          description="Where the frame is straightened: CAMERA, its warp; PC, the uploader")
+    model_path:     Field[str]   = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
 
     sensor:       Group[OakSensorSettings]   = Group(OakSensorSettings, description="The sensor's exposure")
     ir_lights:    Group[IrLightSettings]     = Group(IrLightSettings, description="The device's IR lights")

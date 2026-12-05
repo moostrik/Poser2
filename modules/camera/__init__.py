@@ -3,10 +3,10 @@ from .source import         CameraSource, CameraFrameCallback, CameraTrackletCal
 from .frame import          FrameType, FrameReadings, SourceFrame, DepthAlignment, CameraFrame, \
                             bgr_frame, straight_image, straight_corners
 from .tracklet import       TrackingStatus, CameraTracklet, CameraTracklets, CameraCrop, CameraMasks, CameraPose, CameraPoses, NO_SLOT, \
-                            TrackerAnnotation, Tracklet, TrackletCallback, TrackletDict, TrackletDictCallback, TrackletListCallback
+                            TrackerAnnotation, Tracklet, TrackletDict, TrackletDictCallback, TrackletListCallback
 from .camera_players import CameraPlayers, named_tracklets
 from .settings import       SourceSettings, CameraSettings, RigCameraSettings, StreamSettings, ImuReadoutSettings, ImuSettings, Rotation, Projection
-from .stream_meter import   StreamMeter, FPS_TOLERANCE
+from .stream_meter import   StreamMeter
 from .imu_readout import    ImuReadout
 from .camera_status import  CameraStatus, CameraParts, HasCameraStatus
 from .camera_health import  CameraHealth, CameraHealthSettings

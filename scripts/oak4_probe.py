@@ -76,7 +76,7 @@ from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import FrameDict, configure_features, decode_simcc, has_points  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
-from modules.settings import Group, SettingsStore  # noqa: E402
+from modules.settings import Field, Group, SettingsStore  # noqa: E402
 from modules.tracker import PerCamTracker, OcSortTracker  # noqa: E402
 from modules.utils import Broadcast, DropWarning, PerformanceTimer, Rect, Waker  # noqa: E402
 from scripts.drop_tally import DropTally  # noqa: E402
@@ -210,8 +210,8 @@ def spread(values: list[float]) -> str:
     return f'median {np.median(ms):.1f}, p95 {np.percentile(ms, 95):.1f}, max {ms.max():.1f} ms'
 
 
-class ProbedPipeline(IntEnum):
-    """The pipelines the probe writes out, by the models on the camera."""
+class ProbedCameraPipeline(IntEnum):
+    """The camera pipelines the probe writes out, by the models on the camera."""
     OFF =           0       # no model
     PERSONS =       1       # YOLO26n: boxes and their tracklets (`PersonsPipeline`)
     POSES_L =       2       # YOLO26n, then RTMPose-l on each picked player's crop (`PosesPipeline`)
@@ -377,18 +377,18 @@ class PosesPipeline:
         self._masks_callbacks(CameraMasks(0, timestamp, image, slots, straightened=True))
 
 
-def probed_pipeline(probed: ProbedPipeline, settings: Oak4CameraSettings, setup,
-                    depth_model: DepthModel | None) -> CameraPipeline | None:
+def probed_camera_pipeline(probed: ProbedCameraPipeline, settings: 'ProbeCameraSettings', setup,
+                           depth_model: DepthModel | None) -> CameraPipeline | None:
     """The pipeline the probe writes out for `probed`, by the app's `setup`; for OFF Neural Depth alone, or none."""
     models: Path = Path(settings.model_path)
     perception = setup.perception
-    if probed == ProbedPipeline.OFF:
+    if probed == ProbedCameraPipeline.OFF:
         return DepthPipeline(depth_model) if depth_model is not None else None
-    if probed == ProbedPipeline.PERSONS:
+    if probed == ProbedCameraPipeline.PERSONS:
         return PersonsPipeline(models, perception.camera_person_detector, depth_model)
-    pose_archive: str = RTMPOSE_L_ARCHIVE if probed in (ProbedPipeline.POSES_L, ProbedPipeline.POSES_MASKS_L) else RTMPOSE_M_ARCHIVE
+    pose_archive: str = RTMPOSE_L_ARCHIVE if probed in (ProbedCameraPipeline.POSES_L, ProbedCameraPipeline.POSES_MASKS_L) else RTMPOSE_M_ARCHIVE
     return PosesPipeline(models, perception.camera_person_detector, perception.camera_pose_crop, setup.max_players,
-                         pose_archive, probed in (ProbedPipeline.POSES_MASKS_L, ProbedPipeline.POSES_MASKS_M), depth_model)
+                         pose_archive, probed in (ProbedCameraPipeline.POSES_MASKS_L, ProbedCameraPipeline.POSES_MASKS_M), depth_model)
 
 
 class PosePipelineOutputs:
@@ -774,11 +774,12 @@ def draw(frame: CameraFrame, message: CameraTracklets, poses: dict[int, np.ndarr
 
 
 class ProbeCameraSettings(Oak4CameraSettings):
-    """The camera under test, with a depth to read and the IR lights it sees by."""
+    """The camera under test, the folder of its model files, and the IR lights its depth sees by."""
+    model_path: Field[str] = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
     ir_lights: Group[IrLightSettings] = Group(IrLightSettings)
 
 
-def probe_recording(settings: Oak4CameraSettings, probed: ProbedPipeline, camera_pipeline: CameraPipeline | None, setup,
+def probe_recording(settings: Oak4CameraSettings, probed: ProbedCameraPipeline, camera_pipeline: CameraPipeline | None, setup,
                     models: PcModelSettings, folder: Path, warm_up: float, seconds: float, image: str, start: int | None,
                     swing: float, with_pc: bool = False, node_times: bool = False, sensors: LiveSensors | None = None) -> int:
     """The camera fed `folder`, with `camera_pipeline` (`probed`, by the app's `setup`): `warm_up` s, then `seconds`
@@ -991,8 +992,8 @@ def main(argv: list[str] | None = None) -> int:
     times = parser.add_mutually_exclusive_group()
     times.add_argument('--pc', action='store_true', help="with --recording, time the PC's stages on the frames, no model on the camera")
     times.add_argument('--node-times', action='store_true', help="with --recording, report the time each of the camera's nodes takes")
-    parser.add_argument('--model-pipeline', choices=[c.name for c in ProbedPipeline], default=ProbedPipeline.PERSONS.name,
-                        help='the models on the device (`ProbedPipeline`)')
+    parser.add_argument('--camera-pipeline', choices=[c.name for c in ProbedCameraPipeline], default=ProbedCameraPipeline.PERSONS.name,
+                        help='the camera pipeline the probe writes out, by the models on the device (`ProbedCameraPipeline`)')
     parser.add_argument('--pose-model', choices=[m.name for m in PoseDetectorModel], default=PoseDetectorModel.RTMPOSE_L.name,
                         help="the PC's pose model")
     parser.add_argument('--compensation', action='store_true',
@@ -1019,14 +1020,14 @@ def main(argv: list[str] | None = None) -> int:
     settings.view_tilt = args.view_tilt or 0.0
     settings.initialize()
     pose_model = PoseDetectorModel[args.pose_model]
-    probed: ProbedPipeline = ProbedPipeline[args.model_pipeline]
+    probed: ProbedCameraPipeline = ProbedCameraPipeline[args.camera_pipeline]
     if args.pc:
-        probed = ProbedPipeline.OFF
+        probed = ProbedCameraPipeline.OFF
     setup = app_setup(args.app, args.interval)
     if args.compensation:
         return probe_compensation(settings, setup)
     if args.recording:
-        fed: CameraPipeline | None = probed_pipeline(probed, settings, setup, None)
+        fed: CameraPipeline | None = probed_camera_pipeline(probed, settings, setup, None)
         sensors: LiveSensors | None = None
         if args.live_sensor or args.live_depth:
             if args.live_depth and not hasattr(setup.camera.cam_0, 'depth'):
@@ -1041,7 +1042,7 @@ def main(argv: list[str] | None = None) -> int:
     depth_model: DepthModel | None = None if args.no_depth else DepthModel[args.depth]
     depth: DepthSettings = DepthSettings()
     depth.initialize()
-    camera_pipeline: CameraPipeline | None = probed_pipeline(probed, settings, setup, depth_model)
+    camera_pipeline: CameraPipeline | None = probed_camera_pipeline(probed, settings, setup, depth_model)
 
     frames: list[CameraFrame] = []
     depths: list[CameraFrame] = []
@@ -1115,7 +1116,7 @@ def main(argv: list[str] | None = None) -> int:
                     f'{sample.roi.width:.2f}x{sample.roi.height:.2f}'
                     + (f', keypoints {found[-1].keypoints.shape} scores {found[-1].keypoints[:, 2].min():.2f}..'
                        f'{found[-1].keypoints[:, 2].max():.2f}' if found else ''))
-    elif probed != ProbedPipeline.OFF:
+    elif probed != ProbedCameraPipeline.OFF:
         logger.info('no tracklet arrived: nobody in view, or the model did not run')
     if isinstance(camera_pipeline, PosesPipeline):
         logger.info(f'pose stages: {camera_pipeline.joined} frames joined, {camera_pipeline.tracklet_drops.total} without slots')

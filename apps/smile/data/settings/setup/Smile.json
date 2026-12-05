@@ -34,7 +34,6 @@
         "link": "USB",
         "resolution": "P2160",
         "ethernet_resolution": "P800",
-        "model_path": "data/models",
         "tilt_correction": false,
         "view_tilt": 0.0,
         "sensor": {

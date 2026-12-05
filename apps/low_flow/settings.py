@@ -37,19 +37,24 @@ class Stage(IntEnum):
 #  OAK4 camera group (1 camera)
 # ---------------------------------------------------------------------------
 
+class LowFlowCameraSettings(Oak4CameraSettings):
+    """low_flow's OAK4: an OAK4's settings and the folder of its camera pipeline's model files."""
+    model_path: Field[str] = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
+
+
 class Oak4Group(BaseSettings):
     sim_enabled:        Field[bool]              = Field(False, access=Field.INIT, saved=False, description="Enable simulation mode")
     replay:             Field[bool]              = Field(True, access=Field.INIT, description="In -sim, play the recording on the PC; off, feed it to the OAK4")
 
     camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings, description="Whether the camera runs as set")
-    cam_0          : Group[Oak4CameraSettings] = Group(Oak4CameraSettings, defaults={"resolution": CameraResolution.P1080},
+    cam_0          : Group[LowFlowCameraSettings] = Group(LowFlowCameraSettings, defaults={"resolution": CameraResolution.P1080},
                                                                    description="The OAK4: its orientation, image and connection")
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, description="-sim: the recording played in the camera's place")
     recorder       : Group[RecorderSettings]               = Group(RecorderSettings, defaults={"keyframe_interval": 60},
                                                                    description="Records the camera's frames, tracklets and poses in chunks")
 
     @property
-    def cameras(self) -> list[Oak4CameraSettings]:
+    def cameras(self) -> list[LowFlowCameraSettings]:
         return [self.cam_0]
 
 

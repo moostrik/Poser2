@@ -3,7 +3,7 @@ and masks are. The parity guards (`tests/test_parity.py`) hold the plain rules e
 run only on the device: YOLO26n or YOLO26n-seg with its box filtering, the device's OC-SORT, RTMPose-L and the masks.
 Run it when either side's model or values change.
 
-    .venv/Scripts/python scripts/perception_parity.py --recording FOLDER --models DIR [--model-pipeline POSES_L|POSES_MASKS_L]
+    .venv/Scripts/python scripts/perception_parity.py --recording FOLDER --models DIR [--camera-pipeline POSES_L|POSES_MASKS_L]
         [--runtime TRT|ONNX] [--device ID] [--fps FPS] [--start FRAME] [--frames N] [--max-players N]
 
 The OAK4 is fed the recording's first chunk (`--frames` from `--start`, all by default) at `--fps`, its camera pipeline built
@@ -39,7 +39,7 @@ sys.path.insert(0, str(ROOT))
 
 from modules.camera import CameraFrame, CameraMasks, CameraPoses, CameraResolution, CameraTracklets, NO_SLOT, \
     TrackingStatus, TrackletDict, straight_image  # noqa: E402
-from modules.camera.oak4 import Camera, CameraPersonDetectorSettings, CameraPoseCropSettings, Oak4CameraSettings, \
+from modules.camera.oak4 import Camera, CameraPersonDetectorSettings, CameraPoseCropSettings, \
     RTMPOSE_L_ARCHIVE, get_device_list  # noqa: E402
 from modules.perception import CropExtractor, GpuImage, PersonDetectorModel, PersonDetectorSettings, PoseDetectorModel, \
     PoseDetectorSettings, Runtime, ScheduledRunnerSettings, person, pose  # noqa: E402
@@ -48,7 +48,7 @@ from modules.pose import decode_simcc  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
 from modules.tracker import OcSortTracker, PerCamTracker, PerCamTrackerSettings  # noqa: E402
 from modules.utils import Rect  # noqa: E402
-from scripts.oak4_probe import PosesPipeline, ProbedPipeline, RecordingClips  # noqa: E402
+from scripts.oak4_probe import PosesPipeline, ProbeCameraSettings, ProbedCameraPipeline, RecordingClips  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -56,8 +56,8 @@ OPEN_WAIT: float = 60.0         # s the camera takes at most to open
 SAME_BOX: float = 0.3           # the IoU from which two boxes are one player's
 MIN_SCORE: float = 0.5          # a keypoint scored lower is not compared
 FOUND: tuple[TrackingStatus, ...] = (TrackingStatus.NEW, TrackingStatus.TRACKED)
-DETECTORS: dict[ProbedPipeline, PersonDetectorModel] = {ProbedPipeline.POSES_L: PersonDetectorModel.YOLO26N,
-                                                        ProbedPipeline.POSES_MASKS_L: PersonDetectorModel.YOLO26N_SEG}
+DETECTORS: dict[ProbedCameraPipeline, PersonDetectorModel] = {ProbedCameraPipeline.POSES_L: PersonDetectorModel.YOLO26N,
+                                                              ProbedCameraPipeline.POSES_MASKS_L: PersonDetectorModel.YOLO26N_SEG}
 
 
 @dataclass
@@ -82,15 +82,15 @@ class PcOutputs:
     mask: np.ndarray | None
 
 
-def run_camera(device_id: str, model_pipeline: ProbedPipeline, clips: RecordingClips, fps: float, max_players: int) -> CameraOutputs:
+def run_camera(device_id: str, probed: ProbedCameraPipeline, clips: RecordingClips, fps: float, max_players: int) -> CameraOutputs:
     """The camera fed `clips`, its pipeline by the default settings; everything it hands on."""
-    settings = Oak4CameraSettings()
+    settings = ProbeCameraSettings()
     settings.device_id = device_id
     settings.fps = fps
     settings.resolution = CameraResolution.P800
     settings.initialize()
     camera_pipeline = PosesPipeline(Path(settings.model_path), CameraPersonDetectorSettings(), CameraPoseCropSettings(),
-                                    max_players, RTMPOSE_L_ARCHIVE, model_pipeline == ProbedPipeline.POSES_MASKS_L, None)
+                                    max_players, RTMPOSE_L_ARCHIVE, probed == ProbedCameraPipeline.POSES_MASKS_L, None)
     camera = Camera(settings, clips=clips, pipeline=camera_pipeline)
     outputs = CameraOutputs({}, {}, {}, {})
 
@@ -370,7 +370,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="the camera pipeline against the PC's pipeline on one recording")
     parser.add_argument('--recording', required=True, help='a recording folder')
     parser.add_argument('--models', required=True, help="the folder of the PC's model files")
-    parser.add_argument('--model-pipeline', choices=[c.name for c in DETECTORS], default=ProbedPipeline.POSES_L.name)
+    parser.add_argument('--camera-pipeline', choices=[c.name for c in DETECTORS], default=ProbedCameraPipeline.POSES_L.name)
     parser.add_argument('--runtime', choices=[r.name for r in Runtime], default=Runtime.TRT.name)
     parser.add_argument('--device', default='', help='the OAK4; the first found when left out')
     parser.add_argument('--fps', type=float, default=50.0)
@@ -379,7 +379,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--max-players', type=int, default=1)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
-    model_pipeline: ProbedPipeline = ProbedPipeline[args.model_pipeline]
+    probed: ProbedCameraPipeline = ProbedCameraPipeline[args.camera_pipeline]
     folder = Path(args.recording)
 
     devices: list[str] = get_device_list(verbose=True)
@@ -390,10 +390,10 @@ def main(argv: list[str] | None = None) -> int:
     frames: int = min(args.frames or total, total)
     clips = RecordingClips(folder, args.fps, frames / args.fps, args.start, 0.0)
     started: float = time.perf_counter()
-    camera: CameraOutputs = run_camera(args.device or devices[0], model_pipeline, clips, args.fps, args.max_players)
+    camera: CameraOutputs = run_camera(args.device or devices[0], probed, clips, args.fps, args.max_players)
     logger.info(f'camera run: {time.perf_counter() - started:.0f} s')
 
-    pipeline = PcPipeline(DETECTORS[model_pipeline], Runtime[args.runtime], Path(args.models), args.max_players)
+    pipeline = PcPipeline(DETECTORS[probed], Runtime[args.runtime], Path(args.models), args.max_players)
     numbers: dict[float, int] = {}
     pc: dict[float, PcOutputs] = {}
     size: tuple[int, int] = (0, 0)
@@ -412,7 +412,7 @@ def main(argv: list[str] | None = None) -> int:
 
     rows = compare(camera, pc, numbers, size)
     widths = [max(len(row[n]) for row in rows + [('Measure', 'Value', 'What')]) for n in range(3)]
-    print(f'\n{model_pipeline.name} on {folder.name}, {len(clips.images)} frames from {args.start} at {args.fps:g} fps, '
+    print(f'\n{probed.name} on {folder.name}, {len(clips.images)} frames from {args.start} at {args.fps:g} fps, '
           f'max_players {args.max_players}, the PC on {args.runtime}')
     for row in [('Measure', 'Value', 'What'), tuple('-' * w for w in widths)] + rows:
         print('| ' + ' | '.join(cell.ljust(w) for cell, w in zip(row, widths)) + ' |')

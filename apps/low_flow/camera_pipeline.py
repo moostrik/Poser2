@@ -1,5 +1,5 @@
 """LowFlowCameraPipeline: what low_flow runs on each OAK4 when its perception is on the camera (`device` CAMERA): the
-persons found and tracked, the players posed on the camera, and each frame's player masks."""
+players found and tracked, the players posed on the camera, and each frame's player masks."""
 
 from pathlib import Path
 
