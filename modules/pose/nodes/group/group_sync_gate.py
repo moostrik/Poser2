@@ -26,8 +26,8 @@ class GroupSyncSettings(BaseSettings):
     mode:   Field[GroupSimilarityMode] = Field(GroupSimilarityMode.ALL, description="The group's level: the least alike pair of all, or with the one who drags it down most left out (3 or more)")
     on_at:  Field[float] = Field(0.95, min=0.0, max=1.0, step=0.01, description="Group sync comes on when the level reads at least this")
     off_at: Field[float] = Field(0.90, min=0.0, max=1.0, step=0.01, description="Group sync goes off when the level falls below this")
-    level:  Field[float] = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.READ, description="The group's similarity level; 0 when it cannot be read")
-    on:     Field[bool]  = Field(False, access=Field.READ, pinned=Pinned.MAIN, label="Group Sync", description="The gate is open: the group is in sync")
+    level:  Field[float] = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.DISPLAY, description="The group's similarity level; 0 when it cannot be read")
+    on:     Field[bool]  = Field(False, access=Field.DISPLAY, pinned=Pinned.MAIN, label="Group Sync", description="The gate is open: the group is in sync")
 
 
 class GroupSyncGate(GroupNode):

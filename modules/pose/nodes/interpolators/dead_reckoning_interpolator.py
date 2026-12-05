@@ -37,7 +37,7 @@ class DeadReckoningInterpolatorSettings(InterpolatorSettingsBase):
     blend:        Field[float]     = Field(0.0,   min=0.0, max=1.0, step=0.001, description="Seconds a correction is spread over (ramp) or its time constant (dampen); 0 = one camera interval")
     max_horizon:  Field[float]     = Field(0.1,   min=0.0, max=1.0, step=0.001, description="Limit for outliers: farthest a point is carried past the newest frame, held there (s)")
     rest_speed:   Field[float]     = Field(0.1,   min=0.0, max=5.0, step=0.01,  description="Speed below which a point is not carried on, fully from twice it (box heights per second)")
-    horizon:      Field[float]     = Field(0.0, access=Field.READ, description="Mean distance from the newest frame to the tick over the last second, before the cap (ms)")
+    horizon:      Field[float]     = Field(0.0, access=Field.DISPLAY, description="Mean distance from the newest frame to the tick over the last second, before the cap (ms)")
 
 
 class DeadReckoningInterpolator(FeatureInterpolatorBase[DeadReckoningInterpolatorSettings]):

@@ -30,13 +30,13 @@ class _Oak4Settings(Oak4CameraSettings):
 class CameraSettings(VimbaCameraSettings):
     # the source: the camera device, or an image from input/ (whether a device was found or not)
     use_image:     Field[bool]      = Field(False, pinned=Pinned.MAIN, block=True, description="Use the selected image instead of the camera")
-    image_options: Field[list[str]] = Field([""], access=Field.READ, visible=False, description="Images in input/")
+    image_options: Field[list[str]] = Field([""], access=Field.DISPLAY, visible=False, description="Images in input/")
     image:         Field[str]       = Field("", widget=Widget.text_select, options=image_options, description="Image in input/ used as the source", access=Field.READWRITE)
-    image_count:   Field[int]       = Field(0, access=Field.READ, label="Images", description="Number of images in input/")
+    image_count:   Field[int]       = Field(0, access=Field.DISPLAY, label="Images", description="Number of images in input/")
     reload:        Field[bool]      = Field(False, widget=Widget.button, description="Rescan input/ for images")
     image_next:    Field[bool]      = Field(False, label="Next after capture", description="Image source: move to the next image in input/ after each capture")
 
-    device:        Field[str]       = Field("none", access=Field.READ, block=True, description="Camera device in use")
+    device:        Field[str]       = Field("none", access=Field.DISPLAY, block=True, description="Camera device in use")
 
     oak4:          Group[_Oak4Settings] = Group(_Oak4Settings, pinned=False)              # -oak: the OAK4, its own rotation and rate
     webcam:        Group[WebcamCameraSettings] = Group(WebcamCameraSettings)  # -wc: the webcam, its own rotation and its video

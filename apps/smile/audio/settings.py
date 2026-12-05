@@ -12,8 +12,8 @@ class AudioSettings(BaseSettings):
     # the laughter test: LaughterTest steps a laugh round the screens, lighting each on the walls
     laughter_test:   Field[bool]  = Field(False, description="Step a laugh round the screens, each lit with its number; clips' laughs off")
     laughter_test_step: Field[float] = Field(2.0, min=0.5, max=10.0, step=0.5, description="Seconds per screen in the laughter test")
-    laughter_samples: Field[list[str]] = Field([""], access=Field.READ, visible=False, description="Files in data/audio/laughter, in the patch's order")
+    laughter_samples: Field[list[str]] = Field([""], access=Field.DISPLAY, visible=False, description="Files in data/audio/laughter, in the patch's order")
     laughter_test_sample: Field[str] = Field("", widget=Widget.text_select, options=laughter_samples, description="Laughter the test plays, a file of data/audio/laughter")
-    laughter_test_screen: Field[int] = Field(0, access=Field.READ, description="Screen under test (1-48, table index + 1), 0 while off")
-    music_id:        Field[str]   = Field("none", access=Field.READ, description="Music track sent to the Max patch")
+    laughter_test_screen: Field[int] = Field(0, access=Field.DISPLAY, description="Screen under test (1-48, table index + 1), 0 while off")
+    music_id:        Field[str]   = Field("none", access=Field.DISPLAY, description="Music track sent to the Max patch")
     osc:             Group[OscSenderSettings] = Group(OscSenderSettings)

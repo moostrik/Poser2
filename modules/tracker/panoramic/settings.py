@@ -29,27 +29,27 @@ class RigSettings(BaseSettings):
                                           description="Radius (m) of the tracked floor's near edge — the nearest distance claimed")
     zone_max_radius: Field[float] = Field(3.5, min=0.5, max=15.0, step=0.05,
                                           description="Radius (m) of its far edge: the overlap band and the zone_filter limit")
-    parallax_radius: Field[float] = Field(2.1, access=Field.READ,
+    parallax_radius: Field[float] = Field(2.1, access=Field.DISPLAY,
                                           description="Radius (m) the world azimuth is corrected at — derived, the zone's harmonic mean")
-    overlap: Field[float] = Field(0.0, access=Field.READ,
+    overlap: Field[float] = Field(0.0, access=Field.DISPLAY,
                                   description="Azimuth (°) two neighbours share, at the zone's far edge")
     # The delivered frame's shape; the two angles are the row model (`projection.row_model`).
-    hfov: Field[float] = Field(127.0, access=Field.READ, block=True,
+    hfov: Field[float] = Field(127.0, access=Field.DISPLAY, block=True,
                                description="Azimuth span (°) of the delivered frame, left edge to right")
-    vfov: Field[float] = Field(79.5, access=Field.READ,
+    vfov: Field[float] = Field(79.5, access=Field.DISPLAY,
                               description="Angle span (°) of the delivered frame, bottom row to top row")
-    view_tilt: Field[float] = Field(0.0, access=Field.READ,
+    view_tilt: Field[float] = Field(0.0, access=Field.DISPLAY,
                                     description="Where the straight image looks (°), as the frame was built with")
-    angle_bottom: Field[float] = Field(-39.7, access=Field.READ,
+    angle_bottom: Field[float] = Field(-39.7, access=Field.DISPLAY,
                                        description="Angle (°) from eye level of the frame's bottom row; negative is below")
-    angle_top: Field[float] = Field(39.7, access=Field.READ,
+    angle_top: Field[float] = Field(39.7, access=Field.DISPLAY,
                                     description="Angle (°) from eye level of the frame's top row")
     # Where the sensor's picture reaches (TRACKER.md, *The tracker's distance*).
-    feet_from: Field[float] = Field(0.0, access=Field.READ, block=True,
+    feet_from: Field[float] = Field(0.0, access=Field.DISPLAY, block=True,
                                     description="Nearest radius (m) with the feet in frame")
-    hands_from: Field[float] = Field(0.0, access=Field.READ,
+    hands_from: Field[float] = Field(0.0, access=Field.DISPLAY,
                                      description="Nearest radius (m) with 2.2 m raised hands in frame, on a camera's axis")
-    hands_seam: Field[float] = Field(0.0, access=Field.READ,
+    hands_seam: Field[float] = Field(0.0, access=Field.DISPLAY,
                                      description="Nearest radius (m) with 2.2 m raised hands in frame, on a seam")
 
 
@@ -76,9 +76,9 @@ class PanoramicTrackerSettings(BaseSettings):
     lost_timeout: Field[float] = Field(2.0, min=1.0, max=5.0, step=0.1,
                                        description="Seconds a lost player is remembered, for seam links and re-acquisition")
     # Live read-outs, written by the tracker each tick (`PlayerSlots`).
-    players: Field[int] = Field(0, access=Field.READ, block=True,
+    players: Field[int] = Field(0, access=Field.DISPLAY, block=True,
                                 description="Players holding a player slot, of max players")
-    waiting: Field[int] = Field(0, access=Field.READ,
+    waiting: Field[int] = Field(0, access=Field.DISPLAY,
                                 description="Players tracked but waiting for a free player slot")
     seam: Group[SeamSettings] = Group(SeamSettings)
     rig: Group[RigSettings] = Group(RigSettings)

@@ -12,10 +12,10 @@ logger = logging.getLogger(__name__)
 class UdpLightReceiverSettings(BaseSettings):
     port:         Field[int]   = Field(9001, min=1024, max=65535, widget=Widget.number_field, description="Incoming UDP port")
     verbose:      Field[bool]  = Field(False,                                                 description="Log received messages")
-    counter:      Field[int]   = Field(0,    min=0,    max=99999, access=Field.READ,          description="Message activity")
-    last_address: Field[str]   = Field("",                        access=Field.READ,          description="Last received message")
-    last_time:    Field[float] = Field(0.0,                       access=Field.READ,          description="Wall-clock time of last received message")
-    interval:     Field[float] = Field(0.0,                       access=Field.READ,          description="Interval between last two messages (s)")
+    counter:      Field[int]   = Field(0,    min=0,    max=99999, access=Field.DISPLAY,          description="Message activity")
+    last_address: Field[str]   = Field("",                        access=Field.DISPLAY,          description="Last received message")
+    last_time:    Field[float] = Field(0.0,                       access=Field.DISPLAY,          description="Wall-clock time of last received message")
+    interval:     Field[float] = Field(0.0,                       access=Field.DISPLAY,          description="Interval between last two messages (s)")
 
 
 class UdpLightReceiver:

@@ -16,9 +16,9 @@ class ConnectionSettings(BaseSettings):
     host:          Field[str]   = Field("127.0.0.1", access=Field.INIT, widget=Widget.ip_field, description="ComfyUI server address")
     port:          Field[int]   = Field(8188, access=Field.INIT, widget=Widget.number_field, description="ComfyUI server port")
     workflow:      Field[str]   = Field(f"{DATA}/comfy/smile_workflow.json", access=Field.INIT, description="Workflow in ComfyUI API format (structure only)")
-    connected:     Field[bool]  = Field(False, access=Field.READ, description="Connected to ComfyUI")
-    status:        Field[str]   = Field("", access=Field.READ, description="Generator status")
-    last_duration: Field[float] = Field(0.0, access=Field.READ, pinned=Pinned.MAIN, description="Duration of the last generation (s)")
+    connected:     Field[bool]  = Field(False, access=Field.DISPLAY, description="Connected to ComfyUI")
+    status:        Field[str]   = Field("", access=Field.DISPLAY, description="Generator status")
+    last_duration: Field[float] = Field(0.0, access=Field.DISPLAY, pinned=Pinned.MAIN, description="Duration of the last generation (s)")
     job_timeout:   Field[float] = Field(45.0, min=10.0, max=300.0, step=5.0, description="Give up on a visitor (generation and grin) after this many seconds")
 
 
@@ -31,7 +31,7 @@ class StyleSettings(BaseSettings):
                                     widget=Widget.textarea, block=True, description="What QwenVL is asked about the face")
     prefix:      Field[str] = Field("", block=True, description="Text before the description")
     suffix:      Field[str] = Field(" (super model: 1.5), (serious expression: 2.2)", description="Text after the description")
-    description: Field[str] = Field("", access=Field.READ, widget=Widget.textarea, block=True, description="Last prompt of this style: prefix + description + suffix")
+    description: Field[str] = Field("", access=Field.DISPLAY, widget=Widget.textarea, block=True, description="Last prompt of this style: prefix + description + suffix")
     prompt:      Field[str] = Field("BREAK nude portrait by (David LaChapelle: 1.4), bold artificial hues, high contrast, harsh dramatic light, 2000s BREAK",
                                     widget=Widget.textarea, block=True, description="Style prompt")
     negative:    Field[str] = Field("(text, logo), clothing, (necklace), blurred, illustration, 3d, 2d, painting, cartoons, crooked teeth, ugly teeth",
@@ -40,7 +40,7 @@ class StyleSettings(BaseSettings):
     # three LoRA slots (the workflow's three LoRA nodes, in their order): a file and one strength for
     # the model and the text encoder
     lora_options:    Field[list[str]] = Field(["none", "clothing_slider.safetensors", "looking_at_viewer.safetensors", "dark.safetensors"],
-                                              access=Field.READ, visible=False, description="LoRA files offered by ComfyUI")
+                                              access=Field.DISPLAY, visible=False, description="LoRA files offered by ComfyUI")
     lora_1:          Field[str]   = Field("clothing_slider.safetensors", widget=Widget.text_select, options=lora_options, block=True, description="LoRA file (none = off)")
     lora_1_strength: Field[float] = Field(1.0, min=-5.0, max=5.0, step=0.05, description="LoRA strength (0 = off)")
     lora_2:          Field[str]   = Field("looking_at_viewer.safetensors", widget=Widget.text_select, options=lora_options, block=True, description="LoRA file (none = off)")
@@ -50,10 +50,10 @@ class StyleSettings(BaseSettings):
 
 
 class PortraitSettings(BaseSettings):
-    sampler_options:   Field[list[str]] = Field(["lcm"], access=Field.READ, visible=False, description="Samplers offered by ComfyUI")
-    scheduler_options: Field[list[str]] = Field(["exponential"], access=Field.READ, visible=False, description="Schedulers offered by ComfyUI")
-    checkpoint_options: Field[list[str]] = Field(["realvisxlV40_v40Bakedvae.safetensors"], access=Field.READ, visible=False, description="Checkpoints offered by ComfyUI")
-    lora_options:      Field[list[str]] = Field(["none", "dmd2_sdxl_4step_lora_fp16.safetensors"], access=Field.READ, visible=False, description="LoRA files offered by ComfyUI")
+    sampler_options:   Field[list[str]] = Field(["lcm"], access=Field.DISPLAY, visible=False, description="Samplers offered by ComfyUI")
+    scheduler_options: Field[list[str]] = Field(["exponential"], access=Field.DISPLAY, visible=False, description="Schedulers offered by ComfyUI")
+    checkpoint_options: Field[list[str]] = Field(["realvisxlV40_v40Bakedvae.safetensors"], access=Field.DISPLAY, visible=False, description="Checkpoints offered by ComfyUI")
+    lora_options:      Field[list[str]] = Field(["none", "dmd2_sdxl_4step_lora_fp16.safetensors"], access=Field.DISPLAY, visible=False, description="LoRA files offered by ComfyUI")
 
     # the model of both styles: a checkpoint, and a LoRA that distils it (few steps, low CFG) in part or in full
     checkpoint:         Field[str]   = Field("realvisxlV40_v40Bakedvae.safetensors", widget=Widget.text_select, options=checkpoint_options, description="Checkpoint (SDXL)")
@@ -151,7 +151,7 @@ class GeneratorSettings(BaseSettings):
     style_mode:     Field[StyleMode] = Field(StyleMode.BOTH, description="Style of the visitors: only A, only B, or both in turn")
     style_visitors_a: Field[int] = Field(26, min=1, max=100, step=1, label="Visitors A", description="Visitors in style A before B takes over, with Both")
     style_visitors_b: Field[int] = Field(26, min=1, max=100, step=1, label="Visitors B", description="Visitors in style B before A takes over, with Both")
-    style_current:  Field[str] = Field("A", access=Field.READ, description="Style of the current visitor: A (music: Smooth) or B (music: Party)")
+    style_current:  Field[str] = Field("A", access=Field.DISPLAY, description="Style of the current visitor: A (music: Smooth) or B (music: Party)")
     skip_generation: Field[bool] = Field(False, block=True, description="Debug: only describe and depth, no portrait and no grin")
     skip_animation:  Field[bool] = Field(False, description="Debug: no grin animation, the portrait is the result")
 

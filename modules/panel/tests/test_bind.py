@@ -10,9 +10,9 @@ from ..page import unbind
 
 
 class Probe(BaseSettings):
-    readout = Field(0.5, access=Field.READ)
+    readout = Field(0.5, access=Field.DISPLAY)
     level = Field(0.0)
-    paths = Field(["a"], access=Field.READ)
+    paths = Field(["a"], access=Field.DISPLAY)
     path = Field("a", options=paths)
 
 

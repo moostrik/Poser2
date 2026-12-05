@@ -18,7 +18,7 @@ class PointEstimatorSettings(BaseSettings):
     rest_level:   Field[float] = Field(0.1,   min=0.001,  max=10.0, widget=Widget.log_slider, description="Acceleration the filter expects at rest (box sizes per second squared)")
     motion_level: Field[float] = Field(5.0,   min=0.1,    max=100.0, widget=Widget.log_slider, description="Acceleration the filter expects in motion (box sizes per second squared)")
     max_deviation: Field[float] = Field(0.05, min=0.001,  max=0.5,  widget=Widget.log_slider, description="Uncertainty of a point's position at which it is lost (fraction of the box)")
-    nis:         Field[float] = Field(0.0,   access=Field.READ, description="Mean normalized innovation squared over the last second; 1.0 on a still player when jitter is set right")
+    nis:         Field[float] = Field(0.0,   access=Field.DISPLAY, description="Mean normalized innovation squared over the last second; 1.0 on a still player when jitter is set right")
 
 
 class PointEstimator(FilterNode):

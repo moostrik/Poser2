@@ -64,7 +64,7 @@ class ScreenRecorderQualitySettings(BaseSettings):
     chroma:       Field[Chroma]              = Field(Chroma.YUV444, description="Color resolution: 4:4:4 full, 4:2:0 half (twice the seconds)")
     bit_depth:    Field[BitDepth]            = Field(BitDepth.BIT_8, description="Bits per sample: 10 keeps smooth gradients (fewer seconds)")
     frame_step:   Field[int]                 = Field(1, min=1, max=2, step=1, description="Record every tick (1), or every other (2)")
-    max_duration: Field[float]               = Field(0.0, access=Field.READ, description="Longest recording the free RAM holds (s)")
+    max_duration: Field[float]               = Field(0.0, access=Field.DISPLAY, description="Longest recording the free RAM holds (s)")
 
 
 class ScreenRecorderRecordSettings(BaseSettings):
@@ -73,12 +73,12 @@ class ScreenRecorderRecordSettings(BaseSettings):
     look_back:    Field[bool]                = Field(False, description="Keep the last seconds all the time; Stop holds them")
     duration:     Field[float]               = Field(0.0, min=0.0, max=120.0, description="Recording length (s); 0 or above the maximum uses the maximum")
     ram_reserve:  Field[float]               = Field(8.0, min=1.0, max=64.0, description="RAM left free for Windows and the app (GB)")
-    state:        Field[ScreenRecorderState] = Field(ScreenRecorderState.IDLE, access=Field.READ, description="Idle, recording, held, encoding or error")
-    recorded:     Field[float]               = Field(0.0, access=Field.READ, description="Seconds in the store (s)")
+    state:        Field[ScreenRecorderState] = Field(ScreenRecorderState.IDLE, access=Field.DISPLAY, description="Idle, recording, held, encoding or error")
+    recorded:     Field[float]               = Field(0.0, access=Field.DISPLAY, description="Seconds in the store (s)")
 
 
 class ScreenRecorderTakeSettings(BaseSettings):
-    playhead:     Field[list[float]]         = Field([0.0, 0.0], access=Field.READ, visible=False, description="Where the held take is looked at, and its length (s)")
+    playhead:     Field[list[float]]         = Field([0.0, 0.0], access=Field.DISPLAY, visible=False, description="Where the held take is looked at, and its length (s)")
     scrub:        Field[float]               = Field(-1.0, visible=False, saved=False, description="Where the dragged marker is, as a fraction of the length; -1 when none is")
     seek:         Field[float]               = Field(-1.0, visible=False, saved=False, description="Where the bar was pressed, as a fraction of the length; -1 otherwise")
     in_out:       Field[list[float]]         = Field([0.0, 1.0], widget=Widget.timeline, options=playhead, drag=scrub, seek=seek, saved=False,

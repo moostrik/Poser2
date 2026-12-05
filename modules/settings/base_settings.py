@@ -203,7 +203,7 @@ class BaseSettings:
     # -- Serialization -------------------------------------------------------
 
     def to_dict(self) -> dict[str, Any]:
-        """The tree as plain values: every field but `READ` ones, buttons and `saved=False` ones, a field shared
+        """The tree as plain values: every field but `DISPLAY` ones, buttons and `saved=False` ones, a field shared
         from an owner inside the tree left to that owner."""
         return self._to_dict(set(self._ids()))
 
@@ -218,7 +218,7 @@ class BaseSettings:
             upward = self._share_up.get(name)
             if upward is not None and id(upward[0]) in inside:
                 continue
-            if field.access is Access.READ or field.widget == Widget.button or not field.saved:
+            if field.access is Access.DISPLAY or field.widget == Widget.button or not field.saved:
                 continue
             result[name] = field.to_json_value(self)
         for name, child in self._children.items():
@@ -233,7 +233,7 @@ class BaseSettings:
             key: tuple[str, str] = (type(self).__name__, name)
             if field.access is Access.READWRITE and key not in _DEPRECATED:
                 _DEPRECATED.add(key)
-                logger.warning("%s.%s is READWRITE, which is deprecated: split it into the user's setting and a READ "
+                logger.warning("%s.%s is READWRITE, which is deprecated: split it into the user's setting and a DISPLAY "
                                "field of the value in use", *key)
         for child in self._children.values():
             child.initialize()

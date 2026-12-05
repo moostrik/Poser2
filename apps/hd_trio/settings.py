@@ -76,9 +76,9 @@ class ShowSequencerSettings(BaseSettings):
     states:         Field[list[ShowState]] = Field(_SHOW_STATES, widget=Widget.checklist, description="States to play")
     # Indexed by ShowState value, not by playlist position — must cover every member.
     durations:      Field[list]        = Field([_STATE_DURATIONS[s] for s in ShowState], min=0.0, max=600.0, step=0.1, description="State durations (s)")
-    state:          Field[ShowState]   = Field(ShowState.OUTRO, access=Field.READ, description="Current state", block=True)
-    state_progress: Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.READ, description="State progress")
-    progress:       Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.READ, description="Overall progress")
+    state:          Field[ShowState]   = Field(ShowState.OUTRO, access=Field.DISPLAY, description="Current state", block=True)
+    state_progress: Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.DISPLAY, description="State progress")
+    progress:       Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.DISPLAY, description="Overall progress")
     start:          Field[bool]        = Field(False, widget=Widget.button, description="Start show", block=True)
     stop:           Field[bool]        = Field(False, widget=Widget.button, description="Stop show")
     skip:           Field[bool]        = Field(False, widget=Widget.button, description="Skip to next state")
@@ -484,7 +484,7 @@ class IntroSequenceSettings(BaseSettings):
     loop:              Field[bool]      = Field(False, description="Loop recording continuously")
     intro_path:        Field[str]       = Field("intro", access=Field.INIT, description="Path to intro recordings folder")
     refresh_path:      Field[bool]      = Field(False, widget=Widget.button, description="Refresh intro folder list")
-    available_folders: Field[list[str]] = Field([""], access=Field.READ, visible=False, description="Available intro recordings")
+    available_folders: Field[list[str]] = Field([""], access=Field.DISPLAY, visible=False, description="Available intro recordings")
     folder:            Field[str]       = Field("", widget=Widget.text_select, options=available_folders, description="Selected intro recording")
     source_track:      Field[int]       = Field(0, min=0, max=7, description="Track ID to use from recording", access=Field.READWRITE)
 
@@ -501,7 +501,7 @@ class IntroSequenceSettings(BaseSettings):
 
 class HdTrioWindowManagerSettings(WindowManagerSettings):
     """The render's windows: window 0 the operator's, windows 1-3 the cameras'"""
-    latency: Field[float] = Field(float('nan'), access=Field.READ, pinned=Pinned.MAIN, label="Segmentations", description="Capture of an image to the swap that first shows it with its mask, average (ms)")
+    latency: Field[float] = Field(float('nan'), access=Field.DISPLAY, pinned=Pinned.MAIN, label="Segmentations", description="Capture of an image to the swap that first shows it with its mask, average (ms)")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
     window_1: Group[WindowSettings]        = Group(WindowSettings)
     window_2: Group[WindowSettings]        = Group(WindowSettings)

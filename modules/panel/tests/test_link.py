@@ -20,7 +20,7 @@ class Flow(BaseSettings):
 
 class Probe(BaseSettings):
     rate = Field(30.0)
-    fps = Field(0.0, access=Field.READ)
+    fps = Field(0.0, access=Field.DISPLAY)
     reset = Field(False, widget=Widget.button)
     flow = Group(Flow, files=True)
 

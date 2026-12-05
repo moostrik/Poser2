@@ -27,7 +27,7 @@ PIXEL_BUFFERS: int = 2
 class VelocityPeakSettings(BaseSettings):
     """The peak: whether it is measured, and what it read."""
     enabled = Field(False, description="Measure the p99 speed once a second")
-    speed = Field(0.0, access=Field.READ, description="p99 speed of the moving pixels, last second (widths/s); 10 = at least 10")
+    speed = Field(0.0, access=Field.DISPLAY, description="p99 speed of the moving pixels, last second (widths/s); 10 = at least 10")
 
 
 def speed_percentile(counts: np.ndarray, percentile: float = PERCENTILE, low: float = SPEED_LOW,

@@ -41,8 +41,8 @@ class PanelSettings(BaseSettings):
     browser_y: Field[int] = Field(0, access=Field.INIT, visible=False)
     browser_width: Field[int] = Field(900, access=Field.INIT, visible=False)
     browser_height: Field[int] = Field(1100, access=Field.INIT, visible=False)
-    dropped: Field[int] = Field(0, access=Field.READ, visible=False, description="Items all stages dropped over the last 10 s")
-    drops: Field[Verdict] = Field(Verdict.GREY, access=Field.READ, visible=False, pinned=Pinned.MAIN, widget=Widget.status, options=dropped,
+    dropped: Field[int] = Field(0, access=Field.DISPLAY, visible=False, description="Items all stages dropped over the last 10 s")
+    drops: Field[Verdict] = Field(Verdict.GREY, access=Field.DISPLAY, visible=False, pinned=Pinned.MAIN, widget=Widget.status, options=dropped,
                                description="Items all stages dropped over the last 10 s; the log names the stage")
 
 

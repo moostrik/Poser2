@@ -31,12 +31,12 @@ _STATS_INTERVAL: float = 1.0
 
 class ClockSettings(BaseSettings):
     light_rate:  Field[float] = Field(32.0, min=1.0, max=120.0, description="Light tick rate (fps, shared from the light settings)")
-    time:        Field[float] = Field(0.0, access=Field.READ, description="Elapsed wall-clock time (s)")
-    avg_fps:     Field[int]   = Field(0, access=Field.READ, label="Clock", description="Light tick rate, average (fps)")
-    late_max_ms: Field[float] = Field(0.0, access=Field.READ, label="Clock late", unit="ms", description="Worst tick lateness vs. its deadline over the last second (ms)")
-    dt_max_ms:   Field[float] = Field(0.0, access=Field.READ, description="Longest tick interval over the last second (ms)")
-    busy_max_ms: Field[float] = Field(0.0, access=Field.READ, label="Clock busy", unit="ms", description="Longest tick work (return → next call) over the last second (ms)")
-    overruns:    Field[int]   = Field(0,   access=Field.READ, label="Clock overruns", description="Ticks that ran more than one interval late and resynced (cumulative)")
+    time:        Field[float] = Field(0.0, access=Field.DISPLAY, description="Elapsed wall-clock time (s)")
+    avg_fps:     Field[int]   = Field(0, access=Field.DISPLAY, label="Clock", description="Light tick rate, average (fps)")
+    late_max_ms: Field[float] = Field(0.0, access=Field.DISPLAY, label="Clock late", unit="ms", description="Worst tick lateness vs. its deadline over the last second (ms)")
+    dt_max_ms:   Field[float] = Field(0.0, access=Field.DISPLAY, description="Longest tick interval over the last second (ms)")
+    busy_max_ms: Field[float] = Field(0.0, access=Field.DISPLAY, label="Clock busy", unit="ms", description="Longest tick work (return → next call) over the last second (ms)")
+    overruns:    Field[int]   = Field(0,   access=Field.DISPLAY, label="Clock overruns", description="Ticks that ran more than one interval late and resynced (cumulative)")
 
 
 @dataclass

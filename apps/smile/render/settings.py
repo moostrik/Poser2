@@ -9,7 +9,7 @@ from modules.window import WindowManagerSettings, WindowSettings
 
 class SmileWindowManagerSettings(WindowManagerSettings):
     """The render's windows: window 0 the operator's, windows 1-2 the walls (`sphere.WALLS`)"""
-    latency: Field[float] = Field(float('nan'), access=Field.READ, pinned=Pinned.MAIN, label="Image", description="Capture of a camera image to the swap that first shows it, average (ms)")
+    latency: Field[float] = Field(float('nan'), access=Field.DISPLAY, pinned=Pinned.MAIN, label="Image", description="Capture of a camera image to the swap that first shows it, average (ms)")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
     window_1: Group[WindowSettings]        = Group(WindowSettings)
     window_2: Group[WindowSettings]        = Group(WindowSettings)
@@ -46,7 +46,7 @@ class RenderSettings(BaseSettings):
     credit:        Field[bool]  = Field(True, block=True, label="Show", description="QR code in the corner, the caption with the grin and the result")
     credit_name:   Field[str]   = Field(CREDIT_NAME, label="Name", description="The artist's name: scrolling, on the QR cell and the watermark")
     credit_lines:  Field[str]   = Field(CREDIT_LINES, access=Field.INIT, label="Lines file", description="Text file with the lines under SMILE(ai), one per line")
-    credit_line:   Field[str]   = Field(CREDIT_LINE, access=Field.READ, label="Line", description="The line under SMILE(ai) for the current visitor")
+    credit_line:   Field[str]   = Field(CREDIT_LINE, access=Field.DISPLAY, label="Line", description="The line under SMILE(ai) for the current visitor")
     credit_url:    Field[str]   = Field(CREDIT_URL, label="URL", description="Page the QR code opens")
     credit_camera: Field[bool]  = Field(False, block=True, label="On camera", description="Also show the caption over the camera view, while waiting for a visitor")
     credit_walls:  Field[bool]  = Field(False, label="On walls", description="Show each clip's caption on the walls (SMILE(ai) top, line bottom)")
@@ -60,5 +60,5 @@ class RenderSettings(BaseSettings):
     credit_scroll_size: Field[int] = Field(512, min=64, max=640, step=16, label="Size (px)", description="Height of the letters with their edge, of the screen's 640 px, centered")
     credit_scroll_gap: Field[int] = Field(CREDIT_SCROLL_GAP, min=0, max=2048, step=16, label="Gap (px)", description="The wall between two neighboring screens, as pixels the letters cross unseen")
     credit_scroll_reverse: Field[bool] = Field(False, label="Reverse", description="The words go the other way round the sphere")
-    credit_scroll_last: Field[str] = Field('', access=Field.READ, label="Going round", description="Which word goes round which row now")
+    credit_scroll_last: Field[str] = Field('', access=Field.DISPLAY, label="Going round", description="Which word goes round which row now")
     window: Group[SmileWindowManagerSettings] = Group(SmileWindowManagerSettings)

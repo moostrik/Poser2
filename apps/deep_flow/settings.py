@@ -217,7 +217,7 @@ class ViewportsSettings(render.ViewportsSettings):
 
 class DeepFlowWindowManagerSettings(WindowManagerSettings):
     """The render's windows: window 0 the operator's, window 1 the output's"""
-    latency: Field[float] = Field(float('nan'), access=Field.READ, pinned=Pinned.MAIN, label="RGB-D", description="Capture of an image and its depth to the swap that first shows them, average (ms)")
+    latency: Field[float] = Field(float('nan'), access=Field.DISPLAY, pinned=Pinned.MAIN, label="RGB-D", description="Capture of an image and its depth to the swap that first shows them, average (ms)")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
     window_1: Group[WindowSettings]        = Group(WindowSettings, defaults={'enabled': False})     # the output's, off
 

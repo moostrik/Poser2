@@ -87,7 +87,7 @@ One job: hand an app a camera. That is three things.
   panorama (`check_placement`), and the PC builds no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its rotation alone, whatever
   its projection.
 - Nothing in the show reads a camera's readings: they are for setting the rig up. Each part of a camera carries its
-  own, `Field.READ`, in its own group: the camera its `health` and `running` (`SourceSettings`, which `CameraSettings`
+  own, `Field.DISPLAY`, in its own group: the camera its `health` and `running` (`SourceSettings`, which `CameraSettings`
   extends); each stream its `health`, `fps` and `latency` (`StreamSettings`, which the sensor's and the depth's groups
   extend); the IMU its `health`, `tilt_measured` and `roll_measured` (`ImuSettings`, `RigCameraSettings.imu`, last in
   the camera's group); an OAK its `cpu`, `memory`, `temperature` and `link_used` (`OakDeviceSettings`). Each part has

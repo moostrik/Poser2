@@ -140,7 +140,7 @@ and PC) run as before.
 - Clean up in an explicit stop or teardown, never in `__del__`
 - A thread that waits for a moment waits on a `utils.Waker`
 - Settings connect the user and a component, not two components
-- A `Field.READ` value is for the user: its component writes it, and no code reads it
+- A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it
 - Downstream of the camera, take time from the frame or the tick instead of reading a clock
 - Pass collaborators and fixed structure (counts known at startup) through constructors; tunable values come from
   settings

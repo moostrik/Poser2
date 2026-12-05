@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 class CameraHealthSettings(BaseSettings):
     """The rig's one light on its cameras."""
-    health:          Field[Verdict]  = Field(Verdict.GREY, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status,
+    health:          Field[Verdict]  = Field(Verdict.GREY, access=Field.DISPLAY, pinned=Pinned.MAIN, widget=Widget.status,
                                           label="camera", description="The worst camera's verdict; its group and the log say why")
 
 

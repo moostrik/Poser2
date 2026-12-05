@@ -50,11 +50,11 @@ logger = logging.getLogger(__name__)
 
 class RecorderSettings(BaseSettings):
     enabled:            Field[bool]             = Field(True, block=True, description="Enable video recording")
-    recording:          Field[bool]             = Field(False, access=Field.READ, description="Whether a recording runs")
+    recording:          Field[bool]             = Field(False, access=Field.DISPLAY, description="Whether a recording runs")
     name:               Field[str]              = Field("", widget=Widget.input, description="Recording name")
     start:              Field[bool]             = Field(False, widget=Widget.button, description="Start recording")
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop recording")
-    join_queued:        Field[int]              = Field(0, access=Field.READ, description="Items waiting in the join's inbox")
+    join_queued:        Field[int]              = Field(0, access=Field.DISPLAY, description="Items waiting in the join's inbox")
 
     video_codec:        Field[ClipCodec]        = Field(ClipCodec.H264, access=Field.INIT, block=True, description="The color's codec")
     video_quality:      Field[int]              = Field(0, min=0, max=51, access=Field.INIT, description="Video constant quality, lower is better (0 = encoder default)")

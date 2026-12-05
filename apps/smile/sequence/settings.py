@@ -57,10 +57,10 @@ class SequencerSettings(BaseSettings):
     reset:              Field[bool]   = Field(False, widget=Widget.button, description="Reset the sequence")
     pause:              Field[bool]   = Field(False, pinned=Pinned.MAIN, description="No new visitors: a found face does not start a cycle (Start still works)")
 
-    state:              Field[str]    = Field("", access=Field.READ, block=True, description="Current sequence state")
-    state_progress:     Field[float]  = Field(0.0, access=Field.READ, description="Progress of the current state")
-    animation:          Field[str]    = Field("", access=Field.READ, description="Current animation")
-    animation_progress: Field[float]  = Field(0.0, access=Field.READ, description="Progress of the current animation")
+    state:              Field[str]    = Field("", access=Field.DISPLAY, block=True, description="Current sequence state")
+    state_progress:     Field[float]  = Field(0.0, access=Field.DISPLAY, description="Progress of the current state")
+    animation:          Field[str]    = Field("", access=Field.DISPLAY, description="Current animation")
+    animation_progress: Field[float]  = Field(0.0, access=Field.DISPLAY, description="Progress of the current animation")
 
     # the steps of a visitor's cycle in the order they happen, one row each; the row's title names the step
     charge:             Field[float]  = Field(2.0, min=0.1, max=10.0, step=0.1, block=True, label="Charge (s)", description="Time a face must stay qualified until the flash (s)")

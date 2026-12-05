@@ -13,7 +13,7 @@ class PoseRecorderSettings(BaseSettings):
     enabled:        Field[bool] = Field(True, description="Enable pose recording", block=True)
     start:          Field[bool] = Field(False, widget=Widget.button, description="Start recording")
     stop:           Field[bool] = Field(False, widget=Widget.button, description="Stop recording")
-    recording:      Field[bool] = Field(False, access=Field.READ, description="Recording")
+    recording:      Field[bool] = Field(False, access=Field.DISPLAY, description="Recording")
     split:          Field[bool] = Field(False, widget=Widget.button, description="Split chunk")
     output_path:    Field[str]  = Field("recordings", access=Field.INIT, description="Pose recordings directory")
     name:           Field[str]  = Field("", widget=Widget.input, description="Recording name")

@@ -44,7 +44,7 @@ _TOP_RUNG = 16.0     # the sync strobe's rate at group sync (2 ** round(4 × 1))
 class BeamWindDownSettings(LayerSettings):
     level:             Field[float] = Field(1.0,  min=0.0, max=1.0,  step=0.01, description="Wall white level (the fade starts here and lands at 0)")
     spin_down_seconds: Field[float] = Field(10.0, min=1.0, max=60.0, step=0.5, visible=False, description="Timed wall fade (seconds) — shared from states.spin_down_seconds, edit it there")
-    progress:          Field[float] = Field(0.0,  min=0.0, max=1.0, widget=Widget.slider, access=Field.READ, description="Fade progress (0 = full wall, 1 = gone)")
+    progress:          Field[float] = Field(0.0,  min=0.0, max=1.0, widget=Widget.slider, access=Field.DISPLAY, description="Fade progress (0 = full wall, 1 = gone)")
 
 
 class BeamWindDown(BeamLayer):

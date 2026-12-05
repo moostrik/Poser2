@@ -55,7 +55,7 @@ class DummySettings(BaseSettings):
     left_knee:      Field[float]     = Field(0.0,   min=-180.0, max=180.0, step=1.0, description="Knee from straight: ±90 bent (deg)", access=Field.READWRITE)
     right_knee:     Field[float]     = Field(0.0,   min=-180.0, max=180.0, step=1.0, description="Knee from straight: ±90 bent (deg)", access=Field.READWRITE)
     morph:          Field[float]     = Field(0.5,   min=0.0,   max=10.0,  step=0.05, description="A change morphs over this time (s); 0 at once", block=True)
-    poses:          Field[list[str]] = Field([""], access=Field.READ, visible=False, description="Saved pose names")
+    poses:          Field[list[str]] = Field([""], access=Field.DISPLAY, visible=False, description="Saved pose names")
     pose:           Field[str]       = Field("", widget=Widget.text_select, options=poses, description="Load a saved pose", access=Field.READWRITE)
     name:           Field[str]       = Field("", widget=Widget.input, description="Name to save the pose under")
     save:           Field[bool]      = Field(False, widget=Widget.button, description="Save the pose under the name")

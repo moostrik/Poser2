@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 class LutSettings(BaseSettings):
     """LUT color grading configuration."""
     folder:   Field[str]       = Field("data/luts", access=Field.INIT, description="LUT folder")
-    files:    Field[list[str]] = Field([""], visible=False, access=Field.READ)
+    files:    Field[list[str]] = Field([""], visible=False, access=Field.DISPLAY)
     file:     Field[str]       = Field("", widget=Widget.text_select, options=files, description="LUT file")
     rescan:   Field[bool]      = Field(False, widget=Widget.button, description="Rescan LUTs")
     strength: Field[float]     = Field(1.0, min=0.0, max=1.0, description="How much of the LUT is applied, 0 to 1")

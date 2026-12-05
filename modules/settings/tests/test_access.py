@@ -1,4 +1,4 @@
-"""A field's access: READ written by code, INIT locked by initialize()."""
+"""A field's access: DISPLAY written by code, INIT locked by initialize()."""
 
 import unittest
 
@@ -8,7 +8,7 @@ from .fixtures import RenderMode, CameraSettings, InnerSettings, OuterSettings
 
 
 class TestReadAccess(unittest.TestCase):
-    """Tests for Setting.READ fields (GUI hint, not enforced by descriptor)."""
+    """Tests for Setting.DISPLAY fields (GUI hint, not enforced by descriptor)."""
 
     def test_read_allows_set(self):
         s = CameraSettings()

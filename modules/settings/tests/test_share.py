@@ -151,13 +151,13 @@ class TestPropagatSharedAfterInitialize(unittest.TestCase):
     def test_non_init_shared_fields_still_propagate_after_initialize(self):
         """Non-INIT shared fields must still propagate after initialize()."""
         class LiveParent(BaseSettings):
-            level = Field(1)  # WRITE — not INIT
+            level = Field(1)  # EDIT — not INIT
             child = Group(MinimalSettings, share=[level.as_('value')])
 
         s = LiveParent()
         s.initialize()
         s.update_from_dict({"level": 42})
-        # level is WRITE so update_from_dict updates it, then propagates to child
+        # level is EDIT so update_from_dict updates it, then propagates to child
         self.assertEqual(s.level, 42)
         self.assertEqual(s.child.value, 42)
 

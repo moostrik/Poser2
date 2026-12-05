@@ -34,7 +34,7 @@ as its log buffer.
 
 ## Measured
 
-A `READ` field written by the app, until a client shows it: two headless Chromium clients on a one-field tree,
+A `DISPLAY` field written by the app, until a client shows it: two headless Chromium clients on a one-field tree,
 20 writes 137 ms apart, back to back, cloud container, 2026-11-24.
 
 | Page update              | Median | Max    |
@@ -71,7 +71,7 @@ The loaded file and the dot are the panel's (`settings_file.SettingsFile`), one 
 panel compares its own mirror with the file, so the app holds nothing for it. At start the loaded file is the
 startup file, when it exists. A write to the mirror, by the page or by a value of the app that a file can hold, marks
 the files for a comparison, made every `FILE_CHECK_INTERVAL` (250 ms, `process.py`). Only what a file is saved with is
-compared: a `READ` or unsaved field an older file still holds is left out, and so are `INIT` fields, as a load cannot
+compared: a `DISPLAY` or unsaved field an older file still holds is left out, and so are `INIT` fields, as a load cannot
 change them. After a load the app's values arrive with the next link tick, so the dot can show for that
 long.
 

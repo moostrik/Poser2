@@ -235,7 +235,7 @@ class Fluid3DSettings(BaseSettings):
     height: Field[int]              = Field(448,    min=32,     max=4096,   step=32,    description="Simulation grid height")
     depth: Field[int]               = Field(128,    min=4,      max=256,    step=4,     description="Simulation grid depth in z, its cells")
     depth_ratio: Field[float]       = Field(1.0,    min=0.05,   max=4.0,    step=0.01,  description="The box's depth over its width, 1 = as deep as it is wide; the z cells stretch to it")
-    z_stretch: Field[float]         = Field(1.0,    access=Field.READ,                  description="How many times longer a z cell is than an xy cell")
+    z_stretch: Field[float]         = Field(1.0,    access=Field.DISPLAY,                  description="How many times longer a z cell is than an xy cell")
 
     # ---- The groups ----
     time: Group[TimeSettings]               = Group(TimeSettings)

@@ -40,19 +40,19 @@ def require_placement(placement: ReprojectionPlacement, runs: set[ReprojectionPl
 class StreamSettings(BaseSettings):
     """A stream of a camera, the video or the depth: its verdict and the rate and latency it is measured at. A part
     that makes a stream extends it with its own settings."""
-    health:         Field[Verdict] = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
+    health:         Field[Verdict] = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status,
                                            description="The measured rate within its tolerance of the requested rate; gray without one")
-    fps:            Field[float] = Field(0.0, access=Field.READ, description="Measured rate (/s)")
-    latency:        Field[float] = Field(float('nan'), access=Field.READ, unit="ms", description="Capture to arrival on the PC, average (ms)")
+    fps:            Field[float] = Field(0.0, access=Field.DISPLAY, description="Measured rate (/s)")
+    latency:        Field[float] = Field(float('nan'), access=Field.DISPLAY, unit="ms", description="Capture to arrival on the PC, average (ms)")
 
 
 class ImuReadoutSettings(BaseSettings):
     """What an IMU says, a played recording's included: its verdict on the mount and its measured tilt and roll, NaN
     until measured and on a board without an IMU."""
-    health:         Field[Verdict] = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
+    health:         Field[Verdict] = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status,
                                            description="The measured tilt and roll at the correction; amber when the camera was bumped")
-    tilt_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Up-tilt (°) from the camera's own IMU, less its zero offset")
-    roll_measured:  Field[float] = Field(float('nan'), access=Field.READ, description="Roll (°) about the optical axis, less its zero offset; holds the rotation")
+    tilt_measured:  Field[float] = Field(float('nan'), access=Field.DISPLAY, description="Up-tilt (°) from the camera's own IMU, less its zero offset")
+    roll_measured:  Field[float] = Field(float('nan'), access=Field.DISPLAY, description="Roll (°) about the optical axis, less its zero offset; holds the rotation")
 
 
 class ImuSettings(ImuReadoutSettings):
@@ -65,9 +65,9 @@ class ImuSettings(ImuReadoutSettings):
 
 class SourceSettings(BaseSettings):
     """What every camera, a played recording included, says of itself: its verdict and whether it runs."""
-    health:         Field[Verdict] = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
+    health:         Field[Verdict] = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status,
                                            description="Red not running, amber on another link, else its worst part")
-    running:        Field[bool]  = Field(False, access=Field.READ, description="The camera is open and streaming, or its recording plays")
+    running:        Field[bool]  = Field(False, access=Field.DISPLAY, description="The camera is open and streaming, or its recording plays")
 
 
 class CameraSettings(SourceSettings):

@@ -21,7 +21,7 @@ class Mode(Enum):
 class Probe(BaseSettings):
     gain = Field(1.0, min=0.0, max=10.0, access=Field.READWRITE)
     level = Field(0.0)
-    readout = Field(0.5, access=Field.READ)
+    readout = Field(0.5, access=Field.DISPLAY)
     port = Field(80, access=Field.INIT)
     names = Field(["a", "b"])
     modes = Field([Mode.A])
@@ -47,7 +47,7 @@ class TestControl(unittest.TestCase):
         self.assertEqual(gain.label, "Gain")
         self.assertFalse(gain.locked)
         self.assertTrue(gain.bound)        # READWRITE: the app may write it
-        self.assertTrue(FakeControl(self.probe, "level", self.probe.fields["level"]).bound)     # WRITE, the default: bound too
+        self.assertTrue(FakeControl(self.probe, "level", self.probe.fields["level"]).bound)     # EDIT, the default: bound too
         self.assertFalse(FakeControl(self.probe, "port", self.probe.fields["port"]).bound)      # INIT: cannot change
         self.assertEqual(gain.shown, 1.0)
         readout = FakeControl(self.probe, "readout", self.probe.fields["readout"])
@@ -296,8 +296,8 @@ class Slot:
 
 
 class CamReadings(BaseSettings):
-    latency = Field(0.0, access=Field.READ, label="Video", unit="ms")
-    temperature = Field(0.0, access=Field.READ, unit="°C")
+    latency = Field(0.0, access=Field.DISPLAY, label="Video", unit="ms")
+    temperature = Field(0.0, access=Field.DISPLAY, unit="°C")
 
 
 class Cam(BaseSettings):

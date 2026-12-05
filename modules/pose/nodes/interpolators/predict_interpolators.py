@@ -38,7 +38,7 @@ class PredictInterpolatorSettings(InterpolatorSettingsBase):
     blend_mode:   Field[BlendMode] = Field(BlendMode.RAMP, description="How a frame's correction is eased in")
     blend:        Field[float]     = Field(0.0, min=0.0, max=1.0, step=0.001, description="Seconds a correction is spread over (ramp) or its time constant (dampen); 0 = one camera interval")
     max_horizon:  Field[float]     = Field(0.1, min=0.0, max=1.0, step=0.001, description="Farthest the fit is evaluated past the newest frame (s)")
-    horizon:      Field[float]     = Field(0.0, access=Field.READ, description="Mean distance from the newest frame to the evaluated time over the last second (ms)")
+    horizon:      Field[float]     = Field(0.0, access=Field.DISPLAY, description="Mean distance from the newest frame to the evaluated time over the last second (ms)")
 
 
 class PredictInterpolator(FeatureInterpolatorBase[PredictInterpolatorSettings]):

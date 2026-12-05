@@ -40,8 +40,8 @@ KEPT: int = 8       # moments of each stream kept and queued per camera: depth t
 
 class PerceptionFrameJoinSettings(BaseSettings):
     """Configuration for PerceptionFrameJoin: its monitors."""
-    avg_fps:       Field[int]   = Field(0, access=Field.READ, label="Perception frames", description="Perception frames, the slowest camera's average (fps)")
-    latency:       Field[float] = Field(float('nan'), access=Field.READ, label="Perception frames",
+    avg_fps:       Field[int]   = Field(0, access=Field.DISPLAY, label="Perception frames", description="Perception frames, the slowest camera's average (fps)")
+    latency:       Field[float] = Field(float('nan'), access=Field.DISPLAY, label="Perception frames",
                                         description="Frame capture to the perception frame, the worst camera's average (ms)")
 
 

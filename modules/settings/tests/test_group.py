@@ -409,7 +409,7 @@ class TestValidateShare(unittest.TestCase):
                 fps = Field(30.0, access=Field.INIT)
 
             class BadAccessParent(BaseSettings):
-                fps = Field(30.0)  # WRITE, not INIT
+                fps = Field(30.0)  # EDIT, not INIT
                 item = Group(ChildWithInitFps, share=[fps])
 
             BadAccessParent()

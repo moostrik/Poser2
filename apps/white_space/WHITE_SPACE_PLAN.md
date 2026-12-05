@@ -41,8 +41,8 @@ works is in [RECORDING.md](../../modules/recording/RECORDING.md):
 
 ## Open
 
-- `statemachine/states.py` reads the wind-down layer's `progress` reading through `LightSettings`; a `Field.READ` value is for the user, so the layer hands its progress on another way (CLAUDE.md Settings).
-- the render's panorama compositor, grid and marks read the tracker's `RigSettings` readings (`parallax_radius`, `overlap`, `angle_bottom`, `angle_top`); a `Field.READ` value is for the user, so the tracker hands them on another way (CLAUDE.md Settings).
+- `statemachine/states.py` reads the wind-down layer's `progress` reading through `LightSettings`; a `Field.DISPLAY` value is for the user, so the layer hands its progress on another way (CLAUDE.md Settings).
+- the render's panorama compositor, grid and marks read the tracker's `RigSettings` readings (`parallax_radius`, `overlap`, `angle_bottom`, `angle_top`); a `Field.DISPLAY` value is for the user, so the tracker hands them on another way (CLAUDE.md Settings).
 
 ## The rules it touches
 

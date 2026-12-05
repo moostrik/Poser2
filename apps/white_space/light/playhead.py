@@ -77,7 +77,7 @@ class PlayheadSettings(BaseSettings):
     speed_smoothing:Field[float] = Field(0.5,  min=0.0, max=1.0, step=0.01,
                                          description="Averaging of the motor speed for the sweep rate (0=raw, 1=heavy)")
     playhead:       Field[float] = Field(0.0,  min=0.0, max=360.0, step=0.1,
-                                         access=Field.READ, widget=Widget.slider, description="Continuous playhead azimuth (degrees)")
+                                         access=Field.DISPLAY, widget=Widget.slider, description="Continuous playhead azimuth (degrees)")
 
 
 class Playhead:

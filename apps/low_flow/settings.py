@@ -235,7 +235,7 @@ class ViewportsSettings(render.ViewportsSettings):
 
 class LowFlowWindowManagerSettings(WindowManagerSettings):
     """The render's window"""
-    latency: Field[float] = Field(float('nan'), access=Field.READ, pinned=Pinned.MAIN, label="Segmentations", description="Capture of an image to the swap that first shows it with its mask, average (ms)")
+    latency: Field[float] = Field(float('nan'), access=Field.DISPLAY, pinned=Pinned.MAIN, label="Segmentations", description="Capture of an image to the swap that first shows it with its mask, average (ms)")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
 
 

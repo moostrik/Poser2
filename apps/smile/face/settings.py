@@ -21,4 +21,4 @@ class FaceFinderSettings(BaseSettings):
     zoom:          Field[float] = Field(1.2, min=1.0, max=5.0, step=0.01, block=True, label="Portrait zoom", description="Portrait width, relative to the face height")
     offset:        Field[float] = Field(0.0, min=-0.3, max=0.3, step=0.01, label="Portrait offset", description="Portrait vertical offset, relative to the face height")
 
-    result:        Field[str]   = Field("", access=Field.READ, widget=Widget.textarea, block=True, description="Last detection result")
+    result:        Field[str]   = Field("", access=Field.DISPLAY, widget=Widget.textarea, block=True, description="Last detection result")

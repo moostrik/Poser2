@@ -21,10 +21,10 @@ class OscReceiverSettings(BaseSettings):
     port_out:        Field[int]   = Field(9001,        min=1024, max=65535, widget=Widget.number,   description="Outgoing OSC port")
     ip_out:          Field[str]   = Field("127.0.0.1",                     widget=Widget.ip_field, description="Outgoing OSC IP address")
     verbose:         Field[bool]  = Field(False,                                                    description="Log received messages")
-    counter:         Field[int]   = Field(0,           min=0,    max=99999, widget=Widget.number,   access=Field.READ, description="Message activity")
-    last_address:    Field[str]   = Field("",                                                       access=Field.READ, description="Last received OSC address")
-    unbound_counter: Field[int]   = Field(0,           min=0,    max=99999, widget=Widget.number,   access=Field.READ, description="Messages received on an address nothing is bound to")
-    last_unbound:    Field[str]   = Field("",                                                       access=Field.READ, description="Last received OSC address nothing is bound to")
+    counter:         Field[int]   = Field(0,           min=0,    max=99999, widget=Widget.number,   access=Field.DISPLAY, description="Message activity")
+    last_address:    Field[str]   = Field("",                                                       access=Field.DISPLAY, description="Last received OSC address")
+    unbound_counter: Field[int]   = Field(0,           min=0,    max=99999, widget=Widget.number,   access=Field.DISPLAY, description="Messages received on an address nothing is bound to")
+    last_unbound:    Field[str]   = Field("",                                                       access=Field.DISPLAY, description="Last received OSC address nothing is bound to")
 
 
 class OscReceiver:

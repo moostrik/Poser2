@@ -34,10 +34,10 @@ class OscSoundSettings(BaseSettings):
     ip: Field[str]           = Field("127.0.0.1",               widget=Widget.ip_field,     description="Target OSC IP address")
     port: Field[int]         = Field(9000, min=1024, max=65535, widget=Widget.number_field, description="Target OSC port")
     stage: Field[int]        = Field(0,                                                     description="Pipeline stage to read poses from")
-    active_players: Field[int] = Field(0, access=Field.READ,                                description="Current number of active players being sent")
-    interval_mean_ms: Field[float] = Field(0.0, access=Field.READ,                          description="Mean interval between sent OSC bundles (ms)")
-    interval_min_ms: Field[float]  = Field(0.0, access=Field.READ,                          description="Shortest interval between sent OSC bundles (ms)")
-    interval_max_ms: Field[float]  = Field(0.0, access=Field.READ,                          description="Longest interval between sent OSC bundles (ms)")
+    active_players: Field[int] = Field(0, access=Field.DISPLAY,                                description="Current number of active players being sent")
+    interval_mean_ms: Field[float] = Field(0.0, access=Field.DISPLAY,                          description="Mean interval between sent OSC bundles (ms)")
+    interval_min_ms: Field[float]  = Field(0.0, access=Field.DISPLAY,                          description="Shortest interval between sent OSC bundles (ms)")
+    interval_max_ms: Field[float]  = Field(0.0, access=Field.DISPLAY,                          description="Longest interval between sent OSC bundles (ms)")
 
 
 class OscSoundExtras(Protocol):

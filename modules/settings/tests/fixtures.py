@@ -17,7 +17,7 @@ class CameraSettings(BaseSettings):
     gain = Field(1.0, min=0.0, max=16.0, step=0.1)
     overlay_color = Field(Color(1, 0, 0))
     resolution = Field(1080, access=Field.INIT)
-    fps = Field(0.0, access=Field.READ, visible=False)
+    fps = Field(0.0, access=Field.DISPLAY, visible=False)
     mode = Field(RenderMode.SOLID)
 
 
@@ -50,7 +50,7 @@ class CoreSettings(BaseSettings):
 
 class PlayerSettings(BaseSettings):
     folder = Field("")
-    playing = Field(False, access=Field.READ)
+    playing = Field(False, access=Field.DISPLAY)
 
 
 class ParentWithChild(BaseSettings):

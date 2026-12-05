@@ -17,14 +17,14 @@ class WindowSettings(BaseSettings):
 class WindowManagerSettings(BaseSettings):
     """The window loop and its windows: an app's `render.window` group subclasses it and declares its windows as
     `window_0`, `window_1`, … (`Group(WindowSettings)`), their number fixed at start."""
-    avg_fps:           Field[int]  = Field(60, access=Field.READ, label="Render", description="Render rate, average (fps)")
-    target_fps:        Field[int]  = Field(0, access=Field.READ, description="The render rate aimed at: the display's with v-sync, else fps_limit (fps)")
-    output:            Field[Verdict] = Field(Verdict.GREY, access=Field.READ, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps,
+    avg_fps:           Field[int]  = Field(60, access=Field.DISPLAY, label="Render", description="Render rate, average (fps)")
+    target_fps:        Field[int]  = Field(0, access=Field.DISPLAY, description="The render rate aimed at: the display's with v-sync, else fps_limit (fps)")
+    output:            Field[Verdict] = Field(Verdict.GREY, access=Field.DISPLAY, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps,
                                            description="Render rate, average (fps); amber and red by its lows against the target")
-    latency:           Field[float]= Field(float('nan'), access=Field.READ, pinned=Pinned.MAIN, label="Render", description="Image capture to the swap that first shows it, average (ms)")
-    monitors:          Field[str]  = Field("", access=Field.READ, description="The connected monitors: id, name, resolution")
+    latency:           Field[float]= Field(float('nan'), access=Field.DISPLAY, pinned=Pinned.MAIN, label="Render", description="Image capture to the swap that first shows it, average (ms)")
+    monitors:          Field[str]  = Field("", access=Field.DISPLAY, description="The connected monitors: id, name, resolution")
     title:             Field[str]  = Field("Poser", access=Field.INIT, visible=False)
-    shown_windows:     Field[list[str]] = Field(["window_0"], access=Field.READ, visible=False, description="The shown windows, by name")
+    shown_windows:     Field[list[str]] = Field(["window_0"], access=Field.DISPLAY, visible=False, description="The shown windows, by name")
     v_sync:            Field[bool] = Field(True, block=True, description="Pace the loop by the display of the v-sync window")
     v_sync_window:     Field[str]  = Field("window_0", widget=Widget.text_select, options=shown_windows, description="The shown window swapped last, with v-sync")
     fps_limit:         Field[int]  = Field(0, min=0, max=480, widget=Widget.number_field, unit="fps", description="The loop's rate when v-sync does not pace it; 0 = off")

@@ -27,9 +27,9 @@ class GrinPlayerSettings(BaseSettings):
     """The grin's playback: its hold on the portrait, its speed, and how the last grin came in."""
     delay:       Field[float] = Field(1.0, min=0.0, max=5.0, step=0.1, block=True, label="Delay (s)", description="Shortest hold on the portrait before the grin plays, for the blend (s)")
     fps:         Field[float] = Field(15.0, min=5.0, max=30.0, step=1.0, label="Fps", description="Grin playback speed (frames per second)")
-    made_fps:    Field[float] = Field(0.0, access=Field.READ, label="Made fps", description="Speed at which ComfyUI made the last grin (frames per second)")
-    buffer_wait: Field[float] = Field(0.0, access=Field.READ, label="Buffer wait (s)", description="Wait the last grin needed to play without stalling (s)")
-    start_wait:  Field[float] = Field(0.0, access=Field.READ, label="Start wait (s)", description="Wait before the last grin played: the longer of delay and buffer wait (s)")
+    made_fps:    Field[float] = Field(0.0, access=Field.DISPLAY, label="Made fps", description="Speed at which ComfyUI made the last grin (frames per second)")
+    buffer_wait: Field[float] = Field(0.0, access=Field.DISPLAY, label="Buffer wait (s)", description="Wait the last grin needed to play without stalling (s)")
+    start_wait:  Field[float] = Field(0.0, access=Field.DISPLAY, label="Start wait (s)", description="Wait before the last grin played: the longer of delay and buffer wait (s)")
 
 
 class GrinPlayer():

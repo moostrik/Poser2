@@ -11,7 +11,7 @@ from .fixtures import RenderMode, CameraSettings, SettingsWithActions, InnerSett
 class TestSerialization(unittest.TestCase):
     """Tests for to_dict / update_from_dict."""
 
-    def test_to_dict_excludes_read_access(self):
+    def test_to_dict_excludes_display_access(self):
         s = CameraSettings()
         d = s.to_dict()
         self.assertNotIn("fps", d)

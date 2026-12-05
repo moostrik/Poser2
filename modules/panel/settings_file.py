@@ -161,7 +161,7 @@ class SettingsFile:
 
 def _differs(settings: BaseSettings, data: dict[str, Any]) -> bool:
     """Whether any value *data* holds differs from *settings*'; what it does not hold, or a file is not saved with
-    (an older file's `READ` or unsaved field), is not compared."""
+    (an older file's `DISPLAY` or unsaved field), is not compared."""
     for key, raw in data.items():
         child: BaseSettings | None = settings.children.get(key)
         if child is not None:
@@ -169,7 +169,7 @@ def _differs(settings: BaseSettings, data: dict[str, Any]) -> bool:
                 return True
             continue
         field = settings.fields.get(key)
-        if field is None or field.access in (Access.INIT, Access.READ) or not field.saved or field.type_ is mirror.Shown:
+        if field is None or field.access in (Access.INIT, Access.DISPLAY) or not field.saved or field.type_ is mirror.Shown:
             continue
         if field.to_json_value(settings) != raw:
             return True

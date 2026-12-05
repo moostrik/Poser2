@@ -94,13 +94,13 @@ class AppLink:
             self.on_write()
 
     def _saved(self, path: str, names: dict[str, Any]) -> bool:
-        """Whether any of the fields *names* at *path* can be in a settings file: a `READ` field cannot."""
+        """Whether any of the fields *names* at *path* can be in a settings file: a `DISPLAY` field cannot."""
         assert self.root is not None
         try:
             fields = mirror.find(self.root, path).fields
         except KeyError:
             return False
-        return any(name in fields and fields[name].access is not Access.READ for name in names)
+        return any(name in fields and fields[name].access is not Access.DISPLAY for name in names)
 
     # -- the page's requests ------------------------------------------------------
 

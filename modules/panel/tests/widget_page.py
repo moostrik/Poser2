@@ -23,9 +23,9 @@ class Mode(Enum):
 
 class Widgets(BaseSettings):
     switch:       Field[bool]        = Field(True, description="switch")
-    lamp:         Field[bool]        = Field(True, access=Field.READ, description="lamp")
+    lamp:         Field[bool]        = Field(True, access=Field.DISPLAY, description="lamp")
     button:       Field[bool]        = Field(False, widget=Widget.button, description="button")
-    status:       Field[Verdict]     = Field(Verdict.GREY, widget=Widget.status, access=Field.READ, pinned=Pinned.MAIN,
+    status:       Field[Verdict]     = Field(Verdict.GREY, widget=Widget.status, access=Field.DISPLAY, pinned=Pinned.MAIN,
                                              label="Camera", description="status")
     slider:       Field[float]       = Field(0.5, min=0.0, max=1.0, step=0.01, description="slider")
     log_slider:   Field[float]       = Field(1.0, min=0.01, max=100.0, widget=Widget.log_slider, description="log_slider")
@@ -46,8 +46,8 @@ class Widgets(BaseSettings):
     number_list:  Field[list[float]] = Field([1.0, 2.0], widget=Widget.number_list, description="number_list")
     switch_list:  Field[list[bool]]  = Field([True, False], widget=Widget.switch_list, description="switch_list")
     init:         Field[int]         = Field(4, access=Field.INIT, description="init")
-    readout:      Field[float]       = Field(0.25, access=Field.READ, description="readout")
-    playhead:     Field[list[float]] = Field([0.0, 10.0], access=Field.READ, visible=False)
+    readout:      Field[float]       = Field(0.25, access=Field.DISPLAY, description="readout")
+    playhead:     Field[list[float]] = Field([0.0, 10.0], access=Field.DISPLAY, visible=False)
     scrub:        Field[float]       = Field(-1.0, visible=False, saved=False)
     seek:         Field[float]       = Field(-1.0, visible=False, saved=False)
     timeline:     Field[list[float]] = Field([0.0, 1.0], widget=Widget.timeline, options=playhead, drag=scrub, seek=seek,

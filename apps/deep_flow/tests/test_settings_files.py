@@ -61,7 +61,7 @@ class SettingsFilesTest(unittest.TestCase):
 
     def test_the_pinned_readouts(self) -> None:
         def pinned(settings: BaseSettings) -> list[str]:
-            names = [field.label or name for name, field in settings.fields.items() if field.pinned is not None and field.access == Field.READ]
+            names = [field.label or name for name, field in settings.fields.items() if field.pinned is not None and field.access == Field.DISPLAY]
             for name, child in settings.children.items():
                 group = getattr(type(settings), name, None)
                 names += pinned(child) if not isinstance(group, Group) or group.pinned else []

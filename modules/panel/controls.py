@@ -71,9 +71,9 @@ def hide_css_class(field: Field) -> str:
     """The CSS marker class a tab's toggles hide a field by: its access level's."""
     if field.access is Access.INIT:
         return "poser-init"
-    if field.access is Access.READ:
+    if field.access is Access.DISPLAY:
         return "poser-feedback"
-    return "poser-input"  # WRITE or READWRITE
+    return "poser-input"  # EDIT or READWRITE
 
 
 def format_readout(value: Any) -> str:
@@ -170,7 +170,7 @@ class Control:
         self.field = field
         self.label = field.label if field.label is not None else generate_label(name)
         self.description = self._wiring_tooltip(field.description)
-        self.locked = field.access is Access.READ or settings.inactive
+        self.locked = field.access is Access.DISPLAY or settings.inactive
         self.bound = self.binds()
         self.shown = self.value()
         self._writing = False
@@ -311,7 +311,7 @@ class Switch(Control):
     natural = True
 
     def build(self) -> None:
-        if self.field.access is Access.READ:
+        if self.field.access is Access.DISPLAY:
             with self.box():
                 self.lamp = ui.element("span").classes("poser-lamp poser-bool-lamp")
             self.show(self.shown)
@@ -324,7 +324,7 @@ class Switch(Control):
             hit.on("click", lambda: self.commit(not self.value()))
 
     def show(self, value: Any) -> None:
-        if self.field.access is Access.READ:
+        if self.field.access is Access.DISPLAY:
             if value:
                 self.lamp.classes(add="poser-lamp-on")
             else:

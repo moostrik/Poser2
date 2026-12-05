@@ -12,10 +12,10 @@ class OakDeviceSettings(RigCameraSettings):
     device_id:      Field[str]   = Field("", access=Field.INIT, block=True, description="Device ID: the OAK-D's MxID, the OAK4's serial or IP; empty opens the first OAK4 found")
     model_path:     Field[str]   = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
 
-    cpu:            Field[float] = Field(0.0, access=Field.READ, block=True, unit="%", description="Camera CPU use, all cores")
-    memory:         Field[float] = Field(0.0, access=Field.READ, unit="%", description="Camera memory in use")
-    temperature:    Field[float] = Field(0.0, access=Field.READ, unit="°C", description="Camera chip temperature, average")
-    link_used:      Field[str]   = Field("", access=Field.READ, description="How the camera reaches the PC; empty while closed")
+    cpu:            Field[float] = Field(0.0, access=Field.DISPLAY, block=True, unit="%", description="Camera CPU use, all cores")
+    memory:         Field[float] = Field(0.0, access=Field.DISPLAY, unit="%", description="Camera memory in use")
+    temperature:    Field[float] = Field(0.0, access=Field.DISPLAY, unit="°C", description="Camera chip temperature, average")
+    link_used:      Field[str]   = Field("", access=Field.DISPLAY, description="How the camera reaches the PC; empty while closed")
 
 
 class WarpSettings(BaseSettings):

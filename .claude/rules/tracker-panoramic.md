@@ -26,4 +26,4 @@ The panoramic tracker owns cross-camera identity only: seam links, world merges 
 
 ## Threads
 
-- Write the `Rig` only on the tracker thread (`RigSync.apply`); other threads read the published READ fields or `column_to_azimuth`
+- Write the `Rig` only on the tracker thread (`RigSync.apply`); other threads read the published DISPLAY fields or `column_to_azimuth`

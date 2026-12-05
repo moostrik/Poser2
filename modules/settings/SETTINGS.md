@@ -39,19 +39,19 @@ down to the children it is shared to and up to its parent's field. A button is n
 
 | Access      | The panel     | Live   | Written by                                   |
 |-------------|---------------|--------|----------------------------------------------|
-| `READ`      | shows it      | yes    | the code (a frame rate)                      |
-| `WRITE`     | edits it      | yes    | the user                                     |
+| `DISPLAY`   | shows it      | yes    | the code (a frame rate)                      |
+| `EDIT`      | edits it      | yes    | the user                                     |
 | `READWRITE` | edits it      | yes    | the user and the code; deprecated            |
 | `INIT`      | a fixed label | no     | the files and the constructor, until `initialize()` |
 
-`WRITE` is the default. The panel shows a change of every field but an `INIT` one as it comes
+`EDIT` is the default. The panel shows a change of every field but an `INIT` one as it comes
 ([PANEL.md, How a value reaches the screen](../panel/PANEL.md#how-a-value-reaches-the-screen)), so a value the code
-writes shows whatever its access says; `READ` and `READWRITE` say the code writes it. `READ` is a hint: the code may
+writes shows whatever its access says; `DISPLAY` and `READWRITE` say the code writes it. `DISPLAY` is a hint: the code may
 write any field. `INIT` is enforced: after `initialize()` a write raises `AttributeError` and a load skips the field.
 
 `READWRITE` is deprecated: a field the user and the code both write has two owners, so a file holds whatever the code
 wrote last and the panel shows the file changed without the user changing anything. Such a field is two: the user's
-`WRITE` setting, saved, and a `READ` field of the value in use, which the code writes, declared right after it (a
+`EDIT` setting, saved, and a `DISPLAY` field of the value in use, which the code writes, declared right after it (a
 camera's `exposure` and `exposure_used`). `initialize()` logs a warning once a run for each field still declared
 `READWRITE`, by its class and name.
 
@@ -86,7 +86,7 @@ route of two). The app marks it at startup; it is not saved, and the panel shows
 ## Serialization and `initialize()`
 
 `to_dict()` gives the tree as plain values: each field by `Field.encode` (an enum by its name, a value object as its
-dict), each child as a nested dict under its attribute name. It leaves out `READ` fields, buttons, `saved=False`
+dict), each child as a nested dict under its attribute name. It leaves out `DISPLAY` fields, buttons, `saved=False`
 fields and a field shared from an owner inside the tree; it keeps `INIT` fields.
 
 `update_from_dict(data)` sets the instance's own fields first, so a count field is current before the children

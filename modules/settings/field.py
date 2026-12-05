@@ -47,8 +47,8 @@ def _encode_one(value: Any) -> Any:
 
 class Access(Enum):
     """Who writes a field, and whether the panel lets the user edit it (SETTINGS.md, Access)."""
-    READ = "read"
-    WRITE = "write"
+    DISPLAY = "display"
+    EDIT = "edit"
     READWRITE = "readwrite"     # deprecated: two owners (SETTINGS.md, Access)
     INIT = "init"
 
@@ -57,9 +57,9 @@ class Field(Generic[T]):
     """One value of a settings class: its type, from the default, its coerced writes and its callbacks; every
     keyword but `default`, `access`, `saved` and `element` is a panel hint (SETTINGS.md, Fields)."""
 
-    # Convenience aliases so callers write Field.READ instead of Access.READ
-    READ = Access.READ
-    WRITE = Access.WRITE
+    # Convenience aliases so callers write Field.DISPLAY instead of Access.DISPLAY
+    DISPLAY = Access.DISPLAY
+    EDIT = Access.EDIT
     READWRITE = Access.READWRITE
     INIT = Access.INIT
 
@@ -75,7 +75,7 @@ class Field(Generic[T]):
         unit: str | None = None,         # UI hint only — shown after the value in pinned chips (e.g. 'ms', 'fps')
         block: bool = False,             # UI hint only — this field starts a block
         width: int | None = None,        # UI hint only — the columns of the panel's 12-column grid the field spans
-        access: Access = Access.WRITE,
+        access: Access = Access.EDIT,
         visible: bool = True,
         pinned: Pinned | None = None,    # UI hint only — the row of the pinned bar it is in too
         widget: Widget = Widget.default,
@@ -316,7 +316,7 @@ class Field(Generic[T]):
         parts = [self._type_name, f"default={self.default!r}"]
         if self.description:
             parts.append(f"description={self.description!r}")
-        if self.access is not Access.WRITE:
+        if self.access is not Access.EDIT:
             parts.append(f"access=Field.{self.access.name}")
         if not self.visible:
             parts.append("visible=False")

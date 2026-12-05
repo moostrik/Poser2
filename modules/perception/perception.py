@@ -51,7 +51,7 @@ class PerceptionSettings(BaseSettings):
                                             description="Jitter of a still player's box (fraction of the box)")
     level:             Field[float] = Field(2.0, min=0.01, max=100.0, widget=Widget.log_slider,
                                             description="Acceleration the box filter expects (box sizes per second squared)")
-    nis:               Field[float] = Field(0.0, access=Field.READ, description="Mean normalized innovation squared of the boxes over the last second; 1.0 on a still player when jitter is set right")
+    nis:               Field[float] = Field(0.0, access=Field.DISPLAY, description="Mean normalized innovation squared of the boxes over the last second; 1.0 on a still player when jitter is set right")
 
 
 class PoseProducer(Protocol):

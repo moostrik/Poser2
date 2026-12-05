@@ -18,8 +18,8 @@ class Flow(BaseSettings):
 class Setup(BaseSettings):
     width: Field[int] = Field(640, access=Field.INIT)
     speed: Field[float] = Field(1.0)
-    fps: Field[float] = Field(0.0, access=Field.READ)
-    files: Field[list[str]] = Field([""], access=Field.READ)
+    fps: Field[float] = Field(0.0, access=Field.DISPLAY)
+    files: Field[list[str]] = Field([""], access=Field.DISPLAY)
     flow: Group[Flow] = Group(Flow, files=True)
 
 
@@ -98,7 +98,7 @@ class TestSettingsFile(unittest.TestCase):
     def test_an_older_file_s_read_value_is_no_change(self) -> None:
         path = self.store.path("setup", "studio")
         data = json.loads(path.read_text(encoding="utf-8"))
-        data["files"] = ["a.cube"]                  # saved before the field became READ
+        data["files"] = ["a.cube"]                  # saved before the field became DISPLAY
         path.write_text(json.dumps(data), encoding="utf-8")
         self.file.load("studio")
         self.write(self.root.setup, "files", ["", "b.cube"])

@@ -79,7 +79,7 @@ class TrackerJournalSettings(BaseSettings):
                                      description="Journal output directory, under the app's data path")
     mark:        Field[bool] = Field(False, widget=Widget.button,
                                      description="Mark an incident now (or press M in the render window)")
-    marks:       Field[int]  = Field(0, access=Field.READ,
+    marks:       Field[int]  = Field(0, access=Field.DISPLAY,
                                      description="Incidents marked this capture")
 
 

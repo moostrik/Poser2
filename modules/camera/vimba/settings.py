@@ -13,19 +13,19 @@ class VimbaSensorSettings(StreamSettings):
     target_brightness:   Field[int]   = Field(40, min=0, max=100, step=1, block=True, description="Brightness that auto exposure and auto gain aim for (0-100)")
 
     exposure:            Field[float] = Field(33000.0, min=12.0, max=50000.0, step=100.0, block=True, description="Exposure time (µs)")
-    exposure_used:       Field[float] = Field(0.0, access=Field.READ, saved=False, description="Exposure time the camera uses now (µs)")
+    exposure_used:       Field[float] = Field(0.0, access=Field.DISPLAY, saved=False, description="Exposure time the camera uses now (µs)")
     auto_exposure:       Field[bool]  = Field(False, description="Automatic exposure time")
     auto_exposure_limit: Field[float] = Field(33000.0, min=12.0, max=50000.0, step=100.0, description="Longest exposure time auto may use, in µs")
 
     gain:                Field[float] = Field(0.0, min=0.0, max=30.0, step=0.1, block=True, description="Gain (dB)")
-    gain_used:           Field[float] = Field(0.0, access=Field.READ, saved=False, description="Gain the camera uses now (dB)")
+    gain_used:           Field[float] = Field(0.0, access=Field.DISPLAY, saved=False, description="Gain the camera uses now (dB)")
     auto_gain:           Field[bool]  = Field(False, description="Automatic gain")
     auto_gain_limit:     Field[float] = Field(15.0, min=0.0, max=30.0, step=0.1, description="Most gain auto may add, in dB")
 
     balance_red:         Field[float] = Field(1.0, min=0.5, max=4.0, step=0.01, block=True, description="White balance red ratio")
-    balance_red_used:    Field[float] = Field(0.0, access=Field.READ, saved=False, description="White balance red ratio the camera uses now")
+    balance_red_used:    Field[float] = Field(0.0, access=Field.DISPLAY, saved=False, description="White balance red ratio the camera uses now")
     balance_blue:        Field[float] = Field(1.0, min=0.5, max=4.0, step=0.01, description="White balance blue ratio")
-    balance_blue_used:   Field[float] = Field(0.0, access=Field.READ, saved=False, description="White balance blue ratio the camera uses now")
+    balance_blue_used:   Field[float] = Field(0.0, access=Field.DISPLAY, saved=False, description="White balance blue ratio the camera uses now")
     auto_balance:        Field[bool]  = Field(False, description="Continuous automatic white balance")
     measure_balance:     Field[bool]  = Field(False, widget=Widget.button, description="Measure the white balance once and keep it (auto off)")
 
