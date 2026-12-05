@@ -8,69 +8,12 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 **(seen)** is read in the code, **(deduction)** inferred.
 
-## A. Leftovers after the readings build (package scan, 2026-12-04; proposals)
-
-Each step states what is wrong today **(seen)** at deep-flow 95678a48, and the rule it breaks.
-
-- A1. The stages that pose on the camera have two names, "two-model chain" in 6 places (`oak4/camera.py`
-  `_tracker_callback` and a section header, `slot_join.py`, `pose_crop.py`, `pose_gather.py`, `player_masks.py`,
-  `tests/test_slot_join.py`) and "pose chain" elsewhere (`ModelChain`, `add_pose_chain`, OAK4.md), while the glossary
-  calls stages that hand items on a "pipeline". All become the "pose pipeline" (`ModelChain` becomes
-  `ModelPipeline`, `add_pose_chain` `add_pose_pipeline`, every reader, test, document and settings key that names
-  them follows; Matthias, 2026-12-05). Rule: use no synonyms; use the terms in the glossary.
-- A2. `Camera.fps` on both OAKs holds `settings.requested_fps`, while `fps` on `StreamSettings`, `StreamMeter` and
-  `CameraStatus` is the measured rate: renamed `requested_fps`. Rule: one word per concept.
-- A3. `CameraStatus.mount` is `ImuReadout.deviation` (CAMERA.md: "the IMU's deviation"): renamed `deviation`,
-  render's `CameraReadingsDraw` and the tests follow. Rule: use no synonyms.
-- A4. `FrameReadings` is built from an `ImgFrame` twice (`oak4/camera.py` `_frame_readings`, `oakd/camera.py`
-  `_video_callback`) and the exposure's µs conversion a third time (`oak_device/sensor_control.py`
-  `SensorControl.readback`); all read the same on depthai 2 and 3: one `frame_readings` in `oak_device`, used by all
-  three. Rule: code that does the same is written once.
-- A5. The OAK-D's `_close` leaves its video meter as it was, so its group shows the last latency while closed; the
-  OAK4's resets it, as CAMERA.md says (rate 0, latency NaN): the OAK-D resets it too. Rule: fix a problem where it
-  is made.
-- A6. Text left from the grey path and the depth: `oak4/sensor.py` "Grey is the ISP's luma of the color sensor"
-  goes; `oak4/pipeline.py`'s docstring "Neural Depth aligned to the frame" says what `add_depth` does (the left
-  camera's view, aligned on the PC). Rule: remove obsolete pathways.
-- A7. The OAK4 refuses a non-color sensor group at every open (`_open`, logged, stop), its other refusals are a
-  `ValueError` in the constructor: it moves there. Rule: code that does the same is written once.
-- A8. The OAK4's constructor builds four `SequenceGaps` that `_setup_chain` builds again at every open; the
-  constructor's go.
-- A9. `oak4/__init__.py` exports `CameraEnterSettings`, `CameraStaySettings` (used in `pose_crop` only) and
-  `DETECTOR_SIZE` (used nowhere); they leave it. Rule: `__init__.py` holds what other packages use.
-- A10. One setting, two names: `ColorSensorSettings.denoise` beside `chroma_denoise` (its control `_on_luma_denoise`,
-  its text "Luma denoise") becomes `luma_denoise`; vimba's `exposure_max` and `gain_max`, the limit auto may use as
-  the OAK4's `auto_iso_limit`, become `auto_exposure_limit` and `auto_gain_limit`. deep_flow's, low_flow's, hd_trio's
-  and smile's settings files follow. Rule: the same setting has the same name on every camera.
-- A11. CAMERA.md: "A camera without an IMU has no IMU part" is wrong (both OAKs always register their `ImuReadout`;
-  a board without an IMU shows a green part with no values), so is `CameraStatus`'s "None without an IMU"; the parts
-  table misses `nms`, `pose_crop`, `pose_gather`, `pose_box`, `player_picker`, `player_masks`, `lost_poses`,
-  `ImuReadoutSettings` and `named_tracklets`; "Not derived from the mode" writes `track.` for the `tracker` group;
-  CAMERA.md's `tracker_fps` and OAK4.md's `KeypointJoin` name things that are gone. Rule: a document describes what is
-  built.
-- A12. Facts in another component's document or twice: OAK4.md's recorder encoder load and file size tables go to
-  recording's document, its "Detector in replay" timing to perception's; CAMERA.md's paragraph on the OAKs' cpu,
-  memory and temperature repeats OAK4.md's "Camera load" and goes. Rules: a component is described in its own
-  document; state each fact in one place.
-
-- A13. The player picker is written twice, word for word: `oak4/player_picker.py` (it runs stand-alone in the
-  crop Script) and `tracker/player_picker.py` (the PC tracker mimics the camera's); nothing keeps them equal. A test
-  holds both copies equal (Matthias, 2026-12-04). Rule: inside a package, code that does the same is written once.
-- A14. "grey" in the camera's own text: CAMERA.md, OAK4.md, `camera_health.py`, `camera_status.py`, `stream_meter.py`,
-  `oakd/clip_input.py`, the tests' docstrings and `settings.py`'s panel description of `health` become "gray";
-  `utils.Verdict.GREY` is utils' and stays. Rule: American spelling (glossary).
-- A15. render's `CameraReadingsDraw` judges tilt and roll again, each axis against `TILT_STEP`, though the IMU part
-  judges "bumped" and sets its own light: the draw colors both signed errors by `status().parts['imu']`, one color;
-  `TILT_STEP` leaves the draw (Matthias, 2026-12-05). Rule: fix a problem where it is made.
-
-Check: the unit tests of the packages a step touches and pyright in both venvs.
-
 ## Open
 
 - **Perception readout for one or many cameras.** Problem **(seen)**: the tracker and pose rates sat in each
   camera's readings and were taken out, and perception shows no rate of its own outputs that works for several
   cameras. Proposed: one readout per perception output (tracklets, poses, segmentation), each `fps` and `latency`,
-  the worst camera's, written the same by both pipelines: the camera pipeline from meters at the chain's callbacks,
+  the worst camera's, written the same by both pipelines: the camera pipeline from meters at the model pipeline's callbacks,
   the PC pipeline from its own steps; first check the overlap with the timings panel's step averages. Question: nothing
   judges a camera that delivers no tracklets or no poses (`PerceptionFrameJoinSettings` and `PosePipelineSettings`
   have rates and latencies only); does perception get a verdict of its own, on the tracklets' rate against
@@ -87,7 +30,7 @@ Check: the unit tests of the packages a step touches and pyright in both venvs.
 - Rebuild the camera when a start-only setting changes (pose model, fps, ...), without restarting the app.
   Today such values are copied once in the camera's constructor and only a lost camera reopens it.
 - One measurement, after the remaining camera work (Matthias, 2026-11-30): the points finished on the camera
-  ([OAK4.md](oak4/OAK4.md#pose-chains)) and the image sent unstraightened, fed at 50 fps with 3 players, l and m. Checked: the image's arrival on the PC in ms against the runs before (fed, l, 14.5 to 17.5
+  ([OAK4.md](oak4/OAK4.md#pose-pipelines)) and the image sent unstraightened, fed at 50 fps with 3 players, l and m. Checked: the image's arrival on the PC in ms against the runs before (fed, l, 14.5 to 17.5
   **(seen)**; live 39.3 at 60 fps **(seen)**, but from before the warp went to the GPU **(deduction, from its date)**, so
   the live comparison also needs a run of the code before that), with and without the models beside it; the points against the PC's, 0 drops, the pose's arrival
   in ms against the w8a16 runs before (l 29.4, m 20.8) and the camera's CPU; and the crop's time split, at the sustained and the default profile: the NPU's own time from the device's DEBUG log ("NeuralNetwork inference
