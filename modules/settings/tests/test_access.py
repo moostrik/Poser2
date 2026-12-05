@@ -7,8 +7,8 @@ from modules.settings import BaseSettings, Field
 from .fixtures import RenderMode, CameraSettings, InnerSettings, OuterSettings
 
 
-class TestReadAccess(unittest.TestCase):
-    """Tests for Setting.DISPLAY fields (GUI hint, not enforced by descriptor)."""
+class TestDisplayAccess(unittest.TestCase):
+    """Tests for Field.DISPLAY fields (GUI hint, not enforced by descriptor)."""
 
     def test_read_allows_set(self):
         s = CameraSettings()
