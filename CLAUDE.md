@@ -29,7 +29,7 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 - Its files each hold one class or one subject, named after it
 - A package with many loose files groups them in folders by job
 - Prefer no folder for one or two files
-- Inside a package, code that does the same is written once
+- Inside a package, prefer writing code that does the same once
 - Its tests sit in its `tests/` folder
 - Its shaders sit in its `shaders/` folder
 - A script sits in a `scripts/` folder: the repo's, or its app's when only that app uses it
