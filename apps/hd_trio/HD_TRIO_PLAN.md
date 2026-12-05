@@ -22,6 +22,37 @@ takes box smoothing out of the data pipeline (D8) and joins hd_trio's crop, mask
   and draws the pose and the mask in it, the mask mapped from the model's crop space by a GPU resample. The cost: a
   GPU cut per player and the resample **(deduction)**; "a clean pipeline is worth more" (Matthias, 2026-11-25).
 
+## C. Its settings off READWRITE
+
+`Field.READWRITE` is deprecated (SETTINGS.md, Access): eight of hd_trio's fields are declared with it, and the app logs
+the warning for each. The field's owner decides its access: the user alone (`WRITE`), the user and a value in use the
+code sets (`WRITE` plus a `READ` partner, as the panel plan's A2), or the code alone (`READ`, or no setting at all).
+
+- C1. Only the user writes these, by hand or by an action of theirs; make them `WRITE`:
+  - `ArtnetBarSettings.bar` (`artnet_bars.py:40`): no code writes it.
+  - `SessionGroup.name` (`settings.py:325`): the user, or the OSC group id (`main._on_osc_group_id`), the user's
+    controller.
+  - `source_track` (`settings.py:490`): the intro sequence replaces a track the recording does not hold
+    (`intro_sequence.py:147`), a fix-up of an invalid value.
+  - `arm_record` (`settings.py:496`): the user arms it; `main` clears it when the armed recording stops, which
+    consumes the press.
+- C2. The show states write these per state, over the user's value; the layer takes the show's value through a
+  method, draws with it when one is set, else the user's setting, and writes a `READ` `<name>_used` (`saved=False`):
+  - `CenterGeometrySettings.stage` (`settings.py:366`): `render_states.set_geometry_stage`, every state.
+  - `fade_time` (`flow/fluid_2d/fluid_settings.py:27`): `hd_trio_render` sets it every frame from the motion.
+- C3. Only the code writes these; they are no setting of the user's:
+  - `similarity_scale` (`settings.py:514`): `render_states.set_similarity_scale`, every state, shared down to the
+    silhouette layer. The field goes: `render_states` keeps the scale and hands it to the layer (the panel plan's A2)
+    and to the fluid's similarities (`hd_trio_render`).
+  - `render_fps` (`settings.py:541`): `main._on_render_fps` from the window's measured rate, shared into the pose's
+    `output_frequency`. It becomes `READ`; `main` hands the rate to the pose, not through the share.
+
+## Open
+
+- main reads the window's `avg_fps` reading to set `render_fps`; a `Field.READ` value is for the user, so the window hands its rate to main another way (CLAUDE.md Settings).
+
 ## The rules it touches
 
 - `CLAUDE.md` API evolution, update all affected call sites in the same change: A1
+- Settings connect the user and a component, not two components: C2, C3
+- A `Field.READ` value is for the user: its component writes it, and no code reads it: C2, C3

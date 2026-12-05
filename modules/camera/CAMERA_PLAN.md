@@ -8,6 +8,67 @@ used now by the apps that have it: `oakd` by white_space and hd_trio, `oak4` by 
 
 **(seen)** is read in the code, **(deduction)** inferred.
 
+## A. Each app builds its own camera pipeline
+
+The OAK4's pipelines are a menu in the module: `ModelPipeline` (OFF, PERSONS, POSES_L, POSES_M, POSES_MASKS_L,
+POSES_MASKS_M) beside `DepthModel` (OFF and three sizes), and `build_pipeline` joins the two as if any mix works
+**(seen)**. No app uses it as a menu: deep_flow always builds POSES_L with depth 480, low_flow POSES_MASKS_L or none,
+smile frames only **(seen)**. A pipeline on the camera is not a sum of its parts: each one is designed, built and
+tested as a whole, and only its stages are shared (Matthias, 2026-12-05). Luxonis builds the same way: 83 of the 92
+apps in its oak-examples write their one pipeline out in `main.py`, none has a list of variants, and what they share
+is nodes **(seen, github.com/luxonis/oak-examples)**. Two words: `add_…` adds a stage, `build` builds a pipeline.
+
+- A1. Problem **(seen)**: the PC half of the model stages is written in the `Camera` class, not with its stage:
+  `_tracker_callback` and `_crops_callback` (the slot join, the players, the gaps and drops), `_poses_callback` (the
+  lost poses) and `_masks_callback` are methods of `oak4/camera.py`, so a pipeline cannot be wired outside that class
+  without writing them again.
+  Fix, a move: each becomes a small receiver in its stage's file, written once: the tracklets' with their slots
+  (`slot_join.py`: join, `CameraPlayers`, gaps, drops), the poses' (`pose_gather.py`, with `LostPoses`), the masks'
+  (`player_masks.py`); the depth's is `DepthFrames` already. Each takes its queue's messages and hands on the
+  contract's items; the camera still wires them by `ModelPipeline` until A2. No behavior changes.
+  Rule: its files each hold one class or one subject; inside a package, code that does the same is written once.
+- A2. Problem **(seen)**: `Camera` is the union of every pipeline's PC side: it holds each stage's receiver and
+  control as an optional member (`slot_join`, `players`, `lost_poses`, `depth_control`, `crop_control`,
+  `detector_control`, `depth_meter`), with about 35 branches on which pipeline was chosen and four refusals in its
+  constructor for mixes that do not exist; a new pipeline means a new enum value, a table row, a builder and more
+  branches in that one class.
+  Fix: the camera takes one `CameraPipeline` (a `Protocol` in `oak4`), written by the app. The camera keeps what
+  every OAK4 has: the device and its retry, the sensor or the clips, the color warp, the video, the IMU, the system
+  readings, the parts and their verdicts. At each open it hands the pipeline the open device's `dai.Pipeline`, the
+  frames, the models' copy, the fps, the clock offset, whether clips feed it, and its own `emit_frame` and
+  `emit_tracklets` (the contract's two callbacks stay the camera's); the pipeline adds its stages, links them, opens
+  its queues and makes its receivers and controls. The camera tells it of each video frame (the lost poses and the
+  depth's alignment follow the video) and of each tick, and closes it with the device. A pipeline's parts with
+  readings (the depth's `StreamMeter`) are registered in the camera's `CameraParts` by the pipeline. Poses and masks,
+  which the contract does not have, are asked from the pipeline's receivers, as a replay's are from `replay.Camera`.
+  - deep_flow: `apps/deep_flow/camera_pipeline.py`, depth with poses: detector, suppression, tracker, pose crop, pose
+    model l, gather, Neural Depth 480; fed clips, no Neural Depth and the recording's depth beside the frames.
+  - low_flow: `apps/low_flow/camera_pipeline.py`, poses with masks, built only with `device` CAMERA; with PC the
+    camera gets no pipeline.
+  - smile: no pipeline, `oak4.Camera(settings)` as today.
+  - `scripts/oak4_probe.py` writes out the pipelines it probes.
+  - Out of the module: `ModelPipeline`, `PIPELINES` and `PipelineModels` (the archives stay, by name), `DepthModel.OFF`
+    (the sizes stay, `add_depth`'s argument), `build_pipeline`, `add_detector_pipeline`, `add_pose_pipeline`,
+    `ModelPipelineOutputs`, `PipelineOutputs`, and the constructor's `depth_model`, `depth`,
+    `model_pipeline`, `detector`, `crop`, `max_players` with their refusals: a pipeline's constructor takes what it
+    needs, so a missing group is a missing argument.
+  - The IR lights are a part of the camera, not of a pipeline: `ir_lights` stays the camera's argument, as today.
+  - The recording's depth beside the clips is the clip input's, on when the pipeline says it delivers depth.
+  - Tests: the stages' stay in `oak4/tests`; `test_pipeline.py` and `test_refusals.py` go to the two apps' tests, one
+    for each app's pipeline (built without a device, as today's). Documents: OAK4.md and CAMERA.md describe the
+    stages and the `CameraPipeline`; each app's document its own pipeline; "pose pipeline" (52085e23) becomes "its
+    pose stages".
+  Cost **(deduction)**: deep_flow and low_flow each write the persons and pose stages' links, some tens of lines
+  twice; accepted, a pipeline is not shared (Matthias). `replay.Camera` is not touched. The OAK-D keeps its own `ModelPipeline` (OFF, PERSONS): two
+  values, no pose and no depth, so no mix to go wrong, and it gets no new stage (Matthias, 2026-12-05).
+  Rule: a general class is a part every user has, never the union of its variants; prefer composition; remove
+  obsolete pathways. The camera's rule "A camera's pipeline holds only the stages its settings ask for" no longer
+  says who chooses: to the Rules thread, as "its app builds".
+
+Check: after each step the unit tests of oak4 and the camera's tests, after A2 also deep_flow's and low_flow's;
+pyright in both venvs. No app run without Matthias's word; his own check after A2: deep_flow and low_flow (CAMERA
+and PC) run as before.
+
 ## Open
 
 - **Perception readout for one or many cameras.** Problem **(seen)**: the tracker and pose rates sat in each
