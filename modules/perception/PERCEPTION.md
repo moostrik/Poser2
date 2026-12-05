@@ -58,7 +58,7 @@ their results (NaN points, masks and crops None) in capture order.
   detection is already some milliseconds old when its image is cropped, so at 0 nobody would be posed.
 - A player the tracker has lost keeps being posed: the pose crop is cut around all the points of their last pose
   (`pose_box`), or at the tracker's frozen box where there is none, plus the padding, as on the camera
-  ([OAK4.md](../camera/oak4/OAK4.md#pose-pipelines)). The stage tells the crop step who is lost and since when they are a
+  ([OAK4.md](../camera/oak4/OAK4.md#pose-stages)). The stage tells the crop step who is lost and since when they are a
   player; the producer hands its poses back to it (`set_last_poses`). In low_flow and deep_flow; the segmentation's crop
   stays at the tracker's box.
 - The tracker's boxes come late: a box is measured on an earlier image than the one it is cut from. An app whose
@@ -101,7 +101,7 @@ crop's box and its points normalized to it, and hands them on as a set with the 
 matches nothing. A box is at the pose model's aspect, as the camera cuts it; the angles count on it.
 
 - The camera hands on a frame whose poses were lost itself, ahead of the next poses, at that frame's capture: the last players, without
-  box and points ([OAK4.md](../camera/oak4/OAK4.md#pose-pipelines)). Only the tracker ends a player, so it is not empty.
+  box and points ([OAK4.md](../camera/oak4/OAK4.md#pose-stages)). Only the tracker ends a player, so it is not empty.
 - In a replay the replay camera hands over the recording's poses as the same message
   ([RECORDING.md](../recording/RECORDING.md#the-recorded-poses)), and the rest is the same code.
 - After a lost id the player keeps the points of the crop around their last pose, up to the per-camera tracker's
@@ -117,14 +117,14 @@ matches nothing. A box is at the pose model's aspect, as the camera cuts it; the
 
 low_flow's `device` is the one choice of where its perception runs, and its main builds one of two pipelines from
 it, each read top to bottom: on `PC` the detector, OC-SORT, the tracker, the crop step, the pose model and RVM; on
-`CAMERA` the camera's model pipeline with its players, poses and masks, and no tracker on the PC. Each pipeline has its own
+`CAMERA` the camera pipeline with its players, poses and masks, and no tracker on the PC. Each pipeline has its own
 groups in `perception`, the camera's (`camera_person_detector`, `camera_pose_crop`) before the PC's, and the other
 pipeline's are greyed. The camera is given no group of the PC's.
 
 | `device` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                                 |
 |----------|-----------------------------------------------------------------|---------------------------------------------------------|
-| `PC`     | no model pipeline, the PC detector and the PC's model, RVM      | the same on the replayed video                          |
-| `CAMERA` | `POSES_MASKS_L`, the camera's players, poses and masks          | the recorded players and poses as the camera's, no mask |
+| `PC`     | no camera pipeline, the PC detector and the PC's model, RVM     | the same on the replayed video                          |
+| `CAMERA` | `LowFlowCameraPipeline`, the camera's players, poses and masks  | the recorded players and poses as the camera's, no mask |
 
 ## The camera's masks
 
@@ -134,7 +134,7 @@ head, whose boxes come 2 to 4 ms sooner than YOLO26n-seg's and whose poses no la
 ([TIMING.md](TIMING.md#a-faster-people-finder-on-the-camera-the-probe)).
 
 With the camera's poses, live or fed, low_flow's masks are the camera's too: its YOLO26n-seg finds each frame's mask,
-each pixel the slot of the player it shows, at the detector's 640x512 ([OAK4.md](../camera/oak4/OAK4.md#pose-pipelines)),
+each pixel the slot of the player it shows, at the detector's 640x512 ([OAK4.md](../camera/oak4/OAK4.md#pose-stages)),
 and RVM is not loaded. A recording holds no masks, so a replay has none. The camera's mask is coarse, its edge 4 px off
 RVM's in the crop on average, and moves more from frame to frame ([TIMING.md](TIMING.md#lowflows-mask-from-the-camera-the-probe)).
 

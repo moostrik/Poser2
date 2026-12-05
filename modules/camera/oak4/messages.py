@@ -1,9 +1,20 @@
-"""What a depthai message holds, as the backend hands it on: a frame's packed NV12."""
+"""The device's messages on the host: the queue a stage's output is read through, and a frame's packed NV12."""
 
-from typing import cast
+from collections.abc import Callable
+from typing import Any, cast
 
 import depthai as dai
 import numpy as np
+
+QUEUE_SIZE: int = 1         # the newest message only: one the host did not take in time is dropped, not queued
+
+
+def output_queue(output: dai.Node.Output, callback: Callable[[str, Any], None]) -> dai.MessageQueue:
+    """The host's end of a stage's `output`: each message, of the type the stage sends, to `callback`, on depthai's
+    callback thread, the newest only. Close it with the device."""
+    queue: dai.MessageQueue = output.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
+    queue.addCallback(callback)
+    return queue
 
 
 def packed_nv12(frame: dai.ImgFrame) -> np.ndarray:

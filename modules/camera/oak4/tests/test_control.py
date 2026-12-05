@@ -65,7 +65,7 @@ class DepthControlTest(unittest.TestCase):
 
 
 class PcSettings(BaseSettings):
-    """The PC's settings the model pipeline reads, as an app's hold them."""
+    """The PC's settings the camera pipeline reads, as an app's hold them."""
     padding:    Field[float] = Field(0.25)
     confidence: Field[float] = Field(0.5)
     overlap:    Field[float] = Field(0.5)

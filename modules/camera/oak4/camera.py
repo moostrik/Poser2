@@ -1,45 +1,37 @@
 """One OAK4 camera on depthai 3 (https://docs.luxonis.com/software-v3/depthai), as a `CameraSource`: its frames,
-its depth, the tracklets, poses and player masks of its model pipeline, and its parts' readings and verdicts (OAK4.md); on its sensor, or fed a
-recording's clips through its own pipeline."""
+its depth, the tracklets of the pipeline its app writes (`CameraPipeline`), and its parts' readings and verdicts
+(OAK4.md); on its sensor, or fed a recording's clips through its own pipeline."""
 
 import logging
 import math
 import time
-from pathlib import Path
 from threading import Event, Thread
 
 import depthai as dai
 from numpy import ndarray
 
-from .. import TrackletDict, CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraMasks, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraMasksCallback, CameraPosesCallback, \
+from .. import TrackletDict, CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ClipFrame, ClipInfo, ClipSource
 from ..geometry import rectilinear_field
 from ..oak_device import clock_offset, capture_time, frame_readings, imu_rotation_to_camera, log_connected_sensors, ColorSensorSettings, \
-    IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, system_readings, \
-    CameraPersonDetectorSettings
+    IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, system_readings, add_system_logger
 from modules.utils import Broadcast, DropWarning, Waker
 
 from .calibration import read_frame_lens
+from .camera_pipeline import CameraPipeline
 from .clip_input import ClipDepth, ClipInput, SentClip
 from .color_warp import ColorWarpNodes, Warp, add_color_warp, warp_config
-from .control import DepthControl, DetectorControl, Oak4SensorControl, PoseCropControl
+from .control import Oak4SensorControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
-from .messages import packed_nv12
-from .models import PIPELINES, ModelPipeline
-from .player_masks import PlayerMasksReceiver
-from .sensor import SENSOR_SOCKET, DepthModel, direct_size
-from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_projection, ModelPipelineOutputs, PipelineOutputs
-from .pose_crop import CameraPoseCropSettings
-from .pose_gather import PoseGatherReceiver
-from .slot_join import SlotJoinReceiver
-from .tracker import TrackerReceiver
+from .messages import output_queue, packed_nv12
+from .sensor import SENSOR_SOCKET, direct_size
+from .pipeline import add_camera, add_clips, add_imu, add_warped_clips, check_projection
 from .depth_frames import DepthFrames
 from .settings import DepthSettings, Oak4CameraSettings
 
 logger = logging.getLogger(__name__)
 
-QUEUE_SIZE: int = 1         # the newest frame only: a frame the host did not take in time is dropped, not queued
 CLIP_QUEUE_SIZE: int = 1    # the host's clip queue; a send that finds it full drops the oldest
 RETRY_INTERVAL: float = 1.0     # s between two tries to find and open the camera
 FRAME_TIMEOUT: float = 5.0      # s without a frame while open: the camera is opened again
@@ -48,38 +40,25 @@ FRAME_CHECK: float = 0.5        # s between two looks at the time of the last fr
 
 
 class Camera(Thread):
-    """A `CameraSource` on an OAK4: its frames, its depth, the tracklets of its model pipeline, and its parts' readings and
-    verdicts (its video, its depth, its IMU); with
+    """A `CameraSource` on an OAK4: its frames, its depth, the tracklets of its app's pipeline, and its parts' readings
+    and verdicts (its video, its depth, its IMU); with
     `clips`, the recording's frames go through the device in place of the sensor's, without its IMU and its sensor, IR
     and depth controls; its Neural Depth runs on its own mono images as it does live and its result is dropped, and the
     recording's depth goes out beside the frames."""
 
-    def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth_model: DepthModel = DepthModel.OFF,
-                 depth: DepthSettings | None = None, ir_lights: IrLightSettings | None = None,
-                 clips: ClipSource | None = None,
-                 model_pipeline: ModelPipeline = ModelPipeline.OFF, detector: CameraPersonDetectorSettings | None = None,
-                 crop: CameraPoseCropSettings | None = None, max_players: int = 1) -> None:
-        """`depth_model`: the camera delivers depth, its own Neural Depth or with `clips` the recording's, by the live
-        filters of `depth`; OFF, no depth. `ir_lights`: the device's IR lights, which light the mono cameras for
-        depth; None, the camera leaves them as they are.
-        `model_pipeline`: the models that run on the camera, on its straightened copy of the color frame, its detector
-        with the thresholds of `detector`, a mask pipeline with each frame's player masks (`add_masks_callback`); a pose
-        pipeline picks the up to `max_players` players it poses by the gates of `crop`, and cuts their crops by its
-        padding."""
+    def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth: DepthSettings | None = None,
+                 ir_lights: IrLightSettings | None = None, clips: ClipSource | None = None,
+                 pipeline: CameraPipeline | None = None) -> None:
+        """`depth`: the camera delivers depth, from the Neural Depth stage of its `pipeline` or with `clips` the
+        recording's, by the live filters of `depth`; None, no depth. `ir_lights`: the device's IR lights, which light
+        the mono cameras for depth; None, the camera leaves them as they are.
+        `pipeline`: the stages its app runs on the camera (`CameraPipeline`), on its straightened copy of the color
+        frame; None, the camera runs no models."""
         if not isinstance(settings.sensor, ColorSensorSettings):
             raise ValueError('the OAK4: mono video is not built; its sensor group is not a color one')
-        if depth_model != DepthModel.OFF and depth is None:
-            raise ValueError(f'the OAK4: depth_model {depth_model.name} takes the filters of a depth group, which this '
-                             f'app has not')
-        if model_pipeline != ModelPipeline.OFF and detector is None:
-            raise ValueError(f'the OAK4: model_pipeline {model_pipeline.name} takes the thresholds of a detector, which this '
-                             f'app has not')
-        if model_pipeline.poses and crop is None:
-            raise ValueError(f'the OAK4: model_pipeline {model_pipeline.name} picks and cuts its players by the settings '
-                             f'of a pose crop, which this app has not')
-        self.detector: CameraPersonDetectorSettings | None = detector
-        self.crop: CameraPoseCropSettings | None = crop
-        self.max_players: int = max_players
+        if pipeline is not None:
+            check_projection(settings.projection)
+        self.camera_pipeline: CameraPipeline | None = pipeline
         super().__init__()
         self.stop_event = Event()
         self.clips: ClipSource | None = clips
@@ -98,41 +77,16 @@ class Camera(Thread):
         # FIXED SETTINGS (read from INIT fields once)
         self.device_id: str =           settings.device_id
         self.link: CameraLink =         settings.link
-        self.model_path: str =          settings.model_path
         self.requested_fps: float =     settings.requested_fps
-        self.depth_settings: DepthSettings | None = depth
         self.ir_light_settings: IrLightSettings | None = ir_lights
-        self.delivers_depth: bool =     depth_model != DepthModel.OFF
-        self.depth_model: DepthModel =  depth_model     # on the device, fed too: the chip carries what it carries live
-        if model_pipeline != ModelPipeline.OFF:
-            check_projection(settings.projection)
 
         self.resolution: CameraResolution = settings.resolution     # until `_take_link` knows the link
         self.frame_size: tuple[int, int] = (0, 0)
         self._set_resolution(settings.resolution)
-        self.model_pipeline: ModelPipeline = model_pipeline
         # DROPS — the camera's own, each what of it
         stage: str = f'Camera {cam_id}'
-        self.tracklet_drops: DropWarning = DropWarning(stage, 'tracklets')
-        self.crop_drops: DropWarning = DropWarning(stage, 'crops')
-        self.pose_drops: DropWarning = DropWarning(stage, 'poses')
-        self.mask_drops: DropWarning = DropWarning(stage, 'masks')
         self.clip_drops: DropWarning = DropWarning(stage, 'clips')
         self.depth_drops: DropWarning = DropWarning(stage, 'depth')
-
-        # RECEIVERS — the model pipeline's host ends, each its stage's: the tracklets, with a pose pipeline joined with
-        # its crop lists, its poses, and its masks
-        self.tracker: TrackerReceiver | None = None
-        self.slot_join: SlotJoinReceiver | None = None
-        self.pose_gather: PoseGatherReceiver | None = None
-        self.player_masks: PlayerMasksReceiver | None = None
-        if model_pipeline.poses:
-            self.slot_join = SlotJoinReceiver(cam_id, self.tracklet_drops, self.crop_drops, self._emit_tracklets)
-            self.pose_gather = PoseGatherReceiver(cam_id, self.pose_drops, self._emit_poses)
-        elif model_pipeline != ModelPipeline.OFF:
-            self.tracker = TrackerReceiver(cam_id, self.tracklet_drops, self._emit_tracklets)
-        if model_pipeline in PIPELINES and PIPELINES[model_pipeline].masks:
-            self.player_masks = PlayerMasksReceiver(cam_id, self.mask_drops, self._emit_masks)
 
         # DEVICE — its pipeline and queues are made in `_open` and closed with it.
         self.device: dai.Device | None = None
@@ -140,17 +94,16 @@ class Camera(Thread):
         self.queues: list[dai.MessageQueue] = []
         self.control: Oak4SensorControl | None = None
         self.ir_lights: IrLightControl | None = None
-        self.depth_control: DepthControl | None = None
-        self.crop_control: PoseCropControl | None = None
-        self.detector_control: DetectorControl | None = None
         self.clip_input: ClipInput | None = None    # the open device's clip queue, with clips
         # PARTS — each its own readings' writer
         self.video: StreamMeter = StreamMeter(settings.sensor, 'video')
-        self.depth_meter: StreamMeter | None = StreamMeter(depth, 'depth') if depth is not None and self.delivers_depth else None
+        self.depth_meter: StreamMeter | None = StreamMeter(depth, 'depth') if depth is not None else None
         self.imu: ImuReadout = ImuReadout(settings.imu, IMU_BOARD_ROLL)
         self.parts: CameraParts = CameraParts(settings, self.video, self.depth_meter, self.imu)
         self._link_used: str = ''           # the link the open device is on; '' while closed
-        self.depth: DepthFrames = DepthFrames(self.depth_meter, self.depth_drops, self.device_id, self._emit_depth)
+        self.depth: DepthFrames | None = (DepthFrames(depth, self.depth_meter, self.depth_drops, self.device_id,
+                                                      self._emit_depth)
+                                          if depth is not None and self.depth_meter is not None else None)
         self._warp_queue: dai.InputQueue | None = None          # the open device's color warp, live
         self._warped_by: Reprojection | None = None             # the reprojection it was last sent
         # The mirror of the color frames, or the recording's: left to the frame's flag, and the color warp's in the models'
@@ -160,8 +113,6 @@ class Camera(Thread):
         # CALLBACKS (run in registration order)
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK4 frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='OAK4 tracklets')
-        self._poses_callbacks: Broadcast[[CameraPoses]] = Broadcast(name='OAK4 poses')
-        self._masks_callbacks: Broadcast[[CameraMasks]] = Broadcast(name='OAK4 masks')
 
         # TILT CORRECTION — the color frame's lens, the camera's own or the recording's, read at the open.
         self._intrinsics: list[list[float]] | None = None
@@ -182,19 +133,14 @@ class Camera(Thread):
 
     @property
     def warps(self) -> bool:
-        """The camera straightens and mirrors its models' copy of the color frames: with a model pipeline, the sensor's
-        and a recording's that are not straight."""
-        return self.model_pipeline != ModelPipeline.OFF and (self.clips is None or self.raw_clips)
+        """The camera straightens and mirrors its models' copy of the color frames: with a pipeline, the sensor's and a
+        recording's that are not straight."""
+        return self.camera_pipeline is not None and (self.clips is None or self.raw_clips)
 
     @property
     def straightened(self) -> bool:
         """The frames are straight when delivered: a recording's straightened at their recording."""
         return self.clips is not None and not self.raw_clips
-
-    @property
-    def models_straight(self) -> bool:
-        """What the models find is in the straight image: in their straightened copy, or as the frames are."""
-        return self.warps or self.straightened
 
     def start(self) -> None:
         if self.clips is not None:
@@ -227,8 +173,6 @@ class Camera(Thread):
             self.stop_event.wait(RETRY_INTERVAL)
         self._frame_callbacks.clear()
         self._tracklet_callbacks.clear()
-        self._poses_callbacks.clear()
-        self._masks_callbacks.clear()
         self._wake.close()
 
     def _last_sign(self) -> float:
@@ -297,11 +241,14 @@ class Camera(Thread):
                 frames, clips = add_warped_clips(self.pipeline, warp)
             else:
                 frames, clips = add_clips(self.pipeline)
-            outputs: PipelineOutputs = build_pipeline(self.pipeline, frames, warp.out if warp is not None else frames, control,
-                                                      self.requested_fps, self.model_pipeline, Path(self.model_path),
-                                                      depth_model=self.depth_model, cam_id=self.cam_id,
-                                                      max_players=self.max_players, detector=self.detector)
-            self._setup_queues(outputs, clips)
+            imu: dai.Node.Output | None = add_imu(self.pipeline) if control is not None else None
+            system: dai.Node.Output = add_system_logger(self.pipeline)
+            if self.depth is not None:
+                self.depth.open(self._clock_offset, fed=self.clips is not None)
+            if self.camera_pipeline is not None:
+                self.camera_pipeline.open(self.pipeline, warp.out if warp is not None else frames, self.requested_fps,
+                                          self._clock_offset, self._emit_tracklets, self.depth)
+            self._setup_queues(frames, system, control, imu, clips)
             self.pipeline.start()
         except Exception as e:                       # the camera is there and refuses the setup: a retry changes nothing
             logger.error(f'{self.device_id} pipeline failed, not trying again: {e}')
@@ -328,7 +275,8 @@ class Camera(Thread):
         frames and the depth alignment made from it go too: the next frames bring them back."""
         self._set_resolution(link_resolution(info.protocol, self.settings.resolution, self.settings.ethernet_resolution))
         self._transformation = None
-        self.depth.clear_lens()
+        if self.depth is not None:
+            self.depth.clear_lens()
 
     def _update_correction(self, tilt: float, roll: float) -> None:
         """The tilt correction for a reading."""
@@ -358,16 +306,7 @@ class Camera(Thread):
         if self.ir_lights is not None:
             self.ir_lights.close()
             self.ir_lights = None
-        if self.depth_control is not None:
-            self.depth_control.close()
-            self.depth_control = None
-        if self.crop_control is not None:
-            self.crop_control.close()
-            self.crop_control = None
-        if self.detector_control is not None:
-            self.detector_control.close()
-            self.detector_control = None
-        self.depth.close()
+        opened: bool = self.pipeline is not None
         if self.pipeline is not None:
             try:
                 self.pipeline.stop()
@@ -375,6 +314,10 @@ class Camera(Thread):
             except Exception as exc:
                 logger.debug(f'{self.device_id} pipeline stop: {exc}')
             self.pipeline = None
+        if opened and self.camera_pipeline is not None:
+            self.camera_pipeline.close()
+        if self.depth is not None:
+            self.depth.close()
         for queue in self.queues:
             queue.close()
         self.queues.clear()
@@ -392,75 +335,24 @@ class Camera(Thread):
         settings.cpu = settings.memory = settings.temperature = 0.0
         self._link_used = settings.link_used = ''
 
-    def _setup_queues(self, outputs: PipelineOutputs, clips: dai.Node.Input | None = None) -> None:
-        """The host's ends of the pipeline: the frames every camera has, the tracklets with a model, the depth with a
-        depth model, the camera's load; the IMU and the sensor and IR controls, or with clips the clip input."""
-        video: dai.MessageQueue = outputs.video.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-        video.addCallback(self._video_callback)
-        self.queues.append(video)
-        if outputs.model_pipeline is not None:
-            self._setup_model_pipeline(outputs.model_pipeline)
-        if outputs.depth is not None:
-            depth: dai.MessageQueue = outputs.depth.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-            self.queues.append(depth)
-            if clips is None:
-                depth.addCallback(self.depth.depth)
-                self.depth.open(self._clock_offset)
-            else:
-                depth.addCallback(self.depth.drop)      # the recording's goes out in its place
-        if outputs.imu is not None:
-            imu: dai.MessageQueue = outputs.imu.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-            imu.addCallback(self._imu_callback)
-            self.queues.append(imu)
-        system: dai.MessageQueue = outputs.system.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-        system.addCallback(self._system_callback)
-        self.queues.append(system)
+    def _setup_queues(self, video: dai.Node.Output, system: dai.Node.Output, control: dai.Node.Input | None,
+                      imu: dai.Node.Output | None, clips: dai.Node.Input | None) -> None:
+        """The host's ends of the camera's own parts: the frames every camera has and the camera's load; the IMU and
+        the sensor and IR controls, or with clips the clip input."""
+        self.queues.append(output_queue(video, self._video_callback))
+        if imu is not None:
+            self.queues.append(output_queue(imu, self._imu_callback))
+        self.queues.append(output_queue(system, self._system_callback))
         if clips is not None:
             info: ClipInfo | None = self.clip_info
             self.clip_input = ClipInput(clips.createInputQueue(maxSize=CLIP_QUEUE_SIZE, blocking=False),
                                         self.frame_size, info.intrinsics if info is not None else None, self.cam_id, self._clock_offset)
-        if outputs.control is None:
+        if control is None:
             return
-        control: dai.InputQueue = outputs.control.createInputQueue()
         assert self.device is not None
-        self.control = Oak4SensorControl(self.settings.sensor, control)
+        self.control = Oak4SensorControl(self.settings.sensor, control.createInputQueue())
         if self.ir_light_settings is not None and has_ir_lights(self.device):     # a camera without them has no IR stage
             self.ir_lights = IrLightControl(self.ir_light_settings, self.device)
-        if outputs.depth_config is not None and self.depth_settings is not None:
-            self.depth_control = DepthControl(self.depth_settings, outputs.depth_config.createInputQueue())
-
-    def _setup_model_pipeline(self, model_pipeline: ModelPipelineOutputs) -> None:
-        """The host's ends of the model pipeline: its tracklets, its crop lists, its poses and its masks, and the settings it
-        runs by."""
-        assert self.detector is not None            # a model pipeline's, refused without
-        offset: float = self._clock_offset
-        tracklets: dai.MessageQueue = model_pipeline.tracklets.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-        if self.slot_join is not None:
-            self.slot_join.open(offset)
-            tracklets.addCallback(self.slot_join.tracklets)
-        elif self.tracker is not None:
-            self.tracker.open(offset)
-            tracklets.addCallback(self.tracker.tracklets)
-        self.queues.append(tracklets)
-        self.detector_control = DetectorControl(self.detector, model_pipeline.detector_config.createInputQueue(),
-                                                model_pipeline.nms_settings.createInputQueue())
-        if model_pipeline.crops is not None and self.slot_join is not None:
-            crops: dai.MessageQueue = model_pipeline.crops.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-            crops.addCallback(self.slot_join.crops)
-            self.queues.append(crops)
-        if model_pipeline.poses is not None and self.pose_gather is not None:
-            self.pose_gather.open(offset)
-            poses: dai.MessageQueue = model_pipeline.poses.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-            poses.addCallback(self.pose_gather.poses)
-            self.queues.append(poses)
-        if model_pipeline.masks is not None and self.player_masks is not None:
-            self.player_masks.open(offset)
-            masks: dai.MessageQueue = model_pipeline.masks.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-            masks.addCallback(self.player_masks.masks)
-            self.queues.append(masks)
-        if model_pipeline.crop_settings is not None:
-            assert self.crop is not None
-            self.crop_control = PoseCropControl(self.crop, model_pipeline.crop_settings.createInputQueue())
 
     def _read_mount_calibration(self) -> None:
         """At each open, before the pipeline is built: the color frame's lens, this unit's own or the recording's,
@@ -489,7 +381,7 @@ class Camera(Thread):
         if not self.running or clip_input is None or clip.cam_id != self.cam_id:
             return
         if clip.kind == FrameType.DEPTH:
-            if self.delivers_depth:
+            if self.depth is not None:
                 self._emit_clip_depth(clip_input.put_depth(clip))
         elif self.warps:
             self._follow_clip(clip.readings)        # before the frame goes: both sides straighten it by its own reading
@@ -539,14 +431,15 @@ class Camera(Thread):
             self.clip_drops.warn(arrival)
             sent = clip_input.take(msg.getSequenceNum())
         self.video.add(arrival, timestamp)
-        if self.pose_gather is not None:
-            self.pose_gather.video(timestamp)
+        if self.camera_pipeline is not None:
+            self.camera_pipeline.video(timestamp)
         if self.control is not None:
             self.control.readback(msg)
+        depth: DepthFrames | None = self.depth
         if self._transformation is None:
             self._transformation = msg.getTransformation()
-            if self._intrinsics is not None:
-                self.depth.set_lens(self._transformation, self._intrinsics, self.frame_size)
+            if self._intrinsics is not None and depth is not None:
+                depth.set_lens(self._transformation, self._intrinsics, self.frame_size)
         readings: FrameReadings | None = frame_readings(msg, *self.imu.measured)
         if sent is not None:
             readings = sent.readings
@@ -554,10 +447,12 @@ class Camera(Thread):
                 self._follow_clip(readings)
         self._emit_frame(FrameType.VIDEO, packed_nv12(msg), timestamp, arrival, nv12=True, readings=readings,
                          sent=sent)
-        self.depth.video(timestamp)
-        if clip_input is not None and sent is not None and self.delivers_depth:
-            depth, missed = clip_input.take_depth(msg.getSequenceNum(), timestamp, sent)
-            self._emit_clip_depth(depth)
+        if depth is None:
+            return
+        depth.video(timestamp)
+        if clip_input is not None and sent is not None:
+            recorded, missed = clip_input.take_depth(msg.getSequenceNum(), timestamp, sent)
+            self._emit_clip_depth(recorded)
             if missed and self.clip_info is not None and self.clip_info.depth:
                 self.depth_drops.add()
                 self.depth_drops.warn(arrival)
@@ -596,21 +491,12 @@ class Camera(Thread):
 
     def _emit_tracklets(self, tracklets: list[CameraTracklet], timestamp: float, arrival: float,
                         players: TrackletDict[None] | None) -> None:
-        """A frame's tracklets to every callback; of a pose pipeline with the players it holds."""
+        """A frame's tracklets from the pipeline to every callback, with the players its pose stages hold; in the
+        straight image, which the models always see."""
         if not self.running:
             return
         self._tracklet_callbacks(CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets,
-                                                arrival=arrival, straightened=self.models_straight, players=players))
-
-    def _emit_poses(self, poses: list[CameraPose], timestamp: float) -> None:
-        if not self.running:
-            return
-        self._poses_callbacks(CameraPoses(self.cam_id, timestamp, poses, straightened=self.models_straight))
-
-    def _emit_masks(self, timestamp: float, image: ndarray | None, slots: frozenset[int]) -> None:
-        if not self.running:
-            return
-        self._masks_callbacks(CameraMasks(self.cam_id, timestamp, image, slots, straightened=self.models_straight))
+                                                arrival=arrival, straightened=True, players=players))
 
     # ── CameraSource ───────────────────────────────────────────────────
 
@@ -633,13 +519,3 @@ class Camera(Thread):
 
     def add_tracklet_callback(self, callback: CameraTrackletCallback) -> None:
         self._tracklet_callbacks.add_callback(callback)
-
-    # ── The pose pipeline's poses ────────────────────────────────────
-
-    def add_poses_callback(self, callback: CameraPosesCallback) -> None:
-        """Each frame's poses, empty with nobody in it, of a frame whose poses were lost the last players missing."""
-        self._poses_callbacks.add_callback(callback)
-
-    def add_masks_callback(self, callback: CameraMasksCallback) -> None:
-        """Each frame's player masks, with YOLO26N_SEG: one for each frame the detector ran on."""
-        self._masks_callbacks.add_callback(callback)

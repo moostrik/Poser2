@@ -368,10 +368,10 @@ its main loop less its waits and sends **(seen)**:
 - Fed at 50 fps (400 crops) with the memory looped, FP16 hands on 13.1 mattes a second, 131 ms after the send at the
   median, 155 at p99; its period, 77 ms, is the network's 60 and about 17 for the loop **(deduction)**
 
-Beside the pose pipeline: `scripts/oak4_probe.py` feeding `20261201-210819_LowMeasure` at 50 fps, the pose pipeline
+Beside the pose stages: `scripts/oak4_probe.py` feeding `20261201-210819_LowMeasure` at 50 fps, the pose stages
 (YOLOv8n, the tracker, RTMPose-l w8a16) on every frame, `CAMERA`, 30 s after 10 s, two runs each. With RVM the crop
 `Script` also cuts the first player's crop at 600x800 on the pose crop's box for a second `ImageManip`, whose inputs
-keep the newest only, so RVM never holds the model pipeline up; RVM FP16 runs on it, its memory looped as above **(seen)**:
+keep the newest only, so RVM never holds the camera pipeline up; RVM FP16 runs on it, its memory looped as above **(seen)**:
 
 | Measure                            | Alone, run 1 | Alone, run 2 | With RVM, run 1 | With RVM, run 2 |
 |------------------------------------|--------------|--------------|-----------------|-----------------|
@@ -385,10 +385,10 @@ keep the newest only, so RVM never holds the model pipeline up; RVM FP16 runs on
 | Matte arrival median / p95 ms      |              |              | 142.6 / 161.9   | 142.0 / 164.1   |
 | Camera CPU mean / highest          | 23 / 29 %    | 24 / 28 %    | 40 / 45 %       | 40 / 45 %       |
 
-- RVM shares the NPU with the model pipeline: the poses arrive 57 ms later at the median, and 32 to 38 frames a run lose their
-  message (crop list and poses) **(seen)**; the model pipeline's models wait behind RVM's 60 ms runs **(deduction)**
+- RVM shares the NPU with the camera pipeline: the poses arrive 57 ms later at the median, and 32 to 38 frames a run lose their
+  message (crop list and poses) **(seen)**; the camera pipeline's models wait behind RVM's 60 ms runs **(deduction)**
 - RVM hands on a matte for one frame in 4.5, 142 ms after its capture **(seen)**
-- The arrivals are from the send of a fed frame, as the model pipeline's figures in [OAK4.md](../camera/oak4/OAK4.md) are
+- The arrivals are from the send of a fed frame, as the camera pipeline's figures in [OAK4.md](../camera/oak4/OAK4.md) are
 
 
 ## Boxes and masks on the OAK4
@@ -404,10 +404,10 @@ the networks on the pose network's clock profile (`sustained_high_performance`).
   and a mask, an index map (each pixel its detection's number, 255 none) at the input's 640x512, 320 KB a frame
 - RTMDet-Ins tiny (OpenMMLab's COCO weights, Apache 2.0), exported without its NMS and its per-instance dynamic
   convolution, which `DetectionParser` does not run: its raw outputs (3.4 MB a frame) are decoded on the PC as mmdet's
-  `RTMDetInsHead` does, so it is timed alone and not in the model pipeline
+  `RTMDetInsHead` does, so it is timed alone and not in the camera pipeline
 
 The models alone, 400 LowMeasure frames (from 400 after the in marker: the player in view, arms moving) sent one at a
-time and stretched on the device as the model pipeline's `add_detector` does; the node times are depthai's pipeline debugging,
+time and stretched on the device as the camera pipeline's `add_detector` does; the node times are depthai's pipeline debugging,
 a node's main loop less its waits and sends **(seen)**:
 
 | Archive                          | Network ms | Parser ms | Round trip mean / p99 ms | Frames with the player of 400 |
@@ -426,8 +426,8 @@ a node's main loop less its waits and sends **(seen)**:
 - RTMDet-Ins w8a16 finds the player in 98 frames of 400: its scores do not hold the quantization **(seen)**; not pursued
 - The round trip holds the 2.4 MB frame's send over USB, about 8 ms (the `XLinkIn` node) **(seen)**
 
-In the model pipeline: `scripts/oak4_probe.py` feeding `20261201-210819_LowMeasure` at 50 fps, the pose pipeline (the detector,
-the tracker, RTMPose-l w8a16) on every frame, `CAMERA`, 30 s after 10 s, two runs each, today's model pipeline alike in the
+In the camera pipeline: `scripts/oak4_probe.py` feeding `20261201-210819_LowMeasure` at 50 fps, the pose stages (the detector,
+the tracker, RTMPose-l w8a16) on every frame, `CAMERA`, 30 s after 10 s, two runs each, today's camera pipeline alike in the
 same hour; the detector's `ImgDetections` also go to the host, where each one's arrival is its mask's **(seen)**:
 
 | Detector, run        | Clips, crops, poses dropped | Boxes median / p95 ms | Mask median / p95 ms | Poses median / p95 ms | Camera CPU mean / highest |
@@ -498,7 +498,7 @@ CUDA graph and eager (its kernels launched from Python) **(seen)**:
 
 Step F1 of [PERCEPTION_PLAN.md](PERCEPTION_PLAN.md), outside the repository (`F:\_scratch\seg_oak4\f1`, not committed),
 2026-12-02: YOLO26n-seg FP16 and w8a16 as compiled for "Boxes and masks on the OAK4", against the PC's RVM and the
-camera's YOLOv8n. Each recording is fed to the OAK4 in order at 50 fps, as the model pipeline's `add_detector` and `add_tracker`
+camera's YOLOv8n. Each recording is fed to the OAK4 in order at 50 fps, as the camera pipeline's `add_detector` and `add_tracker`
 build the detector and the tracker (confidence 0.5, overlap 0.5, the network's input not blocking, the tracker's
 lifespan 2 s in frames). The network drops up to 2.2 % of the frames at 50 fps, with either model **(seen)**.
 
@@ -569,7 +569,7 @@ longest in frames; 100 is the lifespan, the player gone) **(seen)**:
   head): 10 to 16 frames a run hold two boxes on one player, overlapping 0.78 to 0.99 **(seen)**; each births a second
   track, which the tracker keeps beside the first, the two taking the player's box in turns, up to 5 s **(seen)**
 - With NMS at the app's overlap 0.5 on the PC, the device's tracker fed the boxes from the PC (the same tracker
-  settings; fed YOLOv8n's boxes or YOLO26n's without NMS, it gives the model pipeline's numbers exactly), YOLO26n makes 20 to
+  settings; fed YOLOv8n's boxes or YOLO26n's without NMS, it gives the camera pipeline's numbers exactly), YOLO26n makes 20 to
   22 tracks against YOLOv8n's 33, 7 to 12 re-ids against 21, and no doubles **(seen)**
 - No run has a jump **(seen)**
 
@@ -588,7 +588,7 @@ the OAK4 fed `20261201-210819_LowMeasure` at 50 fps by the Player, the settings 
 window not full screen, 30 s after 10 s, by a probe outside the repository (`F:\_scratch\seg_oak4\f4\run.py`, not
 committed). Three routes: `CAMERA` (YOLO26n-seg w8a16, its masks through `CameraSegmenter`), today's `CAMERA` as before
 F (YOLOv8n on the camera, RVM on the PC), and `PC` (the PC's YOLO, its pose model on every other frame, RVM). The
-arrivals are from the send of a fed frame to the hand-over: the camera's masks (`add_masks_callback`), the players'
+arrivals are from the send of a fed frame to the hand-over: the camera's masks (`LowFlowCameraPipeline.add_masks_callback`), the players'
 masks after the filter or RVM (the segmentation callback), and the poses with points (perception's pose set). The masks'
 step is its thread's time per batch, the upload of the camera's mask, the filter and the wait for the GPU **(seen)**:
 
@@ -614,9 +614,9 @@ Dropped in the runs, by stage **(seen)**:
 | `PC`, 1     | PersonSegmenter 4, PersonDetector 2, SerialUploader 1, PoseDetector 1                     |
 | `PC`, 2     | PersonSegmenter 7, SerialUploader 4, PersonDetector 2, PoseDetector 1                     |
 
-- The players' masks come 13 to 17 ms after RVM's on today's model pipeline at the median **(seen)**: the camera's mask waits on
+- The players' masks come 13 to 17 ms after RVM's on today's camera pipeline at the median **(seen)**: the camera's mask waits on
   the camera for the suppression and the tracker, and goes over USB at 640x512 **(deduction)**; its filter adds 2 to 3 ms
-- The poses arrive as on today's model pipeline: 19 to 26 ms against 19 to 21 at the median **(seen)**
+- The poses arrive as on today's camera pipeline: 19 to 26 ms against 19 to 21 at the median **(seen)**
 - The camera's CPU rises from 20 to 21 % to 27 to 31 % at the mean **(seen)**, as in the probe
 - No mask went missing: `CameraSegmenter` counted none in any run **(seen)**. Run 3 counted the players the tracker found
   and the camera picked, frame by frame: 946, each in its frame's mask **(seen)**. The frames with poses and no mask are
@@ -654,7 +654,7 @@ Dropped in the runs, by stage **(seen)**:
 The probe before the switch, outside the repository (`F:\_scratch\yolo26_det`, not committed),
 2026-12-02: YOLO26n detection (Ultralytics' COCO weights, the one-to-one head, the `output_yolo26` output alone) exported
 and compiled as YOLO26n-seg was in "Boxes and masks on the OAK4", 640x512, FP16 and w8a16, the networks on
-`sustained_high_performance`. Its parser runs no NMS, so in the model pipeline and the tracker's feed the repository's suppression
+`sustained_high_performance`. Its parser runs no NMS, so in the camera pipeline and the tracker's feed the repository's suppression
 (`add_nms`, overlap 0.5) runs on the camera between the parser and the tracker, as `add_pose_pipeline` puts it. Every row
 of a table was measured in the same hour.
 
@@ -671,8 +671,8 @@ Alone on the NPU, as in "Boxes and masks on the OAK4": 400 LowMeasure frames sen
 - Without its mask head YOLO26n's network is 0.2 to 1.4 ms faster and its parser 1.3 ms; the network stays 3.5 to 4
   ms slower than YOLOv8n's, its round trip 4.3 to 4.7 ms longer **(seen)**
 
-In the model pipeline, as in "Boxes and masks on the OAK4": the pose pipeline fed `20261201-210819_LowMeasure` at 50 fps, interval 1,
-30 s after 10 s, YOLOv8n's model pipeline as it is; "no NMS" leaves the suppression out, to time it. Frames with a player are
+In the camera pipeline, as in "Boxes and masks on the OAK4": the pose stages fed `20261201-210819_LowMeasure` at 50 fps, interval 1,
+30 s after 10 s, YOLOv8n's camera pipeline as it is; "no NMS" leaves the suppression out, to time it. Frames with a player are
 those the tracker found and the camera picked **(seen)**:
 
 | Detector, run          | Dropped | Boxes median / p95 ms | Poses median / p95 ms | Frames with a player | Camera CPU mean / highest |
@@ -691,11 +691,11 @@ those the tracker found and the camera picked **(seen)**:
 - YOLO26n's boxes come at 27 ms at the median in all six runs; YOLOv8n's at 16 to 17 ms in two runs and at 25 in the
   other two **(seen)**, a difference between runs whose cause is not known; read alike on the host straight off the
   parser (or the suppression) they are 15.5 to 21.9 ms against 25.6 to 26.6 **(seen)**
-- YOLO26n-seg's boxes came at 29 to 31 ms in the same model pipeline, another hour ("Boxes and masks on the OAK4") **(seen)**
+- YOLO26n-seg's boxes came at 29 to 31 ms in the same camera pipeline, another hour ("Boxes and masks on the OAK4") **(seen)**
 - The suppression on the camera costs at most 0.5 ms at the median **(seen)**
 - The poses arrive as with YOLOv8n, 20.6 to 21.3 ms against 20.6 to 23.7 **(seen)**
 - The camera's CPU rises from 19 to 23 % to 26 to 30 % at the mean, without a mask **(seen)**
-- YOLO26n's model pipeline finds the player in 1083 to 1093 frames, YOLOv8n's in 1108 **(seen)**
+- YOLO26n's camera pipeline finds the player in 1083 to 1093 frames, YOLOv8n's in 1108 **(seen)**
 
 Through the device's tracker, as in "The tracker's ids with YOLO26n's boxes": `3_person_long`, camera 0, 1831 frames at
 50 fps; YOLO26n-seg's rows are F1's, the suppression on the PC **(seen)**:
@@ -729,10 +729,10 @@ The players one model finds and the other does not, per frame, boxes matched by 
 
 ## YOLO26n on the camera beside the depth
 
-The switch checked, 2026-12-02: deep_flow's model pipeline as deep_flow runs it (the pose pipeline,
+The switch checked, 2026-12-02: deep_flow's camera pipeline as deep_flow runs it (the pose stages,
 `CAMERA`, RTMPose-l, `P800`, flood light 1.0, the color sensor and the IMU on, Neural Depth at `NEURAL_480` beside it),
 fed `20261201-190435_DeepMeasurement` at 50 fps by `scripts/oak4_probe.py` (`--live-sensor --live-depth`), 20 s after
-10 s, USB. YOLO26n is the model pipeline as built (w8a16, the suppression on the camera); YOLOv8n the model pipeline before it, its archive
+10 s, USB. YOLO26n is the camera pipeline as built (w8a16, the suppression on the camera); YOLOv8n the camera pipeline before it, its archive
 and no suppression `Script`, patched in memory by a probe outside the repository. The runs alternate in one half hour;
 YOLO26n's run 0 was the first after low_flow had run on the camera. Arrivals are from the send, median / p95 ms; every
 run has all 1500 frames back, all 1000 depth frames by their stamps, a pose for each of its 1000 frames with the player,
@@ -767,7 +767,7 @@ low_flow `-sim` by the PC route, as in "low_flow's mask from the camera: the bui
 ## YOLO26n-seg on the PC
 
 A result and a time, 2026-12-03, on 6fbb1776 with the PC's mask decode: low_flow `-sim` with `replay` off and the
-camera's poses (`CAMERA`), the OAK4 fed `20261201-210819_LowMeasure` for 40 s, its model pipeline's YOLO26n-seg (w8a16) making
+camera's poses (`CAMERA`), the OAK4 fed `20261201-210819_LowMeasure` for 40 s, its camera pipeline's YOLO26n-seg (w8a16) making
 each frame's player masks; beside it, a probe outside the repository runs the PC's YOLO26n-seg at 640x512 (TensorRT,
 FP16) on every uploaded image, the same straightened frame, and compares each player's camera mask with the PC's box
 mask that overlaps it most. One run **(seen)**:
@@ -781,10 +781,10 @@ mask that overlaps it most. One run **(seen)**:
   logits, not measured apart **(deduction)**
 - The masks' p95 of 5 ms is the wait for the stream at their read back **(deduction)**
 
-## The camera's model pipeline against the PC's
+## The camera pipeline against the PC's
 
 `scripts/perception_parity.py`, 2026-12-03: all 1734 frames of `20261201-210819_LowMeasure` fed to the OAK4 at 50 fps
-(USB, its models w8a16), the model pipeline straightened on the camera, `max_players` 1; every frame its tracker ran on then
+(USB, its models w8a16), the camera pipeline straightened on the camera, `max_players` 1; every frame its tracker ran on then
 through the PC's stages on one thread, straightened as the uploader does it: the detector, `OcSortTracker`,
 `PerCamTracker` and RTMPose-L (TensorRT FP16, low_flow's engines). Both sides on the modules' default settings. Boxes
 pair at IoU 0.3 or more; keypoints count where scored 0.5 or more on both, apart in % of the crop's height. One run

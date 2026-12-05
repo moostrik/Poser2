@@ -1,4 +1,4 @@
-"""The camera's model pipeline against the PC's pipeline on one recording: how far apart their boxes, tracks, players, keypoints
+"""The camera pipeline against the PC's pipeline on one recording: how far apart their boxes, tracks, players, keypoints
 and masks are. The parity guards (`tests/test_parity.py`) hold the plain rules equal; this measures the stages that
 run only on the device: YOLO26n or YOLO26n-seg with its box filtering, the device's OC-SORT, RTMPose-L and the masks.
 Run it when either side's model or values change.
@@ -6,7 +6,7 @@ Run it when either side's model or values change.
     .venv/Scripts/python scripts/perception_parity.py --recording FOLDER --models DIR [--model-pipeline POSES_L|POSES_MASKS_L]
         [--runtime TRT|ONNX] [--device ID] [--fps FPS] [--start FRAME] [--frames N] [--max-players N]
 
-The OAK4 is fed the recording's first chunk (`--frames` from `--start`, all by default) at `--fps`, its model pipeline built
+The OAK4 is fed the recording's first chunk (`--frames` from `--start`, all by default) at `--fps`, its camera pipeline built
 by the modules' default settings, straightened on the camera; every frame its tracker ran on then goes, straightened by
 its own reading as the uploader does it, through the PC's stages on this thread, one after the other: the person
 detector, `OcSortTracker`, `PerCamTracker` and RTMPose-L on the PC's crop of each player found, by their default
@@ -39,8 +39,8 @@ sys.path.insert(0, str(ROOT))
 
 from modules.camera import CameraFrame, CameraMasks, CameraPoses, CameraResolution, CameraTracklets, NO_SLOT, \
     TrackingStatus, TrackletDict, straight_image  # noqa: E402
-from modules.camera.oak4 import Camera, CameraPersonDetectorSettings, CameraPoseCropSettings, ModelPipeline, \
-    Oak4CameraSettings, get_device_list  # noqa: E402
+from modules.camera.oak4 import Camera, CameraPersonDetectorSettings, CameraPoseCropSettings, Oak4CameraSettings, \
+    RTMPOSE_L_ARCHIVE, get_device_list  # noqa: E402
 from modules.perception import CropExtractor, GpuImage, PersonDetectorModel, PersonDetectorSettings, PoseDetectorModel, \
     PoseDetectorSettings, Runtime, ScheduledRunnerSettings, person, pose  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
@@ -48,7 +48,7 @@ from modules.pose import decode_simcc  # noqa: E402
 from modules.recording import read_metadata  # noqa: E402
 from modules.tracker import OcSortTracker, PerCamTracker, PerCamTrackerSettings  # noqa: E402
 from modules.utils import Rect  # noqa: E402
-from scripts.oak4_probe import RecordingClips  # noqa: E402
+from scripts.oak4_probe import PosesPipeline, ProbedPipeline, RecordingClips  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -56,8 +56,8 @@ OPEN_WAIT: float = 60.0         # s the camera takes at most to open
 SAME_BOX: float = 0.3           # the IoU from which two boxes are one player's
 MIN_SCORE: float = 0.5          # a keypoint scored lower is not compared
 FOUND: tuple[TrackingStatus, ...] = (TrackingStatus.NEW, TrackingStatus.TRACKED)
-DETECTORS: dict[ModelPipeline, PersonDetectorModel] = {ModelPipeline.POSES_L: PersonDetectorModel.YOLO26N,
-                                                       ModelPipeline.POSES_MASKS_L: PersonDetectorModel.YOLO26N_SEG}
+DETECTORS: dict[ProbedPipeline, PersonDetectorModel] = {ProbedPipeline.POSES_L: PersonDetectorModel.YOLO26N,
+                                                        ProbedPipeline.POSES_MASKS_L: PersonDetectorModel.YOLO26N_SEG}
 
 
 @dataclass
@@ -82,15 +82,16 @@ class PcOutputs:
     mask: np.ndarray | None
 
 
-def run_camera(device_id: str, model_pipeline: ModelPipeline, clips: RecordingClips, fps: float, max_players: int) -> CameraOutputs:
-    """The camera fed `clips`, its model pipeline by the default settings; everything it hands on."""
+def run_camera(device_id: str, model_pipeline: ProbedPipeline, clips: RecordingClips, fps: float, max_players: int) -> CameraOutputs:
+    """The camera fed `clips`, its pipeline by the default settings; everything it hands on."""
     settings = Oak4CameraSettings()
     settings.device_id = device_id
     settings.fps = fps
     settings.resolution = CameraResolution.P800
     settings.initialize()
-    camera = Camera(settings, clips=clips, model_pipeline=model_pipeline, detector=CameraPersonDetectorSettings(),
-                    crop=CameraPoseCropSettings(), max_players=max_players)
+    camera_pipeline = PosesPipeline(Path(settings.model_path), CameraPersonDetectorSettings(), CameraPoseCropSettings(),
+                                    max_players, RTMPOSE_L_ARCHIVE, model_pipeline == ProbedPipeline.POSES_MASKS_L, None)
+    camera = Camera(settings, clips=clips, pipeline=camera_pipeline)
     outputs = CameraOutputs({}, {}, {}, {})
 
     def on_frame(frame: CameraFrame) -> None:
@@ -98,8 +99,8 @@ def run_camera(device_id: str, model_pipeline: ModelPipeline, clips: RecordingCl
             outputs.frames[frame.timestamp] = frame.source_frame.number, replace(frame, image=frame.image[:0])
     camera.add_frame_callback(on_frame)
     camera.add_tracklet_callback(lambda message: outputs.tracklets.update({message.timestamp: message}))
-    camera.add_poses_callback(lambda message: outputs.poses.update({message.timestamp: message}))
-    camera.add_masks_callback(lambda message: outputs.masks.update({message.timestamp: message}))
+    camera_pipeline.add_poses_callback(lambda message: outputs.poses.update({message.timestamp: message}))
+    camera_pipeline.add_masks_callback(lambda message: outputs.masks.update({message.timestamp: message}))
     camera.start()
     try:
         clips.hand_info()
@@ -116,7 +117,7 @@ def run_camera(device_id: str, model_pipeline: ModelPipeline, clips: RecordingCl
         time.sleep(1.0)                                 # what is on its way
         logger.info(f'camera: {len(clips.sent)} frames sent, {len(outputs.frames)} back, {len(outputs.tracklets)} '
                     f'tracker messages, {len(outputs.poses)} pose messages, {len(outputs.masks)} masks; dropped: clips '
-                    f'{camera.clip_drops.total}, crops {camera.crop_drops.total}, poses {camera.pose_drops.total}')
+                    f'{camera.clip_drops.total}, crops {camera_pipeline.crop_drops.total}, poses {camera_pipeline.pose_drops.total}')
     finally:
         clips.stop()
         camera.stop()
@@ -366,10 +367,10 @@ def compare(camera: CameraOutputs, pc: dict[float, PcOutputs], numbers: dict[flo
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="the camera's model pipeline against the PC's pipeline on one recording")
+    parser = argparse.ArgumentParser(description="the camera pipeline against the PC's pipeline on one recording")
     parser.add_argument('--recording', required=True, help='a recording folder')
     parser.add_argument('--models', required=True, help="the folder of the PC's model files")
-    parser.add_argument('--model-pipeline', choices=[c.name for c in DETECTORS], default=ModelPipeline.POSES_L.name)
+    parser.add_argument('--model-pipeline', choices=[c.name for c in DETECTORS], default=ProbedPipeline.POSES_L.name)
     parser.add_argument('--runtime', choices=[r.name for r in Runtime], default=Runtime.TRT.name)
     parser.add_argument('--device', default='', help='the OAK4; the first found when left out')
     parser.add_argument('--fps', type=float, default=50.0)
@@ -378,7 +379,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--max-players', type=int, default=1)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
-    model_pipeline: ModelPipeline = ModelPipeline[args.model_pipeline]
+    model_pipeline: ProbedPipeline = ProbedPipeline[args.model_pipeline]
     folder = Path(args.recording)
 
     devices: list[str] = get_device_list(verbose=True)

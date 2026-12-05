@@ -14,7 +14,7 @@ import depthai as dai
 import numpy as np
 
 from modules.camera import CameraFrame, CameraTracklets, ClipFrame, ClipInfo, DepthAlignment, FrameReadings, FrameType, SourceFrame
-from modules.camera.oak4 import DepthModel, DepthSettings, ModelPipeline, Oak4CameraSettings
+from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.clip_input import ClipInput, FRAME_STREAM, WARP_STREAM
 from modules.camera.oak4.messages import packed_nv12
@@ -127,11 +127,11 @@ class ClipInputTest(unittest.TestCase):
 
 
 class ClipCameraTest(unittest.TestCase):
-    def camera(self, recording: ClipInfo, models: bool = False) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
-        """A camera fed `recording`, with a model pipeline or none, open as far as its clip input."""
+    def camera(self, recording: ClipInfo, models: bool = False,
+               depth: DepthSettings | None = None) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
+        """A camera fed `recording`, with a pipeline or none, with `depth` or none, open as far as its clip input."""
         settings = Oak4CameraSettings()
-        camera = Camera(settings, clips=MagicMock(), model_pipeline=ModelPipeline.PERSONS if models else ModelPipeline.OFF,
-                        detector=MagicMock())
+        camera = Camera(settings, depth=depth, clips=MagicMock(), pipeline=MagicMock() if models else None)
         camera._info_callback(recording)
         camera._set_resolution(settings.resolution)
         camera._read_frame_lens()
@@ -182,7 +182,7 @@ class ClipCameraTest(unittest.TestCase):
             self.assertIsNone(frames[0].reprojection)
 
     def with_models(self, recording: ClipInfo) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
-        """The same, with a model pipeline: the camera straightens its models' copy itself."""
+        """The same, with a pipeline: the camera straightens its models' copy itself."""
         return self.camera(recording, models=True)
 
     def test_with_models_each_frame_goes_in_with_the_warp_of_its_own_reading(self) -> None:
@@ -229,10 +229,11 @@ class ClipCameraTest(unittest.TestCase):
         camera._video_callback('video', queue.sent[0])
         self.assertFalse(frames[0].straightened)
 
-    def fed_depth(self, models: bool = False, depth: bool = True) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
-        camera, queue, frames = self.camera(replace(info(mirror=True), depth=depth, depth_alignment=ALIGNMENT), models)
-        camera.depth_settings, camera.delivers_depth = DepthSettings(), True
-        return camera, queue, frames
+    def fed_depth(self, models: bool = False, depth: bool = True,
+                  group: bool = True) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
+        """A camera fed a recording that holds `depth` or not, with a depth group or none."""
+        return self.camera(replace(info(mirror=True), depth=depth, depth_alignment=ALIGNMENT), models,
+                           DepthSettings() if group else None)
 
     @staticmethod
     def send(camera: Camera, number: int, color: bool = True, depth: bool = True) -> None:
@@ -313,23 +314,22 @@ class ClipCameraTest(unittest.TestCase):
         self.back(camera, queue, 0)
         self.assertEqual([int(f.image[0, 0]) for f in frames if f.kind == FrameType.DEPTH], [0])
 
-    def test_without_a_depth_model_no_depth_goes_out(self) -> None:
-        camera, queue, frames = self.fed_depth()
-        camera.delivers_depth = False
+    def test_without_a_depth_group_no_depth_goes_out(self) -> None:
+        camera, queue, frames = self.fed_depth(group=False)
         self.send(camera, 0)
         self.back(camera, queue, 0)
         self.assertEqual([f.kind for f in frames], [FrameType.VIDEO])
 
     def test_fed_its_neural_depth_runs_as_live_and_is_dropped(self) -> None:
-        camera = Camera(Oak4CameraSettings(), depth_model=DepthModel.NEURAL_480, depth=DepthSettings(), clips=MagicMock())
-        self.assertEqual(camera.depth_model, DepthModel.NEURAL_480)
-        queue = MagicMock()
-        outputs = MagicMock(control=None, imu=None, model_pipeline=None)
-        outputs.depth.createOutputQueue.return_value = queue
-        camera._setup_queues(outputs, MagicMock())
-        queue.addCallback.assert_called_once_with(camera.depth.drop)
-        self.assertFalse(camera.depth.enabled)              # no video frame waits for the camera's own depth
-        self.assertIsNone(camera.depth_control)             # its filters stay unsent
+        camera = Camera(Oak4CameraSettings(), depth=DepthSettings(), clips=MagicMock())
+        depth = camera.depth
+        assert depth is not None
+        depth.open(camera._clock_offset, fed=True)
+        output, config = MagicMock(), MagicMock()
+        depth.link(output, config)                          # the pipeline's Neural Depth stage
+        output.createOutputQueue.return_value.addCallback.assert_called_once_with(depth.drop)
+        self.assertFalse(depth.enabled)                     # no video frame waits for the camera's own depth
+        config.createInputQueue.assert_not_called()         # its filters stay unsent
 
     def test_the_frames_dropped_count_since_the_start(self) -> None:
         camera, queue, _ = self.camera(info())

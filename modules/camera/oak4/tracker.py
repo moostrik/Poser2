@@ -35,21 +35,16 @@ def add_tracker(pipeline: dai.Pipeline, frames: dai.Node.Output, detections: dai
 
 
 class TrackerReceiver:
-    """The host's end of the tracker without a pose crop: each message's tracklets, with the capture time of the frame
-    they were found in, to `emit`. They are numbered as their frame, so a number skipped is a frame without tracklets,
-    counted into `drops`."""
+    """The host's end of the tracker without a pose crop, for one open: each message's tracklets, with the capture time
+    of the frame they were found in, through the device's `clock_offset`, to `emit`. They are numbered as their frame,
+    counted from the open's first, so a number skipped is a frame without tracklets, counted into `drops`."""
 
-    def __init__(self, cam_id: int, drops: DropWarning, emit: TrackletEmit) -> None:
+    def __init__(self, cam_id: int, drops: DropWarning, emit: TrackletEmit, clock_offset: float) -> None:
         self.cam_id: int = cam_id
         self.drops: DropWarning = drops
         self._emit: TrackletEmit = emit
-        self._clock_offset: float = 0.0
+        self._clock_offset: float = clock_offset
         self._gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} tracklets')
-
-    def open(self, clock_offset: float) -> None:
-        """A new pipeline, stamped through the device's `clock_offset`, its messages counted from its first."""
-        self._clock_offset = clock_offset
-        self._gaps = SequenceGaps(f'cam {self.cam_id} tracklets')
 
     def tracklets(self, name: str, msg: dai.Tracklets) -> None:
         """The tracklet queue's callback."""

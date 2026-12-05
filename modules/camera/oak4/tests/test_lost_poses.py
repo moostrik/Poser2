@@ -84,9 +84,8 @@ class LostPosesTest(unittest.TestCase):
 class LostPosesOfTheGatherTest(unittest.TestCase):
     def test_a_lost_frame_goes_out_ahead_of_the_next_poses_at_its_capture(self) -> None:
         out: list[tuple[list[CameraPose], float]] = []
-        receiver = PoseGatherReceiver(0, DropWarning('Camera 0', 'poses'), lambda found, timestamp: out.append((found, timestamp)))
         offset: float = 100.0
-        receiver.open(offset)
+        receiver = PoseGatherReceiver(0, DropWarning('Camera 0', 'poses'), lambda found, timestamp: out.append((found, timestamp)), offset)
         data: bytes = struct.pack(POSE_FORMAT, 1, 7, 0.5, 0.5, 1.0, 1.0, *[0.5] * NUM_KEYPOINTS * 3)
         for number in range(3):
             receiver.video(offset + number + 1.0)

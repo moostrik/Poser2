@@ -24,9 +24,7 @@ STEREO_SIZE: tuple[int, int] = (640, 400)
 
 
 class DepthModel(IntEnum):
-    """The Neural Depth model on the camera, by its input size: the sizes that hold 60 fps beside the color frames;
-    OFF, no depth."""
-    OFF = 0
+    """The Neural Depth model on the camera, by its input size: the sizes that hold 60 fps beside the color frames."""
     NEURAL_288 = 1      # 288x180
     NEURAL_384 = 2      # 384x240
     NEURAL_480 = 3      # 480x300

@@ -6,10 +6,11 @@ OAK4, their depth beside it.
 """
 
 import time
+from pathlib import Path
 from functools import partial
 
 from modules.camera import CameraHealth, CameraTracklets, TiltCorrection, TrackletDict
-from modules.camera.oak4 import Camera, DepthModel, ModelPipeline, picker_gates
+from modules.camera.oak4 import Camera, picker_gates
 from modules.recording import Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
@@ -20,6 +21,7 @@ from modules.perception import CameraPoseProducer, GpuDepth, GpuImage, Depth, Pe
 from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
+from .camera_pipeline import DeepFlowCameraPipeline
 from .series import Series, TIMER_SERIES
 from .pose.pipeline import pipeline_spec
 from .settings import Settings, Stage
@@ -60,6 +62,7 @@ class DeepFlowMain:
         configure_features(max_players)
 
         self.cameras: list[Camera | replay.Camera] = []
+        pose_sources: list[DeepFlowCameraPipeline | replay.Camera] = []     # each camera's poses: its pipeline's, or the recording's
         self.player: Player | None = None
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS)
@@ -70,18 +73,22 @@ class DeepFlowMain:
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
                 correction = TiltCorrection(cam.tilt_correction, cam.view_tilt, int(cam.rotation), cam.projection)
-                self.cameras.append(replay.Camera(self.player, cam, cam.sensor, cam.imu, cam.depth, i, correction, int(cam.rotation),
-                                                  cam.requested_fps))
+                played = replay.Camera(self.player, cam, cam.sensor, cam.imu, cam.depth, i, correction, int(cam.rotation),
+                                       cam.requested_fps)
+                self.cameras.append(played)
+                pose_sources.append(played)
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings, their depth beside
                 cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(Camera(cam, cam_id=i, depth_model=DepthModel.NEURAL_480, depth=cam.depth, ir_lights=cam.ir_lights, clips=self.player,
-                                           model_pipeline=ModelPipeline.POSES_L, detector=perception.camera_person_detector, crop=perception.camera_pose_crop, max_players=max_players))
+                camera_pipeline = DeepFlowCameraPipeline(i, Path(cam.model_path), perception.camera_person_detector,
+                                                         perception.camera_pose_crop, max_players)
+                self.cameras.append(Camera(cam, cam_id=i, depth=cam.depth, ir_lights=cam.ir_lights, clips=self.player,
+                                           pipeline=camera_pipeline))
+                pose_sources.append(camera_pipeline)
         self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
-        # POSES — the camera's, in a replay the recording's as the camera's, made into the pose pipeline's frames
+        # POSES — the camera pipeline's, in a replay the recording's as the camera's, made into the pose pipeline's frames
         self.pose_producer = CameraPoseProducer(max_players)
-        for source in self.cameras:
-            assert isinstance(source, (Camera, replay.Camera))      # one that hands on poses
+        for source in pose_sources:
             source.add_poses_callback(self.pose_producer.submit)
         self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join,(Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
 

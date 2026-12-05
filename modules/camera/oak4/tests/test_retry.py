@@ -6,7 +6,7 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
-from modules.camera.oak4 import DepthModel, DepthSettings, Oak4CameraSettings
+from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.utils import Verdict
 
@@ -100,18 +100,19 @@ class RetryTest(unittest.TestCase):
         self.assertEqual(len(tries), 2)
 
     def test_a_refused_pipeline_is_not_tried_again(self) -> None:
-        camera = Camera(Oak4CameraSettings())
-        camera.add_frame_callback(lambda frame: None)
         builds: list[int] = []
 
         def refused(*args: object, **kwargs: object) -> None:
             builds.append(1)
             raise RuntimeError('no model')
 
+        camera_pipeline = MagicMock()
+        camera_pipeline.open.side_effect = refused
+        camera = Camera(Oak4CameraSettings(), pipeline=camera_pipeline)
+        camera.add_frame_callback(lambda frame: None)
         with patch(f'{CAMERA}.get_device_list', lambda **kwargs: ['x']), patch(f'{CAMERA}.find_device'), \
-             patch(f'{CAMERA}.dai.Device'), patch(f'{CAMERA}.dai.Pipeline'), \
-             patch(f'{CAMERA}.add_camera', return_value=(None, None)), patch(f'{CAMERA}.build_pipeline', refused), \
-             self.assertLogs(CAMERA, 'ERROR'):
+             patch(f'{CAMERA}.dai.Device'), patch(f'{CAMERA}.dai.Pipeline'), patch(f'{CAMERA}.add_color_warp'), \
+             patch(f'{CAMERA}.add_camera', return_value=(MagicMock(), None)), self.assertLogs(CAMERA, 'ERROR'):
             camera.run()
         self.assertEqual(len(builds), 1)
         self.assertFalse(camera.connected)
@@ -152,7 +153,7 @@ class ConnectedTest(unittest.TestCase):
 
     def test_a_closed_camera_reads_no_rate(self) -> None:
         settings, depth = Oak4CameraSettings(), DepthSettings()
-        camera = Camera(settings, depth_model=DepthModel.NEURAL_480, depth=depth)
+        camera = Camera(settings, depth=depth)
         settings.sensor.fps = 60.0
         depth.latency = 46.0
         camera._close()

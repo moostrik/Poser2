@@ -1,55 +1,22 @@
-"""The models on the OAK4 and its tracker: its model pipelines, each a list of its own compiled models, and their archives."""
+"""The models on the OAK4 and its tracker: their archives in an app's models folder, and what the stages read off
+them. Each input size is read off its archive."""
 
 import logging
-from dataclasses import dataclass
-from enum import IntEnum
 
 import depthai as dai
 
 logger = logging.getLogger(__name__)
 
 
-class ModelPipeline(IntEnum):
-    """The models that run on the OAK4 on the frames it delivers; every model pipeline but OFF finds the persons and tracks them.
-    The detectors' parsers run no NMS: the suppression runs on the camera (`nms`)."""
-    OFF =           0       # no model: frames only
-    PERSONS =       1       # YOLO26n: boxes and their tracklets
-    POSES_L =       2       # YOLO26n, then RTMPose-l on each picked player's crop
-    POSES_M =       3       # YOLO26n, then RTMPose-m
-    POSES_MASKS_L = 4       # YOLO26n-seg, its player masks, then RTMPose-l
-    POSES_MASKS_M = 5       # YOLO26n-seg, its player masks, then RTMPose-m
-
-    @property
-    def poses(self) -> bool:
-        """The model pipeline poses its players on the camera."""
-        models: PipelineModels | None = PIPELINES.get(self)
-        return models is not None and models.pose is not None
-
-
-@dataclass(frozen=True)
-class PipelineModels:
-    """A model pipeline's archives in `data/models`: its detector's, and its pose model's on each player's crop, None without;
-    `masks`, its detector gives each frame's mask. Each input size is read off its archive."""
-    detector: str
-    pose: str | None = None
-    masks: bool = False
-
-
 # Every archive is w8a16, compiled in the local modelconverter (OAK4.md); the pose models by `scripts/oak4_compile.py`.
-YOLO26N_ARCHIVE: str =      'yolo26n_coco_640x512_rvc4.tar.xz'
-YOLO26N_SEG_ARCHIVE: str =  'yolo26n_seg_coco_640x512_rvc4.tar.xz'
-RTMPOSE_L_ARCHIVE: str =    'rtmpose_l_384x288_rvc4.tar.xz'
+# The detectors' parsers run no NMS: the suppression runs on the camera (`nms`).
+YOLO26N_ARCHIVE: str =      'yolo26n_coco_640x512_rvc4.tar.xz'          # boxes
+YOLO26N_SEG_ARCHIVE: str =  'yolo26n_seg_coco_640x512_rvc4.tar.xz'      # boxes and each frame's mask
+RTMPOSE_L_ARCHIVE: str =    'rtmpose_l_384x288_rvc4.tar.xz'             # the pose on a player's crop
 RTMPOSE_M_ARCHIVE: str =    'rtmpose_m_256x192_rvc4.tar.xz'
-
-PIPELINES: dict[ModelPipeline, PipelineModels] = {
-    ModelPipeline.PERSONS:       PipelineModels(YOLO26N_ARCHIVE),
-    ModelPipeline.POSES_L:       PipelineModels(YOLO26N_ARCHIVE, RTMPOSE_L_ARCHIVE),
-    ModelPipeline.POSES_M:       PipelineModels(YOLO26N_ARCHIVE, RTMPOSE_M_ARCHIVE),
-    ModelPipeline.POSES_MASKS_L: PipelineModels(YOLO26N_SEG_ARCHIVE, RTMPOSE_L_ARCHIVE, masks=True),
-    ModelPipeline.POSES_MASKS_M: PipelineModels(YOLO26N_SEG_ARCHIVE, RTMPOSE_M_ARCHIVE, masks=True),
-}
+ARCHIVES: tuple[str, ...] = (YOLO26N_ARCHIVE, YOLO26N_SEG_ARCHIVE, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE)
 DETECTOR_SIZE: tuple[int, int] = (640, 512)     # (width, height): the detectors' input, and their masks'
-NUM_KEYPOINTS: int = 17                 # the points of every model pipeline's pose model, COCO's
+NUM_KEYPOINTS: int = 17                 # the points of every pose model, COCO's
 KEYPOINTS_OUTPUT: str = 'keypoints'     # RTMPose's in its archives, (1, NUM_KEYPOINTS, 3): x and y normalized to the crop, and the score
 
 TRACKER_TYPE: dai.TrackerType = dai.TrackerType.SHORT_TERM_IMAGELESS    # this chip has no ZERO_TERM_IMAGELESS, the `oakd` backend's type

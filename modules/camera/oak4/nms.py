@@ -1,5 +1,5 @@
 """The non-maximum suppression of a detector whose parser runs none (YOLO26's one-to-one head), on the device by a
-`Script` between the parser and the tracker (OAK4.md, pose pipelines)."""
+`Script` between the parser and the tracker (OAK4.md, pose stages)."""
 
 import inspect
 import struct

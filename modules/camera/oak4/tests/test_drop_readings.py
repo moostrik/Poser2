@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import depthai as dai
 
 from modules.camera import CameraPose, CameraTracklet
-from modules.camera.oak4 import Oak4CameraSettings
+from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.depth_match import WAITING, DepthMatch
 from modules.camera.oak4.pipeline import DEPTH_STREAM, CONFIDENCE_STREAM
@@ -47,7 +47,7 @@ class DropReadingsTest(unittest.TestCase):
 
     def test_a_frame_the_join_drops_shows_in_the_readings(self) -> None:
         drops = DropWarning('Camera 0', 'tracklets')
-        receiver = SlotJoinReceiver(0, drops, DropWarning('Camera 0', 'crops'), lambda *_: None)
+        receiver = SlotJoinReceiver(0, drops, DropWarning('Camera 0', 'crops'), lambda *_: None, 0.0)
         receiver.join.put_tracklets(1, 0.0, [])                 # its crop list never comes
         receiver.join.put_crops(2, 1.0, [])
         self.assertEqual((tally(), drops.total), (1, 1))
@@ -56,9 +56,9 @@ class DropReadingsTest(unittest.TestCase):
         tracklets: list[tuple[list[CameraTracklet], float]] = []
         poses: list[tuple[list[CameraPose], float]] = []
         joins = SlotJoinReceiver(0, DropWarning('Camera 0', 'tracklets'), DropWarning('Camera 0', 'crops'),
-                                 lambda found, timestamp, arrival, players: tracklets.append((found, timestamp)))
+                                 lambda found, timestamp, arrival, players: tracklets.append((found, timestamp)), 0.0)
         pose_drops = DropWarning('Camera 0', 'poses')
-        gather = PoseGatherReceiver(0, pose_drops, lambda found, timestamp: poses.append((found, timestamp)))
+        gather = PoseGatherReceiver(0, pose_drops, lambda found, timestamp: poses.append((found, timestamp)), 0.0)
         whole = (0.5, 0.5, 1.0, 1.0)
         for number in range(3):
             stamp = dai.Clock.now()
@@ -75,27 +75,29 @@ class DropReadingsTest(unittest.TestCase):
 
     def test_a_frame_whose_crop_list_never_came_is_counted(self) -> None:
         drops = DropWarning('Camera 0', 'crops')
-        receiver = SlotJoinReceiver(0, DropWarning('Camera 0', 'tracklets'), drops, lambda *_: None)
+        receiver = SlotJoinReceiver(0, DropWarning('Camera 0', 'tracklets'), drops, lambda *_: None, 0.0)
         for number in (7, 9, 10):
             receiver.crops('', message(number, b'', dai.Clock.now()))
         self.assertEqual((tally(), drops.total), (1, 1))
 
     def test_with_the_detector_alone_a_frame_without_tracklets_is_counted(self) -> None:
         drops = DropWarning('Camera 0', 'tracklets')
-        receiver = TrackerReceiver(0, drops, lambda *_: None)
+        receiver = TrackerReceiver(0, drops, lambda *_: None, 0.0)
         for number in (4, 5, 8):
             receiver.tracklets('', message(number, b'', dai.Clock.now(), tracklets=[]))
         self.assertEqual((tally(), drops.total), (2, 2))
 
     def test_a_depth_frame_before_the_lens_is_known_does_not_go_out(self) -> None:
-        camera = Camera(Oak4CameraSettings())
+        camera = Camera(Oak4CameraSettings(), depth=DepthSettings())
         sent: list = []
         camera.add_frame_callback(sent.append)
+        assert camera.depth is not None
         camera.depth.depth(DEPTH_STREAM, depth_group())
         self.assertEqual(sent, [])
 
     def test_a_frame_without_its_depth_is_the_camera_s_drop(self) -> None:
-        camera = Camera(Oak4CameraSettings(), cam_id=2)
+        camera = Camera(Oak4CameraSettings(), cam_id=2, depth=DepthSettings())
+        assert camera.depth is not None
         camera.depth.enabled = True
         for number in range(WAITING + 1):
             camera.depth.video(number * FRAME)

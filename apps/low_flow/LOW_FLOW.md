@@ -1,11 +1,21 @@
 # low_flow
 
-This document holds the comparison of where low_flow's perception runs (`device`). What each runs on the camera and
-on the PC, and how the camera's poses are made, is in
-[PERCEPTION.md](../../modules/perception/PERCEPTION.md#the-cameras-poses), its model pipelines alone in
-[OAK4.md](../../modules/camera/oak4/OAK4.md#pose-pipelines). What is next is in [LOW_FLOW_PLAN.md](LOW_FLOW_PLAN.md).
+This document holds low_flow's camera pipeline and the comparison of where low_flow's perception runs (`device`). What
+each runs on the camera and on the PC, and how the camera's poses are made, is in
+[PERCEPTION.md](../../modules/perception/PERCEPTION.md#the-cameras-poses), the camera's stages in
+[OAK4.md](../../modules/camera/oak4/OAK4.md#pose-stages). What is next is in [LOW_FLOW_PLAN.md](LOW_FLOW_PLAN.md).
 
 **(deduction)** marks what is inferred; the rest is measured or in the code.
+
+## The camera pipeline
+
+At `device` `CAMERA` each OAK4 runs `LowFlowCameraPipeline` ([camera_pipeline.py](camera_pipeline.py)), written out
+from the camera's stages ([OAK4.md](../../modules/camera/oak4/OAK4.md#the-backend)): YOLO26n-seg on the straightened
+copy, the suppression and the tracker; the pose crop of up to `max_players` players, RTMPose-l on each and the gather;
+and each frame's player masks. It runs by the `camera_person_detector` and `camera_pose_crop` groups, with the archives
+from the camera's `model_path`. The tracklets go out through the camera; the poses and the masks through the pipeline's
+`add_poses_callback` and `add_masks_callback`, as a replay's poses through `replay.Camera`. At `PC` the camera runs no
+pipeline and hands on its frames only.
 
 ## The producers of poses compared
 
@@ -14,24 +24,24 @@ they compare. The measurements below are of a pipeline since changed: the frame 
 and sent so to the PC, the camera's detector in both, the box predicted on the PC, a lost player posed only on the PC, the camera's points in
 the PC's crops, and Lite-HRNet on the camera.
 
-The camera straightened and mirrored the frame in both ways, and `PC` and the pose pipeline detect with the same model and
+The camera straightened and mirrored the frame in both ways, and `PC` and the pose stages detect with the same model and
 cut the same crop, so they differ in the pose model and the tracker. Both ways hold 50 poses a second on one
 player, with no drop in the 20 s of any run. They differ in latency and quality:
 
-- The pose pipeline lies close to the PC where it finds a joint. It misses the ankles, and some elbows and wrists of raised
+- The pose stages lie close to the PC where it finds a joint. It misses the ankles, and some elbows and wrists of raised
   arms. Its pose latency is 12 to 13 ms above the PC's.
 - `PC` finds nearly every joint, the ankles most of the time. Its detector loses the player in the deep bends of the
   show; its pose model then goes on in the box held, where the camera's way goes on without points.
 - Both ways name a player's left and right alike. The camera's models see the mirrored frame the PC's do, so their
   joints' left and right are the models' own, as on the PC **(deduction)**.
 
-Measured 2026-11-29, the pose pipeline with Lite-HRNet as its pose model: `-sim` with `replay` off, the OAK4 fed over USB at 50 fps, the settings file's values but
+Measured 2026-11-29, the pose stages with Lite-HRNet as its pose model: `-sim` with `replay` off, the OAK4 fed over USB at 50 fps, the settings file's values but
 the PC's pose on every frame, so `reprojection_placement` `CAMERA` and `camera_pose_crop.padding` 0.25; `PC` with `PERSONS`,
-`CAMERA` with the pose pipeline, one run each of 20 s from the same source frame: 301 of measure
+`CAMERA` with the pose stages, one run each of 20 s from the same source frame: 301 of measure
 (`20261112-125832_measure_v2`), 701 of show (`20261112-130105_show_v2`). The quality is of the source frames in both
 recordings. Latencies are from the send, median (p95) in ms; a rate is the median (lowest) of the panel's readings.
 
-| Measure                            | `PC`        | pose pipeline |
+| Measure                            | `PC`        | pose stages   |
 |------------------------------------|-------------|---------------|
 | **measure**                        |             |               |
 | Frames sent / back                 | 1001 / 1001 | 1005 / 1004   |
@@ -61,7 +71,7 @@ recordings. Latencies are from the send, median (p95) in ms; a rate is the media
 The quality, matched by source frame, over the frames in which both, and a third way since removed, detect the player
 and have points: 988 of measure, 894 of show. The share of points scored 0.5 or more, in %, measure / show:
 
-| Points    | `PC`          | pose pipeline |
+| Points    | `PC`          | pose stages   |
 |-----------|---------------|---------------|
 | head      | 100.0 / 98.6  | 100.0 / 99.4  |
 | shoulders | 100.0 / 100.0 | 100.0 / 99.8  |
@@ -75,7 +85,7 @@ and have points: 988 of measure, 894 of show. The share of points scored 0.5 or 
 The distance between the two ways' points of one joint where both score 0.5 or more, in % of the height of the PC's pose
 box (its crop, 815 and 811 px at the median), median (p95), measure / show:
 
-| Points    | `PC` to pose pipeline |
+| Points    | `PC` to pose stages   |
 |-----------|-----------------------|
 | head      | 0.9 (2.0) / 0.9 (1.7) |
 | shoulders | 1.0 (2.1) / 0.9 (2.1) |
@@ -86,9 +96,9 @@ box (its crop, 815 and 811 px at the median), median (p95), measure / show:
 | ankles    | 0.9 (1.6) / 2.3 (3.6) |
 | all       | 1.0 (2.6) / 1.0 (2.5) |
 
-The ankles of the pose pipeline are 7 points of measure and 80 of show.
+The ankles of the pose stages are 7 points of measure and 80 of show.
 
-The tracklets' boxes of the pose pipeline against the PC way's, by source frame, the largest of a box's four edges:
+The tracklets' boxes of the pose stages against the PC way's, by source frame, the largest of a box's four edges:
 
 | Recording | Frames with both | Apart, median (p95) | Overlap (IoU), median |
 |-----------|------------------|---------------------|-----------------------|
@@ -109,10 +119,10 @@ What limits these numbers:
 - A fed way sees H.264 video where the live camera's models see its raw frame, and a fed camera runs no sensor, so its
   load is below live's **(deduction)**. A fed frame is stamped at its send, a live one at its capture, so latencies
   compare among the fed ways only. All hold the color warp's 15 ms ([OAK4.md](../../modules/camera/oak4/OAK4.md#the-color-warp)).
-- The pose pipeline and the PC crop the box times 1.25, the camera at the detection, the PC at its tracker's predicted box;
-  `PERSONS` and the pose pipeline's detector see 640x512.
+- The pose stages and the PC crop the box times 1.25, the camera at the detection, the PC at its tracker's predicted box;
+  `PERSONS` and the pose stages' detector see 640x512.
 - The PC's rate includes the segmentation's load on the same GPU. In `CAMERA` these runs hold a pose crop cut on the GPU as well, with
   nobody reading it.
-- The pose pipeline held a frame's boxes until its keypoints came, up to 8 frames, 160 ms at 50 fps **(deduction)**, and a
+- The pose stages held a frame's boxes until its keypoints came, up to 8 frames, 160 ms at 50 fps **(deduction)**, and a
   frame whose keypoints came after a later frame's lost them; the poses are a message of their own since
-  ([OAK4.md](../../modules/camera/oak4/OAK4.md#pose-pipelines)).
+  ([OAK4.md](../../modules/camera/oak4/OAK4.md#pose-stages)).

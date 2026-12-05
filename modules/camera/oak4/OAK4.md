@@ -11,7 +11,7 @@ Every number assumes this configuration unless its table says otherwise:
 | Software | OS 1.45.0, depthai 3.11; runs OS 1.49.1, depthai 3.12.2 |
 | Link     | USB, reading 5 Gbps                                     |
 | Frame    | `P720`, 60 fps, 896x720 NV12, undistorted               |
-| Boxes    | model pipeline `PERSONS`: yolo26n, 640x512              |
+| Boxes    | the probe's `PERSONS`: yolo26n, 640x512                 |
 | Depth    | `DepthModel` `NEURAL_480`, 480x300, aligned on the GPU  |
 | PC       | i7-13700K with UHD 770, RTX 4090                        |
 
@@ -19,7 +19,7 @@ Every number assumes this configuration unless its table says otherwise:
 
 ### First setup
 
-1. Build the venv with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)). The model archives come with git LFS: the person detectors, YOLO26n and YOLO26n-seg, compiled in Luxonis's modelconverter image ([TIMING.md](../../perception/TIMING.md#boxes-and-masks-on-the-oak4), [the probe](../../perception/TIMING.md#a-faster-people-finder-on-the-camera-the-probe)), and the pose pipelines' pose models, compiled by [oak4_compile.py](../../../scripts/oak4_compile.py) ([models.py](models.py), `PIPELINES`).
+1. Build the venv with `scripts\install.bat deep_flow` (or `low_flow`; see the [README](../../../README.md)). The model archives come with git LFS: the person detectors, YOLO26n and YOLO26n-seg, compiled in Luxonis's modelconverter image ([TIMING.md](../../perception/TIMING.md#boxes-and-masks-on-the-oak4), [the probe](../../perception/TIMING.md#a-faster-people-finder-on-the-camera-the-probe)), and the pose stages' pose models, compiled by [oak4_compile.py](../../../scripts/oak4_compile.py) ([models.py](models.py), `ARCHIVES`).
 2. Update the camera to Luxonis OS 1.49.1 with `oakctl device update -d usb:<location> -y`, after `oakctl self-update --skip-usbd` in an Administrator terminal (the USB internet sharing service is not needed). depthai 3.12 fixes a new session taken before the old one has exited only from OS 1.47.0, and on 1.25.3 depthai could not start a session over USB. The `--info` form of the update command needs `-y`, or it waits on a prompt. From 1.47.0 a camera that used a fallback MAC gets a new one, so its Ethernet address can change.
 3. Connect USB. A camera on USB and Ethernet at once is listed twice under one id, so `link` picks the route; when that route is missing, the camera opens on the other with a warning.
 
@@ -36,7 +36,7 @@ The pinned bar shows one light, `Camera`; `Drops` counts the camera's own drops 
 | Video latency     | 28 to 29 ms  | Check the link: Ethernet adds about 6 ms       |
 | Depth latency     | 42 to 52 ms  | Moves between phases of a run; this is normal  |
 | Link              | USB          | Fell back to Ethernet                          |
-| Dropped tracklets | 0            | The pose crops do not keep up with the tracker; with `PERSONS` , the warp or the detector skipped the frame |
+| Dropped tracklets | 0            | The pose crops do not keep up with the tracker; without pose stages, the warp or the detector skipped the frame |
 | Dropped crops     | 0            | The warp or the crop `Script` skipped the frame, or its message was lost |
 | Dropped poses     | 0            | The same, or the frame's pose message was lost |
 | Dropped depth     | Few per open | Rises with every frame                         |
@@ -47,7 +47,7 @@ out before it, by capture time, and holds no frame back (`depth_match.py`). Dept
 [what arrives](#what-arrives)), so a video frame counts once a later depth went out, or once two newer video frames
 came. A depth frame waits for the first color frame's transformation, so the first few frames at each
 open go without depth. The frames the device's
-detector skips show as the video rate against the tracker's, and with `PERSONS` in dropped tracklets.
+detector skips show as the video rate against the tracker's, and without pose stages in dropped tracklets.
 
 The camera's group shows its own `cpu`, `memory`, `temperature` and `link_used`, once a second (see [camera load](#camera-load)).
 
@@ -176,13 +176,13 @@ The detector is 640x512 so a frame goes in at its own 5:4 shape and a player kee
 | 512x416  | 28.4 ms | 34.8 ms | 41.6 ms | 60 fps |
 | 640x512  | 28.7 ms | 35.0 ms | 40.2 ms | 60 fps |
 
-### Pose pipelines
+### Pose stages
 
-A frame goes to the camera once, fed, and its results come back once: no step of the model pipeline runs on the PC, only the join
+A frame goes to the camera once, fed, and its results come back once: no step of the camera pipeline runs on the PC, only the join
 of results that have arrived (`SlotJoin`). The depthai-nodes library is not used, as its nodes run on the PC and each
 one between two steps of the camera is a trip to it and back.
 
-The pose pipeline picks its players on the camera, before the crops, as each crop costs a pose: the crop `Script` holds the
+The pose stages pick their players on the camera, before the crops, as each crop costs a pose: the crop `Script` holds the
 camera's own picker ([player_picker.py](player_picker.py), to the per-camera tracker's rule,
 [TRACKER.md](../../tracker/TRACKER.md#the-per-camera-tracker)), whose source is in it, and its `max_players` slots, and
 picks from every tracklet message. Every tracklet still goes to the PC. The camera is the tracker of its players: the PC
@@ -190,15 +190,16 @@ makes them of each frame's crop list and tracklets (`CameraPlayers` in `modules/
 TRACKED while its track is found, LOST while not, REMOVED once as the slot leaves the list, and hands them on with the
 tracklets (`CameraTracklets.players`), in the message a PC tracker sends.
 
-Both pose pipelines run on the camera's own settings, passed to the camera's constructor: `CameraPersonDetectorSettings`
-(`confidence`, `overlap`) and, for a pose pipeline, `CameraPoseCropSettings` (`padding`, the picker's `enter` and `stay`).
-A model pipeline without the settings it needs is refused. `DetectorControl` and `PoseCropControl` send them at the open
-and on each change, to inputs the nodes read without waiting; nobody is picked before they come. The thresholds judge the
+The stages run on the camera's own settings, passed to the app's camera pipeline: `CameraPersonDetectorSettings`
+(`confidence`, `overlap`) and, for the pose stages, `CameraPoseCropSettings` (`padding`, the picker's `enter` and `stay`).
+A pipeline takes them in its constructor, so a missing group is a missing argument. `DetectorControl` and
+`PoseCropControl`, made by the pipeline, send them at the open and on each change, to inputs the nodes read without
+waiting; nobody is picked before they come. The thresholds judge the
 boxes in the straight image: a camera with models straightens their copy itself ([the color warp](#the-color-warp)).
 
 The device's tracker ends a lost track after the camera's `LOST_TIME` ([pose_crop.py](pose_crop.py)), 2.0 s, equal to the
 OC-SORT tracker's ([TRACKER.md](../../tracker/TRACKER.md#the-oc-sort-tracker)): `add_tracker` sets `trackletMaxLifespan` to it at the camera's
-`fps`, as depthai counts the tracker's messages, one per detector run. A detector run the model pipeline skips makes it longer. low_flow
+`fps`, as depthai counts the tracker's messages, one per detector run. A detector run the camera pipeline skips makes it longer. low_flow
 fed `20261130-170446_LowMeasure` at 50 fps, `CAMERA`, two tracks of one loss, no message dropped, 2026-12-01:
 
 | `trackletMaxLifespan` | LOST messages | Last match to REMOVED |
@@ -207,7 +208,7 @@ fed `20261130-170446_LowMeasure` at 50 fps, `CAMERA`, two tracks of one loss, no
 | 100, as set           | 100, 100      | 2.020, 2.020 s        |
 | 120, depthai's        | 120, 120      | 2.421, 2.420 s        |
 
-A pose pipeline detects with `PERSONS`' YOLO26n and tracks on its boxes. Beside them it cuts each player's crop as the PC's
+The pose stages detect with YOLO26n and track on its boxes. Beside them they cut each player's crop as the PC's
 crop step does: the box times 1 + `padding`, filled out to 3:4 with picture, black past the frame, in every
 frame (`add_pose_crop` in [pose_crop.py](pose_crop.py)). The box is the tracker's last one, so the pose does not wait for
 the frame's own detection: a new player gets its first pose a frame later. A player the tracker has lost is cut at the box
@@ -227,17 +228,18 @@ has no list, so its tracklets name no slots and its players are LOST for that fr
 Scripts, and their tests hold it against the PC's. The device's crops lie on the PC's to about a pixel of the crop, 3 to 6 levels off, as the PC scales antialiased
 **(deduction)**.
 
-The model pipelines detect with YOLO26n, and the mask pipelines (`POSES_MASKS_L`, `POSES_MASKS_M`) with YOLO26n-seg, whose parser also
+deep_flow's pipeline detects with YOLO26n, and low_flow's, with its player masks, with YOLO26n-seg, whose parser also
 gives the frame's mask, each pixel the index of its detection, at the detector's 640x512. Their one-to-one head is meant
 to need no non-maximum suppression, and the parser runs none: two boxes on one player start a second track
-([TIMING.md](../../perception/TIMING.md#the-trackers-ids-with-yolo26ns-boxes)). So in both pose pipelines a `Script` runs it
+([TIMING.md](../../perception/TIMING.md#the-trackers-ids-with-yolo26ns-boxes)). So in both pipelines a `Script` runs it
 before the tracker (`add_nms` in [nms.py](nms.py)), at the detector's `overlap`, and labels each detection of the
 parser's message with the one it is kept as. With YOLO26n-seg a second `Script` after the tracker takes that message, the frame's tracklets and the newest crop
 list up to the frame, and labels each detection with the slot of the player it is: the kept detection the tracker found
 a picked player as, and those kept as it (`add_player_masks` in [player_masks.py](player_masks.py)). The message, its
 mask untouched, goes to the PC once, one a frame the detector ran on; the PC makes the mask of slots of it and hands it
-on (`CameraMasks`, `add_masks_callback`), in the straight image as the tracklets. A player the tracker has lost is in no
-mask. The detector is refused outside the pose pipeline, which alone picks players. Its times are in
+on (`CameraMasks`, the pipeline's `add_masks_callback`, `LowFlowCameraPipeline`), in the straight image as the
+tracklets. A player the tracker has lost is in no mask. The masks follow the pose stages, which alone pick players.
+Its times are in
 [TIMING.md](../../perception/TIMING.md#lowflows-mask-from-the-camera-the-build).
 
 The picks on the camera against the same picker run on the PC over the same tracklets. low_flow fed at 50 fps, `CAMERA`,
@@ -252,7 +254,7 @@ names are the picks of the tracklets one message before it, as the crops are cut
 | Camera's slot is the PC tracker's                   | 3970 of 3970          |
 | Join, clips and pose sets dropped                   | 0                     |
 
-A pose pipeline poses with the PC's RTMPose, l at 288x384 (`POSES_L`) or m at 192x256 (`POSES_M`) ([l and m](#l-and-m)), compiled
+The pose stages pose with the PC's RTMPose, l at 288x384 (`RTMPOSE_L_ARCHIVE`) or m at 192x256 (`RTMPOSE_M_ARCHIVE`) ([l and m](#l-and-m)), compiled
 from the FP32 original in 8-bit weights and 16-bit activations (w8a16, [oak4_compile.py](../../../scripts/oak4_compile.py)),
 calibrated on 126 crops of players cut from recordings ([oak4_crops.py](../../../scripts/oak4_crops.py)): 4 of low_flow's, frames
 40 to 660, and cameras 1 and 3 of white_space's `20260924-161443_3_person_long`. The compile runs here, in
@@ -312,12 +314,12 @@ RTMPose-l on its own crop of the same box:
 | Points scored 0.5 or more on both                      | 256               |
 | Off the PC's, % of the box's height, median (p95), max | 0.25 (1.18), 3.32 |
 
-The pose pipeline holds 60 fps on one player, fed `20261112-125832_measure_v2` (992x800 NV12 sent at 60 fps over USB, no
+The pose stages hold 60 fps on one player, fed `20261112-125832_measure_v2` (992x800 NV12 sent at 60 fps over USB, no
 depth, no sensor running, straightened on the PC) by the probe, 10 s after 3 s, 2026-11-29, after its
 detector and its crop became those above. Latency is send to arrival on the PC, median
 (p95); a fed camera runs no sensor, so its load is below live's **(deduction)**:
 
-| Measure                                    | pose pipeline  |
+| Measure                                    | pose stages   |
 |--------------------------------------------|----------------|
 | Pose model                                 | Lite-HRNet     |
 | Frames sent / back                         | 780 / 780      |
@@ -331,13 +333,13 @@ detector and its crop became those above. Latency is send to arrival on the PC, 
 | Chip CPU                                   | 14 %           |
 
 Every frame and every message came back with the stamp of its send and its own number, through the
-`Script` node, the model pipeline and the tracker, and the frames compared were the ones sent, byte for byte. The crops'
+`Script` node, the camera pipeline and the tracker, and the frames compared were the ones sent, byte for byte. The crops'
 keypoints land in the delivered frame, on the player in the last frame looked at. With nobody in view (a stretch of 6 s)
-The pose pipeline joins every frame too.
+The pose stages join every frame too.
 
 ### l and m
 
-The model pipeline picks the pose model on the camera; the PC has the same two models in FP16
+The camera pipeline picks the pose model on the camera; the PC has the same two models in FP16
 ([PERCEPTION.md](../../perception/PERCEPTION.md#the-models-and-their-files)). Both fed `20261112-130105_show_v2` as in
 [Both pipelines per step](#both-pipelines-per-step), one run each, 2026-11-30. Median (p95), ms after the send:
 
@@ -441,7 +443,7 @@ measured with 2 or 3 players.
 
 RTMPose-m with three crop inputs, joined into a batch of 3 in the graph and compiled as the archive is, gives the points of
 the archive at batch 1, its scores at most one 16-bit step off, and finishes the last crop 0.2 ms sooner at the median and
-1.1 ms later at the p95, so the model pipeline runs batch 1. Each crop has its own `ImageManip`,
+1.1 ms later at the p95, so the camera pipeline runs batch 1. Each crop has its own `ImageManip`,
 linked to its own input of the network, and none of it runs on the PC. Fed at 50 fps over USB, the detector and tracker beside,
 the frames through the warp node, 10 s after 3 s, one run each, 2026-11-30. The frames are 120 of white_space's
 `20260924-161443_3_person_long`, camera 0, chunk 035, scaled to 992x800, looped; the crops are given per frame, the same in both
@@ -463,7 +465,7 @@ and within a run each frame's points repeat to the bit when it comes round.
 
 ### Both pipelines per step
 
-The PC's pipeline straightened at `PC`, the camera's at `CAMERA` (the pose pipeline), both fed `20261112-130105_show_v2` from frame
+The PC's pipeline straightened at `PC`, the camera's at `CAMERA` (the pose stages), both fed `20261112-130105_show_v2` from frame
 600 at 50 fps over USB, every second frame's tilt 5° further, 10 s after 3 s, one player in every frame, 2026-11-30,
 depthai 3.12.2 (`oak4_probe.py`, `--pc` and `--model-pipeline`). Median (p95), ms:
 
@@ -479,7 +481,7 @@ depthai 3.12.2 (`oak4_probe.py`, `--pc` and `--model-pipeline`). Median (p95), m
 - The PC poses one frame in 2 (low_flow's `pose_crop.interval`), 250 frames; the rest are of 500. YOLO is of the frames with a box, 500 in both. The PC's crop is the tracker's predicted box and does not wait for YOLO; the camera's is YOLO's own and does, so its pose arrival holds its YOLO.
 - The PC dropped 2 uploads, 1 image set and 2 detections over the 13 s; the durations and the arrivals of the 10 s hold all 500 frames, so the drops fell in the first 3 s **(deduction)**. The camera dropped none. The camera's pose is RTMPose-l in FP16, its points 0.25 % of the box's height off the PC's at the median.
 
-The camera's model pipeline since, on the same feed, each row with the changes of those above it, 2026-11-30. Median (p95), ms:
+The camera pipeline since, on the same feed, each row with the changes of those above it, 2026-11-30. Median (p95), ms:
 
 | Change                     | Warp         | YOLO boxes   | Pose points  | CPU  | Points off the PC's, median (p95) |
 |----------------------------|--------------|--------------|--------------|------|-----------------------------------|
@@ -502,7 +504,7 @@ hold the lag of the box.
 
 The pose network runs at the `sustained_high_performance` profile, which the chip has for continuous load (`NN_PROFILE`
 in [pipeline.py](pipeline.py)); the detector runs at depthai's default. At the default the clocks settle differently per
-run **(deduction)** and the pose comes up to 6 ms later. `CAMERA`, the pose pipeline, show_v2 from frame 600, 10 s after 3 s,
+run **(deduction)** and the pose comes up to 6 ms later. `CAMERA`, the pose stages, show_v2 from frame 600, 10 s after 3 s,
 2026-11-30, the medians of the tracklet messages' arrival with their keypoints in ms, interleaved runs:
 
 | Setting of the pose network                                | 30 fps, runs                                            | 50 fps, runs | CPU at 30  | Warmest reading |
@@ -569,9 +571,9 @@ types). Its bytes on the GPU cost as much CPU and dropped frames, so the crop st
 ### With the sensor running
 
 The models of this section are FP16, m's bounded. The color sensor and the IMU run as low_flow's live settings ask (992x800 NV12 at 50 fps, undistorted, auto exposure, the
-flood light on, the IMU at 5 Hz) beside the fed model pipeline on the same device (`--live-sensor`). The frames of the sensor are
-counted on the camera and go no further, as a live model pipeline has one source, so its color warp, detector and upload to the PC
-run once, on the fed frames. Beside that the feed itself is sent to the camera, which a live model pipeline is not. No player was in
+flood light on, the IMU at 5 Hz) beside the fed camera pipeline on the same device (`--live-sensor`). The frames of the sensor are
+counted on the camera and go no further, as a live camera pipeline has one source, so its color warp, detector and upload to the PC
+run once, on the fed frames. Beside that the feed itself is sent to the camera, which a live camera pipeline is not. No player was in
 front of the sensor, and a live run with players is not measured. Fed at 50 fps, `CAMERA`, USB, the clips of
 [2 and 3 players](#2-and-3-players) 8 s and show_v2 10 s after 3 s, one run each, 2026-11-30. Arrivals are the median (p95) in
 ms after the send; CPU is over all 6 cores; the sensor gave 50.0 frames a second and the IMU 4 to 5 messages in every run:
@@ -593,7 +595,7 @@ wait for the next upload **(deduction)**.
 
 ### Beside Neural Depth
 
-Neural Depth at `NEURAL_480` runs off the stereo pair beside the fed model pipeline on the same device (`--live-depth`), timed from its
+Neural Depth at `NEURAL_480` runs off the stereo pair beside the fed camera pipeline on the same device (`--live-depth`), timed from its
 own capture, as it has no live color to pair with. Fed `20261130-170746_DeepMeasurement` at 50 fps by deep_flow's settings,
 `P800`, RTMPose-l on every frame, flood light 1.0, USB, 20 s after 10 s, one run each but two at `CAMERA` with the models,
 2026-12-01, the frame
@@ -604,23 +606,23 @@ all 1500 frames back and no drop, and where the pose runs a pose for each of 100
 |-----------------------------------------|-------------|-------------|-------------|---------------------|
 | `PC`, none, off                         | 29.6 (36.3) | 9.1 (10.2)  |             | 19 (24) %           |
 | `PC`, none, on                          | 38.6 (44.9) | 9.1 (10.8)  |             | 32 (34) %           |
-| `PC`, pose pipeline  , off              | 28.4 (43.7) | 10.3 (12.2) | 16.2 (19.3) | 46 (48) %           |
-| `PC`, pose pipeline  , on               | 32.2 (44.8) | 10.4 (13.5) | 17.2 (24.0) | 52 (60) %           |
+| `PC`, pose stages   , off              | 28.4 (43.7) | 10.3 (12.2) | 16.2 (19.3) | 46 (48) %           |
+| `PC`, pose stages   , on               | 32.2 (44.8) | 10.4 (13.5) | 17.2 (24.0) | 52 (60) %           |
 | `CAMERA`, none, off                     | 31.7 (33.3) | 16.4 (18.2) |             | 32 (34) %           |
 | `CAMERA`, none, on                      | 29.3 (35.6) | 17.3 (19.3) |             | 36 (38) %           |
-| `CAMERA`, pose pipeline  , off          | 30.6 (33.1) | 15.5 (18.2) | 19.7 (23.9) | 42 (47) %           |
-| `CAMERA`, pose pipeline  , off, again   | 29.9 (36.0) | 16.5 (20.8) | 24.4 (26.2) | 44 (48) %           |
-| `CAMERA`, pose pipeline  , on           | 32.7 (41.3) | 17.8 (27.6) | 24.6 (29.0) | 53 (56) %           |
-| `CAMERA`, pose pipeline  , on, again    | 33.3 (43.3) | 19.3 (28.4) | 25.3 (33.0) | 54 (58) %           |
+| `CAMERA`, pose stages   , off          | 30.6 (33.1) | 15.5 (18.2) | 19.7 (23.9) | 42 (47) %           |
+| `CAMERA`, pose stages   , off, again   | 29.9 (36.0) | 16.5 (20.8) | 24.4 (26.2) | 44 (48) %           |
+| `CAMERA`, pose stages   , on           | 32.7 (41.3) | 17.8 (27.6) | 24.6 (29.0) | 53 (56) %           |
+| `CAMERA`, pose stages   , on, again    | 33.3 (43.3) | 19.3 (28.4) | 25.3 (33.0) | 54 (58) %           |
 
 The depth free-runs beside the feed, so its phase to the uploads differs from open to open: two 75 s runs at `PC` with
-the model pipeline, the sensor off, have 33.3 (36.8) and 29.1 (31.9) ms **(the cause a deduction)**.
+the camera pipeline, the sensor off, have 33.3 (36.8) and 29.1 (31.9) ms **(the cause a deduction)**.
 
 As built, the image sent unstraightened and the models' copy in BGR, the same runs with the color sensor and the IMU on,
 2026-12-01, beside the run of 2026-11-30 they were set against (75 s after 10 s, straightened at `PC`, the color sensor
 and the IMU off, the rest alike):
 
-| pose pipeline  , median (p95), longest     | 2026-11-30, `PC`, off | `CAMERA`, on      | `CAMERA`, on, again |
+| pose stages   , median (p95), longest     | 2026-11-30, `PC`, off | `CAMERA`, on      | `CAMERA`, on, again |
 |--------------------------------------------|-----------------------|-------------------|---------------------|
 | Depth's arrival, ms                        | 28.1 (42.2), 50.1     | 29.0 (38.4), 57.5 | 33.0 (38.1), 49.3   |
 | Depth's frames missing by stamp            | 0 of 3750             | 0 of 1000         | 0 of 1000           |
@@ -776,31 +778,53 @@ The node logs a warning on every frame, because the detector's stretched frame a
 
 Each camera opens its own device and builds its own pipeline on it, as a depthai 3 pipeline is bound to one device.
 The pipeline is built on one frames source, `add_camera`'s sensor output with its control input or `add_clips`'s: the
-video output takes it, and the model pipeline too, through the color warp ([The color warp](#the-color-warp)).
-It reads the frames, the tracklets and the IMU through queues on the node outputs, on depthai's callback thread,
-where they become the contract's and get their capture time. The device runs the model pipeline its app passes to the
-constructor, one of the camera's own list (`ModelPipeline`, each a list of its archives in `PIPELINES` in [models.py](models.py)),
-which follows from where the perception runs: in deep_flow `POSES_L`, in low_flow `OFF` at `device` `PC` and
-`POSES_MASKS_L` at `CAMERA`; no setting of the camera says so beside it, so the two cannot disagree. `PERSONS` gives
-boxes only; in a pose pipeline a tracklet carries its player's slot, of the frame's crop list, put on it
-per frame by `SlotJoin`, by device id.
+video output takes it, and the camera pipeline too, through the color warp ([The color warp](#the-color-warp)).
+It reads the frames and the IMU through queues on the node outputs, on depthai's callback thread,
+where they become the contract's and get their capture time.
+
+The models are the app's: the camera takes one `CameraPipeline` ([camera_pipeline.py](camera_pipeline.py)), which
+the app writes out from the module's stages, or none. The camera keeps what every OAK4 has, its parts: the device and
+its retry, the sensor or the clips, the video, the IMU, the IR lights, the system readings, the color warp of a camera
+with a pipeline, and the depth part (`DepthFrames`) when given a depth group. At each open it hands the pipeline the
+open device's `dai.Pipeline`, the models' copy of the frames, the fps, the clock offset, its tracklet hand-over and its
+depth part; the pipeline adds its stages, links them, opens their queues and makes their receivers and controls. The
+camera tells it of each video frame, as the lost poses follow the video, and closes it after the device's pipeline
+stops. What the contract has not, poses and masks, the app asks of its pipeline, as it asks a replay's of
+`replay.Camera`. Each stage is written once, its camera half beside its PC half:
+
+| Stage           | Camera half          | PC half               | File                               |
+|-----------------|----------------------|-----------------------|------------------------------------|
+| Detector        | `add_detector`       | `DetectorControl`     | [pipeline.py](pipeline.py)         |
+| Suppression     | `add_nms`            | `DetectorControl`     | [nms.py](nms.py)                   |
+| Tracker         | `add_tracker`        | `TrackerReceiver`     | [tracker.py](tracker.py)           |
+| Pose crop       | `add_pose_crop`      | `PoseCropControl`     | [pose_crop.py](pose_crop.py)       |
+| Pose model      | `add_pose_model`     |                       | [pipeline.py](pipeline.py)         |
+| Gather          | `add_pose_gather`    | `PoseGatherReceiver`  | [pose_gather.py](pose_gather.py)   |
+| Slots           | the crop's list      | `SlotJoinReceiver`    | [slot_join.py](slot_join.py)       |
+| Player masks    | `add_player_masks`   | `PlayerMasksReceiver` | [player_masks.py](player_masks.py) |
+| Neural Depth    | `add_depth`          | `DepthFrames.link`    | [pipeline.py](pipeline.py)         |
+
+The apps' pipelines: deep_flow's `DeepFlowCameraPipeline`, the pose stages with RTMPose-l and Neural Depth 480, the same
+fed and live; low_flow's `LowFlowCameraPipeline`, the pose stages with RTMPose-l and the player masks, at `device`
+`CAMERA` only; smile runs none. The tracker alone gives boxes; with the pose stages a tracklet carries its player's
+slot, of the frame's crop list, put on it per frame by `SlotJoin`, by device id.
 The join hands the frames on in capture order: a frame waits for both halves, and the newer ones wait behind it. A frame
 whose crop list has not come while a newer frame's has, or within `keep` newer frames, goes out with its tracklets
-without slots and counts once as a drop of the camera's tracklets (with `PERSONS`, without a join, that counts the numbers missing
+without slots and counts once as a drop of the camera's tracklets (with the tracker alone, without a join, that counts the numbers missing
 from the tracklet messages); one whose tracklets never came lost them upstream, goes out with
 nothing and is not counted; a
 half that comes after its frame went out is turned away. The two halves come on two queues' callback threads, and the
 join hands on each new count under its lock, so an older count never overwrites a newer one. The join is emptied at each open, as a new pipeline numbers
-its frames anew; a frame it held with its tracklets counts as dropped. Given a `DepthModel`, with
-the depth group's live filters (`DepthSettings`) beside it, it delivers depth as DEPTH frames on the left camera's view, each with its confidence and the `DepthAlignment` that puts
+its frames anew; a frame it held with its tracklets counts as dropped. Given a depth group, with its live filters
+(`DepthSettings`), and a pipeline with Neural Depth, it delivers depth as DEPTH frames on the left camera's view, each with its confidence and the `DepthAlignment` that puts
 it on the frames' view on the GPU. An NV12 frame goes on packed, so the callback thread does no color work; the
 boxes, crops and points go on as the models found them, in the straight image.
 
 ### Fed a recording
 
 `oak4.Camera` given a recording's player as its `clips` (a `ClipSource`) sends the recorded color frames through its
-own pipeline, so its model pipeline and tracker run on them as on the sensor's. Without a sensor it builds no control, no
-IMU and no IR control. Given a `DepthModel`, its Neural Depth runs as it does live, on the camera's own mono images,
+own pipeline, so its camera pipeline and tracker run on them as on the sensor's. Without a sensor it builds no control, no
+IMU and no IR control. With Neural Depth in its pipeline, it runs as it does live, on the camera's own mono images,
 so the fed pipeline is the live one and its timings hold live; the camera reads its result and drops it, and sends
 it no filters. low_flow and deep_flow do so in -sim with `replay` off.
 
@@ -808,7 +832,7 @@ it no filters. low_flow and deep_flow do so in -sim with `replay` off.
   input, where the frames source is linked to several, and a queue per consumer would send each frame several times.
   depthai's own `setMockIsp` plays files itself, past our player.
 - Each frame is sent on the player's callback (`ClipInput`), so the camera gets the recording's own rate. The host's
-  queue holds one frame and drops the oldest, so a slow model pipeline never holds the player's thread. The frames are numbered
+  queue holds one frame and drops the oldest, so a slow camera pipeline never holds the player's thread. The frames are numbered
   from 0 at each open; a gap in the numbers that come back counts as a drop of the camera's clips.
 - A frame is stamped with its recorded capture, at which the player hands it over, on depthai's clock through the
   open's `clock_offset`, so the stamps are as even as the recording's; with its send where the recording has no times.
@@ -949,7 +973,7 @@ With models the color frame goes to the video output as the sensor took it, NV12
 
 Measured of a version since changed, the warp's output in NV12 and sent to the PC. Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a player in view, 10 s after 3 s, every second frame's tilt 5° further, 2026-11-29, depthai 3.12.2:
 
-| Measure                                | `PERSONS` , `PC` | `PERSONS` , `CAMERA` | pose pipeline  , `CAMERA` |
+| Measure                                | `PERSONS` , `PC` | `PERSONS` , `CAMERA` | pose stages   , `CAMERA` |
 |----------------------------------------|------------------|----------------------|---------------------------|
 | Pose model                             | none             | none                 | Lite-HRNet                |
 | Frames sent / back                     | 780 / 780        | 780 / 780            | 780 / 780                 |

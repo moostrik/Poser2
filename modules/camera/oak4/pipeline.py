@@ -1,8 +1,7 @@
-"""The depthai 3 pipeline of one OAK4 camera on its own device: the color frame (cropped, undistorted, NV12) or a
-recording's, the model pipeline and its tracker, Neural Depth on the left camera's view (aligned to the frame on the PC),
-and the IMU (OAK4.md, the frame)."""
+"""The parts of the depthai 3 pipeline of one OAK4 camera on its own device: the color frame (cropped, undistorted, NV12)
+or a recording's, the IMU, and the stages an app's pipeline adds: the detector, the pose model, and Neural Depth on the
+left camera's view (aligned to the frame on the PC) (OAK4.md, the frame)."""
 
-from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 import logging
@@ -12,18 +11,13 @@ import depthai as dai
 
 from .. import Projection
 from .depth_match import CAPTURE_TOLERANCE
-from ..oak_device import add_system_logger, CameraPersonDetectorSettings, IMU_RATE_HZ
+from ..oak_device import CameraPersonDetectorSettings, IMU_RATE_HZ
 from ..geometry import CameraResolution
 
 from .clip_input import FRAME_STREAM, WARP_STREAM
 from .color_warp import ColorWarpNodes
-from .models import PIPELINES, PipelineModels, ModelPipeline, nn_frame_type, check_keypoints
-from .nms import add_nms, NmsNodes
-from .player_masks import add_player_masks
-from .pose_crop import add_pose_crop, PoseCropNodes
-from .pose_gather import add_pose_gather
+from .models import nn_frame_type, check_keypoints
 from .sensor import SENSOR_SOCKET, STEREO_SOCKETS, STEREO_SIZE, DEPTH_MODELS, DepthModel, direct_size
-from .tracker import add_tracker
 
 logger = logging.getLogger(__name__)
 
@@ -48,32 +42,6 @@ while True:
 
 
 NN_PROFILE: str = 'sustained_high_performance'     # the pose network's clocks: the chip's profile for continuous load
-
-
-@dataclass
-class ModelPipelineOutputs:
-    """A model pipeline's outputs and inputs the host reads and writes: its tracklets, its detector's thresholds and the
-    suppression's overlap; of a pose pipeline also each frame's crops, its gathered poses and the crop Script's settings;
-    of a mask pipeline its player masks."""
-    tracklets: dai.Node.Output
-    detector_config: dai.Node.Input
-    nms_settings: dai.Node.Input
-    crops: dai.Node.Output | None = None
-    poses: dai.Node.Output | None = None
-    crop_settings: dai.Node.Input | None = None
-    masks: dai.Node.Output | None = None
-
-
-@dataclass
-class PipelineOutputs:
-    """The pipeline's outputs and inputs the host reads and writes; without a sensor no control and no IMU."""
-    video: dai.Node.Output
-    system: dai.Node.Output
-    control: dai.Node.Input | None = None
-    imu: dai.Node.Output | None = None
-    model_pipeline: ModelPipelineOutputs | None = None
-    depth: dai.Node.Output | None = None
-    depth_config: dai.Node.Input | None = None
 
 
 def add_camera(
@@ -123,58 +91,11 @@ def check_projection(projection: Projection) -> None:
                          "straightened by the device warp, a homography, which a panorama is not")
 
 
-def build_pipeline(
-    pipeline: dai.Pipeline,
-    frames: dai.Node.Output,
-    model_frames: dai.Node.Output,
-    control: dai.Node.Input | None,
-    fps: float,
-    model_pipeline: ModelPipeline,
-    models: Path,
-    depth_model: DepthModel = DepthModel.OFF,
-    cam_id: int = 0,
-    max_players: int = 1,
-    detector: CameraPersonDetectorSettings | None = None,
-) -> PipelineOutputs:
-    """Build the camera's pipeline into `pipeline`, the one bound to its device, on the frames of its source
-    (`add_camera`), whose sensor `control` sets, or of a recording (`add_clips`), `control` None: no sensor and so no
-    IMU; on `model_frames`, the same frames or straightened (`add_color_warp`), the `model_pipeline` with its archives from
-    `models` (`PIPELINES`), its pose model on up to `max_players` players, its detector with the thresholds of `detector`;
-    and the depth of `depth_model`, none for OFF."""
-    pipeline_models: PipelineModels | None = PIPELINES.get(model_pipeline)
-    logger.info("OAK4 pipeline: %s%s", f'model pipeline {model_pipeline.name}',
-                f', depth {depth_model.name}' if depth_model != DepthModel.OFF else '')
-    imu: dai.Node.Output | None = add_imu(pipeline) if control is not None else None
-    model_outputs: ModelPipelineOutputs | None = None
-    if pipeline_models is not None:
-        assert detector is not None
-        if pipeline_models.pose is not None:
-            model_outputs = add_pose_pipeline(pipeline, model_frames, models / pipeline_models.detector,
-                                              models / pipeline_models.pose, detector, cam_id, max_players, fps,
-                                              masks=pipeline_models.masks)
-        else:
-            model_outputs = add_detector_pipeline(pipeline, model_frames, models / pipeline_models.detector, detector, fps)
-    depth: dai.Node.Output | None = None
-    depth_config: dai.Node.Input | None = None
-    if depth_model != DepthModel.OFF:
-        depth, depth_config = add_depth(pipeline, fps, depth_model)
-    return PipelineOutputs(video=frames, system=add_system_logger(pipeline), control=control, imu=imu,
-                           model_pipeline=model_outputs, depth=depth, depth_config=depth_config)
-
-
-def add_detector_pipeline(pipeline: dai.Pipeline, frames: dai.Node.Output, archive_path: Path,
-                          detector: CameraPersonDetectorSettings, fps: float) -> ModelPipelineOutputs:
-    """The detector on the models' frame, decoded by its archive's config, the suppression on its detections
-    (`add_nms`), and the device's tracker on the kept ones."""
-    network = add_detector(pipeline, frames, dai.NNArchive(archive_path), detector)
-    nms: NmsNodes = add_nms(pipeline, network.out, detector.overlap)
-    return ModelPipelineOutputs(add_tracker(pipeline, network.passthrough, nms.kept, fps), network.detectionParser.inputConfig,
-                                nms.settings)
-
-
 def add_detector(pipeline: dai.Pipeline, frames: dai.Node.Output, archive: dai.NNArchive,
                  detector: CameraPersonDetectorSettings) -> dai.node.DetectionNetwork:
-    """The models' frame stretched into the model and the network on it: the first stage of every model pipeline."""
+    """The models' frame stretched into the model and the network on it, decoded by its archive's config, at the
+    thresholds of `detector` until `DetectorControl` sends them: the first stage of every pipeline with models. A
+    YOLO26 parser runs no NMS: the suppression (`add_nms`) runs on its detections."""
     size: tuple[int, int] | None = archive.getInputSize()
     if size is None:
         raise ValueError('the model archive names no input size')
@@ -193,35 +114,22 @@ def add_detector(pipeline: dai.Pipeline, frames: dai.Node.Output, archive: dai.N
     return network
 
 
-def add_pose_pipeline(pipeline: dai.Pipeline, frames: dai.Node.Output, detector_archive: Path,
-                      pose_archive: Path, detector: CameraPersonDetectorSettings, cam_id: int, max_players: int,
-                      fps: float, masks: bool = False) -> ModelPipelineOutputs:
-    """A pose pipeline, all on the device: the detector and its tracker, and beside them a crop of each picked player
-    as the PC's crop step cuts it, by the tracker's last box or the last pose (`add_pose_crop`, which the gathered poses
-    go back to), and the top-down pose model on each; the tracklets, all of them, each frame's crop list as soon as it
-    is made, whose slots `SlotJoin` puts on the tracklets, and its gathered poses (`add_pose_gather`). The detector's
-    parser runs no NMS: the suppression runs before the tracker (`add_nms`). With `masks` the detector is a segmentation
-    model, and each frame's mask goes to the host labeled with the players' slots (`add_player_masks`)."""
-    detection = add_detector(pipeline, frames, dai.NNArchive(detector_archive), detector)
-    nms: NmsNodes = add_nms(pipeline, detection.out, detector.overlap)
-    tracklets: dai.Node.Output = add_tracker(pipeline, detection.passthrough, nms.kept, fps)
-    crop: PoseCropNodes = add_pose_crop(pipeline, frames, tracklets, pose_archive, cam_id, max_players)
-    archive = dai.NNArchive(pose_archive)
+def add_pose_model(pipeline: dai.Pipeline, crops: dai.Node.Output, archive_path: Path) -> dai.Node.Output:
+    """The top-down pose model at `archive_path` on each crop's picture (`add_pose_crop`), each crop's pose in order,
+    on the chip's profile for continuous load; refused when its output is not the decoded points."""
+    archive = dai.NNArchive(archive_path)
     check_keypoints(archive)
-    network: dai.node.NeuralNetwork = pipeline.create(dai.node.NeuralNetwork).build(crop.pictures, archive)
+    network: dai.node.NeuralNetwork = pipeline.create(dai.node.NeuralNetwork).build(crops, archive)
     network.setBackendProperties({'performance_profile': NN_PROFILE})
     network.input.setBlocking(True)             # each crop has its pose
-    poses: dai.Node.Output = add_pose_gather(pipeline, crop.crops, network.out)
-    poses.link(crop.last_poses)
-    return ModelPipelineOutputs(tracklets, detection.detectionParser.inputConfig, nms.settings, crops=crop.crops, poses=poses,
-                                crop_settings=crop.settings,
-                                masks=add_player_masks(pipeline, nms.grouped, tracklets, crop.crops) if masks else None)
+    return network.out
 
 
 def add_depth(pipeline: dai.Pipeline, fps: float, model: DepthModel) -> tuple[dai.Node.Output, dai.Node.Input]:
     """Neural Depth off the stereo pair, on the left camera's view, aligned on the GPU and not by `ImageAlign` (OAK4.md,
     depth); returns one message group a frame, its depth (`DEPTH_STREAM`) with its confidence (`CONFIDENCE_STREAM`),
-    and the config input."""
+    and the config input, for the camera's depth part (`DepthFrames.link`)."""
+    logger.info("OAK4 depth: %s", model.name)
     left, right = [pipeline.create(dai.node.Camera).build(socket, sensorFps=fps).requestOutput(STEREO_SIZE, fps=fps)
                    for socket in STEREO_SOCKETS]
     neural: dai.node.NeuralDepth = pipeline.create(dai.node.NeuralDepth).build(left, right, DEPTH_MODELS[model])

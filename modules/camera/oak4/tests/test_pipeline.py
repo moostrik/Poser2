@@ -1,11 +1,12 @@
-"""What `build_pipeline`'s parts set on their nodes. Runs on a depthai 3 install, without a device."""
+"""What the camera's stages set on their nodes. Runs on a depthai 3 install, without a device."""
 
 import unittest
 from unittest.mock import MagicMock
 
 from modules.camera.oak4.clip_input import FRAME_STREAM, WARP_STREAM
 from modules.camera.oak4.pipeline import CLIPS_INPUT, CLIPS_OUTPUT, WARP_FRAMES_OUTPUT, WARP_OUTPUT, WARPED_CLIPS_SCRIPT, \
-    add_tracker, add_warped_clips
+    add_warped_clips
+from modules.camera.oak4.tracker import add_tracker
 
 
 class WarpedClipsTest(unittest.TestCase):

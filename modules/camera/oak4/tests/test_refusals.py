@@ -1,12 +1,10 @@
-"""The OAK4 refuses a sensor group that is not a color one and an app without what a model pipeline runs by; a camera without IR
-lights, or without their settings, has no IR stage. Runs without a device, on a depthai 3 install."""
+"""The OAK4 refuses a sensor group that is not a color one; a camera without IR lights, or without their settings, has
+no IR stage. Runs without a device, on a depthai 3 install."""
 
 import unittest
 from unittest.mock import MagicMock
 
 from modules.camera.oak4.camera import Camera
-from modules.camera.oak4.models import ModelPipeline
-from modules.camera.oak4.sensor import DepthModel
 from modules.camera.oak4.settings import Oak4CameraSettings
 from modules.camera.oak_device import IrLightSettings, SensorSettings
 from modules.settings import Group
@@ -22,18 +20,6 @@ class RefusalTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'mono video is not built'):
             Camera(_MonoCameraSettings(device_id='A'))
 
-    def test_a_model_pipeline_refuses_an_app_without_what_it_runs_by(self) -> None:
-        settings, pose_pipeline = Oak4CameraSettings(device_id='A'), ModelPipeline.POSES_L
-        for model_pipeline in (ModelPipeline.PERSONS, pose_pipeline):
-            with self.assertRaisesRegex(ValueError, f'{model_pipeline.name} takes the thresholds of a detector'):
-                Camera(settings, model_pipeline=model_pipeline)
-        with self.assertRaisesRegex(ValueError, 'POSES_L picks and cuts its players'):
-            Camera(settings, model_pipeline=pose_pipeline, detector=MagicMock())
-
-    def test_depth_refuses_an_app_without_its_filters(self) -> None:
-        with self.assertRaisesRegex(ValueError, 'NEURAL_480 takes the filters of a depth group'):
-            Camera(Oak4CameraSettings(device_id='A'), depth_model=DepthModel.NEURAL_480)
-
     def test_a_camera_without_ir_lights_or_their_settings_has_no_ir_stage(self) -> None:
         lit: list[tuple[list[tuple[str, int, int]], bool, bool]] = [
             ([], True, False), ([('LM3644', 2, 0x63)], True, True), ([('LM3644', 2, 0x63)], False, False)]
@@ -42,9 +28,7 @@ class RefusalTest(unittest.TestCase):
             camera = Camera(Oak4CameraSettings(device_id='A'), ir_lights=ir_lights)
             camera.device = MagicMock()
             camera.device.getIrDrivers.return_value = drivers
-            outputs = MagicMock()
-            outputs.depth_config = outputs.model_pipeline = None
-            camera._setup_queues(outputs)
+            camera._setup_queues(MagicMock(), MagicMock(), MagicMock(), None, None)
             self.assertEqual(camera.ir_lights is not None, staged)
             self.assertEqual(camera.device.setIrFloodLightIntensity.called, staged)
 

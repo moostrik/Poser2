@@ -1,6 +1,6 @@
-"""The pose pipeline's crop of each player, as the PC's crop step cuts it: the tracker's last box, or a lost player's
+"""The pose stages' crop of each player, as the PC's crop step cuts it: the tracker's last box, or a lost player's
 pose box, enlarged and filled out to the pose model's aspect with picture, made on the device by a `Script` and an
-`ImageManip`. The Script picks the players with the camera's picker (`player_picker.py`; OAK4.md, pose pipelines)."""
+`ImageManip`. The Script picks the players with the camera's picker (`player_picker.py`; OAK4.md, pose stages)."""
 
 import inspect
 import struct

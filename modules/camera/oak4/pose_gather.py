@@ -1,5 +1,5 @@
-"""The pose pipeline's gather of one frame's poses: the points the pose model found in each crop cut of it
-(`add_pose_crop`), put into the frame, as one message made on the device by a `Script` (OAK4.md, pose pipelines), and
+"""The pose stages' gather of one frame's poses: the points the pose model found in each crop cut of it
+(`add_pose_crop`), put into the frame, as one message made on the device by a `Script` (OAK4.md, pose stages), and
 its receiver on the host."""
 
 import inspect
@@ -75,25 +75,19 @@ def unpack_poses(data: bytes) -> list[CameraPose]:
 
 
 class PoseGatherReceiver:
-    """The host's end of the gathered poses: each frame's players' points and crops in the models' frame, with the
-    frame's capture time, to `emit`. They are numbered as their frame, so a number skipped is a frame without poses,
-    counted into `drops`; a frame before it whose poses never came (`LostPoses`, told of each video frame by `video`)
-    goes out first, with the last players missing."""
+    """The host's end of the gathered poses, for one open: each frame's players' points and crops in the models' frame,
+    with the frame's capture time, through the device's `clock_offset`, to `emit`. They are numbered as their frame,
+    counted from the open's first, so a number skipped is a frame without poses, counted into `drops`; a frame before it
+    whose poses never came (`LostPoses`, told of each video frame by `video`) goes out first, with the last players
+    missing."""
 
-    def __init__(self, cam_id: int, drops: DropWarning, emit: PoseEmit) -> None:
+    def __init__(self, cam_id: int, drops: DropWarning, emit: PoseEmit, clock_offset: float) -> None:
         self.cam_id: int = cam_id
         self.drops: DropWarning = drops
         self._emit: PoseEmit = emit
-        self._clock_offset: float = 0.0
+        self._clock_offset: float = clock_offset
         self.lost_poses: LostPoses = LostPoses()
         self._gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} poses')
-
-    def open(self, clock_offset: float) -> None:
-        """A new pipeline, stamped through the device's `clock_offset`: no frame noted, its messages counted from its
-        first."""
-        self._clock_offset = clock_offset
-        self.lost_poses.clear()
-        self._gaps = SequenceGaps(f'cam {self.cam_id} poses')
 
     def video(self, timestamp: float) -> None:
         """A video frame captured at `timestamp` was handed over."""

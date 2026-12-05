@@ -1,4 +1,4 @@
-"""The join of the pose pipeline's tracklets and its crop lists per frame, which name the players' slots, and its
+"""The join of the pose stages' tracklets and its crop lists per frame, which name the players' slots, and its
 receiver on the host, which hands the joined tracklets on as the contract's, with the players the crop lists hold."""
 
 import time
@@ -115,31 +115,28 @@ class SlotJoin:
 
 
 class SlotJoinReceiver:
-    """The host's end of the pose pipeline's tracklets and crop lists: each frame's tracklets with their slots
-    (`SlotJoin`), with the capture time of the frame they were found in and the players the crop lists hold
-    (`CameraPlayers`), to `emit`, in capture order. A frame whose crop list never came goes on without slots, counted
-    into `tracklet_drops`; each crop list is numbered as its frame, so a number skipped is a list dropped, counted into
-    `crop_drops`. The two streams come on two threads; the join hands its frames on one at a time."""
+    """The host's end of the pose crop's tracklets and crop lists, for one open: each frame's tracklets with their slots
+    (`SlotJoin`), with the capture time of the frame they were found in, through the device's `clock_offset`, and the
+    players the crop lists hold (`CameraPlayers`), to `emit`, in capture order. A frame whose crop list never came goes
+    on without slots, counted into `tracklet_drops`; each crop list is numbered as its frame, counted from the open's
+    first, so a number skipped is a list dropped, counted into `crop_drops`. The two streams come on two threads; the
+    join hands its frames on one at a time."""
 
-    def __init__(self, cam_id: int, tracklet_drops: DropWarning, crop_drops: DropWarning, emit: TrackletEmit) -> None:
+    def __init__(self, cam_id: int, tracklet_drops: DropWarning, crop_drops: DropWarning, emit: TrackletEmit,
+                 clock_offset: float) -> None:
         self.cam_id: int = cam_id
         self.tracklet_drops: DropWarning = tracklet_drops
         self.crop_drops: DropWarning = crop_drops
         self._emit: TrackletEmit = emit
-        self._clock_offset: float = 0.0
+        self._clock_offset: float = clock_offset
         self.join: SlotJoin = SlotJoin(on_dropped=tracklet_drops.add)
         self.players: CameraPlayers = CameraPlayers()
         self._lock: Lock = Lock()           # the join's two threads hand its frames on one at a time, in order
         self._crop_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} crops')
 
-    def open(self, clock_offset: float) -> None:
-        """A new pipeline, stamped through the device's `clock_offset`, which numbers its frames anew: the join and
-        the players emptied, the crop lists counted from the first."""
-        self._clock_offset = clock_offset
+    def close(self) -> None:
+        """The open ended: each frame the join held with its tracklets counts as dropped."""
         self.join.clear()
-        with self._lock:
-            self.players.clear()
-        self._crop_gaps = SequenceGaps(f'cam {self.cam_id} crops')
 
     def tracklets(self, name: str, msg: dai.Tracklets) -> None:
         """The tracklet queue's callback: the tracklets wait in the join for their frame's crop list."""

@@ -8,9 +8,10 @@ OAK4.
 import time
 from collections.abc import Callable
 from functools import partial
+from pathlib import Path
 
 from modules.camera import CameraMasks, CameraHealth, CameraTracklets, TiltCorrection, TrackletDict
-from modules.camera.oak4 import Camera, ModelPipeline, direct_size, picker_gates
+from modules.camera.oak4 import Camera, direct_size, picker_gates
 from modules.recording import Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
@@ -21,6 +22,7 @@ from modules.perception import pose, person, segmentation, CameraPoseProducer, C
 from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
+from .camera_pipeline import LowFlowCameraPipeline
 from .series import Series, TIMER_SERIES
 from .pose.pipeline import pipeline_spec
 from .settings import PerceptionDevice, PerceptionGroup, Settings, Stage
@@ -62,6 +64,7 @@ class LowFlowMain:
         configure_features(max_players)
 
         self.cameras: list[Camera | replay.Camera] = []
+        self.camera_pipelines: list[LowFlowCameraPipeline] = []     # on CAMERA, each camera's
         self.player: Player | None = None
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS)
@@ -75,10 +78,14 @@ class LowFlowMain:
                 self.cameras.append(replay.Camera(self.player, cam, cam.sensor, cam.imu, None, i, correction, int(cam.rotation),
                                                   cam.requested_fps))
         else:
-            for i in range(num_cams):           # live, or in -sim fed the recordings: on CAMERA with its model pipeline
-                self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player,
-                                           model_pipeline=ModelPipeline.POSES_MASKS_L if on_camera else ModelPipeline.OFF,
-                                           detector=perception.camera_person_detector, crop=perception.camera_pose_crop, max_players=max_players))
+            for i in range(num_cams):           # live, or in -sim fed the recordings: on CAMERA with its pipeline
+                cam = self.settings.setup.camera.cameras[i]
+                camera_pipeline: LowFlowCameraPipeline | None = None
+                if on_camera:
+                    camera_pipeline = LowFlowCameraPipeline(i, Path(cam.model_path), perception.camera_person_detector,
+                                                            perception.camera_pose_crop, max_players)
+                    self.camera_pipelines.append(camera_pipeline)
+                self.cameras.append(Camera(cam, cam_id=i, clips=self.player, pipeline=camera_pipeline))
         self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # The camera's thread only hands its frames over: to the uploader and to the recorder as they came
         for source in self.cameras:
@@ -179,23 +186,24 @@ class LowFlowMain:
             self.recorder.expect_tracks(i, tracklets=True, poses=True)
 
     def _camera_perception(self, perception: PerceptionGroup, replaying: bool, max_players: int) -> None:
-        """The perception on the camera: its model pipeline finds the people, tracks them, picks the players and finds their
+        """The perception on the camera: its camera pipeline finds the people, tracks them, picks the players and finds their
         poses and masks; the PC takes them as they come, with no tracker of its own. In a replay the recording's
         players and poses come as the camera's; the recording holds no masks."""
         for group in (perception.person_detector_runner, perception.pose_detector_runner, perception.person_segmenter,
                       perception.person_segmenter_runner):
             group.set_inactive()
         self.pose_producer = CameraPoseProducer(max_players)
-        for source in self.cameras:
-            assert isinstance(source, (Camera, replay.Camera))      # one that hands on tracklets with its players, and poses
+        for source in self.cameras:                                 # tracklets with its players
             source.add_tracklet_callback(self.uploader.submit_tracklets)
-            source.add_poses_callback(self.pose_producer.submit)
+        pose_sources: list[LowFlowCameraPipeline | replay.Camera] = [*self.camera_pipelines,
+                                                                     *(c for c in self.cameras if isinstance(c, replay.Camera))]
+        for pose_source in pose_sources:
+            pose_source.add_poses_callback(self.pose_producer.submit)
         self.crops = CropExtractor(max_players=max_players)
         # The image and the camera's masks of one moment, for the render, which refines them
         self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join, () if replaying else (FrameMasks,))
-        for source in self.cameras:
-            if isinstance(source, Camera):
-                source.add_masks_callback(self._on_camera_masks)
+        for camera_pipeline in self.camera_pipelines:
+            camera_pipeline.add_masks_callback(self._on_camera_masks)
         # What each camera's frames wait for from the first: its tracklets with the players held and the poses; of a
         # replay those the recording plays (`_expect_played_tracks`)
         for source in self.cameras:

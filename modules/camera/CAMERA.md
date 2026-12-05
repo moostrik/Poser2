@@ -64,7 +64,7 @@ One job: hand an app a camera. That is three things.
   sides and its lens's focals (`rotated_size`), and a rotation alone turns the pixels exactly: about the camera's lens
   (`PerspectiveReprojection.fitted`, by `TiltCorrection`), or, where the lens is not known, as pixels with no lens and
   so no field (`rotation_reprojection`, `has_lens` False). Rotation 180 with the mirror
-  is a flip top to bottom, rotation 90 with the mirror a transpose. The OAK-D bakes both into its warp; the OAK4 at `CAMERA`
+  is a flip top to bottom, rotation 90 with the mirror a transpose. The OAK-D bakes both into its warp; the OAK4 with a pipeline
   its color into its models' color warp; the OAK4's color frame, the webcam
   and the Vimba carry the rotation in the frame's reprojection and the mirror as its flag.
 - `projection` picks the straight image by use, not by camera: `CYLINDRICAL`, a panorama whose column is a bearing
@@ -385,8 +385,8 @@ it; the OAK4 delivers color only and refuses a group that is not a color one in 
 `IrLightControl`) holds the device's IR lights, turned off at the close. An app's camera class takes the groups its
 cameras use, so the panel shows only those: the OAK-D's settings hold `sensor` and `ir_lights`; the OAK4's hold
 `sensor`, and an app with depth adds `depth` (`DepthSettings`, its filters) and
-`ir_lights`, which light what the mono cameras see for depth (deep_flow), beside the `DepthModel` it passes the
-constructor.
+`ir_lights`, which light what the mono cameras see for depth (deep_flow), beside the Neural Depth stage of its camera
+pipeline.
 The camera gets an added group in its constructor, None where the app has none, and builds its stage only when
 given it. The OAK4 adds the highest ISO auto
 exposure may use (`auto_iso_limit`, `Oak4SensorControl`), which depthai 2 has no call for, and its IMX586's exposure and
@@ -474,10 +474,9 @@ and carries the warp's reprojection (`warp_reprojection_of`) and the mirror, for
 at `view_tilt`, roll 0, until the IMU reads, and is made anew when the IMU's tilt or roll moves `TILT_STEP`, as the
 OAK4's color frame; it has no Straighten. The exposure region is in the sensor's own frame.
 
-**The detector.** What runs on the device is a model pipeline, a list of the camera's own compiled models: each backend
-has its own `ModelPipeline`, which its app passes to the constructor. The OAK-D's runs `OFF` or `PERSONS`, its YOLOv8n
-and the device's tracker, `square` picking the blob; the OAK4's model pipelines follow from where the poses are made
-([OAK4.md](oak4/OAK4.md#the-backend)). A model pipeline's detector takes its confidence and its
+**The detector.** The OAK-D runs the model pipeline its app passes to the constructor, its `ModelPipeline`: `OFF` or
+`PERSONS`, its YOLOv8n and the device's tracker, `square` picking the blob. The OAK4 runs the camera pipeline its app
+writes out from the module's stages (`CameraPipeline`, [OAK4.md](oak4/OAK4.md#the-backend)). The detector takes its confidence and its
 overlap (IoU) from the camera's person detector settings (`CameraPersonDetectorSettings`): the OAK-D at each open,
 as depthai 2 fixes them in the pipeline, the OAK4 live. The wide blobs are built on tools.luxonis.com from the stock ultralytics yolov8n weights,
 OpenVINO 2022.1, at 512 x 448 for the tall cylindrical frame (1280 x 1152 at P800 is 1.111; 512 x 448 is 1.143; the
@@ -543,8 +542,9 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,                   |
 |                      | `device`, `imu`, `models`                                                                           |
 | `oak4/`              | the OAK4: `camera`, `clip_input`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,     |
-|                      | `messages`, `models`, `slot_join`, `depth_frames` (with `depth_match`), `calibration`               |
-|                      | (the color frame's lens), `color_warp`, `tracker`; the pose pipeline's `nms`, `player_picker`,      |
+|                      | `camera_pipeline` (what an app's pipeline is), `messages`, `models`, `slot_join`, `depth_frames`    |
+|                      | (with `depth_match`), `calibration` (the color frame's lens), `color_warp`, `tracker`; the pose     |
+|                      | stages' `nms`, `player_picker`,                                                                     |
 |                      | `pose_crop`, `pose_gather`, `pose_box`, `player_masks` and `lost_poses`; each stage's file holds    |
 |                      | its receiver on the PC beside its nodes                                                             |
 | `vimba/`, `webcam/`  | the Mako over GigE, the PC's own camera                                                             |
@@ -565,8 +565,8 @@ Kept, and listed so a reader knows what is live:
 
 | Code                            | Runs when                                     | In a settings file |
 |---------------------------------|-----------------------------------------------|--------------------|
-| `SlotJoin`, `add_pose_pipeline` | deep_flow; low_flow's `device` `CAMERA`       | both               |
-| `add_detector_pipeline`         | an app passes the OAK4 `PERSONS`; none does   | none               |
+| `SlotJoin`, the pose stages     | deep_flow; low_flow's `device` `CAMERA`       | both               |
+| `TrackerReceiver`               | the probe's `PERSONS`; no app                 | none               |
 | `vimba`, `webcam`               | smile's image source                          | smile              |
 | `oakd.Camera` with `clips`      | hd_trio and white_space in -sim, `replay` off | both               |
 | `oak4.Camera` with `clips`      | low_flow and deep_flow in -sim, `replay` off  | none               |

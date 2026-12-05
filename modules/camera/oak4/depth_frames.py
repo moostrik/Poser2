@@ -1,6 +1,6 @@
-"""DepthFrames: the OAK4's depth messages made into the contract's DEPTH frames, on the left camera's view with their
-confidence and the `DepthAlignment` onto the video frames, each stamped with the capture time of the video frame
-`DepthMatch` pairs it with."""
+"""DepthFrames: the OAK4's depth part, its Neural Depth's messages made into the contract's DEPTH frames, on the left
+camera's view with their confidence and the `DepthAlignment` onto the video frames, each stamped with the capture time
+of the video frame `DepthMatch` pairs it with."""
 
 import logging
 import time
@@ -15,8 +15,11 @@ from modules.utils import DropWarning
 from .. import DepthAlignment, StreamMeter
 from ..oak_device import capture_time
 
+from .control import DepthControl
 from .depth_match import DepthMatch
+from .messages import output_queue
 from .pipeline import DEPTH_STREAM, CONFIDENCE_STREAM
+from .settings import DepthSettings
 
 logger = logging.getLogger(__name__)
 
@@ -25,34 +28,57 @@ DepthEmit = Callable[[ndarray, float, float, DepthAlignment, ndarray], None]
 
 
 class DepthFrames:
-    """One OAK4's depth: each message group of depth and confidence, from the depth queue's callback thread, aligned
-    and stamped and handed to `emit`; each arrival to its stream's `meter` (None: a camera without depth), its drops
-    into `drops`. The video frames tell it their
-    capture (`video`) and, once per open, their lens (`set_lens`)."""
+    """One OAK4's depth: the camera's pipeline links its Neural Depth stage to it (`link`), whose live filters it binds
+    to `settings`; each message group of depth and confidence, from the depth queue's callback thread, aligned
+    and stamped and handed to `emit`; each arrival to its stream's `meter`, its drops into `drops`. Fed a recording,
+    the camera's own depth is read and dropped and its filters are not sent: the recording's goes out in its place. The
+    video frames tell it their capture (`video`) and, once per open, their lens (`set_lens`)."""
 
-    def __init__(self, meter: StreamMeter | None, drops: DropWarning, device_id: str,
+    def __init__(self, settings: DepthSettings, meter: StreamMeter, drops: DropWarning, device_id: str,
                  emit: DepthEmit) -> None:
+        self.settings: DepthSettings = settings
         self.device_id: str = device_id
         self._emit: DepthEmit = emit
         self.drops: DropWarning = drops
         self.match: DepthMatch = DepthMatch(on_dropped=drops.add)
-        self.meter: StreamMeter | None = meter
-        self.enabled: bool = False                  # the open pipeline sends depth
+        self.meter: StreamMeter = meter
+        self.enabled: bool = False                  # the open pipeline sends depth, live
         self._clock_offset: float = 0.0
+        self._fed: bool = False                     # the open camera is fed a recording
+        self._queue: dai.MessageQueue | None = None
+        self._control: DepthControl | None = None
         # The video frames' transformation and lens, and the depth's alignment made from them and the first depth
         self._transformation: dai.ImgTransformation | None = None
         self._intrinsics: list[list[float]] | None = None
         self._frame_size: tuple[int, int] = (0, 0)
         self._alignment: DepthAlignment | None = None
 
-    def open(self, clock_offset: float) -> None:
-        """The pipeline sends depth, stamped through the device's `clock_offset`."""
+    def open(self, clock_offset: float, fed: bool) -> None:
+        """An open, before its pipeline is built: stamped through the device's `clock_offset`, `fed` a recording or
+        live."""
         self._clock_offset = clock_offset
+        self._fed = fed
+
+    def link(self, depth: dai.Node.Output, config: dai.Node.Input) -> None:
+        """The pipeline's Neural Depth stage (`add_depth`): its depth read, and live its filters sent at once and on
+        each change."""
+        if self._fed:
+            self._queue = output_queue(depth, self.drop)
+            return
+        self._queue = output_queue(depth, self.depth)
+        self._control = DepthControl(self.settings, config.createInputQueue())
         self.enabled = True
 
     def close(self) -> None:
-        """The camera closed: no frame waits for its depth any more; the drop count stays."""
+        """The camera closed: its filters unbound, its queue closed, no frame waits for its depth any more; the drop
+        count stays."""
         self.enabled = False
+        if self._control is not None:
+            self._control.close()
+            self._control = None
+        if self._queue is not None:
+            self._queue.close()
+            self._queue = None
         self.match.clear()
 
     def set_lens(self, transformation: dai.ImgTransformation, intrinsics: list[list[float]],
@@ -83,8 +109,7 @@ class DepthFrames:
         msg: dai.ImgFrame = cast(dai.ImgFrame, group[DEPTH_STREAM])
         confidence: dai.ImgFrame = cast(dai.ImgFrame, group[CONFIDENCE_STREAM])
         own: float = capture_time(msg, self._clock_offset)
-        if self.meter is not None:
-            self.meter.add(arrival, own)
+        self.meter.add(arrival, own)
         alignment: DepthAlignment | None = self._depth_alignment(msg)
         if alignment is None:
             return                  # its video frame counts as one without depth

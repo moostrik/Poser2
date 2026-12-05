@@ -1,5 +1,5 @@
-"""The pose pipeline's player masks: the detector's mask of each frame, its detections labeled with the slot of the
-player each one is, made on the device by a `Script` after the tracker (OAK4.md, pose pipelines), and their receiver
+"""The pose stages' player masks: the detector's mask of each frame, its detections labeled with the slot of the
+player each one is, made on the device by a `Script` after the tracker (OAK4.md, pose stages), and their receiver
 on the host."""
 
 import inspect
@@ -131,21 +131,17 @@ def unpack_masks(message: dai.ImgDetections) -> tuple[np.ndarray | None, frozens
 
 
 class PlayerMasksReceiver:
-    """The host's end of the player masks: each frame's mask of slots, with the frame's capture time, to `emit`. They
-    are numbered as their frame, one for each frame the detector ran on, so a number skipped is a frame the detector
-    skipped or a mask dropped, counted into `drops`."""
+    """The host's end of the player masks, for one open: each frame's mask of slots, with the frame's capture time,
+    through the device's `clock_offset`, to `emit`. They are numbered as their frame, counted from the open's first, one
+    for each frame the detector ran on, so a number skipped is a frame the detector skipped or a mask dropped, counted
+    into `drops`."""
 
-    def __init__(self, cam_id: int, drops: DropWarning, emit: MaskEmit) -> None:
+    def __init__(self, cam_id: int, drops: DropWarning, emit: MaskEmit, clock_offset: float) -> None:
         self.cam_id: int = cam_id
         self.drops: DropWarning = drops
         self._emit: MaskEmit = emit
-        self._clock_offset: float = 0.0
+        self._clock_offset: float = clock_offset
         self._gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} masks')
-
-    def open(self, clock_offset: float) -> None:
-        """A new pipeline, stamped through the device's `clock_offset`, its messages counted from its first."""
-        self._clock_offset = clock_offset
-        self._gaps = SequenceGaps(f'cam {self.cam_id} masks')
 
     def masks(self, name: str, msg: dai.ImgDetections) -> None:
         """The mask queue's callback."""

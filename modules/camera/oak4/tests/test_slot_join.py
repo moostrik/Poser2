@@ -1,4 +1,4 @@
-"""The pose pipeline's join: a tracklet gets its player's slot of the frame's crop list, whichever of the two streams
+"""The pose stages' join: a tracklet gets its player's slot of the frame's crop list, whichever of the two streams
 arrives second; the frames go out in capture order, each once nothing it waits for may still come. Runs on a depthai 3
 install."""
 
