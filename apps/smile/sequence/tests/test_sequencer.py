@@ -234,6 +234,22 @@ class TestSequencer(unittest.TestCase):
         self.update(10.0)
         self.assertEqual(self.sequencer.get_sequence(), SequenceType.CONTROL_0)
 
+    def test_auto_plays_its_measure_and_leaves_the_users_duration(self):
+        settings = self.sequencer.settings
+        settings.flash_out = 2.2
+        for wait in (1.0, 3.0):             # the first flash out is not measured
+            self.sequencer.set_sequence(SequenceType.CONTROL_0)
+            self.update()
+            self.sequencer.set_sequence(SequenceType.DIFFUSION)
+            self.update(wait)
+        self.assertAlmostEqual(self.sequencer.flash_out, 2.8)
+        self.assertAlmostEqual(settings.flash_out_used, 2.8)
+        self.assertEqual(settings.flash_out, 2.2)
+        settings.flash_out_auto = False
+        self.update()
+        self.assertEqual(self.sequencer.flash_out, 2.2)
+        self.assertEqual(settings.flash_out_used, 2.2)
+
     def test_a_depth_from_before_the_flash_does_not_start_the_flash_out(self):
         self.sequencer.settings.flash_hold = 0.0
         self.sequencer.start_reveal()

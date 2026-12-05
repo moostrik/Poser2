@@ -283,6 +283,7 @@ class Sequencer():
         self.flash_out_calculation: bool = False
         self.flash_out_history: list[float] = []
         self.flash_out_init: bool = True
+        self._flash_out_measured: float | None = None  # Auto's duration, from the measured waits; None before one
 
         self.settings.bind(SequencerSettings.start, self._on_start)
         self.settings.bind(SequencerSettings.reset, self._on_reset)
@@ -326,14 +327,14 @@ class Sequencer():
         elif self._state.type == SequenceType.ASK:
             message = post_capture_message(self._state, now, s.flash_in, easing_function(s.flash_in_ease), s.flash_hold, self._reveal)
         elif self._state.type == SequenceType.CONTROL_0:
-            message = control_message(self._state, now, s.flash_out, easing_function(s.flash_out_ease), True)
+            message = control_message(self._state, now, self.flash_out, easing_function(s.flash_out_ease), True)
             # the generator finished without a portrait to end the flash out: the capture stands as the result
             if self._finish and message.progress >= 1.0:
                 self._state.type = SequenceType.TIMEOUT
         elif self._state.type == SequenceType.CONTROL_1:
-            message = control_message(self._state, now, s.flash_out, easing_function(s.flash_out_ease))
+            message = control_message(self._state, now, self.flash_out, easing_function(s.flash_out_ease))
         elif self._state.type == SequenceType.CONTROL_2:
-            message = control_message(self._state, now, s.flash_out, easing_function(s.flash_out_ease))
+            message = control_message(self._state, now, self.flash_out, easing_function(s.flash_out_ease))
         elif self._state.type == SequenceType.DIFFUSION:
             message = diffusion_message(self._state, now, self.diffusion_progress)
         elif self._state.type == SequenceType.DIFF_LOOP:
@@ -343,9 +344,8 @@ class Sequencer():
         elif self._state.type == SequenceType.RESET:
             message = reset_message(self._state)
 
-        flash_out: float = self.calculate_flash_out_duration(message, s.flash_out, now)
-        if flash_out != s.flash_out:
-            s.flash_out = flash_out
+        self._measure_flash_out(message, now)
+        s.flash_out_used = self.flash_out
 
         s.state = message.sequence_type.name
         s.state_progress = message.value_1
@@ -361,6 +361,13 @@ class Sequencer():
 
     def _on_flash_out_auto(self, _=None) -> None:
         self.flash_out_history.clear()
+        self._flash_out_measured = None
+
+    @property
+    def flash_out(self) -> float:
+        """The flash out's duration in use (s): Auto's, while Auto is on and has measured one, else the user's."""
+        measured = self._flash_out_measured
+        return measured if self.settings.flash_out_auto and measured is not None else self.settings.flash_out
 
     def reset(self) -> None:
         self._forced = False
@@ -418,20 +425,20 @@ class Sequencer():
     def set_diffusion_progress(self, value) -> None:
         self.diffusion_progress = value
 
-    def calculate_flash_out_duration(self, message: SequenceMessage, current_duration: float, now: float) -> float:
-        duration: float = current_duration
-
+    def _measure_flash_out(self, message: SequenceMessage, now: float) -> None:
+        """Auto's duration: the average wait, over the last ten visitors, from the flash out's start to the first
+        portrait step, less 0.2 s, between 1 and 6 s."""
         if message.sequence_type == SequenceType.CONTROL_0 and message.initial:
             if self.flash_out_init:
                 self.flash_out_init = False
                 self.flash_out_calculation = False
-                return duration
+                return
             self.flash_out_start = now
             self.flash_out_calculation = True
 
         if not self.settings.flash_out_auto:
             self.flash_out_calculation = False
-            return duration
+            return
 
         if message.sequence_type == SequenceType.DIFFUSION:
             if message.initial:
@@ -442,12 +449,11 @@ class Sequencer():
                     if len(self.flash_out_history) > 10:
                         self.flash_out_history.pop(0)
                     duration = sum(self.flash_out_history) / len(self.flash_out_history) - 0.2
+                    self._flash_out_measured = max(min(duration, 6.0), 1.0)
 
         if message.sequence_type < SequenceType.CONTROL_0 or message.sequence_type > SequenceType.CONTROL_2:
             if self.flash_out_calculation:
                 self.flash_out_calculation = False
-
-        return max(min(duration, 6.0), 1.0)
 
     def _message_callback(self, message: SequenceMessage) -> None:
         self._message_callbacks(message)

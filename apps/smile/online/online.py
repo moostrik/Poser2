@@ -312,7 +312,7 @@ class Online:
                 # the flash: the capture is taken from the phone's frames, the transformation is the machine's,
                 # and the phone sees the screen from here to the end of the timeout
                 link.submit({'type': 'stage', 'stage': 'flash', 'in': round(float(self.sequencer.settings.flash_in), 2),
-                           'out': round(float(self.sequencer.settings.flash_out), 2)})
+                           'out': round(float(self.sequencer.flash_out), 2)})
                 self._phase = Phase.TRANSFORMING
                 self._timed_out = False
                 self._stage_sent = None

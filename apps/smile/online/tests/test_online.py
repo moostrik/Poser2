@@ -106,7 +106,7 @@ class TestOnline(unittest.TestCase):
         self.settings.eye_free_after = 2.0
         self.camera = FakeCamera()
         self.grab = FakeGrab()
-        self.sequencer = SimpleNamespace(settings=SimpleNamespace(pause=False, flash_in=0.5, flash_out=1.25))
+        self.sequencer = SimpleNamespace(settings=SimpleNamespace(pause=False, flash_in=0.5), flash_out=1.25)
         self.face = mock.Mock()
         self.links: list[FakeLink] = []
 
