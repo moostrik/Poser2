@@ -6,7 +6,8 @@ from unittest.mock import MagicMock
 
 import numpy as np
 
-from modules.camera import ClipInfo, FrameType, ReprojectionPlacement
+from modules.camera import ClipInfo, FrameType
+from modules.camera.oakd.settings import ReprojectionPlacement
 from modules.camera.oakd import Camera, OakCameraSettings
 
 

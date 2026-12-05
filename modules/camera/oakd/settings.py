@@ -2,11 +2,20 @@
 sensor, mono (`OakSensorSettings`) or color (`OakColorSensorSettings`, which an app's camera class declares as its
 `sensor` for color cameras). Pure data; `oak_device`'s controls write the sensor fields to the device."""
 
-from .. import CameraResolution, Projection, ReprojectionPlacement
+from enum import IntEnum
+
+from .. import CameraResolution, Projection
 from ..oak_device import ColorSensorSettings, OakDeviceSettings, SensorSettings, IrLightSettings
 from modules.settings import Field, Group, Widget
 
 from .sensor import EXPOSURE_RANGE, ISO_RANGE
+
+
+class ReprojectionPlacement(IntEnum):
+    """Where the OAK-D's frame is straightened: on the camera, as a device mesh, or on the PC, as a GPU grid in the
+    uploader."""
+    CAMERA = 0
+    PC = 1
 
 
 class OakSensorSettings(SensorSettings):

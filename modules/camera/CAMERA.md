@@ -42,8 +42,8 @@ One job: hand an app a camera. That is three things.
   GPU by the frame's `reprojection`, its rotation among it, then mirrors them by `mirror`, in that order, into the
   straight image the models see, where tracklets and poses live from then on and are recorded
   ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)); an OAK-D's frames and boxes at `CAMERA` are straight as
-  delivered (no `reprojection`, no mirror, `straightened`); an OAK4's color frame never is, its boxes and points are at
-  `CAMERA`, found in its models' straightened copy. Off the GPU `straight_image` applies the reprojection and the mirror in
+  delivered (no `reprojection`, no mirror, `straightened`); an OAK4's color frame never is, and its boxes and points are
+  straight, found in its models' straightened copy. Off the GPU `straight_image` applies the reprojection and the mirror in
   the frame's own layout (NV12's luma as a plain array, its chroma as one pixel a pair), a rotation alone as an exact
   turn of the pixels, `bgr_frame` converts an NV12 frame (the OAK4's color) to BGR, and `straight_corners` gives a
   drawing the same reprojection and mirror. One
@@ -69,22 +69,19 @@ One job: hand an app a camera. That is three things.
   and the Vimba carry the rotation in the frame's reprojection and the mirror as its flag.
 - `projection` picks the straight image by use, not by camera: `CYLINDRICAL`, a panorama whose column is a bearing
   (white_space), or `PERSPECTIVE`, one view with straight lines straight (hd_trio, deep_flow, low_flow).
-  `reprojection_placement` places the reprojection, a stage of the data pipeline: `CAMERA`, the camera's own mesh
-  (the OAK-D's warp) or homography (the OAK4's color for its models, its frame straightened on the PC, [OAK4.md](oak4/OAK4.md#the-color-warp)),
-  or `PC`, the uploader's GPU grid (the OAK-D's and the OAK4's color
-  frames, the webcam, the Vimba). It is a setting of the OAK-D (`reprojection_placement`); the OAK4 straightens its
-  models' copy on the camera whenever it has models, and its frame on the PC. white_space and hd_trio place it on the
-  device, as their detector runs on the OAK-D and hd_trio's recordings come from its warp; so the models see the
-  straight image on either side. deep_flow's depth is aligned on the PC.
+  The reprojection is a stage of the data pipeline, on the camera or on the PC: on the camera the camera's own mesh
+  (the OAK-D's warp at `CAMERA`, [The OAK-D](#the-oak-d)) or homography (the OAK4's models' copy, whenever
+  it has models, [OAK4.md](oak4/OAK4.md#the-color-warp)), on the PC the uploader's GPU grid (the OAK-D's frames at
+  `PC`, the OAK4's color frame, the webcam, the Vimba); so the models see the straight image on either side.
+  deep_flow's depth is aligned on the PC.
   A reprojection carries its source's size (`Reprojection.source_size`), as the OAK-D's raw
   frame is not its straight image's size through the rotation; the boxes, the image and the depth are moved by it.
   Tracklets are straightened in the upload, by the reprojection and mirror of the frame they were found in
   (`TrackletStraightening`, the SerialUploader's and the BatchUploader's alike); a camera that straightens on the
   device hands them on marked straight. Recording follows the
-  placement ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)). A backend runs the placement its device can
-  and refuses another at open with an error that names it
-  (`require_placement`): the OAK4's models not on a
-  panorama (`check_projection`), and the PC builds no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its rotation alone, whatever
+  placement ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)). A backend refuses at open, with an error that
+  names it, a reprojection it cannot run: the OAK4's models not on a panorama (`check_projection`), and the PC builds
+  no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its rotation alone, whatever
   its projection.
 - Nothing in the show reads a camera's readings: they are for setting the rig up. Each part of a camera carries its
   own, `Field.DISPLAY`, in its own group: the camera its `health` and `running` (`SourceSettings`, which `CameraSettings`
@@ -469,6 +466,10 @@ which is not the frame's; where it falls short, the edge columns near the horizo
 A pixel or two is logged as information; more is a settings file to fix (a smaller `fov`), and
 warns.
 
+**Where it straightens.** `reprojection_placement` (`ReprojectionPlacement`, `oakd/settings.py`) places the
+OAK-D's reprojection: `CAMERA`, its warp's mesh on the device, or `PC`, the uploader's GPU grid. white_space and
+hd_trio place it on the device, as their detector runs on the OAK-D and hd_trio's recordings come from its warp.
+
 **At `PC`.** The pipeline has no warp: the sensor's frame goes to the video output and the detector as it comes,
 and carries the warp's reprojection (`warp_reprojection_of`) and the mirror, for the uploader to straighten. It looks
 at `view_tilt`, roll 0, until the IMU reads, and is made anew when the IMU's tilt or roll moves `TILT_STEP`, as the
@@ -524,7 +525,7 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | `camera_players.py`  | `CameraPlayers`: the players a camera that picks its players holds, of its crop lists, and          |
 |                      | `named_tracklets`, the tracklets named by their crop list's slots                                   |
 | `settings.py`        | `SourceSettings`, `CameraSettings`, `RigCameraSettings`, `StreamSettings`, `ImuSettings`,           |
-|                      | `ImuReadoutSettings`, `Rotation`, `Projection`, `ReprojectionPlacement`, `require_placement`        |
+|                      | `ImuReadoutSettings`, `Rotation`, `Projection`                                                      |
 | `stream_meter.py`    | `StreamMeter`, `FPS_TOLERANCE`                                                                      |
 | `imu_readout.py`     | `ImuReadout`                                                                                        |
 | `camera_status.py`   | `CameraStatus`, `CameraParts`, `HasCameraStatus`                                                    |

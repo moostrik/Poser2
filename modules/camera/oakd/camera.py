@@ -10,7 +10,7 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, ReprojectionPlacement, Reprojection, CameraFrame, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
+from .. import CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, Reprojection, CameraFrame, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
@@ -26,7 +26,7 @@ from .imu import IMU_BOARD_ROLL
 from .models import ModelPipeline
 from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, CONTROL_STREAM, CLIPS_STREAM, \
     SYSTEM_STREAM
-from .settings import OakCameraSettings
+from .settings import OakCameraSettings, ReprojectionPlacement
 from .warp_mesh import frame_to_sensor
 
 logger = logging.getLogger(__name__)

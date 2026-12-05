@@ -22,21 +22,6 @@ class Projection(IntEnum):
     PERSPECTIVE = 1
 
 
-class ReprojectionPlacement(IntEnum):
-    """Where a camera's frame is straightened: on the camera, as a device mesh or a homography, or on the PC, as a GPU
-    grid in the uploader."""
-    CAMERA = 0
-    PC = 1
-
-
-def require_placement(placement: ReprojectionPlacement, runs: set[ReprojectionPlacement], camera: str) -> None:
-    """Refuses, with an error that names it, a placement other than those `camera` runs."""
-    if placement not in runs:
-        places: str = ' or '.join('camera' if place == ReprojectionPlacement.CAMERA else 'PC' for place in sorted(runs))
-        raise ValueError(f'{camera}: reprojection_placement {placement.name} is not built; it straightens its frames '
-                         f'on the {places} only')
-
-
 class StreamSettings(BaseSettings):
     """A stream of a camera, the video or the depth: its verdict and the rate and latency it is measured at. A part
     that makes a stream extends it with its own settings."""

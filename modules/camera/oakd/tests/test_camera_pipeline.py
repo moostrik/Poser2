@@ -7,7 +7,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from modules.camera import CameraResolution, ClipInfo, FrameReadings, ReprojectionPlacement, Rotation
+from modules.camera import CameraResolution, ClipInfo, FrameReadings, Rotation
+from modules.camera.oakd.settings import ReprojectionPlacement
 from modules.camera.geometry import unroll_imu_frame
 from modules.camera.oakd.imu import IMU_BOARD_ROLL
 from modules.camera.tests.test_imu_readout import gravity
