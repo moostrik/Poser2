@@ -84,7 +84,11 @@ their results (NaN points, masks and crops None) in capture order.
   and a pose's box is that of the frame before it, as when the detector runs on every frame. A recording made so holds
   tracklets on every other frame and poses on the ones between. The detector's boxes serve the images after this one, through the OC-SORT tracker
   ([TRACKER.md](../tracker/TRACKER.md#the-oc-sort-tracker)) and the host tracker, so no image waits for detection; they
-  come late as a camera's do. Its input size is its model's, which the app passes it (`PersonDetectorModel`). Whether ONNX
+  come late as a camera's do. Its input size is its model's, which the app passes it (`PersonDetectorModel`). It takes
+  the uploaded images (`GpuImage`), so a frame goes to the GPU once: both runtimes stretch it into the model there and
+  hand back only the box and person rows. The images are straightened, so its boxes need no `corrected_roi`, where the
+  camera's detector looks at the frame before the correction. Its times are in
+  [TIMING.md](TIMING.md#the-pc-person-detector-at-p1080). Whether ONNX
   Runtime and TensorRT honour a CUDA stream priority, which could put the crop models before it on the GPU as well,
   is not checked.
 

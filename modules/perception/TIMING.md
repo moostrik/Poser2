@@ -103,6 +103,18 @@ ONNX runner refused the model's symbolic output size and loaded nothing, so that
 - ONNX Runtime against TensorRT: the pose is as fast; the segmentation and the flow take two to four times as long
   **(seen)**, as TensorRT fuses their many small steps **(deduction)**
 
+### The PC person detector at P1080
+
+`PersonDetector` alone, as low_flow runs it on `device` `PC` ([PERCEPTION.md](PERCEPTION.md#the-perception-stage)). Time per frame on an empty `P1080` frame, 500 runs each, batch 1, FP32, GPU otherwise idle, with the frame resized and converted on the CPU:
+
+| Resolution   | ONNX, back to back | TensorRT, back to back | ONNX, at 60 Hz | TensorRT, at 60 Hz |
+|--------------|--------------------|------------------------|----------------|--------------------|
+| `R640X512`   | 5.6 ms             | 4.6 ms                 | 10.1 ms        | 9.0 ms             |
+| `R512X416`   | 4.6 ms             | 4.0 ms                 | 8.4 ms         | 8.1 ms             |
+| `R480X384`   | 4.3 ms             | 3.6 ms                 | 8.2 ms         | 7.4 ms             |
+
+The times cover the preprocessing, inference and decoding; with the preprocessing on the GPU they are not measured. At 60 Hz the GPU drops to idle clocks between runs, which nearly doubles them, and the slowest frame at `R640X512` was 20.1 ms on both runtimes. Back to back, the slowest frame at any size was about 8 ms. Both runtimes find the same players on a photo of people, with scores within 0.001 and boxes within 0.03 px. ONNX Runtime stays the default, as TensorRT saves about 1 ms and shares the GPU with the other TensorRT models.
+
 ## The segmentation every frame
 
 RVM on one player, TensorRT FP16, at each size, mean / p50 / p99 ms, 2026-11-19, af0063c2 **(seen)**. Alone:

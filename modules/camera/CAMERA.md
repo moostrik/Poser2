@@ -92,14 +92,12 @@ One job: hand an app a camera. That is three things.
   extend); the IMU its `health`, `tilt_measured` and `roll_measured` (`ImuSettings`, `RigCameraSettings.imu`, last in
   the camera's group); an OAK its `cpu`, `memory`, `temperature` and `link_used` (`OakDeviceSettings`). Each part has
   one writer, built by its backend for the parts it has: a `StreamMeter` per stream, the `ImuReadout`, the system
-  logger's callback. Vimba and the webcam stamp a frame with its arrival, so their latency is NaN. A replay writes a
+  logger's callback (`oak_device.add_system_logger`, once a second: the OAK-D's two Leon CPUs' average, the OAK4's CPU,
+  and the DDR memory; the OAK4's figures are in [OAK4.md](oak4/OAK4.md#camera-load)); `link_used` is the OAK4's USB or
+  Ethernet, the OAK-D's USB speed (`getUsbSpeed`), and all four go back to 0 and empty when the camera closes. Vimba and the webcam stamp a frame with its arrival, so their latency is NaN. A replay writes a
   played recording's values through the same writers into the app's camera's groups, smile's into its own
   `ReplayCameraSettings`. An angle is NaN until it is measured. The camera asks its streams for `requested_fps`, so
   each stream's measured rate is `fps` in its own group.
-  Both OAKs report their `cpu`, `memory` and `temperature` from depthai's
-  `SystemLogger` node, once a second (`oak_device.add_system_logger`): the OAK-D its two Leon CPUs' average and its
-  DDR memory, the OAK4 its CPU and DDR memory. `link_used` is the OAK4's USB or Ethernet, the OAK-D's USB speed
-  (`getUsbSpeed`). All four go back to 0 and empty when the camera closes.
 
 ## The sensor mode and the frame's size
 
@@ -136,8 +134,8 @@ units at 1168 lose at most 16 rows at the frame's edge)**. A height that changes
 size, so it is set once for an installation.
 
 Not derived from the mode, and re-tuned on the rig with it, because they are set by eye against the frame (P800 to
-P720 scales them by 800/720 = 1.111): `track.height_filter` (a fraction of the frame's height) and
-`track.foot_offset` (the detector's pad measures in pixels). `track.seam.*` is in degrees and fractions of a height,
+P720 scales them by 800/720 = 1.111): `tracker.height_filter` (a fraction of the frame's height) and
+`tracker.foot_offset` (the detector's pad measures in pixels). `tracker.seam.*` is in degrees and fractions of a height,
 and the vertical field and the panorama's row derive their own, so neither is in that list.
 
 ## The lens
@@ -356,7 +354,8 @@ and the IMU's deviation. `CameraHealth` asks each camera's status on the render 
 ignored. It is gray until 10 s after its first update; as a camera turns worse one line in the log names it and why.
 Which camera and value is off is drawn on that camera's own view too (`CameraReadingsDraw`, from its status).
 
-- A camera without an IMU has no IMU part: that is the board, nothing to fix on site; its view says `no IMU`.
+- Both OAKs always build their IMU part (`ImuReadout`): on a board without an IMU it stays green with no values, which
+  is the board, nothing to fix on site; its view says `no IMU`.
 - The deviation is the live reading less the one the straight image is corrected for, the roll past the rotation, so a
   camera off it is straightened by the wrong amount. Each camera checks it against its own correction: the OAK4's
   color and a replay's `TiltCorrection`, the OAK-D's `mount_config`. A camera that follows its IMU
@@ -382,7 +381,7 @@ its lock, brightness, contrast, saturation, luma and chroma denoise, sharpness).
 ISO its sensor's ranges: on the OAK-D `OakSensorSettings` (mono, white_space) and `OakColorSensorSettings` (hd_trio,
 which declares it as its cameras' `sensor`), on the OAK4 `Oak4SensorSettings`, a color one. The kind says which sensor
 gives the video: the OAK-D opens its color sensor for a color group, else its left mono one, and picks its control by
-it; the OAK4 delivers color only and refuses a group that is not a color one at open. `ir_lights` (`IrLightSettings`,
+it; the OAK4 delivers color only and refuses a group that is not a color one in its constructor. `ir_lights` (`IrLightSettings`,
 `IrLightControl`) holds the device's IR lights, turned off at the close. An app's camera class takes the groups its
 cameras use, so the panel shows only those: the OAK-D's settings hold `sensor` and `ir_lights`; the OAK4's hold
 `sensor`, and an app with depth adds `depth` (`DepthSettings`, its filters) and
@@ -483,7 +482,7 @@ overlap (IoU) from the camera's person detector settings (`CameraPersonDetectorS
 as depthai 2 fixes them in the pipeline, the OAK4 live. The wide blobs are built on tools.luxonis.com from the stock ultralytics yolov8n weights,
 OpenVINO 2022.1, at 512 x 448 for the tall cylindrical frame (1280 x 1152 at P800 is 1.111; 512 x 448 is 1.143; the
 P720 frame of 1280 x 960 is 1.333, a 17 % mismatch a 512 x 384 blob would close). They have the pixel count of the
-640 x 352 they replaced (229 k against 225 k), so the same inference cost, confirmed on the rig with `tracker_fps` at
+640 x 352 they replaced (229 k against 225 k), so the same inference cost, confirmed on the rig with the tracker's rate at
 the input rate on all four cameras. The 640 x 352 files and the 5-shave builds stay in `data/models` for reference;
 nothing selects them. The clip camera's blob has one shave more (7 against 6): with no sensor on the device, the
 ISP's share of the SHAVEs is free for the network. The frame is stretched into the blob (`setKeepAspectRatio(False)`), never cropped or
@@ -516,36 +515,38 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 
 ## The package's parts
 
-| Part                 | Holds                                                                                        |
-|----------------------|----------------------------------------------------------------------------------------------|
-| `source.py`          | `CameraSource`, `ClipSource`, `ClipFrame`, `ClipInfo` and their callbacks                    |
-| `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `SourceFrame`, `DepthAlignment`,                |
-|                      | `straight_image`, `straight_corners`, `bgr_frame`                                            |
-| `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `CameraCrop`, `CameraMasks`, `NO_SLOT`, `CameraPose`,   |
-|                      | `CameraPoses`, `TrackingStatus`, `Tracklet` (a player as a tracker hands it on)              |
-| `camera_players.py`  | `CameraPlayers`: the players a camera that picks its players holds, of its crop lists        |
-| `settings.py`        | `SourceSettings`, `CameraSettings`, `RigCameraSettings`, `StreamSettings`, `ImuSettings`,    |
-|                      | `Rotation`, `Projection`, `ReprojectionPlacement`, `require_placement`                       |
-| `stream_meter.py`    | `StreamMeter`, `FPS_TOLERANCE`                                                               |
-| `imu_readout.py`     | `ImuReadout`                                                                                 |
-| `camera_status.py`   | `CameraStatus`, `CameraParts`, `HasCameraStatus`                                             |
-| `camera_health.py`   | `CameraHealth`, `CameraHealthSettings`                                                       |
-| `depthai_backend.py` | `oak_backend`, `require_backend`                                                             |
-| `geometry/`          | `sensor_modes`, `lens`, `frame_window`, `reprojection`, `warp`, `orientation`,               |
-|                      | `tilt_correction`, `flips`, `depth_projection`, `mount` (`MountConfig`, the open log's frame |
-|                      | and lens lines)                                                                              |
-| `oak_device/`        | the code both OAKs share that reads the same on depthai 2 and 3: `capture_clock` (a          |
-|                      | message's capture time), `calibration`        (lens, IMU extrinsics), `sensors`,             |
-|                      | `tracklets` (`TRACKING_STATUS`, `camera_tracklet`), `sequence_gaps` (the numbers a stream    |
-|                      | skipped), `system_logger` (the device's load), `accelerometer`, `straighten`, `detector`     |
-|                      | (its thresholds), `device_settings` (`OakDeviceSettings`, `WarpSettings`),                   |
-|                      | `sensor_settings`, `sensor_control` (the sensors' controls, which the OAK4's extend)         |
-| `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,            |
-|                      | `device`, `imu`, `models`                                                                    |
-| `oak4/`              | the OAK4: `camera`, `clip_input`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,            |
-|                      | `messages`, `models`, `slot_join`, `depth_frames` (with `depth_match`), `calibration`       |
-|                      | (the color frame's lens), `color_warp`                                                       |
-| `vimba/`, `webcam/`  | the Mako over GigE, the PC's own camera                                                      |
+| Part                 | Holds                                                                                               |
+|----------------------|-----------------------------------------------------------------------------------------------------|
+| `source.py`          | `CameraSource`, `ClipSource`, `ClipFrame`, `ClipInfo` and their callbacks                           |
+| `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `SourceFrame`, `DepthAlignment`,                       |
+|                      | `straight_image`, `straight_corners`, `bgr_frame`                                                   |
+| `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `CameraCrop`, `CameraMasks`, `NO_SLOT`, `CameraPose`,          |
+|                      | `CameraPoses`, `TrackingStatus`, `Tracklet` (a player as a tracker hands it on)                     |
+| `camera_players.py`  | `CameraPlayers`: the players a camera that picks its players holds, of its crop lists, and          |
+|                      | `named_tracklets`, the tracklets named by their crop list's slots                                   |
+| `settings.py`        | `SourceSettings`, `CameraSettings`, `RigCameraSettings`, `StreamSettings`, `ImuSettings`,           |
+|                      | `ImuReadoutSettings`, `Rotation`, `Projection`, `ReprojectionPlacement`, `require_placement`        |
+| `stream_meter.py`    | `StreamMeter`, `FPS_TOLERANCE`                                                                      |
+| `imu_readout.py`     | `ImuReadout`                                                                                        |
+| `camera_status.py`   | `CameraStatus`, `CameraParts`, `HasCameraStatus`                                                    |
+| `camera_health.py`   | `CameraHealth`, `CameraHealthSettings`                                                              |
+| `depthai_backend.py` | `oak_backend`, `require_backend`                                                                    |
+| `geometry/`          | `sensor_modes`, `lens`, `frame_window`, `reprojection`, `warp`, `orientation`,                      |
+|                      | `tilt_correction`, `flips`, `depth_projection`, `mount` (`MountConfig`, the open log's frame        |
+|                      | and lens lines)                                                                                     |
+| `oak_device/`        | the code both OAKs share that reads the same on depthai 2 and 3: `capture_clock` (a                 |
+|                      | message's capture time), `frame_readings` (a frame's readings), `calibration` (lens, IMU            |
+|                      | extrinsics), `sensors`, `tracklets` (`TRACKING_STATUS`, `camera_tracklet`), `sequence_gaps`         |
+|                      | (the numbers a stream skipped), `system_logger` (the device's load), `accelerometer`, `straighten`, |
+|                      | `detector` (its thresholds), `device_settings` (`OakDeviceSettings`, `WarpSettings`),               |
+|                      | `sensor_settings`, `sensor_control` (the sensors' controls, which the OAK4's extend)                |
+| `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,                   |
+|                      | `device`, `imu`, `models`                                                                           |
+| `oak4/`              | the OAK4: `camera`, `clip_input`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,     |
+|                      | `messages`, `models`, `slot_join`, `depth_frames` (with `depth_match`), `calibration`               |
+|                      | (the color frame's lens), `color_warp`; the pose pipeline's `nms`, `player_picker`,                 |
+|                      | `pose_crop`, `pose_gather`, `pose_box`, `player_masks` and `lost_poses`                             |
+| `vimba/`, `webcam/`  | the Mako over GigE, the PC's own camera                                                             |
 
 The package's `__init__.py` exports what other packages use; a backend takes the geometry from `geometry`'s, and an
 OAK backend what both OAKs share from `oak_device`'s, which only the OAK backends import, so the contract never loads

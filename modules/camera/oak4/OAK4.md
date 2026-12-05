@@ -325,7 +325,7 @@ detector and its crop became those above. Latency is send to arrival on the PC, 
 | `dropped_clips`                            | 0              |
 | Messages with boxes                        | 60.0 a second  |
 | Messages with keypoints                    | 59.1 a second  |
-| `KeypointJoin` joined / dropped            | 780 / 0        |
+| Boxes joined to keypoints / dropped        | 780 / 0        |
 | Frame latency                              | 9.0 (10.1) ms  |
 | Latency of the boxes with their keypoints  | 25.6 (26.9) ms |
 | Keypoints scored 0.5 or more, in their box | 8431 of 8437   |
@@ -967,7 +967,7 @@ The picture's height fills the frame's, so every row has picture: the wide end i
 
 How recording and playback work is in [RECORDING.md](../../recording/RECORDING.md); this section holds what is the OAK4's. The format is in [chunk.py](../../recording/chunk.py) and [depth_frame.py](../../video/stream/depth_frame.py). Each chunk is one self-contained `.mkv`: stream 0 color, stream 1 depth, stream 2 the depth's confidence, fixed info in the tags and per-frame readings attached. Recording starts at the first depth frame, and each depth frame is written with the color frame captured with it ([Capture time](#capture-time)), so all streams have equal frame counts. A color frame whose depth never comes is left out. Recordings made before capture times paired each color frame with the newest depth, which was captured one or two frames earlier **(deduction)**. Replay plays a recorded frame's color and depth with one time.
 
-Encoding runs on the iGPU because it does nothing else in the installation **(site fact)**, so recording stays out of the way of the show.
+Encoding runs on the iGPU because it does nothing else in the installation **(site fact)**, so recording stays out of the way of the show. Its file sizes and load are in [RECORDING.md](../../recording/RECORDING.md#file-size).
 
 | Stream     | Codec       | Encoder    | Format                                |
 |------------|-------------|------------|---------------------------------------|
@@ -988,56 +988,8 @@ The second row is 2026-11-21, a 28.4 s chunk of 1421 frames, read on the iGPU de
 
 Depth is lossy. That is acceptable because the fluid spreads and smooths its input and has only 20 to 32 depth layers, so a few millimeters should not show **(deduction)**. On synthetic frames 99 % of pixels are within 11 mm, with a steady offset of about 6 mm. Set depth quality with `-q:v`; `global_quality` breaks at low values, with errors in meters.
 
-### File size
-
-| Source                | `video_quality` | `keyframe_interval` | Color    | Depth    | Together |
-|-----------------------|-----------------|---------------------|----------|----------|----------|
-| Recorded, 18.1 s      | 18              | 0                   | 7.4 MB/s | 1.8 MB/s | 9.2 MB/s |
-| Same clip, re-encoded | 24              | 0                   | 1.4 MB/s | 1.8 MB/s | 3.2 MB/s |
-| Same clip, re-encoded | 24              | 60                  | 1.8 MB/s | 2.1 MB/s | 3.9 MB/s |
-| `P1080`, recorded     | 24              | 60                  |          |          | 10 MB/s  |
-
-All rows have H.264 color and no confidence. The first three rows are `P720`, and the third is the H.264 setup at that size. The last row is the H.264 setup at `P1080`, and a 60 s chunk comes to about 600 MB; HEVC color makes a `P800` chunk about 17 % smaller ([Encoder load](#encoder-load)). All rows are a dark room, and the color rate at 18 is mostly sensor noise **(deduction)**.
-
-### Encoder load
-
-Synthetic frames, nothing written, on the configuration's PC. Speed is a multiple of real time. These are easy test patterns, so real footage runs slower and larger.
-
-| Stream                  | Encoder     | Speed | Load                      |
-|-------------------------|-------------|-------|---------------------------|
-| Color, 900x720          | H.264, iGPU | 5.4x  | 18 % of the iGPU encoder  |
-| Color + depth, 900x1020 | H.264, iGPU | 5.2x  | 19 %                      |
-| Depth, 376x300, 10-bit  | HEVC, iGPU  | 5.9x  | 17 % more                 |
-| Depth, 376x300, 12-bit  | HEVC, iGPU  | 5.1x  | 20 % more                 |
-| Depth, 376x300, 16-bit  | FFV1, CPU   | 30x   | 13 % of one of 24 threads |
-
-FFV1 is the fallback, exact and on the CPU. The second row is one H.264 picture holding both, which limits depth to 8 bits at a range fixed when recording.
-
-On the real camera, recording: Deep Flow live over USB at 50 fps, `P800` color 992x800, `video_quality` 24, `keyframe_interval` 50, color, depth and confidence encoding at once on the iGPU, 28.4 s each, started 10 s after the first frame, the two back to back on 2026-11-21. Load is the UHD 770's engines in Windows' GPU Engine counters, 17 samples, mean; QSV's encode shows on its 3D engine and VDBOX (VideoDecode):
-
-| Color | 3D engine | VideoDecode | Queues, max                 | Dropped | Frames, 3 streams | Chunk   |
-|-------|-----------|-------------|-----------------------------|---------|-------------------|---------|
-| H.264 | 29.7 %    | 5.0 %       | writers 1, recorder 2       | 0       | 1418              | 87.1 MB |
-| HEVC  | 36.0 %    | 4.1 %       | writers 1, recorder 1       | 0       | 1421              | 72.4 MB |
-
-HEVC adds about 6 points and leaves the 3D engine about 63 % free, so color records in HEVC; the chunk comes out 17 % smaller.
-
 ### On the real camera
 
 A 10 s recording at `P720` and one at `P1080` each held 60 fps with the recorder's queues at 1 or less, and gave 600 frames in both streams with 600 metadata lines. At `P1080`, color was 36.8 ms and depth 46.9 ms while recording.
 
 The iGPU decodes both `P720` streams together at more than 670 fps color and 1700 fps depth. It plays both `P1080` streams together at real time, 600 frames each, and a seek to frame 240 matched the full read exactly in both.
-
-### Detector in replay
-
-low_flow on `device` `PC` finds players on the PC with [`PersonDetector`](../../perception/person/person_detector.py). Its resolution, which the app passes it, is that of `PERSON_DETECTOR_ARCHIVE` on the camera, and its `runtime` picks ONNX Runtime or TensorRT. It takes the uploaded images (`GpuImage`), so a frame goes to the GPU once: both runtimes stretch it into the model on the GPU and hand back only the box and person rows. The uploaded image is straightened, so the boxes are found in the straightened frame and need no `corrected_roi`, where the camera's detector looks at the frame before the correction.
-
-Time per frame on an empty `P1080` frame, 500 runs each, batch 1, FP32, GPU otherwise idle, with the frame resized and converted on the CPU:
-
-| Resolution   | ONNX, back to back | TensorRT, back to back | ONNX, at 60 Hz | TensorRT, at 60 Hz |
-|--------------|--------------------|------------------------|----------------|--------------------|
-| `R640X512`   | 5.6 ms             | 4.6 ms                 | 10.1 ms        | 9.0 ms             |
-| `R512X416`   | 4.6 ms             | 4.0 ms                 | 8.4 ms         | 8.1 ms             |
-| `R480X384`   | 4.3 ms             | 3.6 ms                 | 8.2 ms         | 7.4 ms             |
-
-The times cover the preprocessing, inference and decoding; with the preprocessing on the GPU they are not measured. At 60 Hz the GPU drops to idle clocks between runs, which nearly doubles them, and the slowest frame at `R640X512` was 20.1 ms on both runtimes. Back to back, the slowest frame at any size was about 8 ms. Both runtimes find the same players on a photo of people, with scores within 0.001 and boxes within 0.03 px. ONNX Runtime stays the default, as TensorRT saves about 1 ms and shares the GPU with the other TensorRT models.

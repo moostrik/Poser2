@@ -340,3 +340,38 @@ later after their capture than recorded: -sim's own delay on top of the recorded
 the live host's own delay too (the callback waits for Python's lock, up to 5 ms under a busy render)
 **(deduction)**.
 
+### File size
+
+The OAK4's recordings ([OAK4.md](../camera/oak4/OAK4.md#recording-and-replay)), color in H.264 then.
+
+| Source                | `video_quality` | `keyframe_interval` | Color    | Depth    | Together |
+|-----------------------|-----------------|---------------------|----------|----------|----------|
+| Recorded, 18.1 s      | 18              | 0                   | 7.4 MB/s | 1.8 MB/s | 9.2 MB/s |
+| Same clip, re-encoded | 24              | 0                   | 1.4 MB/s | 1.8 MB/s | 3.2 MB/s |
+| Same clip, re-encoded | 24              | 60                  | 1.8 MB/s | 2.1 MB/s | 3.9 MB/s |
+| `P1080`, recorded     | 24              | 60                  |          |          | 10 MB/s  |
+
+All rows have H.264 color and no confidence. The first three rows are `P720`, and the third is the H.264 setup at that size. The last row is the H.264 setup at `P1080`, and a 60 s chunk comes to about 600 MB; HEVC color makes a `P800` chunk about 17 % smaller ([Encoder load](#encoder-load)). All rows are a dark room, and the color rate at 18 is mostly sensor noise **(deduction)**.
+
+### Encoder load
+
+Synthetic frames, nothing written, on the configuration's PC. Speed is a multiple of real time. These are easy test patterns, so real footage runs slower and larger.
+
+| Stream                  | Encoder     | Speed | Load                      |
+|-------------------------|-------------|-------|---------------------------|
+| Color, 900x720          | H.264, iGPU | 5.4x  | 18 % of the iGPU encoder  |
+| Color + depth, 900x1020 | H.264, iGPU | 5.2x  | 19 %                      |
+| Depth, 376x300, 10-bit  | HEVC, iGPU  | 5.9x  | 17 % more                 |
+| Depth, 376x300, 12-bit  | HEVC, iGPU  | 5.1x  | 20 % more                 |
+| Depth, 376x300, 16-bit  | FFV1, CPU   | 30x   | 13 % of one of 24 threads |
+
+FFV1 is the fallback, exact and on the CPU. The second row is one H.264 picture holding both, which limits depth to 8 bits at a range fixed when recording.
+
+On the real camera, recording: Deep Flow live over USB at 50 fps, `P800` color 992x800, `video_quality` 24, `keyframe_interval` 50, color, depth and confidence encoding at once on the iGPU, 28.4 s each, started 10 s after the first frame, the two back to back on 2026-11-21. Load is the UHD 770's engines in Windows' GPU Engine counters, 17 samples, mean; QSV's encode shows on its 3D engine and VDBOX (VideoDecode):
+
+| Color | 3D engine | VideoDecode | Queues, max                 | Dropped | Frames, 3 streams | Chunk   |
+|-------|-----------|-------------|-----------------------------|---------|-------------------|---------|
+| H.264 | 29.7 %    | 5.0 %       | writers 1, recorder 2       | 0       | 1418              | 87.1 MB |
+| HEVC  | 36.0 %    | 4.1 %       | writers 1, recorder 1       | 0       | 1421              | 72.4 MB |
+
+HEVC adds about 6 points and leaves the 3D engine about 63 % free, so color records in HEVC; the chunk comes out 17 % smaller.
