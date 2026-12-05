@@ -1,20 +1,25 @@
 """Guard test for the rules the camera's pipeline and the PC's both run, each its own copy: the same players and boxes go
 through both, and any difference fails. The camera's side runs from the crop Script's source, as the device runs it;
-the PC's through its tracker, crop step and pose box. Their default values are held equal too. Needs depthai 3
-(`.venv`), where the camera's model pipeline is built; skipped elsewhere."""
+the PC's through its tracker, crop step and pose box. Their default values are held equal too, and the picker's two
+copies' functions. Needs depthai 3 (`.venv`), where the camera's model pipeline is built, but for the copies; skipped
+elsewhere."""
 
+import ast
 import random
 import struct
 import unittest
 from collections import defaultdict
 from collections.abc import Callable
 from importlib.metadata import version
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from modules.utils import Rect
 
 DEPTHAI_3: bool = version('depthai').startswith('3.')
+ROOT: Path = Path(__file__).resolve().parents[1]
+PICKER_COPIES: tuple[str, str] = ('modules/camera/oak4/player_picker.py', 'modules/tracker/player_picker.py')
 
 if DEPTHAI_3:
     import depthai as dai
@@ -44,6 +49,13 @@ def camera_scope() -> dict:
     scope: dict = {}
     exec(source[:source.index('try:')], scope)
     return scope
+
+
+def functions(path: Path) -> dict[str, str]:
+    """The source of each top-level function of the file at `path`, by its name."""
+    source: str = path.read_text(encoding='utf-8')
+    return {node.name: ast.get_source_segment(source, node) or '' for node in ast.parse(source).body
+            if isinstance(node, ast.FunctionDef)}
 
 
 class FakeInput:
@@ -334,6 +346,17 @@ class DefaultsParityTest(unittest.TestCase):
 
     def test_the_lost_time(self) -> None:
         self.assertEqual(LOST_TIME, OC_SORT_LOST_TIME)
+
+
+class PickerCopiesTest(unittest.TestCase):
+    """The picker's two copies, the camera's (`oak4/player_picker.py`, embedded in the crop Script) and the PC
+    tracker's (`tracker/player_picker.py`): their functions are the same source, read off the files, as the tracker
+    imports no camera backend."""
+
+    def test_the_functions_are_the_same(self) -> None:
+        camera, pc = (functions(ROOT / path) for path in PICKER_COPIES)
+        self.assertTrue(camera)
+        self.assertEqual(camera, pc)
 
 
 if __name__ == '__main__':

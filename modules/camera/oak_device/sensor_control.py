@@ -2,6 +2,7 @@
 off the frames, on depthai 2 and 3 alike."""
 
 import logging
+import math
 from collections.abc import Callable
 from typing import Any, Protocol
 
@@ -10,6 +11,9 @@ import depthai as dai
 from modules.settings import BaseSettings, Field
 from modules.utils import Rect
 
+from .. import FrameReadings
+
+from .frame_readings import frame_readings
 from .sensor_settings import AntiBanding, ColorSensorSettings, IrLightSettings, SensorSettings
 
 logger = logging.getLogger(__name__)
@@ -77,8 +81,9 @@ class SensorControl:
 
     def readback(self, frame: dai.ImgFrame) -> None:
         """What the sensor uses now, into the `_used` fields."""
-        self.sensor.exposure_used = int(frame.getExposureTime().total_seconds() * 1000000)
-        self.sensor.iso_used = frame.getSensitivity()
+        readings: FrameReadings = frame_readings(frame, math.nan, math.nan)
+        self.sensor.exposure_used = readings.exposure
+        self.sensor.iso_used = readings.iso
         self._read_back = True
 
     def _bind(self, settings: BaseSettings, bindings: list[tuple[Field[Any], Callable[..., None]]]) -> None:

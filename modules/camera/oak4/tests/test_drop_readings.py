@@ -58,6 +58,7 @@ class DropReadingsTest(unittest.TestCase):
         camera.add_tracklet_callback(tracklets.append)
         camera.add_poses_callback(poses.append)
         camera.running = True
+        camera._open_gaps()
         whole = (0.5, 0.5, 1.0, 1.0)
         for number in range(3):
             stamp = dai.Clock.now()
@@ -75,12 +76,14 @@ class DropReadingsTest(unittest.TestCase):
 
     def test_a_frame_whose_crop_list_never_came_is_counted(self) -> None:
         camera = Camera(Oak4CameraSettings())
+        camera._open_gaps()
         for number in (7, 9, 10):
             camera._crops_callback('', message(number, b'', dai.Clock.now()))
         self.assertEqual((tally(), camera.crop_drops.total), (1, 1))
 
     def test_with_the_detector_alone_a_frame_without_tracklets_is_counted(self) -> None:
         camera = Camera(Oak4CameraSettings(), model_pipeline=ModelPipeline.PERSONS, detector=MagicMock())
+        camera._open_gaps()
         for number in (4, 5, 8):
             camera._tracker_callback('', message(number, b'', dai.Clock.now(), tracklets=[]))
         self.assertEqual((tally(), camera.tracklet_drops.total), (2, 2))

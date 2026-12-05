@@ -87,6 +87,7 @@ class LostPosesOfACameraTest(unittest.TestCase):
                         crop=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
         assert camera.lost_poses is not None
         camera.running = True
+        camera._open_gaps()
         out: list[CameraPoses] = []
         camera.add_poses_callback(out.append)
         data: bytes = struct.pack(POSE_FORMAT, 1, 7, 0.5, 0.5, 1.0, 1.0, *[0.5] * NUM_KEYPOINTS * 3)

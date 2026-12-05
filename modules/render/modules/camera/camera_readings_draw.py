@@ -3,7 +3,7 @@
 import math
 
 from modules.gl import Text
-from modules.camera import CameraStatus, HasCameraStatus, TILT_STEP
+from modules.camera import CameraStatus, HasCameraStatus
 from modules.utils import Color, Verdict
 
 from ...layer_base import LayerBase
@@ -19,8 +19,8 @@ _BACKGROUND:       Color = Color(0.0, 0.0, 0.0, 0.6)
 
 class CameraReadingsDraw(LayerBase):
     """Boxed labels in the view's top-left corner, from the camera's status: the video frame rate, red when its
-    video is off; then the signed tilt and roll error (measured − corrected), each red when past `TILT_STEP`. A
-    camera without an IMU reading shows `no IMU` in place of tilt and roll.
+    video is off; then the signed tilt and roll error (measured − corrected), both red when the IMU part is off
+    ("bumped"). A camera without an IMU reading shows `no IMU` in place of tilt and roll.
 
     Owns no FBO: it draws into whatever viewport is current when `draw()` is called, which must be
     this camera's view, sized by the last `allocate`.
@@ -54,17 +54,17 @@ class CameraReadingsDraw(LayerBase):
             return
         tilt, roll = status.deviation
 
-        x = self._label(x, self._reading('T', tilt), self._mount_color(tilt)) + _GAP_PX
-        self._label(x, self._reading('R', roll), self._mount_color(roll))
+        imu_color: Color = _OFF_COLOR if status.parts.get('imu', Verdict.GREY) > Verdict.GREEN else _OK_COLOR
+        x = self._label(x, self._reading('T', tilt), self._deviation_color(tilt, imu_color)) + _GAP_PX
+        self._label(x, self._reading('R', roll), self._deviation_color(roll, imu_color))
 
     @staticmethod
     def _reading(axis: str, value: float) -> str:
         return f'{axis} --' if math.isnan(value) else f'{axis} {value:+.1f}°'
 
-    def _mount_color(self, value: float) -> Color:
-        if math.isnan(value):
-            return _UNMEASURED_COLOR
-        return _OFF_COLOR if abs(value) > TILT_STEP else _OK_COLOR
+    @staticmethod
+    def _deviation_color(value: float, imu_color: Color) -> Color:
+        return _UNMEASURED_COLOR if math.isnan(value) else imu_color
 
     def _label(self, x: float, text: str, color: Color) -> float:
         """Draw one boxed label with its left edge at ``x``; return its right edge."""

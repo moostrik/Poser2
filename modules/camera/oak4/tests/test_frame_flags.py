@@ -2,7 +2,6 @@
 the rotation. Runs without a device. On a depthai 3 install (`.venv`)."""
 
 import unittest
-from datetime import timedelta
 from unittest.mock import MagicMock
 
 import depthai as dai
@@ -78,6 +77,7 @@ class FrameFlagsTest(unittest.TestCase):
         for camera, straight in ((Camera(Oak4CameraSettings()), False), (on_device(), True)):
             found: list = []
             camera.running = True
+            camera._open_gaps()
             for add in (camera.add_tracklet_callback, camera.add_poses_callback):
                 add(found.append)
             camera._emit_tracklets([], 1.0, 1.0)
@@ -112,17 +112,6 @@ class FrameFlagsTest(unittest.TestCase):
         camera.stop()
         camera._emit_frame(FrameType.VIDEO, np.zeros((6, 4), np.uint8), 3.0, 3.0, nv12=True)
         self.assertEqual(frames, [])
-
-    def test_a_frame_carries_the_exposure_and_iso_it_was_taken_with(self) -> None:
-        settings = Oak4CameraSettings()
-        settings.sensor.exposure = 5000                    # the panel's, which the sensor need not use
-        settings.sensor.iso = 800
-        camera = Camera(settings)
-        msg = MagicMock()
-        msg.getExposureTime.return_value = timedelta(microseconds=8333)
-        msg.getSensitivity.return_value = 1200
-        readings = camera._frame_readings(msg)
-        self.assertEqual((readings.exposure, readings.iso), (8333, 1200))
 
 
 if __name__ == '__main__':

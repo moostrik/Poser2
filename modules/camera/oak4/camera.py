@@ -14,7 +14,7 @@ from numpy import ndarray
 from .. import CameraPlayers, TrackletDict, CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrop, CameraMasks, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraMasksCallback, CameraPosesCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ClipFrame, ClipInfo, ClipSource
 from ..geometry import rectilinear_field
-from ..oak_device import clock_offset, capture_time, imu_rotation_to_camera, log_connected_sensors, ColorSensorSettings, \
+from ..oak_device import clock_offset, capture_time, frame_readings, imu_rotation_to_camera, log_connected_sensors, ColorSensorSettings, \
     IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, camera_tracklet, system_readings, \
     CameraPersonDetectorSettings, SequenceGaps
 from modules.utils import Broadcast, DropWarning, Waker
@@ -66,6 +66,8 @@ class Camera(Thread):
         with each frame's player masks (`add_masks_callback`); a pose pipeline picks the up to `max_players` players it
         poses by the gates of `crop`, and cuts their crops by its padding. `reprojection_placement`: where
         the color frame's models' copy is straightened."""
+        if not isinstance(settings.sensor, ColorSensorSettings):
+            raise ValueError('the OAK4: mono video is not built; its sensor group is not a color one')
         if depth_model != DepthModel.OFF and depth is None:
             raise ValueError(f'the OAK4: depth_model {depth_model.name} takes the filters of a depth group, which this '
                              f'app has not')
@@ -155,10 +157,6 @@ class Camera(Thread):
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='OAK4 tracklets')
         self._poses_callbacks: Broadcast[[CameraPoses]] = Broadcast(name='OAK4 poses')
         self._masks_callbacks: Broadcast[[CameraMasks]] = Broadcast(name='OAK4 masks')
-        self._crop_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} crops')   # the open device's
-        self._pose_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} poses')
-        self._mask_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} masks')
-        self._tracklet_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} tracklets')
 
         # TILT CORRECTION — the color frame's lens, the camera's own or the recording's, read at the open.
         self._intrinsics: list[list[float]] | None = None
@@ -253,10 +251,6 @@ class Camera(Thread):
     # ── Open and close ─────────────────────────────────────────────────
 
     def _open(self) -> bool:
-        if not isinstance(self.settings.sensor, ColorSensorSettings):
-            logger.error(f'{self.device_id}: mono video is not built on the OAK4; its sensor group is not a color one')
-            self.stop_event.set()
-            return False
         devices: list[dai.DeviceInfo] = dai.Device.getAllAvailableDevices()    # one scan for the id and its link
         device_list: list[str] = get_device_list(devices=devices)
         if not self.device_id and device_list:
@@ -438,30 +432,34 @@ class Camera(Thread):
         """The host's ends of the model pipeline: its tracklets, its crop lists, its poses and its masks, and the settings it
         runs by."""
         assert self.detector is not None            # a model pipeline's, refused without
-        self._tracklet_gaps = SequenceGaps(f'cam {self.cam_id} tracklets')
+        self._open_gaps()
         tracklets: dai.MessageQueue = model_pipeline.tracklets.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
         tracklets.addCallback(self._tracker_callback)
         self.queues.append(tracklets)
         self.detector_control = DetectorControl(self.detector, model_pipeline.detector_config.createInputQueue(),
                                                 model_pipeline.nms_settings.createInputQueue())
         if model_pipeline.crops is not None:
-            self._crop_gaps = SequenceGaps(f'cam {self.cam_id} crops')
             crops: dai.MessageQueue = model_pipeline.crops.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             crops.addCallback(self._crops_callback)
             self.queues.append(crops)
         if model_pipeline.poses is not None:
-            self._pose_gaps = SequenceGaps(f'cam {self.cam_id} poses')
             poses: dai.MessageQueue = model_pipeline.poses.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             poses.addCallback(self._poses_callback)
             self.queues.append(poses)
         if model_pipeline.masks is not None:
-            self._mask_gaps = SequenceGaps(f'cam {self.cam_id} masks')
             masks: dai.MessageQueue = model_pipeline.masks.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             masks.addCallback(self._masks_callback)
             self.queues.append(masks)
         if model_pipeline.crop_settings is not None:
             assert self.crop is not None
             self.crop_control = PoseCropControl(self.crop, model_pipeline.crop_settings.createInputQueue())
+
+    def _open_gaps(self) -> None:
+        """The open device's message numbers, each stream's counted from its first."""
+        self._tracklet_gaps: SequenceGaps = SequenceGaps(f'cam {self.cam_id} tracklets')
+        self._crop_gaps: SequenceGaps = SequenceGaps(f'cam {self.cam_id} crops')
+        self._pose_gaps: SequenceGaps = SequenceGaps(f'cam {self.cam_id} poses')
+        self._mask_gaps: SequenceGaps = SequenceGaps(f'cam {self.cam_id} masks')
 
     def _read_mount_calibration(self) -> None:
         """At each open, before the pipeline is built: the color frame's lens, this unit's own or the recording's,
@@ -548,12 +546,12 @@ class Camera(Thread):
             self._transformation = msg.getTransformation()
             if self._intrinsics is not None:
                 self.depth.set_lens(self._transformation, self._intrinsics, self.frame_size)
-        frame_readings: FrameReadings | None = self._frame_readings(msg)
+        readings: FrameReadings | None = frame_readings(msg, *self.imu.measured)
         if sent is not None:
-            frame_readings = sent.readings
+            readings = sent.readings
             if not self.warps:
-                self._follow_clip(frame_readings)
-        self._emit_frame(FrameType.VIDEO, packed_nv12(msg), timestamp, arrival, nv12=True, readings=frame_readings,
+                self._follow_clip(readings)
+        self._emit_frame(FrameType.VIDEO, packed_nv12(msg), timestamp, arrival, nv12=True, readings=readings,
                          sent=sent)
         self.depth.video(timestamp)
         if clip_input is not None and sent is not None and self.delivers_depth:
@@ -562,11 +560,6 @@ class Camera(Thread):
             if missed and self.clip_info is not None and self.clip_info.depth:
                 self.depth_drops.add()
                 self.depth_drops.warn(arrival)
-
-    def _frame_readings(self, msg: dai.ImgFrame) -> FrameReadings:
-        """The IMU's latest tilt and roll, and the exposure (µs) and ISO this frame was taken with."""
-        tilt, roll = self.imu.measured
-        return FrameReadings(tilt, roll, int(msg.getExposureTime().total_seconds() * 1000000), msg.getSensitivity())
 
     def _emit_depth(self, image: ndarray, timestamp: float, arrival: float, alignment: DepthAlignment,
                     confidence: ndarray) -> None:

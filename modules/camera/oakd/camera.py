@@ -14,7 +14,7 @@ from .. import CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, 
     CameraTrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
-from ..oak_device import clock_offset, capture_time, read_lens_calibration, lens_report, \
+from ..oak_device import clock_offset, capture_time, frame_readings, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, SensorControl, SensorSettings, ColorSensorControl, ColorSensorSettings, WarpSettings, IrLightControl, \
     has_ir_lights, CameraPersonDetectorSettings, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
     calibrate
@@ -222,6 +222,7 @@ class Camera(Thread):
         settings: OakCameraSettings = self.settings         # they update on a message, and none come now
         settings.cpu = settings.memory = settings.temperature = 0.0
         settings.link_used = ''
+        self.video.reset()                                  # it updates on a frame, and none come now
         if self.device is None:
             return
         self.clip_input = None
@@ -411,9 +412,7 @@ class Camera(Thread):
             self.clip_drops.warn(arrival)
         if self.control is not None:
             self.control.readback(msg)
-        tilt, roll = self.imu.measured
-        frame_readings = FrameReadings(tilt, roll, int(msg.getExposureTime().total_seconds() * 1000000), msg.getSensitivity())
-        self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival, frame_readings)
+        self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival, frame_readings(msg, *self.imu.measured))
 
     def _tracker_callback(self, msg: dai.Tracklets) -> None:
         """The output queue's callback: the hand-over, where depthai's tracklets become the contract's, stamped with

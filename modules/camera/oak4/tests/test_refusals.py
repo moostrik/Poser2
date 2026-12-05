@@ -19,12 +19,9 @@ class _MonoCameraSettings(Oak4CameraSettings):
 
 
 class RefusalTest(unittest.TestCase):
-    def test_a_sensor_group_that_is_not_a_color_one_refuses_at_open(self) -> None:
-        camera = Camera(_MonoCameraSettings(device_id='A'), reprojection_placement=ReprojectionPlacement.CAMERA)
-        with self.assertLogs('modules.camera.oak4.camera', 'ERROR') as logs:
-            self.assertFalse(camera._open())
-        self.assertIn('mono video is not built on the OAK4', logs.output[0])
-        self.assertTrue(camera.stop_event.is_set())
+    def test_a_sensor_group_that_is_not_a_color_one_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, 'mono video is not built'):
+            Camera(_MonoCameraSettings(device_id='A'), reprojection_placement=ReprojectionPlacement.CAMERA)
 
     def test_a_model_pipeline_refuses_an_app_without_what_it_runs_by(self) -> None:
         settings, pose_pipeline = Oak4CameraSettings(device_id='A'), ModelPipeline.POSES_L

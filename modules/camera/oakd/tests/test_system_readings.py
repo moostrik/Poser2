@@ -1,6 +1,7 @@
-"""An OAK-D's own report of its load and its USB speed reach the readings, and leave them when it closes. Runs
-without a device, on a depthai 2 install (`.venv-oakd`)."""
+"""An OAK-D's own report of its load and its USB speed reach the readings, and leave them when it closes, as its video's
+rate and latency do. Runs without a device, on a depthai 2 install (`.venv-oakd`)."""
 
+import math
 import unittest
 from types import SimpleNamespace
 from typing import Any
@@ -38,6 +39,13 @@ class SystemReadingsTest(unittest.TestCase):
         self.camera._close()
         readings = self.camera.settings
         self.assertEqual((readings.cpu, readings.memory, readings.temperature, readings.link_used), (0.0, 0.0, 0.0, ''))
+
+    def test_a_closed_camera_reads_no_rate(self) -> None:
+        sensor = self.camera.settings.sensor
+        sensor.fps, sensor.latency = 60.0, 30.0
+        self.camera._close()
+        self.assertEqual(sensor.fps, 0.0)
+        self.assertTrue(math.isnan(sensor.latency))
 
 
 if __name__ == '__main__':
