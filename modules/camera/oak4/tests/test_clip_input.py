@@ -220,7 +220,7 @@ class ClipCameraTest(unittest.TestCase):
                 camera, _, _ = self.camera(recording, placement)
                 found: list[CameraTracklets] = []
                 camera.add_tracklet_callback(found.append)
-                camera._emit_tracklets([], 1.0, 1.0)
+                camera._emit_tracklets([], 1.0, 1.0, None)
                 self.assertEqual(found[0].straightened, marked)
 
     def test_at_pc_a_raw_recording_s_frames_are_not_straight(self) -> None:

@@ -12,17 +12,18 @@ import depthai as dai
 
 from .. import Projection, ReprojectionPlacement, require_placement
 from .depth_match import CAPTURE_TOLERANCE
-from ..oak_device import add_system_logger, CameraPersonDetectorSettings, IMU_RATE_HZ, TRACKER_PERSON_LABEL
+from ..oak_device import add_system_logger, CameraPersonDetectorSettings, IMU_RATE_HZ
 from ..geometry import CameraResolution
 
 from .clip_input import FRAME_STREAM, WARP_STREAM
 from .color_warp import ColorWarpNodes
-from .models import PIPELINES, PipelineModels, ModelPipeline, nn_frame_type, check_keypoints, TRACKER_TYPE
+from .models import PIPELINES, PipelineModels, ModelPipeline, nn_frame_type, check_keypoints
 from .nms import add_nms, NmsNodes
 from .player_masks import add_player_masks
-from .pose_crop import LOST_TIME, add_pose_crop, PoseCropNodes
+from .pose_crop import add_pose_crop, PoseCropNodes
 from .pose_gather import add_pose_gather
 from .sensor import SENSOR_SOCKET, STEREO_SOCKETS, STEREO_SIZE, DEPTH_MODELS, DepthModel, direct_size
+from .tracker import add_tracker
 
 logger = logging.getLogger(__name__)
 
@@ -191,21 +192,6 @@ def add_detector(pipeline: dai.Pipeline, frames: dai.Node.Output, archive: dai.N
     network.input.setBlocking(False)
     manip.out.link(network.input)
     return network
-
-
-def add_tracker(pipeline: dai.Pipeline, frames: dai.Node.Output, detections: dai.Node.Output, fps: float) -> dai.Node.Output:
-    """The device's object tracker on the players; `frames` are the frames the detections were made
-    on (the network's passthrough), so it only ever sees frames that were inferred, at the camera's `fps`. A lost track
-    ends after `LOST_TIME`, counted in its messages."""
-    tracker: dai.node.ObjectTracker = pipeline.create(dai.node.ObjectTracker)
-    tracker.setTrackletMaxLifespan(round(LOST_TIME * fps))
-    tracker.setDetectionLabelsToTrack([TRACKER_PERSON_LABEL])
-    tracker.setTrackerType(TRACKER_TYPE)
-    tracker.setTrackerIdAssignmentPolicy(dai.TrackerIdAssignmentPolicy.SMALLEST_ID)
-    frames.link(tracker.inputTrackerFrame)
-    frames.link(tracker.inputDetectionFrame)
-    detections.link(tracker.inputDetections)
-    return tracker.out
 
 
 def add_pose_pipeline(pipeline: dai.Pipeline, frames: dai.Node.Output, detector_archive: Path,

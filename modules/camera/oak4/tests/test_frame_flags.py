@@ -77,15 +77,13 @@ class FrameFlagsTest(unittest.TestCase):
         for camera, straight in ((Camera(Oak4CameraSettings()), False), (on_device(), True)):
             found: list = []
             camera.running = True
-            camera._open_gaps()
-            for add in (camera.add_tracklet_callback, camera.add_poses_callback):
+            for add in (camera.add_tracklet_callback, camera.add_poses_callback, camera.add_masks_callback):
                 add(found.append)
-            camera._emit_tracklets([], 1.0, 1.0)
-            message = MagicMock(**{'getData.return_value': b'', 'getSequenceNum.return_value': 0,
-                                   'getTimestamp.return_value': dai.Clock.now()})
-            camera._poses_callback('', message)
+            camera._emit_tracklets([], 1.0, 1.0, None)
+            camera._emit_poses([], 1.0)
+            camera._emit_masks(1.0, None, frozenset())
             self.assertEqual([(type(each).__name__, each.straightened) for each in found],
-                             [('CameraTracklets', straight), ('CameraPoses', straight)])
+                             [('CameraTracklets', straight), ('CameraPoses', straight), ('CameraMasks', straight)])
 
     def test_a_new_reprojection_goes_to_the_device_once(self) -> None:
         camera = on_device()

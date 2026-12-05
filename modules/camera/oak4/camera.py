@@ -6,17 +6,17 @@ import logging
 import math
 import time
 from pathlib import Path
-from threading import Event, Lock, Thread
+from threading import Event, Thread
 
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraPlayers, TrackletDict, CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraCrop, CameraMasks, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraMasksCallback, CameraPosesCallback, \
+from .. import TrackletDict, CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraMasks, CameraPose, CameraPoses, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, CameraMasksCallback, CameraPosesCallback, \
     CameraTrackletCallback, TiltCorrection, Reprojection, ReprojectionPlacement, ClipFrame, ClipInfo, ClipSource
 from ..geometry import rectilinear_field
 from ..oak_device import clock_offset, capture_time, frame_readings, imu_rotation_to_camera, log_connected_sensors, ColorSensorSettings, \
-    IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, camera_tracklet, system_readings, \
-    CameraPersonDetectorSettings, SequenceGaps
+    IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, system_readings, \
+    CameraPersonDetectorSettings
 from modules.utils import Broadcast, DropWarning, Waker
 
 from .calibration import read_frame_lens
@@ -26,14 +26,14 @@ from .control import DepthControl, DetectorControl, Oak4SensorControl, PoseCropC
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
-from .models import ModelPipeline
-from .player_masks import unpack_masks
+from .models import PIPELINES, ModelPipeline
+from .player_masks import PlayerMasksReceiver
 from .sensor import SENSOR_SOCKET, DepthModel, direct_size
 from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, ModelPipelineOutputs, PipelineOutputs
-from .pose_crop import CameraPoseCropSettings, unpack_crops
-from .pose_gather import unpack_poses
-from .slot_join import SlotJoin
-from .lost_poses import LostPoses
+from .pose_crop import CameraPoseCropSettings
+from .pose_gather import PoseGatherReceiver
+from .slot_join import SlotJoinReceiver
+from .tracker import TrackerReceiver
 from .depth_frames import DepthFrames
 from .settings import DepthSettings, Oak4CameraSettings
 
@@ -123,11 +123,19 @@ class Camera(Thread):
         self.clip_drops: DropWarning = DropWarning(stage, 'clips')
         self.depth_drops: DropWarning = DropWarning(stage, 'depth')
 
-        self.slot_join: SlotJoin | None = SlotJoin(on_dropped=self.tracklet_drops.add) if model_pipeline.poses else None
-        self.players: CameraPlayers | None = CameraPlayers() if model_pipeline.poses else None
-        self._join_lock: Lock = Lock()          # the join's two threads hand its frames on one at a time, in order
-
-        self.lost_poses: LostPoses | None = LostPoses() if model_pipeline.poses else None
+        # RECEIVERS — the model pipeline's host ends, each its stage's: the tracklets, with a pose pipeline joined with
+        # its crop lists, its poses, and its masks
+        self.tracker: TrackerReceiver | None = None
+        self.slot_join: SlotJoinReceiver | None = None
+        self.pose_gather: PoseGatherReceiver | None = None
+        self.player_masks: PlayerMasksReceiver | None = None
+        if model_pipeline.poses:
+            self.slot_join = SlotJoinReceiver(cam_id, self.tracklet_drops, self.crop_drops, self._emit_tracklets)
+            self.pose_gather = PoseGatherReceiver(cam_id, self.pose_drops, self._emit_poses)
+        elif model_pipeline != ModelPipeline.OFF:
+            self.tracker = TrackerReceiver(cam_id, self.tracklet_drops, self._emit_tracklets)
+        if model_pipeline in PIPELINES and PIPELINES[model_pipeline].masks:
+            self.player_masks = PlayerMasksReceiver(cam_id, self.mask_drops, self._emit_masks)
 
         # DEVICE — its pipeline and queues are made in `_open` and closed with it.
         self.device: dai.Device | None = None
@@ -296,13 +304,6 @@ class Camera(Thread):
                                                       self.requested_fps, self.model_pipeline, Path(self.model_path),
                                                       depth_model=self.depth_model, cam_id=self.cam_id,
                                                       max_players=self.max_players, detector=self.detector)
-            if self.slot_join is not None:
-                self.slot_join.clear()        # the new pipeline numbers its frames anew
-            if self.players is not None:
-                with self._join_lock:
-                    self.players.clear()
-            if self.lost_poses is not None:
-                self.lost_poses.clear()
             self._setup_queues(outputs, clips)
             self.pipeline.start()
         except Exception as e:                       # the camera is there and refuses the setup: a retry changes nothing
@@ -432,34 +433,34 @@ class Camera(Thread):
         """The host's ends of the model pipeline: its tracklets, its crop lists, its poses and its masks, and the settings it
         runs by."""
         assert self.detector is not None            # a model pipeline's, refused without
-        self._open_gaps()
+        offset: float = self._clock_offset
         tracklets: dai.MessageQueue = model_pipeline.tracklets.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-        tracklets.addCallback(self._tracker_callback)
+        if self.slot_join is not None:
+            self.slot_join.open(offset)
+            tracklets.addCallback(self.slot_join.tracklets)
+        elif self.tracker is not None:
+            self.tracker.open(offset)
+            tracklets.addCallback(self.tracker.tracklets)
         self.queues.append(tracklets)
         self.detector_control = DetectorControl(self.detector, model_pipeline.detector_config.createInputQueue(),
                                                 model_pipeline.nms_settings.createInputQueue())
-        if model_pipeline.crops is not None:
+        if model_pipeline.crops is not None and self.slot_join is not None:
             crops: dai.MessageQueue = model_pipeline.crops.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-            crops.addCallback(self._crops_callback)
+            crops.addCallback(self.slot_join.crops)
             self.queues.append(crops)
-        if model_pipeline.poses is not None:
+        if model_pipeline.poses is not None and self.pose_gather is not None:
+            self.pose_gather.open(offset)
             poses: dai.MessageQueue = model_pipeline.poses.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-            poses.addCallback(self._poses_callback)
+            poses.addCallback(self.pose_gather.poses)
             self.queues.append(poses)
-        if model_pipeline.masks is not None:
+        if model_pipeline.masks is not None and self.player_masks is not None:
+            self.player_masks.open(offset)
             masks: dai.MessageQueue = model_pipeline.masks.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-            masks.addCallback(self._masks_callback)
+            masks.addCallback(self.player_masks.masks)
             self.queues.append(masks)
         if model_pipeline.crop_settings is not None:
             assert self.crop is not None
             self.crop_control = PoseCropControl(self.crop, model_pipeline.crop_settings.createInputQueue())
-
-    def _open_gaps(self) -> None:
-        """The open device's message numbers, each stream's counted from its first."""
-        self._tracklet_gaps: SequenceGaps = SequenceGaps(f'cam {self.cam_id} tracklets')
-        self._crop_gaps: SequenceGaps = SequenceGaps(f'cam {self.cam_id} crops')
-        self._pose_gaps: SequenceGaps = SequenceGaps(f'cam {self.cam_id} poses')
-        self._mask_gaps: SequenceGaps = SequenceGaps(f'cam {self.cam_id} masks')
 
     def _read_mount_calibration(self) -> None:
         """At each open, before the pipeline is built: the color frame's lens, this unit's own or the recording's,
@@ -538,8 +539,8 @@ class Camera(Thread):
             self.clip_drops.warn(arrival)
             sent = clip_input.take(msg.getSequenceNum())
         self.video.add(arrival, timestamp)
-        if self.lost_poses is not None:
-            self.lost_poses.note(timestamp)
+        if self.pose_gather is not None:
+            self.pose_gather.video(timestamp)
         if self.control is not None:
             self.control.readback(msg)
         if self._transformation is None:
@@ -565,61 +566,6 @@ class Camera(Thread):
                     confidence: ndarray) -> None:
         """The depth frames (`DepthFrames`), to every callback."""
         self._emit_frame(FrameType.DEPTH, image, timestamp, arrival, alignment=alignment, confidence=confidence)
-
-    def _tracker_callback(self, name: str, msg: dai.Tracklets) -> None:
-        """The hand-over of the device's tracklets: the contract's, with the capture time of the frame they were found
-        in, numbered as it, so without a join a number skipped is a frame without tracklets. In the pose pipeline the
-        slots come with the crop list (`_crops_callback`), and the tracklets wait in the join for them."""
-        arrival: float = time.perf_counter()
-        timestamp: float = capture_time(msg, self._clock_offset)
-        tracklets: list[CameraTracklet] = [camera_tracklet(t, self.cam_id, timestamp) for t in msg.tracklets]
-        if self.slot_join is None:
-            self.tracklet_drops.add(self._tracklet_gaps.count(msg.getSequenceNum()))
-            self.tracklet_drops.warn(arrival)
-            self._emit_tracklets(tracklets, timestamp, arrival)
-            return
-        with self._join_lock:
-            for frame_time, joined, crops in self.slot_join.put_tracklets(msg.getSequenceNum(), timestamp, tracklets):
-                self._emit_tracklets(joined, frame_time, arrival, crops)
-        self.tracklet_drops.warn(arrival)
-
-    def _crops_callback(self, name: str, msg: dai.Buffer) -> None:
-        """One frame's crop list, ahead of its poses: its players' slots to the join. It is numbered as its frame, so a
-        number skipped is a frame whose list was dropped."""
-        arrival: float = time.perf_counter()
-        timestamp: float = capture_time(msg, self._clock_offset)
-        self.crop_drops.add(self._crop_gaps.count(msg.getSequenceNum()))
-        self.crop_drops.warn(arrival)
-        crops: list[CameraCrop] = unpack_crops(bytes(msg.getData()))
-        if self.slot_join is not None:
-            with self._join_lock:
-                for frame_time, joined, held in self.slot_join.put_crops(msg.getSequenceNum(), timestamp, crops):
-                    self._emit_tracklets(joined, frame_time, arrival, held)
-            self.tracklet_drops.warn(arrival)
-
-    def _poses_callback(self, name: str, msg: dai.Buffer) -> None:
-        """The hand-over of one frame's poses (`add_pose_gather`): its players' points and crops in the models' frame. They
-        are numbered as their frame, so a number skipped is a frame without poses; a frame before it whose poses never
-        came goes out first, with the last players missing."""
-        arrival: float = time.perf_counter()
-        self.pose_drops.add(self._pose_gaps.count(msg.getSequenceNum()))
-        self.pose_drops.warn(arrival)
-        timestamp: float = capture_time(msg, self._clock_offset)
-        poses: list[CameraPose] = unpack_poses(bytes(msg.getData()))
-        lost: list[tuple[float, list[CameraPose]]] = self.lost_poses.before(timestamp, poses) if self.lost_poses is not None else []
-        for lost_time, missing in lost:
-            self._emit_poses(missing, lost_time)
-        self._emit_poses(poses, timestamp)
-
-    def _masks_callback(self, name: str, msg: dai.ImgDetections) -> None:
-        """The hand-over of one frame's player masks (`add_player_masks`). They are numbered as their frame, one for each
-        frame the detector ran on, so a number skipped is a frame the detector skipped or a mask dropped."""
-        self.mask_drops.add(self._mask_gaps.count(msg.getSequenceNum()))
-        self.mask_drops.warn(time.perf_counter())
-        image, slots = unpack_masks(msg)
-        if self.running:
-            self._masks_callbacks(CameraMasks(self.cam_id, capture_time(msg, self._clock_offset), image, slots,
-                                              straightened=self.models_straight))
 
     def _system_callback(self, name: str, msg: dai.SystemInformationRVC4) -> None:
         self.settings.cpu = msg.cpuAvgUsage.average * 100.0
@@ -649,11 +595,10 @@ class Camera(Thread):
                                          straightened=self.straightened and kind != FrameType.DEPTH))
 
     def _emit_tracklets(self, tracklets: list[CameraTracklet], timestamp: float, arrival: float,
-                        crops: list[CameraCrop] | None = None) -> None:
-        """A frame's tracklets to every callback; of a pose pipeline with the players it holds, made with its crop list."""
+                        players: TrackletDict[None] | None) -> None:
+        """A frame's tracklets to every callback; of a pose pipeline with the players it holds."""
         if not self.running:
             return
-        players: TrackletDict[None] | None = self.players.update(tracklets, crops) if self.players is not None else None
         self._tracklet_callbacks(CameraTracklets(cam_id=self.cam_id, timestamp=timestamp, tracklets=tracklets,
                                                 arrival=arrival, straightened=self.models_straight, players=players))
 
@@ -661,6 +606,11 @@ class Camera(Thread):
         if not self.running:
             return
         self._poses_callbacks(CameraPoses(self.cam_id, timestamp, poses, straightened=self.models_straight))
+
+    def _emit_masks(self, timestamp: float, image: ndarray | None, slots: frozenset[int]) -> None:
+        if not self.running:
+            return
+        self._masks_callbacks(CameraMasks(self.cam_id, timestamp, image, slots, straightened=self.models_straight))
 
     # ── CameraSource ───────────────────────────────────────────────────
 

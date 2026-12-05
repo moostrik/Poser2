@@ -1,5 +1,5 @@
-"""The frames whose poses were lost: which they are, and that the camera hands each on in its place with the last
-players missing. Runs without a device, on a depthai 3 install (`.venv`)."""
+"""The frames whose poses were lost: which they are, and that the gather's receiver hands each on in its place with
+the last players missing. Runs without a device, on a depthai 3 install (`.venv`)."""
 
 import struct
 import unittest
@@ -8,12 +8,12 @@ from unittest.mock import MagicMock
 
 import numpy as np
 
-from modules.camera import CameraPose, CameraPoses, ReprojectionPlacement
-from modules.camera.oak4 import Camera, ModelPipeline, Oak4CameraSettings
+from modules.camera import CameraPose
 from modules.camera.oak4.lost_poses import NOTED, LostPoses
 from modules.camera.oak4.pose_crop import POSE_FORMAT
+from modules.camera.oak4.pose_gather import PoseGatherReceiver
 from modules.camera.oak4.models import NUM_KEYPOINTS
-from modules.utils import Rect
+from modules.utils import DropWarning, Rect
 
 
 def poses(*track_ids: int) -> list[CameraPose]:
@@ -81,24 +81,21 @@ class LostPosesTest(unittest.TestCase):
         self.assertEqual(self.before(4.0, 0), [])
 
 
-class LostPosesOfACameraTest(unittest.TestCase):
+class LostPosesOfTheGatherTest(unittest.TestCase):
     def test_a_lost_frame_goes_out_ahead_of_the_next_poses_at_its_capture(self) -> None:
-        camera = Camera(Oak4CameraSettings(), model_pipeline=ModelPipeline.POSES_L, detector=MagicMock(),
-                        crop=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
-        assert camera.lost_poses is not None
-        camera.running = True
-        camera._open_gaps()
-        out: list[CameraPoses] = []
-        camera.add_poses_callback(out.append)
+        out: list[tuple[list[CameraPose], float]] = []
+        receiver = PoseGatherReceiver(0, DropWarning('Camera 0', 'poses'), lambda found, timestamp: out.append((found, timestamp)))
+        offset: float = 100.0
+        receiver.open(offset)
         data: bytes = struct.pack(POSE_FORMAT, 1, 7, 0.5, 0.5, 1.0, 1.0, *[0.5] * NUM_KEYPOINTS * 3)
         for number in range(3):
-            camera.lost_poses.note(camera._clock_offset + number + 1.0)
+            receiver.video(offset + number + 1.0)
             if number != 1:
-                camera._poses_callback('', MagicMock(**{'getData.return_value': data, 'getSequenceNum.return_value': number,
-                                                        'getTimestamp.return_value': timedelta(seconds=number + 1.0)}))
-        self.assertEqual([round(each.timestamp - camera._clock_offset) for each in out], [1, 2, 3])
-        self.assertEqual([[pose.track_id for pose in each.poses] for each in out], [[1]] * 3)
-        self.assertEqual([each.poses[0].box is None for each in out], [False, True, False])
+                receiver.poses('', MagicMock(**{'getData.return_value': data, 'getSequenceNum.return_value': number,
+                                                'getTimestamp.return_value': timedelta(seconds=number + 1.0)}))
+        self.assertEqual([round(timestamp - offset) for _, timestamp in out], [1, 2, 3])
+        self.assertEqual([[pose.track_id for pose in found] for found, _ in out], [[1]] * 3)
+        self.assertEqual([found[0].box is None for found, _ in out], [False, True, False])
 
 
 if __name__ == '__main__':

@@ -1,10 +1,20 @@
-"""The join of the pose pipeline's tracklets and its crop lists per frame, which name the players' slots."""
+"""The join of the pose pipeline's tracklets and its crop lists per frame, which name the players' slots, and its
+receiver on the host, which hands the joined tracklets on as the contract's, with the players the crop lists hold."""
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from threading import Lock
 
-from .. import CameraCrop, CameraTracklet, named_tracklets
+import depthai as dai
+
+from modules.utils import DropWarning
+
+from .. import CameraCrop, CameraPlayers, CameraTracklet, named_tracklets
+from ..oak_device import SequenceGaps, camera_tracklet, capture_time
+
+from .pose_crop import unpack_crops
+from .tracker import TrackletEmit
 
 # a frame's capture time, its tracklets, each with its slot, and its crop list; None where the list never came
 Joined = tuple[float, list[CameraTracklet], list[CameraCrop] | None]
@@ -102,3 +112,58 @@ class SlotJoin:
                 self.joined += 1
                 out.append((halves.timestamp, named_tracklets(halves.tracklets, crops), crops))
         return out
+
+
+class SlotJoinReceiver:
+    """The host's end of the pose pipeline's tracklets and crop lists: each frame's tracklets with their slots
+    (`SlotJoin`), with the capture time of the frame they were found in and the players the crop lists hold
+    (`CameraPlayers`), to `emit`, in capture order. A frame whose crop list never came goes on without slots, counted
+    into `tracklet_drops`; each crop list is numbered as its frame, so a number skipped is a list dropped, counted into
+    `crop_drops`. The two streams come on two threads; the join hands its frames on one at a time."""
+
+    def __init__(self, cam_id: int, tracklet_drops: DropWarning, crop_drops: DropWarning, emit: TrackletEmit) -> None:
+        self.cam_id: int = cam_id
+        self.tracklet_drops: DropWarning = tracklet_drops
+        self.crop_drops: DropWarning = crop_drops
+        self._emit: TrackletEmit = emit
+        self._clock_offset: float = 0.0
+        self.join: SlotJoin = SlotJoin(on_dropped=tracklet_drops.add)
+        self.players: CameraPlayers = CameraPlayers()
+        self._lock: Lock = Lock()           # the join's two threads hand its frames on one at a time, in order
+        self._crop_gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} crops')
+
+    def open(self, clock_offset: float) -> None:
+        """A new pipeline, stamped through the device's `clock_offset`, which numbers its frames anew: the join and
+        the players emptied, the crop lists counted from the first."""
+        self._clock_offset = clock_offset
+        self.join.clear()
+        with self._lock:
+            self.players.clear()
+        self._crop_gaps = SequenceGaps(f'cam {self.cam_id} crops')
+
+    def tracklets(self, name: str, msg: dai.Tracklets) -> None:
+        """The tracklet queue's callback: the tracklets wait in the join for their frame's crop list."""
+        arrival: float = time.perf_counter()
+        timestamp: float = capture_time(msg, self._clock_offset)
+        tracklets: list[CameraTracklet] = [camera_tracklet(t, self.cam_id, timestamp) for t in msg.tracklets]
+        with self._lock:
+            for frame_time, joined, crops in self.join.put_tracklets(msg.getSequenceNum(), timestamp, tracklets):
+                self._hand_on(joined, frame_time, arrival, crops)
+        self.tracklet_drops.warn(arrival)
+
+    def crops(self, name: str, msg: dai.Buffer) -> None:
+        """The crop list queue's callback: one frame's crop list, ahead of its poses, its players' slots to the join."""
+        arrival: float = time.perf_counter()
+        timestamp: float = capture_time(msg, self._clock_offset)
+        self.crop_drops.add(self._crop_gaps.count(msg.getSequenceNum()))
+        self.crop_drops.warn(arrival)
+        crops: list[CameraCrop] = unpack_crops(bytes(msg.getData()))
+        with self._lock:
+            for frame_time, joined, held in self.join.put_crops(msg.getSequenceNum(), timestamp, crops):
+                self._hand_on(joined, frame_time, arrival, held)
+        self.tracklet_drops.warn(arrival)
+
+    def _hand_on(self, tracklets: list[CameraTracklet], timestamp: float, arrival: float,
+                 crops: list[CameraCrop] | None) -> None:
+        """A joined frame, under the lock, with the players after it."""
+        self._emit(tracklets, timestamp, arrival, self.players.update(tracklets, crops))

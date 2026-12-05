@@ -625,7 +625,7 @@ def probe_recording(settings: Oak4CameraSettings, model_pipeline: ModelPipeline,
     straight: list[tuple[CameraFrame, int]] = []        # the ones straightened after the run, to hold against the PC's
     messages: list[CameraTracklets] = []
     handed: list[tuple[float, float]] = []              # each frame's stamp, and from its arrival to here: the copy out of its message
-    outputs: PosePipelineOutputs | None = PosePipelineOutputs(camera, camera.slot_join) if camera.slot_join is not None else None
+    outputs: PosePipelineOutputs | None = PosePipelineOutputs(camera, camera.slot_join.join) if camera.slot_join is not None else None
 
     def on_frame(frame: CameraFrame) -> None:
         if frame.arrival is not None:
@@ -714,7 +714,7 @@ def probe_recording(settings: Oak4CameraSettings, model_pipeline: ModelPipeline,
     if nodes is not None:
         nodes.report()
     if camera.slot_join is not None:
-        logger.info(f'RESULT slot join: {camera.slot_join.joined} joined, {camera.tracklet_drops.total} dropped')
+        logger.info(f'RESULT slot join: {camera.slot_join.join.joined} joined, {camera.tracklet_drops.total} dropped')
     off = [frame.timestamp - clips.sent[number][0] for frame, number in back
            if not clips.sent[number][0] - 0.001 <= frame.timestamp <= clips.sent[number][1] + 0.001]
     logger.info(f'RESULT stamps: {len(back) - len(off)} of {len(back)} frames stamped with their send'
@@ -948,7 +948,7 @@ def main(argv: list[str] | None = None) -> int:
     elif model_pipeline != ModelPipeline.OFF:
         logger.info('no tracklet arrived: nobody in view, or the model did not run')
     if camera.slot_join is not None:
-        logger.info(f'pose pipeline: {camera.slot_join.joined} frames joined, {camera.tracklet_drops.total} without slots')
+        logger.info(f'pose pipeline: {camera.slot_join.join.joined} frames joined, {camera.tracklet_drops.total} without slots')
     logger.info(f'tilt {settings.imu.tilt_measured:+.1f} roll {settings.imu.roll_measured:+.1f} deg')
     return 0
 

@@ -544,8 +544,9 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 |                      | `device`, `imu`, `models`                                                                           |
 | `oak4/`              | the OAK4: `camera`, `clip_input`, `control`, `pipeline`, `settings`, `sensor`, `device`, `imu`,     |
 |                      | `messages`, `models`, `slot_join`, `depth_frames` (with `depth_match`), `calibration`               |
-|                      | (the color frame's lens), `color_warp`; the pose pipeline's `nms`, `player_picker`,                 |
-|                      | `pose_crop`, `pose_gather`, `pose_box`, `player_masks` and `lost_poses`                             |
+|                      | (the color frame's lens), `color_warp`, `tracker`; the pose pipeline's `nms`, `player_picker`,      |
+|                      | `pose_crop`, `pose_gather`, `pose_box`, `player_masks` and `lost_poses`; each stage's file holds   |
+|                      | its receiver on the PC beside its nodes                                                             |
 | `vimba/`, `webcam/`  | the Mako over GigE, the PC's own camera                                                             |
 
 The package's `__init__.py` exports what other packages use; a backend takes the geometry from `geometry`'s, and an

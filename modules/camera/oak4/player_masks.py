@@ -1,12 +1,18 @@
 """The pose pipeline's player masks: the detector's mask of each frame, its detections labeled with the slot of the
-player each one is, made on the device by a `Script` after the tracker (OAK4.md, pose pipelines)."""
+player each one is, made on the device by a `Script` after the tracker (OAK4.md, pose pipelines), and their receiver
+on the host."""
 
 import inspect
+import time
+from collections.abc import Callable
 
 import depthai as dai
 import numpy as np
 
+from modules.utils import DropWarning
+
 from .. import NO_SLOT
+from ..oak_device import SequenceGaps, capture_time
 from .nms import box_overlap
 from .pose_crop import CROP_FORMAT
 
@@ -18,6 +24,9 @@ MASKS: str = 'masks'
 SAME_BOX: float = 0.9                   # the overlap at which the tracker's source detection is a kept one
 MESSAGES_WAITING: int = 8
 CROP_LISTS_KEPT: int = 8                # the crop lists kept for a frame whose detections come later
+
+# The hand-over to the camera's callbacks: a frame's capture time, its mask of slots (None without one) and the slots in it
+MaskEmit = Callable[[float, np.ndarray | None, frozenset[int]], None]
 
 
 def player_labels(groups, boxes, tracks, slots):
@@ -119,3 +128,28 @@ def unpack_masks(message: dai.ImgDetections) -> tuple[np.ndarray | None, frozens
     indices = message.getCvSegmentationMask()
     return slot_mask(None if indices is None else np.asarray(indices, np.uint8),
                      [int(d.label) for d in message.detections])
+
+
+class PlayerMasksReceiver:
+    """The host's end of the player masks: each frame's mask of slots, with the frame's capture time, to `emit`. They
+    are numbered as their frame, one for each frame the detector ran on, so a number skipped is a frame the detector
+    skipped or a mask dropped, counted into `drops`."""
+
+    def __init__(self, cam_id: int, drops: DropWarning, emit: MaskEmit) -> None:
+        self.cam_id: int = cam_id
+        self.drops: DropWarning = drops
+        self._emit: MaskEmit = emit
+        self._clock_offset: float = 0.0
+        self._gaps: SequenceGaps = SequenceGaps(f'cam {cam_id} masks')
+
+    def open(self, clock_offset: float) -> None:
+        """A new pipeline, stamped through the device's `clock_offset`, its messages counted from its first."""
+        self._clock_offset = clock_offset
+        self._gaps = SequenceGaps(f'cam {self.cam_id} masks')
+
+    def masks(self, name: str, msg: dai.ImgDetections) -> None:
+        """The mask queue's callback."""
+        self.drops.add(self._gaps.count(msg.getSequenceNum()))
+        self.drops.warn(time.perf_counter())
+        image, slots = unpack_masks(msg)
+        self._emit(capture_time(msg, self._clock_offset), image, slots)

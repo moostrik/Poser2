@@ -1,5 +1,5 @@
-"""The OAK4's drops on the panel: a frame the slot join drops, a frame's crops or poses that never came, and a video frame sent without its depth, each count
-in the camera's readings. Runs without a device. On a depthai 3 install (`.venv`)."""
+"""The OAK4's drops on the panel: a frame the slot join drops, a frame's crops or poses that never came, and a video
+frame sent without its depth, each count in its drops. Runs without a device. On a depthai 3 install (`.venv`)."""
 
 import time
 import struct
@@ -8,12 +8,15 @@ from unittest.mock import MagicMock
 
 import depthai as dai
 
-from modules.camera import CameraPoses, CameraTracklets, ReprojectionPlacement
-from modules.camera.oak4 import ModelPipeline, Oak4CameraSettings
+from modules.camera import CameraPose, CameraTracklet
+from modules.camera.oak4 import Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.depth_match import WAITING, DepthMatch
 from modules.camera.oak4.pipeline import DEPTH_STREAM, CONFIDENCE_STREAM
 from modules.camera.oak4.pose_crop import CROP_FORMAT, POSE_FORMAT
+from modules.camera.oak4.pose_gather import PoseGatherReceiver
+from modules.camera.oak4.slot_join import SlotJoinReceiver
+from modules.camera.oak4.tracker import TrackerReceiver
 from modules.utils import DropWarning
 
 FRAME: float = 1.0 / 60.0
@@ -43,50 +46,46 @@ class DropReadingsTest(unittest.TestCase):
         self.addCleanup(DropWarning.clear)
 
     def test_a_frame_the_join_drops_shows_in_the_readings(self) -> None:
-        camera = Camera(Oak4CameraSettings(), model_pipeline=ModelPipeline.POSES_L, detector=MagicMock(),
-                        crop=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
-        assert camera.slot_join is not None
-        camera.slot_join.put_tracklets(1, 0.0, [])              # its crop list never comes
-        camera.slot_join.put_crops(2, 1.0, [])
-        self.assertEqual((tally(), camera.tracklet_drops.total), (1, 1))
+        drops = DropWarning('Camera 0', 'tracklets')
+        receiver = SlotJoinReceiver(0, drops, DropWarning('Camera 0', 'crops'), lambda *_: None)
+        receiver.join.put_tracklets(1, 0.0, [])                 # its crop list never comes
+        receiver.join.put_crops(2, 1.0, [])
+        self.assertEqual((tally(), drops.total), (1, 1))
 
     def test_a_lost_pose_message_is_counted_and_the_tracklets_keep_their_slots(self) -> None:
-        camera = Camera(Oak4CameraSettings(), model_pipeline=ModelPipeline.POSES_L, detector=MagicMock(),
-                        crop=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
-        tracklets: list[CameraTracklets] = []
-        poses: list[CameraPoses] = []
-        camera.add_tracklet_callback(tracklets.append)
-        camera.add_poses_callback(poses.append)
-        camera.running = True
-        camera._open_gaps()
+        tracklets: list[tuple[list[CameraTracklet], float]] = []
+        poses: list[tuple[list[CameraPose], float]] = []
+        joins = SlotJoinReceiver(0, DropWarning('Camera 0', 'tracklets'), DropWarning('Camera 0', 'crops'),
+                                 lambda found, timestamp, arrival, players: tracklets.append((found, timestamp)))
+        pose_drops = DropWarning('Camera 0', 'poses')
+        gather = PoseGatherReceiver(0, pose_drops, lambda found, timestamp: poses.append((found, timestamp)))
         whole = (0.5, 0.5, 1.0, 1.0)
         for number in range(3):
             stamp = dai.Clock.now()
-            crops = message(number, struct.pack(CROP_FORMAT, 2, 7, *whole), stamp)
-            camera._crops_callback('', crops)
+            joins.crops('', message(number, struct.pack(CROP_FORMAT, 2, 7, *whole), stamp))
             found = MagicMock(id=7, status=dai.Tracklet.TrackingStatus.TRACKED, age=5)
             found.roi.x = found.roi.y = found.roi.width = found.roi.height = 0.25
-            camera._tracker_callback('', message(number, b'', stamp, tracklets=[found]))
+            joins.tracklets('', message(number, b'', stamp, tracklets=[found]))
             if number != 1:                                     # its pose message never comes
-                camera._poses_callback('', message(number, struct.pack(POSE_FORMAT, 2, 7, *whole, *[0.5] * 51), stamp))
-        self.assertEqual([[t.track_id for t in each.tracklets] for each in tracklets], [[2]] * 3)
-        self.assertEqual([[p.track_id for p in each.poses] for each in poses], [[2], [2]])
-        self.assertEqual([each.timestamp for each in poses], [tracklets[0].timestamp, tracklets[2].timestamp])
-        self.assertEqual((tally(), camera.pose_drops.total), (1, 1))
+                gather.poses('', message(number, struct.pack(POSE_FORMAT, 2, 7, *whole, *[0.5] * 51), stamp))
+        self.assertEqual([[t.track_id for t in each] for each, _ in tracklets], [[2]] * 3)
+        self.assertEqual([[p.track_id for p in each] for each, _ in poses], [[2], [2]])
+        self.assertEqual([timestamp for _, timestamp in poses], [tracklets[0][1], tracklets[2][1]])
+        self.assertEqual((tally(), pose_drops.total), (1, 1))
 
     def test_a_frame_whose_crop_list_never_came_is_counted(self) -> None:
-        camera = Camera(Oak4CameraSettings())
-        camera._open_gaps()
+        drops = DropWarning('Camera 0', 'crops')
+        receiver = SlotJoinReceiver(0, DropWarning('Camera 0', 'tracklets'), drops, lambda *_: None)
         for number in (7, 9, 10):
-            camera._crops_callback('', message(number, b'', dai.Clock.now()))
-        self.assertEqual((tally(), camera.crop_drops.total), (1, 1))
+            receiver.crops('', message(number, b'', dai.Clock.now()))
+        self.assertEqual((tally(), drops.total), (1, 1))
 
     def test_with_the_detector_alone_a_frame_without_tracklets_is_counted(self) -> None:
-        camera = Camera(Oak4CameraSettings(), model_pipeline=ModelPipeline.PERSONS, detector=MagicMock())
-        camera._open_gaps()
+        drops = DropWarning('Camera 0', 'tracklets')
+        receiver = TrackerReceiver(0, drops, lambda *_: None)
         for number in (4, 5, 8):
-            camera._tracker_callback('', message(number, b'', dai.Clock.now(), tracklets=[]))
-        self.assertEqual((tally(), camera.tracklet_drops.total), (2, 2))
+            receiver.tracklets('', message(number, b'', dai.Clock.now(), tracklets=[]))
+        self.assertEqual((tally(), drops.total), (2, 2))
 
     def test_a_depth_frame_before_the_lens_is_known_does_not_go_out(self) -> None:
         camera = Camera(Oak4CameraSettings())
