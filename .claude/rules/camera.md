@@ -13,7 +13,6 @@ paths:
 - Stamp a frame or tracklet message once, where the backend hands it over, with its moment of capture where the device reports one, else its arrival
 - The parts of one capture carry one stamp
 - The same setting has the same name on every camera
-- A setting that several cameras have is written once
 - An app builds its camera pipeline from the camera's stages
 - Prefer a PC stage for every stage a camera runs on its device, depth aside
 - A camera refuses a sensor mode its sensor does not have
