@@ -9,7 +9,7 @@ import depthai as dai
 from ..geometry import CameraResolution, MountConfig, mode_size, frame_size
 from ..oak_device import add_system_logger, CameraPersonDetectorSettings, IMU_RATE_HZ, TRACKER_PERSON_LABEL
 
-from .models import ModelChain, YOLOV8_WIDE_6S, YOLOV8_WIDE_7S, YOLOV8_SQUARE_6S, YOLOV8_SQUARE_7S, detector_input_size, \
+from .models import ModelPipeline, YOLOV8_WIDE_6S, YOLOV8_WIDE_7S, YOLOV8_SQUARE_6S, YOLOV8_SQUARE_7S, detector_input_size, \
     TRACKER_TYPE
 from .sensor import mono_mode, color_mode
 from .warp_mesh import build_warp_mesh, clip_warp_mesh
@@ -41,7 +41,7 @@ def build_pipeline(
     fps: float,
     color: bool,
     square: bool,
-    model_chain: ModelChain,
+    model_pipeline: ModelPipeline,
     resolution: CameraResolution,
     mount: MountConfig,
     frame_height: int = 0,
@@ -55,7 +55,7 @@ def build_pipeline(
     src_size: tuple[int, int] = mode_size(resolution)
     out_size: tuple[int, int] = frame_size(resolution, square, frame_height)
     logger.info("OAK pipeline: %s, %s, %s%s%s", 'square' if square else 'wide', 'color' if color else 'mono',
-                'detector, ' if model_chain == ModelChain.PERSONS else '', 'clips' if clips else 'sensor', ', the warp' if warp else '')
+                'detector, ' if model_pipeline == ModelPipeline.PERSONS else '', 'clips' if clips else 'sensor', ', the warp' if warp else '')
 
     if clips:
         source: dai.Node.Output = add_clip_input(pipeline, src_size, out_size, color)
@@ -63,7 +63,7 @@ def build_pipeline(
         source = add_sensor(pipeline, color, resolution, fps)
     frames: dai.Node.Output = add_warp(pipeline, source, src_size, out_size, color, mount, clips) if warp else source
     add_video_output(pipeline, frames)
-    if model_chain == ModelChain.PERSONS:
+    if model_pipeline == ModelPipeline.PERSONS:
         assert detector is not None
         add_detector(pipeline, frames, square, model_path(models, square, clips), detector)
     if not clips:

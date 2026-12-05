@@ -1,5 +1,5 @@
 """One OAK4 camera on depthai 3 (https://docs.luxonis.com/software-v3/depthai), as a `CameraSource`: its frames,
-its depth, the tracklets, poses and player masks of its model chain, and its parts' readings and verdicts (OAK4.md); on its sensor, or fed a
+its depth, the tracklets, poses and player masks of its model pipeline, and its parts' readings and verdicts (OAK4.md); on its sensor, or fed a
 recording's clips through its own pipeline."""
 
 import logging
@@ -26,10 +26,10 @@ from .control import DepthControl, DetectorControl, Oak4SensorControl, PoseCropC
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
 from .messages import packed_nv12
-from .models import ModelChain
+from .models import ModelPipeline
 from .player_masks import unpack_masks
 from .sensor import SENSOR_SOCKET, DepthModel, direct_size
-from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, ModelChainOutputs, PipelineOutputs
+from .pipeline import add_camera, add_clips, add_warped_clips, build_pipeline, check_placement, ModelPipelineOutputs, PipelineOutputs
 from .pose_crop import CameraPoseCropSettings, unpack_crops
 from .pose_gather import unpack_poses
 from .slot_join import SlotJoin
@@ -48,7 +48,7 @@ FRAME_CHECK: float = 0.5        # s between two looks at the time of the last fr
 
 
 class Camera(Thread):
-    """A `CameraSource` on an OAK4: its frames, its depth, the tracklets of its model chain, and its parts' readings and
+    """A `CameraSource` on an OAK4: its frames, its depth, the tracklets of its model pipeline, and its parts' readings and
     verdicts (its video, its depth, its IMU); with
     `clips`, the recording's frames go through the device in place of the sensor's, without its Neural Depth, its IMU and
     its sensor and IR controls, and the recording's depth goes out beside them."""
@@ -56,24 +56,24 @@ class Camera(Thread):
     def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth_model: DepthModel = DepthModel.OFF,
                  depth: DepthSettings | None = None, ir_lights: IrLightSettings | None = None,
                  clips: ClipSource | None = None,
-                 model_chain: ModelChain = ModelChain.OFF, detector: CameraPersonDetectorSettings | None = None,
+                 model_pipeline: ModelPipeline = ModelPipeline.OFF, detector: CameraPersonDetectorSettings | None = None,
                  crop: CameraPoseCropSettings | None = None, max_players: int = 1,
                  reprojection_placement: ReprojectionPlacement = ReprojectionPlacement.PC) -> None:
         """`depth_model`: the camera delivers depth, its own Neural Depth or with `clips` the recording's, by the live
         filters of `depth`; OFF, no depth. `ir_lights`: the device's IR lights, which light the mono cameras for
         depth; None, the camera leaves them as they are.
-        `model_chain`: the models that run on the camera, its detector with the thresholds of `detector`, a mask chain
-        with each frame's player masks (`add_masks_callback`); a pose chain picks the up to `max_players` players it
+        `model_pipeline`: the models that run on the camera, its detector with the thresholds of `detector`, a mask pipeline
+        with each frame's player masks (`add_masks_callback`); a pose pipeline picks the up to `max_players` players it
         poses by the gates of `crop`, and cuts their crops by its padding. `reprojection_placement`: where
         the color frame's models' copy is straightened."""
         if depth_model != DepthModel.OFF and depth is None:
             raise ValueError(f'the OAK4: depth_model {depth_model.name} takes the filters of a depth group, which this '
                              f'app has not')
-        if model_chain != ModelChain.OFF and detector is None:
-            raise ValueError(f'the OAK4: model_chain {model_chain.name} takes the thresholds of a detector, which this '
+        if model_pipeline != ModelPipeline.OFF and detector is None:
+            raise ValueError(f'the OAK4: model_pipeline {model_pipeline.name} takes the thresholds of a detector, which this '
                              f'app has not')
-        if model_chain.poses and crop is None:
-            raise ValueError(f'the OAK4: model_chain {model_chain.name} picks and cuts its players by the settings '
+        if model_pipeline.poses and crop is None:
+            raise ValueError(f'the OAK4: model_pipeline {model_pipeline.name} picks and cuts its players by the settings '
                              f'of a pose crop, which this app has not')
         self.detector: CameraPersonDetectorSettings | None = detector
         self.crop: CameraPoseCropSettings | None = crop
@@ -97,21 +97,21 @@ class Camera(Thread):
         self.device_id: str =           settings.device_id
         self.link: CameraLink =         settings.link
         self.model_path: str =          settings.model_path
-        self.fps: float =               settings.requested_fps
+        self.requested_fps: float =     settings.requested_fps
         self.depth_settings: DepthSettings | None = depth
         self.ir_light_settings: IrLightSettings | None = ir_lights
         self.delivers_depth: bool =     depth_model != DepthModel.OFF
         self.depth_model: DepthModel =  depth_model if clips is None else DepthModel.OFF     # on the device: a recording's depth is its own
         check_placement(reprojection_placement, settings.projection)
-        if model_chain.poses and reprojection_placement != ReprojectionPlacement.CAMERA:
-            raise ValueError(f'the OAK4: model_chain {model_chain.name} with reprojection_placement PC is not built; its '
+        if model_pipeline.poses and reprojection_placement != ReprojectionPlacement.CAMERA:
+            raise ValueError(f'the OAK4: model_pipeline {model_pipeline.name} with reprojection_placement PC is not built; its '
                              f'poses are in the straight image')
         self.on_device: bool =          reprojection_placement == ReprojectionPlacement.CAMERA
 
         self.resolution: CameraResolution = settings.resolution     # until `_take_link` knows the link
         self.frame_size: tuple[int, int] = (0, 0)
         self._set_resolution(settings.resolution)
-        self.model_chain: ModelChain = model_chain
+        self.model_pipeline: ModelPipeline = model_pipeline
         # DROPS — the camera's own, each what of it
         stage: str = f'Camera {cam_id}'
         self.tracklet_drops: DropWarning = DropWarning(stage, 'tracklets')
@@ -121,11 +121,11 @@ class Camera(Thread):
         self.clip_drops: DropWarning = DropWarning(stage, 'clips')
         self.depth_drops: DropWarning = DropWarning(stage, 'depth')
 
-        self.slot_join: SlotJoin | None = SlotJoin(on_dropped=self.tracklet_drops.add) if model_chain.poses else None
-        self.players: CameraPlayers | None = CameraPlayers() if model_chain.poses else None
+        self.slot_join: SlotJoin | None = SlotJoin(on_dropped=self.tracklet_drops.add) if model_pipeline.poses else None
+        self.players: CameraPlayers | None = CameraPlayers() if model_pipeline.poses else None
         self._join_lock: Lock = Lock()          # the join's two threads hand its frames on one at a time, in order
 
-        self.lost_poses: LostPoses | None = LostPoses() if model_chain.poses else None
+        self.lost_poses: LostPoses | None = LostPoses() if model_pipeline.poses else None
 
         # DEVICE — its pipeline and queues are made in `_open` and closed with it.
         self.device: dai.Device | None = None
@@ -289,7 +289,7 @@ class Camera(Thread):
             warp: ColorWarpNodes | None = (add_color_warp(self.pipeline, self._color_warp(), self.frame_size)
                                            if self.warps else None)
             if self.clips is None:
-                frames, control = add_camera(self.pipeline, self.fps, self.resolution)
+                frames, control = add_camera(self.pipeline, self.requested_fps, self.resolution)
                 if warp is not None:
                     frames.link(warp.frames)
                     self._warp_queue = warp.configs.createInputQueue()
@@ -299,7 +299,7 @@ class Camera(Thread):
             else:
                 frames, clips = add_clips(self.pipeline)
             outputs: PipelineOutputs = build_pipeline(self.pipeline, frames, warp.out if warp is not None else frames, control,
-                                                      self.fps, self.model_chain, Path(self.model_path),
+                                                      self.requested_fps, self.model_pipeline, Path(self.model_path),
                                                       depth_model=self.depth_model, cam_id=self.cam_id,
                                                       max_players=self.max_players, detector=self.detector)
             if self.slot_join is not None:
@@ -406,8 +406,8 @@ class Camera(Thread):
         video: dai.MessageQueue = outputs.video.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
         video.addCallback(self._video_callback)
         self.queues.append(video)
-        if outputs.chain is not None:
-            self._setup_chain(outputs.chain)
+        if outputs.model_pipeline is not None:
+            self._setup_model_pipeline(outputs.model_pipeline)
         if outputs.depth is not None:
             depth: dai.MessageQueue = outputs.depth.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             depth.addCallback(self.depth.depth)
@@ -434,34 +434,34 @@ class Camera(Thread):
         if outputs.depth_config is not None and self.depth_settings is not None:
             self.depth_control = DepthControl(self.depth_settings, outputs.depth_config.createInputQueue())
 
-    def _setup_chain(self, chain: ModelChainOutputs) -> None:
-        """The host's ends of the model chain: its tracklets, its crop lists, its poses and its masks, and the settings it
+    def _setup_model_pipeline(self, model_pipeline: ModelPipelineOutputs) -> None:
+        """The host's ends of the model pipeline: its tracklets, its crop lists, its poses and its masks, and the settings it
         runs by."""
-        assert self.detector is not None            # a chain's, refused without
+        assert self.detector is not None            # a model pipeline's, refused without
         self._tracklet_gaps = SequenceGaps(f'cam {self.cam_id} tracklets')
-        tracklets: dai.MessageQueue = chain.tracklets.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
+        tracklets: dai.MessageQueue = model_pipeline.tracklets.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
         tracklets.addCallback(self._tracker_callback)
         self.queues.append(tracklets)
-        self.detector_control = DetectorControl(self.detector, chain.detector_config.createInputQueue(),
-                                                chain.nms_settings.createInputQueue())
-        if chain.crops is not None:
+        self.detector_control = DetectorControl(self.detector, model_pipeline.detector_config.createInputQueue(),
+                                                model_pipeline.nms_settings.createInputQueue())
+        if model_pipeline.crops is not None:
             self._crop_gaps = SequenceGaps(f'cam {self.cam_id} crops')
-            crops: dai.MessageQueue = chain.crops.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
+            crops: dai.MessageQueue = model_pipeline.crops.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             crops.addCallback(self._crops_callback)
             self.queues.append(crops)
-        if chain.poses is not None:
+        if model_pipeline.poses is not None:
             self._pose_gaps = SequenceGaps(f'cam {self.cam_id} poses')
-            poses: dai.MessageQueue = chain.poses.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
+            poses: dai.MessageQueue = model_pipeline.poses.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             poses.addCallback(self._poses_callback)
             self.queues.append(poses)
-        if chain.masks is not None:
+        if model_pipeline.masks is not None:
             self._mask_gaps = SequenceGaps(f'cam {self.cam_id} masks')
-            masks: dai.MessageQueue = chain.masks.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
+            masks: dai.MessageQueue = model_pipeline.masks.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             masks.addCallback(self._masks_callback)
             self.queues.append(masks)
-        if chain.crop_settings is not None:
+        if model_pipeline.crop_settings is not None:
             assert self.crop is not None
-            self.crop_control = PoseCropControl(self.crop, chain.crop_settings.createInputQueue())
+            self.crop_control = PoseCropControl(self.crop, model_pipeline.crop_settings.createInputQueue())
 
     def _read_mount_calibration(self) -> None:
         """At each open, before the pipeline is built: the color frame's lens, this unit's own or the recording's,
@@ -575,7 +575,7 @@ class Camera(Thread):
 
     def _tracker_callback(self, name: str, msg: dai.Tracklets) -> None:
         """The hand-over of the device's tracklets: the contract's, with the capture time of the frame they were found
-        in, numbered as it, so without a join a number skipped is a frame without tracklets. In the two-model chain the
+        in, numbered as it, so without a join a number skipped is a frame without tracklets. In the pose pipeline the
         slots come with the crop list (`_crops_callback`), and the tracklets wait in the join for them."""
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
@@ -657,7 +657,7 @@ class Camera(Thread):
 
     def _emit_tracklets(self, tracklets: list[CameraTracklet], timestamp: float, arrival: float,
                         crops: list[CameraCrop] | None = None) -> None:
-        """A frame's tracklets to every callback; of a pose chain with the players it holds, made with its crop list."""
+        """A frame's tracklets to every callback; of a pose pipeline with the players it holds, made with its crop list."""
         if not self.running:
             return
         players: TrackletDict[None] | None = self.players.update(tracklets, crops) if self.players is not None else None
@@ -674,9 +674,9 @@ class Camera(Thread):
     def update(self, now: float) -> None:
         """The parts' readings and verdicts at `now` (perf_counter), and the camera's from them, on the app's tick: the
         video and the depth against `requested_fps`, the IMU against the correction, the link against the user's."""
-        self.video.update(now, self.fps)
+        self.video.update(now, self.requested_fps)
         if self.depth_meter is not None:
-            self.depth_meter.update(now, self.fps)
+            self.depth_meter.update(now, self.requested_fps)
         self._check_mount()
         link_used: str = self._link_used
         self.parts.update(self.running, f'on {link_used}, not {self.link.name}'
@@ -691,7 +691,7 @@ class Camera(Thread):
     def add_tracklet_callback(self, callback: CameraTrackletCallback) -> None:
         self._tracklet_callbacks.add_callback(callback)
 
-    # ── The two-model chain's poses ────────────────────────────────────
+    # ── The pose pipeline's poses ────────────────────────────────────
 
     def add_poses_callback(self, callback: CameraPosesCallback) -> None:
         """Each frame's poses, empty with nobody in it, of a frame whose poses were lost the last players missing."""

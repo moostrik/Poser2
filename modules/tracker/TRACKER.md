@@ -30,7 +30,7 @@ are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
 
 With the PC detector (low_flow on `device` `PC`, live and in playback), the first tier runs on the host instead:
 perception's person detector and the OC-SORT tracker ([below](#the-oc-sort-tracker)) stand in for the camera's YOLO
-and `ObjectTracker`, the camera runs no chain, and their tracklets are the only ones. Every other app takes the
+and `ObjectTracker`, the camera runs no model pipeline, and their tracklets are the only ones. Every other app takes the
 camera's: the device's YOLO live and the recorded tracklets in playback. The PC detector costs GPU time per image per
 camera, not measured live.
 
@@ -62,7 +62,7 @@ player not detected for `stay.timeout` is removed, which in deep_flow and low_fl
 has no timeout of its own there. Its range ends at `LOST_TIME`, as the device's or the OC-SORT tracker's REMOVED ends a
 player whatever it says. A person past `max_players` is ignored until a slot is free.
 
-Each device runs one tracker. Where the OAK4 picks its players, before its crops ([OAK4.md](../camera/oak4/OAK4.md#pose-chains)),
+Each device runs one tracker. Where the OAK4 picks its players, before its crops ([OAK4.md](../camera/oak4/OAK4.md#pose-pipelines)),
 its own tracking is the only tracker: the camera hands on its players itself, and the PC runs none. That is deep_flow,
 and low_flow on `device` `CAMERA`; their replays hand on the recorded players
 ([RECORDING.md](../recording/RECORDING.md#the-replay-camera)). low_flow on `PC` runs this tracker. The camera's picker

@@ -32,7 +32,7 @@ class StreamMeter:
 
     def update(self, now: float, requested_fps: float | None = None) -> None:
         """The rate and latency at `now` (perf_counter), and the verdict on the rate against `requested_fps`: green
-        within `FPS_TOLERANCE` of it, amber off it, grey without one."""
+        within `FPS_TOLERANCE` of it, amber off it, gray without one."""
         self.fps = round(self._rate.get_rate_average(now), 1)
         if requested_fps is None or requested_fps <= 0.0:
             self.health, self.reason = Verdict.GREY, ''

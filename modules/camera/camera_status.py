@@ -15,12 +15,12 @@ from .stream_meter import StreamMeter
 class CameraStatus:
     """What a camera says of itself: its verdict, each part's by name, the reason it is off (the log's text, '' when
     it is not), its video's rate (/s), and its IMU's signed (tilt, roll) deviation (°) from the correction, None
-    without an IMU."""
+    while it has no reading."""
     verdict: Verdict = Verdict.RED
     parts: dict[str, Verdict] = field(default_factory=dict)
     reason: str = 'not running'
     fps: float = 0.0
-    mount: tuple[float, float] | None = None
+    deviation: tuple[float, float] | None = None
 
 
 class HasCameraStatus(Protocol):
@@ -30,7 +30,7 @@ class HasCameraStatus(Protocol):
 
 class CameraParts:
     """The parts a camera's backend built, each its own writer, and the camera's verdict from them: red not running,
-    amber on another link than the user's, else the worst of its parts, grey counted as green; written as `health`
+    amber on another link than the user's, else the worst of its parts, gray counted as green; written as `health`
     into the camera's settings, and handed as its `status`."""
 
     def __init__(self, settings: SourceSettings, video: StreamMeter, depth: StreamMeter | None = None,
@@ -53,7 +53,7 @@ class CameraParts:
             verdict = max(Verdict.GREEN, *parts.values())
             reason = ', '.join(part.reason for part in self._parts if part.reason)
         imu: ImuReadout | None = self.imu
-        mount: tuple[float, float] | None = (imu.deviation if imu is not None and not math.isnan(imu.measured[0])
-                                             else None)
+        deviation: tuple[float, float] | None = (imu.deviation if imu is not None and not math.isnan(imu.measured[0])
+                                                 else None)
         self.settings.health = verdict
-        self.status = CameraStatus(verdict, parts, reason, self.video.fps, mount)
+        self.status = CameraStatus(verdict, parts, reason, self.video.fps, deviation)

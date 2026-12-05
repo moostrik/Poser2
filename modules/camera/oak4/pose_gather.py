@@ -1,5 +1,5 @@
-"""The two-model chain's gather of one frame's poses: the points the pose model found in each crop cut of it
-(`add_pose_crop`), put into the frame, as one message made on the device by a `Script` (OAK4.md, pose chains)."""
+"""The pose pipeline's gather of one frame's poses: the points the pose model found in each crop cut of it
+(`add_pose_crop`), put into the frame, as one message made on the device by a `Script` (OAK4.md, pose pipelines)."""
 
 import inspect
 import struct

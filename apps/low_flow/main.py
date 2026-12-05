@@ -10,7 +10,7 @@ from collections.abc import Callable
 from functools import partial
 
 from modules.camera import CameraMasks, CameraHealth, CameraTracklets, ReprojectionPlacement, TiltCorrection, TrackletDict
-from modules.camera.oak4 import Camera, ModelChain, direct_size, picker_gates
+from modules.camera.oak4 import Camera, ModelPipeline, direct_size, picker_gates
 from modules.recording import Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
@@ -75,9 +75,9 @@ class LowFlowMain:
                 self.cameras.append(replay.Camera(self.player, cam, cam.sensor, cam.imu, None, i, correction, int(cam.rotation),
                                                   cam.requested_fps))
         else:
-            for i in range(num_cams):           # live, or in -sim fed the recordings: on CAMERA with its chain
+            for i in range(num_cams):           # live, or in -sim fed the recordings: on CAMERA with its model pipeline
                 self.cameras.append(Camera(self.settings.setup.camera.cameras[i], cam_id=i, clips=self.player,
-                                           model_chain=ModelChain.POSES_MASKS_L if on_camera else ModelChain.OFF,
+                                           model_pipeline=ModelPipeline.POSES_MASKS_L if on_camera else ModelPipeline.OFF,
                                            detector=perception.camera_person_detector, crop=perception.camera_pose_crop, max_players=max_players,
                                            reprojection_placement=ReprojectionPlacement.CAMERA if on_camera else ReprojectionPlacement.PC))
         self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
@@ -180,7 +180,7 @@ class LowFlowMain:
             self.recorder.expect_tracks(i, tracklets=True, poses=True)
 
     def _camera_perception(self, perception: PerceptionGroup, replaying: bool, max_players: int) -> None:
-        """The perception on the camera: its chain finds the people, tracks them, picks the players and finds their
+        """The perception on the camera: its model pipeline finds the people, tracks them, picks the players and finds their
         poses and masks; the PC takes them as they come, with no tracker of its own. In a replay the recording's
         players and poses come as the camera's; the recording holds no masks."""
         for group in (perception.person_detector_runner, perception.pose_detector_runner, perception.person_segmenter,

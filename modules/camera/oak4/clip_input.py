@@ -1,4 +1,4 @@
-"""An OAK4's clip input: a recorded clip frame sent into the device where the sensor's would enter, so its model chain
+"""An OAK4's clip input: a recorded clip frame sent into the device where the sensor's would enter, so its model pipeline
 and tracker run on it as on the sensor's (OAK4.md, the backend)."""
 
 import logging

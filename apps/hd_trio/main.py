@@ -5,7 +5,7 @@ import time
 from functools import partial
 
 from modules.camera import CameraFrame, CameraHealth, CameraTracklets, frame_size
-from modules.camera.oakd import Camera, ModelChain, WarpSettings
+from modules.camera.oakd import Camera, ModelPipeline, WarpSettings
 from modules.recording import Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
@@ -96,12 +96,12 @@ class HDTrioMain:
             else:
                 for i in range(num_cams):
                     cam = self.settings.setup.camera.cameras[i]
-                    self.cameras.append(Camera(cam, i, clips=self.player, warp=cam.warp, model_chain=ModelChain.PERSONS,
+                    self.cameras.append(Camera(cam, i, clips=self.player, warp=cam.warp, model_pipeline=ModelPipeline.PERSONS,
                                                detector=self.settings.setup.camera.camera_person_detector))
         else:
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(Camera(cam, i, warp=cam.warp, model_chain=ModelChain.PERSONS,
+                self.cameras.append(Camera(cam, i, warp=cam.warp, model_pipeline=ModelPipeline.PERSONS,
                                            detector=self.settings.setup.camera.camera_person_detector))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
         self.uploader = BatchUploader()    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread

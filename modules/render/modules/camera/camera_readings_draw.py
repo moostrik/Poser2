@@ -49,10 +49,10 @@ class CameraReadingsDraw(LayerBase):
         fps_color = _OFF_COLOR if status.parts.get('video', Verdict.GREY) > Verdict.GREEN else _OK_COLOR
         x: float = self._label(_MARGIN_PX, f'{status.fps:.1f} fps', fps_color) + _GAP_PX
 
-        if status.mount is None:
+        if status.deviation is None:
             self._label(x, 'no IMU', _UNMEASURED_COLOR)
             return
-        tilt, roll = status.mount
+        tilt, roll = status.deviation
 
         x = self._label(x, self._reading('T', tilt), self._mount_color(tilt)) + _GAP_PX
         self._label(x, self._reading('R', roll), self._mount_color(roll))

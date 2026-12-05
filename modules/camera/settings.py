@@ -41,7 +41,7 @@ class StreamSettings(BaseSettings):
     """A stream of a camera, the video or the depth: its verdict and the rate and latency it is measured at. A part
     that makes a stream extends it with its own settings."""
     health:         Field[Verdict] = Field(Verdict.GREY, access=Field.READ, widget=Widget.status,
-                                           description="The measured rate within its tolerance of the requested rate; grey without one")
+                                           description="The measured rate within its tolerance of the requested rate; gray without one")
     fps:            Field[float] = Field(0.0, access=Field.READ, description="Measured rate (/s)")
     latency:        Field[float] = Field(float('nan'), access=Field.READ, unit="ms", description="Capture to arrival on the PC, average (ms)")
 

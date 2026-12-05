@@ -91,7 +91,7 @@ class MotionFeature(BaseSettings):
 class PerceptionDevice(IntEnum):
     """Where the perception runs."""
     PC =        0       # the PC's detector, OC-SORT, tracker, pose model and RVM
-    CAMERA =    1       # the camera's chain: its players, poses and masks; in replay the recording's
+    CAMERA =    1       # the camera's model pipeline: its players, poses and masks; in replay the recording's
 
 
 class PerceptionGroup(BaseSettings):

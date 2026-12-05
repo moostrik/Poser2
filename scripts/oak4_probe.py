@@ -11,9 +11,9 @@
 
 Lists the devices depthai sees, opens the first (or the one named) through `Camera` exactly as an
 app would, and prints the frame rate, the frame type and size, the tracklets, with their keypoints
-under a pose chain, the depth with its alignment and drops, and the readings (exposure readback, tilt and roll from the IMU, the
+under a pose pipeline, the depth with its alignment and drops, and the readings (exposure readback, tilt and roll from the IMU, the
 lens) at the end. With no flags it runs Deep Flow's setup: color at P720 and 60 fps, the detector
-alone (`--no-model` leaves it out, `--two-models` runs the pose chain) and depth at
+alone (`--no-model` leaves it out, `--two-models` runs the pose pipeline) and depth at
 NEURAL_480. A failure names the depthai call, not an app.
 
 With `--recording` the camera is fed the folder's first chunk from its in marker (or `--start`), decoded into memory as
@@ -27,11 +27,11 @@ reading, which the image then shows beside it; `--swing` adds
 this tilt to every second frame, so a frame warped by another's reading shows. With `--two-models` the points of the
 compared frames are held against the same model (`--pose-model`) on the PC, with low_flow's settings, on the PC's own
 crop of that frame's box with the padding of `--app`.
-With `--live-sensor` the color sensor and the IMU run beside the fed chain in one pipeline, with `--live-depth` Neural
+With `--live-sensor` the color sensor and the IMU run beside the fed model pipeline in one pipeline, with `--live-depth` Neural
 Depth at `--depth` (`LiveSensors`). The depth is timed from its own capture, and the gaps in its captures are counted.
-With `--pc` the frames the camera hands back, without a model on the camera, go through the PC's stages (`PcChain`),
+With `--pc` the frames the camera hands back, without a model on the camera, go through the PC's stages (`PcStages`),
 and each stage's duration and arrival are reported; `--node-times` asks depthai for the time each of the camera's nodes
-takes, which slows the pipeline, so its arrivals are not the chain's.
+takes, which slows the pipeline, so its arrivals are not the model pipeline's.
 
 With `--compensation` the camera runs live without models or depth, auto exposure on, and steps the exposure
 compensation from −3 to +3; each step's mean brightness, exposure and ISO are reported.
@@ -60,7 +60,7 @@ sys.path.insert(0, str(ROOT))
 from modules.camera import CameraFrame, CameraPoses, CameraResolution, CameraTracklet, CameraTracklets, ClipFrame, \
     ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameReadings, FrameType, ReprojectionPlacement, \
     Rotation, SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
-from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPoseCropSettings, DepthModel, DepthSettings, ModelChain, Oak4CameraSettings, \
+from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPoseCropSettings, DepthModel, DepthSettings, ModelPipeline, Oak4CameraSettings, \
     get_device_list  # noqa: E402
 from modules.camera.oak4 import camera as oak4_camera  # noqa: E402
 from modules.camera.oak4.control import DepthControl, Oak4SensorControl  # noqa: E402
@@ -207,8 +207,8 @@ def spread(values: list[float]) -> str:
     return f'median {np.median(ms):.1f}, p95 {np.percentile(ms, 95):.1f}, max {ms.max():.1f} ms'
 
 
-class ChainOutputs:
-    """The two-model chain's tracklets and poses as the camera hands them on, by their frame's stamp, and their latencies:
+class PosePipelineOutputs:
+    """The pose pipeline's tracklets and poses as the camera hands them on, by their frame's stamp, and their latencies:
     the boxes' from the stamp to the join with the slots, the poses' to their callback, of the frames with a player."""
 
     def __init__(self, camera: Camera, join: SlotJoin) -> None:
@@ -288,21 +288,21 @@ def pc_model_settings(app: str, setup, pose_model: PoseDetectorModel) -> PcModel
                            model=pose_model, pose=perception.pose_detector, pose_runner=perception.pose_detector_runner)
 
 
-class ChainSettings(TypedDict):
-    """What a model chain runs by, as the camera takes it: the app's camera detector and pose crop settings and its
+class ModelPipelineSettings(TypedDict):
+    """What a model pipeline runs by, as the camera takes it: the app's camera detector and pose crop settings and its
     `max_players`."""
     detector: CameraPersonDetectorSettings
     crop: CameraPoseCropSettings
     max_players: int
 
 
-def chain_settings(setup) -> ChainSettings:
+def model_pipeline_settings(setup) -> ModelPipelineSettings:
     perception = setup.perception
-    return ChainSettings(detector=perception.camera_person_detector, crop=perception.camera_pose_crop,
-                         max_players=setup.max_players)
+    return ModelPipelineSettings(detector=perception.camera_person_detector, crop=perception.camera_pose_crop,
+                                 max_players=setup.max_players)
 
 
-class PcChain:
+class PcStages:
     """The PC's stages on the camera's frames, as the app's `main.py` wires them: the uploader, the person detector, the
     tracker, the crop and the pose model, without its other stages and its render. Each stage's samples and arrivals."""
 
@@ -440,10 +440,10 @@ while True:
 
 
 class LiveSensors:
-    """The sensors running beside the fed chain, in its pipeline, at the feed's rate, as the app's settings file asks for
+    """The sensors running beside the fed model pipeline, in its pipeline, at the feed's rate, as the app's settings file asks for
     them (the frame size, controls, depth filters and IR lights): with `color` the color sensor and the IMU, with
     `depth_model` Neural Depth and its IR lights. The color frames are counted on the camera and go no further, as a
-    live chain takes one source of frames; the IMU and the depth come to the PC as live, the depth with no color to pair
+    live model pipeline takes one source of frames; the IMU and the depth come to the PC as live, the depth with no color to pair
     with."""
 
     def __init__(self, settings: Oak4CameraSettings, live, color: bool, depth_model: DepthModel | None) -> None:
@@ -552,7 +552,7 @@ class PointsOnPc:
         return np.stack([x, y, scores[0]], axis=1)
 
 
-def report_points(frames: list[tuple[CameraFrame, int]], outputs: ChainOutputs, setup, models: PcModelSettings) -> None:
+def report_points(frames: list[tuple[CameraFrame, int]], outputs: PosePipelineOutputs, setup, models: PcModelSettings) -> None:
     """The camera's points of `frames` against those of the same model on the PC, in % of the box's height."""
     on_pc = PointsOnPc(setup.perception.camera_pose_crop, models, setup.max_players)
     off: list[float] = []
@@ -612,20 +612,20 @@ class ProbeCameraSettings(Oak4CameraSettings):
     ir_lights: Group[IrLightSettings] = Group(IrLightSettings)
 
 
-def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, placement: ReprojectionPlacement, setup, models: PcModelSettings, folder: Path, warm_up: float, seconds: float, image: str, start: int | None,
+def probe_recording(settings: Oak4CameraSettings, model_pipeline: ModelPipeline, placement: ReprojectionPlacement, setup, models: PcModelSettings, folder: Path, warm_up: float, seconds: float, image: str, start: int | None,
                     swing: float, with_pc: bool = False, node_times: bool = False, sensors: LiveSensors | None = None) -> int:
-    """The camera fed `folder`, its chain by the app's `setup`: `warm_up` s, then `seconds` measured and reported;
+    """The camera fed `folder`, its model pipeline by the app's `setup`: `warm_up` s, then `seconds` measured and reported;
     `with_pc`, the PC's stages on its frames; `sensors`, the sensors running beside."""
     nodes: NodeTimes | None = NodeTimes() if node_times else None
     clips = RecordingClips(folder, settings.requested_fps, warm_up + seconds, start, swing)
-    camera = Camera(settings, clips=clips, model_chain=model_chain, reprojection_placement=placement,
-                    **chain_settings(setup))
+    camera = Camera(settings, clips=clips, model_pipeline=model_pipeline, reprojection_placement=placement,
+                    **model_pipeline_settings(setup))
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed, without its image
     recent: deque[CameraFrame] = deque(maxlen=RECENT)   # the last ones with theirs
     straight: list[tuple[CameraFrame, int]] = []        # the ones straightened after the run, to hold against the PC's
     messages: list[CameraTracklets] = []
     handed: list[tuple[float, float]] = []              # each frame's stamp, and from its arrival to here: the copy out of its message
-    outputs: ChainOutputs | None = ChainOutputs(camera, camera.slot_join) if camera.slot_join is not None else None
+    outputs: PosePipelineOutputs | None = PosePipelineOutputs(camera, camera.slot_join) if camera.slot_join is not None else None
 
     def on_frame(frame: CameraFrame) -> None:
         if frame.arrival is not None:
@@ -639,13 +639,13 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, place
         recent.append(frame)
     camera.add_frame_callback(on_frame)
     camera.add_tracklet_callback(messages.append)
-    chain: PcChain | None = PcChain(camera, setup, models) if with_pc else None
+    pc_stages: PcStages | None = PcStages(camera, setup, models) if with_pc else None
     link: str = ''
     dropped: int = 0
     dropped_crops: int = 0
     dropped_poses: int = 0
-    if chain is not None:
-        chain.start()
+    if pc_stages is not None:
+        pc_stages.start()
     camera.start()
     try:
         clips.hand_info()
@@ -678,8 +678,8 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, place
             sensors.stop()
         camera.stop()
         camera.join(5.0)
-        if chain is not None:
-            chain.stop()
+        if pc_stages is not None:
+            pc_stages.stop()
     if not frames:
         logger.error('no frame came back')
         return 1
@@ -692,7 +692,7 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, place
     late = [message for message in messages if message.timestamp >= since]
     boxed = [message for message in late if message.tracklets]
     pointed = [message for message in boxed if outputs is not None and outputs.posed(message.timestamp)]
-    logger.info(f'RESULT {model_chain.name} on {folder.name}, {placement.name}, link {link}, '
+    logger.info(f'RESULT {model_pipeline.name} on {folder.name}, {placement.name}, link {link}, '
                 f'{span:.1f} s measured after {warm_up:.0f} s, cpu {sum(load) / len(load):.0f} %, highest {max(load):.0f} %')
     logger.info(f'RESULT sent {len(clips.sent)}, {(len(clips.sent) - warm) / span:.2f}/s; back {len(frames)}, '
                 f'{len(measured) / span:.2f}/s; dropped: clips {dropped}, crops {dropped_crops}, poses {dropped_poses}')
@@ -709,8 +709,8 @@ def probe_recording(settings: Oak4CameraSettings, model_chain: ModelChain, place
     logger.info(f'RESULT stage copy out of the message: {spread([s for stamp, s in handed if stamp >= since])}')
     if sensors is not None:
         sensors.report(since, span)
-    if chain is not None:
-        chain.report(since)
+    if pc_stages is not None:
+        pc_stages.report(since)
     if nodes is not None:
         nodes.report()
     if camera.slot_join is not None:
@@ -767,8 +767,8 @@ def probe_compensation(settings: Oak4CameraSettings, setup) -> int:
     settings.sensor.auto_exposure = True
     settings.sensor.exposure_compensation = COMPENSATION_STEPS[0]
     last: deque[CameraFrame] = deque(maxlen=1)
-    camera = Camera(settings, depth_model=DepthModel.OFF, model_chain=ModelChain.OFF,
-                    reprojection_placement=ReprojectionPlacement.PC, **chain_settings(setup))
+    camera = Camera(settings, depth_model=DepthModel.OFF, model_pipeline=ModelPipeline.OFF,
+                    reprojection_placement=ReprojectionPlacement.PC, **model_pipeline_settings(setup))
     camera.add_frame_callback(lambda frame: last.append(frame) if frame.kind == FrameType.VIDEO else None)
     rows: list[tuple[int, float, int, int]] = []
     camera.start()
@@ -817,15 +817,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--recording', default='', help='feed the camera this recording folder at --fps, without depth')
     parser.add_argument('--warm-up', type=float, default=WARM_UP, help='with --recording, the seconds fed before the measured ones')
     parser.add_argument('--live-sensor', action='store_true',
-                        help="with --recording, the color sensor and the IMU run beside the fed chain")
-    parser.add_argument('--live-depth', action='store_true', help='with --recording, Neural Depth at --depth runs beside the fed chain')
-    parser.add_argument('--app', choices=['low_flow', 'deep_flow'], default='low_flow', help="whose settings the chain, the PC's stages and the sensors beside a feed run by; the PC's models are low_flow's either way")
+                        help="with --recording, the color sensor and the IMU run beside the fed model pipeline")
+    parser.add_argument('--live-depth', action='store_true', help='with --recording, Neural Depth at --depth runs beside the fed model pipeline')
+    parser.add_argument('--app', choices=['low_flow', 'deep_flow'], default='low_flow', help="whose settings the model pipeline, the PC's stages and the sensors beside a feed run by; the PC's models are low_flow's either way")
     parser.add_argument('--interval', type=int, default=None, help="frames from one run of the PC's pose model to the next; left out, the app's")
     parser.add_argument('--image', default='', help='with --recording, write the last frame with its boxes and keypoints here')
     times = parser.add_mutually_exclusive_group()
     times.add_argument('--pc', action='store_true', help="with --recording, time the PC's stages on the frames, no model on the camera")
     times.add_argument('--node-times', action='store_true', help="with --recording, report the time each of the camera's nodes takes")
-    parser.add_argument('--model-chain', choices=[c.name for c in ModelChain], default=ModelChain.PERSONS.name,
+    parser.add_argument('--model-pipeline', choices=[c.name for c in ModelPipeline], default=ModelPipeline.PERSONS.name,
                         help='the models on the device')
     parser.add_argument('--pose-model', choices=[m.name for m in PoseDetectorModel], default=PoseDetectorModel.RTMPOSE_L.name,
                         help="the PC's pose model")
@@ -853,11 +853,11 @@ def main(argv: list[str] | None = None) -> int:
     settings.view_tilt = args.view_tilt or 0.0
     settings.initialize()
     pose_model = PoseDetectorModel[args.pose_model]
-    model_chain: ModelChain = ModelChain[args.model_chain]
+    model_pipeline: ModelPipeline = ModelPipeline[args.model_pipeline]
     placement: ReprojectionPlacement = (ReprojectionPlacement[args.placement] if args.placement
-                                        else ReprojectionPlacement.CAMERA if model_chain.poses else ReprojectionPlacement.PC)
+                                        else ReprojectionPlacement.CAMERA if model_pipeline.poses else ReprojectionPlacement.PC)
     if args.pc:
-        placement, model_chain = ReprojectionPlacement.PC, ModelChain.OFF
+        placement, model_pipeline = ReprojectionPlacement.PC, ModelPipeline.OFF
     setup = app_setup(args.app, args.interval)
     if args.compensation:
         return probe_compensation(settings, setup)
@@ -868,7 +868,7 @@ def main(argv: list[str] | None = None) -> int:
                 logger.error(f'{args.app} has no depth: --live-depth takes --app deep_flow')
                 return 1
             sensors = LiveSensors(settings, setup.camera.cam_0, args.live_sensor, DepthModel[args.depth] if args.live_depth else None)
-        return probe_recording(settings, model_chain, placement, setup, pc_model_settings(args.app, setup, pose_model),
+        return probe_recording(settings, model_pipeline, placement, setup, pc_model_settings(args.app, setup, pose_model),
                                Path(args.recording), args.warm_up, args.seconds, args.image, args.start, args.swing, with_pc=args.pc, node_times=args.node_times, sensors=sensors)
     depth_model: DepthModel = DepthModel.OFF if args.no_depth else DepthModel[args.depth]
     depth: DepthSettings = DepthSettings()
@@ -877,8 +877,8 @@ def main(argv: list[str] | None = None) -> int:
     frames: list[CameraFrame] = []
     depths: list[CameraFrame] = []
     tracklets: list[list[CameraTracklet]] = []
-    camera = Camera(settings, depth_model=depth_model, depth=depth, ir_lights=settings.ir_lights, model_chain=model_chain, reprojection_placement=placement,
-                    **chain_settings(setup))
+    camera = Camera(settings, depth_model=depth_model, depth=depth, ir_lights=settings.ir_lights, model_pipeline=model_pipeline, reprojection_placement=placement,
+                    **model_pipeline_settings(setup))
     camera.add_frame_callback(lambda frame: (frames if frame.kind == FrameType.VIDEO else depths).append(frame))
     poses: list[CameraPoses] = []
     tracker_latency: list[float] = []   # each tracklet message's, from its capture to its hand-over (ms)
@@ -945,10 +945,10 @@ def main(argv: list[str] | None = None) -> int:
                     f'{sample.roi.width:.2f}x{sample.roi.height:.2f}'
                     + (f', keypoints {found[-1].keypoints.shape} scores {found[-1].keypoints[:, 2].min():.2f}..'
                        f'{found[-1].keypoints[:, 2].max():.2f}' if found else ''))
-    elif model_chain != ModelChain.OFF:
+    elif model_pipeline != ModelPipeline.OFF:
         logger.info('no tracklet arrived: nobody in view, or the model did not run')
     if camera.slot_join is not None:
-        logger.info(f'pose chain: {camera.slot_join.joined} frames joined, {camera.tracklet_drops.total} without slots')
+        logger.info(f'pose pipeline: {camera.slot_join.joined} frames joined, {camera.tracklet_drops.total} without slots')
     logger.info(f'tilt {settings.imu.tilt_measured:+.1f} roll {settings.imu.roll_measured:+.1f} deg')
     return 0
 

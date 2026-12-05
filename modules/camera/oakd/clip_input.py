@@ -23,7 +23,7 @@ class ClipQueue(Protocol):
 
 class ClipInput:
     """One open device's clip queue: each clip frame goes in as the sensor would send it, planar BGR on a color
-    camera, grey on a mono one, stamped with its recorded capture and numbered from 0. The send is the hand-over to
+    camera, gray on a mono one, stamped with its recorded capture and numbered from 0. The send is the hand-over to
     the device; a gap in the numbers that come back is a clip frame dropped on the way."""
 
     def __init__(self, queue: ClipQueue, color: bool, expected_size: tuple[int, int], cam_id: int) -> None:

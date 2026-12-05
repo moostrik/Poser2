@@ -1,4 +1,4 @@
-"""The OAK-D's model chains, its detector and tracker: the blobs and their input size."""
+"""The OAK-D's model pipelines, its detector and tracker: the blobs and their input size."""
 
 # https://blobconverter.luxonis.com/
 
@@ -8,7 +8,7 @@ from pathlib import Path
 from depthai import TrackerType, OpenVINO
 
 
-class ModelChain(IntEnum):
+class ModelPipeline(IntEnum):
     """The models that run on the OAK-D on the frames it delivers."""
     OFF =       0       # no model: frames only
     PERSONS =   1       # YOLOv8n: boxes and their tracklets

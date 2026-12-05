@@ -52,7 +52,7 @@ One job: hand an app a camera. That is three things.
   frames carry their readings: the IMU's latest tilt and roll, its zero offset off, and the exposure and ISO.
 - The tracklet callback gets every message, an empty one too: no player is a tick as well; a camera without a
   detector never calls it. A consumer reads the tracklets as the latest value. An OAK's detector skips the
-  frames it has no time for. The tracker's rate is the perception chain's, not the camera's.
+  frames it has no time for. The tracker's rate is the perception's, not the camera's.
 - `connected` says whether the device is open now: a backend that keeps looking for its device (Vimba, both OAKs) is started
   without one and connects when it is there.
 - A backend's settings extend `CameraSettings` or `RigCameraSettings` with its device's fields, so the settings file keys
@@ -302,7 +302,7 @@ IMU and the sensor controls, as the IMU would report the camera on its bench and
 start, and hands each of its own video frames to the open clip input, none while the device is closed. The player
 hands each camera's `ClipInfo` once, before the first frame: whether the recording was straightened by its camera,
 its first frame's readings, its frames' size and lens, and whether they are still to be mirrored. The camera's first open waits for it, as the warp a raw clip needs is built from it. The callback makes the device's
-message (planar BGR, or grey) and sends it into the non-blocking queue: that send is the hand-over, as a thread of its
+message (planar BGR, or gray) and sends it into the non-blocking queue: that send is the hand-over, as a thread of its
 own would add a hop and a copy to every frame. A fed frame is stamped with its recorded capture (`ClipFrame.timestamp`,
 on the play's clock), so the device's tracklets come back stamped with it through `capture_time` **(deduction: the
 tracker keeps its input frame's stamp, and depthai 2's clock reads the same counter as `perf_counter`)**; a frame
@@ -341,19 +341,19 @@ panel.
 ## The cameras' health
 
 Health is judged at each level, each part by its own writer, on the app's tick (the camera's `update`), and each
-verdict is the `health` at the top of its part's group (`Verdict`: grey, green, amber, red):
+verdict is the `health` at the top of its part's group (`Verdict`: gray, green, amber, red):
 
-| Part    | Amber                                                                             | Grey                          |
+| Part    | Amber                                                                             | Gray                          |
 |---------|-----------------------------------------------------------------------------------|-------------------------------|
 | stream  | its rate more than `FPS_TOLERANCE` (5 %) off `requested_fps` (`StreamMeter`)      | no requested rate (webcam)    |
 | IMU     | a tilt or roll deviation past `TILT_STEP` (0.25°) (`ImuReadout.check`)            |                               |
 
 The camera's verdict (`CameraParts`) is red when it does not run, amber on another link than the user's (the OAK4's
-`link_used` against `link`), else the worst of its parts', grey counted as green; its reason is the parts' reasons.
+`link_used` against `link`), else the worst of its parts', gray counted as green; its reason is the parts' reasons.
 `CameraSource.status()` hands it as a `CameraStatus`: the verdict, each part's by name, the reason, the video's rate
 and the IMU's deviation. `CameraHealth` asks each camera's status on the render tick and pins one light on the panel,
 `health`, the worst camera's, because the groups themselves sit deep in the panel, where a readout goes to be
-ignored. It is grey until 10 s after its first update; as a camera turns worse one line in the log names it and why.
+ignored. It is gray until 10 s after its first update; as a camera turns worse one line in the log names it and why.
 Which camera and value is off is drawn on that camera's own view too (`CameraReadingsDraw`, from its status).
 
 - A camera without an IMU has no IMU part: that is the board, nothing to fix on site; its view says `no IMU`.
@@ -363,7 +363,7 @@ Which camera and value is off is drawn on that camera's own view too (`CameraRea
   stays within the step; a device warp, fixed at open, turns amber when its tripod moved, and Straighten fixes it
   ([The OAK-D](#the-oak-d)). A camera without a correction is judged against none (`uncorrected`).
 - The streams judged are those the camera has: its video, and the OAK4's and the replay's depth where it is shown.
-  The tracker's and the poses' rates are the perception chain's, not the camera's.
+  The tracker's and the poses' rates are the perception's, not the camera's.
 - A camera keeps whether it runs itself and writes it into its group (`running`), set where it opens and closes: the
   OAK4 at an open that fails, a close, and when its frames stop for `FRAME_TIMEOUT` (5 s), which is how it sees a
   lost connection; the OAK-D at its open and close; the Vimba camera while it streams; a replay from its start to its
@@ -475,10 +475,10 @@ and carries the warp's reprojection (`warp_reprojection_of`) and the mirror, for
 at `view_tilt`, roll 0, until the IMU reads, and is made anew when the IMU's tilt or roll moves `TILT_STEP`, as the
 OAK4's color frame; it has no Straighten. The exposure region is in the sensor's own frame.
 
-**The detector.** What runs on the device is a model chain, a list of the camera's own compiled models: each backend
-has its own `ModelChain`, which its app passes to the constructor. The OAK-D's runs `OFF` or `PERSONS`, its YOLOv8n
-and the device's tracker, `square` picking the blob; the OAK4's chains follow from where the poses are made
-([OAK4.md](oak4/OAK4.md#the-backend)). A chain's detector takes its confidence and its
+**The detector.** What runs on the device is a model pipeline, a list of the camera's own compiled models: each backend
+has its own `ModelPipeline`, which its app passes to the constructor. The OAK-D's runs `OFF` or `PERSONS`, its YOLOv8n
+and the device's tracker, `square` picking the blob; the OAK4's model pipelines follow from where the poses are made
+([OAK4.md](oak4/OAK4.md#the-backend)). A model pipeline's detector takes its confidence and its
 overlap (IoU) from the camera's person detector settings (`CameraPersonDetectorSettings`): the OAK-D at each open,
 as depthai 2 fixes them in the pipeline, the OAK4 live. The wide blobs are built on tools.luxonis.com from the stock ultralytics yolov8n weights,
 OpenVINO 2022.1, at 512 x 448 for the tall cylindrical frame (1280 x 1152 at P800 is 1.111; 512 x 448 is 1.143; the
@@ -561,11 +561,11 @@ sync (`CameraSync`) is `modules/perception`'s, beside `PerceptionFrameJoin`.
 
 Kept, and listed so a reader knows what is live:
 
-| Code                             | Runs when                                            | In a settings file |
-|----------------------------------|------------------------------------------------------|-------------|
-| `SlotJoin`, `add_pose_chain`     | deep_flow; low_flow's `device` `CAMERA`              | both        |
-| `add_detector_chain`             | an app passes the OAK4 `PERSONS`; none does          | none        |
-| `vimba`, `webcam`                | smile's image source                                 | smile       |
-| `oakd.Camera` with `clips`       | hd_trio and white_space in -sim, `replay` off        | both        |
-| `oak4.Camera` with `clips`       | low_flow and deep_flow in -sim, `replay` off         | none        |
+| Code                            | Runs when                                     | In a settings file |
+|---------------------------------|-----------------------------------------------|--------------------|
+| `SlotJoin`, `add_pose_pipeline` | deep_flow; low_flow's `device` `CAMERA`       | both               |
+| `add_detector_pipeline`         | an app passes the OAK4 `PERSONS`; none does   | none               |
+| `vimba`, `webcam`               | smile's image source                          | smile              |
+| `oakd.Camera` with `clips`      | hd_trio and white_space in -sim, `replay` off | both               |
+| `oak4.Camera` with `clips`      | low_flow and deep_flow in -sim, `replay` off  | none               |
 

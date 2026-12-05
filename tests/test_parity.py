@@ -1,7 +1,7 @@
 """Guard test for the rules the camera's pipeline and the PC's both run, each its own copy: the same players and boxes go
 through both, and any difference fails. The camera's side runs from the crop Script's source, as the device runs it;
 the PC's through its tracker, crop step and pose box. Their default values are held equal too. Needs depthai 3
-(`.venv`), where the camera's chain is built; skipped elsewhere."""
+(`.venv`), where the camera's model pipeline is built; skipped elsewhere."""
 
 import random
 import struct
@@ -213,7 +213,7 @@ CASES: dict[str, list['Step']] = {
 }
 
 
-@unittest.skipUnless(DEPTHAI_3, "the camera's chain is built on depthai 3 (.venv)")
+@unittest.skipUnless(DEPTHAI_3, "the camera's model pipeline is built on depthai 3 (.venv)")
 class PickerParityTest(unittest.TestCase):
     """The players the camera's picker and the PC's hold, frame by frame, and when each one ends."""
 
@@ -283,7 +283,7 @@ def random_points(rng: random.Random) -> list[tuple[float, float, float]]:
             for _ in range(17)]
 
 
-@unittest.skipUnless(DEPTHAI_3, "the camera's chain is built on depthai 3 (.venv)")
+@unittest.skipUnless(DEPTHAI_3, "the camera's model pipeline is built on depthai 3 (.venv)")
 class CropParityTest(unittest.TestCase):
     """The crop of a found player and the box of a lost one's last pose, on the camera and on the PC."""
 
@@ -317,7 +317,7 @@ class CropParityTest(unittest.TestCase):
                     self.assertAlmostEqual(a, b, delta=1e-6 * max(FRAME))
 
 
-@unittest.skipUnless(DEPTHAI_3, "the camera's chain is built on depthai 3 (.venv)")
+@unittest.skipUnless(DEPTHAI_3, "the camera's model pipeline is built on depthai 3 (.venv)")
 class DefaultsParityTest(unittest.TestCase):
     """The values both pipelines start from."""
 

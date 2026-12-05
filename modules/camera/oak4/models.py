@@ -1,4 +1,4 @@
-"""The models on the OAK4 and its tracker: its model chains, each a list of its own compiled models, and their archives."""
+"""The models on the OAK4 and its tracker: its model pipelines, each a list of its own compiled models, and their archives."""
 
 import logging
 from dataclasses import dataclass
@@ -9,8 +9,8 @@ import depthai as dai
 logger = logging.getLogger(__name__)
 
 
-class ModelChain(IntEnum):
-    """The models that run on the OAK4 on the frames it delivers; every chain but OFF finds the persons and tracks them.
+class ModelPipeline(IntEnum):
+    """The models that run on the OAK4 on the frames it delivers; every model pipeline but OFF finds the persons and tracks them.
     The detectors' parsers run no NMS: the suppression runs on the camera (`nms`)."""
     OFF =           0       # no model: frames only
     PERSONS =       1       # YOLO26n: boxes and their tracklets
@@ -21,14 +21,14 @@ class ModelChain(IntEnum):
 
     @property
     def poses(self) -> bool:
-        """The chain poses its players on the camera."""
-        models: ChainModels | None = CHAINS.get(self)
+        """The model pipeline poses its players on the camera."""
+        models: PipelineModels | None = PIPELINES.get(self)
         return models is not None and models.pose is not None
 
 
 @dataclass(frozen=True)
-class ChainModels:
-    """A chain's archives in `data/models`: its detector's, and its pose model's on each player's crop, None without;
+class PipelineModels:
+    """A model pipeline's archives in `data/models`: its detector's, and its pose model's on each player's crop, None without;
     `masks`, its detector gives each frame's mask. Each input size is read off its archive."""
     detector: str
     pose: str | None = None
@@ -41,15 +41,15 @@ YOLO26N_SEG_ARCHIVE: str =  'yolo26n_seg_coco_640x512_rvc4.tar.xz'
 RTMPOSE_L_ARCHIVE: str =    'rtmpose_l_384x288_rvc4.tar.xz'
 RTMPOSE_M_ARCHIVE: str =    'rtmpose_m_256x192_rvc4.tar.xz'
 
-CHAINS: dict[ModelChain, ChainModels] = {
-    ModelChain.PERSONS:       ChainModels(YOLO26N_ARCHIVE),
-    ModelChain.POSES_L:       ChainModels(YOLO26N_ARCHIVE, RTMPOSE_L_ARCHIVE),
-    ModelChain.POSES_M:       ChainModels(YOLO26N_ARCHIVE, RTMPOSE_M_ARCHIVE),
-    ModelChain.POSES_MASKS_L: ChainModels(YOLO26N_SEG_ARCHIVE, RTMPOSE_L_ARCHIVE, masks=True),
-    ModelChain.POSES_MASKS_M: ChainModels(YOLO26N_SEG_ARCHIVE, RTMPOSE_M_ARCHIVE, masks=True),
+PIPELINES: dict[ModelPipeline, PipelineModels] = {
+    ModelPipeline.PERSONS:       PipelineModels(YOLO26N_ARCHIVE),
+    ModelPipeline.POSES_L:       PipelineModels(YOLO26N_ARCHIVE, RTMPOSE_L_ARCHIVE),
+    ModelPipeline.POSES_M:       PipelineModels(YOLO26N_ARCHIVE, RTMPOSE_M_ARCHIVE),
+    ModelPipeline.POSES_MASKS_L: PipelineModels(YOLO26N_SEG_ARCHIVE, RTMPOSE_L_ARCHIVE, masks=True),
+    ModelPipeline.POSES_MASKS_M: PipelineModels(YOLO26N_SEG_ARCHIVE, RTMPOSE_M_ARCHIVE, masks=True),
 }
 DETECTOR_SIZE: tuple[int, int] = (640, 512)     # (width, height): the detectors' input, and their masks'
-NUM_KEYPOINTS: int = 17                 # the points of every chain's pose model, COCO's
+NUM_KEYPOINTS: int = 17                 # the points of every model pipeline's pose model, COCO's
 KEYPOINTS_OUTPUT: str = 'keypoints'     # RTMPose's in its archives, (1, NUM_KEYPOINTS, 3): x and y normalized to the crop, and the score
 
 TRACKER_TYPE: dai.TrackerType = dai.TrackerType.SHORT_TERM_IMAGELESS    # this chip has no ZERO_TERM_IMAGELESS, the `oakd` backend's type

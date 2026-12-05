@@ -11,7 +11,7 @@ from modules.camera import CameraResolution, ClipInfo, FrameReadings, Reprojecti
 from modules.camera.geometry import unroll_imu_frame
 from modules.camera.oakd.imu import IMU_BOARD_ROLL
 from modules.camera.tests.test_imu_readout import gravity
-from modules.camera.oakd.models import ModelChain
+from modules.camera.oakd.models import ModelPipeline
 from modules.camera.oakd import Camera, OakCameraSettings, WarpSettings
 from modules.camera.oakd import camera as oak_camera
 from modules.camera.oakd import warp_mesh as oak_warp_mesh
@@ -119,13 +119,13 @@ class PcTest(unittest.TestCase):
     def test_the_reprojection_follows_the_imu_by_the_step(self) -> None:
         self.camera.imu.hold(10.25, 0.0)
         self.camera.update(1.0)
-        assert self.camera.status().mount is not None
-        self.assertTrue(math.isnan(self.camera.status().mount[0]))     # at the view tilt: nothing corrected yet
+        assert self.camera.status().deviation is not None
+        self.assertTrue(math.isnan(self.camera.status().deviation[0]))     # at the view tilt: nothing corrected yet
         self.camera._follow_imu(10.0, 0.0)
         first = self.camera._reprojection
         self.assertEqual(self.camera.mount_config.tilt, 10.0)
         self.camera.update(2.0)
-        self.assertEqual(self.camera.status().mount, (0.25, 0.0))
+        self.assertEqual(self.camera.status().deviation, (0.25, 0.0))
         self.camera._follow_imu(10.1, 0.0)
         self.assertIs(self.camera._reprojection, first)                # below the step
         self.camera._follow_imu(10.5, 0.0)
@@ -182,14 +182,14 @@ class RefusalTest(unittest.TestCase):
             camera._close()
 
 
-class ModelChainTest(unittest.TestCase):
-    def test_every_chain_opens(self) -> None:
-        for chain in ModelChain:
-            self.assertEqual(Camera(OakCameraSettings(device_id='A'), model_chain=chain, detector=MagicMock()).model_chain, chain)
+class ModelPipelineTest(unittest.TestCase):
+    def test_every_model_pipeline_opens(self) -> None:
+        for model_pipeline in ModelPipeline:
+            self.assertEqual(Camera(OakCameraSettings(device_id='A'), model_pipeline=model_pipeline, detector=MagicMock()).model_pipeline, model_pipeline)
 
     def test_the_detector_refuses_an_app_without_its_thresholds(self) -> None:
         with self.assertRaisesRegex(ValueError, 'PERSONS takes the thresholds'):
-            Camera(OakCameraSettings(device_id='A'), model_chain=ModelChain.PERSONS)
+            Camera(OakCameraSettings(device_id='A'), model_pipeline=ModelPipeline.PERSONS)
 
 
 class OrientationAtOpenTest(unittest.TestCase):
@@ -218,8 +218,8 @@ class OrientationAtOpenTest(unittest.TestCase):
         self.assertAlmostEqual(camera.mount_config.roll, 1.5)          # less the zero offset and the rotation
         camera.imu.hold(14.0, 181.0)                                    # the zero offset off, the rotation held
         camera.update(1.0)
-        assert camera.status().mount is not None
-        tilt, roll = camera.status().mount
+        assert camera.status().deviation is not None
+        tilt, roll = camera.status().deviation
         self.assertEqual(tilt, 1.0)
         self.assertAlmostEqual(roll, -0.5)
 
@@ -235,7 +235,7 @@ class OrientationAtOpenTest(unittest.TestCase):
         self.assertAlmostEqual(camera.mount_config.roll, -0.5)          # less the zero offset
         camera.imu.hold(-1.0, -0.5)
         camera.update(1.0)
-        self.assertEqual(camera.status().mount, (0.0, 0.0))
+        self.assertEqual(camera.status().deviation, (0.0, 0.0))
 
     def test_a_clip_camera_takes_no_calibration(self) -> None:
         camera = self.camera(clips=MagicMock(), tilt=14.0, roll=2.0)

@@ -171,7 +171,7 @@ class ClipCameraTest(unittest.TestCase):
         self.assertEqual([f.reprojection.tilt if f.reprojection is not None else None for f in frames], [-10.0, -20.0, None])
         self.assertEqual([f.reprojection.roll if f.reprojection is not None else None for f in frames], [-2.0, -3.0, None])
         camera.update(1.0)
-        self.assertIsNone(camera.status().mount)        # the last frame came without a reading
+        self.assertIsNone(camera.status().deviation)        # the last frame came without a reading
 
     def test_a_straightened_recording_s_frames_carry_no_reprojection(self) -> None:
         for straightened in (True, None):

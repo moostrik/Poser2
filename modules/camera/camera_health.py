@@ -18,7 +18,7 @@ class CameraHealthSettings(BaseSettings):
 
 
 class CameraHealth:
-    """The cameras' verdicts combined into the rig's one light: the worst camera's, grey for `START_TIME` after the
+    """The cameras' verdicts combined into the rig's one light: the worst camera's, gray for `START_TIME` after the
     first update, as a camera takes seconds to open; as a camera's verdict turns worse, its reason in the log."""
 
     def __init__(self, sources: Sequence[HasCameraStatus], settings: CameraHealthSettings) -> None:

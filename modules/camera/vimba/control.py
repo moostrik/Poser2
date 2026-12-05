@@ -86,8 +86,8 @@ class SensorControl:
         self._sync('frame_rate', float(self.settings.requested_fps), lambda v: self._set(camera, 'AcquisitionFrameRateAbs', v))
         s: VimbaSensorSettings = self.sensor
         self._sync('auto_target', int(s.target_brightness), lambda v: all([self._set(camera, 'ExposureAutoTarget', v), self._set(camera, 'GainAutoTarget', v)]))
-        self._sync('exposure_max', float(s.exposure_max), lambda v: self._set(camera, 'ExposureAutoMax', v))
-        self._sync('gain_max', float(s.gain_max), lambda v: self._set(camera, 'GainAutoMax', v))
+        self._sync('auto_exposure_limit', float(s.auto_exposure_limit), lambda v: self._set(camera, 'ExposureAutoMax', v))
+        self._sync('auto_gain_limit', float(s.auto_gain_limit), lambda v: self._set(camera, 'GainAutoMax', v))
         self._auto_or_manual(camera, 'exposure', s.auto_exposure, 'ExposureAuto', 'ExposureTimeAbs')
         self._auto_or_manual(camera, 'gain', s.auto_gain, 'GainAuto', 'Gain')
         self._read_actual(camera)

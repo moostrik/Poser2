@@ -1,4 +1,4 @@
-"""The join of the two-model chain's tracklets and its crop lists per frame, which name the players' slots."""
+"""The join of the pose pipeline's tracklets and its crop lists per frame, which name the players' slots."""
 
 from collections.abc import Callable
 from dataclasses import dataclass

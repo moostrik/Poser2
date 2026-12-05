@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import depthai as dai
 
 from modules.camera import CameraPoses, CameraTracklets, ReprojectionPlacement
-from modules.camera.oak4 import ModelChain, Oak4CameraSettings
+from modules.camera.oak4 import ModelPipeline, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.depth_match import WAITING, DepthMatch
 from modules.camera.oak4.pipeline import DEPTH_STREAM, CONFIDENCE_STREAM
@@ -43,7 +43,7 @@ class DropReadingsTest(unittest.TestCase):
         self.addCleanup(DropWarning.clear)
 
     def test_a_frame_the_join_drops_shows_in_the_readings(self) -> None:
-        camera = Camera(Oak4CameraSettings(), model_chain=ModelChain.POSES_L, detector=MagicMock(),
+        camera = Camera(Oak4CameraSettings(), model_pipeline=ModelPipeline.POSES_L, detector=MagicMock(),
                         crop=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
         assert camera.slot_join is not None
         camera.slot_join.put_tracklets(1, 0.0, [])              # its crop list never comes
@@ -51,7 +51,7 @@ class DropReadingsTest(unittest.TestCase):
         self.assertEqual((tally(), camera.tracklet_drops.total), (1, 1))
 
     def test_a_lost_pose_message_is_counted_and_the_tracklets_keep_their_slots(self) -> None:
-        camera = Camera(Oak4CameraSettings(), model_chain=ModelChain.POSES_L, detector=MagicMock(),
+        camera = Camera(Oak4CameraSettings(), model_pipeline=ModelPipeline.POSES_L, detector=MagicMock(),
                         crop=MagicMock(), reprojection_placement=ReprojectionPlacement.CAMERA)
         tracklets: list[CameraTracklets] = []
         poses: list[CameraPoses] = []
@@ -80,7 +80,7 @@ class DropReadingsTest(unittest.TestCase):
         self.assertEqual((tally(), camera.crop_drops.total), (1, 1))
 
     def test_with_the_detector_alone_a_frame_without_tracklets_is_counted(self) -> None:
-        camera = Camera(Oak4CameraSettings(), model_chain=ModelChain.PERSONS, detector=MagicMock())
+        camera = Camera(Oak4CameraSettings(), model_pipeline=ModelPipeline.PERSONS, detector=MagicMock())
         for number in (4, 5, 8):
             camera._tracker_callback('', message(number, b'', dai.Clock.now(), tracklets=[]))
         self.assertEqual((tally(), camera.tracklet_drops.total), (2, 2))

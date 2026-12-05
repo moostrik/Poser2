@@ -40,7 +40,7 @@
           "contrast": 0,
           "saturation": 0,
           "sharpness": 0,
-          "denoise": 1,
+          "luma_denoise": 1,
           "chroma_denoise": 1
         }
       },

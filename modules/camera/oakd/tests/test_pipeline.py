@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 import depthai as dai
 
 from modules.camera import CameraResolution
-from modules.camera.oakd.models import ModelChain
+from modules.camera.oakd.models import ModelPipeline
 from modules.camera.geometry import MountConfig
 from modules.camera.oakd import pipeline as oak_pipeline
 from modules.camera.oakd.pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, \
@@ -22,7 +22,7 @@ MOUNT = MountConfig(rotation=0, mirror=True, tilt=0.0, fov=127.0)
 
 
 def build(**kwargs) -> dai.Pipeline:
-    options = dict(models='data/models', fps=30.0, color=False, square=True, model_chain=ModelChain.PERSONS,
+    options = dict(models='data/models', fps=30.0, color=False, square=True, model_pipeline=ModelPipeline.PERSONS,
                    resolution=CameraResolution.P800, mount=MOUNT, detector=MagicMock(confidence=0.4, overlap=0.6))
     options.update(kwargs)
     pipeline = dai.Pipeline()
@@ -87,7 +87,7 @@ class DevicePipelineTest(unittest.TestCase):
         self.assertAlmostEqual(network.getIouThreshold(), 0.6)
 
     def test_without_a_model_there_is_no_detector_branch(self) -> None:
-        p = build(model_chain=ModelChain.OFF)
+        p = build(model_pipeline=ModelPipeline.OFF)
         self.assertEqual(node_names(p), {'MonoCamera', 'XLinkIn', 'Warp', 'XLinkOut', 'IMU', 'SystemLogger'})
         self.assertEqual(streams(p, dai.node.XLinkOut), {VIDEO_STREAM, IMU_STREAM, SYSTEM_STREAM})
 

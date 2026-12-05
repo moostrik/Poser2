@@ -10,10 +10,10 @@
         "target_brightness": 33,
         "exposure": 33000.0,
         "auto_exposure": true,
-        "exposure_max": 20000.0,
+        "auto_exposure_limit": 20000.0,
         "gain": 0.0,
         "auto_gain": true,
-        "gain_max": 15.0,
+        "auto_gain_limit": 15.0,
         "balance_red": 1.61,
         "balance_blue": 2.04,
         "auto_balance": true,
@@ -57,7 +57,7 @@
           "brightness": 0,
           "contrast": 0,
           "saturation": 0,
-          "denoise": 0,
+          "luma_denoise": 0,
           "chroma_denoise": 0,
           "sharpness": 0
         }

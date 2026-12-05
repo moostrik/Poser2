@@ -8,8 +8,8 @@ require_backend('oak4')
 
 from .camera import     Camera
 from .device import     CameraLink, get_device_list
-from .models import     ModelChain, DETECTOR_SIZE, KEYPOINTS_OUTPUT, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE
+from .models import     ModelPipeline, KEYPOINTS_OUTPUT, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE
 from .sensor import     DepthModel, direct_size
-from .pose_crop import  CameraEnterSettings, CameraPoseCropSettings, CameraStaySettings, picker_gates
+from .pose_crop import  CameraPoseCropSettings, picker_gates
 from .settings import   DepthSettings, Oak4CameraSettings
 from ..oak_device import CameraPersonDetectorSettings, IrLightSettings

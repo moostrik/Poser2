@@ -159,7 +159,7 @@ class ColorSensorControl(SensorControl):
             (ColorSensorSettings.brightness,        self._on_brightness),
             (ColorSensorSettings.contrast,          self._on_contrast),
             (ColorSensorSettings.saturation,        self._on_saturation),
-            (ColorSensorSettings.denoise,           self._on_luma_denoise),
+            (ColorSensorSettings.luma_denoise,      self._on_luma_denoise),
             (ColorSensorSettings.chroma_denoise,    self._on_chroma_denoise),
             (ColorSensorSettings.sharpness,         self._on_sharpness),
         ])
@@ -222,7 +222,7 @@ class ColorSensorControl(SensorControl):
 
     def _on_luma_denoise(self, value=None) -> None:
         ctrl = dai.CameraControl()
-        ctrl.setLumaDenoise(self.color.denoise)
+        ctrl.setLumaDenoise(self.color.luma_denoise)
         self._send(ctrl)
 
     def _on_chroma_denoise(self, value=None) -> None:

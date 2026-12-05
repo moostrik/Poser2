@@ -36,7 +36,7 @@ class TestStreamMeter(unittest.TestCase):
         self.assertEqual(meter.settings.health, Verdict.AMBER)
         self.assertEqual(meter.reason, 'video 20.0 fps of 30')
 
-    def test_without_a_requested_rate_it_is_grey(self) -> None:
+    def test_without_a_requested_rate_it_is_gray(self) -> None:
         meter = _meter('video', 20.0)
         meter.update(1.0)
         self.assertEqual(meter.settings.health, Verdict.GREY)
@@ -81,7 +81,7 @@ class TestCameraParts(unittest.TestCase):
         parts.update(True)
         self.assertEqual(parts.status.verdict, Verdict.GREEN)
         self.assertEqual(parts.status.parts, {'video': Verdict.GREEN, 'depth': Verdict.GREEN, 'imu': Verdict.GREEN})
-        self.assertEqual(parts.status.mount, (0.0, 0.0))
+        self.assertEqual(parts.status.deviation, (0.0, 0.0))
 
     def test_it_is_the_worst_part_s(self) -> None:
         parts = self.parts(depth=20.0, bumped=True)
@@ -89,13 +89,13 @@ class TestCameraParts(unittest.TestCase):
         self.assertEqual(parts.settings.health, Verdict.AMBER)
         self.assertTrue(parts.status.reason.startswith('depth 20.0 fps of 30, bumped'))
 
-    def test_a_grey_part_counts_as_green(self) -> None:
+    def test_a_gray_part_counts_as_green(self) -> None:
         video = _meter('video', 20.0)
         video.update(1.0)
         parts = CameraParts(_initialized(SourceSettings()), video)
         parts.update(True)
         self.assertEqual(parts.status.verdict, Verdict.GREEN)
-        self.assertIsNone(parts.status.mount)
+        self.assertIsNone(parts.status.deviation)
 
 
 if __name__ == '__main__':

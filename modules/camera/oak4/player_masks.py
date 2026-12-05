@@ -1,5 +1,5 @@
-"""The two-model chain's player masks: the detector's mask of each frame, its detections labeled with the slot of the
-player each one is, made on the device by a `Script` after the tracker (OAK4.md, pose chains)."""
+"""The pose pipeline's player masks: the detector's mask of each frame, its detections labeled with the slot of the
+player each one is, made on the device by a `Script` after the tracker (OAK4.md, pose pipelines)."""
 
 import inspect
 

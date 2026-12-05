@@ -1,5 +1,5 @@
 """An OAK-D fed a recording: a clip frame goes into the clip queue as the sensor would send it, planar BGR on a color
-camera, grey on a mono one, stamped with its recorded capture; the camera hands only its own video frames to the open
+camera, gray on a mono one, stamped with its recorded capture; the camera hands only its own video frames to the open
 device. Runs without a device (a fake queue), on a depthai 2 install (`.venv-oakd`)."""
 
 import unittest
@@ -45,7 +45,7 @@ class ClipInputTest(unittest.TestCase):
         np.testing.assert_array_equal(data[48:], 30)
         self.assertAlmostEqual(sent.getTimestamp().total_seconds(), 12.5, places=6)
 
-    def test_a_mono_camera_takes_it_grey(self) -> None:
+    def test_a_mono_camera_takes_it_gray(self) -> None:
         queue = FakeQueue()
         ClipInput(queue, False, (6, 4), 0).send(clip(bgr()))
         sent = queue.sent[0]

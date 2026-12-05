@@ -6,6 +6,6 @@ from .. import require_backend
 require_backend('oakd')
 
 from .camera import     Camera
-from .models import     ModelChain
+from .models import     ModelPipeline
 from .settings import   OakCameraSettings, OakSensorSettings, OakColorSensorSettings
 from ..oak_device import CameraPersonDetectorSettings, WarpSettings

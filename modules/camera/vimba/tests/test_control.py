@@ -94,7 +94,7 @@ class TestSensorControl(unittest.TestCase):
 
     def test_the_auto_target_goes_to_exposure_and_gain(self):
         self.settings.target_brightness = 30
-        self.settings.exposure_max = 20000.0
+        self.settings.auto_exposure_limit = 20000.0
         self.control.update(self.camera)
         self.assertEqual(self.camera.written('ExposureAutoTarget'), [30])
         self.assertEqual(self.camera.written('GainAutoTarget'), [30])

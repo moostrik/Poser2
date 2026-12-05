@@ -1,4 +1,4 @@
-"""The rig's camera health: the worst camera's verdict as its one light, grey at the start, and the log line as a
+"""The rig's camera health: the worst camera's verdict as its one light, gray at the start, and the log line as a
 camera turns worse. It asks stand-in cameras their status, so the interesting cases (one camera out of four off) need
 no hardware."""
 
@@ -28,7 +28,7 @@ def _judged(sources: list[_Source]) -> CameraHealthSettings:
 
 
 class TestCameraHealth(unittest.TestCase):
-    def test_it_is_grey_for_10_s(self) -> None:
+    def test_it_is_gray_for_10_s(self) -> None:
         settings = CameraHealthSettings()
         health = CameraHealth([_Source(Verdict.RED, 'not running')], settings)
         with self.assertNoLogs('modules.camera.camera_health', 'WARNING'):

@@ -23,7 +23,7 @@ from modules.utils import Broadcast, DropWarning, Waker
 from .clip_input import ClipInput
 from .device import get_device_list
 from .imu import IMU_BOARD_ROLL
-from .models import ModelChain
+from .models import ModelPipeline
 from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, CONTROL_STREAM, CLIPS_STREAM, \
     SYSTEM_STREAM
 from .settings import OakCameraSettings
@@ -43,14 +43,14 @@ class Camera(Thread):
 
     def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None,
                  warp: WarpSettings | None = None,
-                 model_chain: ModelChain = ModelChain.OFF,
+                 model_pipeline: ModelPipeline = ModelPipeline.OFF,
                  detector: CameraPersonDetectorSettings | None = None) -> None:
         """Its sensor group's kind says which sensor gives the video: a `ColorSensorSettings` the color one, with its
         controls, else the mono one. `warp`: the app's device warp calibration and Straighten, at CAMERA; None, the warp at 0 and 0 with no Straighten.
-        `model_chain`: the models that run on the camera, its detector with the thresholds of `detector`, read at
+        `model_pipeline`: the models that run on the camera, its detector with the thresholds of `detector`, read at
         each open."""
-        if model_chain != ModelChain.OFF and detector is None:
-            raise ValueError(f'the OAK-D: model_chain {model_chain.name} takes the thresholds of a detector, which this '
+        if model_pipeline != ModelPipeline.OFF and detector is None:
+            raise ValueError(f'the OAK-D: model_pipeline {model_pipeline.name} takes the thresholds of a detector, which this '
                              f'app has not')
         super().__init__()
         self.stop_event = Event()
@@ -63,10 +63,10 @@ class Camera(Thread):
         # FIXED SETTINGS (read from INIT fields once)
         self.device_id: str =           settings.device_id
         self.model_path: str =          settings.model_path
-        self.fps: float =               settings.requested_fps
+        self.requested_fps: float =     settings.requested_fps
         self.square: bool =             settings.square
         self.color: bool =              isinstance(settings.sensor, ColorSensorSettings)
-        self.model_chain: ModelChain =  model_chain
+        self.model_pipeline: ModelPipeline =  model_pipeline
         self.resolution: CameraResolution = settings.resolution
         self.tilt_correction: bool =    settings.tilt_correction
         self.warp: WarpSettings | None = warp
@@ -247,7 +247,7 @@ class Camera(Thread):
             logger.debug(f'{self.device_id} could not read its USB speed: {exc}')
 
     def _setup_pipeline(self, pipeline: dai.Pipeline) -> None:
-        build_pipeline(pipeline, self.model_path, self.fps, self.color, self.square, self.model_chain, self.resolution,
+        build_pipeline(pipeline, self.model_path, self.requested_fps, self.color, self.square, self.model_pipeline, self.resolution,
                        self.mount_config, frame_height=self.frame_height, clips=self.clips is not None,
                        warp=self.on_device and self.raw_frames, detector=self.detector)
 
@@ -283,7 +283,7 @@ class Camera(Thread):
         system: dai.DataOutputQueue = self.device.getOutputQueue(name=SYSTEM_STREAM, maxSize=1, blocking=False)  # pyright: ignore[reportCallIssue]
         system.addCallback(self._system_callback)
         self.queues.append(system)
-        if self.model_chain == ModelChain.PERSONS:
+        if self.model_pipeline == ModelPipeline.PERSONS:
             tracklets: dai.DataOutputQueue = self.device.getOutputQueue(name=TRACKLETS_STREAM, maxSize=1, blocking=False)  # pyright: ignore[reportCallIssue]
             tracklets.addCallback(self._tracker_callback)
             self.queues.append(tracklets)
@@ -472,7 +472,7 @@ class Camera(Thread):
     def update(self, now: float) -> None:
         """The parts' readings and verdicts at `now` (perf_counter), and the camera's from them, on the app's tick: the
         video against `requested_fps`, the IMU against the correction."""
-        self.video.update(now, self.fps)
+        self.video.update(now, self.requested_fps)
         self._check_mount()
         self.parts.update(self.running)
 
