@@ -93,6 +93,10 @@ class DepthFrames:
         self._emit(msg.getFrame().copy(), own if paired is None else paired, arrival, alignment,
                    confidence.getFrame().copy())
 
+    def drop(self, name: str, group: dai.MessageGroup) -> None:
+        """The depth queue's callback of a camera fed a recording: the camera's own depth, made as it is live so the
+        fed pipeline is the live one, is read and dropped."""
+
     def _depth_alignment(self, msg: dai.ImgFrame) -> DepthAlignment | None:
         """Where the depth lands in the video frames, made once from the calibration the frames' transformations
         carry; None until a video frame has come with its lens."""

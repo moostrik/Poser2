@@ -14,7 +14,7 @@ import depthai as dai
 import numpy as np
 
 from modules.camera import CameraFrame, CameraTracklets, ClipFrame, ClipInfo, DepthAlignment, FrameReadings, FrameType, SourceFrame
-from modules.camera.oak4 import DepthSettings, ModelPipeline, Oak4CameraSettings
+from modules.camera.oak4 import DepthModel, DepthSettings, ModelPipeline, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.clip_input import ClipInput, FRAME_STREAM, WARP_STREAM
 from modules.camera.oak4.messages import packed_nv12
@@ -319,6 +319,17 @@ class ClipCameraTest(unittest.TestCase):
         self.send(camera, 0)
         self.back(camera, queue, 0)
         self.assertEqual([f.kind for f in frames], [FrameType.VIDEO])
+
+    def test_fed_its_neural_depth_runs_as_live_and_is_dropped(self) -> None:
+        camera = Camera(Oak4CameraSettings(), depth_model=DepthModel.NEURAL_480, depth=DepthSettings(), clips=MagicMock())
+        self.assertEqual(camera.depth_model, DepthModel.NEURAL_480)
+        queue = MagicMock()
+        outputs = MagicMock(control=None, imu=None, model_pipeline=None)
+        outputs.depth.createOutputQueue.return_value = queue
+        camera._setup_queues(outputs, MagicMock())
+        queue.addCallback.assert_called_once_with(camera.depth.drop)
+        self.assertFalse(camera.depth.enabled)              # no video frame waits for the camera's own depth
+        self.assertIsNone(camera.depth_control)             # its filters stay unsent
 
     def test_the_frames_dropped_count_since_the_start(self) -> None:
         camera, queue, _ = self.camera(info())

@@ -50,8 +50,9 @@ FRAME_CHECK: float = 0.5        # s between two looks at the time of the last fr
 class Camera(Thread):
     """A `CameraSource` on an OAK4: its frames, its depth, the tracklets of its model pipeline, and its parts' readings and
     verdicts (its video, its depth, its IMU); with
-    `clips`, the recording's frames go through the device in place of the sensor's, without its Neural Depth, its IMU and
-    its sensor and IR controls, and the recording's depth goes out beside them."""
+    `clips`, the recording's frames go through the device in place of the sensor's, without its IMU and its sensor, IR
+    and depth controls; its Neural Depth runs on its own mono images as it does live and its result is dropped, and the
+    recording's depth goes out beside the frames."""
 
     def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth_model: DepthModel = DepthModel.OFF,
                  depth: DepthSettings | None = None, ir_lights: IrLightSettings | None = None,
@@ -102,7 +103,7 @@ class Camera(Thread):
         self.depth_settings: DepthSettings | None = depth
         self.ir_light_settings: IrLightSettings | None = ir_lights
         self.delivers_depth: bool =     depth_model != DepthModel.OFF
-        self.depth_model: DepthModel =  depth_model if clips is None else DepthModel.OFF     # on the device: a recording's depth is its own
+        self.depth_model: DepthModel =  depth_model     # on the device, fed too: the chip carries what it carries live
         if model_pipeline != ModelPipeline.OFF:
             check_projection(settings.projection)
 
@@ -401,9 +402,12 @@ class Camera(Thread):
             self._setup_model_pipeline(outputs.model_pipeline)
         if outputs.depth is not None:
             depth: dai.MessageQueue = outputs.depth.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
-            depth.addCallback(self.depth.depth)
             self.queues.append(depth)
-            self.depth.open(self._clock_offset)
+            if clips is None:
+                depth.addCallback(self.depth.depth)
+                self.depth.open(self._clock_offset)
+            else:
+                depth.addCallback(self.depth.drop)      # the recording's goes out in its place
         if outputs.imu is not None:
             imu: dai.MessageQueue = outputs.imu.createOutputQueue(maxSize=QUEUE_SIZE, blocking=False)
             imu.addCallback(self._imu_callback)

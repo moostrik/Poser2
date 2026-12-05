@@ -800,7 +800,9 @@ boxes, crops and points go on as the models found them, in the straight image.
 
 `oak4.Camera` given a recording's player as its `clips` (a `ClipSource`) sends the recorded color frames through its
 own pipeline, so its model pipeline and tracker run on them as on the sensor's. Without a sensor it builds no control, no
-IMU, no Neural Depth and no IR control. low_flow and deep_flow do so in -sim with `replay` off.
+IMU and no IR control. Given a `DepthModel`, its Neural Depth runs as it does live, on the camera's own mono images,
+so the fed pipeline is the live one and its timings hold live; the camera reads its result and drops it, and sends
+it no filters. low_flow and deep_flow do so in -sim with `replay` off.
 
 - The frames enter a `Script` node, which forwards each message as it came: an input queue belongs to one node's
   input, where the frames source is linked to several, and a queue per consumer would send each frame several times.
