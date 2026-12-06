@@ -980,7 +980,7 @@ With models the color frame goes to the video output as the sensor took it, NV12
 
 Measured of a version since changed, the warp's output in NV12 and sent to the PC. Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a player in view, 10 s after 3 s, every second frame's tilt 5° further, 2026-11-29, depthai 3.12.2:
 
-| Measure                                | `PERSONS` , `PC` | `PERSONS` , `CAMERA` | pose stages, `CAMERA`     |
+| Measure                                | `PERSONS`, `PC`  | `PERSONS`, `CAMERA`  | pose stages, `CAMERA`     |
 |----------------------------------------|------------------|----------------------|---------------------------|
 | Pose model                             | none             | none                 | Lite-HRNet                |
 | Frames sent / back                     | 780 / 780        | 780 / 780            | 780 / 780                 |
