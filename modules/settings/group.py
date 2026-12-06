@@ -24,9 +24,6 @@ class Group(Generic[T]):
         field may go to several targets.  Sharing is bidirectional: parent
         writes propagate to the targets, and a target's write propagates
         upward to the parent (and fans out to the other targets).
-    last : bool, optional
-        The child comes after the other children, a subclass's included,
-        on a panel and in a settings file.
     description : str, optional
         One short line of panel text: what the child is. A GUI hint, as a
         field's description.
@@ -51,7 +48,6 @@ class Group(Generic[T]):
         settings_type: type[T],
         *,
         share: Sequence[Field | FieldAlias] | None = None,
-        last: bool = False,
         description: str = "",
         files: bool = False,
         pinned: bool = True,
@@ -59,7 +55,6 @@ class Group(Generic[T]):
         defaults: Mapping[str, Any] | None = None,
     ):
         self.settings_type = settings_type
-        self.last: bool = last
         self.description: str = description
         self.files: bool = files
         self.pinned: bool = pinned

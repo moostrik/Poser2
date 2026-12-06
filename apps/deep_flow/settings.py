@@ -8,8 +8,8 @@ from enum import IntEnum, auto
 
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
-from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, DepthSettings, IrLightSettings, Oak4CameraSettings, \
+from modules.camera import CameraHealthSettings, CameraResolution, CameraSettings, ImuSettings
+from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, DepthSettings, IrLightSettings, \
     Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
@@ -35,14 +35,16 @@ class Stage(IntEnum):
 #  OAK4 camera group (1 camera)
 # ---------------------------------------------------------------------------
 
-class DeepFlowCameraSettings(Oak4CameraSettings):
-    """deep_flow's OAK4: an OAK4's settings, its reprojection, its depth and the IR lights the depth sees by."""
+class DeepFlowCameraSettings(CameraSettings):
+    """deep_flow's OAK4: its status, its device, its IMU, its sensor, the IR lights the depth sees by, its depth and
+    its reprojection."""
     device: Group[Oak4DeviceSettings] = Group(Oak4DeviceSettings, description="The OAK4 to open, its link, load and temperature")
+    imu:    Group[ImuSettings]        = Group(ImuSettings, description="The camera's IMU: its mount")
     sensor: Group[Oak4SensorSettings] = Group(Oak4SensorSettings, defaults={"resolution": CameraResolution.P1080},
                                             description="The color sensor: its frame size, exposure, white balance and image")
-    reprojection: Group[Oak4ReprojectionSettings] = Group(Oak4ReprojectionSettings, description="How the color frame is straightened")
-    depth:    Group[DepthSettings]   = Group(DepthSettings, description="The depth: its rate and its filters, live")
     ir_lights: Group[IrLightSettings] = Group(IrLightSettings, description="The device's IR lights, which light the depth's view")
+    depth:    Group[DepthSettings]   = Group(DepthSettings, description="The depth: its rate and its filters, live")
+    reprojection: Group[Oak4ReprojectionSettings] = Group(Oak4ReprojectionSettings, description="How the color frame is straightened")
 
 
 class Oak4Group(BaseSettings):

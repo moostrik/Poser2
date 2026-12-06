@@ -14,7 +14,7 @@ from .messages import   output_queue
 from .sensor import     direct_size
 from .device_readout import Oak4DeviceReadout
 from .exposure_control import Oak4ExposureControl
-from .settings import   DepthSettings, Oak4CameraSettings, Oak4DeviceSettings, Oak4ExposureSettings, Oak4ReprojectionSettings, \
+from .settings import   DepthSettings, Oak4DeviceSettings, Oak4ExposureSettings, Oak4ReprojectionSettings, \
                         Oak4SensorSettings
 from .stages import     DepthModel, DetectorControl, KEYPOINTS_OUTPUT, MODELS, YOLO26N_ARCHIVE, YOLO26N_SEG_ARCHIVE, RTMPOSE_L_ARCHIVE, \
                         RTMPOSE_M_ARCHIVE, PlayerMasksReceiver, PoseCropControl, PoseGatherReceiver, \

@@ -69,9 +69,8 @@ class BaseSettings:
                 )
             self._fields[name].set(self, value)
 
-        # Create children from Group descriptors (after kwargs so shared fields have updated values); a group
-        # declared `last` after the others, a subclass's included
-        for attr_name in sorted(group_names, key=lambda name: group_names[name].last):     # stable: declared order kept
+        # Create children from Group descriptors (after kwargs so shared fields have updated values)
+        for attr_name in group_names:
             group_desc = group_names[attr_name]
             group_desc.validate_wiring(self)
             share_kwargs = group_desc.build_share_kwargs(self)

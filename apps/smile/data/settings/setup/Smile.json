@@ -25,12 +25,6 @@
       "image_next": false,
       "oak4": {
         "requested_fps": 30.0,
-        "reprojection": {
-          "rotation": "DEG_0",
-          "view_tilt": 0.0,
-          "tilt_correction": false,
-          "mirror": false
-        },
         "device": {
           "device_id": "",
           "link": "USB"
@@ -64,6 +58,12 @@
             "chroma_denoise": 0,
             "sharpness": 0
           }
+        },
+        "reprojection": {
+          "rotation": "DEG_0",
+          "view_tilt": 0.0,
+          "tilt_correction": false,
+          "mirror": false
         }
       },
       "webcam": {

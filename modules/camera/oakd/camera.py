@@ -10,12 +10,12 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, Projection, Reprojection, CameraFrame, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
+from .. import CameraParts, CameraSettings, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, Projection, Reprojection, CameraFrame, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
 from ..oak_device import clock_offset, capture_time, frame_readings, read_lens_calibration, lens_report, \
-    imu_rotation_to_camera, log_connected_sensors, ColorControl, WarpSettings, IrLightControl, \
+    imu_rotation_to_camera, log_connected_sensors, ColorControl, WarpSettings, IrLightControl, IrLightSettings, \
     has_ir_lights, CameraPersonDetectorSettings, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
     calibrate
 from modules.utils import Broadcast, DropWarning, Waker
@@ -27,7 +27,7 @@ from .imu import IMU_BOARD_ROLL
 from .models import ModelPipeline
 from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, CONTROL_STREAM, CLIPS_STREAM, \
     SYSTEM_STREAM
-from .settings import OakCameraSettings, OakColorSensorSettings, OakDeviceSettings, OakReprojectionSettings, \
+from .settings import OakColorSensorSettings, OakDeviceSettings, OakReprojectionSettings, \
     OakSensorSettings, ReprojectionPlacement
 from .warp_mesh import frame_to_sensor
 
@@ -43,16 +43,19 @@ class Camera(Thread):
     (its video, its IMU); with `clips`, the
     recording's frames go through the device in place of the sensor's, without its IMU and sensor controls."""
 
-    def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None, *,
-                 device: OakDeviceSettings, sensor: OakSensorSettings | OakColorSensorSettings,
+    def __init__(self, settings: CameraSettings, cam_id: int = 0, clips: ClipSource | None = None, *,
+                 device: OakDeviceSettings, imu: ImuSettings, sensor: OakSensorSettings | OakColorSensorSettings,
+                 ir_lights: IrLightSettings | None = None,
                  reprojection: OakReprojectionSettings, projection: Projection,
                  fov: float | None = None, square: bool = False,
                  warp: WarpSettings | None = None,
                  model_pipeline: ModelPipeline = ModelPipeline.OFF,
                  detector: CameraPersonDetectorSettings | None = None) -> None:
-        """`device`: the OAK-D to open, and its load and link written into it. `sensor`: the sensor that gives the
-        video, its mode and its exposure, live; its class says which: an `OakColorSensorSettings` the color one, with
-        its color, else the mono one.
+        """`settings`: the camera's status, written into it, and the rate it is asked for. `device`: the OAK-D to
+        open, and its load and link written into it. `imu`: its IMU's readings and zero offset. `sensor`: the sensor
+        that gives the video, its mode and its exposure, live; its class says which: an `OakColorSensorSettings` the
+        color one, with its color, else the mono one. `ir_lights`: the device's IR lights; None, the camera leaves
+        them as they are.
         `reprojection`: how its frame is straightened, read at construction.
         `projection`: the straight image's, the app's; `fov`: the strip (°) a
         CYLINDRICAL frame spans, quoted for the full sensor width, which a PERSPECTIVE frame does not use; `square`:
@@ -72,7 +75,9 @@ class Camera(Thread):
         self.cam_id: int = cam_id
 
         # SETTINGS (reactive)
-        self.settings: OakCameraSettings = settings
+        self.settings: CameraSettings = settings
+        self.imu_settings: ImuSettings = imu
+        self.ir_light_settings: IrLightSettings | None = ir_lights
         self.device_settings: OakDeviceSettings = device
 
         # FIXED SETTINGS (read from INIT fields once)
@@ -125,7 +130,7 @@ class Camera(Thread):
 
         # PARTS — each its own readings' writer
         self.video: StreamMeter = StreamMeter(sensor, 'video')
-        self.imu: ImuReadout = ImuReadout(settings.imu, IMU_BOARD_ROLL)
+        self.imu: ImuReadout = ImuReadout(imu, IMU_BOARD_ROLL)
         self.parts: CameraParts = CameraParts(settings, self.video, imu=self.imu)
         self.clip_drops: DropWarning = DropWarning(f'Camera {cam_id}', 'clips')
 
@@ -292,8 +297,8 @@ class Camera(Thread):
         self.exposure_control = OakExposureControl(sensor.exposure, control, to_sensor, self.src_size)
         if isinstance(sensor, OakColorSensorSettings):
             self.color_control = ColorControl(sensor.color, control)
-        if has_ir_lights(self.device):                  # a device without them has no IR stage
-            self.ir_lights = IrLightControl(self.settings.ir_lights, self.device)
+        if self.ir_light_settings is not None and has_ir_lights(self.device):     # a device without them has no IR stage
+            self.ir_lights = IrLightControl(self.ir_light_settings, self.device)
 
     def _setup_frame_queues(self) -> None:
         assert self.device is not None
@@ -352,7 +357,7 @@ class Camera(Thread):
             self.mount_config = replace(self.mount_config, tilt=self.mount_config.view_tilt, roll=0.0)
             self._corrected = False
             return
-        self.mount_config = device_warp_orientation(self.tilt_correction, self.warp, self.settings.imu, self.mount_config, self.device_id)
+        self.mount_config = device_warp_orientation(self.tilt_correction, self.warp, self.imu_settings, self.mount_config, self.device_id)
         self._corrected = self.tilt_correction
 
     def _set_clip_orientation(self) -> None:
@@ -450,7 +455,7 @@ class Camera(Thread):
         device.memory, device.temperature = system_readings(msg)
 
     def _imu_callback(self, msg) -> None:
-        imu: ImuSettings = self.settings.imu
+        imu: ImuSettings = self.imu_settings
         if self.imu.update(accelerometer_samples(msg), (imu.zero_tilt, imu.zero_roll)) and self._reprojection is not None and self.tilt_correction:
             tilt, roll = self.imu.measured
             self._follow_imu(tilt, correction_roll(roll, self.mount_config.rotation))

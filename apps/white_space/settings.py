@@ -7,9 +7,9 @@ from enum import IntEnum, auto
 
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
-from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oakd import CameraPersonDetectorSettings, OakCameraSettings, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings, \
-    WarpSettings
+from modules.camera import CameraHealthSettings, CameraResolution, CameraSettings, ImuSettings
+from modules.camera.oakd import CameraPersonDetectorSettings, IrLightSettings, OakDeviceSettings, OakReprojectionSettings, \
+    OakSensorSettings, WarpSettings
 from modules.recording import ChunkSettings, PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -87,10 +87,13 @@ class Layers(IntEnum):
 #  Oak camera group (3 panoramic cameras)
 # ---------------------------------------------------------------------------
 
-class WhiteSpaceCameraSettings(OakCameraSettings):
-    """One of white_space's mono OAK-Ds: an OAK-D's settings, its reprojection and its device warp's calibration."""
+class WhiteSpaceCameraSettings(CameraSettings):
+    """One of white_space's mono OAK-Ds: its status, its device, its IMU, its mono sensor, its IR lights, its
+    reprojection and its device warp's calibration."""
     device: Group[OakDeviceSettings] = Group(OakDeviceSettings, description="The OAK-D to open, its link, load and temperature")
+    imu: Group[ImuSettings] = Group(ImuSettings, description="The camera's IMU: its mount")
     sensor: Group[OakSensorSettings] = Group(OakSensorSettings, description="The mono sensor: its mode and exposure")
+    ir_lights: Group[IrLightSettings] = Group(IrLightSettings, description="The device's IR lights")
     reprojection: Group[OakReprojectionSettings] = Group(OakReprojectionSettings, description="How the frame is straightened")
     warp: Group[WarpSettings] = Group(WarpSettings)
 

@@ -5,7 +5,7 @@ from .frame import          FrameType, FrameReadings, SourceFrame, DepthAlignmen
 from .tracklet import       TrackingStatus, CameraTracklet, CameraTracklets, CameraCrop, CameraMasks, CameraPose, CameraPoses, NO_SLOT, \
                             TrackerAnnotation, Tracklet, TrackletDict, TrackletDictCallback, TrackletListCallback
 from .camera_players import CameraPlayers, named_tracklets
-from .settings import       SourceSettings, CameraSettings, RigCameraSettings, StreamSettings, ImuReadoutSettings, ImuSettings, Rotation, Projection
+from .settings import       SourceSettings, CameraSettings, StreamSettings, ImuReadoutSettings, ImuSettings, Rotation, Projection
 from .stream_meter import   StreamMeter
 from .imu_readout import    ImuReadout
 from .camera_status import  CameraStatus, CameraPart, CameraParts, HasCameraStatus

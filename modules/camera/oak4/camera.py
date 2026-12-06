@@ -10,7 +10,7 @@ from threading import Event, Thread
 import depthai as dai
 from numpy import ndarray
 
-from .. import TrackletDict, CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
+from .. import TrackletDict, CameraParts, CameraSettings, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, TiltCorrection, Projection, Reprojection, ClipInfo, ClipSource
 from ..geometry import rectilinear_field
 from ..oak_device import clock_offset, capture_time, frame_readings, imu_rotation_to_camera, log_connected_sensors, ColorControl, \
@@ -29,7 +29,7 @@ from .pipeline import add_camera, add_clips, add_imu, add_warped_clips, check_pr
 from .depth_frames import DepthFrames
 from .device_readout import Oak4DeviceReadout
 from .exposure_control import Oak4ExposureControl
-from .settings import DepthSettings, Oak4CameraSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
+from .settings import DepthSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 
 logger = logging.getLogger(__name__)
 
@@ -47,12 +47,14 @@ class Camera(Thread):
     and depth controls; its Neural Depth runs on its own mono images as it does live and its result is dropped, and the
     recording's depth goes out beside the frames."""
 
-    def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, *, device: Oak4DeviceSettings,
+    def __init__(self, settings: CameraSettings, cam_id: int = 0, *, device: Oak4DeviceSettings, imu: ImuSettings,
                  sensor: Oak4SensorSettings, reprojection: Oak4ReprojectionSettings,
                  depth: DepthSettings | None = None,
                  ir_lights: IrLightSettings | None = None, clips: ClipSource | None = None,
                  pipeline: CameraPipeline | None = None, projection: Projection = Projection.PERSPECTIVE) -> None:
-        """`device`: the OAK4 to open and the link to reach it on, and its load and link written into it. `sensor`:
+        """`settings`: the camera's status, written into it, and the rate it is asked for. `device`: the OAK4 to open
+        and the link to reach it on, and its load and link written into it. `imu`: its IMU's readings and zero offset.
+        `sensor`:
         its color sensor, the size it delivers on each link, its exposure and its color, live.
         `reprojection`: how its color frame is straightened, read at construction. `depth`: the camera delivers depth, from the Neural Depth stage of its `pipeline` or with `clips` the
         recording's, by the live filters of `depth`; None, no depth. `ir_lights`: the device's IR lights, which light
@@ -74,7 +76,8 @@ class Camera(Thread):
         self.cam_id: int = cam_id
 
         # SETTINGS (reactive)
-        self.settings: Oak4CameraSettings = settings
+        self.settings: CameraSettings = settings
+        self.imu_settings: ImuSettings = imu
 
         # FIXED SETTINGS (read from INIT fields once)
         self.device_id: str =           device.device_id
@@ -102,7 +105,7 @@ class Camera(Thread):
         # PARTS — each its own readings' writer
         self.video: StreamMeter = StreamMeter(sensor, 'video')
         depth_meter: StreamMeter | None = StreamMeter(depth, 'depth') if depth is not None else None
-        self.imu: ImuReadout = ImuReadout(settings.imu, IMU_BOARD_ROLL)
+        self.imu: ImuReadout = ImuReadout(imu, IMU_BOARD_ROLL)
         self.device_readout: Oak4DeviceReadout = Oak4DeviceReadout(device)
         self.parts: CameraParts = CameraParts(settings, self.video, depth_meter, self.imu, self.device_readout)
         self.depth: DepthFrames | None = (DepthFrames(depth, depth_meter, self.depth_drops, self.device_id,
@@ -459,7 +462,7 @@ class Camera(Thread):
         self.device_readout.system(msg)
 
     def _imu_callback(self, name: str, msg: dai.IMUData) -> None:
-        imu: ImuSettings = self.settings.imu
+        imu: ImuSettings = self.imu_settings
         if self.imu.update(accelerometer_samples(msg), (imu.zero_tilt, imu.zero_roll)):
             self._update_correction(*self.imu.measured)
 

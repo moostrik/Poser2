@@ -12,12 +12,6 @@
         "device": {
           "device_id": "14442C101136D1D200"
         },
-        "reprojection": {
-          "rotation": "DEG_0",
-          "view_tilt": 0.0,
-          "mirror": true,
-          "reprojection_placement": "CAMERA"
-        },
         "sensor": {
           "exposure": {
             "auto_exposure": true,
@@ -37,17 +31,17 @@
         "ir_lights": {
           "dot_projector": 0.0,
           "flood_light": 0.0
-        }
-      },
-      "cam_1": {
-        "device": {
-          "device_id": "14442C10F124D9D600"
         },
         "reprojection": {
           "rotation": "DEG_0",
           "view_tilt": 0.0,
           "mirror": true,
           "reprojection_placement": "CAMERA"
+        }
+      },
+      "cam_1": {
+        "device": {
+          "device_id": "14442C10F124D9D600"
         },
         "sensor": {
           "exposure": {
@@ -68,17 +62,17 @@
         "ir_lights": {
           "dot_projector": 0.0,
           "flood_light": 0.0
-        }
-      },
-      "cam_2": {
-        "device": {
-          "device_id": "14442C10110AD3D200"
         },
         "reprojection": {
           "rotation": "DEG_0",
           "view_tilt": 0.0,
           "mirror": true,
           "reprojection_placement": "CAMERA"
+        }
+      },
+      "cam_2": {
+        "device": {
+          "device_id": "14442C10110AD3D200"
         },
         "sensor": {
           "exposure": {
@@ -99,6 +93,12 @@
         "ir_lights": {
           "dot_projector": 0.0,
           "flood_light": 0.0
+        },
+        "reprojection": {
+          "rotation": "DEG_0",
+          "view_tilt": 0.0,
+          "mirror": true,
+          "reprojection_placement": "CAMERA"
         }
       },
       "camera_health": {},

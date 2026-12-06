@@ -4,8 +4,9 @@ install."""
 import unittest
 from unittest.mock import MagicMock
 
+from modules.camera import CameraSettings, ImuSettings
 from modules.camera.oak4.camera import Camera
-from modules.camera.oak4.settings import Oak4CameraSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
+from modules.camera.oak4.settings import Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.camera.oak_device import IrLightSettings
 
 
@@ -15,7 +16,7 @@ class RefusalTest(unittest.TestCase):
             ([], True, False), ([('LM3644', 2, 0x63)], True, True), ([('LM3644', 2, 0x63)], False, False)]
         for drivers, with_settings, staged in lit:
             ir_lights = IrLightSettings(flood_light=1.0) if with_settings else None
-            camera = Camera(Oak4CameraSettings(), ir_lights=ir_lights, device=Oak4DeviceSettings(device_id='A'), sensor=Oak4SensorSettings(), reprojection=Oak4ReprojectionSettings())
+            camera = Camera(CameraSettings(), ir_lights=ir_lights, device=Oak4DeviceSettings(device_id='A'), imu=ImuSettings(), sensor=Oak4SensorSettings(), reprojection=Oak4ReprojectionSettings())
             camera.device = MagicMock()
             camera.device.getIrDrivers.return_value = drivers
             camera._setup_queues(MagicMock(), MagicMock(), MagicMock(), None, None)

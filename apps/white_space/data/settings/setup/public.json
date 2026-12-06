@@ -235,10 +235,9 @@
         "device": {
           "device_id": "14442C10110AD3D200"
         },
-        "reprojection": {
-          "rotation": "DEG_0",
-          "mirror": true,
-          "reprojection_placement": "CAMERA"
+        "imu": {
+          "zero_tilt": 0.0,
+          "zero_roll": -1.0
         },
         "sensor": {
           "exposure": {
@@ -249,19 +248,19 @@
         "ir_lights": {
           "dot_projector": 0.0
         },
-        "imu": {
-          "zero_tilt": 0.0,
-          "zero_roll": -1.0
+        "reprojection": {
+          "rotation": "DEG_0",
+          "mirror": true,
+          "reprojection_placement": "CAMERA"
         }
       },
       "cam_1": {
         "device": {
           "device_id": "14442C10F124D9D600"
         },
-        "reprojection": {
-          "rotation": "DEG_0",
-          "mirror": true,
-          "reprojection_placement": "CAMERA"
+        "imu": {
+          "zero_tilt": 0.0,
+          "zero_roll": -0.9051853884475903
         },
         "sensor": {
           "exposure": {
@@ -272,19 +271,19 @@
         "ir_lights": {
           "dot_projector": 0.0
         },
-        "imu": {
-          "zero_tilt": 0.0,
-          "zero_roll": -0.9051853884475903
+        "reprojection": {
+          "rotation": "DEG_0",
+          "mirror": true,
+          "reprojection_placement": "CAMERA"
         }
       },
       "cam_2": {
         "device": {
           "device_id": "14442C101136D1D200"
         },
-        "reprojection": {
-          "rotation": "DEG_0",
-          "mirror": true,
-          "reprojection_placement": "CAMERA"
+        "imu": {
+          "zero_tilt": 0.0,
+          "zero_roll": -2.2458989103710865
         },
         "sensor": {
           "exposure": {
@@ -295,19 +294,19 @@
         "ir_lights": {
           "dot_projector": 0.0
         },
-        "imu": {
-          "zero_tilt": 0.0,
-          "zero_roll": -2.2458989103710865
+        "reprojection": {
+          "rotation": "DEG_0",
+          "mirror": true,
+          "reprojection_placement": "CAMERA"
         }
       },
       "cam_3": {
         "device": {
           "device_id": "14442C1031DDD2D200"
         },
-        "reprojection": {
-          "rotation": "DEG_0",
-          "mirror": true,
-          "reprojection_placement": "CAMERA"
+        "imu": {
+          "zero_tilt": 0.0,
+          "zero_roll": -0.6983032787353464
         },
         "sensor": {
           "exposure": {
@@ -318,9 +317,10 @@
         "ir_lights": {
           "dot_projector": 0.0
         },
-        "imu": {
-          "zero_tilt": 0.0,
-          "zero_roll": -0.6983032787353464
+        "reprojection": {
+          "rotation": "DEG_0",
+          "mirror": true,
+          "reprojection_placement": "CAMERA"
         }
       },
       "camera_health": {},

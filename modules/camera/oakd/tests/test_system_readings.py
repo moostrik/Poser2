@@ -9,13 +9,13 @@ from unittest.mock import MagicMock
 
 import depthai as dai
 
-from modules.camera import Projection
-from modules.camera.oakd import Camera, OakCameraSettings, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings
+from modules.camera import CameraSettings, ImuSettings, Projection
+from modules.camera.oakd import Camera, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings
 
 
 class SystemReadingsTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.camera = Camera(OakCameraSettings(), detector=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=OakDeviceSettings(), sensor=OakSensorSettings(), reprojection=OakReprojectionSettings())
+        self.camera = Camera(CameraSettings(), detector=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=OakDeviceSettings(), imu=ImuSettings(), sensor=OakSensorSettings(), reprojection=OakReprojectionSettings())
         message: Any = SimpleNamespace(leonCssCpuUsage=SimpleNamespace(average=0.40),
                                        leonMssCpuUsage=SimpleNamespace(average=0.20),
                                        ddrMemoryUsage=SimpleNamespace(used=1, total=4),

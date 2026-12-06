@@ -1,9 +1,8 @@
-"""A camera's settings, a rig camera's on top (its IMU), and its parts' groups: each carries its own readings beside
-its settings."""
+"""A camera's settings and its parts' groups: each carries its own readings beside its settings."""
 
 from enum import IntEnum
 
-from modules.settings import BaseSettings, Field, Group, Widget
+from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Verdict
 
 
@@ -56,11 +55,6 @@ class SourceSettings(BaseSettings):
 
 
 class CameraSettings(SourceSettings):
-    """The camera as every app knows it: its verdict, whether it runs and the rate it is asked for; a backend's
-    settings extend it with its parts' groups."""
+    """The camera's own status as every app knows it: its verdict, whether it runs and the rate it is asked for; an
+    app's camera class extends it with its camera's parts' groups."""
     requested_fps:  Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Rate asked of every stream of the camera (/s)")
-
-
-class RigCameraSettings(CameraSettings):
-    """A camera of a tracking rig, as the tracker and the render know it: its rate and its IMU."""
-    imu:          Group[ImuSettings]  = Group(ImuSettings, last=True, description="The camera's IMU: its mount")

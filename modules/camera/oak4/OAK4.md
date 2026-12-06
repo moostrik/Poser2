@@ -27,7 +27,7 @@ Start an app from the venv: `.venv\Scripts\python launcher.py -app deep_flow`.
 
 ### Reading the panel
 
-The pinned bar shows one light, `Camera`; `Drops` counts the camera's own drops too, and the log names them as `Camera <id>`; each part's verdict is the `health` at the top of its own group (the camera's, its `sensor`'s, `depth`'s and `imu`'s), the numbers beside it, and which of its messages dropped in the log.
+The pinned bar shows one light, `Camera`; `Drops` counts the camera's own drops too, and the log names them as `Camera <id>`; each part's verdict is the `health` at the top of its own group (the camera's, its `device`'s, `imu`'s, `sensor`'s and `depth`'s), the numbers beside it, and which of its messages dropped in the log.
 
 | Readout           | Expected     | When it is off                                 |
 |-------------------|--------------|------------------------------------------------|

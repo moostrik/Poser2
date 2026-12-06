@@ -8,8 +8,8 @@ from unittest.mock import MagicMock
 
 import depthai as dai
 
-from modules.camera import CameraPose, CameraTracklet
-from modules.camera.oak4 import DepthSettings, Oak4CameraSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
+from modules.camera import CameraPose, CameraSettings, CameraTracklet, ImuSettings
+from modules.camera.oak4 import DepthSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.depth_match import WAITING, DepthMatch
 from modules.camera.oak4.stages.depth import DEPTH_STREAM, CONFIDENCE_STREAM
@@ -88,7 +88,7 @@ class DropReadingsTest(unittest.TestCase):
         self.assertEqual((tally(), drops.total), (2, 2))
 
     def test_a_depth_frame_before_the_lens_is_known_does_not_go_out(self) -> None:
-        camera = Camera(Oak4CameraSettings(), depth=DepthSettings(), device=Oak4DeviceSettings(), sensor=Oak4SensorSettings(), reprojection=Oak4ReprojectionSettings())
+        camera = Camera(CameraSettings(), depth=DepthSettings(), device=Oak4DeviceSettings(), imu=ImuSettings(), sensor=Oak4SensorSettings(), reprojection=Oak4ReprojectionSettings())
         sent: list = []
         camera.add_frame_callback(sent.append)
         assert camera.depth is not None
@@ -96,7 +96,7 @@ class DropReadingsTest(unittest.TestCase):
         self.assertEqual(sent, [])
 
     def test_a_frame_without_its_depth_is_the_camera_s_drop(self) -> None:
-        camera = Camera(Oak4CameraSettings(), cam_id=2, depth=DepthSettings(), device=Oak4DeviceSettings(), sensor=Oak4SensorSettings(), reprojection=Oak4ReprojectionSettings())
+        camera = Camera(CameraSettings(), cam_id=2, depth=DepthSettings(), device=Oak4DeviceSettings(), imu=ImuSettings(), sensor=Oak4SensorSettings(), reprojection=Oak4ReprojectionSettings())
         assert camera.depth is not None
         camera.depth.enabled = True
         for number in range(WAITING + 1):

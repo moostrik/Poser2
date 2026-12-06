@@ -6,6 +6,7 @@ import unittest
 from datetime import timedelta
 from unittest.mock import MagicMock
 
+from modules.camera import CameraSettings
 from modules.camera.oak4.exposure_control import Oak4ExposureControl
 from modules.camera.oak4.stages.depth import DepthControl
 from modules.camera.oak4.stages.detector import DetectorControl
@@ -13,7 +14,7 @@ from modules.camera.oak4.stages.nms import SETTINGS_FORMAT as NMS_FORMAT
 from modules.camera.oak4.stages.pose_crop import SETTINGS_FORMAT, CameraPoseCropSettings, PoseCropControl
 from modules.camera.oak4.sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM
 from modules.camera.oak_device import AntiBanding
-from modules.camera.oak4.settings import DepthSettings, Oak4CameraSettings, Oak4ExposureSettings, Oak4SensorSettings
+from modules.camera.oak4.settings import DepthSettings, Oak4ExposureSettings, Oak4SensorSettings
 from modules.settings import BaseSettings, Field, Group
 from modules.utils import Rect
 
@@ -180,7 +181,7 @@ class Oak4ExposureControlTest(unittest.TestCase):
         self.assertEqual(self.exposure.anti_banding, AntiBanding.MAINS_50_HZ)
 
 
-class DepthCameraSettings(Oak4CameraSettings):
+class DepthCameraSettings(CameraSettings):
     """An app's OAK4 with its sensor and depth, as an app's camera class adds the groups."""
     sensor: Group[Oak4SensorSettings] = Group(Oak4SensorSettings)
     depth: Group[DepthSettings] = Group(DepthSettings)
@@ -198,7 +199,7 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(loaded.depth.far, 5.0)
 
     def test_an_oak4_without_depth_has_no_depth_setting(self) -> None:
-        self.assertNotIn('depth', Oak4CameraSettings().to_dict())
+        self.assertNotIn('depth', CameraSettings().to_dict())
 
 
 if __name__ == '__main__':

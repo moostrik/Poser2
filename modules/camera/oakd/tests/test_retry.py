@@ -5,8 +5,8 @@ import time
 import unittest
 from unittest import mock
 
-from modules.camera import Projection
-from modules.camera.oakd import Camera, OakCameraSettings, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings
+from modules.camera import CameraSettings, ImuSettings, Projection
+from modules.camera.oakd import Camera, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings
 from modules.camera.oakd import camera as oakd_camera
 
 
@@ -21,7 +21,7 @@ class RetryTest(unittest.TestCase):
         self.assertFalse(camera.is_alive())
 
     def _camera(self, open_result) -> Camera:
-        camera = Camera(OakCameraSettings(), detector=mock.MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=OakDeviceSettings(device_id='TEST'), sensor=OakSensorSettings(), reprojection=OakReprojectionSettings())
+        camera = Camera(CameraSettings(), detector=mock.MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=OakDeviceSettings(device_id='TEST'), imu=ImuSettings(), sensor=OakSensorSettings(), reprojection=OakReprojectionSettings())
         camera.opens = 0                                            # pyright: ignore[reportAttributeAccessIssue]
         camera.closes = 0                                           # pyright: ignore[reportAttributeAccessIssue]
 

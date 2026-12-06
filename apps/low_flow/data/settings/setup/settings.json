@@ -7,12 +7,6 @@
       "replay": true,
       "camera_health": {},
       "cam_0": {
-        "reprojection": {
-          "rotation": "DEG_0",
-          "view_tilt": 0.0,
-          "tilt_correction": true,
-          "mirror": true
-        },
         "device": {
           "device_id": "",
           "link": "USB"
@@ -46,6 +40,12 @@
             "chroma_denoise": 1,
             "sharpness": 0
           }
+        },
+        "reprojection": {
+          "rotation": "DEG_0",
+          "view_tilt": 0.0,
+          "tilt_correction": true,
+          "mirror": true
         }
       },
       "simulator": {

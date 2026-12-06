@@ -6,12 +6,6 @@
     "camera": {
       "replay": true,
       "cam_0": {
-        "reprojection": {
-          "rotation": "DEG_0",
-          "view_tilt": 0.0,
-          "tilt_correction": true,
-          "mirror": true
-        },
         "device": {
           "device_id": "",
           "link": "USB"
@@ -58,6 +52,12 @@
           "temporal_delta": 46,
           "near": 0.0,
           "far": 12.0
+        },
+        "reprojection": {
+          "rotation": "DEG_0",
+          "view_tilt": 0.0,
+          "tilt_correction": true,
+          "mirror": true
         }
       },
       "camera_health": {},

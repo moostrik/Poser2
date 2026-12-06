@@ -85,7 +85,7 @@ class LowFlowMain:
                     camera_pipeline = LowFlowCameraPipeline(i, perception.camera_person_detector,
                                                             perception.camera_pose_crop, max_players)
                     self.camera_pipelines.append(camera_pipeline)
-                self.cameras.append(Camera(cam, cam_id=i, device=cam.device, sensor=cam.sensor, reprojection=cam.reprojection, clips=self.player,
+                self.cameras.append(Camera(cam, cam_id=i, device=cam.device, imu=cam.imu, sensor=cam.sensor, reprojection=cam.reprojection, clips=self.player,
                                            pipeline=camera_pipeline))
         self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # The camera's thread only hands its frames over: to the uploader and to the recorder as they came

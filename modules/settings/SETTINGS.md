@@ -58,9 +58,8 @@ camera's `exposure` and `exposure_used`). `initialize()` logs a warning once a r
 ## Groups and sharing
 
 A `Group(SettingsClass)` declared on a class makes a child instance of it, reached as an attribute, which cannot be
-replaced. Its keywords are panel hints but `defaults`, `share` and `files`: `last` puts it after the other children (a
-subclass's included), `description` is its panel text, `pinned=False` keeps what it pins
-out of the pinned bar, and `layers=True` makes its children the layers of the layer lists beside it
+replaced. Its keywords are panel hints but `defaults`, `share` and `files`: `description` is its panel text,
+`pinned=False` keeps what it pins out of the pinned bar, and `layers=True` makes its children the layers of the layer lists beside it
 ([PANEL.md, The layer lists](../panel/PANEL.md#the-layer-lists)). `files=True` gives a tab its own settings files ([The store](#the-store)).
 
 `defaults` gives the child's own fields their starting values in this place in place of the class defaults; the

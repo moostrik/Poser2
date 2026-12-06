@@ -59,10 +59,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from modules.camera import CameraFrame, CameraMasks, CameraMasksCallback, CameraPose, CameraPoses, CameraPosesCallback, \
-    CameraResolution, CameraTracklet, CameraTracklets, ClipFrame, ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameReadings, FrameType, \
-    Rotation, SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
+    CameraResolution, CameraSettings, CameraTracklet, CameraTracklets, ClipFrame, ClipFrameCallback, ClipInfo, ClipInfoCallback, \
+    FrameReadings, FrameType, ImuSettings, Rotation, SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPipeline, CameraPoseCropSettings, \
-    DepthFrames, DepthModel, DepthSettings, DetectorControl, Oak4CameraSettings, Oak4DeviceSettings, Oak4ExposureControl, Oak4ReprojectionSettings, Oak4SensorSettings, PlayerMasksReceiver, \
+    DepthFrames, DepthModel, DepthSettings, DetectorControl, Oak4DeviceSettings, Oak4ExposureControl, Oak4ReprojectionSettings, Oak4SensorSettings, PlayerMasksReceiver, \
     PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackerReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE, \
     YOLO26N_ARCHIVE, YOLO26N_SEG_ARCHIVE, add_depth, add_detector, add_nms, add_player_masks, add_pose_crop, \
     add_pose_gather, add_pose_model, add_tracker, get_device_list, output_queue  # noqa: E402
@@ -604,11 +604,11 @@ class LiveSensors:
     camera and go no further, as a live pipeline takes one source of frames; the IMU and the depth come to the PC as
     live, the depth with no color to pair with."""
 
-    def __init__(self, inner: CameraPipeline, settings: Oak4CameraSettings, live, color: bool,
+    def __init__(self, inner: CameraPipeline, settings: CameraSettings, live, color: bool,
                  depth_model: DepthModel | None) -> None:
         """`live`: the app's camera settings."""
         self.inner: CameraPipeline = inner
-        self._settings: Oak4CameraSettings = settings
+        self._settings: CameraSettings = settings
         self._live = live
         self._color: bool = color
         self._depth_model: DepthModel | None = depth_model
@@ -770,12 +770,14 @@ def draw(frame: CameraFrame, message: CameraTracklets, poses: dict[int, np.ndarr
     cv2.imwrite(path, image)
 
 
-class ProbeCameraSettings(Oak4CameraSettings):
-    """The camera under test, its device, its sensor, its reprojection and the IR lights its depth sees by."""
+class ProbeCameraSettings(CameraSettings):
+    """The camera under test: its status, its device, its IMU, its sensor, the IR lights its depth sees by and its
+    reprojection."""
     device: Group[Oak4DeviceSettings] = Group(Oak4DeviceSettings)
+    imu: Group[ImuSettings] = Group(ImuSettings)
     sensor: Group[Oak4SensorSettings] = Group(Oak4SensorSettings)
-    reprojection: Group[Oak4ReprojectionSettings] = Group(Oak4ReprojectionSettings)
     ir_lights: Group[IrLightSettings] = Group(IrLightSettings)
+    reprojection: Group[Oak4ReprojectionSettings] = Group(Oak4ReprojectionSettings)
 
 
 def probe_recording(settings: ProbeCameraSettings, probed: ProbedCameraPipeline, camera_pipeline: CameraPipeline | None, setup,
@@ -785,7 +787,7 @@ def probe_recording(settings: ProbeCameraSettings, probed: ProbedCameraPipeline,
     measured and reported; `with_pc`, the PC's stages on its frames; `sensors`, the sensors running beside it."""
     nodes: NodeTimes | None = NodeTimes() if node_times else None
     clips = RecordingClips(folder, settings.requested_fps, warm_up + seconds, start, swing)
-    camera = Camera(settings, device=settings.device, sensor=settings.sensor, reprojection=settings.reprojection, clips=clips,
+    camera = Camera(settings, device=settings.device, imu=settings.imu, sensor=settings.sensor, reprojection=settings.reprojection, clips=clips,
                     pipeline=sensors if sensors is not None else camera_pipeline)
     poses_pipeline: PosesPipeline | None = camera_pipeline if isinstance(camera_pipeline, PosesPipeline) else None
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed, without its image
@@ -936,7 +938,7 @@ def probe_compensation(settings: ProbeCameraSettings, setup) -> int:
     settings.sensor.exposure.auto_exposure = True
     settings.sensor.exposure.exposure_compensation = COMPENSATION_STEPS[0]
     last: deque[CameraFrame] = deque(maxlen=1)
-    camera = Camera(settings, device=settings.device, sensor=settings.sensor, reprojection=settings.reprojection)
+    camera = Camera(settings, device=settings.device, imu=settings.imu, sensor=settings.sensor, reprojection=settings.reprojection)
     camera.add_frame_callback(lambda frame: last.append(frame) if frame.kind == FrameType.VIDEO else None)
     rows: list[tuple[int, float, int, int]] = []
     camera.start()
@@ -1047,7 +1049,7 @@ def main(argv: list[str] | None = None) -> int:
     frames: list[CameraFrame] = []
     depths: list[CameraFrame] = []
     tracklets: list[list[CameraTracklet]] = []
-    camera = Camera(settings, device=settings.device, sensor=settings.sensor, reprojection=settings.reprojection, depth=depth if depth_model is not None else None,
+    camera = Camera(settings, device=settings.device, imu=settings.imu, sensor=settings.sensor, reprojection=settings.reprojection, depth=depth if depth_model is not None else None,
                     ir_lights=settings.ir_lights,
                     pipeline=camera_pipeline)
     camera.add_frame_callback(lambda frame: (frames if frame.kind == FrameType.VIDEO else depths).append(frame))

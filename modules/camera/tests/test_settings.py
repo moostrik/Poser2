@@ -1,15 +1,17 @@
-"""A camera's settings: each part's group carries its own readings beside its settings, and a rig camera's IMU its
-zero offset, which is set and saved."""
+"""A camera's settings: each part's group carries its own readings beside its settings, and the IMU its zero offset,
+which is set and saved."""
 
 import unittest
 
-from modules.camera import CameraSettings, ImuReadoutSettings, ImuSettings, RigCameraSettings, StreamSettings
+from modules.camera import CameraSettings, ImuReadoutSettings, ImuSettings, StreamSettings
 from modules.camera.oak4 import Oak4SensorSettings
 from modules.settings import Group
 from modules.settings import Widget
 
 
-class _SensorCamera(RigCameraSettings):
+class _SensorCamera(CameraSettings):
+    """An app's camera class: the camera's status, then its parts' groups."""
+    imu: Group[ImuSettings] = Group(ImuSettings)
     sensor: Group[Oak4SensorSettings] = Group(Oak4SensorSettings)
 
 
@@ -21,13 +23,15 @@ class TestParts(unittest.TestCase):
         self.assertEqual(list(Oak4SensorSettings().fields)[:4], ['health', 'fps', 'latency', 'resolution'])
 
     def test_a_camera_starts_with_its_health(self) -> None:
-        self.assertEqual(list(CameraSettings().fields)[:2], ['health', 'running'])
+        self.assertEqual(list(CameraSettings().fields), ['health', 'running', 'requested_fps'])
 
-    def test_the_imu_is_a_rig_camera_s_last_group(self) -> None:
+    def test_a_camera_has_no_groups_of_its_own(self) -> None:
+        self.assertEqual(list(CameraSettings().children), [])
+
+    def test_an_app_s_camera_class_keeps_its_groups_in_its_order(self) -> None:
         self.assertEqual(list(ImuReadoutSettings().fields), ['health', 'tilt_measured', 'roll_measured'])
         self.assertEqual(list(ImuSettings().fields), ['health', 'tilt_measured', 'roll_measured', 'zero_tilt', 'zero_roll'])
-        self.assertEqual(list(_SensorCamera().children), ['sensor', 'imu'])
-        self.assertNotIn('imu', CameraSettings().children)
+        self.assertEqual(list(_SensorCamera().children), ['imu', 'sensor'])
 
     def test_the_readings_stay_out_of_the_settings_file(self) -> None:
         saved = _SensorCamera().to_dict()

@@ -9,8 +9,8 @@ from unittest.mock import MagicMock
 import depthai as dai
 import numpy as np
 
-from modules.camera import ClipFrame, FrameType, Projection, SourceFrame
-from modules.camera.oakd import Camera, OakCameraSettings, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings
+from modules.camera import CameraSettings, ClipFrame, FrameType, ImuSettings, Projection, SourceFrame
+from modules.camera.oakd import Camera, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings
 from modules.camera.oakd.clip_input import ClipInput
 
 
@@ -84,7 +84,7 @@ class ClipInputTest(unittest.TestCase):
 class CameraClipsTest(unittest.TestCase):
     def test_the_camera_hands_only_its_own_video_frames_to_the_open_device(self) -> None:
         player = MagicMock()
-        camera = Camera(OakCameraSettings(), 1, clips=player, detector=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=OakDeviceSettings(), sensor=OakSensorSettings(), reprojection=OakReprojectionSettings())
+        camera = Camera(CameraSettings(), 1, clips=player, detector=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=OakDeviceSettings(), imu=ImuSettings(), sensor=OakSensorSettings(), reprojection=OakReprojectionSettings())
         clip_input = MagicMock()
         camera._clip_callback(clip(bgr(), cam_id=1))              # closed: nothing to send it to
         camera.clip_input, camera.running = clip_input, True       # as an open camera is
@@ -94,7 +94,7 @@ class CameraClipsTest(unittest.TestCase):
         self.assertEqual(clip_input.send.call_count, 1)
 
     def test_the_camera_counts_the_clip_frames_dropped_since_the_start(self) -> None:
-        camera = Camera(OakCameraSettings(), 0, clips=MagicMock(), detector=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=OakDeviceSettings(), sensor=OakSensorSettings(), reprojection=OakReprojectionSettings())
+        camera = Camera(CameraSettings(), 0, clips=MagicMock(), detector=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=OakDeviceSettings(), imu=ImuSettings(), sensor=OakSensorSettings(), reprojection=OakReprojectionSettings())
         frame = dai.ImgFrame()
         frame.setType(dai.ImgFrame.Type.RAW8)
         frame.setWidth(6)

@@ -55,9 +55,11 @@ One job: hand an app a camera. That is three things.
   frames it has no time for. The tracker's rate is the perception's, not the camera's.
 - `connected` says whether the device is open now: a backend that keeps looking for its device (Vimba, both OAKs) is started
   without one and connects when it is there.
-- An OAK's settings extend `RigCameraSettings` with its device's fields; the Vimba's and the webcam's extend
-  `SourceSettings`. `CameraSettings` adds the rate the camera is asked for, `requested_fps`. A backend whose device takes
-  a field live redeclares it without `Field.INIT`; the panel shows the backend's fields first.
+- An OAK takes `CameraSettings` whole, the camera's own status, and each of its parts' groups as its own argument;
+  an app's camera class extends `CameraSettings` with the groups its cameras use, in the order `device`, `imu`,
+  `sensor`, `ir_lights`, `depth`, `reprojection`, `warp`. The Vimba's and the webcam's extend `SourceSettings`.
+  `CameraSettings` adds the rate the camera is asked for, `requested_fps`. A backend whose device takes a field live
+  redeclares it without `Field.INIT`; the panel shows the backend's fields first.
 - How a camera turns and mirrors its straight image is its own: an OAK's in its reprojection group, which its app's
   camera class declares as `reprojection` (`Oak4ReprojectionSettings`; `OakReprojectionSettings`, with the delivered
   rows `frame_height` and `reprojection_placement`), the Vimba's and the webcam's as their own fields. `rotation` is the
@@ -90,8 +92,8 @@ One job: hand an app a camera. That is three things.
 - Nothing in the show reads a camera's readings: they are for setting the rig up. Each part of a camera carries its
   own, `Field.DISPLAY`, in its own group: the camera its `health` and `running` (`SourceSettings`, which `CameraSettings`
   extends); each stream its `health`, `fps` and `latency` (`StreamSettings`, which the sensor's and the depth's groups
-  extend); the IMU its `health`, `tilt_measured` and `roll_measured` (`ImuSettings`, `RigCameraSettings.imu`, last in
-  the camera's group); an OAK its `cpu`, `memory`, `temperature` and `link_used` in its device group, which its app's
+  extend); the IMU its `health`, `tilt_measured` and `roll_measured` (`ImuSettings`, the `imu` group its app's camera class
+  declares); an OAK its `cpu`, `memory`, `temperature` and `link_used` in its device group, which its app's
   camera class declares as `device` beside the `device_id` to open (`Oak4DeviceSettings`, with the OAK4's `link` and its
   `health`; `OakDeviceSettings`). Each part has one writer, built by its backend for the parts it has: a `StreamMeter`
   per stream, the `ImuReadout`, the OAK4's `Oak4DeviceReadout`, the OAK-D's camera itself; the system logger
@@ -391,7 +393,7 @@ gives the video: the color one for `OakColorSensorSettings`, else its left mono 
 Each OAK's `Camera` takes the group as its `sensor` argument; an app's camera class declares it, its resolution default
 in the group's `defaults`. `ir_lights` (`IrLightSettings`,
 `IrLightControl`) holds the device's IR lights, turned off at the close. An app's camera class takes the groups its
-cameras use, so the panel shows only those: each declares `sensor`; the OAK-D's settings hold `ir_lights`, and an
+cameras use, so the panel shows only those: each declares `sensor`; the OAK-D apps declare `ir_lights`, and an
 OAK4 app with depth adds `depth` (`DepthSettings`, its filters) and
 `ir_lights`, which light what the mono cameras see for depth (deep_flow), beside the Neural Depth stage of its camera
 pipeline.
@@ -536,7 +538,7 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 |                      | `CameraPoses`, `TrackingStatus`, `Tracklet` (a player as a tracker hands it on)                     |
 | `camera_players.py`  | `CameraPlayers`: the players a camera that picks its players holds, of its crop lists, and          |
 |                      | `named_tracklets`, the tracklets named by their crop list's slots                                   |
-| `settings.py`        | `SourceSettings`, `CameraSettings`, `RigCameraSettings`, `StreamSettings`, `ImuSettings`,           |
+| `settings.py`        | `SourceSettings`, `CameraSettings`, `StreamSettings`, `ImuSettings`,                                |
 |                      | `ImuReadoutSettings`, `Rotation`, `Projection`                                                      |
 | `stream_meter.py`    | `StreamMeter`, `FPS_TOLERANCE`                                                                      |
 | `imu_readout.py`     | `ImuReadout`                                                                                        |

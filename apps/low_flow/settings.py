@@ -8,8 +8,8 @@ from enum import IntEnum, auto
 
 from modules.settings import Pinned, BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
-from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, Oak4CameraSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
+from modules.camera import CameraHealthSettings, CameraResolution, CameraSettings, ImuSettings
+from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -37,9 +37,10 @@ class Stage(IntEnum):
 #  OAK4 camera group (1 camera)
 # ---------------------------------------------------------------------------
 
-class LowFlowCameraSettings(Oak4CameraSettings):
-    """low_flow's OAK4: an OAK4's settings and its reprojection."""
+class LowFlowCameraSettings(CameraSettings):
+    """low_flow's OAK4: its status, its device, its IMU, its sensor and its reprojection."""
     device: Group[Oak4DeviceSettings] = Group(Oak4DeviceSettings, description="The OAK4 to open, its link, load and temperature")
+    imu:    Group[ImuSettings]        = Group(ImuSettings, description="The camera's IMU: its mount")
     sensor: Group[Oak4SensorSettings] = Group(Oak4SensorSettings, defaults={"resolution": CameraResolution.P1080},
                                             description="The color sensor: its frame size, exposure, white balance and image")
     reprojection: Group[Oak4ReprojectionSettings] = Group(Oak4ReprojectionSettings, description="How the color frame is straightened")

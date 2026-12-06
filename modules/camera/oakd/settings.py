@@ -1,12 +1,12 @@
-"""One OAK-D camera's settings: a rig camera's and its IR lights; the device (`OakDeviceSettings`), the sensor, mono
-(`OakSensorSettings`) or color (`OakColorSensorSettings`), and the reprojection (`OakReprojectionSettings`), groups an
-app's camera class adds. Pure data; the camera writes the device's readings, `OakExposureControl` the exposure,
-`oak_device`'s controls the color and the IR lights."""
+"""The OAK-D's parts' settings, the groups an app's camera class declares beside `CameraSettings`, the IMU's and the IR
+lights' (`oak_device.IrLightSettings`): the device (`OakDeviceSettings`), the sensor, mono (`OakSensorSettings`) or
+color (`OakColorSensorSettings`), and the reprojection (`OakReprojectionSettings`). Pure data; the camera writes the
+device's readings, `OakExposureControl` the exposure, `oak_device`'s controls the color and the IR lights."""
 
 from enum import IntEnum
 
-from .. import CameraResolution, RigCameraSettings, Rotation, StreamSettings
-from ..oak_device import AntiBanding, COMPENSATION_RANGE, ColorSettings, IrLightSettings
+from .. import CameraResolution, Rotation, StreamSettings
+from ..oak_device import AntiBanding, COMPENSATION_RANGE, ColorSettings
 from modules.settings import BaseSettings, Field, Group, Widget
 from modules.utils import Rect
 
@@ -71,8 +71,3 @@ class OakDeviceSettings(BaseSettings):
     cpu:            Field[float] = Field(0.0, access=Field.DISPLAY, block=True, unit="%", description="Camera CPU use, all cores")
     memory:         Field[float] = Field(0.0, access=Field.DISPLAY, unit="%", description="Camera memory in use")
     temperature:    Field[float] = Field(0.0, access=Field.DISPLAY, unit="°C", description="Camera chip temperature, average")
-
-
-class OakCameraSettings(RigCameraSettings):
-    """One OAK-D camera: a rig camera's settings and its IR lights."""
-    ir_lights:    Group[IrLightSettings]     = Group(IrLightSettings, description="The device's IR lights")

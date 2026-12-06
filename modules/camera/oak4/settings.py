@@ -1,9 +1,10 @@
-"""One OAK4 camera's settings: a rig camera's; the device (`Oak4DeviceSettings`), the sensor (`Oak4SensorSettings`,
-its exposure and its color), the reprojection (`Oak4ReprojectionSettings`), the depth (`DepthSettings`) and the IR
-lights (`oak_device.IrLightSettings`), groups an app's camera class adds, the last two when it uses depth. Pure data;
-`Oak4DeviceReadout`, `Oak4ExposureControl`, `ColorControl`, `IrLightControl` and `DepthControl` write them."""
+"""The OAK4's parts' settings, the groups an app's camera class declares beside `CameraSettings` and the IMU's: the
+device (`Oak4DeviceSettings`), the sensor (`Oak4SensorSettings`, its exposure and its color), the reprojection
+(`Oak4ReprojectionSettings`), and with depth the depth (`DepthSettings`) and the IR lights (`oak_device.IrLightSettings`).
+Pure data; `Oak4DeviceReadout`, `Oak4ExposureControl`, `ColorControl`, `IrLightControl` and `DepthControl` write
+them."""
 
-from .. import CameraResolution, RigCameraSettings, Rotation, StreamSettings
+from .. import CameraResolution, Rotation, StreamSettings
 from ..oak_device import AntiBanding, COMPENSATION_RANGE, ColorSettings
 from modules.settings import BaseSettings, Field, Group, Widget
 from modules.utils import Rect, Verdict
@@ -70,8 +71,3 @@ class DepthSettings(StreamSettings):
     temporal_delta: Field[int]   = Field(100, min=DEPTH_SCORE_RANGE[0], max=DEPTH_SCORE_RANGE[1], widget=Widget.slider, description="Disparity change above which a pixel is not averaged")
     near:           Field[float] = Field(0.0, min=0.0, max=FAR_LIMIT_M, step=0.05, widget=Widget.slider, description="Drops depth nearer than this (m)", block=True)
     far:            Field[float] = Field(FAR_LIMIT_M, min=0.0, max=FAR_LIMIT_M, step=0.05, widget=Widget.slider, description="Drops depth further than this (m); at the top, no limit")
-
-
-class Oak4CameraSettings(RigCameraSettings):
-    """One OAK4 camera: a rig camera's settings; the lens is the unit's own, off its calibration. It delivers color
-    video off its IMX586."""
