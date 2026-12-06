@@ -3,13 +3,15 @@
 //   closed  solid: nothing passes through; the water slides along freely (free-slip, the textbook's,
 //           Bridson), or slowed over `slip_time` (Navier slip, the layer along the wall a coarse grid
 //           cannot resolve, modelled: uWallKeep, the share of the velocity along the wall kept a step)
-//   open    the water leaves: the pressure 0 on the wall's face, the velocity carried out unchanged
+//   open    the water leaves: the pressure 0 on the wall's face, the velocity carried out unchanged; with the
+//           pressure wave the absorbing wall, so its front leaves too
 // A value beyond the wall is a ghost cell's, mirrored from the cell inside: the projection, the curl and the
 // confinement read the same wall, so none of them sees one the others do not.
 //
 // Needs: uniform ivec3 uClosed;  (per axis, 1 closed)
 
 uniform float uWallKeep = 1.0;  // the share of the velocity along a closed wall kept a step; 1 free-slip
+uniform vec3 uHalfCourant = vec3(0.0);  // per axis c dt / (2h), the pressure wave's at this level's cell (Fluid3D); 0 no wave
 
 // Whether `cell` lies beyond the box on `axis`
 bool beyond(ivec3 cell, ivec3 size, int axis) {
@@ -18,9 +20,22 @@ bool beyond(ivec3 cell, ivec3 size, int axis) {
 
 // The pressure beyond the wall on `axis`, the cell inside holding `p`: closed, the same (no gradient across, no
 // push through the wall); open, its negative, so the pressure is 0 on the wall's face, at every level of the
-// multigrid alike (a ghost of 0 would put that 0 half a cell further out on each level, a different place)
+// multigrid alike (a ghost of 0 would put that 0 half a cell further out on each level, a different place). Open
+// with the wave, the absorbing wall's linear part (Engquist and Majda 1977, first order: ∂P/∂t + c ∂P/∂n = 0 on the
+// face, stepped by the trapezoid): −(1 − 2b) / (1 + 2b) p, b = uHalfCourant, so a front leaves; b 0 is the plain
+// open wall. Its known part is wall_pressure_known's.
 float wall_pressure(float p, int axis) {
-    return uClosed[axis] == 1 ? p : -p;
+    if (uClosed[axis] == 1) return p;
+    float b = uHalfCourant[axis];
+    return -(1.0 - 2.0 * b) / (1.0 + 2.0 * b) * p;
+}
+
+// The absorbing wall's known part beyond the wall on `axis`, from the carried pressure `carried` (q_old) on the wall's
+// face (wall_carried): 2 q_old / (1 + 2b); 0 at a closed wall. Only the finest level's right-hand side and the
+// gradient add it.
+float wall_pressure_known(float carried, int axis) {
+    if (uClosed[axis] == 1) return 0.0;
+    return 2.0 * carried / (1.0 + 2.0 * uHalfCourant[axis]);
 }
 
 // The velocity beyond a closed wall on `axis`, or inside an obstacle's cell, the cell beside it moving `v`: its
@@ -41,3 +56,8 @@ vec3 wall_velocity(vec3 v, int axis) {
     return closed_velocity(v, axis);
 }
 
+// The carried pressure on the wall's face, half a cell beyond the cell inside holding `inside`, the next cell in
+// holding `next`: extrapolated from the two, as the absorbing wall holds on the face
+float wall_carried(float inside, float next) {
+    return 1.5 * inside - 0.5 * next;
+}

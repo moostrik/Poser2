@@ -42,11 +42,8 @@ its default, the sizes apart (`modules/flow/tests/test_fluid_2d_settings.py`). W
 | `temperature` | `enabled`, `buoyancy`, `fade_time`, `evaporation_time`, `evaporation_knee`                     | [the buoyancy](FLUID_3D.md#the-buoyancy)                                                         |
 | `expansion`   | `enabled`, `rate`                                                                              | [the expansion](FLUID_3D.md#the-expansion)                                                       |
 | `pressure`    | `enabled`, `solver`, `reach`; `jacobi`, `sor`, `multigrid`: each solver's own group            | [the pressure](FLUID_3D.md#the-pressure)                                                         |
-| `wave`        | in `pressure`: `enabled`, `speed` (L/s), `fade_time` (s)                                       | the 2D's own: the pressure wave (below)                                                          |
+| `wave`        | in `pressure`: `enabled`, `speed` (L/s), `fade_time` (s)                                       | [the pressure wave](FLUID_3D.md#the-pressure-wave)                                               |
 | `density`     | `color_space`, `sink`, `advection`, `limiter`, `advection_scale`, `fade_time`, the evaporation | [the density's blend](FLUID_3D.md#the-densitys-blend), the buoyancy                              |
-
-The `pressure.wave` group is the 2D's own, with no 3D path yet: the test names it (`OWN_SETTINGS`) and holds it to
-neither the 3D's units nor its defaults.
 
 low_flow's settings file holds every key of these settings and loads into them (`apps/low_flow/tests/test_fluid_settings_file.py`);
 its values are its own look. deep_flow's gravity points along z, so on the plane the default points down the screen
@@ -129,30 +126,12 @@ at its length, (0, −0.02).
 
   Jacobi takes about (reach / cell)² iterations to reach the falloff: at 4000 (25.6 cells a reach) it was 39% off on
   average.
-- The pressure wave (`pressure.wave`, off by default) makes a push travel instead of reaching the whole field at
-  once: artificial compressibility (Chorin 1967), the low-Mach pressure of a compressible fluid, ∂P/∂t + u·∇P =
-  −c² ∇·u − P/τ, c `wave.speed` and τ = `wave.fade_time` / ln 100. A push runs outward as a front at c, carried a
-  little by the water, and the water can overshoot and swing back. It is stepped by Crank–Nicolson, which holds at
-  every speed with no sub-steps and keeps a wave's energy where backward Euler would damp every ripple shorter than
-  about 2π c dt; an explicit step would hold only below 0.056 L/s at 60 fps and 1080 wide. Its speed is
-  atan(ck dt/2)/(ck dt/2) of c at wavenumber k, so a front of a few cells at 10 L/s runs slower than c.
-
-  In the code's pressure q = dt × P the gradient subtracts the Crank–Nicolson mean m = dt (P_old + P_new) / 2,
-  found by the screened solve ∇²m − (1 + dt/(2τ)) m / (c dt / 2)² = ∇·u* + D_old − q_old / (c dt / 2)²: the wave's
-  term sits on the diagonal beside the reach's screening (`_wave_diagonal`), so every solver and multigrid level
-  takes it. q_old is the carried pressure (`_carried_fbo`, R32F): advected by the velocity and rescaled by
-  dt / dt_last each step (`_carry_wave_pressure`), then 2m − q_old (`WavePressure2D`, in `_end_wave_step`). D_old is
-  the divergence of the projected velocity, measured after the projection (`_divergence_old_fbo`), not advected: an
-  advected divergence drifts from its zero mean. The divergence target is R32F while the wave is on. As c grows the
-  wave term goes to 0 and the solve is the incompressible one; with `pressure.enabled` off, or reach 0, there is no
-  wave either. The wave off, no pass of it runs.
-
-  A closed wall reflects a front. An open wall absorbs it: the textbook's absorbing wall (Engquist and Majda 1977,
-  first order, ∂P/∂t + c ∂P/∂n = 0 on the face) in `walls_2d.glsl`'s `wall_pressure`, its factor from c dt / 2 and
-  the cell size across that wall at each multigrid level, its known part, the old carried pressure, read at the
-  edge cells in the right-hand side and the gradient. A front arriving straight on leaves; one at θ comes back by
-  (1 − cos θ) / (1 + cos θ), 17% at 45°, which `wave.fade_time` damps. At a large c the open wall tends to
-  ∂P/∂n = 0, not the pressure 0 it has without the wave, so a slow flow through it is not held back.
+- The pressure wave (`pressure.wave`, off by default) is the 3D's method on the plane, [the pressure
+  wave](FLUID_3D.md#the-pressure-wave): Crank–Nicolson, the wave's term on the solve's diagonal, the carried pressure
+  2m − q_old, the old divergence measured after the projection, the absorbing open wall. On the plane: the carried
+  pressure `_carried_fbo` (R32F), advected by the velocity at the cells, `WavePressure2D`, the old divergence
+  `_divergence_old_fbo`, the absorbing wall in `walls_2d.glsl`'s `wall_pressure`, its known part the old carried
+  pressure at the edge cells. An explicit step would hold only below 0.056 L/s at 60 fps and 1080 wide.
 
   Checked in the GPU harness (`scripts/fluid_2d_check.py --wave`), 2026-12-06, a result: low_flow's 1080 × 1920
   grid, portrait and landscape, multigrid at 4 cycles, reach 1; one run each:

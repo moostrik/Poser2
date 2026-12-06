@@ -4,6 +4,7 @@ from __future__ import annotations
 from OpenGL.GL import GL_R32F, glUniform1f, glUniform1i, glUniform3f, glUniform3i, glUseProgram
 
 from modules.gl import Texture3D, ComputeShader
+from .face_binding import bind_wave
 
 
 class ResidualRestrict3D(ComputeShader):
@@ -14,8 +15,9 @@ class ResidualRestrict3D(ComputeShader):
     WORKGROUP_SIZE_Z = 4
 
     def use(self, pressure: Texture3D, divergence: Texture3D, obstacle: Texture3D, coarse: Texture3D, cell: tuple[float, float, float], factor: tuple[int, int, int],
-            has_obstacles: bool, closed: tuple[bool, bool, bool], screening: float = 0.0) -> None:
-        """The fine level's (`pressure`, `divergence`, `cell`) residual restricted into `coarse` (R32F)."""
+            has_obstacles: bool, closed: tuple[bool, bool, bool], screening: float = 0.0, wave_step: float = 0.0) -> None:
+        """The fine level's (`pressure`, `divergence`, `cell`) residual restricted into `coarse` (R32F); `wave_step`
+        the pressure wave's c dt / 2 (L) at an open wall, 0 none."""
         if not self.allocated or not self.shader_program:
             return
         glUseProgram(self.shader_program)
@@ -30,4 +32,5 @@ class ResidualRestrict3D(ComputeShader):
         glUniform3i(self.get_uniform_loc("uCoarseSize"), coarse.width, coarse.height, coarse.depth)
         glUniform1i(self.get_uniform_loc("uHasObstacles"), int(has_obstacles))
         glUniform3i(self.get_uniform_loc("uClosed"), *(int(c) for c in closed))
+        bind_wave(self, wave_step, cell)
         self.dispatch(coarse.width, coarse.height, coarse.depth)

@@ -9,7 +9,7 @@ from modules.utils import Color
 from ..port import ColorSpace
 from ..density_blend import DensityBlend
 from ..advection import Advection, Limiter
-from ..pressure_solver import JacobiSettings, MultigridSettings, PressureSolver, SorSettings
+from ..pressure_solver import JacobiSettings, MultigridSettings, PressureSolver, SorSettings, WaveSettings
 from ..wall_mode import WallMode
 from ..time_step import TimeStepMode
 
@@ -183,6 +183,7 @@ class PressureSettings(BaseSettings):
     jacobi: Group[JacobiSettings]   = Group(JacobiSettings, description="The Jacobi solver", active_when=("solver", PressureSolver.JACOBI))
     sor: Group[SorSettings]         = Group(SorSettings, description="The SOR solver: red-black Gauss–Seidel, over-relaxed", active_when=("solver", PressureSolver.SOR))
     multigrid: Group[MultigridSettings] = Group(MultigridSettings, description="The multigrid solver", active_when=("solver", PressureSolver.MULTIGRID))
+    wave: Group[WaveSettings]       = Group(WaveSettings)
 
 
 class LightSettings(BaseSettings):

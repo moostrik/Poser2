@@ -31,6 +31,12 @@ def bind_walls(shader: ComputeShader, closed: tuple[bool, bool, bool]) -> None:
     glUniform3i(shader.get_uniform_loc('uClosed'), *(int(c) for c in closed))
 
 
+def bind_wave(shader: ComputeShader, wave_step: float, cell: Cell) -> None:
+    """The pressure wave's c dt / (2h) per axis at the level's `cell` (uHalfCourant, walls.glsl), `wave_step` its
+    c dt / 2 (L); 0 no wave."""
+    glUniform3f(shader.get_uniform_loc('uHalfCourant'), *(wave_step / side for side in cell))
+
+
 def bind_obstacle(shader: ComputeShader, obstacle: Texture3D, has_obstacles: bool) -> None:
     """The obstacle mask (R8 at the cells) and whether it is read."""
     glUniform1i(shader.get_uniform_loc('uHasObstacles'), int(has_obstacles))

@@ -7,18 +7,21 @@
  *   u(i) -= (p(i) - p(i - 1)) / h
  *
  * A face on a closed wall or an obstacle's stays 0. On an open wall the cell beyond is the ghost, -p
- * (walls.glsl), so the pressure is 0 on the wall's face and the face is set by it: the water leaves.
+ * (walls.glsl), so the pressure is 0 on the wall's face and the face is set by it: the water leaves; with the
+ * pressure wave the absorbing wall, its known part from the carried pressure on the wall's face.
  */
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 4) in;     // a brick of cells, so z neighbors share the cache
 
 layout(binding = 0) uniform sampler3D uPressure;   // R32F at the cells
 layout(binding = 2) uniform sampler3D uObstacle;   // R8 at the cells
+layout(binding = 3) uniform sampler3D uCarried;    // the pressure wave's carried pressure q_old (R32F); read with uWave
 
 uniform ivec3 uCells;
 uniform vec3  uCell;          // a cell's sides in L, x, y and z: the box's spacing, stretched in z
 uniform ivec3 uClosed;
 uniform bool  uHasObstacles;
+uniform bool  uWave;          // the pressure wave on: the open wall's known part added beyond it
 
 #include "walls.glsl"
 #include "faces.glsl"
@@ -35,8 +38,12 @@ void main() {
         bool left_beyond = i[c] == 0;               // on the near wall: its left cell the ghost
         float p_right = right_beyond ? 0.0 : texelFetch(uPressure, i, 0).r;
         float p_left = left_beyond ? 0.0 : texelFetch(uPressure, left, 0).r;
-        if (right_beyond) p_right = wall_pressure(p_left, c);
-        if (left_beyond) p_left = wall_pressure(p_right, c);
+        ivec3 step = ivec3(0);
+        step[c] = 1;
+        if (right_beyond) p_right = wall_pressure(p_left, c) + (uWave ? wall_pressure_known(wall_carried(
+            texelFetch(uCarried, left, 0).r, texelFetch(uCarried, left - step, 0).r), c) : 0.0);
+        if (left_beyond) p_left = wall_pressure(p_right, c) + (uWave ? wall_pressure_known(wall_carried(
+            texelFetch(uCarried, i, 0).r, texelFetch(uCarried, i + step, 0).r), c) : 0.0);
         v[c] = face_fetch(c, i) - (p_right - p_left) / uCell[c];
     }
     store_faces(i, v);

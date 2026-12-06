@@ -197,6 +197,11 @@
       },
       "multigrid": {
         "cycles": 1
+      },
+      "wave": {
+        "enabled": false,
+        "speed": 1.0,
+        "fade_time": 0.0
       }
     },
     "density": {

@@ -1,0 +1,21 @@
+#version 460 core
+
+/*
+ * WavePressure3D - the pressure wave's carried pressure after a step, q_new = 2m − q_old: the solve finds the
+ * Crank–Nicolson mean m = (q_old + q_new) / 2, in the code's pressure q = dt × P (Fluid3D).
+ */
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 4) in;
+
+layout(binding = 0) uniform sampler3D uMean;      // m, the solve's pressure (R32F)
+layout(binding = 1) uniform sampler3D uCarried;   // q_old as the solve took it, advected and rescaled (R32F)
+layout(r32f, binding = 0) writeonly uniform image3D uCarriedOut;
+
+uniform ivec3 uCells;
+
+void main() {
+    ivec3 i = ivec3(gl_GlobalInvocationID.xyz);
+    if (any(greaterThanEqual(i, uCells))) return;
+    float q = 2.0 * texelFetch(uMean, i, 0).r - texelFetch(uCarried, i, 0).r;
+    imageStore(uCarriedOut, i, vec4(q, 0.0, 0.0, 0.0));
+}

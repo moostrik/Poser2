@@ -3,7 +3,8 @@
 /*
  * Prolong3D - the coarser level's correction added to a level, read trilinearly at the fine cell's center. A
  * coarse cell beyond the box is the wall's ghost (walls.glsl), the correction a pressure: the same beyond a
- * closed wall, its negative beyond an open one, so the correction is 0 on an open wall's face on every level.
+ * closed wall, its negative beyond an open one, so the correction is 0 on an open wall's face on every level; with
+ * the pressure wave the absorbing wall's linear part at the coarse cell.
  */
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 4) in;

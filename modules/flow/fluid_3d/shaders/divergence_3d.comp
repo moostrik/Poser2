@@ -12,13 +12,19 @@
  * With the expansion (uHasExpansion) the solve makes the divergence φ = uExpansionRate × the expansion, not 0
  * (Feldman et al. 2003), so φ is taken off here; in a closed box (uSubtractMean) less its mean over the water's
  * cells (uMean, ExpansionMean3D's), as the water cannot swell there.
+ *
+ * With the pressure wave (uWave, Fluid3D) its right-hand side: + D_old − q_old / (c dt / 2)², and beyond an open
+ * wall the absorbing wall's known part moved over from the Laplacian. The target is R32F while the wave is on, R16F
+ * otherwise: the image takes the texture's format.
  */
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 4) in;     // a brick of cells, so z neighbors share the cache
 
 layout(binding = 2) uniform sampler3D uObstacle;   // R8 at the cells
 layout(binding = 3) uniform sampler3D uExpansion;  // R16F at the cells, a presence
-layout(r16f, binding = 0) writeonly uniform image3D uDivergence;
+layout(binding = 5) uniform sampler3D uDivergenceOld;  // D_old: the last step's projected faces' divergence (R32F)
+layout(binding = 6) uniform sampler3D uCarried;        // q_old: the carried pressure, advected and rescaled (R32F)
+layout(binding = 0) writeonly uniform image3D uDivergence;     // R16F, R32F with the wave
 layout(std430, binding = 1) readonly buffer Mean { float uMean; };
 
 uniform ivec3 uCells;
@@ -28,6 +34,8 @@ uniform bool  uHasObstacles;
 uniform bool  uHasExpansion;
 uniform bool  uSubtractMean;
 uniform float uExpansionRate;   // 1/s at full presence, signed
+uniform bool  uWave;
+uniform float uCarriedWeight;   // 1 / (c dt / 2)², 1/L²
 
 #include "walls.glsl"
 #include "faces.glsl"
@@ -45,6 +53,19 @@ void main() {
     if (uHasExpansion) {
         float expansion = texelFetch(uExpansion, i, 0).r - (uSubtractMean ? uMean : 0.0);
         div -= uExpansionRate * expansion;
+    }
+    if (uWave) {
+        float carried = texelFetch(uCarried, i, 0).r;
+        div += texelFetch(uDivergenceOld, i, 0).r - uCarriedWeight * carried;
+        for (int axis = 0; axis < 3; axis++) {
+            ivec3 step = ivec3(0);
+            step[axis] = 1;
+            float h2 = uCell[axis] * uCell[axis];
+            if (i[axis] == 0)
+                div -= wall_pressure_known(wall_carried(carried, texelFetch(uCarried, i + step, 0).r), axis) / h2;
+            if (i[axis] == uCells[axis] - 1)
+                div -= wall_pressure_known(wall_carried(carried, texelFetch(uCarried, i - step, 0).r), axis) / h2;
+        }
     }
     imageStore(uDivergence, i, vec4(div, 0.0, 0.0, 0.0));
 }

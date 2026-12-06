@@ -7,7 +7,7 @@ from modules.settings import Field, BaseSettings, Group, Widget
 from ..advection import Advection, Limiter
 from ..density_blend import DensityBlend
 from ..port import ColorSpace
-from ..pressure_solver import JacobiSettings, MultigridSettings, PressureSolver, SorSettings
+from ..pressure_solver import JacobiSettings, MultigridSettings, PressureSolver, SorSettings, WaveSettings
 from ..wall_mode import WallMode
 from ..time_step import TimeStepMode
 
@@ -85,14 +85,6 @@ class ExpansionSettings(BaseSettings):
     and Jensen 2002)."""
     enabled: Field[bool]            = Field(False,                                      description="The expansion on while its rate is not 0; off, skipped")
     rate: Field[float]              = Field(0.0,    min=-5.0,   max=5.0,    step=0.01, description="Volume the water gains per second where the body is (1/s); below 0 it shrinks; 0 = none")
-
-
-class WaveSettings(BaseSettings):
-    """The pressure as a wave (artificial compressibility, Chorin 1967): a push runs outward as a front at `speed`
-    instead of reaching the whole field at once."""
-    enabled: Field[bool]            = Field(False,                                                  description="The pressure as a wave; off: a push reaches the whole field at once")
-    speed: Field[float]             = Field(1.0,    min=0.01,   max=1000.0, widget=Widget.log_slider, description="The front's speed (L/s), the artificial speed of sound")
-    fade_time: Field[float]         = Field(0.0,    min=0.0,    max=60.0,   step=0.1,   description="Seconds until the wave's pressure fades to 1%; 0 = never")
 
 
 class PressureSettings(BaseSettings):

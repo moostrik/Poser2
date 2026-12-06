@@ -76,30 +76,32 @@ class MultigridPressure:
         return len(self._corrections)
 
     def solve(self, pressure: Texture3D, divergence: Texture3D, obstacle: Texture3D, cell: tuple[float, float, float], cycles: int,
-              has_obstacles: bool, closed: tuple[bool, bool, bool], screening: float = 0.0) -> None:
-        """`cycles` V-cycles on `pressure` in place, `divergence` its right-hand side, `cell` the finest cell."""
+              has_obstacles: bool, closed: tuple[bool, bool, bool], screening: float = 0.0, wave_step: float = 0.0) -> None:
+        """`cycles` V-cycles on `pressure` in place, `divergence` its right-hand side, `cell` the finest cell;
+        `screening` on every level's diagonal, `wave_step` the pressure wave's c dt / 2 (L) at an open wall."""
         for _ in range(cycles):
-            self._cycle(0, pressure, divergence, obstacle, cell, has_obstacles, closed, screening)
+            self._cycle(0, pressure, divergence, obstacle, cell, has_obstacles, closed, screening, wave_step)
 
     def _cycle(self, level: int, x: Texture3D, b: Texture3D, obstacle: Texture3D, cell: tuple[float, float, float], has_obstacles: bool,
-               closed: tuple[bool, bool, bool], screening: float) -> None:
+               closed: tuple[bool, bool, bool], screening: float, wave_step: float) -> None:
         if level == len(self._corrections):
             if self._coarse_shader.fits(x):
-                self._coarse_shader.solve(x, b, cell, COARSEST_SWEEPS, closed, screening)
+                self._coarse_shader.solve(x, b, cell, COARSEST_SWEEPS, closed, screening, wave_step)
             else:
-                self._smoother.solve(x, b, obstacle, cell, COARSEST_SWEEPS, 1.0, False, closed, screening)
+                self._smoother.solve(x, b, obstacle, cell, COARSEST_SWEEPS, 1.0, False, closed, screening, wave_step)
             glMemoryBarrier(_BARRIER)
             return
-        self._smoother.solve(x, b, obstacle, cell, SMOOTHING, 1.0, has_obstacles, closed, screening)
+        self._smoother.solve(x, b, obstacle, cell, SMOOTHING, 1.0, has_obstacles, closed, screening, wave_step)
         glMemoryBarrier(_BARRIER)
         correction, source = self._corrections[level], self._sources[level]
         factor = self._factors[level]
-        self._residual_restrict_shader.use(x, b, obstacle, source, cell, factor, has_obstacles, closed, screening)
+        self._residual_restrict_shader.use(x, b, obstacle, source, cell, factor, has_obstacles, closed, screening,
+                                           wave_step)
         correction.clear()
         glMemoryBarrier(_BARRIER)
         coarser = (cell[0] * factor[0], cell[1] * factor[1], cell[2] * factor[2])
-        self._cycle(level + 1, correction, source, obstacle, coarser, False, closed, screening)
-        self._prolong_shader.use(correction, x, closed)
+        self._cycle(level + 1, correction, source, obstacle, coarser, False, closed, screening, wave_step)
+        self._prolong_shader.use(correction, x, coarser, closed, wave_step)
         glMemoryBarrier(_BARRIER)
-        self._smoother.solve(x, b, obstacle, cell, SMOOTHING, 1.0, has_obstacles, closed, screening)
+        self._smoother.solve(x, b, obstacle, cell, SMOOTHING, 1.0, has_obstacles, closed, screening, wave_step)
         glMemoryBarrier(_BARRIER)

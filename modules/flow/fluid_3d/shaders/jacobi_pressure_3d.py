@@ -6,6 +6,7 @@ import math
 from OpenGL.GL import GL_R32F, GL_READ_ONLY, GL_WRITE_ONLY, glUniform1f, glUniform1i, glUniform3f, glUniform3i, glUseProgram
 
 from modules.gl import Texture3D, ComputeShader
+from .face_binding import bind_wave
 
 
 class JacobiPressure3D(ComputeShader):
@@ -30,7 +31,7 @@ class JacobiPressure3D(ComputeShader):
             cell: tuple[float, float, float],
             iterations: int = DEFAULT_ITERATIONS_PER_DISPATCH,
             has_obstacles: bool = True, closed: tuple[bool, bool, bool] = (True, True, True),
-            screening: float = 0.0) -> None:
+            screening: float = 0.0, wave_step: float = 0.0) -> None:
         """Run multiple 3D Jacobi pressure iterations.
 
         Args:
@@ -41,6 +42,8 @@ class JacobiPressure3D(ComputeShader):
             cell: A cell's sides in L, x, y and z
             iterations: Number of iterations per dispatch
             has_obstacles: Whether obstacle logic is active
+            screening: The screened equation's 1/reach² and the pressure wave's term (1/L²), on the diagonal; 0 none
+            wave_step: The pressure wave's c dt / 2 (L) at an open wall (walls.glsl); 0 none
         """
         if not self.allocated or not self.shader_program:
             return
@@ -70,6 +73,7 @@ class JacobiPressure3D(ComputeShader):
                     pressure_in.width, pressure_in.height, pressure_in.depth)
         glUniform1i(self.get_uniform_loc("uHasObstacles"), int(has_obstacles))
         glUniform3i(self.get_uniform_loc("uClosed"), *(int(c) for c in closed))
+        bind_wave(self, wave_step, cell)
 
         self.dispatch(pressure_in.width, pressure_in.height, pressure_in.depth)
 
@@ -79,7 +83,7 @@ class JacobiPressure3D(ComputeShader):
               total_iterations: int = 40,
               iterations_per_dispatch: int = DEFAULT_ITERATIONS_PER_DISPATCH,
               has_obstacles: bool = True, closed: tuple[bool, bool, bool] = (True, True, True),
-              screening: float = 0.0) -> Texture3D:
+              screening: float = 0.0, wave_step: float = 0.0) -> Texture3D:
         """Full pressure solve with automatic ping-pong.
 
         Args:
@@ -104,7 +108,7 @@ class JacobiPressure3D(ComputeShader):
                         total_iterations - i * iterations_per_dispatch)
             self.use(src, dst, divergence, obstacle,
                      cell, iters,
-                     has_obstacles, closed, screening)
+                     has_obstacles, closed, screening, wave_step)
             src, dst = dst, src
 
         return pressure_a if (num_dispatches % 2 == 0) else pressure_b

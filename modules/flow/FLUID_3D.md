@@ -314,6 +314,57 @@ The source alone, its sum not 0, the multigrid cycled on: the pressure's mean
 Reaching everywhere a source whose sum is not 0 drifts the pressure's mean cycle by cycle, as the solve with closed walls
 has no solution; at a reach of 0.05 L it holds.
 
+#### The pressure wave
+
+The pressure wave (`pressure.wave`, off by default; the 2D's the same, [FLUID_2D.md](FLUID_2D.md)) makes a push
+travel instead of reaching the whole box at once: artificial compressibility (Chorin 1967), the low-Mach pressure of
+a compressible fluid, ∂P/∂t + u·∇P = −c² ∇·u − P/τ, c `wave.speed` and τ = `wave.fade_time` / ln 100. A push runs
+outward as a front at c, carried a little by the water, and the water can overshoot and swing back. It is stepped by
+Crank–Nicolson, which holds at every speed with no sub-steps and keeps a wave's energy where backward Euler would damp
+every ripple shorter than about 2π c dt. Its speed is atan(ck dt/2)/(ck dt/2) of c at wavenumber k, so a front of a
+few cells at 10 L/s runs slower than c.
+
+In the code's pressure q = dt × P the gradient subtracts the Crank–Nicolson mean m = dt (P_old + P_new) / 2, found by
+the screened solve ∇²m − (1 + dt/(2τ)) m / (c dt / 2)² = ∇·u* + D_old − q_old / (c dt / 2)²: the wave's term sits on
+the diagonal beside the reach's screening (`_wave_diagonal`), so every solver and multigrid level takes it. q_old is
+the carried pressure (`_carried`, R32F, a swap pair): advected semi-Lagrangian along the faces, as the temperature
+is, and rescaled by dt / dt_last each step (`_carry_wave_pressure`), then 2m − q_old (`WavePressure3D`, in
+`_end_wave_step`). D_old is the divergence of the projected faces, measured after the projection (`_divergence_old`,
+R32F), not advected: an advected divergence drifts from its zero mean. The divergence target is R32F while the wave
+is on, R16F otherwise; the volumes are made when `wave.enabled` turns on and freed when it turns off. As c grows the
+wave term goes to 0 and the solve is the incompressible one; with `pressure.enabled` off there is no wave either. The
+wave off, no pass of it runs.
+
+A closed wall reflects a front. An open wall absorbs it: the textbook's absorbing wall (Engquist and Majda 1977, first
+order, ∂P/∂t + c ∂P/∂n = 0 on the face) in `walls.glsl`'s `wall_pressure`, its factor b = c dt / (2h) per axis from
+each multigrid level's own cell (`uHalfCourant`, `bind_wave`), as the multigrid halves only some axes a level; its
+known part, 2 q_old / (1 + 2b) with q_old on the wall's face, extrapolated from the two cells inside
+(`wall_carried`), is added in the finest level's right-hand side and in the gradient. A front arriving straight on
+leaves; one at θ comes back by (1 − cos θ) / (1 + cos θ), 17% at 45°, which `wave.fade_time` damps. At a large c
+the open wall tends to ∂P/∂n = 0, not the pressure 0 it has without the wave, so a slow flow through it is not held
+back.
+
+Checked in the GPU harness (`scripts/fluid_3d_check.py`), 2026-12-07, a result: deep_flow's 288 × 512 × 64 grid,
+the box 1 × 16/9 × 1 L, multigrid at 4 cycles, reach 1, 60 fps fixed; for the walls the z walls closed, which a
+plane wave along them does not see; one run each:
+
+| Case                                                          | Result                                      |
+|---------------------------------------------------------------|---------------------------------------------|
+| a point push's front at c 1 L/s, of c t, along x / y / z      | 0.995 / 0.995 / 1.042 (z: 0.0156 L cells)   |
+| the front at c 10 L/s along y, of c t                         | 0.906, Crank–Nicolson's speed 0.774         |
+| the front carried by a flow, of U t                           | 1.09                                        |
+| a closed wall, the amplitude back, straight on / at 45°       | 1.008 / 1.040                               |
+| an open wall, the amplitude back, straight on / at 45°        | 0.009 / 0.154                               |
+| a ripple of 0.1 L at 10 L/s, energy kept over 1 s             | 0.847                                       |
+| `fade_time` 0.5 s, the energy after 1 s against 0             | 0.00062                                     |
+| dt changing frame to frame, the energy against a fixed dt     | 1.006                                       |
+| c 1000, closed, velocity off the solve without                | 0.0019                                      |
+
+The front is read as the farthest peak of r |q| on each axis's line, as a spherical wave's pressure falls as 1 / r.
+At 10 L/s its broad lobe reads above Crank–Nicolson's speed at one wavenumber, more than on the 2D's plane (0.828).
+At 1 cycle the closed walls give back 1.08 / 1.22 and the open wall 0.074 straight on. q_old is taken on the face, as
+read at the cell inside the open wall gives back 0.086 straight on: an error of first order in h.
+
 ### The expansion
 
 The water swelling where the body is (Nguyen, Fedkiw and Jensen 2002; Feldman et al. 2003): the projection

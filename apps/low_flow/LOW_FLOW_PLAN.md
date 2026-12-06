@@ -36,24 +36,6 @@ injection per camera with its weight (the player's motion, the similarity) and i
 color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 
 
-## B. The pressure wave in the 3D
-
-The 2D has the pressure wave (FLUID_2D.md); the 3D has not, so the two flows differ in a setting and a look.
-
-- **B1.** `Fluid3D` gets the 2D's `pressure.wave` (`enabled`, `speed`, `fade_time`), in the 2D's layout, and its method: the
-  Crank–Nicolson screened solve of the step's mean pressure, the wave's term on the diagonal beside
-  `pressure_reach.screening` in every solver and multigrid level, the carried pressure 2m − q_old, the old divergence
-  measured after the projection, the absorbing open wall. The 3D has the solve, the screening, the three solvers and
-  the walls per axis (`walls.glsl`'s `wall_pressure`); it lacks: the carried pressure and the old divergence as
-  `Texture3D`s (R32F; the divergence R32F while the wave is on), the carried pressure's advection (`FieldAdvection`, by
-  the cell-centered velocity) rescaled by dt / dt_last, the old divergence from the projected faces, the 2m − q_old
-  pass, dt_last, and the absorbing wall per axis with its factor from each level's own cell (the multigrid halves only
-  some axes a level, `coarsening`). Off by default; off, no pass of it runs. The 3D's face velocity makes the
-  divergence and gradient the solve's own Laplacian, so the 2D's slight gain at closed walls should not show
-  (inferred). deep_flow's settings file gets the group, off; the settings test's 2D-only allowance for `wave` goes;
-  FLUID_3D.md's "The pressure" holds the wave, FLUID_2D.md links to it. No 3D harness exists yet:
-  `scripts/fluid_3d_check.py` is written for its check, on the 2D's `fluid_2d_check.py`.
-
 ## C. The bridge's clock
 
 - **C1.** The fluid's input steps unevenly: the bridge steps once per capture and the fluid once per tick, and both
@@ -84,15 +66,12 @@ it.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| B1       | `scripts/fluid_3d_check.py`, the 2D's wave cases on the 3D: the front at c × t (1 and 10 L/s), carried with a flow, closed walls reflecting, open walls letting it out straight on and about 17% at 45°, a ripple's energy kept, the fade, a changing dt, c very large the same as today's solve; then in deep_flow |
 | C1       | `scripts/fluid_2d_check.py`: captures at 50 on 60 and at 60 on 60 drifting, against an input new every tick: the change frame to frame near the every-tick value, the noise of the prediction on the bridge's outputs; then in both apps |
 | D1       | low_flow -sim on `20261207-002218_LowMes`, camera route: the mask over the image in the view's monitor, its edges on the player (Matthias, by eye) |
 
 ## Rules it touches
 
-- Keep settings files in sync with code changes: B1.
-- Shaders get checked in a GPU harness: B1, C1.
-- Similar things share the noun and differ by a qualifier: B1.
+- Shaders get checked in a GPU harness: C1.
 - Fix a problem where it is made, not where it shows: C1 (the bridge, not the fluid or the wave), D1.
 - Prefer the design with the lower latency, measured in the context of the app: C1 (predicted, not interpolated).
 - A stage that only needs the latest value, like the render, reads it at its own tick: C1.

@@ -4,6 +4,7 @@ from __future__ import annotations
 from OpenGL.GL import GL_R32F, glDispatchCompute, glUniform1f, glUniform1i, glUniform3f, glUniform3i, glUseProgram
 
 from modules.gl import Texture3D, ComputeShader
+from .face_binding import bind_wave
 
 
 class CoarsePressure3D(ComputeShader):
@@ -15,8 +16,9 @@ class CoarsePressure3D(ComputeShader):
         return pressure.width * pressure.height * pressure.depth <= self.MAX_CELLS
 
     def solve(self, pressure: Texture3D, divergence: Texture3D, cell: tuple[float, float, float], sweeps: int,
-              closed: tuple[bool, bool, bool], screening: float = 0.0) -> None:
-        """`sweeps` red-black sweeps on `pressure` in place (R32F), `divergence` its right-hand side."""
+              closed: tuple[bool, bool, bool], screening: float = 0.0, wave_step: float = 0.0) -> None:
+        """`sweeps` red-black sweeps on `pressure` in place (R32F), `divergence` its right-hand side; `wave_step` the
+        pressure wave's c dt / 2 (L) at an open wall, 0 none."""
         if not self.allocated or not self.shader_program:
             return
         alpha = (1.0 / (cell[0] * cell[0]), 1.0 / (cell[1] * cell[1]), 1.0 / (cell[2] * cell[2]))
@@ -28,4 +30,5 @@ class CoarsePressure3D(ComputeShader):
         glUniform1i(self.get_uniform_loc("uSweeps"), sweeps)
         glUniform3i(self.get_uniform_loc("uSize"), pressure.width, pressure.height, pressure.depth)
         glUniform3i(self.get_uniform_loc("uClosed"), *(int(c) for c in closed))
+        bind_wave(self, wave_step, cell)
         glDispatchCompute(1, 1, 1)

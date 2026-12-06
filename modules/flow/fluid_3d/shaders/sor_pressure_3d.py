@@ -4,6 +4,7 @@ from __future__ import annotations
 from OpenGL.GL import GL_R32F, glUniform1f, glUniform1i, glUniform3f, glUniform3i, glUseProgram
 
 from modules.gl import Texture3D, ComputeShader
+from .face_binding import bind_wave
 
 
 class SorPressure3D(ComputeShader):
@@ -15,7 +16,7 @@ class SorPressure3D(ComputeShader):
 
     def solve(self, pressure: Texture3D, divergence: Texture3D, obstacle: Texture3D, cell: tuple[float, float, float], sweeps: int,
               omega: float, has_obstacles: bool = True, closed: tuple[bool, bool, bool] = (True, True, True),
-              screening: float = 0.0) -> None:
+              screening: float = 0.0, wave_step: float = 0.0) -> None:
         """`sweeps` red-black sweeps on `pressure` in place, warm from its last values.
 
         Args:
@@ -27,7 +28,9 @@ class SorPressure3D(ComputeShader):
             omega: The over-relaxation, 1 (Gauss–Seidel) to under 2
             has_obstacles: Whether obstacle logic is active
             closed: Per axis, whether the domain's walls are closed
-            screening: The screened Poisson equation's 1/reach² (1/L²), on the diagonal; 0 none
+            screening: The screened Poisson equation's 1/reach² and the pressure wave's term (1/L²), on the diagonal;
+                0 none
+            wave_step: The pressure wave's c dt / 2 (L) at an open wall (walls.glsl); 0 none
         """
         if not self.allocated or not self.shader_program:
             return
@@ -42,6 +45,7 @@ class SorPressure3D(ComputeShader):
         glUniform3i(self.get_uniform_loc("uSize"), pressure.width, pressure.height, pressure.depth)
         glUniform1i(self.get_uniform_loc("uHasObstacles"), int(has_obstacles))
         glUniform3i(self.get_uniform_loc("uClosed"), *(int(c) for c in closed))
+        bind_wave(self, wave_step, cell)
         color_loc = self.get_uniform_loc("uColor")
         half_width = (pressure.width + 1) // 2
         for _ in range(sweeps):

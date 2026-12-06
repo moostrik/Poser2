@@ -1,9 +1,9 @@
-"""The pressure solver: how a fluid's Poisson equation is solved, and each solver's settings, shared by the 2D and the
-3D fluid."""
+"""The pressure solver: how a fluid's Poisson equation is solved, each solver's settings and the pressure wave's,
+shared by the 2D and the 3D fluid."""
 
 from enum import IntEnum
 
-from modules.settings import BaseSettings, Field
+from modules.settings import BaseSettings, Field, Widget
 
 
 class PressureSolver(IntEnum):
@@ -27,3 +27,11 @@ class SorSettings(BaseSettings):
 class MultigridSettings(BaseSettings):
     """The multigrid solver's settings."""
     cycles: Field[int]              = Field(1,      min=1,      max=8,      description="V-cycles per step")
+
+
+class WaveSettings(BaseSettings):
+    """The pressure as a wave (artificial compressibility, Chorin 1967): a push runs outward as a front at `speed`
+    instead of reaching the whole field at once."""
+    enabled: Field[bool]            = Field(False,                                                  description="The pressure as a wave; off: a push reaches the whole field at once")
+    speed: Field[float]             = Field(1.0,    min=0.01,   max=1000.0, widget=Widget.log_slider, description="The front's speed (L/s), the artificial speed of sound")
+    fade_time: Field[float]         = Field(0.0,    min=0.0,    max=60.0,   step=0.1,   description="Seconds until the wave's pressure fades to 1%; 0 = never")
