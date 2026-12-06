@@ -4,6 +4,7 @@ arrival order."""
 
 import time
 import logging
+from enum import Enum
 
 import numpy as np
 import torch
@@ -22,10 +23,21 @@ QUEUED: int = 2             # frames of a kind waiting per camera; beyond that t
 _Item = tuple[CameraFrame | CameraTracklets, float]     # a frame or a tracklet message, with the moment it was queued
 
 
-def _key(item: _Item) -> tuple[int, FrameType] | str:
+class _Queue(Enum):
+    """The queue of the tracklet messages, beside each camera's and kind's frames."""
+    TRACKLETS = 'tracklets'
+
+
+class _Staging(Enum):
+    """A depth frame's two pinned buffers, by camera, beside the color stacks' keys in the upload's pool."""
+    DEPTH = 'depth'
+    CONFIDENCE = 'confidence'
+
+
+def _key(item: _Item) -> tuple[int, FrameType] | _Queue:
     """A frame's camera and kind, each with its own room; the tracklet messages one key."""
     value = item[0]
-    return (value.cam_id, value.kind) if isinstance(value, CameraFrame) else 'tracklets'
+    return (value.cam_id, value.kind) if isinstance(value, CameraFrame) else _Queue.TRACKLETS
 
 
 class SerialUploader:
@@ -35,8 +47,7 @@ class SerialUploader:
     time, the event) to the snapshot callbacks; the depth goes the same way, is turned into meters and
     moved onto the color's view (`DepthAligner`, by the camera's calibration, straightened and mirrored as the
     color), and is handed on as a `GpuDepth`. These go at once, for the readers in the package, which wait on the
-    event on their own streams; then each color's capture time goes to the capture callbacks, and then, only when a
-    finished callback is registered, this thread waits for its stream and hands the image or the depth on written,
+    event on their own streams; then, only when a finished callback is registered, this thread waits for its stream and hands the image or the depth on written,
     for the readers outside the package. Neither the camera's thread nor this one waits for the GPU otherwise. A frame
     waits for this thread (`utils.Stage`) in a queue of `QUEUED` per camera and kind; a frame that finds it full drops
     the oldest of its kind, so a thread that cannot keep up loses frames instead of falling behind, and the
@@ -70,15 +81,13 @@ class SerialUploader:
         self._finished_depth_callbacks: Broadcast[[GpuDepth]] = Broadcast(name="SerialUploader finished depth")
         self._finish_timer: PerformanceTimer = PerformanceTimer(name="Wait upload finished")
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name="SerialUploader tracklet")
-        # How long a frame and a tracklet message wait in their queue for this thread (ms), as timer samples
+        # How long a frame waits in its queue for this thread (ms), as timer samples
         self._frame_wait: PerformanceTimer = PerformanceTimer(name="Wait upload")
-        self._tracklet_wait: PerformanceTimer = PerformanceTimer(name="Wait upload tracklets")
-        self._straightening: TrackletStraightening = TrackletStraightening()
+        self._straightening: TrackletStraightening = TrackletStraightening('SerialUploader')
         # Frames by camera and kind and tracklet messages, `QUEUED` each
         self._stage: Stage[_Item] = Stage('SerialUploader', job=self._run, drop=self._dropped, key=_key,
                                           size=QUEUED)
         self._fault_warning: DropWarning = DropWarning('SerialUploader', 'depth without a confidence')
-        self._early_warning: DropWarning = DropWarning('SerialUploader', 'tracklets before a frame')
 
     def start(self) -> None:
         self._stage.start()
@@ -103,13 +112,7 @@ class SerialUploader:
     def _run(self, item: _Item) -> None:
         value, queued = item
         if isinstance(value, CameraTracklets):
-            self._tracklet_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
-            straight: CameraTracklets | None = self._straightening.straightened(value)
-            if straight is None:                        # its camera has no frames yet
-                self._early_warning.add()
-                self._early_warning.warn(time.perf_counter())
-                straight = emptied(value)
-            self._tracklet_callbacks(straight)
+            self._tracklet_callbacks(self._straightening.straightened(value, queued))
             return
         now: float = time.perf_counter()
         self._fault_warning.warn(now)
@@ -205,10 +208,10 @@ class SerialUploader:
             aligned_size = straight_depth_size(aligned_size, frame.reprojection)
         aligner: DepthAligner = self._aligners.setdefault(cam_id, DepthAligner())
 
-        key: tuple[int, str] = (cam_id, 'depth')       # beside the color stacks' keys in the upload's ring
+        key: tuple[int, _Staging] = (cam_id, _Staging.DEPTH)
         staging: torch.Tensor = self._image_upload.staging.buffer(key, image.shape, torch.from_numpy(image[:0]).dtype)
         staging.copy_(torch.from_numpy(image))
-        confidence_key: tuple[int, str] = (cam_id, 'confidence')
+        confidence_key: tuple[int, _Staging] = (cam_id, _Staging.CONFIDENCE)
         confidence: torch.Tensor = self._image_upload.staging.buffer(confidence_key, frame.confidence.shape, torch.uint8)
         confidence.copy_(torch.from_numpy(frame.confidence))
         with torch.cuda.stream(self._stream):

@@ -36,13 +36,6 @@ to the camera.
 
 Proposed by the package scan; none is built. **(seen)**: read in the code; **(deduction)**: inferred.
 
-- **A5. The uploaders' tracklets written once.** `SerialUploader` and `BatchUploader` each hold the same tracklet path
-  (`submit_tracklets`, the tracklet half of `_run` and `_dropped`, the early warning, the wait timer)
-  **(seen)**. `TrackletStraightening` takes the counting of tracklets before a frame and hands back the message
-  straightened or emptied; the uploaders keep only their callbacks. Their queue keys (`'tracklets'`, `'sets'`) and
-  the staging keys (`'depth'`, `'confidence'`) become a plain `Enum` **(seen)**: they index nothing, and an `IntEnum`
-  would equal an integer, so `(cam_id, kind)` could equal a two-camera stack's key in the shared `StagingPool`. Their docstrings drop the "capture
-  callbacks" neither class has **(seen)**. Check: the uploader and straightening tests.
 - **A6. PERCEPTION.md matches the code.** Stale today **(seen)**: "Without settings (deep_flow, low_flow)": deep_flow
   builds no `Perception`; the lost player's pose box "in low_flow and deep_flow": only low_flow's PC route calls
   `set_last_poses`; "The app makes the one it runs with (the camera's poses)": `Perception` is only ever given the

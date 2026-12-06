@@ -7,8 +7,8 @@ dropped whole and counted, so a frame never leaves its set, and its snapshot goe
 image None. The thread uploads a set with `ImageUpload`, as one stack when its frames
 share a size (one copy, one round of kernels), and hands on each image to the image callbacks (`GpuImage`) and the
 set to the snapshot callbacks (`ImageSnapshot`: the set's images, their capture times, the event recorded after
-them), at once, for the readers in the package, which wait on the event on their own streams; then the set's
-capture times to the capture callbacks; then, only when a finished callback is registered, it waits for its stream
+them), at once, for the readers in the package, which wait on the event on their own streams; then, only when a
+finished callback is registered, it waits for its stream
 and hands each image on written, for the readers outside the package.
 
 The cameras' tracklets come here too (`submit_tracklets`): those marked straight pass, the others
@@ -18,12 +18,12 @@ they go on empty, counted. No depth: it does not go through it."""
 
 import logging
 import time
-from collections.abc import Hashable
+from enum import Enum
 
 import torch
 
 from modules.camera import CameraFrame, CameraTracklets, CameraTrackletCallback
-from modules.utils import Broadcast, DropWarning, PerformanceTimer, Stage
+from modules.utils import Broadcast, PerformanceTimer, Stage
 
 from .image_upload import ImageUpload, straight_size
 from .source import GpuImage, GpuImageCallback, ImageDict, ImageSnapshot, ImageSnapshotCallback
@@ -37,10 +37,16 @@ _Set = tuple[dict[int, CameraFrame], float]     # a set with the moment it was q
 _Item = tuple[dict[int, CameraFrame] | CameraTracklets, float]     # a set or a tracklet message, with the moment it was queued
 
 
-def _key(item: _Item) -> Hashable:
+class _Queue(Enum):
+    """The sets' queue and the tracklet messages', one per camera."""
+    SETS = 'sets'
+    TRACKLETS = 'tracklets'
+
+
+def _key(item: _Item) -> _Queue | tuple[_Queue, int]:
     """The sets one room; each camera's tracklet messages their own."""
     value = item[0]
-    return ('tracklets', value.cam_id) if isinstance(value, CameraTracklets) else 'sets'
+    return (_Queue.TRACKLETS, value.cam_id) if isinstance(value, CameraTracklets) else _Queue.SETS
 
 
 class BatchUploader:
@@ -51,9 +57,7 @@ class BatchUploader:
         self._stream: torch.cuda.Stream = torch.cuda.Stream()
         self._stage: Stage[_Item] = Stage('BatchUploader', job=self._run, drop=self._dropped, key=_key, size=WAITING)
         self._set_wait: PerformanceTimer = PerformanceTimer(name="Wait upload set")
-        self._tracklet_wait: PerformanceTimer = PerformanceTimer(name="Wait upload tracklets")
-        self._straightening: TrackletStraightening = TrackletStraightening()
-        self._early_warning: DropWarning = DropWarning('BatchUploader', 'tracklets before a frame')
+        self._straightening: TrackletStraightening = TrackletStraightening('BatchUploader')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name="BatchUploader tracklet")
         self._timer: PerformanceTimer = PerformanceTimer(name="GPU Set Upload", sample_count=200, report_interval=100,
                                                          color="green", omit_init=25)
@@ -91,13 +95,7 @@ class BatchUploader:
     def _run(self, item: _Item) -> None:
         value, queued = item
         if isinstance(value, CameraTracklets):
-            self._tracklet_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
-            straight: CameraTracklets | None = self._straightening.straightened(value)
-            if straight is None:                        # its camera has no frames yet
-                self._early_warning.add()
-                self._early_warning.warn(time.perf_counter())
-                straight = emptied(value)
-            self._tracklet_callbacks(straight)
+            self._tracklet_callbacks(self._straightening.straightened(value, queued))
             return
         self._set_wait.add_time((time.perf_counter() - queued) * 1000.0, report=False)
         self._upload(value)

@@ -124,7 +124,7 @@ class BatchUploaderTest(unittest.TestCase):
             self.uploader.submit_tracklets(CameraTracklets(0, 1.0, [tracklet], straightened=straight))
         self.assertTrue(self.uploader._stage.settle())
         self.assertEqual([(message.tracklets, message.straightened) for message in handed], [([], True), ([tracklet], True)])
-        self.assertEqual(self.uploader._early_warning.total, 1)
+        self.assertEqual(self.uploader._straightening._early_warning.total, 1)
 
 
 if __name__ == '__main__':

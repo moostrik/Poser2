@@ -1,5 +1,6 @@
 """The straightening of what a camera finds, written once for both uploaders: a message of tracklets straightened and mirrored as the frame it was found in, by capture time; on plain CPU, no device."""
 
+import time
 import unittest
 
 import numpy as np
@@ -8,7 +9,7 @@ from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameTy
     corrected_roi, rotation_reprojection, straight_image
 from modules.utils import Rect
 
-from ..tracklet_straightening import NOTED, TrackletStraightening, emptied, straightened_message
+from ..tracklet_straightening import NOTED, TrackletStraightening, straightened_message
 from .test_map_mesh import shifted
 
 BOX: Rect = Rect(0.1, 0.2, 0.3, 0.4)
@@ -27,13 +28,14 @@ def frame(timestamp: float, reprojection: Reprojection | None = None, mirror: bo
 
 class TrackletStraighteningTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.straightening = TrackletStraightening()
+        self.straightening = TrackletStraightening('test')
+
+    def straightened(self, message: CameraTracklets) -> CameraTracklets:
+        return self.straightening.straightened(message, time.perf_counter())
 
     def x(self, timestamp: float) -> float:
         """The left edge of the box of the tracklets captured at `timestamp`, straightened."""
-        straight = self.straightening.straightened(tracklets(timestamp))
-        assert straight is not None
-        return straight.tracklets[0].roi.x
+        return self.straightened(tracklets(timestamp)).tracklets[0].roi.x
 
     def test_tracklets_take_their_own_frame_s_straightening(self) -> None:
         self.straightening.note(frame(1.0, reprojection=SHIFT))
@@ -49,8 +51,7 @@ class TrackletStraighteningTest(unittest.TestCase):
 
     def test_a_frame_with_nothing_to_do_hands_them_on_as_they_are_and_marked(self) -> None:
         self.straightening.note(frame(1.0))
-        handed = self.straightening.straightened(tracklets(1.0))
-        assert handed is not None
+        handed = self.straightened(tracklets(1.0))
         self.assertEqual((handed.tracklets[0].roi, handed.straightened), (BOX, True))
 
     def test_a_marked_message_passes_as_it_is_whatever_its_frame(self) -> None:
@@ -58,18 +59,17 @@ class TrackletStraighteningTest(unittest.TestCase):
             if noted:
                 self.straightening.note(frame(1.0, reprojection=SHIFT, mirror=True))
             message = tracklets(1.0, True)
-            self.assertIs(self.straightening.straightened(message), message)
+            self.assertIs(self.straightened(message), message)
 
     def test_an_unmarked_one_is_straightened_once(self) -> None:
         self.straightening.note(frame(1.0, reprojection=SHIFT, mirror=True))
-        straight = self.straightening.straightened(tracklets(1.0))
-        assert straight is not None
-        self.assertIs(self.straightening.straightened(straight), straight)
+        straight = self.straightened(tracklets(1.0))
+        self.assertIs(self.straightened(straight), straight)
 
-    def test_an_unmarked_one_of_a_camera_without_frames_is_none_and_goes_on_empty_and_marked(self) -> None:
-        self.assertIsNone(self.straightening.straightened(tracklets(1.0)))
-        empty = emptied(tracklets(1.0))
+    def test_an_unmarked_one_of_a_camera_without_frames_goes_on_empty_and_marked_and_counted(self) -> None:
+        empty = self.straightened(tracklets(1.0))
         self.assertEqual((empty.tracklets, empty.straightened, empty.timestamp), ([], True, 1.0))
+        self.assertEqual(self.straightening._early_warning.total, 1)
 
 
 def message(roi: Rect) -> CameraTracklets:
