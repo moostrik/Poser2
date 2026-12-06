@@ -643,7 +643,7 @@ model on the frame straightened on the PC, 2026-12-01, one run as above with the
 
 ### Frame size
 
-`sensor.resolution` sets the delivered frame on USB and `sensor.ethernet_resolution` the one on Ethernet. The backend reads the link the camera actually opened on, so a fallback to the other link gets that link's frame. Deep Flow runs `P800` on both (`setup/settings.json`).
+`sensor.resolution` sets the delivered frame on USB and `sensor.ethernet_resolution` the one on Ethernet. The backend reads the link the camera actually opened on, so a fallback to the other link gets that link's frame. Every open and reopen takes the link it finds, with the warning "`<id>` is not on `<link>`: using `<protocol>`" (`find_device`), so the frame's size changes at a reopen only when the two settings differ. Deep Flow runs `P800` on both (`setup/settings.json`).
 
 With the 640x512 detector and depth, on the probe, about 3 s each on USB and 10 s on Ethernet:
 
