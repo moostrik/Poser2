@@ -65,13 +65,17 @@ pressure") limits how far. The pressure becomes a wave too, so a push travels in
   it (the 3D uses screening); the same multigrid, three passes more than today (the advection, D_old, 2m − q_old), no
   sub-steps. With `pressure.enabled` off there is no pressure, so no wave either. Closed walls reflect a front; open
   walls let it out, the textbook's absorbing wall (Engquist and Majda 1977, first order: ∂P/∂t + c ∂P/∂n = 0 on the
-  face), where the pressure 0 on the face would reflect it inverted. `wave.speed`'s field default 1 L/s (the width
+  face), where the pressure 0 on the face would reflect it inverted; at run time one multiply per ghost and one texel
+  more at the edge cells. A front arriving straight on leaves whole; one at an angle θ comes back by
+  (1 − cos θ) / (1 + cos θ), about 17% of its height at 45°, more near grazing, and `wave.fade_time` damps it. `wave.speed`'s field default 1 L/s (the width
   crossed in 1 s, the height in 1.8 s); `wave` is off in the settings files.
   What the code does not have yet: a texture for the carried pressure (not `_pressure_fbo`'s back buffer, Jacobi's
   ping-pong); Fluid2D keeps dt_last; the pressure's advection reads the open walls' ghost (it reads CLAMP_TO_EDGE,
-  closed-style, today); the absorbing wall's linear part in `walls_2d.glsl`, per axis, from that axis's cell (dx at the side
-  walls, dy at the top and bottom), its known part in the fine level's
-  right-hand side only; the mean subtraction (`fluid_2d.py`) runs only when both diagonal terms are 0; the R16F
+  closed-style, today); the absorbing wall's linear part in `walls_2d.glsl`'s `wall_pressure`, its factor computed
+  there from one uniform, c dt / 2, and the cell each pressure shader already has, per axis and per multigrid level
+  (dx at the side walls, dy at the top and bottom); its known part, the old carried pressure, read at the edge cells
+  in the fine level's right-hand side and in the gradient; at a very large c the open wall tends to ∂P/∂n = 0, not
+  today's pressure 0; the mean subtraction (`fluid_2d.py`) runs only when both diagonal terms are 0; the R16F
   divergence target's precision checked with the carried term added (R32F if needed); the checks on the 2D GPU harness,
   `scripts/fluid_2d_check.py`. `test_fluid_2d_settings.py` allows a named list of 2D-only
   settings, the `wave` group, and FLUID_2D.md's "The settings" says so. The 3D follows later, in a step of its own, if
@@ -86,7 +90,7 @@ it if it stays.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | `scripts/fluid_2d_check.py`, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 L/s, no sub-steps), carried with a flow; its energy kept with `wave.fade_time` 0, a ripple of 0.1 L at 10 L/s surviving; a closed wall reflecting it, an open one letting it out; `wave.fade_time` settling it; a dt changing frame to frame without a kick; c very large the same as today's solve; then in the app |
+| A1       | `scripts/fluid_2d_check.py`, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 L/s, no sub-steps), carried with a flow; its energy kept with `wave.fade_time` 0, a ripple of 0.1 L at 10 L/s surviving; a closed wall reflecting it, an open one letting the front leave without coming back straight on, at 45° about 17% of it; `wave.fade_time` settling it; a dt changing frame to frame without a kick; c very large with closed walls the same as today's solve; the multigrid's convergence at a very large c with open walls; then in the app |
 
 ## Rules it touches
 
