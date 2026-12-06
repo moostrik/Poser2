@@ -149,6 +149,21 @@ class TestDescribe(unittest.TestCase):
         self.assertEqual((group.description, group.files, group.pinned, group.layers),
                          ("The child", True, False, True))
 
+    def test_active_when_travels_with_its_value(self):
+        class Tree(BaseSettings):
+            mode = Field(Mode.A)
+            child = Group(Child, active_when=("mode", Mode.B))
+        copy = mirror.build_mirror(mirror.describe(Tree()))
+        field_name, value = getattr(type(copy), "child").active_when
+        self.assertEqual((field_name, value.name), ("mode", "B"))
+        self.assertIsInstance(value, type(copy.mode))           # the mirror's enum, as the field holds it
+
+    def test_an_active_when_field_the_parent_lacks_is_refused(self):
+        class Tree(BaseSettings):
+            child = Group(Child, active_when=("mode", Mode.B))
+        with self.assertRaises(TypeError):
+            Tree()
+
     def test_an_inactive_group_is_inactive_in_the_mirror(self):
         tree = Probe()
         tree.child.set_inactive()

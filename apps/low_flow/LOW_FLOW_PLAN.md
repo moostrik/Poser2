@@ -36,19 +36,6 @@ injection per camera with its weight (the player's motion, the similarity) and i
 color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 
 
-## A. low_flow's loose ends
-
-- **A2.** The groups of the solvers not picked look as live as the picked one's. Inactive is set only by the mirror,
-  from its startup description (`BaseSettings.set_inactive`, `mirror.py`'s `_mark_inactive`), and the panel reads it
-  once, as it builds a group: `page.py` adds `poser-inactive` and the controls set `locked` (the code); nothing carries
-  a change after. Which group is live follows from the user's `solver` alone, so the settings declare it: a `Group`
-  hint `active_when` (`group.py`, in the mirror's `_GROUP_HINTS`), a field's name and a value, e.g.
-  `active_when=("solver", PressureSolver.MULTIGRID)`, the enum carried by its name as in settings files. The panel's
-  group box binds the named field on the mirror and sets the group inactive on the mirror's instance when the value
-  is not the hint's; `poser-inactive` toggles in place and a control's `locked` can change after it is built; each bind
-  has its unbind on teardown. A group is inactive when `set_inactive` or its hint says so. The 2D and 3D pressure
-  groups `jacobi`, `sor` and `multigrid` get the hint; no fluid code.
-
 ## B. The pressure wave in the 3D
 
 The 2D has the pressure wave (FLUID_2D.md); the 3D has not, so the two flows differ in a setting and a look.
@@ -97,7 +84,6 @@ it.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A2       | the settings and panel tests (the hint carried by the mirror, a change of the named field greying and ungreying the group, the unbind on teardown); then in the panel: the solver switched, the other groups greyed and locked, the picked one live |
 | B1       | `scripts/fluid_3d_check.py`, the 2D's wave cases on the 3D: the front at c × t (1 and 10 L/s), carried with a flow, closed walls reflecting, open walls letting it out straight on and about 17% at 45°, a ripple's energy kept, the fade, a changing dt, c very large the same as today's solve; then in deep_flow |
 | C1       | `scripts/fluid_2d_check.py`: captures at 50 on 60 and at 60 on 60 drifting, against an input new every tick: the change frame to frame near the every-tick value, the noise of the prediction on the bridge's outputs; then in both apps |
 | D1       | low_flow -sim on `20261207-002218_LowMes`, camera route: the mask over the image in the view's monitor, its edges on the player (Matthias, by eye) |
@@ -107,9 +93,7 @@ it.
 - Keep settings files in sync with code changes: B1.
 - Shaders get checked in a GPU harness: B1, C1.
 - Similar things share the noun and differ by a qualifier: B1.
-- Fix a problem where it is made, not where it shows: A2 (the settings declare which group is live), C1 (the bridge, not the fluid or the wave), D1.
-- Settings connect the user and a component, not two components: A2 (no fluid code drives the panel).
-- Components that `bind()` must `unbind()` the same callbacks on teardown: A2 (the group box's bind).
+- Fix a problem where it is made, not where it shows: C1 (the bridge, not the fluid or the wave), D1.
 - Prefer the design with the lower latency, measured in the context of the app: C1 (predicted, not interpolated).
 - A stage that only needs the latest value, like the render, reads it at its own tick: C1.
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.

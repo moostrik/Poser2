@@ -100,9 +100,9 @@ class PressureSettings(BaseSettings):
     enabled: Field[bool]            = Field(True,                                                   description="Solve the pressure; off: none, the water carried where it is pushed")
     solver: Field[PressureSolver]   = Field(PressureSolver.JACOBI,                                  description="Jacobi, red-black SOR (Gauss–Seidel over-relaxed) or multigrid V-cycles")
     reach: Field[float]             = Field(1.0,    min=0.001,  max=1.0,    widget=Widget.log_slider, description="How far a push's pressure reaches: low near, 0.5 the field's longest side, 1 everywhere")
-    jacobi: Group[JacobiSettings]   = Group(JacobiSettings, description="The Jacobi solver")
-    sor: Group[SorSettings]         = Group(SorSettings, description="The SOR solver: red-black Gauss–Seidel, over-relaxed")
-    multigrid: Group[MultigridSettings] = Group(MultigridSettings, description="The multigrid solver")
+    jacobi: Group[JacobiSettings]   = Group(JacobiSettings, description="The Jacobi solver", active_when=("solver", PressureSolver.JACOBI))
+    sor: Group[SorSettings]         = Group(SorSettings, description="The SOR solver: red-black Gauss–Seidel, over-relaxed", active_when=("solver", PressureSolver.SOR))
+    multigrid: Group[MultigridSettings] = Group(MultigridSettings, description="The multigrid solver", active_when=("solver", PressureSolver.MULTIGRID))
     wave: Group[WaveSettings]       = Group(WaveSettings)
 
 

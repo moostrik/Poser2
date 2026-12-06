@@ -41,6 +41,10 @@ class Group(Generic[T]):
         The child's own fields' starting values in this place, in place of
         their class defaults (a shared field takes the parent's value). The
         field's own ``default``, which the panel shows, stays the class's.
+    active_when : (field name, value), optional
+        The child is live only while the parent's field of that name holds
+        that value, and inactive otherwise, as ``set_inactive`` marks it: a
+        solver's group by the solver picked. A GUI hint.
     """
 
     def __init__(
@@ -53,6 +57,7 @@ class Group(Generic[T]):
         pinned: bool = True,
         layers: bool = False,
         defaults: Mapping[str, Any] | None = None,
+        active_when: tuple[str, Any] | None = None,
     ):
         self.settings_type = settings_type
         self.description: str = description
@@ -60,6 +65,7 @@ class Group(Generic[T]):
         self.pinned: bool = pinned
         self.layers: bool = layers
         self.defaults: dict[str, Any] = dict(defaults) if defaults else {}
+        self.active_when: tuple[str, Any] | None = active_when
         self._share_refs: list[Field | FieldAlias] = list(share) if share else []
         self.share_map: dict[str, list[str]] = {}  # parent field → paths into the child's subtree
         self.name = ""
@@ -100,7 +106,13 @@ class Group(Generic[T]):
         - a path does not resolve to a field of the child or of a part inside it
         - the field types don't match
         - one side is ``INIT`` and the other is not (INIT must be symmetric)
+        - ``active_when`` names a field the parent does not have
         """
+        if self.active_when is not None and self.active_when[0] not in owner._fields:
+            raise TypeError(
+                f"{type(owner).__name__}.{self.name}: active_when field '{self.active_when[0]}' "
+                f"not found on parent {type(owner).__name__}"
+            )
         for parent_name, paths in self.share_map.items():
             if parent_name not in owner._fields:
                 raise TypeError(

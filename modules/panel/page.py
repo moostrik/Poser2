@@ -11,14 +11,14 @@ import json
 import logging
 from functools import partial
 from pathlib import Path
-from typing import Callable, NamedTuple
+from typing import Any, Callable, NamedTuple
 
 from nicegui import ui
 
 from modules.utils import LogRingBuffer
 from modules.settings import BaseSettings, Field, Access, Group, Widget
 
-from .controls import ICON_BUTTON, LISTS, ActionButton, Control, Foldable, GroupBox, LayerRow, Layers, ListFold, PinnedReadout, build_control, build_entry, control_class, generate_label
+from .controls import ICON_BUTTON, LISTS, ActionButton, Control, Foldable, GroupActivity, GroupBox, LayerRow, Layers, ListFold, PinnedReadout, build_control, build_entry, control_class, generate_label, unbind_all
 from .address_button import address_button
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .dialog import ROLE_CLASSES, ActionRole, confirm
@@ -109,8 +109,10 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
             group = getattr(type(settings), name, None)
             if has_visible_content(child) and not (isinstance(group, Group) and group.layers):
                 description: str = group.description if isinstance(group, Group) else ""
+                active_when = group.active_when if isinstance(group, Group) else None
                 group_box(name, child, controls, state, depth=depth, expansions=expansions, path=path,
-                          description=description, layers=layers, hue=position if depth == 0 and hues else None)
+                          description=description, layers=layers, hue=position if depth == 0 and hues else None,
+                          parent=settings if active_when is not None else None, active_when=active_when)
                 position += 1
 
 
@@ -124,11 +126,14 @@ def list_fold(field: Field, state: PanelState, path: str, name: str) -> ListFold
 
 def group_box(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
               depth: int, expansions: list[Foldable], path: str, description: str = "",
-              layers: Layers | None = None, hue: int | None = None) -> None:
+              layers: Layers | None = None, hue: int | None = None, parent: BaseSettings | None = None,
+              active_when: tuple[str, Any] | None = None) -> None:
     """One settings instance as a group (`controls.GroupBox`), a step lighter at each *depth*; a top group in the
     *hue* of its position, which the groups inside it carry too; its name in the top line, its group's `description`
     as the name's tooltip, its body inside, greyed and locked when it is inactive; with groups inside, a button that
-    opens or folds them all. The state remembers whether it is open."""
+    opens or folds them all. The state remembers whether it is open. A group with `active_when` follows the named
+    field of its *parent* (`controls.GroupActivity`): its body is built again, greyed and locked or live, at each
+    change."""
     key = state.card_key(path, name)
     inner: list[Foldable] = []
     holds_groups: bool = any(has_visible_content(child) for child in settings.children.values())
@@ -137,9 +142,24 @@ def group_box(name: str, settings: BaseSettings, controls: list[Control], state:
                    on_all=(lambda: fold_all([box, *inner])) if holds_groups else None)
     box.element.classes("w-full" + (" poser-inactive" if settings.inactive else ""))
     expansions.append(box)
-    with box.body:
-        body(settings, controls, state, depth=depth + 1, expansions=inner, path=key, layers=layers)
-    expansions.extend(inner)
+    if parent is None or active_when is None:
+        with box.body:
+            body(settings, controls, state, depth=depth + 1, expansions=inner, path=key, layers=layers)
+        expansions.extend(inner)
+        return
+
+    def build(inactive: bool) -> None:
+        box.element.classes(add="poser-inactive") if inactive else box.element.classes(remove="poser-inactive")
+        unbind_all(activity.controls)
+        box.body.clear()
+        inner.clear()
+        with box.body:
+            body(settings, activity.controls, state, depth=depth + 1, expansions=inner, path=key, layers=layers)
+        expansions.extend(inner)
+
+    activity = GroupActivity(parent, settings, active_when, build)
+    controls.append(activity)
+    activity.show(activity.shown)
 
 
 def fold_all(groups: list[Foldable]) -> None:

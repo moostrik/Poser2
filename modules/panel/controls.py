@@ -1459,6 +1459,33 @@ def member_label(member: Enum) -> str:
     return label if isinstance(label, str) else generate_label(member.name.lower())
 
 
+class GroupActivity(Control):
+    """Whether a group is live, from the field its `Group.active_when` names on its parent: inactive while the field
+    holds another value or the parent is inactive. It marks the group's instance (`set_inactive`) and tells
+    `on_change`, which shows it; `controls` are the bound controls built inside the group, unbound with it. Builds
+    nothing of its own."""
+
+    def __init__(self, parent: BaseSettings, group: BaseSettings, active_when: tuple[str, Any],
+                 on_change: Callable[[bool], None]) -> None:
+        self.group: BaseSettings = group
+        self.wanted: Any = active_when[1]
+        self.on_change: Callable[[bool], None] = on_change
+        self.controls: list[Control] = []
+        super().__init__(parent, active_when[0], parent.fields[active_when[0]])
+
+    def build(self) -> None:
+        pass
+
+    def show(self, value: Any) -> None:
+        inactive: bool = self.settings.inactive or value != self.wanted
+        self.group.set_inactive(inactive)
+        self.on_change(inactive)
+
+    def unbind(self) -> None:
+        super().unbind()
+        unbind_all(self.controls)
+
+
 def unbind_all(controls: list[Control]) -> None:
     """End the bind of each of *controls*, and empty the list."""
     for control in controls:

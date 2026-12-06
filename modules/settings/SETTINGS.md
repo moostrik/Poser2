@@ -59,8 +59,9 @@ camera's `exposure` and `exposure_used`). `initialize()` logs a warning once a r
 
 A `Group(SettingsClass)` declared on a class makes a child instance of it, reached as an attribute, which cannot be
 replaced. Its keywords are panel hints but `defaults`, `share` and `files`: `description` is its panel text,
-`pinned=False` keeps what it pins out of the pinned bar, and `layers=True` makes its children the layers of the layer lists beside it
-([PANEL.md, The layer lists](../panel/PANEL.md#the-layer-lists)). `files=True` gives a tab its own settings files ([The store](#the-store)).
+`pinned=False` keeps what it pins out of the pinned bar, `layers=True` makes its children the layers of the layer lists beside it
+([PANEL.md, The layer lists](../panel/PANEL.md#the-layer-lists)), and `active_when=(field name, value)` makes it live only while
+its parent's field holds that value. `files=True` gives a tab its own settings files ([The store](#the-store)).
 
 `defaults` gives the child's own fields their starting values in this place in place of the class defaults; the
 field's `default`, which the panel shows, stays the class's.
@@ -80,7 +81,11 @@ the part and the paths on the owner; the mirror carries it to the panel.
 A subclass lists its base's fields and groups first; a name it declares again keeps the base's place.
 
 `set_inactive()` marks an instance and its children `inactive`: the code it configures does not run in this app (one
-route of two). The app marks it at startup; it is not saved, and the panel shows it greyed and not editable.
+route of two). The app marks it at startup; it is not saved, and the panel shows it greyed and not editable. A group
+with `active_when` is inactive also while its parent's field holds another value: the panel marks it on the mirror at
+each change of that field (`controls.GroupActivity`), as which group runs follows from the user's choice alone, a
+solver's by the solver picked. The mirror carries the hint's value as a settings file holds it. An app marks inactive
+the parent of such a group or above, as the panel keeps the group inactive with its parent.
 
 ## Serialization and `initialize()`
 

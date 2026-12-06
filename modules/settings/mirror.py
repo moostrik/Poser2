@@ -138,8 +138,15 @@ _GROUP_HINTS = ("description", "files", "pinned", "layers")      # the Group par
 
 
 def _group_hints(settings: BaseSettings, name: str) -> dict[str, Any]:
+    """The Group's hints; `active_when` with its value as it travels."""
     group = getattr(type(settings), name, None)
-    return {hint: getattr(group, hint) for hint in _GROUP_HINTS} if isinstance(group, Group) else {}
+    if not isinstance(group, Group):
+        return {}
+    hints: dict[str, Any] = {hint: getattr(group, hint) for hint in _GROUP_HINTS}
+    if group.active_when is not None:
+        field_name, value = group.active_when
+        hints["active_when"] = [field_name, encode_value(settings.fields[field_name], value)]
+    return hints
 
 
 def _describe_settings(settings: BaseSettings, enums: dict[str, Any]) -> dict[str, Any]:
@@ -205,6 +212,10 @@ def _make_class(description: dict[str, Any], enums: dict[str, type[Enum]]) -> ty
         for ref, other in field_description["references"].items():
             setattr(fields[field_description["name"]], ref, fields.get(other) if other is not None else None)
     for name, child, hints in description["children"]:
+        hints = dict(hints)
+        if "active_when" in hints:
+            field_name, value = hints["active_when"]
+            hints["active_when"] = (field_name, fields[field_name]._coerce(value))
         attributes[name] = Group(_make_class(child, enums), **hints)
     attributes["_wiring"] = wiring
     return type(description["type"], (MirrorSettings,), attributes)

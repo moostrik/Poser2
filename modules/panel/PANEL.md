@@ -160,7 +160,8 @@ hue over the depth's grey, 5 %, 7 % and 10 % by depth; its title is white. The c
 show what is on, chosen or how much, and on what is held while it is held, because the top group sets Quasar's
 `--q-primary` and `--poser-accent` to it; tabs, the header and the pinned bar keep the blue. No hue is a light's red,
 green or amber. Folded, a group is its top line alone. Its group's description is its title's tooltip, and it greys
-when inactive. A group that holds groups has an expand-all icon beside its title.
+when inactive. A group with `active_when` builds its body again at each change of the field it names, greyed and
+locked or live (`controls.GroupActivity`), as a control's lock is set when it is built. A group that holds groups has an expand-all icon beside its title.
 
 A layer list's row is not a group but an item of the list (`controls.LayerRow`): its name, its fold arrow, its remove
 icon and its drag handle in one row, and an expand-all icon there when it has groups inside. Its body is a container,
