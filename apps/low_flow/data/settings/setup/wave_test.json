@@ -53,7 +53,7 @@
         }
       },
       "simulator": {
-        "folder": "20261201-210819_LowMeasure",
+        "folder": "20261203-114356_DeepMeasurement",
         "video_path": "recordings",
         "video_decoder": "iGPU"
       },
