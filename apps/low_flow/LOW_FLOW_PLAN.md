@@ -39,21 +39,21 @@ color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 ## A. The pressure wave
 
 An exploration: it is built to see its results, and stays only if it is liked. It is built after the flow plan's
-shorter-side unit ([FLOW_PLAN.md, line H](../../modules/flow/FLOW_PLAN.md#h-one-unit-across-the-stages-every-setting-in-it)).
+characteristic length L, the field's shorter side ([FLOW_PLAN.md, line H](../../modules/flow/FLOW_PLAN.md#h-the-characteristic-length-l-every-setting-in-it)).
 
 A push reaches the whole field at once, as incompressible water does; `pressure.reach` (built, FLUID_3D.md's "The
 pressure") limits how far. The pressure becomes a wave too, so a push travels instead of arriving at once.
 
 - **A1.** The pressure wave in the 2D only, the new group `pressure.wave`: `enabled` (off: the solve as now),
-  `speed` (widths/s) and `fade_time` (s, to 1% as the other fade_times; 0 = never). The source is the textbook's
+  `speed` (L/s) and `fade_time` (s, to 1% as the other fade_times; 0 = never). The source is the textbook's
   artificial compressibility (Chorin 1967), the wave's speed its artificial speed of sound, with the pressure carried along by the water, the low-Mach form of a
   compressible fluid's pressure: ∂P/∂t + u·∇P = −c² ∇·u, and the velocity takes its gradient, so a push runs outward
   as a front at c, carried a little by the water it runs through (faster with the flow than against it, seen where c
   is near the water's speed); the far corner answers when the front arrives, not weaker, and the water can overshoot
   and swing back, ripples. Stepped explicitly it holds only while a front crosses less than a cell a step, c < 0.056
-  widths/s at 60 fps and 1080 wide (the width crossed in 18 s, the height in 32 s; portrait 1080×1920). Stepped by
-  Crank–Nicolson, the trapezoidal step, it holds at every speed (1 width/s crosses the width in 1 s and the height in
-  1.8 s, 10 widths/s the height in 0.18 s) and keeps a wave's energy, where backward
+  L/s at 60 fps and 1080 wide (the width, L, crossed in 18 s, the height in 32 s; portrait 1080×1920). Stepped by
+  Crank–Nicolson, the trapezoidal step, it holds at every speed (1 L/s crosses the width in 1 s and the height in
+  1.8 s, 10 L/s the height in 0.18 s) and keeps a wave's energy, where backward
   Euler would damp every ripple shorter than about 2π c dt within frames. The damped form, ∂P/∂t + u·∇P = −c² ∇·u −
   P/τ, τ = fade_time / ln 100, stepped by the trapezoid on all three terms, in the code's pressure q = dt × P (the
   gradient subtracts ∇q with no dt, `gradient.frag`): the gradient subtracts the Crank–Nicolson mean m = dt (P_old +
@@ -66,7 +66,7 @@ pressure") limits how far. The pressure becomes a wave too, so a push travels in
   it (the 3D uses screening); the same multigrid, three passes more than today (the advection, D_old, 2m − q_old), no
   sub-steps. With `pressure.enabled` off there is no pressure, so no wave either. Closed walls reflect a front; open
   walls let it out, the textbook's absorbing wall (Engquist and Majda 1977, first order: ∂P/∂t + c ∂P/∂n = 0 on the
-  face), where the pressure 0 on the face would reflect it inverted. `wave.speed`'s field default 1 width/s (the width
+  face), where the pressure 0 on the face would reflect it inverted. `wave.speed`'s field default 1 L/s (the width
   crossed in 1 s, the height in 1.8 s); `wave` is off in the settings files.
   What the code does not have yet: a texture for the carried pressure (not `_pressure_fbo`'s back buffer, Jacobi's
   ping-pong); Fluid2D keeps dt_last; the pressure's advection reads the open walls' ghost (it reads CLAMP_TO_EDGE,
@@ -95,14 +95,14 @@ it if it stays.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | GPU harness, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 widths/s, no sub-steps), carried with a flow; its energy kept with `wave.fade_time` 0, a ripple of 0.1 widths at 10 widths/s surviving; a closed wall reflecting it, an open one letting it out; `wave.fade_time` settling it; a dt changing frame to frame without a kick; c very large the same as today's solve; then in the app |
+| A1       | GPU harness, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 L/s, no sub-steps), carried with a flow; its energy kept with `wave.fade_time` 0, a ripple of 0.1 L at 10 L/s surviving; a closed wall reflecting it, an open one letting it out; `wave.fade_time` settling it; a dt changing frame to frame without a kick; c very large the same as today's solve; then in the app |
 | B1       | -sim, the GPU fluid time                                                                            |
 
 ## Rules it touches
 
 - Keep settings files in sync with code changes: A1.
 - Shaders get checked in a GPU harness: A1.
-- Prefer the textbook unit for a quantity: A1 in widths/s and s.
+- Prefer the textbook unit for a quantity: A1 in L/s and s.
 - Similar things share the noun and differ by a qualifier: A1 (`wave.fade_time`).
 - Name a concept by its textbook word, and use that one word everywhere the concept appears: A1 (`wave.speed`).
 - Prefer the design with the lower latency, measured in the context of the app: A1, B1.

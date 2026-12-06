@@ -17,7 +17,7 @@ operator saw.
 | D   | [The bridge](#d-the-bridge)                                                  | built; D6 the checks              | [BRIDGE_3D.md](BRIDGE_3D.md)                       |
 | E   | [The 3D fluid's physics](#e-the-3d-fluids-physics)                           | built; E6 the app's check         | [FLUID_3D.md](FLUID_3D.md)                         |
 | F   | [The 3D fluid's look at 4K](#f-the-3d-fluids-look-at-4k)                     | F1, F2 white                      | [FLUID_3D.md](FLUID_3D.md), [TIMING.md](TIMING.md) |
-| H   | [One unit, every setting in it](#h-one-unit-across-the-stages-every-setting-in-it) | next                        | [FLOW.md](FLOW.md)                                 |
+| H   | [The characteristic length L](#h-the-characteristic-length-l-every-setting-in-it) | next                         | [FLOW.md](FLOW.md)                                 |
 | I   | [The 2D flow follows the 3D](#i-the-2d-flow-follows-the-3d)                  | in low_flow's plan                | [FLOW.md](FLOW.md)                                 |
 
 E6 needs the operator at the screen; the other lines go on meanwhile.
@@ -138,28 +138,38 @@ What is built: [FLUID_3D.md](FLUID_3D.md#the-density).
   the step is planned again. Checked in the app: at 0 the colors as stored; turned up, the dense cores whiten and
   the thin edges stay colored.
 
-## H. One unit across the stages, every setting in it
+## H. The characteristic length L, every setting in it
 
 Today a width is each stage's own image's x side, the shorter side in portrait and the longer in landscape, and each
-stage divides by its own width (`lucas_kanade_flow_2d.py`, `lucas_kanade_flow_3d.py`, `depth_velocity.py`,
-`fluid_2d.py`'s `_field_aspect`, `fluid_3d.py`'s `_aspect` and box): a settings file means something else when the box
-turns. Both apps run portrait (448 × 800, the 2D fluid 1080 × 1920, the output 2160 × 3840), so no value in their
-settings files changes. hd_trio's own copies stay as they are. Built before low_flow's pressure wave.
+stage divides by its own size: the motion by its velocity's (`lucas_kanade_flow_2d.py`, `lucas_kanade_flow_3d.py`),
+the depth velocity by its input's (`depth_velocity.py`), the 2D fluid by the output's (`fluid_2d.py`'s
+`_field_aspect`), the 3D fluid by its grid's (`fluid_3d.py`'s `_aspect` and box). A settings file means something else
+when the box turns, and the sizes differ even in portrait: the motion at 448 × 800 (0.560) read by the 2D fluid at the
+output's 2160 × 3840 (0.5625) is 0.4% off in y **(deduction)**. Both apps run portrait, so no value in their settings
+files changes. hd_trio's own copies stay as they are. Built before low_flow's pressure wave.
 
-- **H1.** Every length in the shorter side's widths. Problem: each stage's width is its own image's x side. The
-  unit is named once, the shorter side min(w, h), in one
-  module of `modules/flow` that every stage reads for its axes' lengths: the motion (2D and 3D, the depth velocity's
-  view widths), the view window, the bridge's lowpass step, the 2D fluid (its field and cells, `advect`,
-  `maccormack_2d`, `gradient`), the 3D fluid (its box, `z_extent`, the light's box, `spread`, `opacity`, `fog`, its
-  advection and density shaders), `port.py`'s monitor scale and `orbit.py`. `depth_ratio` is the box's depth over its
-  shorter side, the same number; `pressure_reach` stays, a share of the longest side already.
-  Checked: the flow's unit tests, `test_fluid_2d_settings.py` and the guard tests; in a GPU harness, the motion and
-  both fluids landscape against portrait, the same push the same speed in shorter-side widths; deep_flow and
-  low_flow in -sim, unchanged in portrait.
-- **H2.** Every setting's description and unit. Problem: about 30 descriptions say "image widths" or "widths", and no
-  one has gone through them against the rule (one short line, what and its unit) and the flow's textbook units, which a
-  scan cannot judge. Each written in the shorter side's widths, in both flows' settings; FLOW.md, FLUID_2D.md,
-  FLUID_3D.md, MOTION.md and BRIDGE_3D.md say what a width is.
+- **H1.** Every length in L, the characteristic length (the textbook's L, as in Re = U·L/ν): the shorter of x and
+  y, never z. Problem: each stage's unit is its own image's x side, from its own size. L is set by the view window's
+  size, the size the chain starts from, handed down so that every stage takes the same w and h; held in one module
+  beside `pressure_reach.py` that every stage reads. The motion (2D and 3D, the depth velocity's z), the view window,
+  the bridge's lowpass step (`lowpass_step.comp`, `lowpass_step_2d.comp`), the 2D fluid at `fluid_2d.py`'s field and
+  cell lines, which every 2D pass takes (`uRdx` in `advect.frag`, `maccormack_2d.frag`; `uHalfRdxInv` in
+  `divergence.frag`, `gradient.frag`); the 3D fluid's box, `z_extent`, `spread`, `opacity` and `fog`, and its uniforms:
+  `uRdx`'s x component, today a literal 1 (`advect_3d.comp`, `maccormack_3d.comp`, `particle_advect.comp`,
+  `noise_coordinates_3d.comp`, `turbulent_advect_3d.comp`), `uExtent`, `uZPerPixel`, `uDepthPerPixel` and the light's
+  `uStep`. `orbit.py` changes only through the box it is given. `depth_ratio` is the box's depth in L, the same
+  number; `pressure_reach` stays, a share of the longest of the three sides. In low_flow the 2D fluid's y moves by
+  the 0.4% above.
+  Checked: the flow's unit tests, `test_fluid_2d_settings.py` and the guard tests; landscape against portrait, the
+  same push the same speed in L: the 3D on `scripts/isotropy_check.py`, the motion and the 2D fluid on new harnesses
+  (the 2D one shared with low_flow's pressure wave); deep_flow in -sim unchanged, low_flow in -sim but for the 0.4%.
+- **H2.** Every setting's description and unit in L. Problem: about 30 descriptions say "image widths" or "widths",
+  and no one has gone through them against the rule (one short line, what and its unit) and the flow's textbook
+  units, which a scan cannot judge. Each reads L, L/s, L/s² or L²/s, in the 2D's and the 3D's settings alike, the
+  motion's "image widths per second" and the monitor's `scale` included; `DRAG_FLOOR`'s and `SPEED_DEFAULT`'s comments;
+  `test_fluid_2d_settings.py`'s `UNIT` pattern. FLOW.md defines it: "L, the characteristic length: the shorter of the
+  view's x and y; z is a length in L, never L itself"; FLUID_2D.md, FLUID_3D.md, MOTION.md and BRIDGE_3D.md link there.
+  Checked: a test that every flow length description is in L.
 
 ## I. The 2D flow follows the 3D
 
