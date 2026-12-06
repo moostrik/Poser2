@@ -44,6 +44,18 @@ works is in [RECORDING.md](../../modules/recording/RECORDING.md):
 - A camera without factory lens data cannot make its strip of the panorama; today it warps with the lens made
   from `fov` **(seen)**. Should it refuse to open, with an error that names it?
 
+- Should the panoramic tracker and the cylindrical reprojection become part of white_space instead of the modules
+  (Matthias)? white_space is the only app that uses them **(seen)**: the tracker is `modules/tracker/panoramic/`
+  (`PanoramicTracker`, `Rig`, `RigSync`), drawn by `modules/render/modules/tracker/panoramic/`; the cylinder is
+  `CylindricalReprojection`, `cylindrical_view`, `warp_reprojection`'s CYLINDRICAL branch and `fov` in
+  `modules/camera/geometry/`, and only white_space's settings files set `projection` CYLINDRICAL. Shared in part
+  **(seen)**: `TiltCorrection` (OAK4, deep_flow, low_flow) builds a `cylindrical_view` when its `projection` is
+  CYLINDRICAL, `straight_field` reads a `CylindricalReprojection`, the OAK-D's warp takes `projection` from the
+  camera's settings, and the pose features `bbox_azimuth` and `distance` are filled by the panoramic tracker;
+  perception's upload reads only `Reprojection`. The tracker, the panorama drawing and the light calibration
+  (`TestCalibration`) assume the cylinder without reading `projection` **(seen**: `RigSync` calls
+  `warp_reprojection` with its default**)**.
+
 ## Open
 
 - `statemachine/states.py` reads the wind-down layer's `progress` reading through `LightSettings`; a `Field.DISPLAY` value is for the user, so the layer hands its progress on another way (CLAUDE.md Settings).
